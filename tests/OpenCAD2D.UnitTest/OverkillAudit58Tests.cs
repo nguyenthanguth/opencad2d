@@ -32,6 +32,19 @@ namespace OpenCAD2D.UnitTest
         private static string[] AllHandles(CadDocument doc) =>
             doc.ModelSpace.Block.Where(e => !e.IsErased).Select(e => e.Handle).ToArray();
 
+        private static readonly ObjectSnap EndpointSnaps = new ObjectSnap(Tol) { Modes = CadSnapModes.Endpoint };
+
+        private static void Snap(CadCommandSession session, GeoPoint2 cursor)
+        {
+            CadSnapResult result = EndpointSnaps.Snap(
+                session.Document.GetPickIndex(session.Document.ModelSpace),
+                cursor,
+                2.0
+            );
+            Assert.NotEqual(CadSnapKind.None, result.Kind);
+            Assert.True(session.Feed(result, false));
+        }
+
         private static CadCommandSession RunOverkill(CadDocument doc, params object[] options)
         {
             CadCommandSession session = Start(doc);
@@ -755,6 +768,41 @@ namespace OpenCAD2D.UnitTest
                 int disassocIdx = s.History.ToList().FindIndex(h => h == "Dimension disassociated.");
                 Assert.True(disassocIdx > overlapIdx, "Expected 'Dimension disassociated.' after the overlap count.");
             }
+
+            // 5. Partial untie: dimension tied to two separate lines, OVERKILL with A=No deletes one line only
+            // AutoCAD 2021 (05-round3.utf8.txt:398-400) writes 'Dimension extension disassociated.' after the overlap count.
+            {
+                CadDocument doc = Blank();
+                var l1 = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+                var l2 = new DxfLine(new GeoPoint3(20, 0, 0), new GeoPoint3(30, 0, 0));
+                doc.Database.ModelSpace.AppendEntity(l1);
+                doc.Database.ModelSpace.AppendEntity(l2);
+                CadCommandSession s = Start(doc);
+                Run(s, "DIMLINEAR");
+                Snap(s, P(0.1, 0.1));
+                Snap(s, P(29.9, 0.1));
+                Run(s, P(15, 5));
+                DxfRotatedDimension dim = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+                Assert.NotNull(dim.DimAssoc);
+                Assert.Equal(2, dim.DimAssoc.PointReferences.Count);
+
+                Run(s, "LINE", P(-5, 0), P(15, 0), Enter);
+                s = RunOverkill(doc, "A", "N");
+                Assert.Contains("1 overlapping object(s) or segment(s) deleted", s.History);
+                Assert.True(l1.IsErased);
+                Assert.False(l2.IsErased);
+                Assert.NotNull(dim.DimAssoc);
+
+                int overlapIdx = s
+                    .History.ToList()
+                    .FindIndex(h => h == "1 overlapping object(s) or segment(s) deleted");
+                int extIdx = s.History.ToList().FindIndex(h => h == "Dimension extension disassociated.");
+                Assert.True(
+                    extIdx > overlapIdx,
+                    "Expected 'Dimension extension disassociated.' after the overlap count on partial untie."
+                );
+                Assert.DoesNotContain("Dimension disassociated.", s.History);
+            }
         }
 
         [Fact]
@@ -892,6 +940,47 @@ namespace OpenCAD2D.UnitTest
                 Assert.Single(All<DxfBlockReference>(doc2.ModelSpace));
             }
 
+            // TEXT-only and MTEXT-only blocks at different scales (1 vs 3) at default tolerance -> kept
+            {
+                CadDocument docTextBlk = Blank();
+                var lbl = new DxfBlockTableRecord { Name = "LBL" };
+                docTextBlk.Database.BlockTable.Add(lbl);
+                lbl.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        TextString = "LABEL",
+                    }
+                );
+                docTextBlk.Database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), lbl));
+                docTextBlk.Database.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 0, 0), lbl) { ScaleFactors = new GeoVector3(3.0, 3.0, 1.0) }
+                );
+                CadCommandSession sTextBlk = RunOverkill(docTextBlk);
+                Assert.Contains("0 duplicate(s) deleted", sTextBlk.History);
+                Assert.Equal(2, All<DxfBlockReference>(docTextBlk.ModelSpace).Count);
+
+                CadDocument docMTextBlk = Blank();
+                var mlbl = new DxfBlockTableRecord { Name = "MLBL" };
+                docMTextBlk.Database.BlockTable.Add(mlbl);
+                mlbl.AppendEntity(
+                    new DxfMText
+                    {
+                        Location = new GeoPoint3(0, 0, 0),
+                        TextHeight = 2.5,
+                        Contents = "LABEL",
+                    }
+                );
+                docMTextBlk.Database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), mlbl));
+                docMTextBlk.Database.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 0, 0), mlbl) { ScaleFactors = new GeoVector3(3.0, 3.0, 1.0) }
+                );
+                CadCommandSession sMTextBlk = RunOverkill(docMTextBlk);
+                Assert.Contains("0 duplicate(s) deleted", sMTextBlk.History);
+                Assert.Equal(2, All<DxfBlockReference>(docMTextBlk.ModelSpace).Count);
+            }
+
             // P2 & P5: ELLIPSE ratio 0.5 vs 0.9 at tol 1.0 -> kept; ratio 0.5 vs 0.5000001 (major 100) at tol 1e-6 -> kept
             {
                 CadDocument doc = Blank();
@@ -945,7 +1034,9 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(2, All<DxfEllipse>(docTiny.ModelSpace).Count);
             }
 
-            // P3, C3 & C5: TEXT width 1.0 vs 0.6 -> kept; width 1.0 vs 0.99 -> deleted; height 2.5 vs 2.9 -> kept (tol 1.0)
+            // P3, T4a, C3, C5 & T3: TEXT width factor compared via NearExact (keeps P3 0.6, T4a 0.95, and C3 0.99;
+            // C3 at tol 1.0 is a deliberate keep-side departure from AutoCAD 2021 which deletes 0.99 at tol 1.0 but
+            // keeps 0.95 even at tol 2.0). Height + rendered length keep C5 (2.5 vs 2.9 on "ABC") and delete T3 (0.1 vs 0.15 on "A").
             {
                 CadDocument docW = Blank();
                 docW.Database.ModelSpace.AppendEntity(
@@ -970,6 +1061,31 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("0 duplicate(s) deleted", sW.History);
                 Assert.Equal(2, All<DxfDBText>(docW.ModelSpace).Count);
 
+                // T4a (04-round2-tol.utf8.txt:120-154): width 1.0 vs 0.95 at tol 1.0 -> 0 deleted, 2 left (matches AutoCAD)
+                CadDocument docT4a = Blank();
+                docT4a.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        WidthFactor = 1.0,
+                        TextString = "ABC",
+                    }
+                );
+                docT4a.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        WidthFactor = 0.95,
+                        TextString = "ABC",
+                    }
+                );
+                CadCommandSession sT4a = RunOverkill(docT4a, "O", "1.0");
+                Assert.Contains("0 duplicate(s) deleted", sT4a.History);
+                Assert.Equal(2, All<DxfDBText>(docT4a.ModelSpace).Count);
+
+                // C3 (keep-side departure): AutoCAD deletes width 0.99 at tol 1.0; OpenCAD2D keeps distinct width factors exact.
                 CadDocument docWCtrl = Blank();
                 docWCtrl.Database.ModelSpace.AppendEntity(
                     new DxfDBText
@@ -990,8 +1106,8 @@ namespace OpenCAD2D.UnitTest
                     }
                 );
                 CadCommandSession sWCtrl = RunOverkill(docWCtrl, "O", "1.0");
-                Assert.Contains("1 duplicate(s) deleted", sWCtrl.History);
-                Assert.Single(All<DxfDBText>(docWCtrl.ModelSpace));
+                Assert.Contains("0 duplicate(s) deleted", sWCtrl.History);
+                Assert.Equal(2, All<DxfDBText>(docWCtrl.ModelSpace).Count);
 
                 CadDocument docH = Blank();
                 docH.Database.ModelSpace.AppendEntity(
@@ -1013,9 +1129,32 @@ namespace OpenCAD2D.UnitTest
                 CadCommandSession sH = RunOverkill(docH, "O", "1.0");
                 Assert.Contains("0 duplicate(s) deleted", sH.History);
                 Assert.Equal(2, All<DxfDBText>(docH.ModelSpace).Count);
+
+                // T3 (04-round2-tol.utf8.txt:89-117): small "A" height 0.1 vs 0.15 at tol 1.0 -> 1 deleted (matches AutoCAD)
+                CadDocument docT3 = Blank();
+                docT3.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 0.1,
+                        TextString = "A",
+                    }
+                );
+                docT3.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 0.15,
+                        TextString = "A",
+                    }
+                );
+                CadCommandSession sT3 = RunOverkill(docT3, "O", "1.0");
+                Assert.Contains("1 duplicate(s) deleted", sT3.History);
+                Assert.Single(All<DxfDBText>(docT3.ModelSpace));
             }
 
-            // MTEXT height 2.5 vs 2.9 and line spacing 1.0 vs 1.4 at tol 1.0 -> kept
+            // MTEXT height 2.5 vs 2.9 (M1: matches AutoCAD) and line spacing 1.0 vs 1.4 at tol 1.0 (known keep-side
+            // departure from AutoCAD 2021 M2 in 04-round2-tol.utf8.txt:440-451, where AutoCAD deletes one).
             {
                 CadDocument doc = Blank();
                 doc.Database.ModelSpace.AppendEntity(

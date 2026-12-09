@@ -102,6 +102,7 @@ namespace OpenCAD2D
             internal int Duplicates;
             internal int Overlaps;
             internal HashSet<string> Associative;
+            internal Dictionary<string, bool> BlockExtentsSafe;
             internal List<DxfEntity> Erase = new List<DxfEntity>();
             internal List<DxfEntity> Reshape = new List<DxfEntity>();
             internal List<Action<CadEditScope>> Edits = new List<Action<CadEditScope>>();
@@ -203,13 +204,17 @@ namespace OpenCAD2D
                     deferNotices: true
                 );
 
-                notices = CollectDisassociationNotices(editResult, erasedAssociativeHatch);
+                notices = CollectDisassociationNotices(c.Document, editResult, erasedAssociativeHatch);
             }
 
             return new CadOverkillResult(work.Duplicates, work.Overlaps, notices);
         }
 
-        private static List<string> CollectDisassociationNotices(CadEditResult editResult, bool erasedAssociativeHatch)
+        private static List<string> CollectDisassociationNotices(
+            CadDocument document,
+            CadEditResult editResult,
+            bool erasedAssociativeHatch
+        )
         {
             List<string> notices = null;
             bool hasHatchNotice = false;
@@ -242,7 +247,12 @@ namespace OpenCAD2D
                         && string.Equals(record.NewValue, "Untied", StringComparison.Ordinal)
                     )
                     {
-                        (notices ?? (notices = new List<string>())).Add("Dimension disassociated.");
+                        DxfDimension dim = document?.FindEntity(record.Handle) as DxfDimension;
+                        string notice =
+                            dim != null && dim.DimAssoc != null
+                                ? "Dimension extension disassociated."
+                                : "Dimension disassociated.";
+                        (notices ?? (notices = new List<string>())).Add(notice);
                     }
                 }
             }
@@ -2226,7 +2236,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (ea.IsEmpty || eb.IsEmpty)
+            if (ea.IsEmpty || eb.IsEmpty || ea.Min.DistanceTo(ea.Max) <= 1E-12 || eb.Min.DistanceTo(eb.Max) <= 1E-12)
             {
                 same = false;
                 return false;
@@ -2584,7 +2594,7 @@ namespace OpenCAD2D
                 case DxfPolyline3d p3A when b is DxfPolyline3d p3B:
                     return SamePolyline3d(p3A, p3B, half);
                 case DxfBlockReference brA when b is DxfBlockReference brB && a.GetType() == b.GetType():
-                    return SameBlockReference(brA, brB, half);
+                    return SameBlockReference(brA, brB, w);
                 case DxfSolid soA when b is DxfSolid soB:
                     return SameSolid(soA, soB, half);
                 case DxfFace fA when b is DxfFace fB:
@@ -2621,6 +2631,7 @@ namespace OpenCAD2D
             if (
                 !SameExact(a.TextString, b.TextString)
                 || !WithinPoint(a.Position, b.Position, half)
+                || !NearExact(a.WidthFactor, b.WidthFactor)
                 || !WithinAngle(a.Rotation, b.Rotation)
                 || !WithinAngle(a.Oblique, b.Oblique)
                 || a.HorizontalMode != b.HorizontalMode
@@ -2646,7 +2657,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return NearExact(a.Height, b.Height) && NearExact(a.WidthFactor, b.WidthFactor);
+            return NearExact(a.Height, b.Height);
         }
 
         private static bool SameMText(DxfMText a, DxfMText b, double half) =>
@@ -2906,8 +2917,72 @@ namespace OpenCAD2D
             return fwd || rev;
         }
 
-        private static bool SameBlockReference(DxfBlockReference a, DxfBlockReference b, double half)
+        private static bool CanUseBlockExtentsForScale(DxfBlockReference a, DxfBlockReference b, Work w)
         {
+            if (
+                a.AttributeCollection.Count > 0
+                || b.AttributeCollection.Count > 0
+                || string.IsNullOrEmpty(a.Name)
+                || w.Database == null
+            )
+            {
+                return false;
+            }
+
+            if (w.BlockExtentsSafe != null && w.BlockExtentsSafe.TryGetValue(a.Name, out bool cached))
+            {
+                return cached;
+            }
+
+            bool safe = false;
+
+            if (w.Database.BlockTable.Has(a.Name))
+            {
+                DxfBlockTableRecord record = w.Database.BlockTable[a.Name];
+                bool hasEntity = false;
+                safe = true;
+
+                foreach (DxfEntity child in record)
+                {
+                    if (child.IsErased)
+                    {
+                        continue;
+                    }
+
+                    hasEntity = true;
+
+                    if (
+                        child is DxfDBText
+                        || child is DxfMText
+                        || child is DxfBlockReference
+                        || child is DxfDimension
+                        || child is DxfMLeader
+                        || child is DxfTolerance
+                        || child is DxfDBPoint
+                    )
+                    {
+                        safe = false;
+                        break;
+                    }
+                }
+
+                if (!hasEntity)
+                {
+                    safe = false;
+                }
+            }
+
+            (
+                w.BlockExtentsSafe
+                ?? (w.BlockExtentsSafe = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase))
+            )[a.Name] = safe;
+            return safe;
+        }
+
+        private static bool SameBlockReference(DxfBlockReference a, DxfBlockReference b, Work w)
+        {
+            double half = w.Half;
+
             if (
                 !SameName(a.Name, b.Name)
                 || !WithinPoint(a.Position, b.Position, half)
@@ -2921,9 +2996,10 @@ namespace OpenCAD2D
                 return false;
             }
 
-            bool sameScale = TrySameExtents(a, b, half, out bool sameExtents)
-                ? sameExtents
-                : NearExactVector(a.ScaleFactors, b.ScaleFactors);
+            bool sameScale =
+                CanUseBlockExtentsForScale(a, b, w) && TrySameExtents(a, b, half, out bool sameExtents)
+                    ? sameExtents
+                    : NearExactVector(a.ScaleFactors, b.ScaleFactors);
 
             if (!sameScale)
             {
