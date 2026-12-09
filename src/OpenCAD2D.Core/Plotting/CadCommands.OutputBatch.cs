@@ -249,13 +249,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// PLOTSTAMP and -PLOTSTAMP: "Enter an option [On/OFF/Fields/User Fields/Log file/LOCation/Text Properties/UNits]:", as
+        /// PLOTSTAMP and -PLOTSTAMP: "Enter an option [On/OFF/Fields/User Fields/Log file/LOCation/Text Properties/UNits] :", as
         /// AutoCAD 2021's console asks it, each option asking its questions in AutoCAD's words and the main question coming back
-        /// after it, until Enter. On and OFF switch the stamp; Fields asks "Stamp drawing name? [Yes/No]" for each of the seven
-        /// fields; User Fields asks two texts, "." clearing one; Log file asks whether to write the log and its path; LOCation
-        /// asks the corner, the orientation, upside down, the offset and what it is measured from; Text Properties the font, the
-        /// height and a single line; UNits Inches, Millimeters or Pixels. The settings are kept for the session and stamp every
-        /// PDF written while the stamp is on. PLOTSTAMP shows the window's Plot Stamp dialog (CadCommands.DialogsFive.cs) and asks these where there is none.
+        /// after it, until Enter (or an invalid keyword/offset, which exits the command silently as AutoCAD 2021 does). On and
+        /// OFF switch the stamp; Fields asks "Stamp drawing name? [Yes/No]" for each of the seven fields; User Fields asks two
+        /// texts with &lt;&gt; when empty, "." clearing one; Log file asks whether to write the log and its path; LOCation asks
+        /// the corner, the orientation, upside down, the offset and what it is measured from; Text Properties the font, the
+        /// height (refusing &lt;= 0 with "Value must be positive and nonzero.") and a single line; UNits Inches, Millimeters or
+        /// Pixels. The settings are kept for the session and stamp every PDF written while the stamp is on. PLOTSTAMP shows the
+        /// window's Plot Stamp dialog (CadCommands.DialogsFive.cs) and asks these where there is none.
         /// </summary>
         private static IEnumerable<CadPrompt> PlotStamp(CadCommandContext c)
         {
@@ -263,7 +265,11 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter an option", StampOptions).Hiding("User", "Text");
+                yield return CadPrompt
+                    .ForKeyword("Enter an option", StampOptions)
+                    .Hiding("User", "Text")
+                    .WithSpaceBeforeColon()
+                    .AcceptingText();
 
                 if (c.Input.Is("On"))
                 {
@@ -284,6 +290,11 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
                     foreach (
                         CadPrompt prompt in StampField(c, "Stamp layout name?", stamp.LayoutName, v =>
                             stamp.LayoutName = v
@@ -291,6 +302,11 @@ namespace OpenCAD2D
                     )
                     {
                         yield return prompt;
+                    }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
                     }
 
                     foreach (
@@ -302,6 +318,11 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
                     foreach (
                         CadPrompt prompt in StampField(c, "Stamp login name?", stamp.LoginName, v =>
                             stamp.LoginName = v
@@ -309,6 +330,11 @@ namespace OpenCAD2D
                     )
                     {
                         yield return prompt;
+                    }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
                     }
 
                     foreach (
@@ -320,6 +346,11 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
                     foreach (
                         CadPrompt prompt in StampField(c, "Stamp paper size?", stamp.PaperSize, v =>
                             stamp.PaperSize = v
@@ -327,6 +358,11 @@ namespace OpenCAD2D
                     )
                     {
                         yield return prompt;
+                    }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
                     }
 
                     foreach (
@@ -337,12 +373,23 @@ namespace OpenCAD2D
                     {
                         yield return prompt;
                     }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
                 }
                 else if (c.Input.Is("User Fields") || c.Input.Is("User"))
                 {
-                    yield return CadPrompt.ForString("Enter user field 1", stamp.UserField1).AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString("Enter user field 1", stamp.UserField1)
+                        .ShowingEmptyDefault()
+                        .AllowingSpaces();
                     stamp.UserField1 = UserField(c, stamp.UserField1);
-                    yield return CadPrompt.ForString("Enter user field 2", stamp.UserField2).AllowingSpaces();
+                    yield return CadPrompt
+                        .ForString("Enter user field 2", stamp.UserField2)
+                        .ShowingEmptyDefault()
+                        .AllowingSpaces();
                     stamp.UserField2 = UserField(c, stamp.UserField2);
                 }
                 else if (c.Input.Is("Log file"))
@@ -354,6 +401,11 @@ namespace OpenCAD2D
                     )
                     {
                         yield return prompt;
+                    }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
                     }
 
                     if (stamp.WriteLog)
@@ -372,6 +424,11 @@ namespace OpenCAD2D
                     {
                         yield return prompt;
                     }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
                 }
                 else if (c.Input.Is("Text Properties") || c.Input.Is("Text"))
                 {
@@ -382,22 +439,13 @@ namespace OpenCAD2D
                         stamp.FontName = c.Input.Text.Trim();
                     }
 
-                    while (true)
+                    yield return CadPrompt
+                        .ForDistance("Enter text height", null, null, Four(stamp.TextHeight))
+                        .PositiveOnly();
+
+                    if (c.Input.Kind == CadInputKind.Number)
                     {
-                        yield return CadPrompt.ForDistance("Enter text height", null, null, Four(stamp.TextHeight));
-
-                        if (c.Input.IsNone)
-                        {
-                            break;
-                        }
-
-                        if (c.Input.Kind == CadInputKind.Number && c.Input.Number > 0.0)
-                        {
-                            stamp.TextHeight = c.Input.Number;
-                            break;
-                        }
-
-                        c.Write("Requires a height above nought.");
+                        stamp.TextHeight = c.Input.Number;
                     }
 
                     foreach (
@@ -408,14 +456,26 @@ namespace OpenCAD2D
                     {
                         yield return prompt;
                     }
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
                 }
                 else if (c.Input.Is("UNits"))
                 {
-                    yield return CadPrompt.ForKeyword(
-                        "Enter measurement units",
-                        new[] { "Inches", "Millimeters", "Pixels" },
-                        stamp.Units.ToString()
-                    );
+                    yield return CadPrompt
+                        .ForKeyword(
+                            "Enter measurement units",
+                            new[] { "Inches", "Millimeters", "Pixels" },
+                            stamp.Units.ToString()
+                        )
+                        .AcceptingText();
+
+                    if (c.Input.Kind == CadInputKind.Text)
+                    {
+                        yield break;
+                    }
 
                     if (!c.Input.IsNone)
                     {
@@ -435,14 +495,21 @@ namespace OpenCAD2D
         /// <summary>LOCation's questions: the corner, the orientation, upside down, the offset and what it is measured from.</summary>
         private static IEnumerable<CadPrompt> StampLocation(CadCommandContext c, CadPlotStamp stamp)
         {
-            yield return CadPrompt.ForKeyword(
-                "Enter location",
-                new[] { "TL", "TR", "BL", "BR" },
-                stamp.Location == CadPlotStampCorner.TopLeft ? "TL"
-                    : stamp.Location == CadPlotStampCorner.TopRight ? "TR"
-                    : stamp.Location == CadPlotStampCorner.BottomRight ? "BR"
-                    : "BL"
-            );
+            yield return CadPrompt
+                .ForKeyword(
+                    "Enter location",
+                    new[] { "TL", "TR", "BL", "BR" },
+                    stamp.Location == CadPlotStampCorner.TopLeft ? "TL"
+                        : stamp.Location == CadPlotStampCorner.TopRight ? "TR"
+                        : stamp.Location == CadPlotStampCorner.BottomRight ? "BR"
+                        : "BL"
+                )
+                .AcceptingText();
+
+            if (c.Input.Kind == CadInputKind.Text)
+            {
+                yield break;
+            }
 
             if (!c.Input.IsNone)
             {
@@ -453,11 +520,19 @@ namespace OpenCAD2D
                     : CadPlotStampCorner.BottomLeft;
             }
 
-            yield return CadPrompt.ForKeyword(
-                "Enter stamp orientation",
-                new[] { "Horizontal", "Vertical" },
-                stamp.Vertical ? "Vertical" : "Horizontal"
-            );
+            yield return CadPrompt
+                .ForKeyword(
+                    "Enter stamp orientation",
+                    new[] { "Horizontal", "Vertical" },
+                    stamp.Vertical ? "Vertical" : "Horizontal"
+                )
+                .AcceptingText();
+
+            if (c.Input.Kind == CadInputKind.Text)
+            {
+                yield break;
+            }
+
             stamp.Vertical = c.Input.IsNone ? stamp.Vertical : c.Input.Is("Vertical");
 
             foreach (
@@ -467,33 +542,42 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            while (true)
+            if (c.Input.Kind == CadInputKind.Text)
             {
-                yield return CadPrompt.ForString(
-                    "Specify plot stamp offset",
-                    Four(stamp.OffsetX) + "," + Four(stamp.OffsetY)
-                );
+                yield break;
+            }
 
-                if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
-                {
-                    break;
-                }
+            yield return CadPrompt.ForString(
+                "Specify plot stamp offset",
+                Four(stamp.OffsetX) + "," + Four(stamp.OffsetY)
+            );
 
+            if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
+            {
                 if (TryPair(c.Input.Text, out double x, out double y))
                 {
                     stamp.OffsetX = x;
                     stamp.OffsetY = y;
-                    break;
                 }
-
-                c.Write("Requires an offset as x,y.");
+                else
+                {
+                    yield break;
+                }
             }
 
-            yield return CadPrompt.ForKeyword(
-                "Specify offset relative to",
-                new[] { "paper Border", "printable Area" },
-                stamp.OffsetFromPaperBorder ? "paper Border" : "printable Area"
-            );
+            yield return CadPrompt
+                .ForKeyword(
+                    "Specify offset relative to",
+                    new[] { "paper Border", "printable Area" },
+                    stamp.OffsetFromPaperBorder ? "paper Border" : "printable Area"
+                )
+                .AcceptingText();
+
+            if (c.Input.Kind == CadInputKind.Text)
+            {
+                yield break;
+            }
+
             stamp.OffsetFromPaperBorder = c.Input.IsNone ? stamp.OffsetFromPaperBorder : c.Input.Is("paper Border");
         }
 
@@ -505,9 +589,9 @@ namespace OpenCAD2D
             Action<bool> set
         )
         {
-            yield return CadPrompt.ForKeyword(message, PlotYesNo, current ? "Yes" : "No");
+            yield return CadPrompt.ForKeyword(message, PlotYesNo, current ? "Yes" : "No").AcceptingText();
 
-            if (!c.Input.IsNone)
+            if (c.Input.Kind == CadInputKind.Keyword)
             {
                 set(c.Input.Is("Yes"));
             }

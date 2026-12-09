@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **NEW.** Added `PSETUPIN` and `-PSETUPIN` to import named page setups from DWG/DWT/DXF drawings with `?`, wildcards and `Redefine it? [Yes/No] <N>:` prompts (`docs/presenter/plot.md`).
+- **FIXED.** `-PUBLISH` now prompts `Enter name of sheet list <>:`, accepts paths with spaces and default `.dsd` extension, remembers the last sheet list opened, and repeats on missing files (`docs/presenter/plot.md`).
+- **FIXED.** `-PLOTSTAMP` now matches AutoCAD 2021 startup defaults (`Times New Roman`, `my plot log.log`), prompt formatting (`[...] :`, `<>:`), `Value must be positive and nonzero.` on non-positive text height, and silent exit on invalid keywords or offsets (`docs/presenter/plot.md`).
+- **FIXED.** `CadPublishList.Load` now reads `PlotStampOn` from `[SheetSet Properties]` in `.dsd` files (`docs/presenter/plot.md`).
 - **FIXED.** `-ATTDEF` `Multiple lines` now works on R2000 (`AC1015`) through R2018 (`AC1032`) drawings (including R2013 templates) and refuses up front on R12/R14 drawings with GeometryHelper's R2000 message (`docs/presenter/editing.md`).
 - **FIXED.** `MTEXT` and `-MTEXT` `Style` now apply `TEXTSTYLE` after `TEXTSIZE` on commit so choosing a variable-height style resets height to the current `TEXTSIZE` before switching styles, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `STYLE`, `-STYLE`, the Text Style dialog, `TEXTSTYLE` and `TEXT`/`MTEXT` `Style` skip the `Textstyle` setter when the style is already current (including headerless drawings with `STANDARD`), and `CadTemplate.CreateImperial` keeps `Standard`'s `PriorSize` at `0.2` (`docs/presenter/editing.md`).

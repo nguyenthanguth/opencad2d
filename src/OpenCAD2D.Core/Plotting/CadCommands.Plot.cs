@@ -26,6 +26,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-PAGESETUP", c => PlotTyped(c, true)));
             registry.Add(new CadCommand("PREVIEW", c => PlotDialog(c, "PREVIEW")));
             registry.Add(new CadCommand("PAGESETUP", c => PlotDialog(c, "PAGESETUP")));
+            registry.Add(new CadCommand("PSETUPIN", PageSetupInDialog));
+            registry.Add(new CadCommand("-PSETUPIN", PageSetupInTyped));
             registry.Add(new CadCommand("STYLESMANAGER", StylesManager));
         }
 
