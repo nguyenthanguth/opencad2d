@@ -80,7 +80,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify second point", from2, new[] { fit ? "Array" : "Fit" });
+                yield return CadPrompt
+                    .ForPoint("Specify second point", from2, new[] { fit ? "Array" : "Fit" })
+                    .FromZ(from.Z);
 
                 if (c.Input.Is("Fit") || c.Input.Is("Array"))
                 {

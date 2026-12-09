@@ -98,7 +98,7 @@ namespace OpenCAD2D
 
                 GeoPoint3 vertex = InputPoint3(c);
                 GeoPoint2 vertex2 = P2(vertex);
-                yield return CadPrompt.ForPoint("Specify angle start point", vertex2);
+                yield return CadPrompt.ForPoint("Specify angle start point", vertex2).FromZ(vertex.Z);
 
                 if (!c.Input.IsPoint || (c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint)
                 {
@@ -121,6 +121,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForPoint("Specify angle end point", vertex2)
+                        .FromZ(vertex.Z)
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
                                 (input.Point - vertex2).Length > c.Session.Tolerance.EqualPoint
@@ -172,6 +173,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify through point", from2)
+                    .FromZ(from?.Z)
                     .Previewing(CadPreview.MakingOne(c, Previewed));
 
                 if (!c.Input.IsPoint)
@@ -209,6 +211,7 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify through point", from2)
+                    .FromZ(from.Z)
                     .Previewing(CadPreview.MakingOne(c, input =>
                         {
                             GeoPoint3 next = P3(input.Point, PointElevation(c, input));

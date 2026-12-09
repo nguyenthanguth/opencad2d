@@ -1327,10 +1327,12 @@ namespace OpenCAD2D
 
                     if (TryDirectDistance(typed, out GeoPoint2 from, out double along))
                     {
-                        double fromZ =
-                            Prompt.BasePoint == null || (from - LastPoint).Length <= Tolerance.Default.EqualPoint
-                                ? LastPointZ
-                                : CadCommands.DrawingElevation(this);
+                        double fromZ = Prompt.BasePointZ
+                            ?? (
+                                Prompt.BasePoint == null || (from - LastPoint).Length <= Tolerance.EqualPoint
+                                    ? LastPointZ
+                                    : CadCommands.DrawingElevation(this)
+                            );
                         bool planar =
                             AngleOverride.HasValue
                             || !Cursor.HasValue
@@ -2806,6 +2808,16 @@ namespace OpenCAD2D
 
             Prompt = _body.Current
                 ?? throw new InvalidOperationException("The command " + Current.Name + " asked a null prompt.");
+
+            if (
+                Prompt.BasePoint.HasValue
+                && !Prompt.BasePointZ.HasValue
+                && (Prompt.BasePoint.Value - LastPoint).Length <= Tolerance.EqualPoint
+            )
+            {
+                Prompt.FromZ(LastPointZ);
+            }
+
             _repeatAsked = true;
 
             // A transparent command's prompts are written after ">>", as AutoCAD's; a form of AutoLISP typed at a prompt asks without them.
@@ -3464,33 +3476,38 @@ namespace OpenCAD2D
                 : Cursor.HasValue ? (IsTrackingOn() ? Square(from, Cursor.Value) : Cursor.Value) - from
                 : new GeoVector2(1.0, 0.0);
             double dz = planar ? 0.0 : CadCommands.DrawingElevation(this) - fromZ;
-            double length = Math.Sqrt(xy.X * xy.X + xy.Y * xy.Y + dz * dz);
+            double sum = xy.X * xy.X + xy.Y * xy.Y + dz * dz;
             double ux;
             double uy;
             double uz;
 
-            if (length > 0.0 && Guard.IsFinite(length))
+            if (sum >= 1E-292 && sum <= double.MaxValue)
             {
+                double length = Math.Sqrt(sum);
                 ux = xy.X / length;
                 uy = xy.Y / length;
                 uz = dz / length;
             }
-            else if (double.IsInfinity(length))
-            {
-                double scale = Math.Max(Math.Max(Math.Abs(xy.X), Math.Abs(xy.Y)), Math.Abs(dz));
-                double sx = xy.X / scale;
-                double sy = xy.Y / scale;
-                double sz = dz / scale;
-                double norm = Math.Sqrt(sx * sx + sy * sy + sz * sz);
-                ux = sx / norm;
-                uy = sy / norm;
-                uz = sz / norm;
-            }
             else
             {
-                ux = 1.0;
-                uy = 0.0;
-                uz = 0.0;
+                double scale = Math.Max(Math.Max(Math.Abs(xy.X), Math.Abs(xy.Y)), Math.Abs(dz));
+
+                if (scale > 0.0 && Guard.IsFinite(scale))
+                {
+                    double sx = xy.X / scale;
+                    double sy = xy.Y / scale;
+                    double sz = dz / scale;
+                    double norm = Math.Sqrt(sx * sx + sy * sy + sz * sz);
+                    ux = sx / norm;
+                    uy = sy / norm;
+                    uz = sz / norm;
+                }
+                else
+                {
+                    ux = 1.0;
+                    uy = 0.0;
+                    uz = 0.0;
+                }
             }
 
             return new GeoPoint3(from.X + ux * along, from.Y + uy * along, fromZ + uz * along);

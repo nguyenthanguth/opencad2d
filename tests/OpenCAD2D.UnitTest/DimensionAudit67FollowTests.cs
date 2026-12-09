@@ -772,11 +772,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_MatchesAutoCad()
+        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_RefreshesGeometryAndDimlfac()
         {
-            // AutoCAD 2021 (nit40-acad/probe-ang-apply3.utf8.txt:153-314): after zooming a viewport 1:2 -> 1:1 without
-            // DIMREGEN, -DIMSTYLE Apply re-places trans-spatial DIMANGULAR (arc and 2-line) and DIMARC against the
-            // zoomed viewport identically to DIMREGEN, keeping associativity and updating DIMARC's DIMLFAC from -2 to -1.
+            // AutoCAD 2021 (nit40-acad/probe-dimarc-unchanged.utf8.txt & probe-ang-apply3.utf8.txt):
+            // After zooming a viewport 1:2 -> 1:1 without DIMREGEN, -DIMSTYLE Apply re-places trans-spatial DIMANGULAR
+            // (arc and 2-line) and DIMARC against the zoomed viewport identically to DIMREGEN, keeping associativity and
+            // updating DIMARC's DIMLFAC from -2 to -1.
+            //
+            // DIMARC group 10 (ArcPoint) & group 11 (TextPosition) parity notes:
+            // - With DIMTXT unchanged (probe-dimarc-unchanged.utf8.txt, Standard DIMTXT=0.18 -> SAME_TXT DIMCLRD=1):
+            //   AutoCAD keeps 10 at 60 deg, r 15 from center (80,70) -> (87.5, 82.9904), and 11 at (80, 85), identical
+            //   to DIMREGEN alone. OpenCAD2D matches 10's 60 deg, r 15 from center (30,70) -> (37.5, 82.9904).
+            // - With DIMTXT=5.0 (BIG3, probe-ang-apply3.utf8.txt & probe-dimarc-unchanged.utf8.txt):
+            //   AutoCAD's arc-dimension text fit overflows the arc (even with no viewport zoom, after DIMREGEN) and moves
+            //   10 from 60 deg to 120 deg -> (72.5, 82.9904) and 11 outside right -> (117.602, 69.82) (+37.6, -0.18 from
+            //   center). OpenCAD2D's RefreshTransSpace does not implement that text-fit shift: it keeps 10 at 60 deg
+            //   (37.5, 82.9904) and places 11 above center at (30, 88.63). That text-fit difference is parked outside
+            //   this package; this test pins DIMANGULAR full placement and DIMARC origins, center, 60 deg r 15 arc point,
+            //   DIMLFAC/XDATA, and Apply == DIMREGEN equivalence.
             CadDocument document = TransSpaceSheet(
                 out CadCommandSession session,
                 out DxfViewport viewport,
@@ -841,7 +854,8 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 30, 0) + ang2OffsetBefore, ang2.ArcPoint, 1E-6);
             Assert.Equal(Math.PI / 2.0, ang2.Measurement, 6);
 
-            // DIMARC: origins and center move to 1:1 paper positions; arc point keeps paper radius; DIMLFAC & XDATA -> -1.0.
+            // DIMARC: origins and center move to 1:1 paper positions; arc point keeps 60 deg, r 15 from center (matching
+            // AutoCAD's unchanged-DIMTXT refresh); DIMLFAC & XDATA -> -1.0.
             arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
             Assert.NotNull(arcDim.DimAssoc);
             Assert.True(arcDim.DimAssoc.IsTransSpace);
@@ -851,6 +865,15 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(20, 70, 0), arcDim.XLine2Point, 1E-6);
             Near(new GeoPoint3(30, 70, 0), arcDim.CenterPoint, 1E-6);
             Assert.Equal(arcDimRadiusBefore, (arcDim.ArcPoint - arcDim.CenterPoint).Length, 6);
+            Near(
+                new GeoPoint3(
+                    30.0 + arcDimRadiusBefore * Math.Cos(Math.PI / 3.0),
+                    70.0 + arcDimRadiusBefore * Math.Sin(Math.PI / 3.0),
+                    0.0
+                ),
+                arcDim.ArcPoint,
+                1E-6
+            );
             Assert.Equal(-1.0, arcDim.Dimlfac, 6);
             IReadOnlyList<DxfTypedValue> arcCalc = arcDim.GetXDataForApplication("ACAD_DIMASSOC_CALC_DIMLFAC");
             IReadOnlyList<DxfTypedValue> arcFac = arcDim.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");

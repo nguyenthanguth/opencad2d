@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -386,6 +388,65 @@ namespace OpenCAD2D.UnitTest
             Run(session, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
             Run(session, "(setq pnull (getpoint \"N: \"))", "5");
             AssertPointNear(session, "pnull", 15.0, 20.0, 5.0, 1E-6);
+
+            // Nit 6: tiny cursor offsets below ~1e-146 must not underflow to zero and fall back to east.
+            Run(session, "(setvar \"ELEVATION\" 0.0)");
+            Run(session, "(setvar \"LASTPOINT\" '(0.0 0.0 0.0))");
+            session.Cursor = new GeoPoint2(0.0, 1E-200);
+            Run(session, "(setq ptiny2 (getpoint \"T2: \"))", "5");
+            AssertPointNear(session, "ptiny2", 0.0, 5.0, 0.0, 1E-6);
+
+            session.SetLastPoint(new GeoPoint3(0.0, 0.0, 4E-200));
+            session.Cursor = new GeoPoint2(0.0, 3E-200);
+            Run(session, "(setq ptiny3 (getpoint \"T3: \"))", "5");
+            AssertPointNear(session, "ptiny3", 0.0, 3.0, -4.0, 1E-6);
+        }
+
+        [Fact]
+        public void Row7_DirectDistanceAtCommandPrompt_WhenBasePointDiffersFromLastPoint_UsesBasePointZ()
+        {
+            // AutoCAD 2021 (nit40-acad/probe-basez.utf8.txt):
+            // C1: COPY base 10,20,7 -> 1st copy 50,60,2 -> 2nd copy direct distance 5 -> (-2.50087 -4.16916 -1.1678).
+            // C2: LINE from 10,20,7 -> LASTPOINT moved elsewhere -> direct distance 5 -> (7.49913 15.8308 5.8322).
+            CadCommandSession session = Session(Blank());
+            var acadCursor = new GeoPoint2(-4.9896, -4.9896);
+            session.Cursor = acadCursor;
+
+            // C1: COPY second copy has BasePoint (10,20) at Z=7 while LASTPOINT moved to (50,60,2).
+            Run(session, "POINT", "0,0,0");
+            DxfDBPoint original = Assert.Single(All<DxfDBPoint>(session.Document.ModelSpace));
+            Run(session, "COPY", new[] { original.Handle }, Enter, "10,20,7", "50,60,2", "5", Enter);
+            List<DxfDBPoint> points = All<DxfDBPoint>(session.Document.ModelSpace);
+            Assert.Equal(3, points.Count);
+            Near(new GeoPoint3(-2.50087, -4.16916, -1.1678), points[2].Position, 1E-3);
+
+            // LINE + TT point modifier changes LASTPOINT to (50,60,2) while LINE's prompt keeps base (10,20) at Z=7.
+            Run(session, "LINE", "10,20,7", "TT", "50,60,2", "5", Enter);
+            DxfLine line = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
+            Near(new GeoPoint3(10.0, 20.0, 7.0), line.StartPoint, 1E-6);
+            Near(new GeoPoint3(7.49913, 15.8308, 5.8322), line.EndPoint, 1E-3);
+
+            // Nit 2: session.Tolerance (not Tolerance.Default) decides whether a prompt base point matches LASTPOINT.
+            var loose = new CadCommandSession(Blank()) { Tolerance = new Tolerance(1E-2, 1E-6), Cursor = acadCursor };
+            GeoPoint3? captured = null;
+            loose.Registry.Add(new CadCommand("TESTBASEZ", c =>
+                {
+                    IEnumerable<CadPrompt> Body()
+                    {
+                        yield return CadPrompt.ForPoint("Pick", new GeoPoint2(10.001, 20.0));
+                        captured = new GeoPoint3(
+                            c.Input.Point.X,
+                            c.Input.Point.Y,
+                            CadCommands.PointElevation(c.Session, c.Input)
+                        );
+                    }
+
+                    return Body();
+                }));
+            Run(loose, "(setvar \"LASTPOINT\" '(10.0 20.0 5.0))");
+            Run(loose, "TESTBASEZ", "5");
+            Assert.True(captured.HasValue);
+            Near(new GeoPoint3(7.46504, 15.774, 4.15448), captured.Value, 1E-2);
         }
 
         private static void AssertPointNear(
