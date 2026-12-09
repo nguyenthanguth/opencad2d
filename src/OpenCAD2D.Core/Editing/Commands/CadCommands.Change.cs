@@ -59,7 +59,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2? at = c.Input.Kind == CadInputKind.Point ? c.Input.Point : (GeoPoint2?)null;
+            GeoPoint3? at3 = c.Input.Kind == CadInputKind.Point ? InputPoint3(c) : (GeoPoint3?)null;
+            GeoPoint2? at = at3.HasValue ? Flat(at3.Value) : (GeoPoint2?)null;
             var objects = new List<DxfEntity>();
 
             foreach (string handle in c.Selected)
@@ -86,9 +87,9 @@ namespace OpenCAD2D
                 switch (entity)
                 {
                     case DxfLine line:
-                        if (at.HasValue)
+                        if (at3.HasValue)
                         {
-                            ChangeLine(c, line, at.Value);
+                            ChangeLine(c, line, at3.Value);
                         }
 
                         break;
@@ -173,14 +174,16 @@ namespace OpenCAD2D
         /// point (9, -4) for the line (0, 0) to (10, 0) moves the end to (6.6616, 2.4246). With an isometric snap (SNAPSTYL 1) the
         /// line is held along the nearer axis of the isoplane (SNAPISOPAIR), <see cref="IsometricOrtho"/>.
         /// </summary>
-        private static void ChangeLine(CadCommandContext c, DxfLine line, GeoPoint2 at)
+        private static void ChangeLine(CadCommandContext c, DxfLine line, GeoPoint3 at)
         {
             GeoPoint3 start = line.StartPoint;
             GeoPoint3 end = line.EndPoint;
-            bool moveEnd = Flat(end).DistanceTo(at) < Flat(start).DistanceTo(at);
+            GeoPoint2 at2 = Flat(at);
+            bool moveEnd = Flat(end).DistanceTo(at2) <= Flat(start).DistanceTo(at2) + c.Session.Tolerance.EqualPoint;
             GeoPoint3 other = moveEnd ? start : end;
             GeoPoint3 moved = moveEnd ? end : start;
-            GeoPoint2 place = at;
+            GeoPoint2 place = at2;
+            double z = at.Z;
 
             if (c.Database.Orthomode)
             {
@@ -188,7 +191,7 @@ namespace OpenCAD2D
                 // one. In a UCS turned 30 degrees the line goes level in it; with SNAPANG 20 as well, along 50 degrees of the world.
                 CadUcs ucs = c.Session.Ucs;
                 GeoPoint2 held = ucs.ToUcs(Flat(other));
-                GeoPoint2 pointed = ucs.ToUcs(at);
+                GeoPoint2 pointed = ucs.ToUcs(at2);
                 double[] snap = c.Session.Registry.FindVariable("SNAPANG")?.GetNumbers(c.Session);
                 double turn = snap != null && snap.Length > 0 ? snap[0] : 0.0;
 
@@ -221,9 +224,11 @@ namespace OpenCAD2D
                             : new GeoPoint2(held.X, pointed.Y)
                     );
                 }
+
+                z = other.Z;
             }
 
-            var now = new GeoPoint3(place.X, place.Y, moved.Z);
+            var now = new GeoPoint3(place.X, place.Y, z);
             ChangeApply(
                 c,
                 line,
@@ -300,10 +305,13 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A text: its insertion point (given by a change point, else asked), style, height, rotation and words; attribute definitions go on to the tag, the prompt and the default value.</summary>
+        /// <summary>A text: its insertion point (given by a change point, else asked), style, height, rotation and words; attribute definitions go on to the tag, the prompt (unless constant) and the default/constant value.</summary>
         private static IEnumerable<CadPrompt> ChangeText(CadCommandContext c, DxfDBText text, GeoPoint2? given)
         {
-            GeoPoint3 held = text.IsDefaultAlignment ? text.Position : text.AlignmentPoint;
+            bool aligned = text.HorizontalMode == DxfTextHorizontalMode.TextAlign;
+            bool fit = text.HorizontalMode == DxfTextHorizontalMode.TextFit;
+            bool twoPoints = aligned || fit;
+            GeoPoint3 held = text.IsDefaultAlignment || twoPoints ? text.Position : text.AlignmentPoint;
             GeoPoint2? place = given;
             var changes = new List<Action<DxfEntity>>();
 
@@ -320,12 +328,37 @@ namespace OpenCAD2D
             if (place.HasValue)
             {
                 GeoPoint2 target = place.Value;
-                changes.Add(e =>
-                    e.TransformBy(GeoTransform3.Translation(new GeoVector3(target.X - held.X, target.Y - held.Y, 0.0)))
-                );
+
+                if (twoPoints)
+                {
+                    changes.Add(e =>
+                    {
+                        var t = (DxfDBText)e;
+                        t.Position = new GeoPoint3(target.X, target.Y, t.Position.Z);
+                        GeoPoint3 second = t.AlignmentPoint;
+                        double dx = second.X - target.X;
+                        double dy = second.Y - target.Y;
+
+                        if (dx * dx + dy * dy > 1E-18)
+                        {
+                            double angle = Math.Atan2(dy, dx);
+                            angle -= Math.Floor(angle / (2.0 * Math.PI)) * 2.0 * Math.PI;
+                            t.Rotation = angle >= 2.0 * Math.PI ? 0.0 : angle;
+                        }
+                    });
+                }
+                else
+                {
+                    changes.Add(e =>
+                        e.TransformBy(
+                            GeoTransform3.Translation(new GeoVector3(target.X - held.X, target.Y - held.Y, 0.0))
+                        )
+                    );
+                }
             }
 
             string style = text.TextStyleName;
+            string effectiveStyle = style;
             yield return CadPrompt.ForString("Enter new text style", style);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
@@ -335,6 +368,7 @@ namespace OpenCAD2D
                 if (c.Database.TextStyleTable.Has(typed))
                 {
                     string chosen = c.Database.TextStyleTable[typed].Name;
+                    effectiveStyle = chosen;
                     changes.Add(e => ((DxfDBText)e).TextStyleName = chosen);
                 }
                 else
@@ -343,49 +377,72 @@ namespace OpenCAD2D
                 }
             }
 
+            DxfTextStyleTableRecord styleRecord =
+                !string.IsNullOrEmpty(effectiveStyle) && c.Database.TextStyleTable.Has(effectiveStyle)
+                    ? c.Database.TextStyleTable[effectiveStyle]
+                    : null;
+            double fixedHeight = styleRecord != null && styleRecord.TextSize > 0.0 ? styleRecord.TextSize : 0.0;
             GeoPoint2 anchor = place ?? Flat(held);
 
-            while (true)
+            if (!aligned)
             {
-                yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(text.Height));
-
-                if (c.Input.Kind != CadInputKind.Number)
+                if (fixedHeight > 0.0)
                 {
-                    break;
+                    if (Math.Abs(text.Height - fixedHeight) > 1E-12)
+                    {
+                        double styleHeight = fixedHeight;
+                        changes.Add(e => ((DxfDBText)e).Height = styleHeight);
+                    }
                 }
-
-                double height = c.Input.Number;
-
-                if (!(height > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(height))
+                else
                 {
-                    c.Write("Value must be positive and nonzero.");
-                    continue;
-                }
+                    while (true)
+                    {
+                        yield return CadPrompt.ForDistance("Specify new height", anchor, null, Length(text.Height));
 
-                changes.Add(e => ((DxfDBText)e).Height = height);
-                break;
+                        if (c.Input.Kind != CadInputKind.Number)
+                        {
+                            break;
+                        }
+
+                        double height = c.Input.Number;
+
+                        if (!(height > c.Session.Tolerance.EqualPoint) || !Guard.IsFinite(height))
+                        {
+                            c.Write("Value must be positive and nonzero.");
+                            continue;
+                        }
+
+                        changes.Add(e => ((DxfDBText)e).Height = height);
+                        break;
+                    }
+                }
             }
 
-            yield return CadPrompt.ForAngle(
-                "Specify new rotation angle",
-                anchor,
-                null,
-                Counted(c, c.Session.Ucs.AngleToUcs(text.Rotation))
-            );
-
-            if (c.Input.Kind == CadInputKind.Number)
+            if (!twoPoints)
             {
-                double angle = c.Session.Ucs.AngleToWorld(c.Input.Number);
-                angle -= Math.Floor(angle / (2.0 * Math.PI)) * 2.0 * Math.PI;
-                double turned = angle >= 2.0 * Math.PI ? 0.0 : angle;
-                changes.Add(e => ((DxfDBText)e).Rotation = turned);
+                yield return CadPrompt.ForAngle(
+                    "Specify new rotation angle",
+                    anchor,
+                    null,
+                    Counted(c, c.Session.Ucs.AngleToUcs(text.Rotation))
+                );
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    double angle = c.Session.Ucs.AngleToWorld(c.Input.Number);
+                    angle -= Math.Floor(angle / (2.0 * Math.PI)) * 2.0 * Math.PI;
+                    double turned = angle >= 2.0 * Math.PI ? 0.0 : angle;
+                    changes.Add(e => ((DxfDBText)e).Rotation = turned);
+                }
             }
 
             var definition = text as DxfAttributeDefinition;
+            bool isConstant = definition != null && definition.Constant;
 
             if (definition != null)
             {
-                // An attribute definition goes on to its tag, its prompt and its default value, as AutoCAD asks them.
+                // An attribute definition goes on to its tag, its prompt (unless constant) and its value, as AutoCAD asks them.
                 yield return CadPrompt.ForString("Enter new tag", definition.Tag);
 
                 if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0)
@@ -402,18 +459,23 @@ namespace OpenCAD2D
                     }
                 }
 
-                yield return CadPrompt.ForString("Enter new prompt", definition.Prompt).AllowingSpaces();
-
-                if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
+                if (!isConstant)
                 {
-                    string asked = c.Input.Text;
-                    changes.Add(e => ((DxfAttributeDefinition)e).Prompt = asked);
+                    yield return CadPrompt.ForString("Enter new prompt", definition.Prompt).AllowingSpaces();
+
+                    if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
+                    {
+                        string asked = c.Input.Text;
+                        changes.Add(e => ((DxfAttributeDefinition)e).Prompt = asked);
+                    }
                 }
             }
 
-            yield return CadPrompt
-                .ForString(definition != null ? "Enter new default value" : "Enter new text", text.TextString)
-                .AllowingSpaces();
+            string valuePrompt =
+                isConstant ? "New value"
+                : definition != null ? "Enter new default value"
+                : "Enter new text";
+            yield return CadPrompt.ForString(valuePrompt, text.TextString).AllowingSpaces();
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
             {
@@ -431,6 +493,11 @@ namespace OpenCAD2D
                     foreach (Action<DxfEntity> change in changes)
                     {
                         change(entity);
+                    }
+
+                    if (twoPoints && entity is DxfDBText updated)
+                    {
+                        RealignDbText(s.Document, updated);
                     }
                 });
             }
@@ -573,19 +640,28 @@ namespace OpenCAD2D
                                 break;
                             }
 
+                            string unprefixed = typed.TrimStart('_');
+
                             if (
-                                (
-                                    int.TryParse(
-                                        typed,
-                                        NumberStyles.Integer,
-                                        CultureInfo.InvariantCulture,
-                                        out int index
-                                    ) && (index < 1 || index > 255)
+                                int.TryParse(
+                                    unprefixed,
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out int index
                                 )
-                                || CadPropertyEditor.ParseColor(typed, out parsed) != null
                             )
                             {
-                                c.Write("Invalid color number.");
+                                if (index < 1 || index > 255)
+                                {
+                                    c.Write("Invalid color number.");
+                                    continue;
+                                }
+
+                                parsed = DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)index);
+                            }
+                            else if (CadPropertyEditor.ParseColor(unprefixed, out parsed) != null)
+                            {
+                                c.Write("A color number or standard color name is required.");
                                 continue;
                             }
                         }
@@ -607,8 +683,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
-                        double level = c.Input.Number;
-                        ChangeEach(c, "Elevation", e => null, Length(level), e => SetElevation(e, level));
+                        ApplyElevation(c, c.Input.Number);
                     }
                 }
                 else if (c.Input.Is("LAyer"))
@@ -771,8 +846,7 @@ namespace OpenCAD2D
 
                     if (c.Input.Kind == CadInputKind.Number)
                     {
-                        double depth = c.Input.Number;
-                        ChangeEach(c, "Thickness", e => null, Length(depth), e => SetThickness(e, depth));
+                        ApplyThickness(c, c.Input.Number);
                     }
                 }
                 else if (c.Input.Is("TRansparency"))
@@ -831,8 +905,83 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Material"))
                 {
-                    yield return CadPrompt.ForString("Enter new material name", "ByLayer");
-                    c.Write("Materials are not held by the presenter: the material is not changed.");
+                    string offered = CommonEntityText(
+                        c,
+                        e => EntityMaterialName(db, e),
+                        StringComparer.OrdinalIgnoreCase
+                    );
+                    List<MaterialEntry> entries = MaterialEntries(db);
+
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Enter new material name", offered);
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            break;
+                        }
+
+                        string typed = c.Input.Text.Trim();
+
+                        if (typed.Length == 0)
+                        {
+                            break;
+                        }
+
+                        string resolvedName = null;
+                        string resolvedHandle = null;
+
+                        if (string.Equals(typed, "ByLayer", StringComparison.OrdinalIgnoreCase))
+                        {
+                            resolvedName = "ByLayer";
+                        }
+                        else if (string.Equals(typed, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                        {
+                            resolvedName = "ByBlock";
+                            DxfDBDictionary dict = db.MaterialDictionary;
+                            resolvedHandle =
+                                dict != null && dict.Contains("ByBlock") ? dict.GetAt("ByBlock")?.Handle : null;
+                        }
+                        else
+                        {
+                            MaterialEntry found = entries.FirstOrDefault(m =>
+                                string.Equals(m.Name, typed, StringComparison.OrdinalIgnoreCase)
+                            );
+
+                            if (found == null)
+                            {
+                                c.Write("Cannot find material \"" + typed + "\".");
+                                continue;
+                            }
+
+                            resolvedName = found.Name;
+                            resolvedHandle = found.Handle;
+                        }
+
+                        if (string.Equals(resolvedName, "ByLayer", StringComparison.OrdinalIgnoreCase))
+                        {
+                            ChangeEach(
+                                c,
+                                "Material",
+                                e => EntityMaterialName(db, e),
+                                "ByLayer",
+                                e => e.Item.File.SetCommon(e.Item, 347, null)
+                            );
+                        }
+                        else if (!string.IsNullOrEmpty(resolvedHandle))
+                        {
+                            string handle = resolvedHandle;
+                            ChangeEach(
+                                c,
+                                "Material",
+                                e => EntityMaterialName(db, e),
+                                resolvedName,
+                                e => e.Item.File.SetCommon(e.Item, 347, handle)
+                            );
+                        }
+
+                        break;
+                    }
                 }
                 else if (c.Input.Is("PLotstyle"))
                 {
@@ -1107,6 +1256,15 @@ namespace OpenCAD2D
                     z = first;
                     return true;
                 }
+                case DxfDimension dimension:
+                    if (Math.Abs(dimension.Normal.X) > 1E-9 || Math.Abs(dimension.Normal.Y) > 1E-9)
+                    {
+                        z = 0.0;
+                        return false;
+                    }
+
+                    z = dimension.Normal.Z < 0.0 ? -dimension.Elevation : dimension.Elevation;
+                    return true;
                 case DxfTolerance tolerance:
                     z = tolerance.Location.Z;
                     return true;
@@ -1299,7 +1457,265 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>Gives an entity the elevation, as AutoCAD's Elev does: the z of every point of a line, circle, arc, text, block or point, the elevation of a polyline; any other kind is left.</summary>
+        private enum ElevationAction
+        {
+            Move,
+            DifferingZ,
+            Unsupported,
+        }
+
+        private static ElevationAction ClassifyElevation(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfLine line:
+                    return Math.Abs(line.StartPoint.Z - line.EndPoint.Z) > 1E-9
+                        ? ElevationAction.DifferingZ
+                        : ElevationAction.Move;
+                case DxfCircle _:
+                case DxfArc _:
+                case DxfDBText _:
+                case DxfMText _:
+                case DxfBlockReference _:
+                case DxfDBPoint _:
+                case DxfPolyline _:
+                case DxfPolyline2d _:
+                case DxfHatch _:
+                    return ElevationAction.Move;
+                case DxfEllipse ellipse:
+                    return TryGetElevation(ellipse, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
+                case DxfSolid solid:
+                    return TryGetElevation(solid, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
+                case DxfSpline spline:
+                    return TryUniformSplineZ(spline, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
+                case DxfLeader leader when leader.NumVertices > 0:
+                    return ElevationAction.Move;
+                case DxfRay ray:
+                    return Math.Abs(ray.UnitDir.Z) > 1E-9 ? ElevationAction.Unsupported : ElevationAction.Move;
+                case DxfXline xline:
+                    return Math.Abs(xline.UnitDir.Z) > 1E-9 ? ElevationAction.Unsupported : ElevationAction.Move;
+                case DxfDimension dimension:
+                    return Math.Abs(dimension.Normal.X) > 1E-9 || Math.Abs(dimension.Normal.Y) > 1E-9
+                        ? ElevationAction.Unsupported
+                        : ElevationAction.Move;
+                case DxfPolyline3d _:
+                    return ElevationAction.DifferingZ;
+                default:
+                    return ElevationAction.Unsupported;
+            }
+        }
+
+        private static void ApplyElevation(CadCommandContext c, double level)
+        {
+            var handles = new List<string>();
+            var records = new List<CadEditRecord>();
+            var unsupportedKinds = new List<string>();
+            bool hasDifferingZ = false;
+            bool disassociatedHatch = false;
+            string shown = Length(level);
+
+            foreach (string handle in c.Selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                switch (ClassifyElevation(entity))
+                {
+                    case ElevationAction.Move:
+                        handles.Add(handle);
+                        records.Add(
+                            new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Elevation", null, shown)
+                        );
+
+                        if (entity is DxfHatch hatch && hatch.Associative)
+                        {
+                            disassociatedHatch = true;
+                        }
+
+                        break;
+                    case ElevationAction.DifferingZ:
+                        hasDifferingZ = true;
+                        break;
+                    case ElevationAction.Unsupported:
+                        unsupportedKinds.Add(ChangeKindName(entity));
+                        break;
+                }
+            }
+
+            if (handles.Count > 0)
+            {
+                c.Apply(records, s =>
+                {
+                    foreach (string handle in handles)
+                    {
+                        if (s.IsHandled(handle))
+                        {
+                            continue;
+                        }
+
+                        DxfEntity entity = s.Document.FindEntity(handle);
+
+                        if (entity != null)
+                        {
+                            SetElevation(entity, level);
+                        }
+                    }
+                });
+            }
+
+            if (hasDifferingZ)
+            {
+                c.Write("Cannot change elevation of objects with differing Z coordinates.");
+            }
+
+            foreach (string kind in unsupportedKinds)
+            {
+                c.Write("Cannot change elevation of " + kind + ".");
+            }
+
+            if (disassociatedHatch)
+            {
+                c.Write(CadHatchAssociation.DisassociatedNotice);
+            }
+        }
+
+        private static void ApplyThickness(CadCommandContext c, double depth)
+        {
+            var handles = new List<string>();
+            var records = new List<CadEditRecord>();
+            var unsupportedKinds = new List<string>();
+            var seenKinds = new HashSet<string>(StringComparer.Ordinal);
+            string shown = Length(depth);
+
+            foreach (string handle in c.Selected)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                if (CadPropertyEditor.TryGetThickness(entity, out _))
+                {
+                    handles.Add(handle);
+                    records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Thickness", null, shown));
+                }
+                else
+                {
+                    string kind = ChangeKindName(entity);
+
+                    if (seenKinds.Add(kind))
+                    {
+                        unsupportedKinds.Add(kind);
+                    }
+                }
+            }
+
+            if (handles.Count > 0)
+            {
+                c.Apply(records, s =>
+                {
+                    foreach (string handle in handles)
+                    {
+                        if (s.IsHandled(handle))
+                        {
+                            continue;
+                        }
+
+                        DxfEntity entity = s.Document.FindEntity(handle);
+
+                        if (entity != null)
+                        {
+                            CadPropertyEditor.TrySetThickness(entity, depth);
+                        }
+                    }
+                });
+            }
+
+            foreach (string kind in unsupportedKinds)
+            {
+                c.Write("Cannot change thickness for " + kind + ".");
+            }
+        }
+
+        /// <summary>The entity type label AutoCAD 2021 writes in CHANGE/CHPROP elevation and thickness refusal lines.</summary>
+        private static string ChangeKindName(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfMText _:
+                    return "MTEXT";
+                case DxfEllipse _:
+                    return "ELLIPSE";
+                case DxfSpline _:
+                    return "SPLINE";
+                case DxfLeader _:
+                    return "LEADER";
+                case DxfHatch _:
+                    return "HATCH";
+                case DxfTable _:
+                    return "ACAD_TABLE";
+                case DxfBlockReference _:
+                    return "BLOCKs";
+                case DxfDimension _:
+                    return "DIMENSION";
+                case DxfTolerance _:
+                    return "TOLERANCE";
+                case DxfRay _:
+                    return "RAY";
+                case DxfXline _:
+                    return "XLINE";
+                case DxfMLeader _:
+                    return "MULTILEADER";
+                case DxfWipeout _:
+                    return "WIPEOUT";
+                case DxfFace _:
+                    return "3DFACEs";
+                case DxfPolyline3d _:
+                    return "3D Polylines";
+                case DxfViewport _:
+                    return "Viewports";
+                case DxfRasterImage _:
+                    return "IMAGE";
+                default:
+                    return entity.DxfName;
+            }
+        }
+
+        private static string EntityMaterialName(DxfDatabase db, DxfEntity entity)
+        {
+            string handle = entity.Item.File.CommonValueOf(entity.Item, 347)?.Trim();
+
+            if (string.IsNullOrEmpty(handle))
+            {
+                return "ByLayer";
+            }
+
+            DxfDBDictionary dict = db.MaterialDictionary;
+
+            if (dict != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in dict)
+                {
+                    if (
+                        entry.Value != null
+                        && string.Equals(entry.Value.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        return entry.Key;
+                    }
+                }
+            }
+
+            return "ByLayer";
+        }
+
+        /// <summary>Gives a supported entity the elevation, as AutoCAD's Elev does, keeping INSERT attributes at their original Z and dropping HATCH associativity.</summary>
         private static void SetElevation(DxfEntity entity, double level)
         {
             switch (entity)
@@ -1324,8 +1740,26 @@ namespace OpenCAD2D
                     ellipse.Center = new GeoPoint3(ellipse.Center.X, ellipse.Center.Y, level);
                     break;
                 case DxfBlockReference block:
-                    block.Position = new GeoPoint3(block.Position.X, block.Position.Y, level);
+                {
+                    double dz = level - block.Position.Z;
+
+                    if (Math.Abs(dz) > 1E-12)
+                    {
+                        block.Position = new GeoPoint3(block.Position.X, block.Position.Y, level);
+
+                        if (block.AttributeCollection.Count > 0)
+                        {
+                            GeoTransform3 undoAttributes = GeoTransform3.Translation(new GeoVector3(0.0, 0.0, -dz));
+
+                            foreach (DxfAttributeReference attribute in block.AttributeCollection)
+                            {
+                                attribute.TransformBy(undoAttributes);
+                            }
+                        }
+                    }
+
                     break;
+                }
                 case DxfDBPoint point:
                     point.Position = new GeoPoint3(point.Position.X, point.Position.Y, level);
                     break;
@@ -1337,15 +1771,43 @@ namespace OpenCAD2D
                     break;
                 case DxfHatch hatch:
                     hatch.Elevation = hatch.Normal.Z < 0.0 ? -level : level;
+
+                    if (hatch.Associative)
+                    {
+                        hatch.Associative = false;
+                    }
+
                     break;
-                case DxfTolerance tolerance:
-                    tolerance.Location = new GeoPoint3(tolerance.Location.X, tolerance.Location.Y, level);
+                case DxfSolid solid:
+                    solid.TransformBy(
+                        GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - solid.GetPointAt(0).Z))
+                    );
                     break;
+                case DxfRay ray:
+                    ray.BasePoint = new GeoPoint3(ray.BasePoint.X, ray.BasePoint.Y, level);
+                    break;
+                case DxfXline xline:
+                    xline.BasePoint = new GeoPoint3(xline.BasePoint.X, xline.BasePoint.Y, level);
+                    break;
+                case DxfSpline spline:
+                    if (TryUniformSplineZ(spline, out double splineZ))
+                    {
+                        spline.TransformBy(GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - splineZ)));
+                    }
+
+                    break;
+                case DxfLeader leader when leader.NumVertices > 0:
+                    leader.TransformBy(
+                        GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - leader.VertexAt(0).Z))
+                    );
+                    break;
+                case DxfDimension dimension:
+                {
+                    double oldZ = dimension.Normal.Z < 0.0 ? -dimension.Elevation : dimension.Elevation;
+                    dimension.TransformBy(GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - oldZ)));
+                    break;
+                }
             }
         }
-
-        /// <summary>Gives an entity the thickness: a line, circle, arc, text, point, solid or polyline; any other kind is left.</summary>
-        private static void SetThickness(DxfEntity entity, double depth) =>
-            CadPropertyEditor.TrySetThickness(entity, depth);
     }
 }
