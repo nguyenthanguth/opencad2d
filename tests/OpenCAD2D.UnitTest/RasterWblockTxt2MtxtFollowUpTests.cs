@@ -189,7 +189,9 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        // AutoCAD 2021 headless accoreconsole textbox (txt.shx and arial.ttf h=10):
+        // AutoCAD 2021 headless accoreconsole measured only TEXT textbox widths (txt.shx and arial.ttf h=10): %%1234 and
+        // {4 are both 13.333333 wide (the 3-digit rule). TXT2MTXT is not in accoreconsole, so the MTEXT contents below
+        // pin how OpenCAD2D converts:
         // %%065 -> 'A', %%c/%%d/%%p kept for MTEXT (∅/°/±), %%% -> '%', %%9999 -> (char)999 + '9' (3-digit rule),
         // %%1234 -> escaped '{' + '4', %%000A -> NUL dropped leaving 'A'.
         [InlineData("%%065", "A", "A")]
