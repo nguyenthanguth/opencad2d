@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `command-s` now honours `PAUSE` (`"\\"`) at the prompt where it appears before feeding subsequent arguments, drops trailing `PAUSE` after the command ends, and starts its named command cleanly when another `(command)` is still open (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `command`, `vl-cmdf` and `command-s` now accept `(ename pt)` entity-pick lists (with `pt` in the current UCS) at selection and single-object prompts such as `OFFSET`, `TRIM` and `ERASE`, matching AutoCAD 2021 (`docs/presenter/lisp.md`).
+- **FIXED.** User-defined `defun c:` commands can now be invoked transparently (`'name`, `'_name`, `'_.name`) inside active commands, feeding their return values back to the interrupted prompt without a `Resuming` line (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vl-cmdf` now raises `invalid data type or data overflow:` on bad symbols/functions and returns `nil` after `Application ERROR: Invalid entity/point list.` / `Invalid type sent as command input` on bad lists or `T`, while idle `(command)` and `(vl-cmdf)` write `*Cancel*` and `(command-s)` is a no-op (`docs/presenter/lisp.md`).
 - **NEW.** Added `PSETUPIN` and `-PSETUPIN` to import named page setups from DWG/DWT/DXF drawings with `?`, wildcards and `Redefine it? [Yes/No] <N>:` prompts (`docs/presenter/plot.md`).
 - **FIXED.** `-PUBLISH` now prompts `Enter name of sheet list <>:`, accepts paths with spaces and default `.dsd` extension, remembers the last sheet list opened, and repeats on missing files (`docs/presenter/plot.md`).
 - **FIXED.** `-PLOTSTAMP` now matches AutoCAD 2021 startup defaults (`Times New Roman`, `my plot log.log`), prompt formatting (`[...] :`, `<>:`), `Value must be positive and nonzero.` on non-positive text height, and silent exit on invalid keywords or offsets (`docs/presenter/plot.md`).

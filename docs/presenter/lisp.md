@@ -221,7 +221,11 @@ A `c:` command can be typed in either case and is offered by AutoComplete from i
 does any command. A command that changes nothing leaves no undo step. It is the evaluation of its function, not a command
 with a body of its own, so the function can run commands with [`command`](#commands-command-and-vl-cmdf) and ask the user
 with the [get functions](#asking-the-user): while it waits, the prompt it asks is the one on the command line, and the
-object snaps, transparent ZOOM and PAN, and the refusal messages work at it as at any prompt.
+object snaps, transparent ZOOM and PAN, and the refusal messages work at it as at any prompt. Typing `'name` (or `'_name`,
+`'_.name`) at a non-text prompt of another command runs `c:name` transparently with the outer command still active
+(`CMDACTIVE = 1`, no `Resuming` line), feeding any returned point, number, string or selection back to the prompt (a
+transparent built-in such as `'ID` still wins over `c:id`, while a non-transparent built-in such as `'CIRCLE` yields to
+`c:circle`; inside `(command ...)` transparent `c:` calls do not reenter LISP).
 
 ## Loading
 
@@ -674,10 +678,11 @@ Command: nil
 | an integer or a real | its text, so `5` and `2.5` are typed as they read; a real goes in at full precision, not to the six digits it prints with |
 | a list of two or three numbers | a point, in the current UCS |
 | an entity name | picks that entity at "Select objects:", or at a prompt that asks for one object |
+| a list `(ename pt)` | picks `ename` with `pt` (a 2D or 3D point in the current UCS, as `entsel` returns) as the pick point at `"Select objects:"` or a single-object prompt (`OFFSET`, `TRIM`, `EXTEND`, `FILLET`, `CHAMFER`), and is refused at a point prompt (`Invalid point.`) |
 | a selection set | gives its objects, still alive, at "Select objects:" (`1 found` for a set of two when one of them has been erased), and its first object at a prompt for one |
 | `nil` | cancels the command running, and writes no `*Cancel*` line; with no command running it does nothing |
 | `PAUSE` | the symbol, whose value is `"\\"`: waits for the user to answer the prompt the command is at, then goes on with the next argument when the command asks its next prompt or ends |
-| anything else | the error `bad argument value: AutoCAD command: LINE` for `(command 'line ...)` |
+| anything else | in `command`, `; error: bad argument value: AutoCAD command: LINE`; in `vl-cmdf`, validated up front before starting any command: a bad list prints `Application ERROR: Invalid entity/point list.` and returns `nil`, `T` prints `Application ERROR: Invalid type sent as command input` and returns `nil`, and another symbol or function raises `invalid data type or data overflow: <value>` |
 
 A name that is no command writes `<name> Unknown command "NAME".  Press F1 for help.` and `command` goes on with the next
 argument, with no error. A `c:` command is not found by `command`: typing `GHP` runs a routine, but `(command "GHP")` is an
@@ -686,7 +691,8 @@ prompt and `1 found` on two.
 
 **Refusals.** A prompt that refuses an argument writes its refusal, `Invalid point.` or `Point or option keyword required.`.
 `command` then fails with `Function cancelled` and leaves the command at its prompt; `vl-cmdf` writes the same refusal,
-passes nothing more and gives `T`. `(command)` with no argument cancels the command running.
+passes nothing more and gives `T`. `(command)` and `(vl-cmdf)` with no argument cancel the command running silently (returning
+`nil` and `T`), or write `*Cancel*` when no command is active.
 
 ```text
 Command: (command "LINE" "(list 0 100)" "10,100" "")
@@ -744,19 +750,24 @@ a group), where a profile without the settings starts with Yes and Yes.
 
 ### command-s
 
-`command-s` takes the same arguments and gives `nil`, but it feeds one command and never lets the routine go on half way.
-The first argument names the command; each of the others answers its prompts in turn. A prompt that refuses one writes its
-words and takes the next argument at the same prompt, where `command` would give `Function cancelled`:
-`(command-s "_.CIRCLE" "0,0" "abc" "7")` writes `Requires numeric radius, point on circumference, or "D".` and makes a circle
-of radius 7. When the command has ended, the arguments left are dropped (`(command-s "_.POINT" "0,0" "_.POINT" "1,1")` makes one
-point); when the arguments run out first, the routine waits until the command ends, whatever the user types going to it, and
-Esc gives `nil`, not `Function cancelled`. A transparent command in the arguments (`"'_.ZOOM"`) runs inside the command. With
+`command-s` takes the same arguments (including `(ename pt)` pick lists and `PAUSE`) and gives `nil`, but it feeds one command
+and never lets the routine go on half way. The first argument names the command (validated up front even when another command is
+already open: if a `(command)` is waiting at a prompt, `command-s` starts its own command cleanly rather than feeding the name
+into the open prompt, resuming a same-evaluation `(command)` afterwards); each of the others answers its prompts in turn, with
+`PAUSE` stopping at that prompt for the user before feeding the following arguments (and Esc ending with `nil`, not `Function
+cancelled`). A prompt that refuses one writes its words and takes the next argument at the same prompt, where `command` would
+give `Function cancelled`: `(command-s "_.CIRCLE" "0,0" "abc" "7")` writes `Requires numeric radius, point on circumference,
+or "D".` and makes a circle of radius 7. When the command has ended, the arguments left (including any trailing `PAUSE`) are
+dropped (`(command-s "_.POINT" "0,0" "_.POINT" "1,1")` makes one point); when the arguments run out first, the routine waits
+until the command ends, whatever the user types going to it, and Esc gives `nil`, not `Function cancelled`. `(command-s)` with
+no arguments is a no-op returning `nil`. A transparent command in the arguments (`"'_.ZOOM"`) runs inside the command. With
 CMDECHO on, the value follows the last line the command wrote (`Specify radius of circle or [Diameter]: 5 nil`) where `command`
 starts a Command prompt for it.
 
 A first argument that names no command, an empty one or a number is `; error: Unknown (command-s) failure.`, and `nil` and a
-list that is no point are written first as `Application ERROR: Invalid type sent as command input` and `Application ERROR:
-Invalid entity/point list.`, before anything has run; a symbol or a function is `Invalid data type for (command-s).`.
+list that is neither a point nor an `(ename pt)` pair are written first as `Application ERROR: Invalid type sent as command
+input` and `Application ERROR: Invalid entity/point list.`, before anything has run; a symbol or a function is `Invalid data
+type for (command-s).`.
 
 `command` and `vl-cmdf` are refused in `*error*` unless the routine said before the error that its handler uses them:
 
