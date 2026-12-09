@@ -501,13 +501,11 @@ namespace OpenCAD2D.UnitTest
                 Height = 3,
             };
             cover.Database.Layouts.Single(l => l.LayoutName == "Sheet").BlockTableRecord.AppendEntity(text);
-            CadFields.Set(
-                text,
-                "%<\\AcVar Date \\f \"yyyy\">%",
-                new CadFieldContext(cover) { Now = new DateTime(2000, 1, 2) }
-            );
+            cover.Database.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "Old" }.ToDatabaseSummaryInfo();
+            CadFields.Set(text, "%<\\AcVar Author>%", new CadFieldContext(cover));
+            cover.Database.SummaryInfo = new DxfDatabaseSummaryInfoBuilder { Author = "New" }.ToDatabaseSummaryInfo();
             cover.SaveAs(project.Cover);
-            Assert.Equal("2000", YearIn(project.Cover, null));
+            Assert.Equal("Old", YearIn(project.Cover, null));
             CadTransmittal on = Transmittal(project);
             CadTransmittal off = Transmittal(project);
             off.UpdateFields = false;
@@ -522,11 +520,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(File.ReadAllBytes(project.Cover), ReadEntry(archive, "cover.dwg"));
             }
 
-            Assert.Equal(
-                DateTime.Now.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                YearIn(ZipOf("fields-on"), "cover.dwg")
-            );
-            Assert.Equal("2000", YearIn(project.Cover, null));
+            Assert.Equal("New", YearIn(ZipOf("fields-on"), "cover.dwg"));
+            Assert.Equal("Old", YearIn(project.Cover, null));
         }
 
         private string YearIn(string zipOrDrawing, string entry)

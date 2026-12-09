@@ -438,6 +438,7 @@ namespace OpenCAD2D
             {
                 child.Code = inner;
                 child.Format = DxfField.FormatOf(child.Code);
+                ApplyDefaultOption(child);
                 return child;
             }
 
@@ -484,8 +485,22 @@ namespace OpenCAD2D
 
             child.Code = code.ToString();
             child.Format = DxfField.FormatOf(child.Code);
+            ApplyDefaultOption(child);
             return child;
         }
+
+        private static void ApplyDefaultOption(DxfFieldDraft child)
+        {
+            if (IsDateCode(child.Code))
+            {
+                child.Option = DxfFieldDraft.OnDemand;
+            }
+        }
+
+        /// <summary>Whether the code is of the variable Date (case-insensitive), which AutoCAD 2021 evaluates on demand only (91 = 32).</summary>
+        private static bool IsDateCode(string code) =>
+            code.StartsWith(@"\AcVar Date", StringComparison.OrdinalIgnoreCase)
+            && (code.Length == 11 || code[11] == ' ' || code[11] == '\\');
 
         /// <summary>Where the marker that closes the one opened at an index stands, markers inside it counted; -1 where none does.</summary>
         internal static int Closing(string text, int open)
@@ -1755,6 +1770,8 @@ namespace OpenCAD2D
 
         // ---- Evaluation ----
 
+        private static bool IsFresh(DxfFieldDraft field) => field.Status == 1 && field.State == DxfFieldDraft.Fresh;
+
         /// <summary>
         /// Evaluates a text field and the fields it holds: each child's value, state and status, the words the code comes to
         /// (each field's words in its place, escaped as an MTEXT's words are for an MTEXT) and the checksum of them kept by the text
@@ -1768,7 +1785,7 @@ namespace OpenCAD2D
         {
             if (draft.Evaluator != "_text")
             {
-                if (context.Reason == CadFieldContexts.Demand || Holds(draft, context.Reason))
+                if (context.Reason == CadFieldContexts.Demand || IsFresh(draft) || Holds(draft, context.Reason))
                 {
                     EvaluateOne(draft, context);
                 }
@@ -1778,7 +1795,7 @@ namespace OpenCAD2D
 
             foreach (DxfFieldDraft child in draft.Children)
             {
-                if (context.Reason == CadFieldContexts.Demand || Holds(child, context.Reason))
+                if (context.Reason == CadFieldContexts.Demand || IsFresh(child) || Holds(child, context.Reason))
                 {
                     EvaluateOne(child, context);
                 }
@@ -1850,13 +1867,13 @@ namespace OpenCAD2D
 
             foreach (DxfFieldDraft nested in field.Children)
             {
-                if (context.Reason == CadFieldContexts.Demand || Holds(nested, context.Reason))
+                if (context.Reason == CadFieldContexts.Demand || IsFresh(nested) || Holds(nested, context.Reason))
                 {
                     EvaluateOne(nested, context, depth + 1);
                 }
             }
 
-            if (context.Reason != CadFieldContexts.Demand && (field.Option & context.Reason) == 0)
+            if (context.Reason != CadFieldContexts.Demand && !IsFresh(field) && (field.Option & context.Reason) == 0)
             {
                 return;
             }
@@ -1887,7 +1904,7 @@ namespace OpenCAD2D
                     Diesel(field, format, context);
                     break;
                 case "AcExpr":
-                    Formula(field, format);
+                    Formula(field, format, context);
                     break;
                 default:
                     Fail(field, format, 4, 0, 41);
@@ -1930,10 +1947,17 @@ namespace OpenCAD2D
             Done(field, format, new DxfFieldValue { Type = 4, Text = text }, parsed.Words(text));
         }
 
-        // The name of an AcVar field: what follows the evaluator up to a blank or a switch.
+        // The name of an AcVar field: what follows the evaluator up to a blank or a switch (CustomDP.<name> may contain spaces up to a switch).
         private static string NameOf(string code, string evaluator)
         {
             string rest = code.Substring(Math.Min(code.Length, evaluator.Length + 1)).TrimStart();
+
+            if (rest.StartsWith("CustomDP.", StringComparison.OrdinalIgnoreCase))
+            {
+                int slash = rest.IndexOf('\\');
+                return (slash < 0 ? rest : rest.Substring(0, slash)).TrimEnd();
+            }
+
             int end = 0;
 
             while (end < rest.Length && !char.IsWhiteSpace(rest[end]) && rest[end] != '\\')
@@ -2001,7 +2025,7 @@ namespace OpenCAD2D
                 case "PLOTDATE":
                 case "PAPERSIZE":
                 case "PLOTSTYLETABLE":
-                case "PLOTDEVICENAME":
+                case "DEVICENAME":
                 case "PAGESETUPNAME":
                 case "PLOTORIENTATION":
                 case "PLOTSCALE":
@@ -2024,7 +2048,9 @@ namespace OpenCAD2D
                         field,
                         format,
                         new DxfFieldValue { Type = 1, Long = (int)Math.Min(size, int.MaxValue) },
-                        parsed.IsNumeric ? parsed.Number(size, false) : size.ToString(CultureInfo.InvariantCulture)
+                        parsed.IsNumeric
+                            ? parsed.WholeNumber(size, database)
+                            : size.ToString(CultureInfo.InvariantCulture)
                     );
                     return;
                 case "AUTHOR":
@@ -2056,11 +2082,32 @@ namespace OpenCAD2D
                     return;
             }
 
+            if (name.StartsWith("CustomDP.", StringComparison.OrdinalIgnoreCase))
+            {
+                CustomProperty(field, name.Substring(9), format, context);
+                return;
+            }
+
             string value = SystemVariable(name, context);
 
             if (value == null)
             {
                 Fail(field, format, 64, 3, 43);
+                return;
+            }
+
+            if (
+                parsed.BooleanFormat >= 0
+                && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int whole)
+            )
+            {
+                Done(field, format, new DxfFieldValue { Type = 1, Long = whole }, parsed.Boolean(whole != 0));
+                return;
+            }
+
+            if ((parsed.HasPointMask || parsed.IsNumeric) && TryParsePoint(value, out double[] coords))
+            {
+                FormatPoint(field, format, parsed, coords, database);
                 return;
             }
 
@@ -2071,11 +2118,106 @@ namespace OpenCAD2D
                 && !double.IsInfinity(number)
             )
             {
-                Done(field, format, new DxfFieldValue { Type = 2, Double = number }, parsed.Number(number, false));
+                Done(
+                    field,
+                    format,
+                    new DxfFieldValue { Type = 2, Double = number },
+                    parsed.Number(number, false, database)
+                );
                 return;
             }
 
             Text(field, format, value);
+        }
+
+        private static void CustomProperty(DxfFieldDraft field, string key, string format, CadFieldContext context)
+        {
+            foreach (KeyValuePair<string, string> entry in context.GetSummaryInfo().CustomProperties)
+            {
+                if (string.Equals(entry.Key, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    Summary(field, format, entry.Value);
+                    return;
+                }
+            }
+
+            Fail(field, format, 64, 3, 43);
+        }
+
+        private static bool TryParsePoint(string text, out double[] coords)
+        {
+            coords = null;
+
+            if (string.IsNullOrEmpty(text) || text.IndexOf(',') < 0)
+            {
+                return false;
+            }
+
+            string[] parts = text.Split(',');
+
+            if (parts.Length != 2 && parts.Length != 3)
+            {
+                return false;
+            }
+
+            var values = new double[parts.Length];
+
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (
+                    !double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double coord)
+                    || double.IsNaN(coord)
+                    || double.IsInfinity(coord)
+                )
+                {
+                    return false;
+                }
+
+                values[i] = coord;
+            }
+
+            coords = values;
+            return true;
+        }
+
+        private static void FormatPoint(
+            DxfFieldDraft field,
+            string format,
+            CadFieldFormat parsed,
+            double[] coords,
+            DxfDatabase database
+        )
+        {
+            var shown = new List<string>(coords.Length);
+            int mask = parsed.PointMask;
+
+            if ((mask & 1) != 0 && coords.Length >= 1)
+            {
+                shown.Add(parsed.IsNumeric ? parsed.Number(coords[0], false, database) : Six(coords[0]));
+            }
+
+            if ((mask & 2) != 0 && coords.Length >= 2)
+            {
+                shown.Add(parsed.IsNumeric ? parsed.Number(coords[1], false, database) : Six(coords[1]));
+            }
+
+            if ((mask & 4) != 0 && coords.Length >= 3)
+            {
+                shown.Add(parsed.IsNumeric ? parsed.Number(coords[2], false, database) : Six(coords[2]));
+            }
+
+            Done(
+                field,
+                format,
+                new DxfFieldValue
+                {
+                    Type = 32,
+                    X = coords.Length >= 1 ? coords[0] : 0.0,
+                    Y = coords.Length >= 2 ? coords[1] : 0.0,
+                    Z = coords.Length >= 3 ? coords[2] : 0.0,
+                },
+                string.Join(", ", shown)
+            );
         }
 
         private static void Summary(DxfFieldDraft field, string format, string value)
@@ -2215,7 +2357,40 @@ namespace OpenCAD2D
         {
             if (name == "PLOTDATE")
             {
+                if (context.Reason == CadFieldContexts.Plot)
+                {
+                    Done(
+                        field,
+                        format,
+                        new DxfFieldValue { Type = 8, Date = context.Now },
+                        CadFieldFormat.Date(context.Now, format, context.Culture)
+                    );
+                    return;
+                }
+
+                // AutoCAD 2021 keeps a previously plotted date across non-plot updates (status 32 = kContextError) and shows ---- until plotted.
+                if (field.Value != null && field.Value.Type == 8 && field.Value.Date != default(DateTime))
+                {
+                    DateTime plotted = field.Value.Date;
+                    Done(
+                        field,
+                        format,
+                        new DxfFieldValue { Type = 8, Date = plotted },
+                        CadFieldFormat.Date(plotted, format, context.Culture)
+                    );
+                    field.Status = 32;
+                    return;
+                }
+
+                if (!string.IsNullOrEmpty(field.Shown) && field.Shown != NoValue && field.Shown != Error)
+                {
+                    Done(field, format, new DxfFieldValue { Type = 4, Text = field.Shown }, field.Shown);
+                    field.Status = 32;
+                    return;
+                }
+
                 Nothing(field, format);
+                field.Status = 32;
                 return;
             }
 
@@ -2241,7 +2416,7 @@ namespace OpenCAD2D
                     field,
                     format,
                     new DxfFieldValue { Type = 2, Double = scale },
-                    parsed.IsNumeric ? parsed.Number(scale, false) : Six(scale)
+                    parsed.IsNumeric ? parsed.Number(scale, false, context.Document.Database) : Six(scale)
                 );
                 return;
             }
@@ -2255,10 +2430,16 @@ namespace OpenCAD2D
                     case "PAGESETUPNAME":
                         value = layout.PlotSettingsName;
                         break;
-                    case "PLOTDEVICENAME":
-                        value = string.IsNullOrEmpty(layout.PlotConfigurationName)
-                            ? "None"
-                            : layout.PlotConfigurationName;
+                    case "DEVICENAME":
+                        value =
+                            string.IsNullOrEmpty(layout.PlotConfigurationName)
+                            || string.Equals(
+                                layout.PlotConfigurationName,
+                                CadPlotSettings.NoneDevice,
+                                StringComparison.OrdinalIgnoreCase
+                            )
+                                ? "None"
+                                : layout.PlotConfigurationName;
                         break;
                     case "PLOTSTYLETABLE":
                         value = layout.CurrentStyleSheet;
@@ -2355,11 +2536,12 @@ namespace OpenCAD2D
                 return;
             }
 
+            DxfDatabase database = context.Document.Database;
             object value;
 
             try
             {
-                value = found.Read(entity);
+                value = found.ReadValue(entity, database);
             }
             catch (Exception exception)
                 when (exception is InvalidOperationException
@@ -2376,12 +2558,17 @@ namespace OpenCAD2D
             switch (found.Kind)
             {
                 case CadFieldKind.Text:
-                    Done(
-                        field,
-                        format,
-                        new DxfFieldValue { Type = 4, Text = (string)value },
-                        parsed.Words((string)value)
-                    );
+                    string textValue = (string)value;
+
+                    if (string.IsNullOrEmpty(textValue))
+                    {
+                        Nothing(field, format);
+                    }
+                    else
+                    {
+                        Done(field, format, new DxfFieldValue { Type = 4, Text = textValue }, parsed.Words(textValue));
+                    }
+
                     break;
                 case CadFieldKind.Whole:
                     int whole = Convert.ToInt32(value, CultureInfo.InvariantCulture);
@@ -2390,42 +2577,13 @@ namespace OpenCAD2D
                         format,
                         new DxfFieldValue { Type = 1, Long = whole },
                         parsed.BooleanFormat >= 0 ? parsed.Boolean(whole != 0)
-                            : parsed.IsNumeric ? parsed.Number(whole, false)
+                            : parsed.IsNumeric ? parsed.WholeNumber(whole, database)
                             : whole.ToString(CultureInfo.InvariantCulture)
                     );
                     break;
                 case CadFieldKind.Point:
                     var point = (GeoPoint3)value;
-                    var coords = new List<string>(3);
-                    int mask = parsed.PointMask;
-
-                    if ((mask & 1) != 0)
-                    {
-                        coords.Add(parsed.IsNumeric ? parsed.Number(point.X, false) : Six(point.X));
-                    }
-
-                    if ((mask & 2) != 0)
-                    {
-                        coords.Add(parsed.IsNumeric ? parsed.Number(point.Y, false) : Six(point.Y));
-                    }
-
-                    if ((mask & 4) != 0)
-                    {
-                        coords.Add(parsed.IsNumeric ? parsed.Number(point.Z, false) : Six(point.Z));
-                    }
-
-                    Done(
-                        field,
-                        format,
-                        new DxfFieldValue
-                        {
-                            Type = 32,
-                            X = point.X,
-                            Y = point.Y,
-                            Z = point.Z,
-                        },
-                        string.Join(", ", coords)
-                    );
+                    FormatPoint(field, format, parsed, new[] { point.X, point.Y, point.Z }, database);
                     break;
                 default:
                     double real = Convert.ToDouble(value, CultureInfo.InvariantCulture);
@@ -2433,7 +2591,7 @@ namespace OpenCAD2D
                         field,
                         format,
                         new DxfFieldValue { Type = 2, Double = real },
-                        parsed.IsNumeric ? parsed.Number(real, found.Kind == CadFieldKind.Angle) : Six(real)
+                        parsed.IsNumeric ? parsed.Number(real, found.Kind == CadFieldKind.Angle, database) : Six(real)
                     );
                     break;
             }
@@ -2474,7 +2632,7 @@ namespace OpenCAD2D
             Text(field, format, words);
         }
 
-        private static void Formula(DxfFieldDraft field, string format)
+        private static void Formula(DxfFieldDraft field, string format, CadFieldContext context)
         {
             string expression = StripFormat(field.Code, "\\AcExpr ");
 
@@ -2494,17 +2652,19 @@ namespace OpenCAD2D
                 return;
             }
 
+            DxfDatabase database = context.Document.Database;
             CadFieldFormat parsed = CadFieldFormat.Parse(format);
 
             if (whole)
             {
+                int rounded = (int)Math.Round(value);
                 Done(
                     field,
                     format,
-                    new DxfFieldValue { Type = 1, Long = (int)Math.Round(value) },
-                    parsed.IsNumeric
-                        ? parsed.Number(value, false)
-                        : Math.Round(value).ToString("0", CultureInfo.InvariantCulture)
+                    new DxfFieldValue { Type = 1, Long = rounded },
+                    parsed.BooleanFormat >= 0 ? parsed.Boolean(rounded != 0)
+                        : parsed.IsNumeric ? parsed.WholeNumber(value, database)
+                        : rounded.ToString(CultureInfo.InvariantCulture)
                 );
                 return;
             }
@@ -2513,7 +2673,7 @@ namespace OpenCAD2D
                 field,
                 format,
                 new DxfFieldValue { Type = 2, Double = value },
-                parsed.IsNumeric ? parsed.Number(value, false) : Six(value)
+                parsed.IsNumeric ? parsed.Number(value, false, database) : Six(value)
             );
         }
 
