@@ -1325,8 +1325,14 @@ namespace OpenCAD2D.Lisp
             TakeLast(73);
             TakeLast(74);
             TakeLast(75);
+
+            // AutoCAD writes oblique angle 52 in AcDbDimension (between 75 and 53/3) for linear/aligned kinds only.
+            if (kind == 0 || kind == 1)
+            {
+                TakeLast(52);
+            }
+
             TakeLast(53);
-            TakeLast(54);
             TakeLast(51);
             TakeLast(210);
             TakeLast(3);
@@ -1337,7 +1343,6 @@ namespace OpenCAD2D.Lisp
                     result.Add(Pair(100, "AcDbAlignedDimension"));
                     TakeLast(13);
                     TakeLast(14);
-                    TakeLast(52);
                     TakeLast(50);
                     result.Add(Pair(100, "AcDbRotatedDimension"));
                     break;
@@ -1345,7 +1350,6 @@ namespace OpenCAD2D.Lisp
                     result.Add(Pair(100, "AcDbAlignedDimension"));
                     TakeLast(13);
                     TakeLast(14);
-                    TakeLast(52);
                     break;
                 case 2:
                     result.Add(Pair(100, "AcDb2LineAngularDimension"));
@@ -1377,6 +1381,17 @@ namespace OpenCAD2D.Lisp
                     break;
             }
 
+            // Drop entget-only base group 54 and leftover subclass slots that do not belong to this dimension kind.
+            rest.RemoveAll(p =>
+                p.Key == 13
+                || p.Key == 14
+                || p.Key == 15
+                || p.Key == 16
+                || p.Key == 40
+                || p.Key == 50
+                || p.Key == 52
+                || p.Key == 54
+            );
             result.AddRange(rest);
             return result;
         }

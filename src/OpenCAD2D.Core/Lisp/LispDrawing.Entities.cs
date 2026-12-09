@@ -2322,6 +2322,11 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            if (type == "HATCH" && !HasValidHatchPattern(groups))
+            {
+                return null;
+            }
+
             if (type == "SPLINE")
             {
                 bool hasControl = groups.Exists(p => p.Key == 10);
@@ -2468,6 +2473,99 @@ namespace OpenCAD2D.Lisp
                     WriteXdata(entity.Item.File, entity.Item, xdata);
                 }
             });
+        }
+
+        /// <summary>
+        /// Checks that a pattern <c>HATCH</c> (<c>70 = 0</c>) carries AutoCAD 2021's required pattern header groups
+        /// (<c>52, 41, 77, 78</c>) and <c>78</c> complete pattern line definitions (<c>53, 43, 44, 45, 46, 79</c> plus
+        /// <c>79</c> dash lengths <c>49</c>); solid hatches (<c>70 != 0</c>) need none.
+        /// </summary>
+        private static bool HasValidHatchPattern(List<KeyValuePair<int, object>> groups)
+        {
+            int solidAt = groups.FindIndex(p => p.Key == 70);
+
+            if (solidAt < 0 || !(groups[solidAt].Value is int solidFlag))
+            {
+                return false;
+            }
+
+            if (solidFlag != 0)
+            {
+                return true;
+            }
+
+            int idx76 = groups.FindIndex(p => p.Key == 76);
+
+            if (idx76 < 0)
+            {
+                return false;
+            }
+
+            int idx78 = groups.FindIndex(idx76 + 1, p => p.Key == 78);
+
+            if (idx78 < 0 || !(groups[idx78].Value is int lineCount) || lineCount < 0)
+            {
+                return false;
+            }
+
+            bool has52 = false;
+            bool has41 = false;
+            bool has77 = false;
+
+            for (int i = idx76 + 1; i < idx78; i++)
+            {
+                switch (groups[i].Key)
+                {
+                    case 52:
+                        has52 = true;
+                        break;
+                    case 41:
+                        has41 = true;
+                        break;
+                    case 77:
+                        has77 = true;
+                        break;
+                }
+            }
+
+            if (!has52 || !has41 || !has77)
+            {
+                return false;
+            }
+
+            int cursor = idx78 + 1;
+
+            for (int line = 0; line < lineCount; line++)
+            {
+                if (
+                    cursor + 5 >= groups.Count
+                    || groups[cursor].Key != 53
+                    || groups[cursor + 1].Key != 43
+                    || groups[cursor + 2].Key != 44
+                    || groups[cursor + 3].Key != 45
+                    || groups[cursor + 4].Key != 46
+                    || groups[cursor + 5].Key != 79
+                    || !(groups[cursor + 5].Value is int dashCount)
+                    || dashCount < 0
+                )
+                {
+                    return false;
+                }
+
+                cursor += 6;
+
+                for (int dash = 0; dash < dashCount; dash++)
+                {
+                    if (cursor >= groups.Count || groups[cursor].Key != 49)
+                    {
+                        return false;
+                    }
+
+                    cursor++;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Whether the parameter of an ellipse's arc is in one turn, 0 to 2 pi.</summary>

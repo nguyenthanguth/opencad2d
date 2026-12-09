@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Lisp;
 using Xunit;
@@ -192,6 +194,330 @@ namespace OpenCAD2D.UnitTest
                 Value(
                     session,
                     "(entmake '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 3 0) (70 . 32) (1 . \"\") (3 . \"NO_SUCH_STYLE\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0) (100 . \"AcDbRotatedDimension\")))"
+                )
+            );
+        }
+
+        [Fact]
+        public void Row06_EntmakexCopyOfAllDimensionKinds_SavesValidDxfGroupOrderWithoutStraySubclassCodes()
+        {
+            CadCommandSession session = NewSession();
+
+            // Create all 7 DIMENSION kinds plus rotated (52 + 50) and aligned (52) dimensions with oblique angles.
+            Value(
+                session,
+                "(setq d0 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 3 0) (70 . 32) (1 . \"\") (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0) (100 . \"AcDbRotatedDimension\"))))"
+            );
+            Value(
+                session,
+                "(setq d1 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 3 0) (70 . 33) (1 . \"\") (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0))))"
+            );
+            Value(
+                session,
+                "(setq d0b (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 3 0) (70 . 32) (1 . \"\") (52 . 0.5235987755982988) (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0) (50 . 0.25) (100 . \"AcDbRotatedDimension\"))))"
+            );
+            Value(
+                session,
+                "(setq d1b (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 3 0) (70 . 33) (1 . \"\") (52 . 0.5235987755982988) (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0))))"
+            );
+            Value(
+                session,
+                "(setq d4 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 0 0 0) (11 3 3 0) (70 . 36) (3 . \"Standard\") (100 . \"AcDbRadialDimension\") (15 5 0 0) (40 . 0.0))))"
+            );
+            Value(
+                session,
+                "(setq d3 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 -5 0 0) (11 10 0 0) (70 . 35) (3 . \"Standard\") (100 . \"AcDbDiametricDimension\") (15 5 0 0) (40 . 0.0))))"
+            );
+            Value(
+                session,
+                "(setq d6 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 0 0 0) (11 5 10 0) (70 . 102) (3 . \"Standard\") (100 . \"AcDbOrdinateDimension\") (13 5 0 0) (14 5 10 0))))"
+            );
+            Value(
+                session,
+                "(setq d2 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 0 0) (11 3 3 0) (70 . 34) (3 . \"Standard\") (100 . \"AcDb2LineAngularDimension\") (13 0 0 0) (14 10 0 0) (15 0 0 0) (16 0 10 0))))"
+            );
+            Value(
+                session,
+                "(setq d5 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 5 5 0) (11 3 3 0) (70 . 37) (3 . \"Standard\") (100 . \"AcDb3PointAngularDimension\") (13 10 0 0) (14 0 10 0) (15 0 0 0))))"
+            );
+
+            // Copy every dimension through (entmakex (entget d)).
+            Assert.Equal(
+                "(T T T T T T T T T)",
+                Value(
+                    session,
+                    "(setq copies (mapcar '(lambda (d) (entmakex (entget d))) (list d0 d1 d0b d1b d4 d3 d6 d2 d5))) (mapcar '(lambda (c) (not (null c))) copies)"
+                )
+            );
+
+            // Save to DXF and re-parse, checking every copied dimension's serialized DXF groups per subclass.
+            string dxfText = session.Document.Database.ToText();
+            DxfDatabase reloaded = DxfDatabase.Parse(dxfText);
+            List<DxfDimension> dimensions = reloaded.ModelSpace.OfType<DxfDimension>().ToList();
+            Assert.Equal(18, dimensions.Count);
+
+            List<List<KeyValuePair<string, List<int>>>> entitySections = ReadDimensionSubclassCodesFromDxf(dxfText);
+            Assert.Equal(18, entitySections.Count);
+
+            // Inspect the 9 copied dimensions (indices 9..17).
+            for (int i = 9; i < 18; i++)
+            {
+                DxfDimension dim = dimensions[i];
+                List<KeyValuePair<string, List<int>>> sections = entitySections[i];
+
+                // AcDbDimension base never carries entget-only 54; 52 sits in AcDbDimension (between 75 and 53/3) only for rotated/aligned.
+                List<int> baseCodes = sections.First(s => s.Key == "AcDbDimension").Value;
+                Assert.DoesNotContain(54, baseCodes);
+
+                if (dim is DxfRotatedDimension rotated)
+                {
+                    // AcDbRotatedDimension has no trailing groups after its 100 marker; AcDbAlignedDimension holds only 13/14/50.
+                    Assert.Empty(sections.First(s => s.Key == "AcDbRotatedDimension").Value);
+                    List<int> alignedCodes = sections.First(s => s.Key == "AcDbAlignedDimension").Value;
+                    Assert.DoesNotContain(52, alignedCodes);
+                    Assert.DoesNotContain(15, alignedCodes);
+                    Assert.DoesNotContain(16, alignedCodes);
+                    Assert.DoesNotContain(40, alignedCodes);
+
+                    if (i == 11)
+                    {
+                        Assert.Contains(52, baseCodes);
+                        Assert.True(baseCodes.IndexOf(75) < baseCodes.IndexOf(52));
+                        Assert.True(baseCodes.IndexOf(52) < baseCodes.IndexOf(3));
+                        Assert.Equal(Math.PI / 6.0, rotated.Oblique, 4);
+                        Assert.Equal(0.25, rotated.Rotation, 4);
+                    }
+                }
+                else if (dim is DxfAlignedDimension aligned)
+                {
+                    List<int> alignedCodes = sections.First(s => s.Key == "AcDbAlignedDimension").Value;
+                    Assert.DoesNotContain(52, alignedCodes);
+                    Assert.DoesNotContain(15, alignedCodes);
+                    Assert.DoesNotContain(16, alignedCodes);
+                    Assert.DoesNotContain(40, alignedCodes);
+                    Assert.DoesNotContain(50, alignedCodes);
+
+                    if (i == 12)
+                    {
+                        Assert.Contains(52, baseCodes);
+                        Assert.True(baseCodes.IndexOf(75) < baseCodes.IndexOf(52));
+                        Assert.True(baseCodes.IndexOf(52) < baseCodes.IndexOf(3));
+                        Assert.Equal(Math.PI / 6.0, aligned.Oblique, 4);
+                    }
+                }
+                else if (dim is DxfRadialDimension || dim is DxfDiametricDimension)
+                {
+                    Assert.DoesNotContain(52, baseCodes);
+                    List<int> subCodes = sections.Last().Value;
+                    Assert.DoesNotContain(52, subCodes);
+                    Assert.DoesNotContain(13, subCodes);
+                    Assert.DoesNotContain(14, subCodes);
+                    Assert.DoesNotContain(16, subCodes);
+                    Assert.DoesNotContain(50, subCodes);
+                }
+                else if (dim is DxfOrdinateDimension)
+                {
+                    Assert.DoesNotContain(52, baseCodes);
+                    List<int> subCodes = sections.Last().Value;
+                    Assert.DoesNotContain(52, subCodes);
+                    Assert.DoesNotContain(15, subCodes);
+                    Assert.DoesNotContain(16, subCodes);
+                    Assert.DoesNotContain(40, subCodes);
+                    Assert.DoesNotContain(50, subCodes);
+                }
+                else if (dim is DxfLineAngularDimension2)
+                {
+                    Assert.DoesNotContain(52, baseCodes);
+                    List<int> subCodes = sections.Last().Value;
+                    Assert.DoesNotContain(52, subCodes);
+                    Assert.DoesNotContain(40, subCodes);
+                    Assert.DoesNotContain(50, subCodes);
+                }
+                else if (dim is DxfPoint3AngularDimension)
+                {
+                    Assert.DoesNotContain(52, baseCodes);
+                    List<int> subCodes = sections.Last().Value;
+                    Assert.DoesNotContain(52, subCodes);
+                    Assert.DoesNotContain(16, subCodes);
+                    Assert.DoesNotContain(40, subCodes);
+                    Assert.DoesNotContain(50, subCodes);
+                }
+            }
+        }
+
+        private static List<List<KeyValuePair<string, List<int>>>> ReadDimensionSubclassCodesFromDxf(string dxfText)
+        {
+            var result = new List<List<KeyValuePair<string, List<int>>>>();
+            string[] lines = dxfText.Replace("\r\n", "\n").Split('\n');
+            bool inEntities = false;
+            List<KeyValuePair<string, List<int>>> currentEntity = null;
+            List<int> currentSection = null;
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (!int.TryParse(lines[i].Trim(), out int code))
+                {
+                    continue;
+                }
+
+                string val = lines[i + 1].Trim();
+
+                if (code == 2 && val == "ENTITIES")
+                {
+                    inEntities = true;
+                    continue;
+                }
+
+                if (!inEntities)
+                {
+                    continue;
+                }
+
+                if (code == 0 && val == "ENDSEC")
+                {
+                    break;
+                }
+
+                if (code == 0)
+                {
+                    if (val == "DIMENSION")
+                    {
+                        currentEntity = new List<KeyValuePair<string, List<int>>>();
+                        currentSection = null;
+                        result.Add(currentEntity);
+                    }
+                    else
+                    {
+                        currentEntity = null;
+                        currentSection = null;
+                    }
+
+                    continue;
+                }
+
+                if (currentEntity == null)
+                {
+                    continue;
+                }
+
+                if (code == 100)
+                {
+                    currentSection = new List<int>();
+                    currentEntity.Add(new KeyValuePair<string, List<int>>(val, currentSection));
+                }
+                else if (currentSection != null)
+                {
+                    currentSection.Add(code);
+                }
+            }
+
+            return result;
+        }
+
+        [Fact]
+        public void Row06_EntmakeAndEntmakex_PatternHatchRequiresPatternGroups_AndAcceptsCompletePattern()
+        {
+            CadCommandSession session = NewSession();
+
+            // AutoCAD 2021 (m1.out [ha], le64b-r2-probe [h-pat-no*], le64b-r2-dxfout [h-*]):
+            // pattern hatch (70=0) without required pattern header (52, 41, 77, 78) or complete pattern line groups returns nil.
+            string[] refused =
+            {
+                "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI37\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 2) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (46 . 2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (79 . 0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI32\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 2) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI32\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 2) (49 . 1.0) (98 . 0)))",
+                "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"_USER\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.0) (43 . 0.0) (44 . 0.0) (45 . 0.0) (46 . 1.0) (79 . 0) (98 . 0)))",
+            };
+
+            foreach (string form in refused)
+            {
+                Assert.Equal("nil", Value(session, form));
+            }
+
+            // AutoCAD 2021 (le64b-r2-probe [h-pat-full], [h-pat-78-0], [h-pat-user-76-0], le64b-r2-dxfout [h-79-2-ok]):
+            // complete pattern hatch, 78=0, dashed 79=2 with two 49s, and user 76=0 all succeed.
+            Assert.Equal(
+                "(ENAME \"ANSI31\" 0 1)",
+                Value(
+                    session,
+                    "(progn (setq hp (entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (98 . 0)))) (list (type hp) (cdr (assoc 2 (entget hp))) (cdr (assoc 70 (entget hp))) (cdr (assoc 78 (entget hp)))))"
+                )
+            );
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 0) (98 . 0)))"
+                )
+            );
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI32\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 2) (49 . 1.0) (49 . -0.5) (98 . 0)))"
+                )
+            );
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"_USER\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 0) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.0) (43 . 0.0) (44 . 0.0) (45 . 0.0) (46 . 1.0) (79 . 0) (98 . 0)))"
+                )
+            );
+
+            DxfDatabase reloaded = DxfDatabase.Parse(session.Document.Database.ToText());
+            DxfHatch hatch = reloaded.ModelSpace.OfType<DxfHatch>().First();
+            Assert.Equal("ANSI31", hatch.PatternName);
+            Assert.Equal(1, hatch.NumberOfPatternDefinitions);
+        }
+
+        [Fact]
+        public void Row06_EntmakexDimension_KeepsUserPlacedTextPoint11WhenBit128Set_AndReplacesDefaultWhenClear()
+        {
+            CadCommandSession session = NewSession();
+            // Match AutoCAD blank.dxf Standard (DIMTAD = 0) to verify default placement on the dimension line.
+            session.Document.Database.DimStyleTable["Standard"].Dimtad = 0;
+
+            // AutoCAD 2021 (le64b-r2-probe [d11-rot-160]/[d11-rot-32], le64b-r2-dxfout [d11-aln-161]/[d11-aln-33]):
+            // bit 128 set (160/161) preserves explicit (11 5 8 0); bit 128 clear (32/33) places 11 at the style's default (5 3 0).
+            Assert.Equal(
+                "((70 . 160) (11 5.0 8.0 0.0))",
+                Value(
+                    session,
+                    "(progn (setq dUser (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 8 0) (70 . 160) (1 . \"\") (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0) (100 . \"AcDbRotatedDimension\")))) (list (assoc 70 (entget dUser)) (assoc 11 (entget dUser))))"
+                )
+            );
+            Assert.Equal(
+                "((70 . 32) (11 5.0 3.0 0.0))",
+                Value(
+                    session,
+                    "(progn (setq dDef (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 8 0) (70 . 32) (1 . \"\") (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0) (100 . \"AcDbRotatedDimension\")))) (list (assoc 70 (entget dDef)) (assoc 11 (entget dDef))))"
+                )
+            );
+            Assert.Equal(
+                "((70 . 161) (11 5.0 8.0 0.0))",
+                Value(
+                    session,
+                    "(progn (setq aUser (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 8 0) (70 . 161) (1 . \"\") (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0)))) (list (assoc 70 (entget aUser)) (assoc 11 (entget aUser))))"
+                )
+            );
+            Assert.Equal(
+                "((70 . 33) (11 5.0 3.0 0.0))",
+                Value(
+                    session,
+                    "(progn (setq aDef (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 3 0) (11 5 8 0) (70 . 33) (1 . \"\") (3 . \"Standard\") (100 . \"AcDbAlignedDimension\") (13 0 0 0) (14 10 0 0)))) (list (assoc 70 (entget aDef)) (assoc 11 (entget aDef))))"
                 )
             );
         }
