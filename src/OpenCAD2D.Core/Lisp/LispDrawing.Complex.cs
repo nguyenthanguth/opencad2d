@@ -97,18 +97,20 @@ namespace OpenCAD2D.Lisp
             string type,
             List<KeyValuePair<int, object>> given,
             object list,
-            out object result
+            out object result,
+            out string madeHandle
         )
         {
             Pending pending = PendingOf(session.Document);
             result = null;
+            madeHandle = null;
 
             switch (type)
             {
                 case "VERTEX":
                 case "ATTRIB":
                 case "SEQEND":
-                    result = Continue(lisp, session, pending, type, given, list);
+                    result = Continue(lisp, session, pending, type, given, list, out madeHandle);
                     return true;
                 case "POLYLINE":
                     result =
@@ -221,9 +223,11 @@ namespace OpenCAD2D.Lisp
             Pending pending,
             string type,
             List<KeyValuePair<int, object>> given,
-            object list
+            object list,
+            out string madeHandle
         )
         {
+            madeHandle = null;
             RejectInvalidNegativeGroups(given);
             PendingComplex complex = pending.Complex;
 
@@ -247,7 +251,7 @@ namespace OpenCAD2D.Lisp
                 }
 
                 complex.EndXdata = endXdata;
-                return End(lisp, session, pending, list);
+                return End(lisp, session, pending, list, out madeHandle);
             }
 
             if ((type == "VERTEX") != (complex.Type == "POLYLINE"))
@@ -429,8 +433,15 @@ namespace OpenCAD2D.Lisp
         /// pending, in its definition. A polyline with no vertex writes <c>Invalid POLYLINE object.</c>. Gives the list of the end,
         /// or nil where nothing was made; what was pending is gone either way.
         /// </summary>
-        private static object End(LispInterpreter lisp, CadCommandSession session, Pending pending, object list)
+        private static object End(
+            LispInterpreter lisp,
+            CadCommandSession session,
+            Pending pending,
+            object list,
+            out string madeHandle
+        )
         {
+            madeHandle = null;
             PendingComplex complex = pending.Complex;
             pending.Complex = null;
             Placement place;
@@ -465,7 +476,17 @@ namespace OpenCAD2D.Lisp
 
             session.OpenLispStep();
             session.HoldLispStep();
-            return Put(session, session.Document.WorkingSpace, place) ? list : null;
+
+            if (!Put(session, session.Document.WorkingSpace, place, out DxfEntity created))
+            {
+                return null;
+            }
+
+            DxfFile file = created.Item.File;
+            int count = file.RecordCount(created.Item);
+            DxfItem last = count > 1 ? file.FollowerOf(created.Item, count - 1) : null;
+            madeHandle = last != null && last.Type == "SEQEND" ? last.Handle : created.Handle;
+            return list;
         }
 
         /// <summary>Wraps a complex entity's placement so its head (POLYLINE or INSERT) and parts (VERTEX or ATTRIB) keep their -3 XDATA.</summary>

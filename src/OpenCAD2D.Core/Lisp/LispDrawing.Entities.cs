@@ -2043,6 +2043,9 @@ namespace OpenCAD2D.Lisp
             "SPLINE",
             "INSERT",
             "ATTDEF",
+            "HATCH",
+            "LEADER",
+            "DIMENSION",
         };
 
         /// <summary>The groups an entity cannot be made without.</summary>
@@ -2055,6 +2058,7 @@ namespace OpenCAD2D.Lisp
                 case "XLINE":
                     return new[] { 10, 11 };
                 case "POINT":
+                case "LEADER":
                     return new[] { 10 };
                 case "CIRCLE":
                     return new[] { 10, 40 };
@@ -2071,9 +2075,9 @@ namespace OpenCAD2D.Lisp
                 case "SOLID":
                 case "TRACE":
                 case "3DFACE":
-                    return new[] { 10, 11, 12 };
-                case "SPLINE":
-                    return new[] { 10 };
+                    return new[] { 10, 11, 12, 13 };
+                case "HATCH":
+                    return new[] { 10, 210, 2, 70, 71, 91, 75, 76, 98 };
                 case "INSERT":
                     return new[] { 2, 10 };
                 case "ATTDEF":
@@ -2082,6 +2086,113 @@ namespace OpenCAD2D.Lisp
                 default:
                     return new int[0];
             }
+        }
+
+        /// <summary>
+        /// Checks that R13+ entity types carry AutoCAD's required <c>100</c> subclass markers in order and exact case, and
+        /// that a <c>DIMENSION</c> which supplies any <c>100</c> marker includes its base and subtype markers.
+        /// </summary>
+        private static bool HasRequiredMarkers(string type, List<KeyValuePair<int, object>> given)
+        {
+            var markers = new List<string>();
+            int depth = 0;
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (pair.Key == 102)
+                {
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
+                    continue;
+                }
+
+                if (depth == 0 && pair.Key == 100 && pair.Value is string marker)
+                {
+                    markers.Add(marker);
+                }
+            }
+
+            if (type == "DIMENSION")
+            {
+                if (markers.Count == 0)
+                {
+                    return true;
+                }
+
+                int kind = (LastOf(given, 70) is int flags ? flags : 0) & 15;
+                string[] needed = DimensionMarkersOf(kind);
+                return needed != null && HasMarkersInOrder(markers, needed);
+            }
+
+            string subclass = RequiredSubclassOf(type);
+            return subclass == null || HasMarkersInOrder(markers, new[] { "AcDbEntity", subclass });
+        }
+
+        private static string RequiredSubclassOf(string type)
+        {
+            switch (type)
+            {
+                case "MTEXT":
+                    return "AcDbMText";
+                case "LWPOLYLINE":
+                    return "AcDbPolyline";
+                case "ELLIPSE":
+                    return "AcDbEllipse";
+                case "SPLINE":
+                    return "AcDbSpline";
+                case "RAY":
+                    return "AcDbRay";
+                case "XLINE":
+                    return "AcDbXline";
+                case "LEADER":
+                    return "AcDbLeader";
+                case "HATCH":
+                    return "AcDbHatch";
+                default:
+                    return null;
+            }
+        }
+
+        private static string[] DimensionMarkersOf(int kind)
+        {
+            switch (kind)
+            {
+                case 0:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDbAlignedDimension", "AcDbRotatedDimension" };
+                case 1:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDbAlignedDimension" };
+                case 2:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDb2LineAngularDimension" };
+                case 3:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDbDiametricDimension" };
+                case 4:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDbRadialDimension" };
+                case 5:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDb3PointAngularDimension" };
+                case 6:
+                    return new[] { "AcDbEntity", "AcDbDimension", "AcDbOrdinateDimension" };
+                default:
+                    return null;
+            }
+        }
+
+        private static bool HasMarkersInOrder(List<string> present, string[] required)
+        {
+            int index = 0;
+
+            foreach (string marker in present)
+            {
+                if (string.Equals(marker, required[index], StringComparison.Ordinal))
+                {
+                    index++;
+
+                    if (index == required.Length)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -2126,7 +2237,7 @@ namespace OpenCAD2D.Lisp
 
             string type = typed.ToUpperInvariant();
 
-            if (TryMakeSpecial(lisp, session, type, given, list, out object special))
+            if (TryMakeSpecial(lisp, session, type, given, list, out object special, out madeHandle))
             {
                 if (special == null && type != "BLOCK" && type != "ENDBLK")
                 {
@@ -2164,6 +2275,11 @@ namespace OpenCAD2D.Lisp
             }
 
             RejectInvalidNegativeGroups(given);
+
+            if (!HasRequiredMarkers(type, given))
+            {
+                return null;
+            }
 
             // The extended data of a group -3 is checked first: an entity whose application is not registered is not made.
             if (!TryXdata(lisp, session.Document, given, out XdataChange xdata))
@@ -2203,6 +2319,67 @@ namespace OpenCAD2D.Lisp
                 if (!groups.Exists(p => p.Key == required))
                 {
                     return null;
+                }
+            }
+
+            if (type == "SPLINE")
+            {
+                bool hasControl = groups.Exists(p => p.Key == 10);
+
+                if (hasControl)
+                {
+                    if (!groups.Exists(p => p.Key == 40))
+                    {
+                        return null;
+                    }
+                }
+                else if (groups.FindAll(p => p.Key == 11).Count < 2)
+                {
+                    return null;
+                }
+            }
+
+            if (type == "DIMENSION")
+            {
+                int kind = (LastOf(groups, 70) is int flags ? flags : 0) & 15;
+
+                if (kind < 0 || kind > 6)
+                {
+                    return null;
+                }
+
+                string currentDimStyle = string.IsNullOrEmpty(session.Document.Database.Dimstyle)
+                    ? "Standard"
+                    : session.Document.Database.Dimstyle;
+
+                if (!groups.Exists(p => p.Key == 3))
+                {
+                    groups.Add(new KeyValuePair<int, object>(3, currentDimStyle));
+                }
+
+                // Anonymous *D picture blocks from entget lists are regenerated for the new dimension.
+                groups.RemoveAll(p =>
+                    p.Key == 2
+                    && p.Value is string blockName
+                    && blockName.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
+                );
+            }
+
+            if (type == "LEADER")
+            {
+                string currentDimStyle = string.IsNullOrEmpty(session.Document.Database.Dimstyle)
+                    ? "Standard"
+                    : session.Document.Database.Dimstyle;
+                int styleAt = groups.FindLastIndex(p => p.Key == 3);
+
+                if (
+                    styleAt < 0
+                    || !(groups[styleAt].Value is string styleName)
+                    || !session.Document.Database.DimStyleTable.Has(styleName)
+                )
+                {
+                    groups.RemoveAll(p => p.Key == 3);
+                    groups.Add(new KeyValuePair<int, object>(3, currentDimStyle));
                 }
             }
 
@@ -2335,6 +2512,11 @@ namespace OpenCAD2D.Lisp
                 return PrepareInsert(session, layer, groups, null);
             }
 
+            if (type == "SPLINE" && !groups.Exists(p => p.Key == 10))
+            {
+                return PrepareFitSpline(session, layer, groups);
+            }
+
             DxfDatabase fragment;
 
             try
@@ -2389,6 +2571,13 @@ namespace OpenCAD2D.Lisp
                         )
                         {
                             AlignText(s.Document, text);
+                        }
+                        else if (copy is DxfDimension dimension && dimension.DimBlock == null)
+                        {
+                            var picture = new DxfBlockTableRecord { Name = "*D" };
+                            s.Database.BlockTable.Add(picture);
+                            dimension.DimBlock = picture;
+                            CadCommands.Redraw(dimension, s.Database);
                         }
                     }
                 }
@@ -2481,14 +2670,17 @@ namespace OpenCAD2D.Lisp
         {
             int lastLinetype = groups.FindLastIndex(p => p.Key == 6);
             int lastColour = groups.FindLastIndex(p => p.Key == 62);
+            int lastTrueColor = groups.FindLastIndex(p => p.Key == 420);
             bool linetypeGiven = lastLinetype >= 0;
             bool colourGiven = lastColour >= 0;
+            bool trueColorGiven = lastTrueColor >= 0 && groups[lastTrueColor].Value is int;
             KeyValuePair<int, object>? chosenLinetype = linetypeGiven
                 ? groups[lastLinetype]
                 : (KeyValuePair<int, object>?)null;
             KeyValuePair<int, object>? chosenColour = colourGiven
                 ? groups[lastColour]
                 : (KeyValuePair<int, object>?)null;
+            int trueColorRgb = trueColorGiven ? (int)groups[lastTrueColor].Value : 0;
 
             if (linetypeGiven)
             {
@@ -2505,7 +2697,21 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            if (colourGiven)
+            if (trueColorGiven)
+            {
+                // AutoCAD 2021 always pairs a true colour (420) with its nearest ACI index (62), overriding any given 62 or CECOLOR.
+                groups.RemoveAll(p => p.Key == 62 || p.Key == 420);
+                short nearest = DxfColor
+                    .FromRgb(
+                        (byte)((trueColorRgb >> 16) & 0xFF),
+                        (byte)((trueColorRgb >> 8) & 0xFF),
+                        (byte)(trueColorRgb & 0xFF)
+                    )
+                    .ColorIndex;
+                groups.Insert(0, new KeyValuePair<int, object>(420, trueColorRgb));
+                groups.Insert(0, new KeyValuePair<int, object>(62, (int)nearest));
+            }
+            else if (colourGiven)
             {
                 groups.RemoveAll(p => p.Key == 62);
 
@@ -2532,7 +2738,7 @@ namespace OpenCAD2D.Lisp
 
             short cecolor = database.Cecolor.ColorIndex;
 
-            if (!colourGiven && cecolor >= 0 && cecolor <= 255)
+            if (!trueColorGiven && !colourGiven && cecolor >= 0 && cecolor <= 255)
             {
                 groups.Insert(0, new KeyValuePair<int, object>(62, (int)cecolor));
             }
@@ -2587,6 +2793,107 @@ namespace OpenCAD2D.Lisp
             }
 
             return Wrap(text.ToString());
+        }
+
+        /// <summary>
+        /// Builds a placement for a <c>SPLINE</c> defined only by fit points (group 11, no control points 10), fitting the cubic
+        /// NURBS through them via <see cref="DxfSpline.FitData"/> as AutoCAD 2021 does.
+        /// </summary>
+        private static Placement PrepareFitSpline(
+            CadCommandSession session,
+            string layer,
+            List<KeyValuePair<int, object>> groups
+        )
+        {
+            var fitPoints = new List<GeoPoint3>();
+
+            foreach (KeyValuePair<int, object> pair in groups)
+            {
+                if (pair.Key == 11 && pair.Value is double[] pt && pt.Length >= 2)
+                {
+                    fitPoints.Add(new GeoPoint3(pt[0], pt[1], pt.Length > 2 ? pt[2] : 0.0));
+                }
+            }
+
+            if (fitPoints.Count < 2)
+            {
+                return null;
+            }
+
+            int degree = LastOf(groups, 71) is int d ? d : 3;
+            int flags = LastOf(groups, 70) is int f ? f : 0;
+            double fitTolerance = RealOf(groups, 44, 1E-10);
+            bool closed = (flags & 1) != 0;
+            bool periodic = (flags & 2) != 0 || (flags & 2048) != 0;
+
+            if (
+                closed
+                && !periodic
+                && fitPoints.Count > 2
+                && !fitPoints[0].IsEqualTo(fitPoints[fitPoints.Count - 1], Tolerance.Default)
+            )
+            {
+                fitPoints.Add(fitPoints[0]);
+            }
+
+            GeoVector3 startTangent = new GeoVector3(0.0, 0.0, 0.0);
+            GeoVector3 endTangent = new GeoVector3(0.0, 0.0, 0.0);
+            bool hasTangents = false;
+
+            if (LastOf(groups, 12) is double[] start && start.Length >= 2)
+            {
+                startTangent = new GeoVector3(start[0], start[1], start.Length > 2 ? start[2] : 0.0);
+                hasTangents = true;
+            }
+
+            if (LastOf(groups, 13) is double[] end && end.Length >= 2)
+            {
+                endTangent = new GeoVector3(end[0], end[1], end.Length > 2 ? end[2] : 0.0);
+                hasTangents = true;
+            }
+
+            var fitData = new DxfFitData(fitPoints, degree, fitTolerance)
+            {
+                StartTangent = startTangent,
+                EndTangent = endTangent,
+                TangentsExist = hasTangents,
+                Periodic = periodic,
+            };
+
+            // Validate the fit up front before opening an edit step.
+            try
+            {
+                var probe = new DxfSpline { FitData = fitData };
+                _ = probe;
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is InvalidOperationException
+                )
+            {
+                return null;
+            }
+
+            DxfDatabase database = session.Document.Database;
+            return (s, block, space) =>
+            {
+                EnsureLayer(s.Document, layer);
+                var spline = new DxfSpline { FitData = fitData, Layer = layer };
+                ApplyEntityLinetypeAndColor(database, spline, groups);
+                ApplyCommonEntityLook(spline, groups);
+
+                if (space != null)
+                {
+                    s.Append(space, spline);
+                }
+                else
+                {
+                    block.AppendEntity(spline);
+                }
+
+                return spline;
+            };
         }
 
         /// <summary>

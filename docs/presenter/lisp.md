@@ -970,7 +970,8 @@ lselsetp nil`.
 ## Entities and tables
 
 `(entget ename [apps])` gives the entity as an association list: `(-1 . ename)` first, then its groups in the order the
-presenter holds them. The pointer groups (330-369, 390-399, 480-481) are entity names, the points (10-18, 110-112, 210,
+presenter holds them (when any leading `102` block such as `{ACAD_REACTORS` or `{ACAD_XDICTIONARY` is present, group `5`
+precedes the `102` blocks and owner `330` follows them, as in AutoCAD 2021). The pointer groups (330-369, 390-399, 480-481) are entity names, the points (10-18, 110-112, 210,
 1010-1013) lists of their coordinates, two for each vertex `10` of an LWPOLYLINE, the integers and reals follow the group's
 type, and the `102` groups are kept. Extended data is `(-3 ("APP" ...))` for the applications named in `apps`, and
 `'("*")` gives every one. An erased or unknown entity gives `nil`. A group the presenter does not hold is not invented, except
@@ -1042,9 +1043,13 @@ rotation 0, width factor 1, style Standard, justification left, and the normal `
 made, the entity goes into the current space, and `(entlast)` is it. A list with no group `6` takes the drawing's CELTYPE, so a LINE made on a blank drawing has `(6 . "Continuous")`, and
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
-dropped, as AutoCAD drops it, and the entity lists neither. A list straight from `entget` is taken: the leading `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The presenter makes LINE, POINT,
-CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, SPLINE and INSERT in one call, and
-by several calls what AutoCAD 2021 makes by several (probe pa). An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
+dropped, as AutoCAD drops it, and the entity lists neither; a true colour `(420 . rgb)` always writes its nearest ACI
+colour index in group `62`, overriding any given `62` or `CECOLOR`. A list straight from `entget` is taken: the leading `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The presenter makes LINE, POINT,
+CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, SPLINE (by control points with knots or by two or more fit points `11`), HATCH, LEADER, DIMENSION (generating its anonymous `*D` picture block and measurement `42`) and INSERT in one call, and
+by several calls what AutoCAD 2021 makes by several (probe pa). R13+ entity types (`MTEXT`, `LWPOLYLINE`, `ELLIPSE`,
+`SPLINE`, `RAY`, `XLINE`, `LEADER` and `HATCH`) require `(100 . "AcDbEntity")` followed by their subclass marker in exact
+case, a `DIMENSION` supplying any `100` marker requires its base and subtype markers, and `SOLID`, `TRACE` and `3DFACE`
+require all four corner points (`10`–`13`). An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
 as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
 
 A POLYLINE is begun by `(entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))`, which gives its list and makes
@@ -1163,7 +1168,10 @@ a list that is none of extended data (a group of another code, a value of the wr
 `; error: invalid character in 1004 group` for binary data of other digits than hexadecimal. Group `1070` integers are narrowed to signed 16-bit values (`100000` stores as `-31072`).
 
 `entmod` and `entmake` take a group `-3` as AutoCAD does. An application that is not registered writes `Invalid application
-name in 1001 group` (no line break) and gives `nil`; an `entmake` of it makes nothing. A group that is not extended data of its
+name in 1001 group` (no line break) and gives `nil`, and a layer name in `1003` that is not in the drawing writes
+`Invalid layer name in 1003 group` and gives `nil`; an `entmake` of either makes nothing. Group `1005` stores `"0"` for
+empty, zero or non-hex strings and rejects missing non-zero handles with `nil`; odd-length hexadecimal in group `1004`
+drops its trailing nibble and uppercases (`"ABC"` stores as `"AB"`). A group that is not extended data of its
 kind (a text of 1000 given a number, an integer of 1070 given a real) is `; error: bad DXF group: (-3 ...)` with the whole group;
 a code of no meaning, 1099, writes `Unrecognized field type` and gives `nil`, and a brace opened and not shut, or shut and not
 opened, writes `Improper nesting in application data.` and gives `nil`. A group `-3` changes the applications it names and no
@@ -1201,8 +1209,10 @@ answer is `nil`; an XRECORD lists `(280 . 1)` ahead of its data, or takes a firs
 the groups of the codes 1 to 369 and the like with the value of their kind: a point has three coordinates, a real is a real, and
 a group of 60 to 79 or 270 to 289 is a short whole number (`(71 . 100000)` is `-31072`). A group of another kind is
 `; error: bad DXF group: (70 . "x")` with the group; a second marker, a `0` or a `999` makes `nil`. A DICTIONARY made with entries
-(`(3 . "k") (350 . ename)`) lists them by name and takes their objects for its own. A list that makes an entity AutoCAD makes from
-several calls (a POLYLINE, a block reference with attributes, a BLOCK) gives `nil` with `entmakex`.
+(`(3 . "k") (350 . ename)`) lists them by name and takes their objects for its own. For multi-step creations (`POLYLINE`,
+`INSERT` with `66=1`, `BLOCK`, and entities queued inside a pending `BLOCK`), `entmakex` opens or advances the pending
+state and returns `<Entity name: 0>`, returns the `SEQEND` entity name when finishing a complex entity in a space, and
+completes the block while returning `nil` on `ENDBLK` (matching AutoCAD 2021).
 
 The words of a text are written to the drawing in the caret form of a DXF, as AutoCAD 2021 writes them: a line break as `^J`, a tab as
 `^I`, any other control character as the caret and the letter 64 above it, and a literal caret as `^` and a space, so that a string of

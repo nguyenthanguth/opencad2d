@@ -395,7 +395,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(Blank());
             Value(session, "(vl-load-com)");
             Value(session, "(setq c (entmakex '((0 . \"CIRCLE\") (10 0 0 0) (40 . 10.0))))");
-            Value(session, "(setq ray (entmakex '((0 . \"RAY\") (10 0 0 0) (11 1 0 0))))");
+            Value(
+                session,
+                "(setq ray (entmakex '((0 . \"RAY\") (100 . \"AcDbEntity\") (100 . \"AcDbRay\") (10 0 0 0) (11 1 0 0))))"
+            );
             Value(session, "(setq inf (exp 1000))");
 
             Assert.Equal("nil", Eval(session, "(vlax-curve-getPointAtParam c inf)"));

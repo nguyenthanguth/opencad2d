@@ -16,9 +16,10 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// <c>(entmakex list)</c>: makes what <c>entmake</c> makes and gives its name, not the list: the entity of the last of the
         /// current space, the record of a table by the name it was given, an XRECORD or a DICTIONARY with no owner. nil where
-        /// <c>entmake</c> gives nil. A thing that is no list is <c>bad list in entity tail</c>. What <c>entmake</c> makes
-        /// from several calls (a polyline with its vertices, a block reference with attributes, a block) is not made by
-        /// <c>entmakex</c>, which gives nil.
+        /// <c>entmake</c> gives nil. A thing that is no list is <c>bad list in entity tail</c>. Multi-step creations
+        /// (POLYLINE, INSERT with attributes, BLOCK and entities queued inside a pending BLOCK) open or advance the pending state
+        /// and return <c>&lt;Entity name: 0&gt;</c>; <c>SEQEND</c> outside a pending block returns the created SEQEND's name, and
+        /// <c>ENDBLK</c> completes the block and returns nil (matching AutoCAD 2021).
         /// </summary>
         private static object EntMakeX(LispInterpreter lisp, CadCommandSession session, object list)
         {
@@ -44,16 +45,12 @@ namespace OpenCAD2D.Lisp
             string type = typed.ToUpperInvariant();
             CadDocument document = session.Document;
 
-            if (
-                IsMadeInSeveralCalls(type, given)
-                || PendingOf(document).Complex != null
-                || PendingOf(document).Block != null
-            )
+            if (EntMake(lisp, session, list, out string madeHandle) == null)
             {
                 return null;
             }
 
-            if (EntMake(lisp, session, list, out string madeHandle) == null)
+            if (type == "ENDBLK")
             {
                 return null;
             }
@@ -65,26 +62,7 @@ namespace OpenCAD2D.Lisp
                 return record == null ? null : new LispEntityName(record.Handle);
             }
 
-            return !string.IsNullOrEmpty(madeHandle) ? new LispEntityName(madeHandle) : EntLast(session);
-        }
-
-        /// <summary>Whether <c>entmake</c> makes a type from several calls: the parts and ends of a complex entity, a block and its end, and a block reference that has attributes.</summary>
-        private static bool IsMadeInSeveralCalls(string type, List<KeyValuePair<int, object>> given)
-        {
-            switch (type)
-            {
-                case "POLYLINE":
-                case "VERTEX":
-                case "ATTRIB":
-                case "SEQEND":
-                case "BLOCK":
-                case "ENDBLK":
-                    return true;
-                case "INSERT":
-                    return HasAttributesFlag(given);
-                default:
-                    return false;
-            }
+            return !string.IsNullOrEmpty(madeHandle) ? new LispEntityName(madeHandle) : new LispEntityName("0");
         }
 
         /// <summary>
