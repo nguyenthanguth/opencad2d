@@ -289,6 +289,13 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
+
+            // AutoCAD 2021 ends with no message when every target was on a locked layer.
+            if (handles.Count == 0)
+            {
+                yield break;
+            }
+
             bool unsupported = !IsChained(baseDimension);
             DxfDimension effectiveBase = unsupported ? null : baseDimension;
             var supportedHandles = new List<string>();
