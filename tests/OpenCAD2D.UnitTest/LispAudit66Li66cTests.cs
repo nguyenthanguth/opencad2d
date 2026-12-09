@@ -420,7 +420,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, points.Count);
             Near(new GeoPoint3(-2.50087, -4.16916, -1.1678), points[2].Position, 1E-3);
 
-            // LINE + TT point modifier changes LASTPOINT to (50,60,2) while LINE's prompt keeps base (10,20) at Z=7.
+            // LINE + TT point modifier changes LASTPOINT to (50,60,2) while LINE's prompt keeps base (10,20) at Z=7. AutoCAD C2
+            // moved LASTPOINT with a transparent 'SETVAR instead; the TT result below is not probed in AutoCAD (a distance typed
+            // after TT may run along the tracking line there).
             Run(session, "LINE", "10,20,7", "TT", "50,60,2", "5", Enter);
             DxfLine line = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
             Near(new GeoPoint3(10.0, 20.0, 7.0), line.StartPoint, 1E-6);
