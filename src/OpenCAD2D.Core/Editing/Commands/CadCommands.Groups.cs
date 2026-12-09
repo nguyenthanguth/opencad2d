@@ -205,12 +205,6 @@ namespace OpenCAD2D
                 if (c.Input.Is("Previous"))
                 {
                     groups.AddRange(GroupsFromPrevious(c, out onePicked));
-
-                    if (groups.Count == 0)
-                    {
-                        c.Write("Object is not a member of a group.");
-                    }
-
                     continue;
                 }
 
@@ -893,7 +887,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Creates a new anonymous selectable group (<c>*A1</c>, <c>*A2</c>, ...) with an empty description for every
         /// selectable group whose entire non-empty member set was copied together, preserving member order (matching
-        /// AutoCAD 2021 for COPY, MIRROR, ROTATE Copy and SCALE Copy).
+        /// AutoCAD 2021 for COPY, COPY Array, COPYTOLAYER/-COPYTOLAYER, MIRROR, ROTATE Copy, SCALE Copy, grip copies,
+        /// <see cref="CadEditor.Copy{T}"/> and Remote copy).
         /// </summary>
         internal static void TieCopiedGroups(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies)
         {
@@ -904,28 +899,14 @@ namespace OpenCAD2D
 
             DxfDBDictionary dictionary = s.Database.GroupDictionary;
 
-            if (dictionary == null)
+            if (dictionary == null || dictionary.Count == 0)
             {
                 return;
             }
 
-            List<DxfGroup> sourceGroups = s.Document.Groups();
-            sourceGroups.Sort(
-                (a, b) =>
-                {
-                    int byHandle = HandleNumber(a.Handle).CompareTo(HandleNumber(b.Handle));
+            List<KeyValuePair<DxfGroup, List<DxfEntity>>> matched = null;
 
-                    if (byHandle != 0)
-                    {
-                        return byHandle;
-                    }
-
-                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
-                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
-                }
-            );
-
-            foreach (DxfGroup source in sourceGroups)
+            foreach (DxfGroup source in s.Document.Groups())
             {
                 if (!source.Selectable)
                 {
@@ -934,27 +915,22 @@ namespace OpenCAD2D
 
                 DxfEntity[] members = source.GetAllEntityIds();
 
-                if (members.Length == 0)
+                if (members.Length == 0 || members.Length > copies.Count)
                 {
                     continue;
                 }
 
-                var copiedMembers = new List<DxfEntity>(members.Length);
                 bool allCopied = true;
 
                 foreach (DxfEntity member in members)
                 {
                     if (
-                        member != null
-                        && !string.IsNullOrEmpty(member.Handle)
-                        && copies.TryGetValue(member.Handle, out DxfEntity copied)
-                        && copied != null
-                        && !copied.IsErased
+                        member == null
+                        || string.IsNullOrEmpty(member.Handle)
+                        || !copies.TryGetValue(member.Handle, out DxfEntity copied)
+                        || copied == null
+                        || copied.IsErased
                     )
-                    {
-                        copiedMembers.Add(copied);
-                    }
-                    else
                     {
                         allCopied = false;
                         break;
@@ -966,9 +942,43 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                var copiedMembers = new List<DxfEntity>(members.Length);
+
+                foreach (DxfEntity member in members)
+                {
+                    copiedMembers.Add(copies[member.Handle]);
+                }
+
+                (matched ?? (matched = new List<KeyValuePair<DxfGroup, List<DxfEntity>>>())).Add(
+                    new KeyValuePair<DxfGroup, List<DxfEntity>>(source, copiedMembers)
+                );
+            }
+
+            if (matched == null)
+            {
+                return;
+            }
+
+            matched.Sort(
+                (a, b) =>
+                {
+                    int byHandle = HandleNumber(a.Key.Handle).CompareTo(HandleNumber(b.Key.Handle));
+
+                    if (byHandle != 0)
+                    {
+                        return byHandle;
+                    }
+
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Key.Name, b.Key.Name);
+                    return byName != 0 ? byName : string.CompareOrdinal(a.Key.Name, b.Key.Name);
+                }
+            );
+
+            foreach (KeyValuePair<DxfGroup, List<DxfEntity>> pair in matched)
+            {
                 var group = new DxfGroup(string.Empty, selectable: true);
                 dictionary.SetAt("*", group);
-                group.Append(copiedMembers);
+                group.Append(pair.Value);
             }
         }
 
@@ -1007,24 +1017,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Resolves the <c>Previous</c> hidden option for <c>UNGROUP</c> and <c>GROUPEDIT</c>: takes the first live handle in
-        /// the previous selection that belongs to a group and returns its group(s) with <paramref name="onePick"/> set true.
+        /// Resolves the <c>Previous</c> hidden option for <c>UNGROUP</c> and <c>GROUPEDIT</c>: inspects only the first live
+        /// handle in the previous selection and returns its group(s) with <paramref name="onePick"/> set true.
+        /// Writes <c>No previous selection set.</c> when empty or <c>Object is not a member of a group.</c> when that first
+        /// object is in no group.
         /// </summary>
         private static List<string> GroupsFromPrevious(CadCommandContext c, out bool onePick)
         {
-            foreach (string handle in c.Session.PreviousWorkingSpaceHandles())
-            {
-                List<string> held = GroupsToUngroup(c, new[] { handle }, out onePick);
+            List<string> previous = c.Session.PreviousWorkingSpaceHandles();
 
-                if (held.Count > 0)
-                {
-                    return held;
-                }
+            if (previous.Count == 0)
+            {
+                c.Write("No previous selection set.");
+                onePick = false;
+                return new List<string>();
             }
 
-            onePick = false;
-            return new List<string>();
+            List<string> held = GroupsToUngroup(c, new[] { previous[0] }, out onePick);
+
+            if (held.Count == 0)
+            {
+                c.Write("Object is not a member of a group.");
+            }
+
+            return held;
         }
+
+        private static bool IsUnnamed(DxfGroup group) =>
+            group.IsAnonymous || group.Name.StartsWith("*", StringComparison.Ordinal);
 
         private static void ExplodeGroups(
             CadCommandContext c,
@@ -1039,7 +1059,7 @@ namespace OpenCAD2D
             {
                 DxfGroup group = FindGroup(c, name);
 
-                if (group != null && (group.IsAnonymous || group.Name.StartsWith("*", StringComparison.Ordinal)))
+                if (group != null && IsUnnamed(group))
                 {
                     anonymous.Add(name);
                 }
@@ -1220,9 +1240,7 @@ namespace OpenCAD2D
         private static void WriteGroups(CadCommandContext c, string pattern)
         {
             c.Write("Defined groups.                 Selectable");
-            List<DxfGroup> named = c
-                .Document.Groups()
-                .FindAll(g => !g.IsAnonymous && !g.Name.StartsWith("*", StringComparison.Ordinal));
+            List<DxfGroup> named = c.Document.Groups().FindAll(g => !IsUnnamed(g));
             named.Sort((a, b) => CompareGroupNames(a.Name, b.Name));
 
             foreach (DxfGroup group in named)

@@ -130,6 +130,116 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void H4_CopyArray_CopyToLayer_GripCopy_AndCadEditorCopy_CreateAnonymousGroupsAndPreserveOrder()
+        {
+            CadDocument doc = WithLines(4, out string[] h);
+            CadCommandSession session = Session(doc);
+            doc.PickStyle = 0;
+
+            // Create named group GA with reversed member order [h1, h0] and destination layer LX.
+            Run(session, "-GROUP", "_C", "GA", "Desc GA", new[] { h[0] }, new[] { h[1] }, Enter);
+            Run(session, "-GROUP", "_O", "GA", "_R");
+            Assert.Equal(new[] { h[1], h[0] }, Members(doc, "GA"));
+            doc.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "LX" });
+
+            // (a) COPY Array of 3 of GA creates 2 new anonymous selectable groups (*A1, *A2) with preserved order.
+            Run(session, "COPY", new[] { h[0], h[1] }, Enter, "0,0", "_A", "3", "100,0", Enter);
+            List<DxfGroup> afterArray = AnonymousGroups(doc);
+            Assert.Equal(2, afterArray.Count);
+            Assert.All(afterArray, g =>
+            {
+                Assert.True(g.IsAnonymous);
+                Assert.True(g.Selectable);
+                Assert.Equal(string.Empty, g.Description);
+                Assert.Equal(2, g.NumEntities);
+            });
+            Near(
+                new GeoPoint3(100, 10, 0),
+                ((DxfLine)afterArray[0].GetAllEntityIds()[0]).StartPoint,
+                Tolerance.Default.EqualPoint
+            );
+            Near(
+                new GeoPoint3(100, 0, 0),
+                ((DxfLine)afterArray[0].GetAllEntityIds()[1]).StartPoint,
+                Tolerance.Default.EqualPoint
+            );
+            Near(
+                new GeoPoint3(200, 10, 0),
+                ((DxfLine)afterArray[1].GetAllEntityIds()[0]).StartPoint,
+                Tolerance.Default.EqualPoint
+            );
+            Near(
+                new GeoPoint3(200, 0, 0),
+                ((DxfLine)afterArray[1].GetAllEntityIds()[1]).StartPoint,
+                Tolerance.Default.EqualPoint
+            );
+
+            // (b) -COPYTOLAYER of GA creates another selectable anonymous group whose members are placed on layer LX.
+            Run(session, "-COPYTOLAYER", new[] { h[0], h[1] }, Enter, "LX", Enter);
+            List<DxfGroup> afterLayerCopy = AnonymousGroups(doc);
+            Assert.Equal(3, afterLayerCopy.Count);
+            DxfEntity[] layerCopyMembers = afterLayerCopy[2].GetAllEntityIds();
+            Assert.Equal(2, layerCopyMembers.Length);
+            Assert.All(layerCopyMembers, m => Assert.Equal("LX", m.Layer));
+            Near(new GeoPoint3(0, 10, 0), ((DxfLine)layerCopyMembers[0]).StartPoint, Tolerance.Default.EqualPoint);
+            Near(new GeoPoint3(0, 0, 0), ((DxfLine)layerCopyMembers[1]).StartPoint, Tolerance.Default.EqualPoint);
+
+            // (c) Grip MOVE Copy of GA creates another selectable anonymous group preserving member order.
+            doc.Selection.Set(new[] { h[0], h[1] });
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(h[0], 0) }));
+            Run(session, Enter, "_C", "0,50", Enter);
+            doc.Selection.Clear();
+            List<DxfGroup> afterGripCopy = AnonymousGroups(doc);
+            Assert.Equal(4, afterGripCopy.Count);
+            DxfEntity[] gripMembers = afterGripCopy[3].GetAllEntityIds();
+            Assert.Equal(2, gripMembers.Length);
+            Near(new GeoPoint3(0, 60, 0), ((DxfLine)gripMembers[0]).StartPoint, Tolerance.Default.EqualPoint);
+            Near(new GeoPoint3(0, 50, 0), ((DxfLine)gripMembers[1]).StartPoint, Tolerance.Default.EqualPoint);
+
+            // (d) Public CadEditor.Copy of GA creates another selectable anonymous group preserving member order.
+            IReadOnlyList<DxfLine> editorCopies = session.Editor.Copy(
+                new[] { Entity<DxfLine>(doc, h[0]), Entity<DxfLine>(doc, h[1]) },
+                new GeoVector2(0, 100)
+            );
+            Assert.Equal(2, editorCopies.Count);
+            List<DxfGroup> afterEditorCopy = AnonymousGroups(doc);
+            Assert.Equal(5, afterEditorCopy.Count);
+            DxfEntity[] editorMembers = afterEditorCopy[4].GetAllEntityIds();
+            Assert.Equal(2, editorMembers.Length);
+            Near(new GeoPoint3(0, 110, 0), ((DxfLine)editorMembers[0]).StartPoint, Tolerance.Default.EqualPoint);
+            Near(new GeoPoint3(0, 100, 0), ((DxfLine)editorMembers[1]).StartPoint, Tolerance.Default.EqualPoint);
+
+            // (e) Copying ungrouped objects or a partial group creates no new anonymous group, while copying a full
+            // selectable group whose members lack {ACAD_REACTORS} (as some third-party DXF writers emit) still creates *A1.
+            session.Editor.Copy(
+                new[] { Entity<DxfLine>(doc, h[2]), Entity<DxfLine>(doc, h[3]) },
+                new GeoVector2(0, 200)
+            );
+            session.Editor.Copy(new[] { Entity<DxfLine>(doc, h[0]) }, new GeoVector2(0, 300));
+            Assert.Equal(5, AnonymousGroups(doc).Count);
+
+            CadDocument strippedSource = WithLines(3, out string[] sh);
+            CadCommandSession strippedSourceSession = Session(strippedSource);
+            Run(strippedSourceSession, "-GROUP", "_C", "GA", "A", new[] { sh[0], sh[1] }, Enter);
+            string groupHandle = ((DxfGroup)strippedSource.Database.GroupDictionary.GetAt("GA")).Handle;
+            string reactorBlock = "102\n{ACAD_REACTORS\n330\n" + groupHandle + "\n102\n}\n";
+            string rawDxf = strippedSource.Database.ToText().Replace("\r\n", "\n");
+            Assert.Contains(reactorBlock, rawDxf);
+            CadDocument noReactorsDoc = CadDocument.From(
+                DxfDatabase.Parse(rawDxf.Replace(reactorBlock, string.Empty)),
+                "noreactors.dxf"
+            );
+            Assert.Empty(noReactorsDoc.FindEntity(sh[0]).GetPersistentReactorIds());
+            Assert.Equal(2, ((DxfGroup)noReactorsDoc.Database.GroupDictionary.GetAt("GA")).NumEntities);
+            CadCommandSession noReactorsSession = Session(noReactorsDoc);
+            noReactorsDoc.PickStyle = 0;
+            Run(noReactorsSession, "COPY", new[] { sh[0], sh[1] }, Enter, "0,0", "100,0", Enter);
+            DxfGroup copiedNoReactors = Assert.Single(AnonymousGroups(noReactorsDoc));
+            Assert.Equal("*A1", copiedNoReactors.Name);
+            Assert.Equal(2, copiedNoReactors.NumEntities);
+        }
+
+        [Fact]
         public void M2_Group_SameObjectSet_PromptsConfirmationAndMatchesAutoCad2021()
         {
             CadDocument doc = WithLines(4, out string[] h);
@@ -269,6 +379,65 @@ namespace OpenCAD2D.UnitTest
             Run(session, "GROUPEDIT", "_P");
             Assert.Equal("Enter an option [Add objects/Remove objects/REName]:", session.PromptText);
             Run(session, Esc);
+        }
+
+        [Fact]
+        public void M3_UngroupAndGroupEditPrevious_ChecksFirstObjectOnlyAndReportsEmptyPrevious()
+        {
+            CadDocument doc = WithLines(5, out string[] h);
+            CadCommandSession session = Session(doc);
+            doc.PickStyle = 0;
+
+            Run(session, "-GROUP", "_C", "GA", "A", new[] { h[0], h[1] }, Enter);
+            Run(session, "-GROUP", "_C", "GB", "B", new[] { h[3], h[4] }, Enter);
+
+            // Previous = [h2 (ungrouped), h0 (in GA)]: UNGROUP _P looks only at h2 -> GA kept, re-prompts.
+            Run(session, "SELECT", new[] { h[2] }, new[] { h[0] }, Enter);
+            doc.Selection.Clear();
+            int before = session.History.Count;
+            Run(session, "UNGROUP", "_P");
+            Assert.Equal("Select group or [Name]:", session.PromptText);
+            Assert.Contains("Object is not a member of a group.", session.History.Skip(before));
+            Assert.True(doc.Database.GroupDictionary.Contains("GA"));
+            Run(session, Enter);
+
+            // Previous = [h2 (ungrouped), h0 (in GA)]: GROUPEDIT _P also looks only at h2 -> re-prompts, does not open GA.
+            before = session.History.Count;
+            Run(session, "GROUPEDIT", "_P");
+            Assert.Equal("Select group or [Name]:", session.PromptText);
+            Assert.Contains("Object is not a member of a group.", session.History.Skip(before));
+            Run(session, Enter);
+
+            // Empty previous selection (fresh session): both UNGROUP _P and GROUPEDIT _P write "No previous selection set." and re-prompt.
+            CadCommandSession fresh = Session(doc);
+            before = fresh.History.Count;
+            Run(fresh, "UNGROUP", "_P");
+            Assert.Contains("No previous selection set.", fresh.History.Skip(before));
+            Assert.Equal("Select group or [Name]:", fresh.PromptText);
+            Run(fresh, Enter);
+
+            before = fresh.History.Count;
+            Run(fresh, "GROUPEDIT", "_P");
+            Assert.Contains("No previous selection set.", fresh.History.Skip(before));
+            Assert.Equal("Select group or [Name]:", fresh.PromptText);
+            Run(fresh, Enter);
+
+            // Previous = [h0 (in GA), h3 (in GB)]: GROUPEDIT _P edits GA (first object), not GB.
+            Run(session, "SELECT", new[] { h[0] }, new[] { h[3] }, Enter);
+            doc.Selection.Clear();
+            Run(session, "GROUPEDIT", "_P", "_REN");
+            Assert.Equal("Enter a new name for group or [?] <GA>:", session.PromptText);
+            Run(session, Esc);
+
+            // Previous = [h0 (in GA), h2 (ungrouped)]: UNGROUP _P explodes GA (first object) and leaves GB.
+            Run(session, "SELECT", new[] { h[0] }, new[] { h[2] }, Enter);
+            doc.Selection.Clear();
+            before = session.History.Count;
+            Run(session, "UNGROUP", "_P");
+            Assert.False(session.IsRunning);
+            Assert.Contains("Group GA exploded.", session.History.Skip(before));
+            Assert.False(doc.Database.GroupDictionary.Contains("GA"));
+            Assert.True(doc.Database.GroupDictionary.Contains("GB"));
         }
 
         [Fact]

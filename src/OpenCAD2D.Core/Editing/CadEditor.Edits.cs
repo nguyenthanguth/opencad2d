@@ -136,7 +136,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Copies objects by a displacement, as COPY does with a displacement typed: two lines copied by (0, 50) leave the
         /// lines and add two lines 50 above them, on the layers of the lines they copy. A dimension copied with the line it is
-        /// tied to is tied to the copy of the line. One undo step named COPY.
+        /// tied to is tied to the copy of the line, and copying every member of a selectable group together creates a new
+        /// selectable anonymous group (<c>*A1</c>, <c>*A2</c>, ...) with an empty description and preserved member order. One
+        /// undo step named COPY.
         /// </summary>
         /// <typeparam name="T">The type of the objects given.</typeparam>
         /// <param name="entities">The drawing's objects to copy.</param>
