@@ -287,6 +287,65 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>
+        /// Reads the <c>Origin</c> vertex parameter of an associative polar array, without parsing every item. Returns false
+        /// for any non-polar or non-array block reference.
+        /// </summary>
+        internal static bool TryPolarOrigin(DxfDatabase database, DxfBlockReference insert, out GeoPoint3 origin)
+        {
+            origin = GeoPoint3.Origin;
+
+            if (database == null || insert == null)
+            {
+                return false;
+            }
+
+            Record record = Find(database, insert);
+
+            if (record == null)
+            {
+                return false;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = record.Body.Groups;
+            int at = CadCenterMarks.Start(groups, "AcDbAssocArrayActionBody");
+
+            if (
+                at < 0
+                || at + 1 >= groups.Count
+                || groups[at + 1].TypeCode != 1
+                || !string.Equals(
+                    groups[at + 1].Value.Trim(),
+                    "AcDbAssocArrayPolarParameters",
+                    StringComparison.Ordinal
+                )
+            )
+            {
+                return false;
+            }
+
+            origin = VertexParameterPoint(record, "Origin");
+            return true;
+        }
+
+        /// <summary>
+        /// The world-space grip and INSertion snap point of a block reference: for an associative polar array, its centre
+        /// (<see cref="CadAssocArray.Origin"/> in the INSERT's frame); for any other block reference, its
+        /// <see cref="DxfBlockReference.Position"/>.
+        /// </summary>
+        internal static GeoPoint3 InsertionPointOf(DxfBlockReference insert)
+        {
+            if (insert == null)
+            {
+                return GeoPoint3.Origin;
+            }
+
+            DxfDatabase database = insert.Item?.File?.Database;
+            return database != null && TryPolarOrigin(database, insert, out GeoPoint3 origin)
+                ? insert.BlockTransform.Transform(origin)
+                : insert.Position;
+        }
+
         /// <summary>The source objects of an array, using the action's source-block dependency first when available.</summary>
         internal static List<DxfEntity> SourcesOf(DxfDatabase database, Record record, DxfBlockReference insert)
         {
@@ -453,6 +512,14 @@ namespace OpenCAD2D
                 }
 
                 int flags = WholeAt(groups, i + 5);
+                const int KnownItemFlags = 1 | 4 | 8 | 16;
+
+                if ((flags & 8) == 0 || (flags & ~KnownItemFlags) != 0)
+                {
+                    // An item AutoCAD changed in a way not read here (such as bit 2, an item moved or transformed on its own): refuse rather than silently dropping the override.
+                    return null;
+                }
+
                 var item = new CadArrayItem
                 {
                     Index = WholeAt(groups, i + 2),
@@ -1041,47 +1108,56 @@ namespace OpenCAD2D
 
             Dictionary<string, DxfBlockTableRecord> keptReplacements = null;
             HashSet<string> keptErased = null;
+            var priorReplacementBlocks = new List<DxfBlockTableRecord>();
+            var seenPriorReplacements = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            if (!reset)
+            ReadArray(document, record, out List<CadArrayItem> priorItems);
+
+            foreach (CadArrayItem prior in priorItems)
             {
-                ReadArray(document, record, out List<CadArrayItem> priorItems);
-
-                foreach (CadArrayItem prior in priorItems)
+                if (prior.ReplacementBlock != null && seenPriorReplacements.Add(prior.ReplacementBlock.Handle))
                 {
-                    string key = ItemKey(prior.Index, prior.Row, prior.Level);
-
-                    if (prior.Erased)
-                    {
-                        if (keptErased == null)
-                        {
-                            keptErased = new HashSet<string>(StringComparer.Ordinal);
-                        }
-
-                        keptErased.Add(key);
-                    }
-                    else if (prior.ReplacementBlock != null)
-                    {
-                        if (keptReplacements == null)
-                        {
-                            keptReplacements = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
-                        }
-
-                        keptReplacements[key] = prior.ReplacementBlock;
-                    }
+                    priorReplacementBlocks.Add(prior.ReplacementBlock);
                 }
 
-                if (extraReplacements != null)
+                if (reset)
+                {
+                    continue;
+                }
+
+                string key = ItemKey(prior.Index, prior.Row, prior.Level);
+
+                if (prior.Erased)
+                {
+                    if (keptErased == null)
+                    {
+                        keptErased = new HashSet<string>(StringComparer.Ordinal);
+                    }
+
+                    keptErased.Add(key);
+                }
+                else if (prior.ReplacementBlock != null)
                 {
                     if (keptReplacements == null)
                     {
                         keptReplacements = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
                     }
 
-                    foreach (KeyValuePair<string, DxfBlockTableRecord> pair in extraReplacements)
-                    {
-                        keptReplacements[pair.Key] = pair.Value;
-                        keptErased?.Remove(pair.Key);
-                    }
+                    keptReplacements[key] = prior.ReplacementBlock;
+                }
+            }
+
+            if (!reset && extraReplacements != null)
+            {
+                if (keptReplacements == null)
+                {
+                    keptReplacements = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
+                }
+
+                foreach (KeyValuePair<string, DxfBlockTableRecord> pair in extraReplacements)
+                {
+                    keptReplacements[pair.Key] = pair.Value;
+                    keptErased?.Remove(pair.Key);
                 }
             }
 
@@ -1129,7 +1205,86 @@ namespace OpenCAD2D
             }
 
             AddItems(block, source, items);
-            return WriteObjects(database, space, array, insert, source, block, items);
+            Record written = WriteObjects(database, space, array, insert, source, block, items);
+            PurgeUnreferencedReplacementBlocks(database, source, block, priorReplacementBlocks, items);
+            return written;
+        }
+
+        private static void PurgeUnreferencedReplacementBlocks(
+            DxfDatabase database,
+            DxfBlockTableRecord source,
+            DxfBlockTableRecord outerBlock,
+            List<DxfBlockTableRecord> candidates,
+            List<CadArrayItem> activeItems
+        )
+        {
+            if (candidates.Count == 0)
+            {
+                return;
+            }
+
+            var stillUsed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (source != null)
+            {
+                stillUsed.Add(source.Handle);
+            }
+
+            if (outerBlock != null)
+            {
+                stillUsed.Add(outerBlock.Handle);
+            }
+
+            foreach (CadArrayItem item in activeItems)
+            {
+                if (item.ReplacementBlock != null)
+                {
+                    stillUsed.Add(item.ReplacementBlock.Handle);
+                }
+            }
+
+            foreach (DxfBlockTableRecord candidate in candidates)
+            {
+                if (
+                    candidate == null
+                    || candidate.IsErased
+                    || stillUsed.Contains(candidate.Handle)
+                    || !candidate.Name.StartsWith("*U", StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                if (!IsBlockReferenced(database, candidate))
+                {
+                    candidate.Erase();
+                }
+            }
+        }
+
+        private static bool IsBlockReferenced(DxfDatabase database, DxfBlockTableRecord target)
+        {
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                if (block.IsErased || ReferenceEquals(block, target))
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in block)
+                {
+                    if (
+                        !entity.IsErased
+                        && entity is DxfBlockReference reference
+                        && ReferenceEquals(reference.BlockTableRecord, target)
+                    )
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         internal static string ItemKey(int index, int row, int level) =>

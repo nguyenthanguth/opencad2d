@@ -400,13 +400,15 @@ namespace OpenCAD2D
 
                     // AutoCAD 2021 leaves the insertion grip out where a custom grip stands on it: a point parameter at the
                     // block's origin or the base grip of a polar parameter at it gave one grip there, not two (plugin GhDy3a).
+                    GeoPoint3 insertion = CadArrays.InsertionPointOf(insert);
+
                     if (
                         !grips.Exists(g =>
-                            g.Custom != null && g.Custom.Position.IsEqualTo(insert.Position, Tolerance.Default)
+                            g.Custom != null && g.Custom.Position.IsEqualTo(insertion, Tolerance.Default)
                         )
                     )
                     {
-                        Add(CadGripKind.Insertion, insert.Position.X, insert.Position.Y);
+                        Add(CadGripKind.Insertion, insertion.X, insertion.Y);
                     }
 
                     // A clipped reference's boundary: the arrow and a grip at each corner, as AutoCAD 2021 gives them.

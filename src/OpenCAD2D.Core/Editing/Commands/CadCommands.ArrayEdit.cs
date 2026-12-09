@@ -13,7 +13,8 @@ namespace OpenCAD2D
     /// array:", and "Object selected is not an associative array." for any other object), then the options of its kind are
     /// offered until eXit or Enter, each change made at once to the array's parameters and the items made again. A
     /// rectangular array of 3 columns 20 apart edited to 5 columns 40 apart has 5 columns at 0, 40, 80, 120 and 160.
-    /// Source (editing the source objects in place) and the edit of single items are not built.
+    /// Source (in-place source editing closed by ARRAYCLOSE/-ARRAYCLOSE), single-item REPlace (ACDBASSOCARRAYMODIFYACTIONBODY),
+    /// and RESet are also supported.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -699,7 +700,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Resolves an ARRAYEDIT Key point pick on any item of the associative array to the corresponding nearest
-        /// constraint point on the first (source) item, reusing <see cref="TryEntityKeyPoint"/>.
+        /// constraint point on the first (source) item, reusing <see cref="TryHitArrayItem"/> and <see cref="TryEntityKeyPoint"/>.
         /// </summary>
         private static GeoPoint2? TryKeyPointOnArray(
             CadCommandContext c,
@@ -713,50 +714,34 @@ namespace OpenCAD2D
                 return null;
             }
 
-            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
-            List<DxfEntity> sources = CadArrays.SourcesOf(c.Database, CadArrays.Find(c.Database, insert), insert);
+            List<CadArrayItem> items = array.MakeItems();
 
-            if (sources.Count == 0)
+            if (
+                !TryHitArrayItem(
+                    c,
+                    insert,
+                    CadArrays.Find(c.Database, insert),
+                    items,
+                    pick,
+                    includeExtentsFallback: false,
+                    out _,
+                    out DxfEntity hitSource,
+                    out GeoPoint2 hitLocalPick,
+                    (item, source, localPick) => TryEntityKeyPoint(c, source, localPick, out _)
+                )
+            )
             {
                 return null;
             }
 
-            List<CadArrayItem> items = array.MakeItems();
-            GeoTransform3 blockWorld = insert.BlockTransform;
-            GeoTransform3 firstWorld = blockWorld * (items.Count > 0 ? items[0].Matrix : GeoTransform3.Identity);
-
-            foreach (CadArrayItem item in items)
+            if (!TryEntityKeyPoint(c, hitSource, hitLocalPick, out GeoPoint2 localHit))
             {
-                GeoTransform3 itemWorld = blockWorld * item.Matrix;
-                GeoPoint2 localPick = P2(itemWorld.Inverse().Transform(P3(pick)));
-
-                foreach (DxfEntity source in sources)
-                {
-                    GeoPoint3 localNear;
-
-                    if (source is DxfCurve curve)
-                    {
-                        localNear = curve.GetClosestPointTo(P3(localPick), false);
-                    }
-                    else if (source is DxfDBPoint pt)
-                    {
-                        localNear = pt.Position;
-                    }
-                    else
-                    {
-                        continue;
-                    }
-
-                    double dist = P2(itemWorld.Transform(localNear)).DistanceTo(pick);
-
-                    if (dist <= aperture && TryEntityKeyPoint(c, source, localPick, out GeoPoint2 localHit))
-                    {
-                        return P2(firstWorld.Transform(P3(localHit)));
-                    }
-                }
+                return null;
             }
 
-            return null;
+            GeoTransform3 firstWorld =
+                insert.BlockTransform * (items.Count > 0 ? items[0].Matrix : GeoTransform3.Identity);
+            return P2(firstWorld.Transform(P3(localHit)));
         }
 
         /// <summary>
@@ -827,7 +812,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Resolves a pick point on an associative array to the closest hit <see cref="CadArrayItem"/> (shared by
-        /// ARRAYEDIT Source and ARRAYEDIT REPlace single-item picking).
+        /// ARRAYEDIT Source and ARRAYEDIT REPlace single-item picking, reusing <see cref="TryHitArrayItem"/>).
         /// </summary>
         private static CadArrayItem FindPickedArrayItem(
             CadCommandContext c,
@@ -842,12 +827,81 @@ namespace OpenCAD2D
                 return null;
             }
 
+            if (
+                TryHitArrayItem(
+                    c,
+                    insert,
+                    record,
+                    items,
+                    pick,
+                    includeExtentsFallback: true,
+                    out CadArrayItem hit,
+                    out _,
+                    out _
+                )
+            )
+            {
+                return hit;
+            }
+
+            // Fallback: pick nearest item origin within aperture for non-curve entities without extents.
+            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+            GeoTransform3 blockWorld = insert.BlockTransform;
+            CadArrayItem best = null;
+            double bestDist = double.PositiveInfinity;
+
+            foreach (CadArrayItem item in items)
+            {
+                if (item.Erased)
+                {
+                    continue;
+                }
+
+                GeoPoint2 itemOrigin = P2((blockWorld * item.Matrix).Transform(GeoPoint3.Origin));
+                double dist = itemOrigin.DistanceTo(pick);
+
+                if (dist <= aperture && dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = item;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Shared item/source hit loop for ARRAYEDIT (Key point, Source and REPlace): walks every non-erased item,
+        /// transforms <paramref name="pick"/> into item-local space, and returns the closest hit within the session's
+        /// pick aperture that satisfies <paramref name="accept"/> (if given).
+        /// </summary>
+        private static bool TryHitArrayItem(
+            CadCommandContext c,
+            DxfBlockReference insert,
+            CadArrays.Record record,
+            IReadOnlyList<CadArrayItem> items,
+            GeoPoint2 pick,
+            bool includeExtentsFallback,
+            out CadArrayItem hitItem,
+            out DxfEntity hitSource,
+            out GeoPoint2 hitLocalPick,
+            Func<CadArrayItem, DxfEntity, GeoPoint2, bool> accept = null
+        )
+        {
+            hitItem = null;
+            hitSource = null;
+            hitLocalPick = default;
+
+            if (insert == null || items == null || items.Count == 0)
+            {
+                return false;
+            }
+
             DxfBlockTableRecord mainSource = CadArrays.SourceBlock(c.Database, record, insert);
             List<DxfEntity> defaultSources =
                 mainSource == null ? new List<DxfEntity>() : mainSource.Where(e => !e.IsErased).ToList();
             double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
             GeoTransform3 blockWorld = insert.BlockTransform;
-            CadArrayItem best = null;
             double bestDist = double.PositiveInfinity;
 
             foreach (CadArrayItem item in items)
@@ -878,47 +932,27 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity source in sources)
                 {
-                    double dist = DistanceToSourceEntity(source, itemWorld, localPick, pick);
+                    double dist = DistanceToSourceEntity(source, itemWorld, localPick, pick, includeExtentsFallback);
 
-                    if (dist <= aperture && dist < bestDist)
+                    if (dist <= aperture && dist < bestDist && (accept == null || accept(item, source, localPick)))
                     {
                         bestDist = dist;
-                        best = item;
+                        hitItem = item;
+                        hitSource = source;
+                        hitLocalPick = localPick;
                     }
                 }
             }
 
-            if (best != null)
-            {
-                return best;
-            }
-
-            // Fallback: pick nearest item origin within a small multiple of the aperture for non-curve entities.
-            foreach (CadArrayItem item in items)
-            {
-                if (item.Erased)
-                {
-                    continue;
-                }
-
-                GeoPoint2 itemOrigin = P2((blockWorld * item.Matrix).Transform(GeoPoint3.Origin));
-                double dist = itemOrigin.DistanceTo(pick);
-
-                if (dist <= aperture && dist < bestDist)
-                {
-                    bestDist = dist;
-                    best = item;
-                }
-            }
-
-            return best;
+            return hitItem != null;
         }
 
         private static double DistanceToSourceEntity(
             DxfEntity source,
             GeoTransform3 itemWorld,
             GeoPoint2 localPick,
-            GeoPoint2 worldPick
+            GeoPoint2 worldPick,
+            bool includeExtentsFallback
         )
         {
             if (source is DxfCurve curve)
@@ -937,6 +971,11 @@ namespace OpenCAD2D
             if (source is DxfDBPoint pt)
             {
                 return P2(itemWorld.Transform(pt.Position)).DistanceTo(worldPick);
+            }
+
+            if (!includeExtentsFallback)
+            {
+                return double.PositiveInfinity;
             }
 
             try

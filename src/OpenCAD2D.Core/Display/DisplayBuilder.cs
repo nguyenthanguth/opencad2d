@@ -3249,7 +3249,11 @@ namespace OpenCAD2D
                     // The snap Insertion takes the point of an INSERT of the space itself, not of one nested in a block.
                     if (frame.RootHandle == null && forcedHandle == null)
                     {
-                        GeoPoint3 at = read ? placing.Position : reference.Position;
+                        GeoPoint3 at =
+                            _database != null
+                            && CadArrays.TryPolarOrigin(_database, reference, out GeoPoint3 polarOrigin)
+                                ? reference.BlockTransform.Transform(polarOrigin)
+                                : (read ? placing.Position : reference.Position);
                         list.AddInsertionPoint(handle, frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
                     }
 

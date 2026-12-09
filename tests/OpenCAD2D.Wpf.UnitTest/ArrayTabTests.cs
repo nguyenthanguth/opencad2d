@@ -233,5 +233,64 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("X");
             Assert.Equal(6, CadArrays.TryRead(model.Document, insert).Items);
         }
+
+        [Fact]
+        public void EditReferencePanelSaveAndDiscardButtons_CloseArrayEditSourceWithoutRefusal()
+        {
+            MainViewModel model = WithArray(out string insert, out _);
+
+            // Enter ARRAYEDIT Source on item (0, 0) (circle centred at (10, 10), radius 5 -> pick (15, 10)).
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+            model.Execute("S");
+            model.Execute("15,10");
+            Assert.True(model.IsRefEditOpen);
+            Assert.True(model.Document.RefEdit.IsArraySource);
+
+            // Draw a new line inside source edit, then press Discard Changes ("REFCLOSE Discard").
+            model.Execute("LINE");
+            model.Execute("10,10");
+            model.Execute("10,18");
+            model.Session.Enter();
+
+            model.StartCommandWithOptionCommand.Execute("REFCLOSE Discard");
+            Assert.False(model.IsRefEditOpen);
+            Assert.Null(model.Document.RefEdit);
+            Assert.DoesNotContain(model.Session.History, h => h.Contains("Command not allowed"));
+            Assert.Single(
+                CadArrays.SourcesOf(
+                    model.Document.Database,
+                    CadArrays.Find(model.Document.Database, model.Document.FindEntity(insert)),
+                    (DxfBlockReference)model.Document.FindEntity(insert)
+                )
+            );
+
+            // Enter ARRAYEDIT Source again, draw a line, then press Save Changes ("REFCLOSE Save").
+            model.Execute("ARRAYEDIT");
+            model.Session.FeedSelection(new[] { insert });
+            model.Execute("S");
+            model.Execute("15,10");
+            Assert.True(model.IsRefEditOpen);
+
+            model.Execute("LINE");
+            model.Execute("10,10");
+            model.Execute("10,18");
+            model.Session.Enter();
+
+            model.StartCommandWithOptionCommand.Execute("REFCLOSE Save");
+            Assert.False(model.IsRefEditOpen);
+            Assert.Null(model.Document.RefEdit);
+            Assert.DoesNotContain(model.Session.History, h => h.Contains("Command not allowed"));
+            Assert.Equal(
+                2,
+                CadArrays
+                    .SourcesOf(
+                        model.Document.Database,
+                        CadArrays.Find(model.Document.Database, model.Document.FindEntity(insert)),
+                        (DxfBlockReference)model.Document.FindEntity(insert)
+                    )
+                    .Count
+            );
+        }
     }
 }

@@ -323,6 +323,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession pathList = Start(pathDoc, "LIST", new[] { TheArray(pathDoc).Handle }, Enter);
             Assert.Contains("      Array type:       Path", pathList.History);
             Assert.Contains("          Method:     Divide", pathList.History);
+            Assert.Contains("      Base point:  X=   0.0000  Y=   0.0000  Z=   0.0000", pathList.History);
             Assert.Contains("          Number of items:          3", pathList.History);
             Assert.Contains("             Item spacing:    15.0000", pathList.History);
             Assert.Contains("              Align items:        Yes", pathList.History);
@@ -422,41 +423,15 @@ namespace OpenCAD2D.UnitTest
             Run(session, Esc);
         }
 
-        // --- M5: Classic -ARRAY Polar default base point & remembered <P> ---
+        // --- M5: Classic -ARRAY Polar Base Enter re-prompt (default base point and <P> live in Audit48ModifyParityTests) ---
 
         [Fact]
-        public void M5_ClassicArrayPolar_UsesLastEntityReferencePointAndRemembersTypeDefault()
+        public void M5_ClassicArrayPolar_BaseEnterRepromptsWithInvalidPoint()
         {
-            CadDocument document = WithLine(10, 0, 15, 0, out string l1);
-            var l2 = new DxfLine(new GeoPoint3(20, 0, 0), new GeoPoint3(25, 0, 0));
-            document.Database.ModelSpace.AppendEntity(l2);
-
-            // Select l1 then l2; Polar 2 items 90 deg CCW around (0,0), Rotate=No.
-            // Reference point of last object l2 is (20,0) -> rotated 90 deg is (0,20) -> translation (-20, +20).
-            CadCommandSession session = Start(
-                document,
-                "-ARRAY",
-                new[] { l1, l2.Handle },
-                Enter,
-                "P",
-                P(0, 0),
-                "2",
-                "90",
-                "N"
-            );
-
-            List<DxfLine> lines = All<DxfLine>(document.ModelSpace);
-            Assert.Equal(4, lines.Count);
-            Assert.Contains(lines, l =>
-                Math.Abs(l.StartPoint.X - 0.0) < 1E-5 && Math.Abs(l.StartPoint.Y - 20.0) < 1E-5
-            );
-            Assert.Contains(lines, l =>
-                Math.Abs(l.StartPoint.X - (-10.0)) < 1E-5 && Math.Abs(l.StartPoint.Y - 20.0) < 1E-5
-            );
-
-            // Next -ARRAY remembers <P>.
-            Run(session, "-ARRAY", new[] { l1 }, Enter);
-            Assert.Equal("Enter the type of array [Rectangular/Polar] <P>:", session.PromptText);
+            CadDocument document = WithLine(10, 0, 15, 0, out string line);
+            CadCommandSession session = Start(document, "-ARRAY", new[] { line }, Enter, "P", "B", Enter);
+            Assert.Contains("Invalid point.", session.History);
+            Assert.Equal("Specify the base point of objects:", session.PromptText);
             Run(session, Esc);
         }
 
@@ -703,6 +678,28 @@ namespace OpenCAD2D.UnitTest
             // Moving the copied path array itself keeps it associative.
             Start(document, "MOVE", new[] { copy.Handle }, Enter, P(0, 0), P(10, 0));
             Assert.NotNull(CadArrays.TryRead(document, copy.Handle));
+
+            // Circle path copied alone also stays associative and editable independently of the original circle.
+            var circleDb = new DxfDatabase("AC1027");
+            var cSrc = new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(15, 0, 0));
+            var circle = new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 10.0);
+            circleDb.ModelSpace.AppendEntity(cSrc);
+            circleDb.ModelSpace.AppendEntity(circle);
+            CadDocument circleDoc = CadDocument.From(circleDb, "path-circle-copy.dxf");
+            Start(circleDoc, "ARRAYPATH", new[] { cSrc.Handle }, Enter, P(10, 0), "AS", "Y", "M", "D", "I", "4", "X");
+            string origCircleArr = TheArray(circleDoc).Handle;
+
+            Start(circleDoc, "COPY", new[] { origCircleArr }, Enter, P(0, 0), P(0, 40), Enter);
+            DxfBlockReference circleCopy = All<DxfBlockReference>(circleDoc.ModelSpace)
+                .Single(b => b.Handle != origCircleArr);
+            Start(circleDoc, "MOVE", new[] { circle.Handle }, Enter, P(0, 0), P(100, 0));
+            Start(circleDoc, "ARRAYEDIT", new[] { circleCopy.Handle }, "I", "6", "X");
+
+            CadAssocArray circleCopyRead = CadArrays.TryRead(circleDoc, circleCopy.Handle);
+            Assert.NotNull(circleCopyRead);
+            Assert.Equal(CadArrayKind.Path, circleCopyRead.Kind);
+            Assert.Equal(6, circleCopyRead.Items);
+            Near(2.0 * Math.PI * 10.0 / 6.0, circleCopyRead.Spacing);
         }
 
         [Fact]
@@ -740,25 +737,98 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
         }
 
+        // --- Round 2 parity and regression tests ---
+
         [Fact]
-        public void M5_ClassicArrayPolar_BaseEnterRepromptsWithInvalidPoint_AndCircleArcPolylineUseReferencePoint()
+        public void R2_PolarArrayFarFromOrigin_HasGripAndInsertionSnapAtCenter()
         {
-            var db = new DxfDatabase("AC1027");
-            var arc = new DxfArc(new GeoPoint3(10, 0, 0), GeoVector3.ZAxis, 2.0, 0.0, Math.PI / 2.0);
-            db.ModelSpace.AppendEntity(arc);
-            CadDocument document = CadDocument.From(db, "classic-arc.dxf");
+            CadDocument document = WithLine(1010, 1000, 1015, 1000, out string line);
+            Start(document, "ARRAYPOLAR", new[] { line }, Enter, P(1000, 1000), "AS", "Y", "I", "4", "F", "180", "X");
+            DxfBlockReference insert = TheArray(document);
 
-            // Arc default base point is its Center (10, 0) -> 90 deg CCW around (0, 0) puts copy center at (0, 10).
-            CadCommandSession s1 = Start(document, "-ARRAY", new[] { arc.Handle }, Enter, "P", P(0, 0), "2", "90", "N");
-            List<DxfArc> arcs = All<DxfArc>(document.ModelSpace);
-            Assert.Equal(2, arcs.Count);
-            Assert.Contains(arcs, a => Math.Abs(a.Center.X - 0.0) < 1E-5 && Math.Abs(a.Center.Y - 10.0) < 1E-5);
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(insert);
+            CadGrip grip = Assert.Single(grips, g => g.Kind == CadGripKind.Insertion);
+            Near(1000.0, grip.Point.X);
+            Near(1000.0, grip.Point.Y);
 
-            // Pressing Enter at "Specify the base point of objects:" prints "Invalid point." and re-prompts.
-            Run(s1, "-ARRAY", new[] { arc.Handle }, Enter, "P", "B", Enter);
-            Assert.Contains("Invalid point.", s1.History);
-            Assert.Equal("Specify the base point of objects:", s1.PromptText);
-            Run(s1, Esc);
+            // INSertion snap lands on the polar centre (1000, 1000), not the drawing origin (0, 0).
+            PickIndex index = document.GetPickIndex(document.ModelSpace);
+            var snap = new ObjectSnap(Tolerance.Default) { Modes = CadSnapModes.Insertion };
+            CadSnapResult atItem = snap.Snap(index, P(1012, 1000), 5.0);
+            Assert.Equal(CadSnapKind.Insertion, atItem.Kind);
+            Near(1000.0, atItem.Point.X);
+            Near(1000.0, atItem.Point.Y);
+            Assert.Equal(CadSnapKind.None, snap.Snap(index, P(0, 0), 5.0).Kind);
+
+            // Dragging the centre grip shifts the polar array cleanly to the new centre.
+            CadEditResult dragged = CadGrips.Drag(document, insert.Handle, grip.Index, new GeoPoint2(1050, 1020));
+            Assert.True(dragged.Succeeded);
+            CadGrip afterDrag = Assert.Single(CadGrips.Of(insert), g => g.Kind == CadGripKind.Insertion);
+            Near(1050.0, afterDrag.Point.X);
+            Near(1020.0, afterDrag.Point.Y);
+        }
+
+        [Fact]
+        public void R2_UnknownItemFlagBit2_IsRefusedByReadArray()
+        {
+            CadDocument document = WithLine(0, 0, 10, 0, out string line);
+            Start(document, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COU", "2", "2", "S", "20", "15", "X");
+
+            // Rewrite the first AcDbAssocArrayItem's flags from 8 to 10 (8 | 2: item moved/transformed on its own).
+            string[] raw = document.Database.ToText().Replace("\r\n", "\n").Split('\n');
+            bool patched = false;
+
+            for (int i = 0; i + 11 < raw.Length; i += 2)
+            {
+                if (raw[i].Trim() == "100" && raw[i + 1].Trim() == "AcDbAssocArrayItem")
+                {
+                    // +2: version (90), +4: index (90), +6: row (90), +8: level (90), +10: flags (90)
+                    Assert.Equal("90", raw[i + 10].Trim());
+                    Assert.Equal("8", raw[i + 11].Trim());
+                    raw[i + 11] = "10";
+                    patched = true;
+                    break;
+                }
+            }
+
+            Assert.True(patched);
+            CadDocument reopened = CadDocument.From(DxfDatabase.Parse(string.Join("\n", raw)), "flag-bit2.dxf");
+            DxfBlockReference insert = TheArray(reopened);
+            Assert.Null(CadArrays.TryRead(reopened, insert.Handle));
+        }
+
+        [Fact]
+        public void R2_ArrayEditReset_PurgesUnreferencedReplacementAnonymousBlock()
+        {
+            CadDocument document = WithLine(0, 0, 10, 0, out string line);
+            Start(document, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COU", "2", "2", "S", "20", "15", "X");
+            string arrHandle = TheArray(document).Handle;
+
+            Start(document, "CIRCLE", P(-30, 0), "2");
+            DxfCircle repCircle = All<DxfCircle>(document.ModelSpace).Single();
+
+            Start(
+                document,
+                "ARRAYEDIT",
+                new[] { arrHandle },
+                "REP",
+                new[] { repCircle.Handle },
+                Enter,
+                P(-30, 0),
+                P(25, 0),
+                Enter,
+                "X"
+            );
+
+            CadArrays.Record record = CadArrays.Find(document.Database, TheArray(document));
+            CadArrays.ReadArray(document, record, out List<CadArrayItem> items);
+            DxfBlockTableRecord repBlock = items.Select(it => it.ReplacementBlock).First(b => b != null);
+            string repBlockName = repBlock.Name;
+            Assert.True(document.Database.BlockTable.Has(repBlockName));
+
+            // RESet must clear the replacement and purge the now-unreferenced replacement *U block.
+            Start(document, "ARRAYEDIT", new[] { arrHandle }, "RES", "X");
+            Assert.False(document.Database.BlockTable.Has(repBlockName));
         }
     }
 }

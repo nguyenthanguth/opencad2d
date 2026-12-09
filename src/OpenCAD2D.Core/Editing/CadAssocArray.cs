@@ -60,18 +60,23 @@ namespace OpenCAD2D
 
     /// <summary>
     /// The parameters of one associative array as AutoCAD 2021 keeps them (an <c>AcDbAssocArray*Parameters</c> held in an
-    /// action of the drawing's associative network) and the items they make. The array's INSERT stands at <see cref="Origin"/>:
-    /// the base point of a rectangular array, the centre of a polar one, the origin of the drawing for a path array; the
-    /// source objects are held in an anonymous block as they lie from the <see cref="BasePoint"/>, and each item is the source
-    /// block taken by a matrix in the frame of the INSERT. A rectangular array of 3 columns 20 apart and 2 rows 30 apart has
-    /// six items, the second at (0, 30).
+    /// action of the drawing's associative network) and the items they make. A rectangular array's INSERT stands at
+    /// <see cref="Origin"/> (its base point); a polar array's INSERT stands at <c>(0, 0, 0)</c> while <see cref="Origin"/>
+    /// holds the array's centre in the INSERT's frame (the <c>Origin</c> vertex parameter); a path array's INSERT stands at
+    /// the drawing origin. The source objects are held in an anonymous block as they lie from the <see cref="BasePoint"/>,
+    /// and each item is the source block taken by a matrix in the frame of the INSERT. A rectangular array of 3 columns 20
+    /// apart and 2 rows 30 apart has six items, the second at (0, 30).
     /// </summary>
     internal sealed class CadAssocArray
     {
         /// <summary>Gets or sets the kind.</summary>
         internal CadArrayKind Kind { get; set; }
 
-        /// <summary>Gets or sets where the array's INSERT stands.</summary>
+        /// <summary>
+        /// Gets or sets the array's origin: where the INSERT stands for a rectangular or path array, or the centre of a
+        /// polar array in the INSERT's frame (AutoCAD 2021's <c>Origin</c> vertex parameter, with the INSERT itself at
+        /// <c>(0, 0, 0)</c>).
+        /// </summary>
         internal GeoPoint3 Origin { get; set; }
 
         /// <summary>Gets or sets the base point of the source objects: the point of them that stands where the first item is.</summary>
