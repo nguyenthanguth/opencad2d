@@ -421,6 +421,15 @@ namespace OpenCAD2D
         /// <summary>Whether the display lays a text out vertically in an SHX font.</summary>
         internal bool IsVerticalShxText(DxfDBText text) => _builder.IsVerticalShx(text);
 
+        /// <summary>The unrotated local ink box of a vertical SHX text including its oblique angle; false where unavailable.</summary>
+        internal bool VerticalShxLocalBox(
+            DxfDBText text,
+            out double left,
+            out double right,
+            out double bottom,
+            out double top
+        ) => _builder.VerticalShxLocalBox(text, out left, out right, out bottom, out top);
+
         /// <summary>Where a text's words start and their ink runs along its baseline from its point, as the display's fonts read them (<see cref="DisplayBuilder.InkOf"/>); false where they are not read.</summary>
         internal bool TextInk(DxfDBText text, out double start, out double left, out double right)
         {

@@ -262,7 +262,15 @@ namespace OpenCAD2D.Lisp
 
                 if (verticalStyle)
                 {
-                    if (!document.TextInk(fallbackText, out _, out left, out right) || right <= left)
+                    if (
+                        !document.VerticalShxLocalBox(
+                            fallbackText,
+                            out left,
+                            out right,
+                            out double vBottom,
+                            out double vTop
+                        )
+                    )
                     {
                         double width = document.TextWidth(fallbackText);
 
@@ -273,28 +281,38 @@ namespace OpenCAD2D.Lisp
 
                         left = -width / 2.0;
                         right = width / 2.0;
-                    }
-
-                    if (!document.TextInkHeight(fallbackText, out double vBottom, out double vTop) || vTop <= vBottom)
-                    {
                         vBottom = -height;
                         vTop = 0.0;
+
+                        if (
+                            fallbackText.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                            || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextMid
+                        )
+                        {
+                            double mid = (vBottom + vTop) / 2.0;
+                            vBottom -= mid;
+                            vTop -= mid;
+                        }
+                        else if (fallbackText.HorizontalMode == DxfTextHorizontalMode.TextRight)
+                        {
+                            double shift = vBottom;
+                            vBottom -= shift;
+                            vTop -= shift;
+                        }
                     }
 
-                    if (
-                        fallbackText.HorizontalMode == DxfTextHorizontalMode.TextCenter
-                        || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextMid
-                    )
+                    if (fallbackText.IsMirroredInX)
                     {
-                        double mid = (vBottom + vTop) / 2.0;
-                        vBottom -= mid;
-                        vTop -= mid;
+                        double x0 = -right;
+                        right = -left;
+                        left = x0;
                     }
-                    else if (fallbackText.HorizontalMode == DxfTextHorizontalMode.TextRight)
+
+                    if (fallbackText.IsMirroredInY)
                     {
-                        double shift = vBottom;
-                        vBottom -= shift;
-                        vTop -= shift;
+                        double y0 = -vTop;
+                        vTop = -vBottom;
+                        vBottom = y0;
                     }
 
                     box = new GeoAabb3(

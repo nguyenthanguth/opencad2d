@@ -5669,6 +5669,56 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The unrotated local ink box of a vertical SHX text relative to its anchor point, preserving
+        /// <see cref="DxfDBText.Oblique"/>, <see cref="DxfDBText.WidthFactor"/> and <see cref="DxfDBText.HorizontalMode"/>;
+        /// false where the text is not vertical SHX or has no ink.
+        /// </summary>
+        internal bool VerticalShxLocalBox(
+            DxfDBText text,
+            out double left,
+            out double right,
+            out double bottom,
+            out double top
+        )
+        {
+            left = right = bottom = top = 0.0;
+            string value = DecodeDbText(text.TextString, out _);
+
+            if (value.Trim().Length == 0 || !(text.Height > 0.0))
+            {
+                return false;
+            }
+
+            TextFont textStyle = Style(text.TextStyleName);
+
+            if (!IsVerticalShx(textStyle))
+            {
+                return false;
+            }
+
+            double factor = text.WidthFactor <= 0.0 ? 1.0 : text.WidthFactor;
+            int horizontal =
+                text.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                || text.HorizontalMode == DxfTextHorizontalMode.TextMid
+                    ? 1
+                : text.HorizontalMode == DxfTextHorizontalMode.TextRight ? 2
+                : 0;
+            return ShxInk(
+                textStyle.Face,
+                value,
+                text.Height,
+                factor,
+                horizontal,
+                true,
+                out left,
+                out right,
+                out bottom,
+                out top,
+                text.Oblique
+            );
+        }
+
         /// <summary>The ink box of some words in an SHX font, upright, from the point they are justified at; false where they have none.</summary>
         private static bool ShxInk(
             CadFontFace face,
@@ -5680,7 +5730,8 @@ namespace OpenCAD2D
             out double left,
             out double right,
             out double bottom,
-            out double top
+            out double top,
+            double oblique = 0.0
         )
         {
             List<double[]> strokes = ShxText.Strokes(
@@ -5693,7 +5744,7 @@ namespace OpenCAD2D
                 factor,
                 horizontal,
                 0,
-                0.0,
+                oblique,
                 false,
                 0.0,
                 out _,

@@ -883,5 +883,270 @@ namespace OpenCAD2D.UnitTest
             // Horizontal 'A' (0..4, adv 6), 'B' (6..10, adv 12), '1' (12..14, adv 16) at scale 10/6 -> ink X in [0, 70/3], Y in [0, 10].
             AssertBox(StrokeBox(shown), 0.0, 0.0, 70.0 / 3.0, 10.0);
         }
+
+        [Theory]
+        [InlineData("Center", DxfTextHorizontalMode.TextCenter, DxfTextVerticalMode.TextBase, 0.0, -20.0)]
+        [InlineData("Right", DxfTextHorizontalMode.TextRight, DxfTextVerticalMode.TextBase, 0.0, -40.0)]
+        [InlineData("MC", DxfTextHorizontalMode.TextCenter, DxfTextVerticalMode.TextBase, 0.0, -20.0)]
+        [InlineData("TL", DxfTextHorizontalMode.TextLeft, DxfTextVerticalMode.TextBase, 0.0, 0.0)]
+        public void JustifyText_VerticalShxText_KeepsLettersInPlace_AndMatchesAutoCad2021(
+            string option,
+            DxfTextHorizontalMode expectedHorizontal,
+            DxfTextVerticalMode expectedVertical,
+            double expectedAlignX,
+            double expectedAlignY
+        )
+        {
+            CadDocument document = MakeDocument();
+            DxfDBText text = AddText(document, "SV_TXT", "AB1");
+            DisplayBox before = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>().Single().Bounds;
+
+            CadCommandSession session = Session(document);
+            document.Selection.Set(new[] { text.Handle });
+            Run(session, "JUSTIFYTEXT", option);
+
+            Assert.Equal(expectedHorizontal, text.HorizontalMode);
+            Assert.Equal(expectedVertical, text.VerticalMode);
+            Assert.Equal(0.0, text.Position.X, 5);
+            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(expectedAlignX, text.AlignmentPoint.X, 5);
+            Assert.Equal(expectedAlignY, text.AlignmentPoint.Y, 5);
+
+            DisplayText2 after = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>().Single();
+            AssertBox(after.Bounds, before.MinX, before.MinY, before.MaxX, before.MaxY);
+            AssertBox(after.Bounds, -10.0 / 3.0, -40.0, 10.0 / 3.0, 0.0);
+        }
+
+        [Fact]
+        public void PropertiesJustify_AndRotatedOrAsymmetricVerticalText_KeepLettersInPlace()
+        {
+            CadDocument document = MakeDocument();
+            DxfDBText text = AddText(document, "SV_TXT", "AB1");
+            DxfDBText rot30 = AddText(document, "SV_TXT", "AB1", rotation: Math.PI / 6.0);
+            DxfDBText rom1 = AddText(document, "SV_ROM", "1");
+
+            DisplayBox beforeText = document
+                .GetDisplay(document.ModelSpace)
+                .Items.OfType<DisplayText2>()
+                .Single(i => i.Handle == text.Handle)
+                .Bounds;
+            DisplayBox beforeRot = document
+                .GetDisplay(document.ModelSpace)
+                .Items.OfType<DisplayText2>()
+                .Single(i => i.Handle == rot30.Handle)
+                .Bounds;
+            DisplayBox beforeRom = document
+                .GetDisplay(document.ModelSpace)
+                .Items.OfType<DisplayText2>()
+                .Single(i => i.Handle == rom1.Handle)
+                .Bounds;
+
+            // Properties Justify row: Center -> Middle center -> Top left -> Right, never moving letters.
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Center").Succeeded);
+            Assert.Equal(DxfAttachmentPoint.BaseCenter, text.Justify);
+            Assert.Equal(0.0, text.Position.X, 5);
+            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.X, 5);
+            Assert.Equal(-20.0, text.AlignmentPoint.Y, 5);
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Middle center").Succeeded);
+            Assert.Equal(DxfAttachmentPoint.BaseCenter, text.Justify);
+            Assert.Equal(-20.0, text.AlignmentPoint.Y, 5);
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Top left").Succeeded);
+            Assert.Equal(DxfAttachmentPoint.BaseLeft, text.Justify);
+            Assert.Equal(0.0, text.Position.X, 5);
+            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.X, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.Y, 5);
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Justify", "Right").Succeeded);
+            Assert.Equal(DxfAttachmentPoint.BaseRight, text.Justify);
+            Assert.Equal(0.0, text.Position.X, 5);
+            Assert.Equal(0.0, text.Position.Y, 5);
+            Assert.Equal(0.0, text.AlignmentPoint.X, 5);
+            Assert.Equal(-40.0, text.AlignmentPoint.Y, 5);
+
+            // Rotated 30 deg Center: 11 = (10, -17.320508) (AutoCAD JT_ROT30_Center).
+            CadCommandSession session = Session(document);
+            document.Selection.Set(new[] { rot30.Handle });
+            Run(session, "JUSTIFYTEXT", "Center");
+            Assert.Equal(0.0, rot30.Position.X, 5);
+            Assert.Equal(0.0, rot30.Position.Y, 5);
+            Assert.Equal(10.0, rot30.AlignmentPoint.X, 5);
+            Assert.Equal(-17.320508, rot30.AlignmentPoint.Y, 5);
+
+            // Asymmetric romans.shx "1" Right: 11 = (0, -10) on column axis x=0 (AutoCAD JT_ROM1_Right).
+            document.Selection.Set(new[] { rom1.Handle });
+            Run(session, "JUSTIFYTEXT", "Right");
+            Assert.Equal(0.0, rom1.Position.X, 5);
+            Assert.Equal(0.0, rom1.Position.Y, 5);
+            Assert.Equal(0.0, rom1.AlignmentPoint.X, 5);
+            Assert.Equal(-10.0, rom1.AlignmentPoint.Y, 5);
+
+            DisplayList2 after = document.GetDisplay(document.ModelSpace);
+            AssertBox(
+                after.Items.OfType<DisplayText2>().Single(i => i.Handle == text.Handle).Bounds,
+                beforeText.MinX,
+                beforeText.MinY,
+                beforeText.MaxX,
+                beforeText.MaxY
+            );
+            AssertBox(
+                after.Items.OfType<DisplayText2>().Single(i => i.Handle == rot30.Handle).Bounds,
+                beforeRot.MinX,
+                beforeRot.MinY,
+                beforeRot.MaxX,
+                beforeRot.MaxY
+            );
+            AssertBox(
+                after.Items.OfType<DisplayText2>().Single(i => i.Handle == rom1.Handle).Bounds,
+                beforeRom.MinX,
+                beforeRom.MinY,
+                beforeRom.MaxX,
+                beforeRom.MaxY
+            );
+        }
+
+        [Theory]
+        [InlineData("Existing", 0.0, 0.0, -80.0, 0.0)]
+        [InlineData("Left", 0.0, 0.0, -80.0, 0.0)]
+        [InlineData("Center", 0.0, 20.0, -60.0, 20.0)]
+        [InlineData("Middle", 0.0, 20.0, -60.0, 20.0)]
+        [InlineData("Right", 0.0, 40.0, -40.0, 40.0)]
+        [InlineData("TL", 0.0, 0.0, -80.0, 0.0)]
+        [InlineData("MC", 0.0, 20.0, -60.0, 20.0)]
+        [InlineData("BR", 0.0, 40.0, -40.0, 40.0)]
+        public void ScaleText_VerticalShxText_ScalesAboutColumnAxis_MatchingAutoCad2021(
+            string baseOption,
+            double expectedPosX,
+            double expectedPosY,
+            double expectedMinY,
+            double expectedMaxY
+        )
+        {
+            CadDocument document = MakeDocument();
+            DxfDBText text = AddText(document, "SV_TXT", "AB1");
+            CadCommandSession session = Session(document);
+            document.Selection.Set(new[] { text.Handle });
+            Run(session, "SCALETEXT", baseOption, "20");
+
+            Assert.Equal(20.0, text.Height, 5);
+            Assert.Equal(expectedPosX, text.Position.X, 5);
+            Assert.Equal(expectedPosY, text.Position.Y, 5);
+
+            DisplayText2 shown = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>().Single();
+            AssertBox(shown.Bounds, -20.0 / 3.0, expectedMinY, 20.0 / 3.0, expectedMaxY);
+        }
+
+        [Fact]
+        public void ScaleText_RotatedAndAsymmetricVerticalShxText_MatchesAutoCad2021()
+        {
+            CadDocument document = MakeDocument();
+            DxfDBText rot30 = AddText(document, "SV_TXT", "AB1", rotation: Math.PI / 6.0);
+            DxfDBText rom1 = AddText(document, "SV_ROM", "1");
+
+            CadCommandSession session = Session(document);
+            document.Selection.Set(new[] { rot30.Handle });
+            Run(session, "SCALETEXT", "Center", "20");
+            // AutoCAD ST_ROT30_Center: 10 = (-10, 17.320508).
+            Assert.Equal(-10.0, rot30.Position.X, 5);
+            Assert.Equal(17.320508, rot30.Position.Y, 5);
+
+            document.Selection.Set(new[] { rom1.Handle });
+            Run(session, "SCALETEXT", "BR", "20");
+            // AutoCAD ST_ROM1_BR: 10 = (0, 10) (column axis x=0, not horizontal ink edge).
+            Assert.Equal(0.0, rom1.Position.X, 5);
+            Assert.Equal(10.0, rom1.Position.Y, 5);
+        }
+
+        [Theory]
+        [InlineData("C", 10.0, 40.0, 10.0, 20.0, 0.0, 40.0)]
+        [InlineData("R", 10.0, 60.0, 10.0, 20.0, 20.0, 60.0)]
+        [InlineData("M", 10.0, 40.0, 10.0, 20.0, 0.0, 40.0)]
+        public void DrawTextRealign_VerticalShxText_SetsPositionAlongColumnAxis(
+            string justify,
+            double expectedPosX,
+            double expectedPosY,
+            double expectedAlignX,
+            double expectedAlignY,
+            double expectedMinY,
+            double expectedMaxY
+        )
+        {
+            // Force RealignDbText's FrameOf fallback (Database.FontSearchPath has no SHX file, while document.Fonts has vtxt.shx).
+            using (var emptyFolder = new FontFolder())
+            {
+                CadDocument document = MakeDocument(setDatabaseFontPath: false);
+                document.Database.FontSearchPath = emptyFolder.FullPath;
+                document.Database.Textstyle = "SV_TXT";
+
+                CadCommandSession session = Session(document);
+                Run(session, "-TEXT", "Justify", justify, new GeoPoint2(10.0, 20.0), "10", "0", "AB1");
+
+                DxfDBText made = document.Database.ModelSpace.OfType<DxfDBText>().Single();
+                Assert.Equal(expectedPosX, made.Position.X, 5);
+                Assert.Equal(expectedPosY, made.Position.Y, 5);
+                Assert.Equal(expectedAlignX, made.AlignmentPoint.X, 5);
+                Assert.Equal(expectedAlignY, made.AlignmentPoint.Y, 5);
+
+                DisplayText2 shown = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayText2>().Single();
+                AssertBox(shown.Bounds, 10.0 - (10.0 / 3.0), expectedMinY, 10.0 + (10.0 / 3.0), expectedMaxY);
+            }
+        }
+
+        [Fact]
+        public void TextBoxFallback_VerticalShxText_PreservesObliqueAngle()
+        {
+            // Empty FontSearchPath prevents GeometryHelper.GeometricExtents from finding vtxt.shx so
+            // LispActiveX.TryMeasureTextLocalBox runs its built-in fallback while document.Fonts loads vtxt.shx.
+            using (var emptyFolder = new FontFolder())
+            {
+                CadDocument document = MakeDocument(setDatabaseFontPath: false);
+                document.Database.FontSearchPath = emptyFolder.FullPath;
+
+                double obl15 = Math.PI / 12.0;
+                DxfDBText left = AddText(
+                    document,
+                    "SV_TXT",
+                    "AB1",
+                    anchor: new GeoPoint3(10.0, 20.0, 0.0),
+                    oblique: obl15
+                );
+                DxfDBText center = AddText(
+                    document,
+                    "SV_TXT",
+                    "AB1",
+                    horizontal: DxfTextHorizontalMode.TextCenter,
+                    anchor: new GeoPoint3(10.0, 20.0, 0.0),
+                    oblique: obl15
+                );
+
+                // AutoCAD 2021 textbox for txt.shx "AB1" h=10 oblique 15 deg: (-12.384634, -40) .. (1.547005, 0).
+                Assert.True(
+                    Lisp.LispActiveX.TryMeasureTextLocalBox(document, left, out GeoAabb3 leftBox, out _, out _, out _)
+                );
+                Assert.Equal(10.0 - 12.384634363911576, leftBox.Min.X, 5);
+                Assert.Equal(20.0 - 40.0, leftBox.Min.Y, 5);
+                Assert.Equal(10.0 + 1.5470053837925157, leftBox.Max.X, 5);
+                Assert.Equal(20.0, leftBox.Max.Y, 5);
+
+                // Centered vertical text keeps the same oblique X range and shifts Y to [-20, +20] around pivot.
+                Assert.True(
+                    Lisp.LispActiveX.TryMeasureTextLocalBox(
+                        document,
+                        center,
+                        out GeoAabb3 centerBox,
+                        out _,
+                        out _,
+                        out _
+                    )
+                );
+                Assert.Equal(10.0 - 12.384634363911576, centerBox.Min.X, 5);
+                Assert.Equal(20.0 - 20.0, centerBox.Min.Y, 5);
+                Assert.Equal(10.0 + 1.5470053837925157, centerBox.Max.X, 5);
+                Assert.Equal(20.0 + 20.0, centerBox.Max.Y, 5);
+            }
+        }
     }
 }
