@@ -585,6 +585,8 @@ namespace OpenCAD2D
 
             public GeoPoint2? First { get; set; }
 
+            public double FirstZ { get; set; }
+
             public bool HasX { get; private set; }
 
             public bool HasY { get; private set; }

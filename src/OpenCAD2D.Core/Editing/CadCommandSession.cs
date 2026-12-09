@@ -2449,11 +2449,7 @@ namespace OpenCAD2D
             if (point.HasValue)
             {
                 LastPoint = point.Value;
-                LastPointZ = input.TypedZ
-                    ?? (
-                        Ucs.Origin.Z
-                        + (Document.WorkingSpace.IsModel ? Document.Database.Elevation : Document.Database.Pelevation)
-                    );
+                LastPointZ = CadCommands.PointElevation(this, input);
             }
 
             AngleOverride = null;

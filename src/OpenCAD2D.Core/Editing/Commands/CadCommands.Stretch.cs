@@ -58,12 +58,12 @@ namespace OpenCAD2D
             }
 
             c.ClearsSelection = true;
-            var move = new Ref<GeoVector2?>();
+            var move = new Ref<GeoVector3?>();
             Func<GeoPoint3, bool> inside = p => InAny(boxes, polygons, p);
 
             // The objects as the displacement to the cursor would leave them: copies moved whole or stretched by the points the
             // windows hold, as AutoCAD 2021 drags them; those of the model that cannot be stretched left out.
-            IEnumerable<DxfEntity> Stretched(GeoVector2 by)
+            IEnumerable<DxfEntity> Stretched(GeoVector3 by)
             {
                 var copies = new List<DxfEntity>();
 
@@ -95,7 +95,7 @@ namespace OpenCAD2D
 
                     if (held == null || Array.TrueForAll(held, h => h))
                     {
-                        copy.TransformBy(GeoTransform3.Translation(new GeoVector3(by.X, by.Y, 0.0)));
+                        copy.TransformBy(GeoTransform3.Translation(by));
                     }
                     else
                     {
@@ -118,7 +118,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoVector2 by = move.Value.Value;
+            GeoVector3 by = move.Value.Value;
             var planned = new List<CadEditRecord>();
             var stretched = new List<KeyValuePair<string, bool[]>>();
 
@@ -183,7 +183,7 @@ namespace OpenCAD2D
 
                     if (one.Value == null)
                     {
-                        entity.TransformBy(GeoTransform3.Translation(new GeoVector3(by.X, by.Y, 0.0)));
+                        entity.TransformBy(GeoTransform3.Translation(by));
                     }
                     else
                     {
@@ -399,7 +399,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The lines a multiline stretched by the vertices held would break into, for the preview; none where two vertices would meet.</summary>
-        private static IEnumerable<DxfEntity> StretchedMline(DxfUnknownEntity mline, bool[] held, GeoVector2 by)
+        private static IEnumerable<DxfEntity> StretchedMline(DxfUnknownEntity mline, bool[] held, GeoVector3 by)
         {
             var builder = new DxfMlineBuilder(mline);
             var moves = new Dictionary<int, GeoPoint3>();
@@ -409,7 +409,7 @@ namespace OpenCAD2D
                 if (held[i])
                 {
                     GeoPoint3 at = builder.Points[i];
-                    moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z);
+                    moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z + by.Z);
                 }
             }
 
@@ -426,7 +426,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Moves the points STRETCH holds of an entity it stretches: a line's ends, a polyline's vertices, an arc's ends, a linear dimension's points, a multiline's vertices.</summary>
-        private static void StretchPoints(DxfEntity entity, bool[] held, GeoVector2 by)
+        private static void StretchPoints(DxfEntity entity, bool[] held, GeoVector3 by)
         {
             switch (entity)
             {
@@ -436,13 +436,17 @@ namespace OpenCAD2D
                         line.StartPoint = new GeoPoint3(
                             line.StartPoint.X + by.X,
                             line.StartPoint.Y + by.Y,
-                            line.StartPoint.Z
+                            line.StartPoint.Z + by.Z
                         );
                     }
 
                     if (held[1])
                     {
-                        line.EndPoint = new GeoPoint3(line.EndPoint.X + by.X, line.EndPoint.Y + by.Y, line.EndPoint.Z);
+                        line.EndPoint = new GeoPoint3(
+                            line.EndPoint.X + by.X,
+                            line.EndPoint.Y + by.Y,
+                            line.EndPoint.Z + by.Z
+                        );
                     }
 
                     break;
@@ -508,15 +512,18 @@ namespace OpenCAD2D
 
                 case DxfRotatedDimension rotated:
                 {
-                    var step = new GeoVector3(by.X, by.Y, 0.0);
+                    double dimLineZ = rotated.DimLinePoint.Z;
+                    GeoVector3 step = by;
                     rotated.XLine1Point = held[0] ? rotated.XLine1Point + step : rotated.XLine1Point;
                     rotated.XLine2Point = held[1] ? rotated.XLine2Point + step : rotated.XLine2Point;
                     GeoPoint3 line = held[2] ? rotated.DimLinePoint + step : rotated.DimLinePoint;
 
-                    // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin.
+                    // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin,
+                    // preserving its Z (AutoCAD 2021 keeps group 10 Z unchanged when stretching 14 or 10+14 in 3D).
                     var square = new GeoVector3(-Math.Sin(rotated.Rotation), Math.Cos(rotated.Rotation), 0.0);
                     double off = (line - rotated.XLine2Point).X * square.X + (line - rotated.XLine2Point).Y * square.Y;
-                    rotated.DimLinePoint = rotated.XLine2Point + square * off;
+                    GeoPoint3 dimLine = rotated.XLine2Point + square * off;
+                    rotated.DimLinePoint = new GeoPoint3(dimLine.X, dimLine.Y, dimLineZ);
                     break;
                 }
 
@@ -552,8 +559,11 @@ namespace OpenCAD2D
                 }
 
                 case DxfArc arc:
-                    StretchArc(arc, held[0] ? by : default, held[1] ? by : default);
+                {
+                    var planar = new GeoVector2(by.X, by.Y);
+                    StretchArc(arc, held[0] ? planar : default, held[1] ? planar : default, by.Z);
                     break;
+                }
                 case DxfViewport frame:
                 {
                     // The frame becomes the box of its corners as moved, the model standing still on the sheet (AutoCAD 2021): a
@@ -594,7 +604,7 @@ namespace OpenCAD2D
                         if (held[i])
                         {
                             GeoPoint3 at = builder.Points[i];
-                            moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z);
+                            moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z + by.Z);
                         }
                     }
 
@@ -720,7 +730,7 @@ namespace OpenCAD2D
         /// chord kept, as AutoCAD 2021 stretches one: the arc of radius 10 from (100, 25) to (90, 35) whose start goes to
         /// (150, 25) keeps 2.929 and takes a radius of 159.37. An arc whose ends would meet moves whole by its start's move.
         /// </summary>
-        private static void StretchArc(DxfArc arc, GeoVector2 start, GeoVector2 end)
+        private static void StretchArc(DxfArc arc, GeoVector2 start, GeoVector2 end, double dz)
         {
             GeoPoint3 from = arc.StartPoint;
             GeoPoint3 to = arc.EndPoint;
@@ -736,7 +746,7 @@ namespace OpenCAD2D
 
             if (!(chord > 0.0) || !(reach > Tolerance.Default.EqualPoint))
             {
-                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, dz)));
                 return;
             }
 
@@ -762,14 +772,14 @@ namespace OpenCAD2D
                 || double.IsInfinity(centreY)
             )
             {
-                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, dz)));
                 return;
             }
 
             var centre = new GeoPoint2(centreX, centreY);
             double startAngle = Math.Atan2(a.Y - centre.Y, a.X - centre.X);
             double endAngle = Math.Atan2(b.Y - centre.Y, b.X - centre.X);
-            arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z);
+            arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z + dz);
             arc.Radius = radius;
 
             if (arc.Normal.Z < 0.0)

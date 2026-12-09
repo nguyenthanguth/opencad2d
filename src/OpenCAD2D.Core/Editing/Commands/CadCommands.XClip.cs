@@ -915,6 +915,8 @@ namespace OpenCAD2D
 
             points.Add(c.Input.Point);
 
+            double elevation = c.Session.LastPointZ;
+
             while (true)
             {
                 GeoPoint2 last = points[points.Count - 1];
@@ -942,7 +944,7 @@ namespace OpenCAD2D
                     if (points.Count > 1)
                     {
                         points.RemoveAt(points.Count - 1);
-                        c.Session.LastPoint = points[points.Count - 1];
+                        c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
                     }
 
                     continue;

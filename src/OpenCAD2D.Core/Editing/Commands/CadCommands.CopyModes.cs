@@ -37,7 +37,7 @@ namespace OpenCAD2D
         /// point. Enter at the number without one offered, or at the point, makes none and goes back to COPY's prompt. The copies are added to
         /// <paramref name="made"/>.
         /// </summary>
-        private static IEnumerable<CadPrompt> CopyArray(CadCommandContext c, GeoPoint2 from, List<string> made)
+        private static IEnumerable<CadPrompt> CopyArray(CadCommandContext c, GeoPoint3 from, List<string> made)
         {
             const string refused = "Requires an integer between 2 and 32767.";
             int last = (int)c.Remembered(CopyArrayKey, 0.0);
@@ -76,9 +76,11 @@ namespace OpenCAD2D
             c.Remember(CopyArrayKey, count);
             bool fit = false;
 
+            var from2 = new GeoPoint2(from.X, from.Y);
+
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify second point", from, new[] { fit ? "Array" : "Fit" });
+                yield return CadPrompt.ForPoint("Specify second point", from2, new[] { fit ? "Array" : "Fit" });
 
                 if (c.Input.Is("Fit") || c.Input.Is("Array"))
                 {
@@ -91,7 +93,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                GeoVector2 step = c.Input.Point - from;
+                GeoVector3 step = InputPoint3(c) - from;
 
                 if (fit)
                 {
@@ -102,13 +104,7 @@ namespace OpenCAD2D
 
                 for (int i = 1; i < count; i++)
                 {
-                    plans.Add(
-                        CadEdits.Transform(
-                            c.Selected,
-                            GeoTransform3.Translation(new GeoVector3(step.X * i, step.Y * i, 0.0)),
-                            true
-                        )
-                    );
+                    plans.Add(CadEdits.Transform(c.Selected, GeoTransform3.Translation(step * i), true));
                 }
 
                 CadEditResult applied = c.Apply(null, s =>

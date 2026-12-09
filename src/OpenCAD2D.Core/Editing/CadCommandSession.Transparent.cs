@@ -385,13 +385,14 @@ namespace OpenCAD2D
             private readonly bool _windowWritten;
             private readonly CadPrompt _secondFor;
             private readonly GeoPoint2? _secondFrom;
-            private readonly GeoPoint2 _secondLast;
+            private readonly GeoPoint3 _secondLast;
             private readonly List<PointModifier> _modifiers;
             private readonly List<GeoPoint2> _trackPoints;
             private readonly double? _angleOverride;
             private readonly CadSnapModes? _snapOverride;
             private readonly Plugins.CadCustomSnap _customSnapOverride;
             private readonly GeoPoint2 _lastPoint;
+            private readonly double _lastPointZ;
             private readonly bool _saveGathering;
             private readonly List<string> _gathered;
             private readonly List<string> _pickOrder;
@@ -434,6 +435,7 @@ namespace OpenCAD2D
                 _snapOverride = session.SnapOverride;
                 _customSnapOverride = session.CustomSnapOverride;
                 _lastPoint = session.LastPoint;
+                _lastPointZ = session.LastPointZ;
                 Grouped = session._grouped;
                 _saveGathering = saveGathering;
 
@@ -511,7 +513,7 @@ namespace OpenCAD2D
                 session.AngleOverride = _angleOverride;
                 session.SnapOverride = _snapOverride;
                 session.CustomSnapOverride = _customSnapOverride;
-                session.LastPoint = _lastPoint;
+                session.SetLastPoint(new GeoPoint3(_lastPoint.X, _lastPoint.Y, _lastPointZ));
                 session._grouped = Grouped;
 
                 if (_saveGathering)
