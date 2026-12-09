@@ -305,11 +305,12 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void DimEdit_Oblique_OnNegativeZRotatedDimension_WithAngbaseAndAngdir_MatchesAutoCad2021()
         {
-            // AutoCAD 2021 (accoreconsole, nit39 probe_dz2.dwg, MIRROR3D _XY -> Normal=(0,0,-1), then DIMEDIT _O):
+            // AutoCAD 2021 (accoreconsole, nit39 probe_dz2.dwg, MIRROR3D _XY -> Normal=(0,0,-1), then DIMEDIT _O; group 52 read
+            // from the DWG by GeometryHelper, since AutoCAD writes no 52 to DXF here; the extension-line angles are AutoCAD's DXFOUT):
             // AutoCAD folds ANGBASE and ANGDIR into the typed angle before rotating around the -Z normal:
             // - Level 0 deg -Z (50=180), ANGBASE=90, ANGDIR=0, Oblique 60 -> group 52 = 150 deg, ext lines at 30 deg WCS.
             // - Rotated 150 deg -Z (50=30), ANGBASE=90, ANGDIR=0, Oblique 60 -> group 52 = 300 deg, ext lines at 30 deg WCS.
-            // - Rotated 150 deg -Z (50=30), ANGBASE=25, ANGDIR=1, Oblique 40 -> group 52 = 135 deg, ext lines at 15 deg WCS.
+            // - Rotated 150 deg -Z (50=30), ANGBASE=25, ANGDIR=1, Oblique 40 -> group 52 = 495 deg (OpenCAD2D stores 135, the same lines), ext lines at 15 deg WCS.
             // - Rotated 150 deg -Z (50=30), UCS Z 17, ANGBASE=25, ANGDIR=0, Oblique 40 -> group 52 = 198 deg, ext lines at 132 deg WCS.
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
