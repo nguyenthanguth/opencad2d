@@ -12,6 +12,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Syncing `RASTERVARIABLES` group `72` from `$INSUNITS` now maps microinches (`8` -> `9`), mils (`9` -> `10`) and angstroms through parsecs (`11`–`20` -> `11`–`20`) using GeometryHelper's unit mapping, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `WBLOCK` and `-WBLOCK` now set `$INSUNITS` on the target drawing before cloning objects so exported drawings carrying raster images write matching `RASTERVARIABLES` group `72` (for example `5` for inches) (`docs/presenter/editing.md`).
 - **FIXED.** `SETVAR TEXTSTYLE` and the `TEXT` and `MTEXT` `Style` options now skip the `Textstyle` setter when the style is already current (including headerless drawings with `STANDARD`) while still rewriting a dangling `$TEXTSTYLE` not in the style table, and `CadTemplate.CreateImperial` keeps `Standard`'s `PriorSize` at `0.2` (`docs/presenter/editing.md`).
+- **FIXED.** `\AcVar Date` fields are now written with evaluation option `32` (on demand, updated only by `UPDATEFIELD`) instead of `63`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** Field formatting now resolves `%lu6` (`LUNITS`), `%au5` (`AUNITS`) and omitted `%pr` (`LUPREC`/`AUPREC`) against the drawing, and applies `%pt` point filters and `%bl` boolean formats to `\AcVar` system variables (`docs/presenter/editing.md`).
+
+- **FIXED.** `\AcObjProp` fields now return lowercase colour names (`red`–`white`) for ACI 1–7, support `Transparency`, `PlotStyleName`, `MTEXT.Contents`, `ARC.StartPoint`/`EndPoint`, `SPLINE` and `VIEWPORT` properties, and evaluate empty string properties to `----` (`docs/presenter/editing.md`).
+
+- **FIXED.** `\AcVar` fields now evaluate custom drawing properties (`CustomDP.<name>`), evaluate `PlotDate` on plot while preserving the plotted date across later non-plot updates, and use AutoCAD 2021's `DeviceName` variable (`PlotDeviceName` returns `####`) (`docs/presenter/editing.md`).
+
+- **FIXED.** Field number formatting now suppresses the thousands separator when it matches the decimal separator (e.g. `%th1%ds44` -> `1234567,89`), and `\AcExpr` division always produces a real (`8/2` -> `4.000000`) (`docs/presenter/editing.md`).
+
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).

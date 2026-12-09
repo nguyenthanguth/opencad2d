@@ -276,8 +276,8 @@ namespace OpenCAD2D.UnitTest
             database.ModelSpace.AppendEntity(third);
             CadFields.Set(first, "%<\\AcDiesel $(edtime,2459000.5,YYYY)>%", Context(document));
             CadFields.Set(second, "%<\\AcDiesel $(index,0,abc)>%", Context(document));
-            CadFields.Set(third, "Drawn %<\\AcVar Date \\f \"dd/MM/yyyy\">%", Context(document));
-            Assert.Equal("Drawn 17/11/2026", third.TextString);
+            CadFields.Set(third, "File %<\\AcVar Filename \\f \"%fn2\">%", Context(document));
+            Assert.Equal("File plan", third.TextString);
 
             string broken = database
                 .ToText()
@@ -287,7 +287,7 @@ namespace OpenCAD2D.UnitTest
 
             DxfDBText[] texts = opened.Database.ModelSpace.OfType<DxfDBText>().ToArray();
             Assert.Equal(3, texts.Length);
-            Assert.Equal("Drawn " + DateTime.Now.ToString("dd/MM/yyyy", English), texts[2].TextString);
+            Assert.Equal("File broken", texts[2].TextString);
         }
 
         // L2
