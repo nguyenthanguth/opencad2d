@@ -3838,8 +3838,8 @@ writes `2 overlapping object(s) or segment(s) deleted` and keeps the closed 2-ve
 `Closed = true`). The tolerance is the distance within which two points are one, and is half of it in each direction:
 of two parallel lines of one length 0.04 apart a tolerance of 0.1 deletes one and 0.05 apart it does not. Non-position
 scalar properties (such as `TEXT` width factor, `MTEXT` height/width/line spacing, spline weights, `MLINE`/`MLEADER`/
-`HATCH` scales, and `INSERT` scale factors when the block contains `TEXT`, `MTEXT`, `ATTDEF`, attributes, or nested
-`INSERT`s) are compared with a tight relative epsilon rather than the position tolerance, while `ELLIPSE` axes, `TEXT`
+`HATCH` scales, and `INSERT` scale factors when the `INSERT` has attributes or the block is empty or contains `TEXT`,
+`MTEXT`, `ATTDEF`, nested `INSERT`s, dimensions, `MLEADER`, `TOLERANCE` or `POINT`) are compared with a tight relative epsilon rather than the position tolerance, while `ELLIPSE` axes, `TEXT`
 height and rendered length (when width factors match), and non-text `INSERT` extents are compared in millimetres
 against half the tolerance. Ignore leaves the colour, layer, linetype, linetype scale, lineweight, thickness,
 transparency, plot style or material out of the comparison (`All` all of them), and the later object keeps its own.
