@@ -1932,7 +1932,13 @@ namespace OpenCAD2D
         private static IEnumerable<string> ListedDimension(CadCommandContext c, DxfDimension dimension)
         {
             const double tolerance = DimensionAngleToleranceRad;
-            yield return "associative: " + (dimension.DimAssoc != null ? "yes" : "no");
+            CadDimAssociation.AssociativityState state = CadDimAssociation.StateOf(dimension);
+            yield return "associative: "
+                + (
+                    state == CadDimAssociation.AssociativityState.Full ? "yes"
+                    : state == CadDimAssociation.AssociativityState.Partial ? "partial"
+                    : "no"
+                );
             double oblique = 0.0;
 
             switch (dimension)

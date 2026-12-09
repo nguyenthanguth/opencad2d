@@ -87,6 +87,7 @@ namespace OpenCAD2D
             new[]
             {
                 new DimensionRow("Misc", "Dim style", (d, a) => d.DimensionStyleName, ParseStyle),
+                new DimensionRow("Misc", "Associative", (d, a) => YesNo(CadDimAssociation.IsAssociative(d)), null),
                 new DimensionRow(
                     "Lines & Arrows",
                     "Arrow 1",

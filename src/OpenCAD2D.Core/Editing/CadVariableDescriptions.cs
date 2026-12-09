@@ -592,6 +592,8 @@ namespace OpenCAD2D
                 "The height of the tolerance text as a fraction of the dimension text: 0.5 makes it half as high.",
             ["DIMTOLJ"] = "How the tolerance text lines up with the dimension text: 0 bottom, 1 middle, 2 top.",
             ["DIMTZIN"] = "Which zeros are left out of the tolerance values, as DIMZIN does.",
+            ["DIMASO"] =
+                "Legacy switch for dimension associativity (superseded by DIMASSOC): OFF sets DIMASSOC to 0 (exploded), ON sets DIMASSOC to 1 (non-associative).",
             ["DIMASSOC"] =
                 "How a new dimension is tied to what it dimensions: 0 exploded into pieces, 1 not associative, 2 associative.",
             ["DIMCONTINUEMODE"] =

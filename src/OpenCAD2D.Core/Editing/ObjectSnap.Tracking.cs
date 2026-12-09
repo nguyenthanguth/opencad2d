@@ -433,13 +433,17 @@ namespace OpenCAD2D
             // Compute Z at most once for the winning candidate rather than for every crossing pair.
             if (bestNear != null)
             {
+                string otherHandle = string.Equals(bestNear.Handle, bestNearA.Handle, StringComparison.Ordinal)
+                    ? bestNearB.Handle
+                    : bestNearA.Handle;
                 near.Add(
                     new Candidate(
                         bestNear.Kind,
                         bestNear.Point,
                         bestNear.Handle,
                         bestNear.Reach,
-                        explicitZ: ApparentZ(list, bestNearA, bestNearB, bestNear.Point)
+                        explicitZ: ApparentZ(list, bestNearA, bestNearB, bestNear.Point),
+                        secondHandle: otherHandle
                     )
                 );
             }
@@ -450,9 +454,10 @@ namespace OpenCAD2D
                     new Candidate(
                         bestOnObject.Kind,
                         bestOnObject.Point,
-                        bestOnObject.Handle,
+                        _firstObject.Handle,
                         bestOnObject.Reach,
-                        explicitZ: ApparentZ(list, _firstObject, bestOnObjectCurve, bestOnObject.Point)
+                        explicitZ: ApparentZ(list, _firstObject, bestOnObjectCurve, bestOnObject.Point),
+                        secondHandle: bestOnObject.Handle
                     )
                 );
             }

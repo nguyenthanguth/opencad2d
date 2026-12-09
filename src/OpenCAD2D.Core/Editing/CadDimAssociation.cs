@@ -31,6 +31,87 @@ namespace OpenCAD2D
     /// </remarks>
     internal static class CadDimAssociation
     {
+        /// <summary>Whether a dimension is fully, partially or not associative.</summary>
+        internal enum AssociativityState
+        {
+            None,
+            Partial,
+            Full,
+        }
+
+        /// <summary>
+        /// Classifies how completely a dimension is associated with its objects, matching AutoCAD 2021's LIST
+        /// (<c>yes</c>, <c>partial</c>, <c>no</c>) and DIMREASSOCIATE <c>[Disassociated]</c>.
+        /// </summary>
+        internal static AssociativityState StateOf(DxfDimension dimension)
+        {
+            DxfDimAssoc assoc = dimension?.DimAssoc;
+
+            if (assoc == null || assoc.PointReferences.Count == 0)
+            {
+                return AssociativityState.None;
+            }
+
+            int mask = 0;
+
+            foreach (DxfOsnapPointRef reference in assoc.PointReferences)
+            {
+                if (reference.PointIndex >= 0 && reference.PointIndex < 31)
+                {
+                    mask |= 1 << reference.PointIndex;
+                }
+            }
+
+            if (mask == 0)
+            {
+                return AssociativityState.None;
+            }
+
+            int required = RequiredMask(dimension);
+            return required != 0 && (mask & required) == required
+                ? AssociativityState.Full
+                : AssociativityState.Partial;
+        }
+
+        /// <summary>Whether a dimension has any associated point references (Properties Misc "Associative").</summary>
+        internal static bool IsAssociative(DxfDimension dimension) => StateOf(dimension) != AssociativityState.None;
+
+        /// <summary>Whether every required defining point of a dimension is associated.</summary>
+        internal static bool IsFullyAssociative(DxfDimension dimension) =>
+            StateOf(dimension) == AssociativityState.Full;
+
+        /// <summary>Releases any <see cref="DxfDimAssoc"/> and its persistent reactors before erasing a dimension.</summary>
+        internal static void ReleaseBeforeErase(DxfEntity entity)
+        {
+            if (entity is DxfDimension dimension && dimension.DimAssoc != null)
+            {
+                dimension.ReleaseDimAssoc();
+            }
+        }
+
+        /// <summary>Required point-index bitmask (group 90) for a dimension kind to be fully associative.</summary>
+        private static int RequiredMask(DxfDimension dimension)
+        {
+            switch (dimension)
+            {
+                case DxfRotatedDimension _:
+                case DxfAlignedDimension _:
+                    return 3;
+                case DxfLineAngularDimension2 _:
+                    return 15;
+                case DxfPoint3AngularDimension _:
+                case DxfArcDimension _:
+                    return 7;
+                case DxfRadialDimension _:
+                case DxfDiametricDimension _:
+                case DxfRadialDimensionLarge _:
+                case DxfOrdinateDimension _:
+                    return 2;
+                default:
+                    return 0;
+            }
+        }
+
         /// <summary>
         /// The reference an object snap gives for a point of a dimension: its object and where on it the point lies; null for a
         /// snap of no object, of a kind not tied, or of an object not followed. A perpendicular or a tangent is tied where the
@@ -68,6 +149,27 @@ namespace OpenCAD2D
             if (snap.Kind == CadSnapKind.Intersection)
             {
                 return Crossing(document, pointIndex, entity, at);
+            }
+
+            if (snap.Kind == CadSnapKind.ApparentIntersection)
+            {
+                return ApparentCrossing(document, pointIndex, entity, snap.SecondHandle, at);
+            }
+
+            if (snap.Kind == CadSnapKind.Insertion)
+            {
+                GeoPoint3? insertion = InsertionPointOf(entity);
+                return insertion.HasValue
+                    ? new DxfOsnapPointRef(
+                        pointIndex,
+                        DxfOsnapType.Insertion,
+                        entity.Handle,
+                        0,
+                        0.0,
+                        insertion.Value,
+                        null
+                    )
+                    : null;
             }
 
             if (snap.Kind == CadSnapKind.Perpendicular || snap.Kind == CadSnapKind.Tangent)
@@ -179,7 +281,10 @@ namespace OpenCAD2D
                 return null;
             }
 
-            var inModel = new CadSnapResult(snap.Kind, snap.ModelPoint, snap.Handle);
+            var inModel = new CadSnapResult(snap.Kind, snap.ModelPoint, snap.Handle)
+            {
+                SecondHandle = snap.SecondHandle,
+            };
             return FromSnap(document, pointIndex, inModel)?.WithViewport(viewport.Handle);
         }
 
@@ -315,6 +420,173 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The reference of a point snapped with Apparent Intersection (group 72 = 11): the first entity in 331, the second
+        /// in 332, each polyline with the segment whose line or circle runs through the crossing, and its parameter on the
+        /// first (as AutoCAD 2021 wrote 1.5 for (0,0)-(40,0) meeting (60,20)-(60,60) at (60,0)).
+        /// </summary>
+        private static DxfOsnapPointRef ApparentCrossing(
+            CadDocument document,
+            int pointIndex,
+            DxfEntity entity,
+            string secondHandle,
+            GeoPoint3 at
+        )
+        {
+            if (entity == null)
+            {
+                return null;
+            }
+
+            var p = new GeoPoint2(at.X, at.Y);
+            int marker = ExtendedMarkerAt(entity, p);
+
+            if (!PieceOf(entity, marker, out Piece firstPiece))
+            {
+                return null;
+            }
+
+            DxfEntity other = secondHandle != null ? document.FindEntity(secondHandle) : null;
+            int otherMarker = 0;
+
+            if (other != null && !ReferenceEquals(other, entity))
+            {
+                otherMarker = ExtendedMarkerAt(other, p);
+
+                if (!PieceOf(other, otherMarker, out _))
+                {
+                    other = null;
+                }
+            }
+            else
+            {
+                other = null;
+            }
+
+            if (other == null)
+            {
+                CadSpace space = document.FindSpace(entity.Handle);
+
+                if (space == null)
+                {
+                    return null;
+                }
+
+                double least = Tolerance.Default.EqualPoint;
+
+                foreach (string handle in document.GetPickIndex(space).Pick(at.X, at.Y, least))
+                {
+                    DxfEntity found = document.FindEntity(handle);
+                    int foundMarker = ExtendedMarkerAt(found, p);
+
+                    if (
+                        !ReferenceEquals(found, entity)
+                        && PieceOf(found, foundMarker, out Piece piece)
+                        && Distance(ClosestOn(piece, p, !piece.IsRound), at) <= least
+                        && (other == null || Newer(other.Handle, found.Handle))
+                    )
+                    {
+                        other = found;
+                        otherMarker = foundMarker;
+                    }
+                }
+            }
+
+            if (other == null)
+            {
+                return null;
+            }
+
+            return new DxfOsnapPointRef(
+                pointIndex,
+                DxfOsnapType.ApparentIntersection,
+                entity.Handle,
+                2,
+                marker,
+                ParameterOn(firstPiece, p),
+                at,
+                other.Handle,
+                2,
+                otherMarker,
+                null,
+                null
+            );
+        }
+
+        /// <summary>
+        /// The segment of a light polyline whose segment (or its extended line / full circle) passes through
+        /// <paramref name="point"/>, 1 for the first; prefers a segment containing the point, then the one whose stretch
+        /// lies nearest the point (ties broken by lowest segment index).
+        /// </summary>
+        private static int ExtendedMarkerAt(DxfEntity entity, GeoPoint2 point)
+        {
+            int onSegment = MarkerAt(entity, point);
+
+            if (onSegment != 0 || !(entity is DxfPolyline polyline))
+            {
+                return onSegment;
+            }
+
+            int count = polyline.NumberOfVertices;
+            int segments = polyline.Closed ? count : count - 1;
+            double least = Tolerance.Default.EqualPoint;
+            int best = 0;
+            double nearest = double.MaxValue;
+
+            for (int i = 1; i <= segments; i++)
+            {
+                if (!PieceOf(polyline, i, out Piece piece))
+                {
+                    continue;
+                }
+
+                double offExtended = piece.IsRound
+                    ? Math.Abs((point - piece.Center).Length - piece.Radius)
+                    : (ClosestOn(piece, point, true) - point).Length;
+
+                if (offExtended > least)
+                {
+                    continue;
+                }
+
+                double d = (ClosestOn(piece, point) - point).Length;
+
+                if (d < nearest - least)
+                {
+                    nearest = d;
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// The insertion point of a TEXT, ATTDEF, ATTRIB, MTEXT or INSERT, matching AutoCAD 2021's <c>_INS</c> snap and
+        /// <c>DisplayBuilder</c> (using <see cref="DxfDBText.DisplayRead.At"/> for justified single-line text).
+        /// </summary>
+        private static GeoPoint3? InsertionPointOf(DxfEntity entity)
+        {
+            switch (entity)
+            {
+                case DxfDBText text:
+                {
+                    DxfDBText.DisplayRead read = text.ReadForDisplay();
+                    return
+                        read.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                        || read.HorizontalMode == DxfTextHorizontalMode.TextFit
+                        ? text.Position
+                        : read.At;
+                }
+                case DxfMText mtext:
+                    return mtext.Location;
+                case DxfBlockReference reference:
+                    return reference.Position;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>
         /// The reference of a point snapped perpendicular to a line, an arc, a circle or a segment of a light polyline, or tangent
         /// to an arc, a circle or an arc of a polyline, from another point: its parameter on the object (along a line or a
         /// segment, run on as far as needed, as AutoCAD 2021 wrote 2.25 for a foot past the end; the angle on an arc or a
@@ -390,7 +662,8 @@ namespace OpenCAD2D
             DxfEntity lastObject = last?.ObjectHandle == null ? null : document.FindEntity(last.ObjectHandle);
             GeoPoint3? from =
                 lastObject == null ? null
-                : last.OsnapType == DxfOsnapType.Intersection ? Locate(document, dimension, last, lastObject, unchanged)
+                : last.OsnapType == DxfOsnapType.Intersection || last.OsnapType == DxfOsnapType.ApparentIntersection
+                    ? Locate(document, dimension, last, lastObject, unchanged)
                 : Evaluate(last, lastObject);
             GeoPoint3 near = PointOf(dimension, reference.PointIndex) ?? reference.Point;
             GeoPoint2 at;
@@ -1673,7 +1946,10 @@ namespace OpenCAD2D
                 return DrawnAt(document, dimension, reference, entity, unchanged);
             }
 
-            if (reference.OsnapType != DxfOsnapType.Intersection)
+            if (
+                reference.OsnapType != DxfOsnapType.Intersection
+                && reference.OsnapType != DxfOsnapType.ApparentIntersection
+            )
             {
                 return Evaluate(reference, entity);
             }
@@ -1799,6 +2075,11 @@ namespace OpenCAD2D
         {
             try
             {
+                if (reference.OsnapType == DxfOsnapType.Insertion)
+                {
+                    return InsertionPointOf(entity);
+                }
+
                 switch (entity)
                 {
                     case DxfLine line:
