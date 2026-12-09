@@ -309,6 +309,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("2e-17", Eval("1e-17+1e-17"));
             Assert.Equal("1.11022302e-15", Eval("1+1e-15-1"));
             Assert.Equal("3.99680289e-15", Eval("1+4e-15-1"));
+            // AutoCAD 2021 keeps 9.547918011776346E-15 here (rev3-ca65 s.out); rounding it to 1e-14 was wrong.
+            Assert.Equal(1 + 9.5e-15 - 1, CadCalculator.Evaluate("1+9.5e-15-1").Number);
 
             // Note on extra probed edge quirks outside the compact Sum rule: AutoCAD 2021 gives 0 for
             // 0.1-0.0999999999999999 and 1.0061396e-16 for 0.01-0.0099999999999999; neither is pinned here.

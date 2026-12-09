@@ -2409,7 +2409,7 @@ namespace OpenCAD2D
                         rounded = Math.Round(sum / step, MidpointRounding.AwayFromZero) * step;
                     }
 
-                    if (Math.Abs(rounded - sum) <= 1E-15 * scale)
+                    if (Math.Abs(rounded - sum) <= 1E-16 * scale)
                     {
                         return rounded;
                     }
