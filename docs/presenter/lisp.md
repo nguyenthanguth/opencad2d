@@ -1051,12 +1051,13 @@ presenter makes LINE, POINT, CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLI
 SPLINE (by control points with knots or by two or more fit points `11`), HATCH (pattern hatches with `70=0` require
 `52, 41, 77, 78` in that order after `76` and `78` complete pattern lines `53, 43, 44, 45, 46, 79` plus `79` dash
 lengths `49`, and neither pattern nor solid hatches allow `47` before `98`), LEADER (two or more vertices here;
-one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`,
+one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`, none for a 2-line angular of parallel lines,
 keeping an explicit text point `11` when bit 128 of `70` is set and placing `11` at the style's default when bit 128 is
 clear) and INSERT in one call, and by several calls what AutoCAD 2021 makes by several (probe pa). R13+ entity types
 (`MTEXT`, `LWPOLYLINE`, `ELLIPSE`, `SPLINE`, `RAY`, `XLINE`, `LEADER` and `HATCH`) require `(100 . "AcDbEntity")`
 followed by their subclass marker in exact case, a `DIMENSION` supplying any `100` marker requires its base and subtype
-markers, and `SOLID`, `TRACE` and `3DFACE` require all four corner points (`10`–`13`). An ELLIPSE whose `41` or `42` is
+markers, and `SOLID`, `TRACE` and `3DFACE` require all four corner points (`10`–`13`). On an `ARC`, `entmake` and `entmod` wrap
+start and end angles (`50` and `51`) into `[0, 2π)` (`[0, 360)` degrees in DXF), as AutoCAD 2021 does. An ELLIPSE whose `41` or `42` is
 outside 0 to 2 pi is `nil`, as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
 
 A POLYLINE is begun by `(entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))`, which gives its list and makes

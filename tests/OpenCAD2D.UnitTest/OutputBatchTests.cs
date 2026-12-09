@@ -182,7 +182,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void PlotstampUserFieldsAndLog_AskTheirTexts_AFullStopClearingAField()
+        public void PlotstampUserFieldsAndLog_AskTheirTexts_EnterClearingAField()
         {
             CadCommandSession session = Session(TwoLines());
 
@@ -191,12 +191,15 @@ namespace OpenCAD2D.UnitTest
             Run(session, "Checked by AB");
             Assert.Equal("Enter user field 2 <>:", session.PromptText);
             Run(session, "Rev C");
-            Run(session, "User");
-            Assert.Equal("Enter user field 1 <Checked by AB>:", session.PromptText);
-            Run(session, Enter);
-            Run(session, ".");
             Assert.Equal("Checked by AB", session.PlotStamp.UserField1);
-            Assert.Equal(string.Empty, session.PlotStamp.UserField2);
+            Assert.Equal("Rev C", session.PlotStamp.UserField2);
+            Run(session, "User");
+            Assert.Equal("Enter user field 1 <>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Enter user field 2 <>:", session.PromptText);
+            Run(session, ".");
+            Assert.Equal(string.Empty, session.PlotStamp.UserField1);
+            Assert.Equal(".", session.PlotStamp.UserField2);
 
             Run(session, "Log");
             Assert.Equal("Write plot stamp to log file? [Yes/No] <Yes>:", session.PromptText);

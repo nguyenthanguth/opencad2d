@@ -293,6 +293,9 @@ namespace OpenCAD2D.UnitTest
         public void M1_AcObjPropSupportsSplineAndViewportProperties()
         {
             CadDocument doc = NewDrawing();
+            // AutoCAD 2021 probe spline (fd62a-acad/measure.dxf: (command "_.SPLINE" "0,0" "10,10" "20,0" "" "" "")):
+            // 5 control points, 9 chord knots, Area = 125.00.
+            double chord = Math.Sqrt(200.0);
             var spline = new DxfSpline(
                 3,
                 false,
@@ -300,12 +303,13 @@ namespace OpenCAD2D.UnitTest
                 false,
                 new[]
                 {
-                    new GeoPoint3(0, 0, 0),
-                    new GeoPoint3(5, 10, 0),
-                    new GeoPoint3(15, 10, 0),
-                    new GeoPoint3(20, 0, 0),
+                    new GeoPoint3(0.0, 0.0, 0.0),
+                    new GeoPoint3(10.0 / 3.0, 5.0, 0.0),
+                    new GeoPoint3(10.0, 15.0, 0.0),
+                    new GeoPoint3(50.0 / 3.0, 5.0, 0.0),
+                    new GeoPoint3(20.0, 0.0, 0.0),
                 },
-                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 },
+                new[] { 0.0, 0.0, 0.0, 0.0, chord, 2.0 * chord, 2.0 * chord, 2.0 * chord, 2.0 * chord },
                 null,
                 1E-10,
                 1E-10
@@ -336,11 +340,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0", host.Contents);
 
             CadFields.Set(host, "%<\\AcObjProp Object(%<\\_ObjId " + spId + ">%).Area \\f \"%lu2%pr2\">%", ctx);
-            Assert.NotEqual(CadFields.Error, host.Contents);
-            Assert.True(double.Parse(host.Contents, CultureInfo.InvariantCulture) > 0.0);
+            Assert.Equal("125.00", host.Contents);
 
             CadFields.Set(host, "%<\\AcObjProp Object(%<\\_ObjId " + spId + ">%).NumberOfControlPoints>%", ctx);
-            Assert.Equal("4", host.Contents);
+            Assert.Equal("5", host.Contents);
 
             CadFields.Set(host, "%<\\AcObjProp Object(%<\\_ObjId " + vpId + ">%).Width \\f \"%lu2%pr2\">%", ctx);
             Assert.Equal("100.00", host.Contents);

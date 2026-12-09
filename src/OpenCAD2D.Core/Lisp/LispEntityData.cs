@@ -2479,7 +2479,7 @@ namespace OpenCAD2D.Lisp
                         groups.Add(
                             new KeyValuePair<int, string>(
                                 code,
-                                Number(degrees && IsAngle(code) ? real * 180.0 / Math.PI : real)
+                                Number(degrees && IsAngle(code) ? AngleDegrees(type, code, real) : real)
                             )
                         );
                         break;
@@ -2488,7 +2488,7 @@ namespace OpenCAD2D.Lisp
                             new KeyValuePair<int, string>(
                                 code,
                                 KindOf(code) == Kind.Real
-                                    ? Number(degrees && IsAngle(code) ? whole * 180.0 / Math.PI : whole)
+                                    ? Number(degrees && IsAngle(code) ? AngleDegrees(type, code, whole) : whole)
                                     : whole.ToString(CultureInfo.InvariantCulture)
                             )
                         );
@@ -2509,6 +2509,18 @@ namespace OpenCAD2D.Lisp
             }
 
             return groups;
+        }
+
+        /// <summary>Converts an angle in radians to DXF degrees, wrapping ARC start/end angles (50/51) into <c>[0, 360)</c> as AutoCAD 2021 does.</summary>
+        private static double AngleDegrees(string type, int code, double radians)
+        {
+            if (type == "ARC" && (code == 50 || code == 51))
+            {
+                double wrapped = CadUnits.NormalizeAngle(radians) * 180.0 / Math.PI;
+                return wrapped >= 360.0 ? 0.0 : wrapped;
+            }
+
+            return radians * 180.0 / Math.PI;
         }
 
         /// <summary>A real as the text a file holds, with all the digits it has.</summary>

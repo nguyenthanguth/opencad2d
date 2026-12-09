@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `QSELECT` now includes `Annotative scale` in `PropertiesOf("Leader")` when a drawing holds both plain and annotative `LEADER` entities (`docs/presenter/editing.md`).
+- **FIXED.** `-ATTDEF` `Multiple lines` with a fixed-height style now keeps both the definition/MTEXT height and `TEXTSIZE` at the style's fixed height even when `Height` is typed, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `-PLOTSTAMP` `User Fields` now always prompts `Enter user field 1 <>:` / `Enter user field 2 <>:`, clears a field on Enter, and stores `.` and `<>` literally, matching AutoCAD 2021 (`docs/presenter/plot.md`).
+- **FIXED.** `PLOTROTMODE` now accepts any signed 16-bit integer (including `3`) from AutoLISP `setvar` and omits DXF persistence (reopening as `2`) as AutoCAD 2021 does, and the five stored-only plot variables are documented as kept without acting on them (`docs/presenter/editing.md`).
+- **FIXED.** `CONVERTPSTYLES` STB-to-CTB now keeps `ACAD_PLOTSTYLENAME` placeholders still referenced by xref-dependent layers or xref/overlay entities, and names a missing `ACAD_PLOTSTYLENAME` dictionary separately from pre-R2000 drawings (`docs/presenter/plot.md`).
+- **FIXED.** AutoLISP `ssadd` now uses a warm handle-index fast path, bringing 100 000 adds from 103–168 ms down to 12–52 ms (`docs/presenter/lisp.md`).
+- **FIXED.** `BURST` now leaves `ByBlock` lineweight unchanged and creates single-line attribute `TEXT`s with `ByLayer` transparency and lineweight, matching AutoCAD 2021's `burst.lsp` (`docs/presenter/editing.md`).
+- **FIXED.** AutoLISP `entmake` and `entmod` of an `ARC` now wrap angles `50` and `51` into `[0, 2π)` (`[0, 360)` degrees in DXF), matching AutoCAD 2021 (`docs/presenter/lisp.md`).
 - **NEW.** Added `PSETUPIN` and `-PSETUPIN` to import named page setups from DWG/DWT/DXF drawings with `?`, wildcards and `Redefine it? [Yes/No] <N>:` prompts (`docs/presenter/plot.md`).
 - **FIXED.** `-PUBLISH` now prompts `Enter name of sheet list <>:`, accepts paths with spaces and default `.dsd` extension, remembers the last sheet list opened, and repeats on missing files (`docs/presenter/plot.md`).
 - **FIXED.** `-PLOTSTAMP` now matches AutoCAD 2021 startup defaults (`Times New Roman`, `my plot log.log`), prompt formatting (`[...] :`, `<>:`), `Value must be positive and nonzero.` on non-positive text height, and silent exit on invalid keywords or offsets (`docs/presenter/plot.md`).

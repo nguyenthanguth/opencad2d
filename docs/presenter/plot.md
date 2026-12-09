@@ -175,12 +175,14 @@ Save As… writes another; a value typed that a property cannot take is dropped 
 was written, Edit… (or a double-click), New…, Delete and Open Folder. With no window it names the tables on the command line.
 **CONVERTCTB** converts a colour-dependent plot style table (`.ctb`) into a named table (`.stb`), grouping ACI colours 1 to
 255 that share identical plot properties into `Style 1`, `Style 2`, ... beside `Normal` and writing the `aci_table` colour-mapping
-table (`aci_table_available=TRUE`) needed to migrate drawings. **CONVERTPSTYLES** converts the current drawing (R2000 or later)
+table (`aci_table_available=TRUE`) needed to migrate drawings. **CONVERTPSTYLES** converts the current drawing (R2000 or later,
+requiring an `ACAD_PLOTSTYLENAME` dictionary)
 between colour-dependent (`$PSTYLEMODE = 1`) and named (`$PSTYLEMODE = 0`) plot style modes as one undo step: CTB to STB
 requires a colour-mapped `.stb` file (refusing tables without a colour-mapping table), registers its styles in
 `ACAD_PLOTSTYLENAME`, maps each layer and explicit-ACI entity to its mapped style (true-colour objects to `Normal`, `ByBlock`
 to `ByBlock`), and attaches the `.stb` to layouts and named page setups; STB to CTB converts directly without prompting,
-resets layers, entities and viewport plot-style overrides, clears `.stb` attachments, and removes non-`Normal` placeholders.
+resets layers, entities and viewport plot-style overrides, clears `.stb` attachments, and removes non-`Normal` placeholders
+that are no longer referenced by xref-dependent layers or entities in xref/overlay blocks.
 Not done: Edit Lineweights, the Add-A-Plot-Style-Table wizard's other sources (PCP and PC2 files), and the fill style of a filled area.
 
 **The colours of the three first tables.** [`CadPlotStyles.Map`](xref:OpenCAD2D.CadPlotStyles) gives the
@@ -789,8 +791,8 @@ Stamp paper size? [Yes/No] <No>:
 Stamp plot scale? [Yes/No] <No>:
 ```
 
-User Fields asks `Enter user field 1 <>:` and `Enter user field 2 <>:` (showing the current value in `<...>` when set), a full
-stop clearing one. Log file asks `Write plot stamp to log file? [Yes/No] <Yes>:` and `Enter log file path <my plot log.log>:`.
+User Fields always asks `Enter user field 1 <>:` and `Enter user field 2 <>:` even after values are set; pressing Enter
+takes the empty default and clears the field, while `.` or `<>` is stored literally (matching AutoCAD 2021). Log file asks `Write plot stamp to log file? [Yes/No] <Yes>:` and `Enter log file path <my plot log.log>:`.
 LOCation asks `Enter location [TL/TR/BL/BR] <BL>:`, `Enter stamp orientation [Horizontal/Vertical] <Horizontal>:`, `Stamp
 upside-down? [Yes/No] <No>:`, `Specify plot stamp offset <0.1000,0.1000>:` and `Specify offset relative to [paper
 Border/printable Area] <printable Area>:`. Text Properties asks the font (`Times New Roman`), the height (`0.2000`; `0` or

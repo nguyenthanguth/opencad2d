@@ -605,28 +605,28 @@ namespace OpenCAD2D
                     )
                     .KeptIn(CadVariableStorage.App)
             );
-            registry.AddVariable(
-                CadSystemVariable
-                    .Whole(
-                        "PLOTROTMODE",
-                        true,
-                        0,
-                        2,
-                        s =>
-                            ReadDrawingIntVariable(
-                                s.Document.Database,
-                                "PLOTROTMODE",
-                                2,
-                                (int)Kept(s, "plotrotmode", 2.0),
-                                0,
-                                2
-                            ),
-                        (c, v) =>
-                            WriteDrawingIntVariable(c.Database, "PLOTROTMODE", v, n => c.Remember("plotrotmode", n)),
-                        "PLOTROTMODE"
-                    )
-                    .StoredInDictionary()
+            // AutoCAD 2021 (accoreconsole): SETVAR enforces 0..2, LISP (setvar "PLOTROTMODE" v) accepts any signed
+            // 16-bit integer (-32768..32767, including 3) with DBMOD 0->4 and undo, and DXF does not persist it (reopens as 2).
+            CadSystemVariable plotRotMode = CadSystemVariable
+                .Whole(
+                    "PLOTROTMODE",
+                    false,
+                    0,
+                    2,
+                    s => (int)Kept(s, "plotrotmode", 2.0),
+                    (c, v) => c.Remember("plotrotmode", v),
+                    "PLOTROTMODE"
+                )
+                .KeptIn(CadVariableStorage.Drawing);
+            plotRotMode.AllowingLispSet(
+                plotRotMode.SetWholeFromLisp(
+                    short.MinValue,
+                    short.MaxValue,
+                    s => (int)Kept(s, "plotrotmode", 2.0),
+                    (c, v) => c.Remember("plotrotmode", v)
+                )
             );
+            registry.AddVariable(plotRotMode);
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
