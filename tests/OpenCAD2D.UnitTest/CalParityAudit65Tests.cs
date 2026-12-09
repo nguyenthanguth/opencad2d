@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -363,6 +365,202 @@ namespace OpenCAD2D.UnitTest
         [InlineData("nor(1)", "Use NOR, NOR(v), NOR(p1,p2), NOR(p1,p2,p3)")]
         [InlineData("nor([1,2],[3,4],[5,6],[7,8])", "Use NOR, NOR(v), NOR(p1,p2), NOR(p1,p2,p3)")]
         public void Row23_FunctionSignatureErrorMessages(string expression, string expected)
+        {
+            Assert.Equal(expected, Refused(expression));
+        }
+
+        #endregion
+
+        #region Group 2 — Functions (rows 1, 7, 8, 9, 17, 18, 24, 26)
+
+        // Row 1: 3-arg ang(apex,p1,p2) is 2D XY counter-clockwise 0..360 with 2D coincide check.
+        [Theory]
+        [InlineData("ang([0,0],[1,0],[0,1])", "90")]
+        [InlineData("ang([0,0],[0,1],[1,0])", "270")]
+        [InlineData("ang([0,0,0],[1,0,10],[0,1,20])", "90")]
+        [InlineData("ang([0,0,0],[1,0,0],[-1,0,0])", "180")]
+        [InlineData("ang([0,0,0],[1,0,0],[2,0,0])", "0")]
+        public void Row01_Ang3Arg_2DCounterClockwiseXY(string expression, string expected)
+        {
+            Assert.Equal(expected, Eval(expression));
+        }
+
+        [Theory]
+        [InlineData("ang([0,0,0],[1,0,0],[0,0,1])")]
+        [InlineData("ang([0,0,0],[0,0,0],[1,0,0])")]
+        [InlineData("ang([0,0,0],[1,0,0],[0,0,0])")]
+        [InlineData("ang([0,0,0],[1,0,0],[1,0,0])")]
+        [InlineData("ang([0,0,0],[1,0,0],[1,0,5])")]
+        public void Row01_Ang3Arg_2DCoincideError(string expression)
+        {
+            Assert.Equal("The 2D points in ANG(apex,p1,p2) function coincide", Refused(expression));
+        }
+
+        // Row 7: Interactive 0-arg nor and nor() pick circle, arc, or polyline and return unit normal in UCS.
+        [Fact]
+        public void Row07_InteractiveNor_PromptsPicksNormalInUcsAndRefusesLineOrMiss()
+        {
+            Assert.Single(CadCalculator.Inputs("nor"));
+            Assert.Equal(">> Select circle, arc or polyline for NOR function", CadCalculator.Inputs("nor")[0].Prompt);
+            Assert.Single(CadCalculator.Inputs("nor()"));
+            Assert.Equal(">> Select circle, arc or polyline for NOR function", CadCalculator.Inputs("nor()")[0].Prompt);
+
+            // Plan has A1 line (0,0)-(100,0), A3 circle at (200,0) R=10, A4 arc at (300,0) R=20, A5 polyline.
+            CadCommandSession session = Session(Plan());
+            session.SetLastPoint(new GeoPoint3(1.0, 2.0, 3.0));
+            Run(session, "CAL", "nor");
+            Assert.Equal(">> Select circle, arc or polyline for NOR function:", session.PromptText);
+
+            // Pick line -> refused; pick miss -> refused; pick circle -> 0,0,1; LASTPOINT unchanged.
+            Run(session, P(40, 0));
+            Assert.Equal("Improper type of object picked.", session.History.Last());
+            Assert.Equal(">> Select circle, arc or polyline for NOR function:", session.PromptText);
+
+            Run(session, P(999, 999));
+            Assert.Equal("No object picked.", session.History.Last());
+            Assert.Equal(">> Select circle, arc or polyline for NOR function:", session.PromptText);
+
+            Run(session, P(210, 0));
+            Assert.False(session.IsRunning);
+            Assert.Equal("0,0,1", session.History.Last());
+            Assert.Equal(new GeoPoint3(1.0, 2.0, 3.0), session.LastPoint3);
+
+            // nor() works the same on arc and polyline.
+            Run(session, "CAL", "nor()", P(320, 0));
+            Assert.Equal("0,0,1", session.History.Last());
+
+            // Under a Z-rotated 90deg UCS, a tilted circle's WCS normal (0.6,0,0.8) projects to (0,-0.6,0.8).
+            DxfDatabase tiltedDb = CadTemplate.CreateMetric();
+            tiltedDb.ModelSpace.AppendEntity(new DxfCircle(GeoPoint3.Origin, new GeoVector3(0.6, 0.0, 0.8), 10.0));
+            CadDocument tiltedDoc = CadDocument.From(tiltedDb, "tilted.dxf");
+            var ucsZ90 = new CadUcs(GeoPoint3.Origin, new GeoVector3(0.0, 1.0, 0.0), new GeoVector3(-1.0, 0.0, 0.0));
+            tiltedDoc.Ucs.SetCurrent(ucsZ90);
+            CadCommandSession tiltedSession = Session(tiltedDoc);
+            // Rim point in WCS is (0, 10, 0); pass pick in WCS via P(0, 10).
+            Run(tiltedSession, "CAL", "nor", P(0, 10));
+            Assert.Equal("0,-0.6,0.8", tiltedSession.History.Last());
+        }
+
+        // Row 8: xzof and yzof vector component functions.
+        [Theory]
+        [InlineData("xzof([1,2,3])", "1,0,3")]
+        [InlineData("yzof([1,2,3])", "0,2,3")]
+        public void Row08_XzofAndYzof_ExtractComponents(string expression, string expected)
+        {
+            Assert.Equal(expected, Eval(expression));
+        }
+
+        [Theory]
+        [InlineData("xzof", "Function XZof requires one argument")]
+        [InlineData("xzof()", "Function XZof requires one argument")]
+        [InlineData("xzof([1,2,3],[4,5,6])", "Function XZof requires one argument")]
+        [InlineData("xzof(1)", "Function XZof requires vector argument")]
+        [InlineData("yzof", "Function YZof requires one argument")]
+        [InlineData("yzof()", "Function YZof requires one argument")]
+        [InlineData("yzof([1,2,3],[4,5,6])", "Function YZof requires one argument")]
+        [InlineData("yzof(1)", "Function YZof requires vector argument")]
+        public void Row08_XzofAndYzof_ErrorMessages(string expression, string expected)
+        {
+            Assert.Equal(expected, Refused(expression));
+        }
+
+        // Rows 9 & 26: cvunit reuses LispUnitTable, supports vectors and full unit categories, no quote stripping, exact rejections.
+        [Theory]
+        [InlineData("cvunit([1,2,3],inch,mm)", "25.4,50.8,76.2")]
+        [InlineData("cvunit([1,2],ft,in)", "12,24,0")]
+        [InlineData("cvunit([0,100],celsius,fahrenheit)", "32,212,32")]
+        [InlineData("cvunit(1,sq_ft,sq_in)", "144")]
+        [InlineData("cvunit(1,square foot,square inch)", "144")]
+        [InlineData("cvunit(1,cu_ft,cu_in)", "1728")]
+        [InlineData("cvunit(1,acre,sq_ft)", "43560")]
+        [InlineData("cvunit(1,hectare,sq_m)", "10000")]
+        [InlineData("cvunit(1,liter,gallon)", "0.264172051")]
+        [InlineData("cvunit(1,kg,lb)", "2.20462262")]
+        [InlineData("cvunit(1,hour,minute)", "60")]
+        [InlineData("cvunit(1,day,hour)", "24")]
+        [InlineData("cvunit(100,celsius,fahrenheit)", "212")]
+        [InlineData("cvunit(1,dm,cm)", "10")]
+        [InlineData("cvunit(1,micron,mm)", "0.001")]
+        [InlineData("cvunit(1,mil,in)", "0.001")]
+        [InlineData("cvunit(1,\",mm)", "25.4")]
+        [InlineData("cvunit(1,',in)", "12")]
+        [InlineData("cvunit(180,degree,radian)", "3.14159265")]
+        [InlineData("cvunit(90,degree,grad)", "100")]
+        public void Row09_26_Cvunit_VectorsAndSharedUnitTable(string expression, string expected)
+        {
+            Assert.Equal(expected, Eval(expression));
+        }
+
+        [Theory]
+        [InlineData("cvunit(1,\"in\",\"mm\")", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(1,thou,in)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(180,deg,radian)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(180,deg,rad)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,s,min)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,e,m)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,n,m)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,pi,m)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,mm,)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,,mm)", "Use CVUNIT(value,from_units,to_units)")]
+        [InlineData("cvunit(1,sq foot,sq inch)", "sq. ft., cu. ft., sq. in., cu. in. are reserved words")]
+        [InlineData("cvunit(1,square_foot,square_inch)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(1,gradians,degrees)", "CVUNIT failed to convert units")]
+        public void Row09_26_Cvunit_RejectionsMatchAutoCad(string expression, string expected)
+        {
+            Assert.Equal(expected, Refused(expression));
+        }
+
+        // Row 17: Coincident points in vec1, plt, pld, and vee1.
+        [Fact]
+        public void Row17_CoincidentPoints_Vec1PltPldAndVee1()
+        {
+            Assert.Equal("0,0,0", Eval("vec1([1,1,1],[1,1,1])"));
+            Assert.Equal("0,0,0", Eval("plt([0,0],[0,0],0.5)"));
+            Assert.Equal("5,6,7", Eval("plt([5,6,7],[5,6,7],0.5)"));
+            Assert.Equal(
+                "The points 'p1' and 'p2' in function PLD(p1,p2,dist) coincide",
+                Refused("pld([0,0],[0,0],3)")
+            );
+            Assert.Equal(
+                "The points 'p1' and 'p2' in function PLD(p1,p2,dist) coincide",
+                Refused("pld([0,0],[0,0],0)")
+            );
+
+            // Interactive vee1 picking same endpoint twice writes error and re-prompts from the first endpoint.
+            CadCommandSession session = Session(Plan());
+            Run(session, "CAL", "vee1", P(80, 0), P(80, 0));
+            Assert.True(session.IsRunning);
+            Assert.Equal("The two picked endpoints must be different.", session.History.Last());
+
+            // Now pick two distinct endpoints on line A1 (0,0)-(100,0) -> (1,0,0).
+            Run(session, P(10, 0), P(90, 0));
+            Assert.False(session.IsRunning);
+            Assert.Equal("1,0,0", session.History.Last());
+        }
+
+        // Row 18: 4-arg ang(apex,p1,p2,p) reports coincide whenever any pair of the four points coincides.
+        [Theory]
+        [InlineData("ang([0,0,0],[1,0,0],[1,0,0],[0,0,1])")]
+        [InlineData("ang([0,0,0],[1,0,0],[0,1,0],[0,0,0])")]
+        [InlineData("ang([0,0,0],[0,0,0],[1,0,0],[0,0,1])")]
+        [InlineData("ang([0,0,0],[1,0,0],[0,0,0],[0,0,1])")]
+        [InlineData("ang([0,0,0],[1,0,0],[0,1,0],[1,0,0])")]
+        [InlineData("ang([0,0,0],[1,0,0],[0,1,0],[0,1,0])")]
+        public void Row18_Ang4Arg_CoincideChecks(string expression)
+        {
+            Assert.Equal("Points in ANG(apex,p1,p2,p) function coincide", Refused(expression));
+        }
+
+        // Row 24: Degenerate geometry error wording for nor, ilp, and dpl.
+        [Theory]
+        [InlineData("nor([0,0,5])", "The 2D vector for NOR(v) function has zero length")]
+        [InlineData("nor([0,0],[0,0])", "The two 2D points defining line in NOR(p1,p2) function coincide")]
+        [InlineData("nor([0,0,0],[0,0,5])", "The two 2D points defining line in NOR(p1,p2) function coincide")]
+        [InlineData("nor([0,0,0],[1,0,0],[2,0,0])", "The points in NOR(p1,p2,p3) function coincide or are collinear")]
+        [InlineData("ilp([0,0,0],[1,0,0],[0,0,5],[1,0,5],[0,1,5])", "The line is parallel to the plane")]
+        [InlineData("ilp([0,0,5],[1,0,5],[0,0,5],[1,0,5],[0,1,5])", "The line lies on the plane")]
+        [InlineData("dpl([5,5],[0,0],[0,0])", "The two points defining line in function DPL coincide")]
+        public void Row24_DegenerateGeometryErrorWording(string expression, string expected)
         {
             Assert.Equal(expected, Refused(expression));
         }

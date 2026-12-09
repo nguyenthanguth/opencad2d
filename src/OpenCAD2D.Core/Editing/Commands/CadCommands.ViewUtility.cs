@@ -501,9 +501,11 @@ namespace OpenCAD2D
                 }
 
                 var answers = new List<CadCalcValue>();
+                IReadOnlyList<CadCalcInput> inputs = CadCalculator.Inputs(expression);
 
-                foreach (CadCalcInput input in CadCalculator.Inputs(expression))
+                for (int i = 0; i < inputs.Count; i++)
                 {
+                    CadCalcInput input = inputs[i];
                     bool answered = false;
 
                     while (!answered)
@@ -550,6 +552,21 @@ namespace OpenCAD2D
                             continue;
                         }
 
+                        if (input.Kind == CadCalcInputKind.Normal)
+                        {
+                            GeoVector3? normal = CadCalcSnap.Normal(c.Session, c.Input.Handles[0]);
+
+                            if (normal == null)
+                            {
+                                c.Write(CadCalcSnap.ImproperType);
+                                continue;
+                            }
+
+                            answers.Add(CadCalcValue.Vector(normal.Value.X, normal.Value.Y, normal.Value.Z));
+                            answered = true;
+                            continue;
+                        }
+
                         GeoPoint2? snapped = CadCalcSnap.Snap(c.Session, input.Mode, c.Input.Handles[0], c.Input.Point);
 
                         if (snapped == null)
@@ -558,8 +575,22 @@ namespace OpenCAD2D
                             continue;
                         }
 
+                        CadCalcValue picked = CadCalcValue.Vector(snapped.Value.X, snapped.Value.Y, 0.0);
+
+                        if (
+                            input.MustDifferFromPrevious
+                            && answers.Count > 0
+                            && answers[answers.Count - 1].Point.DistanceTo(picked.Point) < 1E-12
+                        )
+                        {
+                            c.Write("The two picked endpoints must be different.");
+                            answers.RemoveAt(answers.Count - 1);
+                            i -= 2;
+                            break;
+                        }
+
                         c.Session.SetLastPoint(P3(snapped.Value, DrawingElevation(c)));
-                        answers.Add(CadCalcValue.Vector(snapped.Value.X, snapped.Value.Y, 0.0));
+                        answers.Add(picked);
                         answered = true;
                     }
                 }

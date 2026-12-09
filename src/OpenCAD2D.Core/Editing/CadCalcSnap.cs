@@ -458,6 +458,58 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The unit normal vector of a circle, arc, or 2D polyline in the session's current UCS, for CAL's 0-argument
+        /// <c>nor</c> / <c>nor()</c>; null for any other entity, which AutoCAD refuses with "Improper type of object picked.".
+        /// </summary>
+        internal static GeoVector3? Normal(CadCommandSession session, string handle)
+        {
+            DxfEntity entity = session.Document.FindEntity(handle);
+            GeoVector3 world;
+
+            if (entity is DxfCircle circle)
+            {
+                world = circle.Normal;
+            }
+            else if (entity is DxfArc arc)
+            {
+                world = arc.Normal;
+            }
+            else if (entity is DxfPolyline light)
+            {
+                world = light.Normal;
+            }
+            else if (entity is DxfPolyline2d heavy)
+            {
+                world = heavy.Normal;
+            }
+            else
+            {
+                return null;
+            }
+
+            double len = world.Length;
+            GeoVector3 unit =
+                len > 1E-12
+                    ? new GeoVector3(world.X / len, world.Y / len, world.Z / len)
+                    : new GeoVector3(0.0, 0.0, 1.0);
+
+            if (session.Ucs.IsWorld)
+            {
+                return unit;
+            }
+
+            CadUcs ucs = session.Ucs;
+            double ux = unit.DotProduct(ucs.XAxis);
+            double uy = unit.DotProduct(ucs.YAxis);
+            double uz = unit.DotProduct(ucs.ZAxis);
+            return new GeoVector3(
+                Math.Abs(ux) < 1E-14 ? 0.0 : ux,
+                Math.Abs(uy) < 1E-14 ? 0.0 : uy,
+                Math.Abs(uz) < 1E-14 ? 0.0 : uz
+            );
+        }
+
+        /// <summary>
         /// Finds the nearest object under <paramref name="pick"/> that supports deferred <paramref name="kind"/>
         /// (Perpendicular or Tangent), returning its handle and closest point on the object.
         /// </summary>
