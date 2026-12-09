@@ -202,5 +202,150 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 2: Entity transforms, Offset, Explode, IntersectWith, Erase
+
+        [Fact]
+        public void Row2_EntityTransformAndGeometryMethods_AreRegisteredAsSubrsWithAutoCadCasing()
+        {
+            // AutoCAD 2021 (accoreconsole vx69a-01 & COM Interop reflection).
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq ln (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 10 0 0)))");
+            session.Feed("(setq pl (vlax-invoke ms 'AddLightWeightPolyline '(0 0 10 0 10 5)))");
+            session.Feed("(setq pt (vla-AddPoint ms (vlax-3d-point 1 2 0)))");
+
+            Assert.Equal(
+                "(SUBR SUBR SUBR SUBR SUBR SUBR SUBR SUBR SUBR SUBR)",
+                Value(
+                    session,
+                    "(mapcar 'type (list vla-Move vla-Copy vla-Rotate vla-ScaleEntity vla-Mirror vla-Offset vla-TransformBy vla-Explode vla-IntersectWith vla-Erase))"
+                )
+            );
+            Assert.Equal(
+                "\"(vla-Move vla-Copy vla-Rotate vla-ScaleEntity vla-Mirror vla-Offset vla-TransformBy vla-Explode vla-IntersectWith vla-Erase)\"",
+                Value(
+                    session,
+                    "(vl-prin1-to-string '(vla-move vla-copy vla-rotate vla-scaleentity vla-mirror vla-offset vla-transformby vla-explode vla-intersectwith vla-erase))"
+                )
+            );
+
+            Assert.Equal("T", Value(session, "(vlax-method-applicable-p ln 'Move)"));
+            Assert.Equal("T", Value(session, "(vlax-method-applicable-p ln 'Offset)"));
+            Assert.Equal("nil", Value(session, "(vlax-method-applicable-p ln 'Explode)"));
+            Assert.Equal("T", Value(session, "(vlax-method-applicable-p pl 'Explode)"));
+            Assert.Equal("nil", Value(session, "(vlax-method-applicable-p pt 'Offset)"));
+            Assert.Equal("T", Value(session, "(vlax-method-applicable-p pt 'TransformBy)"));
+        }
+
+        [Fact]
+        public void Row2_MoveRotateScaleTransformBy_ModifyEntityInPlaceAndRefuseLockedLayer()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq ln (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 10 0 0)))");
+            session.Feed("(setq ci (vla-AddCircle ms (vlax-3d-point 10 0 0) 5.0))");
+            session.Feed("(setq lk (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 5 0 0)))");
+            session.Feed("(vla-put-Layer lk \"Locked\")");
+
+            // Move in 3D
+            Assert.Equal("nil", Value(session, "(vla-Move ln (vlax-3d-point 0 0 0) (vlax-3d-point 5 10 3))"));
+            Assert.Equal("(5.0 10.0 3.0)", Value(session, "(vlax-get ln 'StartPoint)"));
+            Assert.Equal("(15.0 10.0 3.0)", Value(session, "(vlax-get ln 'EndPoint)"));
+
+            // Rotate 90 degrees CCW about (5, 10, 0)
+            Assert.Equal("nil", Value(session, "(vla-Rotate ln (vlax-3d-point 5 10 0) (/ pi 2.0))"));
+            Assert.Equal("T", Value(session, "(equal (vlax-get ln 'EndPoint) '(5.0 20.0 3.0) 1e-9)"));
+
+            // ScaleEntity about origin
+            Assert.Equal("nil", Value(session, "(vla-ScaleEntity ci (vlax-3d-point 0 0 0) 2.0)"));
+            Assert.Equal("(20.0 0.0 0.0)", Value(session, "(vlax-get ci 'Center)"));
+            Assert.Equal("10.0", Value(session, "(vla-get-Radius ci)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-ScaleEntity ci (vlax-3d-point 0 0 0) 0.0)"));
+
+            // TransformBy translation matrix
+            Assert.Equal(
+                "nil",
+                Value(session, "(vla-TransformBy ci (vlax-tmatrix '((1 0 0 3) (0 1 0 4) (0 0 1 0) (0 0 0 1))))")
+            );
+            Assert.Equal("(23.0 4.0 0.0)", Value(session, "(vlax-get ci 'Center)"));
+
+            // Locked layer refusal
+            Assert.Equal(
+                "Automation Error. On locked layer",
+                Error(session, "(vla-Move lk (vlax-3d-point 0 0 0) (vlax-3d-point 1 0 0))")
+            );
+        }
+
+        [Fact]
+        public void Row2_CopyMirrorOffsetExplodeErase_BehaveAsAutoCad()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq ln (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 10 0 0)))");
+            session.Feed("(setq ci (vla-AddCircle ms (vlax-3d-point 0 0 0) 5.0))");
+            session.Feed("(setq pl (vlax-invoke ms 'AddLightWeightPolyline '(0 0 10 0 10 5)))");
+
+            // Copy
+            Assert.Equal("#<VLA-OBJECT IAcadLine @>", Value(session, "(setq cp (vla-Copy ln))"));
+            Assert.Equal("nil", Value(session, "(equal (vla-get-Handle ln) (vla-get-Handle cp))"));
+            Assert.Equal("(10.0 0.0 0.0)", Value(session, "(vlax-get cp 'EndPoint)"));
+
+            // Mirror keeps source and returns new entity
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadLine @>",
+                Value(session, "(setq mr (vla-Mirror ln (vlax-3d-point 0 0 0) (vlax-3d-point 0 10 0)))")
+            );
+            Assert.Equal("(10.0 0.0 0.0)", Value(session, "(vlax-get ln 'EndPoint)"));
+            Assert.Equal("T", Value(session, "(equal (vlax-get mr 'EndPoint) '(-10.0 0.0 0.0) 1e-9)"));
+            Assert.StartsWith(
+                "Automation Error.",
+                Error(session, "(vla-Mirror ln (vlax-3d-point 0 0 0) (vlax-3d-point 0 0 0))")
+            );
+
+            // Offset returns variant array of objects; vlax-invoke returns list
+            Assert.Equal("#<variant 8201 ...>", Value(session, "(setq offv (vla-Offset ci 2.0))"));
+            Assert.Equal(
+                "7.0",
+                Value(session, "(vla-get-Radius (car (vlax-safearray->list (vlax-variant-value offv))))")
+            );
+            Assert.Equal("3.0", Value(session, "(vla-get-Radius (car (vlax-invoke ci 'Offset -2.0)))"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-Offset ci 0.0)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-Offset ci -10.0)"));
+
+            // Explode keeps original polyline and returns variant array of exploded lines
+            Assert.Equal("#<variant 8201 ...>", Value(session, "(setq expv (vla-Explode pl))"));
+            Assert.Equal("2", Value(session, "(length (vlax-safearray->list (vlax-variant-value expv)))"));
+            Assert.Equal("nil", Value(session, "(vlax-erased-p pl)"));
+
+            // Erase erases entity
+            Assert.Equal("nil", Value(session, "(vla-Erase cp)"));
+            Assert.Equal("T", Value(session, "(vlax-erased-p cp)"));
+        }
+
+        [Fact]
+        public void Row2_IntersectWith_ReturnsPointsForExtendModes()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq a (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 3 0 0)))");
+            session.Feed("(setq b (vla-AddLine ms (vlax-3d-point 5 -5 0) (vlax-3d-point 5 5 0)))");
+
+            Assert.Equal("nil", Value(session, "(vlax-invoke a 'IntersectWith b acExtendNone)"));
+            Assert.Equal(
+                "-1",
+                Value(
+                    session,
+                    "(vlax-safearray-get-u-bound (vlax-variant-value (vla-IntersectWith a b acExtendNone)) 1)"
+                )
+            );
+            Assert.Equal(
+                "T",
+                Value(session, "(equal (vlax-invoke a 'IntersectWith b acExtendThisEntity) '(5.0 0.0 0.0) 1e-9)")
+            );
+            Assert.Equal(
+                "T",
+                Value(session, "(equal (vlax-invoke a 'IntersectWith b acExtendBoth) '(5.0 0.0 0.0) 1e-9)")
+            );
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-IntersectWith a b 99)"));
+        }
+
+        #endregion
     }
 }

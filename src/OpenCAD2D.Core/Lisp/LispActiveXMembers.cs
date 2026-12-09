@@ -39,6 +39,9 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>A symbol the member sets (an out argument): <c>'lo</c>.</summary>
         Symbol,
+
+        /// <summary>A 4x4 transformation matrix: a variant or 2D 4x4 safearray of doubles (a 4x4 nested list for <c>vlax-invoke</c>); becomes a <see cref="GeometryHelper.Geometry.GeoTransform3"/>.</summary>
+        Matrix,
     }
 
     /// <summary>
@@ -405,6 +408,8 @@ namespace OpenCAD2D.Lisp
                     return CoordinatesOf(value, legacy);
                 case LispAxType.OptionalArray:
                     return OptionalArrayFrom(value, held, legacy);
+                case LispAxType.Matrix:
+                    return MatrixFrom(value, held, legacy);
                 default:
                     if (
                         type == LispAxType.OptionalPoint

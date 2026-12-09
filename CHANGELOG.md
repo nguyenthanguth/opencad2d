@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Visual LISP ActiveX entities now support `vla-Move`, `vla-Copy`, `vla-Rotate`, `vla-ScaleEntity`, `vla-Mirror`, `vla-Offset`, `vla-TransformBy`, `vla-Explode`, `vla-IntersectWith` and `vla-Erase` (`docs/presenter/lisp.md`).
 - **FIXED.** Visual LISP ActiveX `IAcadModelSpace`, `IAcadPaperSpace` and `IAcadBlock` now support `vla-AddLine`, `vla-AddCircle`, `vla-AddArc`, `vla-AddLightWeightPolyline`, `vla-AddText`, `vla-AddMText`, `vla-AddPoint` and `vla-InsertBlock` (`docs/presenter/lisp.md`).
 - **FIXED.** `FROM` point modifier `<Offset>:` now preserves Z for 3D direct distance entry (stepping from the base point's Z toward the cursor on `ELEVATION`, or staying planar at the base point's Z under `ORTHOMODE = 1`) and typed offsets (`@dx,dy`, `@dx,dy,dz`, `x,y,z`), including nested `FROM` and AutoLISP `getpoint`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Copying or renumbering an associative dimension tied to an xref object now preserves DXF groups 301 and 302 (xref handles) on its `DIMASSOC` point references (`docs/presenter/editing.md`).
