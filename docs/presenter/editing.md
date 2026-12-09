@@ -3337,8 +3337,10 @@ only: a save writes them shown. With 1 they are saved hidden, each with the exte
 them again from that list (of a drawing reopened too), saying `1 object(s) unisolated.` or `No objects to unisolate.`,
 empties the list and writes the record `ACAD_OBJECTISOLATION` (0 after an isolation, 1 after a hiding). Each is one undo
 step.
-CHANGE (`-CH`) asks `Select objects:` and then `Specify change point or [Properties]:`, as AutoCAD 2021 does. A point moves
-the end of each line nearest it, so a line from (0, 0) to (100, 0) given (110, 5) ends at (110, 5), and with ORTHOMODE on
+CHANGE (`-CH`) asks `Select objects:` (dropping non-planar 3D splines with `N was/were not parallel to the UCS.`) and then
+`Specify change point or [Properties]:`, as AutoCAD 2021 does. A point moves
+the end of each line nearest it (moving the end point when both ends are equidistant, and giving the moved end the Z of the
+typed point when ORTHOMODE is off), so a line from (0, 0) to (100, 0) given (110, 5) ends at (110, 5), and with ORTHOMODE on
 keeps the line horizontal or vertical in the current UCS (the other end fixed, along its x where the point is further along x than y,
 else along y: with the UCS turned 30 degrees, LINE (0, 0) to (10, 0) given the point (9, -4) of the UCS ends at (9, 0) of the UCS,
 (7.794, 4.5) in the world, as AutoCAD 2021 gives it; with SNAPANG 20 the axes are turned by it, and the same line given (9, -4)
@@ -3351,24 +3353,34 @@ radius, a circle from (200, 0) of 10 given (215, 0) becomes 15.
 Among several objects the point is for the lines only, and each circle, text and block says `Change point ignored` and asks
 its own questions. Enter asks them too: `Specify new circle radius <no change>:`, and for a text `Specify new text
 insertion point <no change>:`, `Enter new text style <Standard>:`, `Specify new height <5.0000>:`, `Specify new rotation
-angle <0>:` and `Enter new text <NOTE>:` (a lone text given a point takes it as the insertion point and skips the first),
-for a block `Specify new block insertion point <no change>:` and `Specify new block rotation angle <0>:`, and for an
-attribute definition the tag, the prompt and the default value after the rotation. A height of 0 says `Value must be
+angle <0>:` and `Enter new text <NOTE>:` (a lone text given a point takes it as the insertion point and skips the first; a
+fixed-height style skips the height prompt and sets the style's height; Aligned text skips both height and rotation; Fit text
+skips rotation; giving an Aligned or Fit text a new point moves the nearer of its two baseline points—group 11 when closer
+to the second point, group 10 otherwise—and refits height or width), for a block `Specify new block insertion point <no change>:` and `Specify new block rotation angle <0>:`,
+and for an attribute definition the tag, the prompt and the default value after the rotation (a Constant attribute definition
+skips `Enter new prompt` and asks `New value <...>:`). A height of 0 says `Value must be
 positive and nonzero.` and asks again; a style the drawing lacks says `Style "NoSuch" not defined - use STYLE command.` and
 goes on. An arc, a polyline or a point has no change point: `No changeable object selected`. Properties asks `Enter property
 to change [Color/Elev/LAyer/LType/ltScale/LWeight/Thickness/TRansparency/Material/Annotative]:` until Enter: Color (`New
-color [Truecolor/COlorbook] <BYLAYER>:`, with `Invalid color number.` for 0 or 256 or past 255), Elev (every point of a
-line, circle, arc, text, block or point given the level, a polyline its elevation), LAyer and LType (a name the drawing lacks
+color [Truecolor/COlorbook] <BYLAYER>:`, with `Invalid color number.` for 0 or 256 or past 255 and `A color number or standard
+color name is required.` for non-colour text), Elev (moves planar lines, circles, arcs, texts, mtexts, ellipses, points,
+polylines, hatches, solids, flat 3d faces, rays, xlines, splines, leaders, dimensions and block references to the new Z while leaving block
+attributes at their original Z; removes associativity from associative hatches with `Hatch boundary associativity removed.`;
+refuses objects with differing Z coordinates with `Cannot change elevation of objects with differing Z coordinates.`; and
+refuses unsupported kinds such as TOLERANCE and MLINE with `Cannot change elevation of <KIND>.`), LAyer and LType (a name the drawing lacks
 is refused, `Cannot find layer "X".` asking again, `Linetype "X" not found.  Use LINETYPE command to load it.` going back to
 the property), ltScale (nought is `Value must be nonzero.`, a negative one is taken as its size), LWeight (`0.33` rounds to
-0.35 mm with a word), Thickness and TRansparency (0 to 90 or ByLayer or ByBlock, `Requires an integer between 0 and 90.`).
-Each prompt offers the value the run gave last, else the drawing's current one, and Enter takes it. Material is asked and
-changes nothing (the presenter holds no materials). Annotative asks `Make Annotative? [Yes/No] <No>:` (or `<Yes>` when any
-selected object is already annotative) and sets or clears annotative state (scale contexts, `AcadAnnotative` flag `1` or
-`0`, `DSTYLE` `DIMSCALE` `1.0` when turning a dimension off, and `EnableAnnotationScale` on multileaders) on TEXT, MTEXT,
-ATTDEF, HATCH, DIMENSION and MLEADER without showing AutoCAD's modal warning box on `No`. `LEADER` and `TOLERANCE` print
-`Annotative LEADER/TOLERANCE are not supported yet.` without changing (their Properties `Annotative` row stays read-only),
-while other non-annotative kinds (such as LINE and INSERT) are skipped silently as AutoCAD 2021 does. One undo step.
+0.35 mm with a word), Thickness (prints one `Cannot change thickness for <KIND>.` line per unsupported kind using AutoCAD's
+names such as `BLOCKs` and `MULTILEADER`), TRansparency (0 to 90 or ByLayer or ByBlock, `Requires an integer between 0 and 90.`)
+and Material (`Enter new material name <ByLayer>:`, writing group 347 and creating `ACAD_MATERIAL` when absent, clearing
+group 347 on `ByLayer`, and refusing unknown names with `Cannot find material "NAME".` and asking again).
+Each prompt offers the value shared by the selected objects (or `<varies>`), and Enter leaves objects unchanged. Annotative
+asks `Make Annotative? [Yes/No] <No>:` (or `<Yes>` when any selected object is already annotative) and sets or clears
+annotative state (scale contexts, `AcadAnnotative` flag `1` or `0`, `DSTYLE` `DIMSCALE` `1.0` when turning a dimension
+off, and `EnableAnnotationScale` on multileaders) on TEXT, MTEXT, ATTDEF, HATCH, DIMENSION and MLEADER without showing
+AutoCAD's modal warning box on `No`. `LEADER` and `TOLERANCE` print `Annotative LEADER/TOLERANCE are not supported yet.`
+without changing (their Properties `Annotative` row stays read-only), while other non-annotative kinds (such as LINE and
+INSERT) are skipped silently as AutoCAD 2021 does. One undo step.
 
 **CHPROP, REVERSE, SETBYLAYER, CHSPACE, BURST, TXTEXP and XLINE Offset.** CHPROP asks `Select objects:` and then `Enter
 property to change [Color/LAyer/LType/ltScale/LWeight/Thickness/TRansparency/Material/Annotative]:` until Enter, as

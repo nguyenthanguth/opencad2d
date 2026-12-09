@@ -120,6 +120,56 @@ namespace OpenCAD2D
         /// <returns>The prompts to yield.</returns>
         internal IEnumerable<CadPrompt> SelectObjectsIncludingLocked(bool echo = true) => SelectObjectsCore(echo, true);
 
+        /// <summary>
+        /// <see cref="SelectObjects"/> that also excludes objects rejected by <paramref name="filterFound"/> right after
+        /// each <c>N found</c> line and writes any command-specific exclusion notice via <paramref name="reportExcluded"/>
+        /// (for example <c>CHANGE</c> dropping non-planar 3D splines with <c>1 was not parallel to the UCS.</c>).
+        /// </summary>
+        internal IEnumerable<CadPrompt> SelectObjectsFiltering(
+            Func<List<string>, List<string>> filterFound,
+            Action<IReadOnlyList<string>> reportExcluded
+        )
+        {
+            IReadOnlyList<string> handles;
+
+            if (HasPreSelection)
+            {
+                _preSelectionTaken = true;
+                IReadOnlyList<string> raw = _preSelected;
+                Write(Found(raw.Count));
+                reportExcluded?.Invoke(raw);
+                handles = filterFound != null ? filterFound(new List<string>(raw)) : raw;
+                _pickedInOrder = handles;
+                Session.RememberSelection(handles);
+            }
+            else
+            {
+                CadPrompt prompt = AskingObjects();
+
+                if (filterFound != null)
+                {
+                    prompt = prompt.FilteringFound(filterFound);
+                }
+
+                if (reportExcluded != null)
+                {
+                    prompt = prompt.WhenFound(found =>
+                    {
+                        ReportLocked(found);
+                        reportExcluded(found);
+                    });
+                }
+
+                yield return prompt;
+                handles = Input.Handles;
+                _pickedInOrder = Input.PickOrder.Count == handles.Count ? Input.PickOrder : handles;
+            }
+
+            RawSelected = handles;
+            Selected = Unlocked(handles);
+            ClearsSelection = true;
+        }
+
         private IEnumerable<CadPrompt> SelectObjectsCore(bool echo, bool allowLocked)
         {
             IReadOnlyList<string> handles;
