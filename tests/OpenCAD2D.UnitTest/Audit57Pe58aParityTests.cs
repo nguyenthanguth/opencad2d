@@ -111,10 +111,27 @@ namespace OpenCAD2D.UnitTest
             Run(session, "4", "X");
 
             DxfPolyline peditPoly = Assert.Single(All<DxfPolyline>(document.ModelSpace));
-            Assert.True(
-                Enumerable.Range(0, peditPoly.NumberOfVertices).Any(i => Math.Abs(peditPoly.GetBulgeAt(i)) > 1E-6),
-                "PLINECONVERTMODE=1 in PEDIT must produce non-zero arc bulges."
-            );
+            double[] expectedBulges =
+            {
+                -0.00753555,
+                -0.02713118,
+                -0.06594475,
+                -0.14621795,
+                -0.14621795,
+                -0.06594475,
+                -0.02713118,
+                -0.00753555,
+                0.0,
+            };
+            Assert.Equal(expectedBulges.Length, peditPoly.NumberOfVertices);
+
+            for (int i = 0; i < expectedBulges.Length; i++)
+            {
+                Assert.True(
+                    Math.Abs(expectedBulges[i] - peditPoly.GetBulgeAt(i)) < 1E-7,
+                    $"PEDIT bulge[{i}]: expected {expectedBulges[i]}, got {peditPoly.GetBulgeAt(i)}"
+                );
+            }
 
             // SPLINEDIT -> convert to Polyline shares precision <4>, loops on -1/100, uses arcs, and honors PLINETYPE=0.
             Run(session, "SPLINE", P(30, 120), P(40, 130), P(50, 120), Enter);
@@ -130,10 +147,15 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
 
             DxfPolyline sePoly = All<DxfPolyline>(document.ModelSpace).Last();
-            Assert.True(
-                Enumerable.Range(0, sePoly.NumberOfVertices).Any(i => Math.Abs(sePoly.GetBulgeAt(i)) > 1E-6),
-                "PLINECONVERTMODE=1 in SPLINEDIT must produce non-zero arc bulges."
-            );
+            Assert.Equal(expectedBulges.Length, sePoly.NumberOfVertices);
+
+            for (int i = 0; i < expectedBulges.Length; i++)
+            {
+                Assert.True(
+                    Math.Abs(expectedBulges[i] - sePoly.GetBulgeAt(i)) < 1E-7,
+                    $"SPLINEDIT bulge[{i}]: expected {expectedBulges[i]}, got {sePoly.GetBulgeAt(i)}"
+                );
+            }
 
             // PLINETYPE=0 makes SPLINEDIT -> convert to Polyline create heavy 2D POLYLINE.
             Run(
@@ -179,9 +201,15 @@ namespace OpenCAD2D.UnitTest
             Near(P3(50, 180), circle.Center, 1E-6);
             Assert.Equal(10.0, circle.Radius, 6);
 
-            // (b) Single-source ELLIPSE arc -> cLose -> closed ELLIPSE.
+            // (b) Single-source ELLIPSE arc -> cLose preserves StartParam and sets EndParam = StartParam + 2*pi
+            // (AutoCAD 2021 rv-pe58a-ghfu24/probe.utf8.txt:84-87: 45..225 deg -> 41=0.7853981634, 42=7.0685834706).
             CadDocument ellDoc = Blank();
-            var ell = new DxfEllipse(P3(90, 180), GeoVector3.ZAxis, new GeoVector3(10, 0, 0), 0.5, 0.0, Math.PI);
+            double startParam = Math.PI / 4.0;
+            var ell = new DxfEllipse(P3(0, 0), GeoVector3.ZAxis, new GeoVector3(10, 0, 0), 0.5, 0.0, Math.PI)
+            {
+                StartParam = startParam,
+                EndParam = startParam + Math.PI,
+            };
             ellDoc.Database.ModelSpace.AppendEntity(ell);
             CadCommandSession ellSession = Start(ellDoc, "JOIN", new[] { ell.Handle }, Enter);
             Assert.Equal("Select elliptical arcs to join to source or [cLose]:", ellSession.PromptText);
@@ -189,6 +217,8 @@ namespace OpenCAD2D.UnitTest
             Assert.False(ellSession.IsRunning);
             Assert.Contains("Ellipse successfully closed.", ellSession.History);
             Assert.True(ell.Closed);
+            Assert.Equal(startParam, ell.StartParam, 9);
+            Assert.Equal(startParam + 2.0 * Math.PI, ell.EndParam, 9);
 
             // (c) Single-source LINE rejects perpendicular touching LINE (only joins collinear lines).
             CadDocument lineDoc = Blank();
@@ -261,6 +291,28 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select any open curves to join to source:", spSession.PromptText);
             Run(spSession, new[] { jlTouch.Handle, jlFar.Handle }, Enter);
             Assert.Contains("1 object joined to source, 1 object discarded from the operation", spSession.History);
+        }
+
+        // ==================== H4 (input 2): JOIN elliptical arc touching a LINE discards both (no SPLINE) ====================
+
+        [Fact]
+        public void H4Input2_Join_EllipticalArcTouchingLine_DiscardsBothAndCreatesNoSpline()
+        {
+            // AutoCAD 2021 (04-join.utf8.txt:528-571): elliptical arc (0..90 deg ending at (80,90)) + LINE (80,90)-(90,90)
+            // -> "0 objects joined, 2 objects discarded from the operation", leaving both untouched.
+            CadDocument doc = Blank();
+            var ell = new DxfEllipse(P3(70, 90), GeoVector3.ZAxis, new GeoVector3(10, 0, 0), 0.5, 0.0, Math.PI / 2.0);
+            GeoPoint3 ellStart = ell.StartPoint;
+            var line = new DxfLine(ellStart, new GeoPoint3(ellStart.X + 10.0, ellStart.Y, 0.0));
+            doc.Database.ModelSpace.AppendEntity(ell);
+            doc.Database.ModelSpace.AppendEntity(line);
+
+            CadCommandSession session = Start(doc, "JOIN", new[] { ell.Handle, line.Handle }, Enter);
+            Assert.False(session.IsRunning);
+            Assert.Contains("0 objects joined, 2 objects discarded from the operation", session.History);
+            Assert.Single(All<DxfEllipse>(doc.ModelSpace));
+            Assert.Single(All<DxfLine>(doc.ModelSpace));
+            Assert.Empty(All<DxfSpline>(doc.ModelSpace));
         }
 
         // ==================== H7: PEDIT Edit vertex Break same interior vertex & Tangent on LWPOLYLINE ====================
@@ -381,8 +433,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void M3_SplineEdit_OpenOnClosedFitSplinePurgesFitDataAndSplitsClosingSpan_AndToleranceLoopsOnNegative()
         {
-            // (a) Top-level Open after Close on fit spline purges fit data and splits off the closing span
-            // (preserving the closed curve over [StartParam, lastInteriorKnot] and dropping fit data, as AutoCAD 2021 03:126-127).
+            // (a) Top-level Open after Close on a fit spline purges fit data and splits off the closing span
+            // (preserving the closed spline's first 4 control points and AutoCAD 2021's knots 0 x4, 14.1421, 28.2843, 42.4264 x4;
+            // the control-point coordinates differ from AutoCAD 2021 03:126-127 because of an older Close fault on this 4-point fit spline).
             CadDocument doc = Blank();
             CadCommandSession session = Start(doc, "SPLINE", P(0, 0), P(10, 10), P(20, 0), P(30, 10), Enter);
             DxfSpline spline = Assert.Single(All<DxfSpline>(doc.ModelSpace));
@@ -393,7 +446,26 @@ namespace OpenCAD2D.UnitTest
             Assert.False(spline.Closed);
             Assert.False(spline.HasFitData);
             Assert.Equal(6, spline.NumControlPoints);
-            Assert.Equal(10, spline.Knots.Count);
+            double[] expectedKnots =
+            {
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                14.14213562373095,
+                28.2842712474619,
+                42.42640687119285,
+                42.42640687119285,
+                42.42640687119285,
+                42.42640687119285,
+            };
+            Assert.Equal(expectedKnots.Length, spline.Knots.Count);
+
+            for (int i = 0; i < expectedKnots.Length; i++)
+            {
+                Assert.Equal(expectedKnots[i], spline.Knots[i], 5);
+            }
+
             Near(closedCps[0], spline.GetControlPointAt(0), 1E-6);
             Near(closedCps[1], spline.GetControlPointAt(1), 1E-6);
             Near(closedCps[2], spline.GetControlPointAt(2), 1E-6);
@@ -471,10 +543,22 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, spline.Degree);
             Assert.Equal(4, spline.NumControlPoints);
 
-            // Delete control vertex at (10,10): degree drops 3 -> 2, control points 4 -> 3.
+            // Delete control vertex at (10,10): degree drops 3 -> 2, control points 4 -> 3,
+            // knots 0,0,0,1,1,1 and CVs (0,0), (20,0), (30,10) (AutoCAD 2021 probe4.utf8.txt:89-91).
             Run(session, "SPLINEDIT", new[] { spline.Handle }, "E", "D", P(10, 10));
             Assert.Equal(2, spline.Degree);
             Assert.Equal(3, spline.NumControlPoints);
+            double[] deg2Knots = { 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 };
+            Assert.Equal(deg2Knots.Length, spline.Knots.Count);
+
+            for (int i = 0; i < deg2Knots.Length; i++)
+            {
+                Assert.Equal(deg2Knots[i], spline.Knots[i], 9);
+            }
+
+            Near(P3(0, 0), spline.GetControlPointAt(0), 1E-6);
+            Near(P3(20, 0), spline.GetControlPointAt(1), 1E-6);
+            Near(P3(30, 10), spline.GetControlPointAt(2), 1E-6);
 
             // Delete (20,0): degree drops 2 -> 1, control points 3 -> 2, prints "Cannot delete beyond this." and returns to vertex menu.
             Run(session, P(20, 0));

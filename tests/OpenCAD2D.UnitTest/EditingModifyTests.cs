@@ -510,8 +510,10 @@ namespace OpenCAD2D.UnitTest
             Near(P(10, 0), made.GetPoint2dAt(1));
             Near(P(10, 10), made.GetPoint2dAt(2), 1E-9);
             Assert.Equal(1.0, made.GetBulgeAt(1), 9);
-            Assert.Contains("2 objects converted to 1 polyline", session.History);
-            Assert.Contains("1 object discarded from the operation", session.History);
+            Assert.Contains(
+                "2 objects converted to 1 polyline, 1 object discarded from the operation",
+                session.History
+            );
             Assert.NotNull(document.FindEntity(far.Handle));
         }
 
@@ -524,14 +526,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Drawing(source, other, line);
 
             CadCommandSession session = Start(document, "JOIN", P(10 * Math.Sqrt(0.5), 10 * Math.Sqrt(0.5)), Enter);
-            Assert.Equal("Select objects to join:", session.PromptText);
+            Assert.Equal("Select arcs to join to source or [cLose]:", session.PromptText);
             Run(session, new[] { other.Handle, line.Handle }, Enter);
             DxfArc arc = Entity<DxfArc>(document, source.Handle);
             Assert.Equal(0.0, arc.StartAngle, 9);
             Assert.Equal(1.5 * Math.PI, arc.EndAngle, 9);
             Assert.Null(document.FindEntity(other.Handle));
-            Assert.Contains("2 arcs joined into 1 arc", session.History);
-            Assert.Contains("1 object discarded from the operation", session.History);
+            Assert.NotNull(document.FindEntity(line.Handle));
+            Assert.Contains("1 arc joined to source, 1 object discarded from the operation", session.History);
         }
 
         [Fact]

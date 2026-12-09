@@ -234,6 +234,7 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
                         PeditJoin(c, handle, c.Input.Handles, marks);
+                        pendingTangents.Clear();
                     }
                 }
                 else if (c.Input.Is("Width"))
@@ -364,7 +365,6 @@ namespace OpenCAD2D
                         : string.Compare(a, b, StringComparison.OrdinalIgnoreCase)
             );
             var marks = new List<CadGroupMark>();
-            var pendingTangents = new Dictionary<int, double>();
 
             while (true)
             {
@@ -800,6 +800,7 @@ namespace OpenCAD2D
                             PeditWrite(p, PeditFrame(p), closed, PeditType(p));
                         }
                     });
+                    pendingTangents?.Clear();
                     break;
 
                 case "Fit":
@@ -882,10 +883,12 @@ namespace OpenCAD2D
                             }
                         }
                     });
+                    pendingTangents?.Clear();
                     break;
 
                 case "Reverse":
                     PeditEach(c, handles, option, marks, (s, p) => ReverseOneWay(p));
+                    pendingTangents?.Clear();
                     break;
             }
         }
@@ -1778,8 +1781,33 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            frame.RemoveRange(a + 1, b - a - 1);
+                            int removed = b - a - 1;
+                            frame.RemoveRange(a + 1, removed);
                             frame[a].Bulge = 0.0;
+
+                            if (removed > 0 && pendingTangents.Count > 0)
+                            {
+                                var shifted = new Dictionary<int, double>();
+
+                                foreach (KeyValuePair<int, double> entry in pendingTangents)
+                                {
+                                    if (entry.Key <= a)
+                                    {
+                                        shifted[entry.Key] = entry.Value;
+                                    }
+                                    else if (entry.Key >= b)
+                                    {
+                                        shifted[entry.Key - removed] = entry.Value;
+                                    }
+                                }
+
+                                pendingTangents.Clear();
+
+                                foreach (KeyValuePair<int, double> entry in shifted)
+                                {
+                                    pendingTangents[entry.Key] = entry.Value;
+                                }
+                            }
                         }
 
                         PeditVertexChange(c, handle, state, frame, polyline.Closed);

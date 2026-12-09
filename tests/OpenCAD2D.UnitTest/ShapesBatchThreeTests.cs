@@ -519,11 +519,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void SplineEdit_Close_MakesTheClosedPeriodicCubicAutoCadMakes_AndOpenMakesTheOpenOneAgain()
+        public void SplineEdit_Close_MakesTheClosedPeriodicCubicAutoCadMakes_AndOpenPurgesFitDataAndDropsTheClosingSpan()
         {
             CadDocument document = Blank();
             DxfSpline spline = FitSpline(document);
-            double[] open = spline.NurbsData.GetControlPoints().SelectMany(p => new[] { p.X, p.Y }).ToArray();
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "C");
 
             Assert.Equal(
@@ -575,8 +574,6 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(expected[2 * i], spline.GetControlPointAt(i).X, 5);
                 Assert.Equal(expected[2 * i + 1], spline.GetControlPointAt(i).Y, 5);
             }
-
-            _ = open;
 
             Run(session, Enter);
             Assert.Equal("SPLINEDIT", document.NextUndo.Name);

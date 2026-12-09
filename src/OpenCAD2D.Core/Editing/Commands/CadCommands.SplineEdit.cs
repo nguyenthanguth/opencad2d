@@ -8,23 +8,23 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
-    /// <summary>SPLINEDIT in AutoCAD's words: Fit data, Close and Open, Join, Move vertex, Refine, rEverse, convert to Polyline, Undo and eXit.</summary>
+    /// <summary>SPLINEDIT in AutoCAD 2021's words: Close/Open, Join, Fit data, Edit vertex, convert to Polyline, Reverse, Undo and eXit.</summary>
     internal static partial class CadCommands
     {
         /// <summary>
-        /// SPLINEDIT: "Select spline:" (a pick that is no spline asks again), then "Enter an option [Fit data/Close/Join/Move
-        /// vertex/Refine/rEverse/convert to Polyline/Undo/eXit] &lt;eXit&gt;:" until Enter, Fit data offered for a spline of fit
-        /// points, Open in place of Close for a closed one and Join only for an open one. Fit data asks "Enter a fit data option
-        /// [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit]" (see <see cref="SplineFitData"/>). Close makes a spline of
-        /// fit points the periodic cubic AutoCAD makes through its points (<see cref="DxfFitData.Periodic"/>) and one of control
-        /// points the periodic one of those points with uniform knots; Open gives the open cubic back. Join asks "Select any
-        /// open curves to join to source:", takes what meets the spline end to end and says "1 object joined to source". Move
-        /// vertex moves a control vertex, a spline of fit points losing its fit data, as AutoCAD's does, and asks "Specify new
-        /// location or [Next/Previous/Select point/eXit] &lt;N&gt;:". Refine asks "Enter a vertex editing option
-        /// [Add/Delete/Elevate order/Move/Weight/eXit]" (see <see cref="SplineRefine"/>). rEverse turns the spline round,
-        /// "Spline has been reversed.". convert to Polyline asks "Specify a precision &lt;10&gt;:", replaces the spline by the
-        /// polyline of lines within it and ends the command. Undo takes back the last change. Each change is a step of undo
-        /// within the command, the whole one step.
+        /// SPLINEDIT: "Select spline:" (a pick that is no spline asks again), then "Enter an option
+        /// [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] &lt;eXit&gt;:" until Enter, Open in place
+        /// of Close and without Join for a closed spline, Fit data offered for both fit and CV splines. Fit data asks "Enter a
+        /// fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit]" (see <see cref="SplineFitData"/>). Close
+        /// makes a spline of fit points the periodic cubic through its points (<see cref="DxfFitData.Periodic"/>) and one of
+        /// control points the periodic one of those points with uniform knots; Open on a closed fit spline purges fit data and
+        /// splits off the closing span at the last interior knot (<see cref="SplineClosed"/>), and on a CV spline gives the open
+        /// uniform cubic back. Join asks "Select any open curves to join to source:", takes what meets the spline end to end and
+        /// says "1 object joined to source". Edit vertex asks "Enter a vertex editing option
+        /// [Add/Delete/Elevate order/Move/Weight/eXit]" (see <see cref="SplineRefine"/>). Reverse turns the spline round,
+        /// "Spline has been reversed.". convert to Polyline asks "Specify a precision &lt;10&gt;:" (sharing PEDIT's remembered
+        /// precision and loop, honouring PLINECONVERTMODE and PLINETYPE), replaces the spline and ends the command. Undo takes
+        /// back the last change. Each change is a step of undo within the command, the whole one step.
         /// </summary>
         private static IEnumerable<CadPrompt> SplineEdit(CadCommandContext c)
         {
@@ -186,9 +186,9 @@ namespace OpenCAD2D
             };
 
         /// <summary>
-        /// A spline of fit points closed through its first point, the periodic cubic AutoCAD makes (its first point again as
-        /// the last), or opened again: the cubic through the points without that last one, as AutoCAD gives back (the library
-        /// keeps a closed spline closed, so the open one is fitted on a spline of its own and its data given to this one).
+        /// Closes a fit spline through its first point (periodic cubic, <see cref="DxfFitData.Periodic"/>), or opens a closed
+        /// fit spline as AutoCAD 2021 does: purges fit data and drops the closing span by splitting at the largest interior knot
+        /// strictly below <see cref="DxfCurve.EndParam"/> (falling back to <see cref="DxfSpline.OpenPeriodic"/> if none exists).
         /// </summary>
         private static void SplineClosed(DxfSpline spline, bool close, Tolerance tolerance)
         {
@@ -852,13 +852,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Refine: "Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] &lt;eXit&gt;:" until eXit. The
+        /// Edit vertex: "Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] &lt;eXit&gt;:" until eXit. The
         /// fit data go with the first change (a spline asked and left alone keeps them). Add asks "Specify a point on the
         /// spline &lt;exit&gt;:" and puts a knot in at the nearest point of the curve, the curve kept and a control point
-        /// more; Delete asks "Specify control vertex to delete:" and takes the vertex picked out ("Not a control vertex." for
-        /// a pick that is none); Elevate order asks "Enter new order &lt;4&gt;:", the degree and one, up to 26 as in AutoCAD;
-        /// Move is Move vertex; Weight says "Spline is not rational. Will make it so." for one that is not and
-        /// asks "Enter new weight (current = 1.0000) or [Next/Previous/Select point/eXit] &lt;N&gt;:" of each vertex.
+        /// more; Delete asks "Specify control vertex to delete:" and takes the vertex picked out (lowering degree by 1 when
+        /// NumControlPoints == Degree + 1 down to degree 1 / 2 vertices, "Cannot delete beyond this." at the minimum,
+        /// "Not a control vertex." for a pick that is none); Elevate order asks "Enter new order &lt;4&gt;:", the degree and
+        /// one, up to 26 as in AutoCAD; Move moves control vertices; Weight says "Spline is not rational. Will make it so."
+        /// for one that is not and asks "Enter new weight (current = 1.0000) or [Next/Previous/Select point/eXit] &lt;N&gt;:"
+        /// of each vertex.
         /// </summary>
         private static IEnumerable<CadPrompt> SplineRefine(CadCommandContext c, string handle, List<CadGroupMark> marks)
         {
