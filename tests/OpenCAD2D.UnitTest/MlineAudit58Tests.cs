@@ -211,28 +211,30 @@ namespace OpenCAD2D.UnitTest
             DisplayList2 display = document.GetDisplay(document.ModelSpace);
 
             List<DisplayFill2> fills = display.Items.OfType<DisplayFill2>().ToList();
-            DisplayFill2 fill = Assert.Single(fills);
+            Assert.Equal(4, fills.Count);
 
-            int fillIndex = display.Items.Select((item, idx) => (item, idx)).Single(x => x.item is DisplayFill2).idx;
+            int lastFillIndex = display.Items.Select((item, idx) => (item, idx)).Last(x => x.item is DisplayFill2).idx;
             int firstLineIndex = display
                 .Items.Select((item, idx) => (item, idx))
                 .First(x => x.item is DisplayPolyline2 || x.item is DisplayArc2)
                 .idx;
-            Assert.True(fillIndex < firstLineIndex, "MLINE fill must draw behind its element lines.");
+            Assert.True(lastFillIndex < firstLineIndex, "MLINE fill must draw behind its element lines.");
             int lineCountWithFill = display.Items.OfType<DisplayPolyline2>().Count();
 
-            Assert.Equal(mline.Handle, fill.Handle);
-            Assert.Equal(3, fill.Style.ColorIndex);
-            Assert.Equal(0x00FF00, fill.Style.Rgb);
-            Assert.False(fill.IsMask);
-            Assert.True(fill.IsHatchFill);
-            Assert.Single(fill.Rings);
+            Assert.All(fills, fill =>
+            {
+                Assert.Equal(mline.Handle, fill.Handle);
+                Assert.Equal(3, fill.Style.ColorIndex);
+                Assert.Equal(0x00FF00, fill.Style.Rgb);
+                Assert.False(fill.IsMask);
+                Assert.True(fill.IsHatchFill);
+            });
 
-            // Points inside both segments and inside both round end caps are covered by the single fill polygon.
-            Assert.True(fill.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
-            Assert.True(fill.DistanceTo(100.0, 25.0) <= Tolerance.Default.EqualPoint);
-            Assert.True(fill.DistanceTo(-3.0, 0.0) <= Tolerance.Default.EqualPoint);
-            Assert.True(fill.DistanceTo(100.0, 53.0) <= Tolerance.Default.EqualPoint);
+            // Points inside both segments and inside both round end caps are covered by the fills.
+            Assert.Contains(fills, f => f.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
+            Assert.Contains(fills, f => f.DistanceTo(100.0, 25.0) <= Tolerance.Default.EqualPoint);
+            Assert.Contains(fills, f => f.DistanceTo(-3.0, 0.0) <= Tolerance.Default.EqualPoint);
+            Assert.Contains(fills, f => f.DistanceTo(100.0, 53.0) <= Tolerance.Default.EqualPoint);
 
             // FILLMODE = 0 hides the fill without adding extra outline polylines.
             Start(document, "FILLMODE", "0");
@@ -273,11 +275,11 @@ namespace OpenCAD2D.UnitTest
             );
 
             DisplayList2 closedDisplay = document.GetDisplay(document.ModelSpace);
-            DisplayFill2 closedFill = Assert.Single(closedDisplay.Items.OfType<DisplayFill2>());
-            Assert.Equal(2, closedFill.Rings.Count);
-            Assert.Equal(1, closedFill.Style.ColorIndex);
-            Assert.True(closedFill.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
-            Assert.False(closedFill.Contains(50.0, 25.0));
+            List<DisplayFill2> closedFills = closedDisplay.Items.OfType<DisplayFill2>().ToList();
+            Assert.Equal(3, closedFills.Count);
+            Assert.All(closedFills, f => Assert.Equal(1, f.Style.ColorIndex));
+            Assert.Contains(closedFills, f => f.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
+            Assert.DoesNotContain(closedFills, f => f.Contains(50.0, 25.0));
 
             // Zero-scale filled MLINE emits no degenerate fills.
             CadDocument zeroDoc = Blank();
@@ -356,6 +358,49 @@ namespace OpenCAD2D.UnitTest
                 hatch.Handle,
                 document.GetPickIndex(document.ModelSpace).Crossing(new DisplayBox(49.0, 59.0, 51.0, 61.0))
             );
+        }
+
+        [Fact]
+        public void FilledMline_SelfCrossingOverlap_RemainsFilledAndNotSelectable()
+        {
+            // Measured in AutoCAD 2021 (rv2-ml58b/displayed.png): open filled MLINE
+            // (0,0)-(100,0)-(100,60)-(50,60)-(50,-40), scale 20, Zero: the self-crossing overlap at (50,0) is filled
+            // green rather than cancelled into an even-odd hole, and remains display-only for crossing selection.
+            CadDocument document = Blank();
+            document.Database.AddMlineStyle("Standard", new DxfMlineStyleSettings());
+            document.Database.AddMlineStyle(
+                "FR",
+                new DxfMlineStyleSettings
+                {
+                    Filled = true,
+                    FillColor = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                }
+            );
+            Start(
+                document,
+                "CMLSTYLE",
+                "FR",
+                "CMLJUST",
+                "1",
+                "CMLSCALE",
+                "20",
+                "MLINE",
+                P(0, 0),
+                P(100, 0),
+                P(100, 60),
+                P(50, 60),
+                P(50, -40),
+                Enter
+            );
+
+            List<DisplayFill2> fills = document.GetDisplay(document.ModelSpace).Items.OfType<DisplayFill2>().ToList();
+            Assert.Contains(fills, f => f.Contains(50.0, 0.0));
+            Assert.Contains(fills, f => f.Contains(20.0, 0.0));
+            Assert.Contains(fills, f => f.Contains(50.0, -30.0));
+            Assert.Equal(4, fills.Count);
+
+            // Crossing window entirely inside the overlap stays display-only (does not select the MLINE).
+            Assert.Empty(document.GetPickIndex(document.ModelSpace).Crossing(new DisplayBox(49.0, -1.0, 51.0, 1.0)));
         }
 
         #endregion

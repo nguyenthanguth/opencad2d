@@ -1435,9 +1435,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Draws the background fill of a multiline when FILLMODE is on and its MLINESTYLE has bit 1 (<see cref="DxfMlineStyle.Filled"/>)
-        /// set, using the style's <see cref="DxfMlineStyle.FillColor"/>: one seamless <see cref="DisplayFill2"/> per multiline
-        /// (a single outer boundary ring including active outer round end caps when open, or two concentric rings when closed),
-        /// marked <see cref="DisplayFill2.IsDisplayOnly"/> so crossing selection and picking ignore the fill as in AutoCAD 2021.
+        /// set, using the style's <see cref="DxfMlineStyle.FillColor"/>: one quad <see cref="DisplayFill2"/> per segment between the
+        /// outermost elements plus semicircular fills for outer round end caps when enabled and not suppressed, each marked
+        /// <see cref="DisplayFill2.IsDisplayOnly"/> so crossing selection and picking ignore the fill as in AutoCAD 2021.
         /// </summary>
         private void DrawMlineFill(
             DxfUnknownEntity mline,
@@ -1504,22 +1504,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            bool hasWidth = false;
-
-            for (int i = 0; i < vertexCount; i++)
-            {
-                if (record.Vertices[i].PointOf(top).DistanceTo(record.Vertices[i].PointOf(bottom)) > tol)
-                {
-                    hasWidth = true;
-                    break;
-                }
-            }
-
-            if (!hasWidth)
-            {
-                return;
-            }
-
             ResolveColor(mlineStyle.FillColor, frame, layer, out int fillRgb, out int fillIndex);
             DisplayStyle fillStyle = PlainStyleOf(fillRgb, entityStyle.LineWeight, fillIndex, entityStyle.Alpha);
 
@@ -1532,98 +1516,99 @@ namespace OpenCAD2D
             }
 
             bool closed = (record.Flags & 2) != 0;
+            int segmentCount = closed && vertexCount >= 3 ? vertexCount : vertexCount - 1;
             List<double> ring = _wideRing ?? (_wideRing = new List<double>());
 
-            if (closed && vertexCount >= 3)
+            // Emit one quad per segment rather than a single even-odd ring so self-crossing overlaps stay filled
+            // instead of cancelling out to a hole.
+            for (int i = 0; i < segmentCount; i++)
             {
-                // Closed multiline: one fill of two rings (outermost edges), avoiding anti-aliasing seams at corners.
-                ring.Clear();
+                DxfMline.Vertex v0 = record.Vertices[i];
+                DxfMline.Vertex v1 = record.Vertices[(i + 1) % vertexCount];
+                GeoPoint3 t0 = v0.PointOf(top);
+                GeoPoint3 b0 = v0.PointOf(bottom);
+                GeoPoint3 t1 = v1.PointOf(top);
+                GeoPoint3 b1 = v1.PointOf(bottom);
 
-                for (int i = 0; i < vertexCount; i++)
+                if (t0.DistanceTo(b0) <= tol && t1.DistanceTo(b1) <= tol)
                 {
-                    GeoPoint3 p = record.Vertices[i].PointOf(top);
-                    Ring(ring, under, projection, p.X, p.Y, p.Z);
+                    continue;
                 }
 
-                double[] topLoop = ring.ToArray();
                 ring.Clear();
-
-                for (int i = 0; i < vertexCount; i++)
-                {
-                    GeoPoint3 p = record.Vertices[i].PointOf(bottom);
-                    Ring(ring, under, projection, p.X, p.Y, p.Z);
-                }
-
-                double[] bottomLoop = ring.ToArray();
+                Ring(ring, under, projection, t0.X, t0.Y, t0.Z);
+                Ring(ring, under, projection, t1.X, t1.Y, t1.Z);
+                Ring(ring, under, projection, b1.X, b1.Y, b1.Z);
+                Ring(ring, under, projection, b0.X, b0.Y, b0.Z);
                 list.Add(
-                    new DisplayFill2(new[] { topLoop, bottomLoop }, false, fillStyle, handle, layerName)
+                    new DisplayFill2(new[] { ring.ToArray() }, false, fillStyle, handle, layerName)
                     {
                         IsHatchFill = true,
                         IsDisplayOnly = true,
                     }
                 );
-                return;
             }
 
-            // Open multiline: one continuous boundary ring (top edge forward, end round cap if active, bottom edge
-            // backward, start round cap if active), eliminating anti-aliasing seams at miters and cap joins.
-            GeoVector3 normal = mline.MlineNormal();
-            ring.Clear();
-
-            for (int i = 0; i < vertexCount; i++)
+            if (!closed)
             {
-                GeoPoint3 p = record.Vertices[i].PointOf(top);
-                Ring(ring, under, projection, p.X, p.Y, p.Z);
-            }
+                GeoVector3 normal = mline.MlineNormal();
 
-            if ((record.Flags & 8) == 0 && mlineStyle.EndRoundCap)
-            {
-                DxfMline.Vertex last = record.Vertices[vertexCount - 1];
-                var away = new GeoVector3(last.Along[0], last.Along[1], last.Along[2]);
-                AppendMlineRoundCapArc(last.PointOf(top), last.PointOf(bottom), away, normal, under, projection, ring);
-            }
-
-            for (int i = vertexCount - 1; i >= 0; i--)
-            {
-                GeoPoint3 p = record.Vertices[i].PointOf(bottom);
-                Ring(ring, under, projection, p.X, p.Y, p.Z);
-            }
-
-            if ((record.Flags & 4) == 0 && mlineStyle.StartRoundCap)
-            {
-                DxfMline.Vertex first = record.Vertices[0];
-                var away = new GeoVector3(-first.Along[0], -first.Along[1], -first.Along[2]);
-                AppendMlineRoundCapArc(
-                    first.PointOf(bottom),
-                    first.PointOf(top),
-                    away,
-                    normal,
-                    under,
-                    projection,
-                    ring
-                );
-            }
-
-            list.Add(
-                new DisplayFill2(new[] { ring.ToArray() }, false, fillStyle, handle, layerName)
+                if ((record.Flags & 4) == 0 && mlineStyle.StartRoundCap)
                 {
-                    IsHatchFill = true,
-                    IsDisplayOnly = true,
+                    DxfMline.Vertex first = record.Vertices[0];
+                    var away = new GeoVector3(-first.Along[0], -first.Along[1], -first.Along[2]);
+                    AddMlineRoundCapFill(
+                        first.PointOf(top),
+                        first.PointOf(bottom),
+                        away,
+                        normal,
+                        under,
+                        projection,
+                        ring,
+                        list,
+                        fillStyle,
+                        handle,
+                        layerName
+                    );
                 }
-            );
+
+                if ((record.Flags & 8) == 0 && mlineStyle.EndRoundCap)
+                {
+                    DxfMline.Vertex last = record.Vertices[vertexCount - 1];
+                    var away = new GeoVector3(last.Along[0], last.Along[1], last.Along[2]);
+                    AddMlineRoundCapFill(
+                        last.PointOf(top),
+                        last.PointOf(bottom),
+                        away,
+                        normal,
+                        under,
+                        projection,
+                        ring,
+                        list,
+                        fillStyle,
+                        handle,
+                        layerName
+                    );
+                }
+            }
         }
 
-        private static void AppendMlineRoundCapArc(
-            GeoPoint3 start,
-            GeoPoint3 end,
+        private static void AddMlineRoundCapFill(
+            GeoPoint3 p0,
+            GeoPoint3 p1,
             GeoVector3 away,
             GeoVector3 normal,
             Affine2 under,
             GeoTransform3 projection,
-            List<double> ring
+            List<double> ring,
+            DisplayList2 list,
+            DisplayStyle fillStyle,
+            string handle,
+            string layerName
         )
         {
-            double radius = start.DistanceTo(end) * 0.5;
+            double diameter = p0.DistanceTo(p1);
+            double radius = diameter * 0.5;
 
             if (!(radius > Tolerance.Default.EqualPoint))
             {
@@ -1631,11 +1616,11 @@ namespace OpenCAD2D
             }
 
             var center = new GeoPoint3(
-                start.X + (end.X - start.X) * 0.5,
-                start.Y + (end.Y - start.Y) * 0.5,
-                start.Z + (end.Z - start.Z) * 0.5
+                p0.X + (p1.X - p0.X) * 0.5,
+                p0.Y + (p1.Y - p0.Y) * 0.5,
+                p0.Z + (p1.Z - p0.Z) * 0.5
             );
-            GeoVector3 u = center.GetVectorTo(start).Multiply(1.0 / radius);
+            GeoVector3 u = center.GetVectorTo(p0).Multiply(1.0 / radius);
             GeoVector3 v = normal.CrossProduct(u);
             double vLen = v.Length;
 
@@ -1652,9 +1637,9 @@ namespace OpenCAD2D
             }
 
             int steps = Math.Max(2, (int)Math.Ceiling(Math.PI / ArcStep));
+            ring.Clear();
 
-            // Endpoints start and end are already in the ring; append only the interior arc vertices.
-            for (int k = 1; k < steps; k++)
+            for (int k = 0; k <= steps; k++)
             {
                 double theta = Math.PI * k / steps;
                 double c = Math.Cos(theta) * radius;
@@ -1668,6 +1653,14 @@ namespace OpenCAD2D
                     center.Z + u.Z * c + v.Z * s
                 );
             }
+
+            list.Add(
+                new DisplayFill2(new[] { ring.ToArray() }, false, fillStyle, handle, layerName)
+                {
+                    IsHatchFill = true,
+                    IsDisplayOnly = true,
+                }
+            );
         }
 
         /// <summary>

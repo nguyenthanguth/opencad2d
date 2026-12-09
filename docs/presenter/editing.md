@@ -480,15 +480,15 @@ the settings and the start. Then `Specify next point:` (accepting hidden `_U`/`U
 start point, refusing invalid text with `2D point or option keyword required.`), with `[Undo]` from the second point
 and `[Close/Undo]` from the third, until Enter. The multiline is drawn under the cursor as the points so far and the
 cursor make it, and is made as the command ends, one undo step; a scale of nought or below is taken, as AutoCAD takes
-it. When `FILLMODE` is on and the multiline's `MLINESTYLE` has fill enabled (bit 1, `FillColor`), the display draws one
-seamless fill behind the element lines (including active outer round end caps); the fill is display-only and ignored by
-crossing selection and picking, as in AutoCAD 2021. The settings are the drawing's `$CMLJUST`, `$CMLSCALE` and
-`$CMLSTYLE`, which CMLJUST, CMLSCALE and CMLSTYLE set. A drawing with no style STANDARD is given the one AutoCAD starts
-with by a finished MLINE or by an MLSTYLE edit, in the same undo step as the multiline or the edit (one Undo takes both
-back); Esc or Cancel before that leaves the drawing as it was, with no style and no undo step. The multiline is a
-`DxfUnknownEntity` written by [`DxfMlineBuilder`](xref:GeometryHelper.Dxf.DxfMlineBuilder) as AutoCAD writes it, so that
-MOVE, COPY, ROTATE, SCALE and MIRROR move it (its scale follows a scale, its elements stay on the same side of its line
-in a mirror).
+it. When `FILLMODE` is on and the multiline's `MLINESTYLE` has fill enabled (bit 1, `FillColor`), the display fills
+each segment between its outermost elements and any active outer round end caps behind the element lines; the fill is
+display-only and ignored by crossing selection and picking, as in AutoCAD 2021. The settings are the drawing's
+`$CMLJUST`, `$CMLSCALE` and `$CMLSTYLE`, which CMLJUST, CMLSCALE and CMLSTYLE set. A drawing with no style STANDARD is
+given the one AutoCAD starts with by a finished MLINE or by an MLSTYLE edit, in the same undo step as the multiline or
+the edit (one Undo takes both back); Esc or Cancel before that leaves the drawing as it was, with no style and no undo
+step. The multiline is a `DxfUnknownEntity` written by [`DxfMlineBuilder`](xref:GeometryHelper.Dxf.DxfMlineBuilder) as
+AutoCAD writes it, so that MOVE, COPY, ROTATE, SCALE and MIRROR move it (its scale follows a scale, its elements stay on
+the same side of its line in a mirror).
 
 `-MLEDIT` (and `MLEDIT` with no window) asks `Enter mline editing option [CC/OC/MC/CT/OT/MT/CJ/AV/DV/CS/CA/WA]:` on the
 command line even when a window is attached, whereas `MLEDIT` in the window opens the Multiline Edit Tools dialog. The
@@ -715,19 +715,21 @@ consecutive collinear segments within a polyline even when both `Combine partial
 while suppressing the overlap count line as AutoCAD 2021 does.
 
 In the window MLEDIT shows the Multiline Edit Tools dialog (`-MLEDIT` always prompts on the command line): the twelve
-tools as pictures in AutoCAD's rows of four (Closed
-Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee, Add Vertex, Cut All; Merged Cross, Merged Tee, Delete
-Vertex, Weld All). A tool clicked closes it and MLEDIT asks that tool's multilines as the typed option of its letters; Close
-ends the command. MLSTYLE shows the Multiline Style dialog: Current multiline style, the Styles, Set Current, New, Modify,
-Rename (the name edited in the list), Delete, Load (Load Multiline Styles: a file, acad.mln to start with, and one of its
-styles) and Save, the Description and a preview of the style picked, drawn as MLINE draws it. New asks Create New Multiline
-Style (the name and the style to start with), then New Multiline Style: Description; Caps (Line, Outer arc and Inner arcs at
-the start and end, the angles from 10 to 170); Fill color; Display joints; Elements with Offset, Color and Linetype, Add (at
-most 16) and Delete (one kept). Select Color..., last in the Fill color and Color lists, shows Select Color with ByLayer and
-ByBlock; an index colour outside the list is added to it by its number, and a true colour is kept as its nearest index, all
-an MLINESTYLE record holds. Linetype... shows Select Linetype, BYLAYER and BYBLOCK first, with its Load.... Modify shows the same page, all but the description greyed for STANDARD and a style a
-multiline is drawn by. Each button acts at once, as AutoCAD's do, each an edit of MLSTYLE's one undo step; Set Current is
-taken on OK, so Cancel keeps the styles made but not the style set current. The refusals are those of the typed questions below, and Load and Save resolve relative `.mln` names through the same support, drawing and Documents folders. With no window both ask on the command line.
+tools as pictures in AutoCAD's rows of four (Closed Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee,
+Add Vertex, Cut All; Merged Cross, Merged Tee, Delete Vertex, Weld All). A tool clicked closes it and MLEDIT asks that
+tool's multilines as the typed option of its letters; Close ends the command. MLSTYLE shows the Multiline Style dialog:
+Current multiline style, the Styles, Set Current, New, Modify, Rename (the name edited in the list), Delete, Load (Load
+Multiline Styles: a file, acad.mln to start with, and one of its styles) and Save, the Description and a preview of the
+style picked, drawn as MLINE draws it. New asks Create New Multiline Style (the name and the style to start with), then
+New Multiline Style: Description; Caps (Line, Outer arc and Inner arcs at the start and end, the angles from 10 to
+170); Fill color; Display joints; Elements with Offset, Color and Linetype, Add (at most 16) and Delete (one kept).
+Select Color..., last in the Fill color and Color lists, shows Select Color with ByLayer and ByBlock; an index colour
+outside the list is added to it by its number, and a true colour is kept as its nearest index, all an MLINESTYLE record
+holds. Linetype... shows Select Linetype, BYLAYER and BYBLOCK first, with its Load.... Modify shows the same page, all
+but the description greyed for STANDARD and a style a multiline is drawn by. Each button acts at once, as AutoCAD's do,
+each an edit of MLSTYLE's one undo step; Set Current is taken on OK, so Cancel keeps the styles made but not the style
+set current. The refusals are those of the typed questions below, and Load and Save resolve relative `.mln` names
+through the same support, drawing and Documents folders. With no window both ask on the command line.
 
 MLSTYLE has no typed form in AutoCAD 2021 (its console opens the Multiline Styles dialog and waits, and has no -MLSTYLE), so
 with no window the presenter asks its own: `Current multiline style: STANDARD`, then `Enter an option [?/Current/New/Modify/Rename/Delete/Load/Save] <exit>:`. New asks
