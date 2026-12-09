@@ -1868,104 +1868,359 @@ namespace OpenCAD2D
             return created?.Handle;
         }
 
-        private static int VisualStyleTypeCode(string name)
+        private readonly struct VisualStylePreset
         {
-            if (string.Equals(name, "Wireframe", StringComparison.OrdinalIgnoreCase))
-            {
-                return 5;
-            }
+            public readonly string Name;
+            public readonly int TypeCode;
+            public readonly string FaceLightingModel;
+            public readonly string FaceLightingQuality;
+            public readonly string FaceColorMode;
+            public readonly int FaceModifiers;
+            public readonly string FaceOpacity;
+            public readonly string EdgeModel;
+            public readonly string EdgeStyles;
+            public readonly string EdgeObscuredColor;
+            public readonly string EdgeObscuredLinetype;
+            public readonly string EdgeCreaseAngle;
+            public readonly string EdgeModifiers;
+            public readonly string EdgeColor;
+            public readonly string EdgeSilhouetteColor;
+            public readonly string EdgeSilhouetteTrueColor;
+            public readonly string EdgeSilhouetteWidth;
+            public readonly string DisplayStyles;
+            public readonly bool Is2dWireframe;
 
-            if (string.Equals(name, "Hidden", StringComparison.OrdinalIgnoreCase))
+            public VisualStylePreset(
+                string name,
+                int typeCode,
+                string faceLightingModel,
+                string faceLightingQuality,
+                string faceColorMode,
+                int faceModifiers,
+                string faceOpacity,
+                string edgeModel,
+                string edgeStyles,
+                string edgeObscuredColor,
+                string edgeObscuredLinetype,
+                string edgeCreaseAngle,
+                string edgeModifiers,
+                string edgeColor,
+                string edgeSilhouetteColor,
+                string edgeSilhouetteTrueColor,
+                string edgeSilhouetteWidth,
+                string displayStyles,
+                bool is2dWireframe = false
+            )
             {
-                return 6;
+                Name = name;
+                TypeCode = typeCode;
+                FaceLightingModel = faceLightingModel;
+                FaceLightingQuality = faceLightingQuality;
+                FaceColorMode = faceColorMode;
+                FaceModifiers = faceModifiers;
+                FaceOpacity = faceOpacity;
+                EdgeModel = edgeModel;
+                EdgeStyles = edgeStyles;
+                EdgeObscuredColor = edgeObscuredColor;
+                EdgeObscuredLinetype = edgeObscuredLinetype;
+                EdgeCreaseAngle = edgeCreaseAngle;
+                EdgeModifiers = edgeModifiers;
+                EdgeColor = edgeColor;
+                EdgeSilhouetteColor = edgeSilhouetteColor;
+                EdgeSilhouetteTrueColor = edgeSilhouetteTrueColor;
+                EdgeSilhouetteWidth = edgeSilhouetteWidth;
+                DisplayStyles = displayStyles;
+                Is2dWireframe = is2dWireframe;
             }
-
-            if (string.Equals(name, "Realistic", StringComparison.OrdinalIgnoreCase))
-            {
-                return 8;
-            }
-
-            if (string.Equals(name, "Conceptual", StringComparison.OrdinalIgnoreCase))
-            {
-                return 9;
-            }
-
-            if (string.Equals(name, "Shades of Gray", StringComparison.OrdinalIgnoreCase))
-            {
-                return 23;
-            }
-
-            if (string.Equals(name, "Sketchy", StringComparison.OrdinalIgnoreCase))
-            {
-                return 24;
-            }
-
-            if (string.Equals(name, "X-Ray", StringComparison.OrdinalIgnoreCase))
-            {
-                return 25;
-            }
-
-            if (string.Equals(name, "Shaded with edges", StringComparison.OrdinalIgnoreCase))
-            {
-                return 26;
-            }
-
-            if (string.Equals(name, "Shaded", StringComparison.OrdinalIgnoreCase))
-            {
-                return 27;
-            }
-
-            return 29;
         }
 
-        // First 28 AcDbVisualStyle base properties in AutoCAD 2021 order: (R2007/R2010 code, R2013+ code, value, optional 420 true colour).
-        private static readonly (int LegacyCode, int ListedCode, string Value, string TrueColor)[] VisualStyleBase =
+        // AutoCAD 2021 built-in AcDbVisualStyle presets, measured from AutoCAD 2021's own ACAD_VISUALSTYLE dictionary.
+        private static readonly VisualStylePreset[] VisualStylePresets =
         {
-            (71, 90, "3", null),
-            (72, 90, "2", null),
-            (73, 90, "0", null),
-            (90, 90, "0", null),
-            (40, 40, "0.6", null),
-            (41, 40, "30.0", null),
-            (63, 62, "7", "16777215"),
-            (74, 90, "2", null),
-            (91, 90, "2", null),
-            (64, 62, "7", null),
-            (65, 62, "257", null),
-            (75, 90, "1", null),
-            (175, 90, "1", null),
-            (42, 40, "179.0", null),
-            (92, 90, "8", null),
-            (66, 62, "7", null),
-            (43, 40, "1.0", null),
-            (76, 90, "1", null),
-            (77, 90, "6", null),
-            (78, 90, "2", null),
-            (67, 62, "7", null),
-            (79, 90, "3", null),
-            (170, 90, "0", null),
-            (171, 90, "0", null),
-            (290, 290, "0", null),
-            (93, 90, "1", null),
-            (44, 40, "0.0", null),
-            (173, 90, "0", null),
+            new VisualStylePreset(
+                "2dWireframe",
+                4,
+                "0",
+                "2",
+                "0",
+                0,
+                "0.6",
+                "1",
+                "4",
+                "257",
+                "1",
+                "1.0",
+                "0",
+                "257",
+                "7",
+                null,
+                "5",
+                "1",
+                true
+            ),
+            new VisualStylePreset(
+                "Wireframe",
+                5,
+                "0",
+                "2",
+                "0",
+                0,
+                "0.6",
+                "1",
+                "4",
+                "257",
+                "1",
+                "1.0",
+                "0",
+                "257",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Hidden",
+                6,
+                "1",
+                "2",
+                "2",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "257",
+                "2",
+                "40.0",
+                "0",
+                "257",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Realistic",
+                8,
+                "2",
+                "3",
+                "0",
+                2,
+                "0.6",
+                "0",
+                "0",
+                "257",
+                "1",
+                "1.0",
+                "8",
+                "257",
+                "7",
+                null,
+                "3",
+                "13"
+            ),
+            new VisualStylePreset(
+                "Conceptual",
+                9,
+                "3",
+                "2",
+                "0",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "257",
+                "1",
+                "179.0",
+                "8",
+                "7",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Shades of Gray",
+                23,
+                "2",
+                "2",
+                "3",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "7",
+                "1",
+                "40.0",
+                "8",
+                "7",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Sketchy",
+                24,
+                "1",
+                "2",
+                "2",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "7",
+                "1",
+                "40.0",
+                "11",
+                "7",
+                "7",
+                null,
+                "6",
+                "1"
+            ),
+            new VisualStylePreset(
+                "X-Ray",
+                25,
+                "2",
+                "2",
+                "1",
+                1,
+                "0.5",
+                "1",
+                "0",
+                "257",
+                "1",
+                "1.0",
+                "8",
+                "7",
+                "7",
+                null,
+                "3",
+                "13"
+            ),
+            new VisualStylePreset(
+                "Shaded with edges",
+                26,
+                "2",
+                "2",
+                "1",
+                2,
+                "0.6",
+                "1",
+                "2",
+                "257",
+                "2",
+                "1.0",
+                "8",
+                "257",
+                "7",
+                null,
+                "3",
+                "5"
+            ),
+            new VisualStylePreset(
+                "Shaded",
+                27,
+                "2",
+                "2",
+                "1",
+                2,
+                "0.6",
+                "0",
+                "4",
+                "257",
+                "1",
+                "1.0",
+                "8",
+                "257",
+                "8",
+                "7895160",
+                "3",
+                "5"
+            ),
         };
 
-        /// <summary>Writes a minimal valid <c>AcDbVisualStyle</c> record for R2007, R2010 or R2013+.</summary>
+        private static VisualStylePreset VisualStylePresetFor(string name, out int typeCode)
+        {
+            string lookup =
+                string.Equals(name, "3dWireframe", StringComparison.OrdinalIgnoreCase) ? "Wireframe"
+                : string.Equals(name, "3dHidden", StringComparison.OrdinalIgnoreCase) ? "Hidden"
+                : name;
+
+            foreach (VisualStylePreset preset in VisualStylePresets)
+            {
+                if (string.Equals(preset.Name, lookup, StringComparison.OrdinalIgnoreCase))
+                {
+                    typeCode = preset.TypeCode;
+                    return preset;
+                }
+            }
+
+            typeCode = 29;
+            return VisualStylePresets[3];
+        }
+
+        private static (int LegacyCode, int ListedCode, string Value, string TrueColor)[] VisualStyleBaseProperties(
+            VisualStylePreset p
+        ) =>
+            new (int, int, string, string)[]
+            {
+                (71, 90, p.FaceLightingModel, null),
+                (72, 90, p.FaceLightingQuality, null),
+                (73, 90, p.FaceColorMode, null),
+                (90, 90, p.FaceModifiers.ToString(CultureInfo.InvariantCulture), null),
+                (40, 40, p.FaceOpacity, null),
+                (41, 40, "30.0", null),
+                (63, 62, "7", "16777215"),
+                (74, 90, p.EdgeModel, null),
+                (91, 90, p.EdgeStyles, null),
+                (64, 62, "7", null),
+                (65, 62, p.EdgeObscuredColor, null),
+                (75, 90, p.EdgeObscuredLinetype, null),
+                (175, 90, "1", null),
+                (42, 40, p.EdgeCreaseAngle, null),
+                (92, 90, p.EdgeModifiers, null),
+                (66, 62, p.EdgeColor, null),
+                (43, 40, "1.0", null),
+                (76, 90, "1", null),
+                (77, 90, "6", null),
+                (78, 90, "2", null),
+                (67, 62, p.EdgeSilhouetteColor, p.EdgeSilhouetteTrueColor),
+                (79, 90, p.EdgeSilhouetteWidth, null),
+                (170, 90, "0", null),
+                (171, 90, "0", null),
+                (290, 290, "0", null),
+                (93, 90, p.DisplayStyles, null),
+                (44, 40, "0.0", null),
+                (173, 90, "0", null),
+            };
+
+        /// <summary>Writes an AutoCAD 2021 <c>AcDbVisualStyle</c> record for R2007, R2010 or R2013+.</summary>
         private static void WriteVisualStyle(DxfFile.Builder builder, DxfFile file, string name)
         {
+            VisualStylePreset preset = VisualStylePresetFor(name, out int typeCode);
+            (int LegacyCode, int ListedCode, string Value, string TrueColor)[] baseProps = VisualStyleBaseProperties(
+                preset
+            );
             builder.Group(100, "AcDbVisualStyle");
             builder.Group(2, name);
-            builder.Group(70, VisualStyleTypeCode(name).ToString(CultureInfo.InvariantCulture));
+            builder.Group(70, typeCode.ToString(CultureInfo.InvariantCulture));
 
             if (file.Supports(1027))
             {
                 List<KeyValuePair<int, string>> tail = DxfVersionConverter.DefaultVisualStyleTail();
+
+                if (preset.Is2dWireframe && tail.Count >= 5)
+                {
+                    tail[0] = new KeyValuePair<int, string>(290, "1");
+                    tail[4] = new KeyValuePair<int, string>(290, "0");
+                }
+
                 builder.Group(177, "3");
                 builder.Group(291, "0");
-                builder.Group(70, (VisualStyleBase.Length + 30).ToString(CultureInfo.InvariantCulture));
+                builder.Group(70, (baseProps.Length + 30).ToString(CultureInfo.InvariantCulture));
 
-                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in VisualStyleBase)
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in baseProps)
                 {
                     builder.Group(prop.ListedCode, prop.Value);
 
@@ -1987,7 +2242,7 @@ namespace OpenCAD2D
                 builder.Group(177, "2");
                 builder.Group(291, "0");
 
-                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in VisualStyleBase)
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in baseProps)
                 {
                     builder.Group(prop.LegacyCode, prop.Value);
 
@@ -2001,9 +2256,19 @@ namespace OpenCAD2D
             }
             else
             {
-                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in VisualStyleBase)
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in baseProps)
                 {
-                    builder.Group(prop.LegacyCode, prop.Value);
+                    string value = prop.Value;
+
+                    if (
+                        (prop.LegacyCode == 40 && (preset.FaceModifiers & 1) == 0)
+                        || (prop.LegacyCode == 41 && (preset.FaceModifiers & 2) == 0)
+                    )
+                    {
+                        value = "-" + value;
+                    }
+
+                    builder.Group(prop.LegacyCode, value);
 
                     if (prop.TrueColor != null)
                     {

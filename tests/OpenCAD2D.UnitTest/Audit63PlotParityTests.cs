@@ -965,5 +965,282 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3.0, model.PlotOrigin.X, 6);
             Assert.Equal(4.0, model.PlotOrigin.Y, 6);
         }
+
+        private static List<(int Code, string Value)> VisualStyleSubclassGroups(string dxfText, string handle)
+        {
+            string[] lines = dxfText.Replace("\r\n", "\n").Split('\n');
+            bool inTarget = false;
+            bool inSubclass = false;
+            var result = new List<(int, string)>();
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (!int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int code))
+                {
+                    continue;
+                }
+
+                string val = lines[i + 1].Trim();
+
+                if (code == 0)
+                {
+                    if (inTarget)
+                    {
+                        break;
+                    }
+
+                    inTarget = false;
+                    inSubclass = false;
+                    continue;
+                }
+
+                if (code == 5 && string.Equals(val, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    inTarget = true;
+                    continue;
+                }
+
+                if (!inTarget)
+                {
+                    continue;
+                }
+
+                if (code == 100 && val == "AcDbVisualStyle")
+                {
+                    inSubclass = true;
+                    continue;
+                }
+
+                if (inSubclass)
+                {
+                    result.Add((code, val));
+                }
+            }
+
+            return result;
+        }
+
+        private static (int Code, string Value)[] ParseGroupList(string spec)
+        {
+            var list = new List<(int, string)>();
+
+            foreach (string token in spec.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int colon = token.IndexOf(':');
+                int code = int.Parse(token.Substring(0, colon), CultureInfo.InvariantCulture);
+                string val = token.Substring(colon + 1);
+                list.Add((code, val));
+            }
+
+            return list.ToArray();
+        }
+
+        private const string AutoCadVisualStyleTail =
+            "290:0 176:1 290:1 176:1 290:1 176:1 290:0 176:1 290:0 176:1 290:0 176:1 290:0 176:1 290:0 176:1 290:0 176:1 "
+            + "90:50 176:1 40:0.0 176:1 40:1.0 176:1 90:0 176:1 62:18 420:0 176:1 90:50 176:1 90:3 176:1 62:5 420:255 176:1 "
+            + "290:0 176:1 90:50 176:1 90:50 176:1 90:50 176:1 290:0 176:1 90:50 176:1 62:256 176:0 40:1.0 176:0 90:2 176:1 "
+            + "1:strokes_ogs.tif 176:1 290:0 176:1 40:1.0 176:1 40:1.0 176:1";
+
+        // Round 3 Must fix 1: Each standard visual style writes its own AutoCAD 2021 property values group by group.
+        [Fact]
+        public void Round3_VisualStyleHiddenAndSketchy_MatchAutoCad2021ValuesGroupByGroup()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "vs-styles.dxf");
+            CadCommandSession session = Session(document);
+
+            void SelectStyle(string keyword)
+            {
+                Run(
+                    session,
+                    "-PAGESETUP",
+                    CadPlotSettings.PdfDevice,
+                    "ISO A4 (297.00 x 210.00 MM)",
+                    "M",
+                    "L",
+                    "N",
+                    "E",
+                    "1=1",
+                    "0,0",
+                    "Y",
+                    "monochrome.ctb",
+                    "Y",
+                    "V",
+                    keyword
+                );
+                Assert.False(session.IsRunning);
+            }
+
+            SelectStyle("H");
+            SelectStyle("SK");
+            SelectStyle("Shaded");
+
+            string dxfText = document.Database.ToText();
+            DxfDBDictionary dict = document.Database.VisualStyleDictionary;
+            Assert.NotNull(dict);
+
+            (int, string)[] expectedHidden = ParseGroupList(
+                "2:Hidden 70:6 177:3 291:0 70:58 "
+                    + "90:1 176:1 90:2 176:1 90:2 176:1 90:0 176:1 40:0.6 176:1 40:30.0 176:1 62:7 420:16777215 176:1 "
+                    + "90:2 176:1 90:2 176:1 62:7 176:1 62:257 176:1 90:2 176:1 90:1 176:1 40:40.0 176:1 90:0 176:1 "
+                    + "62:257 176:1 40:1.0 176:1 90:1 176:1 90:6 176:1 90:2 176:1 62:7 176:1 90:3 176:1 90:0 176:1 "
+                    + "90:0 176:1 290:0 176:1 90:1 176:1 40:0.0 176:1 90:0 176:1 "
+                    + AutoCadVisualStyleTail
+            );
+            (int, string)[] expectedSketchy = ParseGroupList(
+                "2:Sketchy 70:24 177:3 291:0 70:58 "
+                    + "90:1 176:1 90:2 176:1 90:2 176:1 90:0 176:1 40:0.6 176:1 40:30.0 176:1 62:7 420:16777215 176:1 "
+                    + "90:2 176:1 90:2 176:1 62:7 176:1 62:7 176:1 90:1 176:1 90:1 176:1 40:40.0 176:1 90:11 176:1 "
+                    + "62:7 176:1 40:1.0 176:1 90:1 176:1 90:6 176:1 90:2 176:1 62:7 176:1 90:6 176:1 90:0 176:1 "
+                    + "90:0 176:1 290:0 176:1 90:1 176:1 40:0.0 176:1 90:0 176:1 "
+                    + AutoCadVisualStyleTail
+            );
+            (int, string)[] expectedShaded = ParseGroupList(
+                "2:Shaded 70:27 177:3 291:0 70:58 "
+                    + "90:2 176:1 90:2 176:1 90:1 176:1 90:2 176:1 40:0.6 176:1 40:30.0 176:1 62:7 420:16777215 176:1 "
+                    + "90:0 176:1 90:4 176:1 62:7 176:1 62:257 176:1 90:1 176:1 90:1 176:1 40:1.0 176:1 90:8 176:1 "
+                    + "62:257 176:1 40:1.0 176:1 90:1 176:1 90:6 176:1 90:2 176:1 62:8 420:7895160 176:1 90:3 176:1 90:0 176:1 "
+                    + "90:0 176:1 290:0 176:1 90:5 176:1 40:0.0 176:1 90:0 176:1 "
+                    + AutoCadVisualStyleTail
+            );
+
+            Assert.Equal(expectedHidden, VisualStyleSubclassGroups(dxfText, dict["Hidden"].Handle));
+            Assert.Equal(expectedSketchy, VisualStyleSubclassGroups(dxfText, dict["Sketchy"].Handle));
+            Assert.Equal(expectedShaded, VisualStyleSubclassGroups(dxfText, dict["Shaded"].Handle));
+        }
+
+        // Round 3 Must fix 1: An existing VISUALSTYLE entry in the drawing is preserved without rewriting.
+        [Fact]
+        public void Round3_ExistingVisualStyleInDrawing_IsNotRewritten()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "vs-existing.dxf");
+            CadCommandSession session = Session(document);
+
+            // First create Hidden, then alter a distinctive property (crease angle 40.0 -> 77.5) directly in its DXF record.
+            Run(
+                session,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "V",
+                "H"
+            );
+            Assert.False(session.IsRunning);
+
+            string originalHandle = document.Database.VisualStyleDictionary["Hidden"].Handle;
+            string customDxf = document.Database.ToText().Replace("\n 40\n40.0\n", "\n 40\n77.5\n");
+            Assert.Contains("\n 40\n77.5\n", customDxf, StringComparison.Ordinal);
+
+            CadDocument reopened = CadDocument.From(DxfDatabase.Parse(customDxf), "vs-existing-reopen.dxf");
+            List<(int Code, string Value)> before = VisualStyleSubclassGroups(
+                reopened.Database.ToText(),
+                originalHandle
+            );
+
+            // Re-select Hidden via -PAGESETUP: group 333 must point to the existing handle and its groups must stay untouched.
+            CadCommandSession reopenedSession = Session(reopened);
+            Run(
+                reopenedSession,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "V",
+                "H"
+            );
+            Assert.False(reopenedSession.IsRunning);
+
+            string afterDxf = reopened.Database.ToText();
+            Assert.Equal(originalHandle, reopened.Database.VisualStyleDictionary["Hidden"].Handle);
+            Assert.Contains("\n333\n" + originalHandle + "\n", afterDxf, StringComparison.Ordinal);
+            Assert.Equal(before, VisualStyleSubclassGroups(afterDxf, originalHandle));
+        }
+
+        // Round 3 Nit 2: Visual style creation writes valid AutoCAD 2021 R2010 (AC1024) and R2007 (AC1021) records.
+        [Fact]
+        public void Round3_VisualStyleCreation_WritesValidR2010AndR2007Records()
+        {
+            // R2010 (AC1024)
+            CadDocument r2010 = CadDocument.From(new DxfDatabase("AC1024"), "vs-r2010.dxf");
+            CadCommandSession s2010 = Session(r2010);
+            Run(
+                s2010,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "V",
+                "H"
+            );
+            Assert.False(s2010.IsRunning);
+            string h2010 = r2010.Database.VisualStyleDictionary["Hidden"].Handle;
+            string dxf2010 = r2010.Database.ToText();
+            (int, string)[] expectedR2010 = ParseGroupList(
+                "2:Hidden 70:6 177:2 291:0 "
+                    + "71:1 176:1 72:2 176:1 73:2 176:1 90:0 176:1 40:0.6 176:1 41:30.0 176:1 63:7 421:16777215 176:1 "
+                    + "74:2 176:1 91:2 176:1 64:7 176:1 65:257 176:1 75:2 176:1 175:1 176:1 42:40.0 176:1 92:0 176:1 "
+                    + "66:257 176:1 43:1.0 176:1 76:1 176:1 77:6 176:1 78:2 176:1 67:7 176:1 79:3 176:1 170:0 176:1 "
+                    + "171:0 176:1 290:0 176:1 93:1 176:1 44:0.0 176:1 173:0 176:1"
+            );
+            Assert.Equal(expectedR2010, VisualStyleSubclassGroups(dxf2010, h2010));
+            CadDocument reopened2010 = CadDocument.From(DxfDatabase.Parse(dxf2010), "vs-r2010-reopen.dxf");
+            Assert.Equal("Hidden", CadPlotSettings.Read(reopened2010, reopened2010.ModelSpace).ShadePlotVisualStyle);
+
+            // R2007 (AC1021)
+            CadDocument r2007 = CadDocument.From(new DxfDatabase("AC1021"), "vs-r2007.dxf");
+            CadCommandSession s2007 = Session(r2007);
+            Run(
+                s2007,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "V",
+                "H"
+            );
+            Assert.False(s2007.IsRunning);
+            string h2007 = r2007.Database.VisualStyleDictionary["Hidden"].Handle;
+            string dxf2007 = r2007.Database.ToText();
+            (int, string)[] expectedR2007 = ParseGroupList(
+                "2:Hidden 70:6 71:1 72:2 73:2 90:0 40:-0.6 41:-30.0 62:5 63:7 421:16777215 "
+                    + "74:2 91:2 64:7 65:257 75:2 175:1 42:40.0 92:0 66:257 43:1.0 76:1 77:6 78:2 67:7 79:3 "
+                    + "170:0 171:0 290:0 174:0 93:1 44:0.0 173:0 291:0 45:0.0"
+            );
+            Assert.Equal(expectedR2007, VisualStyleSubclassGroups(dxf2007, h2007));
+            CadDocument reopened2007 = CadDocument.From(DxfDatabase.Parse(dxf2007), "vs-r2007-reopen.dxf");
+            Assert.Equal("Hidden", CadPlotSettings.Read(reopened2007, reopened2007.ModelSpace).ShadePlotVisualStyle);
+        }
     }
 }
