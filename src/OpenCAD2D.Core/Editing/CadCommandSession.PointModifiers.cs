@@ -420,23 +420,33 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 given = Combine(modifier, point);
+            double? givenZ =
+                modifier.Kind == ModifierKind.From
+                    ? (input.TypedZ ?? (input.Snap != null ? CadCommands.PointElevation(this, input) : (double?)null))
+                    : null;
             _modifiers.RemoveAt(_modifiers.Count - 1);
             Prompt = modifier.Outer;
 
             if (_modifiers.Count > 0)
             {
                 LastPoint = given;
-                return TakeModifierInput(new CadInput(CadInputKind.Point, given, 0.0, null, null));
+
+                if (modifier.Kind == ModifierKind.From)
+                {
+                    LastPointZ = givenZ ?? CadCommands.DrawingElevation(this);
+                }
+
+                return TakeModifierInput(new CadInput(CadInputKind.Point, given, 0.0, null, null) { TypedZ = givenZ });
             }
 
-            return GivePoint(given);
+            return GivePoint(given, givenZ);
         }
 
         /// <summary>
         /// The point a modifier gave, to the prompt it was typed at: an option's own prompt for a point (a corner of a window),
         /// objects picked at it, or the command's prompt for a point.
         /// </summary>
-        private bool GivePoint(GeoPoint2 point)
+        private bool GivePoint(GeoPoint2 point, double? typedZ = null)
         {
             if (_option != null)
             {
@@ -445,7 +455,7 @@ namespace OpenCAD2D
 
             if (Prompt.Kind != CadPromptKind.Selection && Prompt.Kind != CadPromptKind.Entity)
             {
-                return AnswerPoint(point, null);
+                return AnswerPoint(point, null, typedZ: typedZ);
             }
 
             // The point on no object is the first corner of the window, as AutoCAD 2021 takes it; on one it picks it, "1 found",
