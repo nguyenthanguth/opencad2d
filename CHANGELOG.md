@@ -4,20 +4,20 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Parametric expressions now match AutoCAD 2021 (`^` left-to-right, `round` halves toward +∞, `;` separators, constant `e`, hyperbolic/`sign`/`trunc`/`exp10`/`d2r`/`r2d`) (`docs/presenter/editing.md`).
-- **FIXED.** `*ADSK_CONSTRAINTS` never plots; `DYNCONSTRAINTMODE` controls selection-time display of hidden dynamic constraints (`docs/presenter/editing.md`).
-- **FIXED.** `PARAMETERCOPYMODE` duplicates dimensional constraints on `COPY`/`MIRROR` with AutoCAD's parameter naming and remapped references (`docs/presenter/editing.md`).
-- **FIXED.** `CONSTRAINTRELAX` is now writable (`0`/`1`) via AutoLISP `(setvar)` while staying read-only in `SETVAR` (`docs/presenter/editing.md`).
-- **FIXED.** `DCANGULAR` supports `ARC` and `3Point`; `DCALIGNED` solves `Point & line` and `2Lines`; `DCCONVERT` converts `DIMANGULAR` and filters non-associative selections (`docs/presenter/editing.md`).
-- **FIXED.** `CadConstraintStore` now reads and writes reference dimensional constraints (`IsReference`) via write value dependencies (`docs/presenter/editing.md`).
-- **FIXED.** `DCFORM` loops back to `DIMCONSTRAINT`; `CONSTRAINTNAMEFORMAT` shows expressions in mode `2` and updates existing constraints in one undo step (`docs/presenter/editing.md`).
-- **FIXED.** `-PARAMETERS Delete` collapses dependent expressions to their evaluated constants, and `-PARAMETERS` validates names immediately with AutoCAD 2021 prompts (`docs/presenter/editing.md`).
-- **FIXED.** Geometric constraints support `GCCOINCIDENT Object Multiple`, `ELLIPSE`/`TEXT`/`MTEXT` axes, G2 `GCSMOOTH` on splines/arcs/lines, and `AUTOCONSTRAIN TangentAtIntersection` (`docs/presenter/editing.md`).
-- **FIXED.** Aligned `GCCOLLINEAR`/`GCEQUAL Multiple`, `DC*`, `AUTOCONSTRAIN`, `DELCONSTRAINT` and `CONSTRAINTBAR` prompts and messages with AutoCAD 2021 (`docs/presenter/editing.md`).
-- **FIXED.** Stretching or grip-dragging one end of a dimension-constrained line now pins only the moved end and translates the other end to keep the constraint, matching AutoCAD 2021 (`docs/presenter/editing.md`).
-- **FIXED.** `GCFIX Object` now creates one `AcFixedConstraint` (one undo step) fixing the infinite line of a line/polyline segment or the centre and radius of a circle/arc, and opens AutoCAD 2021 object-fix constraints without refusal (`docs/presenter/editing.md`).
-- **FIXED.** `GCSYMMETRIC` between two lines now mirrors the infinite lines (2 equations) instead of endpoint pairs (4 equations), preserving line length and direction and allowing `GCEQUAL` (`docs/presenter/editing.md`).
-- **FIXED.** Applying `GCHORIZONTAL`, `GCVERTICAL`, `GCPARALLEL`, `GCPERPENDICULAR` and `GCCOLLINEAR` now preserves original line length and pivots around the end nearest the pick point, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** Parametric expressions evaluate `^` left-to-right, `round` halves toward +∞, `;` separators, constant `e`, and hyperbolic/`sign`/`trunc`/`exp10`/`d2r`/`r2d` (`docs/presenter/editing.md`).
+- **FIXED.** `*ADSK_CONSTRAINTS` never plots and `DYNCONSTRAINTMODE` no longer hides shown dynamic constraints (selection-time display of hidden constraints is left for later) (`docs/presenter/editing.md`).
+- **FIXED.** `PARAMETERCOPYMODE` copies dimensional constraints on `COPY`/`MIRROR` with remapped references (`docs/presenter/editing.md`).
+- **FIXED.** `CONSTRAINTRELAX` is writable (`0`/`1`) via AutoLISP `(setvar)` while read-only in `SETVAR` (`docs/presenter/editing.md`).
+- **FIXED.** `DCANGULAR` supports `ARC` and `3Point`; `DCALIGNED` solves `Point & line` and `2Lines`; `DCCONVERT` converts `DIMANGULAR` and filters non-associative picks (`docs/presenter/editing.md`).
+- **FIXED.** `CadConstraintStore` reads and writes reference dimensional constraints via write value dependencies (`docs/presenter/editing.md`).
+- **FIXED.** `DCFORM` returns to `DIMCONSTRAINT`; `CONSTRAINTNAMEFORMAT` shows formulas in mode `2` and updates existing constraints in one undo step (`docs/presenter/editing.md`).
+- **FIXED.** `-PARAMETERS` validates names immediately with looping prompts; `Delete` collapses dependent expressions to constants (`docs/presenter/editing.md`).
+- **FIXED.** Added `GCCOINCIDENT Object Multiple`, `ELLIPSE`/`TEXT`/`MTEXT` axes, G2 `GCSMOOTH` (splines, arcs, lines, bulged polylines), and `AUTOCONSTRAIN TangentAtIntersection` (`docs/presenter/editing.md`).
+- **FIXED.** Aligned `GCCOLLINEAR`/`GCEQUAL Multiple`, `DC*`, `AUTOCONSTRAIN`, `DELCONSTRAINT` and `CONSTRAINTBAR` wording (`docs/presenter/editing.md`).
+- **FIXED.** Stretching or grip-dragging one end of a constrained line pins only the moved end and translates the other (`docs/presenter/editing.md`).
+- **FIXED.** `GCFIX Object` creates one `AcFixedConstraint` fixing a line or circle/arc and reads object-fix constraints without refusal (`docs/presenter/editing.md`).
+- **FIXED.** `GCSYMMETRIC` between two lines mirrors the infinite lines (2 equations), preserving length and allowing `GCEQUAL` (`docs/presenter/editing.md`).
+- **FIXED.** `GCHORIZONTAL`, `GCVERTICAL`, `GCPARALLEL`, `GCPERPENDICULAR` and `GCCOLLINEAR` preserve line length and pivot about the nearer end (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).

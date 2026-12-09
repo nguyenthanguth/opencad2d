@@ -64,12 +64,20 @@ namespace OpenCAD2D
         /// <summary>For a spline, the degree/knot multiplier in the end-endpoint curvature formula.</summary>
         internal double EndCurvatureFactor { get; set; } = 2.0 / 3.0;
 
-        /// <summary>Returns a copy of this shape with updated coordinate values, keeping metadata such as spline curvature factors.</summary>
+        /// <summary>For a polyline that has arc segments, the per-vertex bulge values; null when all segments are straight.</summary>
+        internal double[] Bulges { get; set; }
+
+        /// <summary>Whether <paramref name="segment"/> of a polyline carries a non-zero arc bulge.</summary>
+        internal bool HasBulge(int segment) =>
+            Bulges != null && segment >= 0 && segment < Bulges.Length && Math.Abs(Bulges[segment]) > 1E-12;
+
+        /// <summary>Returns a copy of this shape with updated coordinate values, keeping metadata such as spline curvature factors and polyline bulges.</summary>
         internal CadShape WithValues(double[] values) =>
             new CadShape(Handle, Kind, values, Closed)
             {
                 StartCurvatureFactor = StartCurvatureFactor,
                 EndCurvatureFactor = EndCurvatureFactor,
+                Bulges = Bulges,
             };
     }
 
@@ -1147,8 +1155,10 @@ namespace OpenCAD2D
             internal Pt Center;
             internal int RadiusVar;
             internal double CurvFactor;
+            internal double Bulge;
             internal bool IsArc;
             internal bool IsSpline;
+            internal bool IsSegmentStart;
             internal bool Ccw;
             internal bool Leaving;
 
@@ -1160,6 +1170,23 @@ namespace OpenCAD2D
                     double ry = End.Y(v) - Center.Y(v);
                     tx = Ccw ? -ry : ry;
                     ty = Ccw ? rx : -rx;
+                    return;
+                }
+
+                if (Math.Abs(Bulge) > 1E-12)
+                {
+                    // Bulged polyline arc segment: rotate chord (Start -> End) by -2*atan(b) at Start or +2*atan(b) at End.
+                    double b = Bulge;
+                    double denom = 1.0 + b * b;
+                    double cosA = (1.0 - b * b) / denom;
+                    double sinA = 2.0 * b / denom;
+                    double dx = IsSegmentStart ? Tan.X(v) - End.X(v) : End.X(v) - Tan.X(v);
+                    double dy = IsSegmentStart ? Tan.Y(v) - End.Y(v) : End.Y(v) - Tan.Y(v);
+                    double fwdX = IsSegmentStart ? dx * cosA + dy * sinA : dx * cosA - dy * sinA;
+                    double fwdY = IsSegmentStart ? -dx * sinA + dy * cosA : dx * sinA + dy * cosA;
+                    bool forward = (Leaving && !IsSegmentStart) || (!Leaving && IsSegmentStart);
+                    tx = forward ? fwdX : -fwdX;
+                    ty = forward ? fwdY : -fwdY;
                     return;
                 }
 
@@ -1181,6 +1208,23 @@ namespace OpenCAD2D
                 {
                     double r = v[RadiusVar];
                     return r < 1E-12 ? 0.0 : (Ccw ? 1.0 / r : -1.0 / r);
+                }
+
+                if (Math.Abs(Bulge) > 1E-12)
+                {
+                    double dx = Tan.X(v) - End.X(v);
+                    double dy = Tan.Y(v) - End.Y(v);
+                    double chord = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (chord < 1E-12)
+                    {
+                        return 0.0;
+                    }
+
+                    // For bulge b = tan(theta/4): R = chord*(1+b^2)/(4*|b|), signed forward curvature = 4*b/(chord*(1+b^2)).
+                    double kappaFwd = 4.0 * Bulge / (chord * (1.0 + Bulge * Bulge));
+                    bool forward = (Leaving && !IsSegmentStart) || (!Leaving && IsSegmentStart);
+                    return forward ? kappaFwd : -kappaFwd;
                 }
 
                 if (!IsSpline || CurvFactor <= 0.0)
@@ -1336,15 +1380,22 @@ namespace OpenCAD2D
                     int first = a + 2 * r.Segment;
                     int second = a + 2 * ((r.Segment + 1) % shape.Vertices);
 
+                    if (shape.HasBulge(r.Segment))
+                    {
+                        end.Bulge = shape.Bulges[r.Segment];
+                    }
+
                     if (r.Part == CadPart.Start)
                     {
                         end.Tan = new Pt { A = second, B = -1 };
+                        end.IsSegmentStart = true;
                         return true;
                     }
 
                     if (r.Part == CadPart.End)
                     {
                         end.Tan = new Pt { A = first, B = -1 };
+                        end.IsSegmentStart = false;
                         return true;
                     }
 

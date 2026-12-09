@@ -101,11 +101,7 @@ namespace OpenCAD2D
                         0,
                         1,
                         s => s.Constraints.DynamicMode,
-                        (c, v) =>
-                        {
-                            c.Session.Constraints.DynamicMode = v;
-                            c.Document.Regen();
-                        }
+                        (c, v) => c.Session.Constraints.DynamicMode = v
                     )
                     .KeptIn(CadVariableStorage.App)
             );
@@ -167,17 +163,12 @@ namespace OpenCAD2D
             CadConstraintSettings previous = c.Session.Constraints;
             int oldFormat = previous.NameFormat;
             int newFormat = updated.NameFormat;
-            bool dynChanged = previous.DynamicMode != updated.DynamicMode;
             updated.NameFormat = oldFormat;
             c.Session.Constraints = updated;
 
             if (oldFormat != newFormat)
             {
                 CadConstraints.SetNameFormat(c.Document, newFormat, c);
-            }
-            else if (dynChanged)
-            {
-                c.Document.Regen();
             }
         }
 

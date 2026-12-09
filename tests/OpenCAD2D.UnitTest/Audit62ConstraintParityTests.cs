@@ -78,7 +78,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void H8b_DynConstraintMode_ControlsHiddenSelectionDisplay_AndConstraintLayerNeverPlots()
+        public void H8b_DynConstraintMode_DoesNotHideShownConstraints_AndConstraintLayerNeverPlots()
         {
             CadDocument document = Blank();
             CadCommandSession session = Start(
@@ -96,55 +96,23 @@ namespace OpenCAD2D.UnitTest
             string lineHandle = All<DxfLine>(document.ModelSpace).Single().Handle;
             string dimHandle = SetOf(document).Dimensional.Single().DimensionHandle;
 
-            // Shown dynamic constraints stay visible under both DYNCONSTRAINTMODE=1 and 0, and never plot.
-            DisplayList2 visible1 = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
+            // Shown dynamic constraints stay visible in the cached display list under both DYNCONSTRAINTMODE=1 and 0, and never plot.
+            DisplayList2 visible1 = document.GetDisplay(document.ModelSpace);
             List<DisplayItem2> dimItems = visible1.Items.Where(i => i.Handle == dimHandle).ToList();
             Assert.NotEmpty(dimItems);
             Assert.All(dimItems, i => Assert.True(i.IsNotPlotted));
 
             Run(session, "DYNCONSTRAINTMODE", "0");
-            DisplayList2 visible0 = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
+            DisplayList2 visible0 = document.GetDisplay(document.ModelSpace);
             Assert.Contains(visible0.Items, i => i.Handle == dimHandle);
 
-            // Hide via DCDISPLAY: hidden dynamic constraints appear only when their object is selected and DYNCONSTRAINTMODE=1.
+            // DCDISPLAY Hide hides the dynamic constraint; selecting or clearing selection does not alter the cached display list.
             Run(session, "DCDISPLAY", new[] { lineHandle }, Enter, "Hide");
             Run(session, "DYNCONSTRAINTMODE", "1");
-            document.Selection.Clear();
-            DisplayList2 hiddenUnselected = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
-            Assert.DoesNotContain(hiddenUnselected.Items, i => i.Handle == dimHandle);
-
             document.Selection.Set(new[] { lineHandle });
-            DisplayList2 hiddenSelectedOn = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
-            List<DisplayItem2> shownOnSelect = hiddenSelectedOn.Items.Where(i => i.Handle == dimHandle).ToList();
-            Assert.NotEmpty(shownOnSelect);
-            Assert.All(shownOnSelect, i => Assert.True(i.IsNotPlotted));
-
-            // Plot never includes hidden dynamic constraints even when selected.
-            DisplayList2 plotList = new DisplayBuilder(document.Database, document, isPlot: true).Build(
-                document.ModelSpace.Block,
-                true
-            );
-            Assert.DoesNotContain(plotList.Items, i => i.Handle == dimHandle);
-
-            // DYNCONSTRAINTMODE = 0 keeps hidden dynamic constraints hidden even while selected.
-            Run(session, "DYNCONSTRAINTMODE", "0");
-            DisplayList2 hiddenSelectedOff = new DisplayBuilder(document.Database, document).Build(
-                document.ModelSpace.Block,
-                true
-            );
-            Assert.DoesNotContain(hiddenSelectedOff.Items, i => i.Handle == dimHandle);
+            Assert.DoesNotContain(document.GetDisplay(document.ModelSpace).Items, i => i.Handle == dimHandle);
+            document.Selection.Clear();
+            Assert.DoesNotContain(document.GetDisplay(document.ModelSpace).Items, i => i.Handle == dimHandle);
         }
 
         [Fact]
@@ -360,19 +328,38 @@ namespace OpenCAD2D.UnitTest
             Assert.Null(readBack.Refusal);
             Assert.True(Assert.Single(readBack.Dimensional).IsReference);
 
-            // A non-reference constraint whose active flag (290) is 0 must NOT be misread as a reference.
+            // A non-reference constraint whose active flag (second 290 in AcDistanceConstraint) is 0 must NOT be misread as a reference.
             CadDocument inactiveDoc = Blank();
             Start(inactiveDoc, "LINE", P(0, 0), P(10, 0), Enter, "DCHORIZONTAL", P(0, 0), P(10, 0), P(5, 3), Enter);
-            string dxf = inactiveDoc.Database.ToText();
-            int idx = dxf.IndexOf("AcDistanceConstraint", StringComparison.Ordinal);
-            Assert.True(idx > 0);
-            int group290 = dxf.IndexOf("290\n     1\n290\n     1", idx, StringComparison.Ordinal);
-            if (group290 > 0)
+            string[] lines = inactiveDoc.Database.ToText().Split('\n');
+            bool inGroup = false;
+            int flipped = 0;
+
+            for (int i = 0; i + 5 < lines.Length; i += 2)
             {
-                dxf = dxf.Substring(0, group290) + "290\n     1\n290\n     0" + dxf.Substring(group290 + 21);
+                string code = lines[i].Trim();
+                string val = lines[i + 1].Trim();
+
+                if (code == "0")
+                {
+                    inGroup = val == "ACDBASSOC2DCONSTRAINTGROUP";
+                }
+                else if (
+                    inGroup
+                    && code == "290"
+                    && val == "0"
+                    && lines[i + 2].Trim() == "290"
+                    && lines[i + 3].Trim() == "1"
+                    && lines[i + 4].Trim() == "340"
+                )
+                {
+                    lines[i + 3] = "0";
+                    flipped++;
+                }
             }
 
-            CadDocument parsedInactive = CadDocument.From(DxfDatabase.Parse(dxf), "inactive.dxf");
+            Assert.Equal(1, flipped);
+            CadDocument parsedInactive = CadDocument.From(DxfDatabase.Parse(string.Join("\n", lines)), "inactive.dxf");
             Assert.False(Assert.Single(SetOf(parsedInactive).Dimensional).IsReference);
         }
 
@@ -431,25 +418,36 @@ namespace OpenCAD2D.UnitTest
             List<DxfDimension> dims = All<DxfDimension>(document.ModelSpace);
             Assert.Equal("d2=d1*2", dims[1].DimensionText);
 
-            Run(session, "CONSTRAINTNAMEFORMAT", "0");
-            Assert.Equal("d1", dims[0].DimensionText);
-            Assert.Equal("d2", dims[1].DimensionText);
+            // Give d1 its own per-dimension format (1 = value) and reopen cleanly so IsModified starts false.
+            Assert.True(CadParameters.SetNameFormat(document, new[] { dims[0].Handle }, 1).Succeeded);
+            CadDocument reopened = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "m5.dxf");
+            CadCommandSession reopenedSession = Start(reopened);
+            Assert.False(reopened.IsModified);
+            Assert.Equal("10.00", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("d2=d1*2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
-            // Changing CONSTRAINTNAMEFORMAT is one undo step inside an edit (restores both setting and dimension text).
-            Assert.True(document.Undo());
-            Assert.Equal(2, session.Constraints.NameFormat);
-            Assert.Equal("d2=d1*2", All<DxfDimension>(document.ModelSpace)[1].DimensionText);
-            Assert.True(document.Redo());
-            Assert.Equal(0, session.Constraints.NameFormat);
-            Assert.Equal("d2", All<DxfDimension>(document.ModelSpace)[1].DimensionText);
+            // Changing CONSTRAINTNAMEFORMAT runs inside an edit: marks modified, updates all dims, and restores per-dim override in one Undo.
+            Run(reopenedSession, "CONSTRAINTNAMEFORMAT", "0");
+            Assert.True(reopened.IsModified);
+            Assert.Equal("d1", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("d2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
-            Run(session, "CONSTRAINTNAMEFORMAT", "1");
-            dims = All<DxfDimension>(document.ModelSpace);
-            Assert.Equal("10.00", dims[0].DimensionText);
-            Assert.Equal("20.00", dims[1].DimensionText);
+            Assert.True(reopened.Undo());
+            Assert.Equal(2, reopenedSession.Constraints.NameFormat);
+            Assert.Equal("10.00", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("d2=d1*2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
 
-            Run(session, "CONSTRAINTNAMEFORMAT", "2");
-            Assert.Equal("d2=d1*2", All<DxfDimension>(document.ModelSpace)[1].DimensionText);
+            Assert.True(reopened.Redo());
+            Assert.Equal(0, reopenedSession.Constraints.NameFormat);
+            Assert.Equal("d1", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("d2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
+
+            Run(reopenedSession, "CONSTRAINTNAMEFORMAT", "1");
+            Assert.Equal("10.00", All<DxfDimension>(reopened.ModelSpace)[0].DimensionText);
+            Assert.Equal("20.00", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
+
+            Run(reopenedSession, "CONSTRAINTNAMEFORMAT", "2");
+            Assert.Equal("d2=d1*2", All<DxfDimension>(reopened.ModelSpace)[1].DimensionText);
         }
 
         #endregion
@@ -574,6 +572,14 @@ namespace OpenCAD2D.UnitTest
             Assert.True(splines[0].HasFitData);
         }
 
+        private static double SplineStartCurvatureFactor(DxfSpline spline)
+        {
+            DxfNurbsData data = spline.NurbsData;
+            int p = data.Degree;
+            IReadOnlyList<double> knots = data.GetKnots();
+            return ((p - 1.0) / p) * ((knots[p + 1] - knots[p]) / (knots[p + 2] - knots[p]));
+        }
+
         [Fact]
         public void M7_GcSmooth_MatchesG2CurvatureBetweenSplineAndArc()
         {
@@ -608,18 +614,58 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(arcEnd.X, shape.Values[0], 5);
             Assert.Equal(arcEnd.Y, shape.Values[1], 5);
 
-            // G1: spline start tangent is collinear with arc CCW tangent at (0, 60), i.e. (-1, 0).
+            // G1: spline start tangent continues arc CCW tangent at (0, 60), i.e. (-1, 0).
             double tx = shape.Values[2] - shape.Values[0];
             double ty = shape.Values[3] - shape.Values[1];
             double tLen = Math.Sqrt(tx * tx + ty * ty);
             Assert.True(tLen > 1E-6);
+            Assert.True(tx < 0.0);
             Assert.Equal(0.0, ty / tLen, 5);
 
             // G2: spline start curvature equals arc curvature (+1/R = +0.1).
             double sx = shape.Values[4] - shape.Values[2];
             double sy = shape.Values[5] - shape.Values[3];
-            double kappa = shape.StartCurvatureFactor * (tx * sy - ty * sx) / (tLen * tLen * tLen);
+            double kappa = SplineStartCurvatureFactor(spline) * (tx * sy - ty * sx) / (tLen * tLen * tLen);
             Assert.Equal(1.0 / arc.Radius, kappa, 5);
+        }
+
+        [Fact]
+        public void M7_GcSmooth_MatchesG2CurvatureOnBulgedPolylineSegment()
+        {
+            CadDocument document = Blank();
+            var poly = new DxfPolyline();
+            poly.AddVertexAt(0, new GeoPoint2(0.0, 50.0), 1.0, 0.0, 0.0);
+            poly.AddVertexAt(1, new GeoPoint2(10.0, 50.0), 0.0, 0.0, 0.0);
+            document.ModelSpace.Block.AppendEntity(poly);
+            document.InvalidateHandles();
+
+            CadCommandSession session = Start(document, "SPLINE", P(10, 50), P(12, 55), P(15, 60), Enter, Enter, Enter);
+
+            // Bulge +1 on chord (0,50)->(10,50) is a CCW semicircle of radius 5, tangent (0,+1) and curvature +1/5 at (10,50).
+            Run(session, "GCSMOOTH", P(12, 55), P(5, 45));
+            Assert.Contains(SetOf(document).Geometric, c => c.Kind == CadGeoKind.Smooth);
+
+            DxfSpline spline = All<DxfSpline>(document.ModelSpace).Single();
+            CadShape shape = CadConstraintShapes.Of(spline);
+            Assert.NotNull(shape);
+
+            // G0: spline start meets bulged polyline end at (10, 50).
+            Assert.Equal(10.0, shape.Values[0], 5);
+            Assert.Equal(50.0, shape.Values[1], 5);
+
+            // G1: spline start tangent is vertical (0, +1).
+            double tx = shape.Values[2] - shape.Values[0];
+            double ty = shape.Values[3] - shape.Values[1];
+            double tLen = Math.Sqrt(tx * tx + ty * ty);
+            Assert.True(tLen > 1E-6);
+            Assert.True(ty > 0.0);
+            Assert.Equal(0.0, tx / tLen, 5);
+
+            // G2: spline start curvature equals bulged arc curvature (+1/5 = +0.2).
+            double sx = shape.Values[4] - shape.Values[2];
+            double sy = shape.Values[5] - shape.Values[3];
+            double kappa = SplineStartCurvatureFactor(spline) * (tx * sy - ty * sx) / (tLen * tLen * tLen);
+            Assert.Equal(0.2, kappa, 5);
         }
 
         #endregion

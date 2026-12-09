@@ -423,86 +423,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Returns handles of hidden dynamic dimensional constraints in <paramref name="block"/> whose constrained
-        /// objects are currently selected in <paramref name="document"/>, for temporary selection-time display when
-        /// DYNCONSTRAINTMODE is 1. Returns null when there are none.
-        /// </summary>
-        internal static HashSet<string> HiddenDynamicForSelection(CadDocument document, DxfBlockTableRecord block)
-        {
-            if (
-                document == null
-                || block == null
-                || document.Selection.Count == 0
-                || !HoldsAny(document.Database)
-                || CadConstraintStore.NetworkOf(block) == null
-            )
-            {
-                return null;
-            }
-
-            CadSpace space = null;
-
-            foreach (CadSpace candidate in document.Spaces)
-            {
-                if (ReferenceEquals(candidate.Block, block))
-                {
-                    space = candidate;
-                    break;
-                }
-            }
-
-            if (space == null)
-            {
-                return null;
-            }
-
-            Work work = Open(document, space);
-
-            if (work.Set.Dimensional.Count == 0)
-            {
-                return null;
-            }
-
-            HashSet<string> result = null;
-
-            foreach (CadDimConstraint dim in work.Set.Dimensional)
-            {
-                if (!dim.Dynamic || string.IsNullOrEmpty(dim.DimensionHandle))
-                {
-                    continue;
-                }
-
-                if (!(work.Entity(dim.DimensionHandle) is DxfEntity entity) || entity.Visible)
-                {
-                    continue;
-                }
-
-                bool selected = false;
-
-                foreach (CadRef r in dim.Refs)
-                {
-                    if (document.Selection.Contains(r.Handle))
-                    {
-                        selected = true;
-                        break;
-                    }
-                }
-
-                if (selected)
-                {
-                    if (result == null)
-                    {
-                        result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    }
-
-                    result.Add(dim.DimensionHandle);
-                }
-            }
-
-            return result;
-        }
-
-        /// <summary>
         /// Changes CONSTRAINTNAMEFORMAT and refreshes every existing dimensional constraint in one undo step,
         /// marking the document modified when any constraint dimension changes.
         /// </summary>
@@ -1326,16 +1246,18 @@ namespace OpenCAD2D
         /// <summary>Takes out constraints whose polyline edge no longer exists (for example after a vertex was deleted or a polyline opened).</summary>
         private static bool RemoveMissingSegments(Work work, List<CadEditRecord> followed)
         {
-            bool Missing(CadRef r) =>
+            bool Missing(CadRef r, bool allowBulge) =>
                 work.Shapes.TryGetValue(r.Handle, out CadShape shape)
                 && shape.Kind == CadShapeKind.Polyline
-                && (r.Segment < 0 || r.Segment >= shape.Segments);
+                && (r.Segment < 0 || r.Segment >= shape.Segments || (!allowBulge && shape.HasBulge(r.Segment)));
 
             bool any = false;
 
             for (int i = work.Set.Geometric.Count - 1; i >= 0; i--)
             {
-                if (work.Set.Geometric[i].Refs.Exists(Missing))
+                bool allowBulge = work.Set.Geometric[i].Kind == CadGeoKind.Smooth;
+
+                if (work.Set.Geometric[i].Refs.Exists(r => Missing(r, allowBulge)))
                 {
                     work.Set.Geometric.RemoveAt(i);
                     any = true;
@@ -1346,7 +1268,7 @@ namespace OpenCAD2D
             {
                 CadDimConstraint constraint = work.Set.Dimensional[i];
 
-                if (constraint.Refs.Exists(Missing))
+                if (constraint.Refs.Exists(r => Missing(r, false)))
                 {
                     work.Set.Dimensional.RemoveAt(i);
                     EraseDimension(work, constraint, followed);
