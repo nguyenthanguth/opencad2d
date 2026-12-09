@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Syncing `RASTERVARIABLES` group `72` from `$INSUNITS` now maps microinches (`8` -> `9`), mils (`9` -> `10`) and angstroms through parsecs (`11`–`20` -> `11`–`20`) using GeometryHelper's unit mapping, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `WBLOCK` and `-WBLOCK` now set `$INSUNITS` on the target drawing before cloning objects so exported drawings carrying raster images write matching `RASTERVARIABLES` group `72` (for example `5` for inches) (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
