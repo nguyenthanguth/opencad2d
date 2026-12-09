@@ -229,10 +229,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(doc, "GCFIX", "Object", P(10, 0));
 
             Assert.DoesNotContain(session.History, line => line.Contains("over-constrain"));
-            Assert.Equal(
-                1,
-                CadConstraintStore.Read(doc.Database, doc.ModelSpace.Block, doc.FindEntity).Geometric.Count
-            );
+            Assert.Single(CadConstraintStore.Read(doc.Database, doc.ModelSpace.Block, doc.FindEntity).Geometric);
         }
 
         // #42: -LAYER PStyle ? when PlotStyleNameDictionary is null does not throw NullReferenceException
