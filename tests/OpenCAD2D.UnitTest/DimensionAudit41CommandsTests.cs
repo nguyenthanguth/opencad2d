@@ -250,7 +250,7 @@ namespace OpenCAD2D.UnitTest
             );
             Run(s, "DIMDIAMETER", new[] { circle }, P(0, 15));
             Assert.Equal(
-                "%%c20.0000mm",
+                "\u220520.0000mm",
                 All<DxfDiametricDimension>(doc.ModelSpace).Last().DimBlock.OfType<DxfMText>().Single().Contents
             );
         }

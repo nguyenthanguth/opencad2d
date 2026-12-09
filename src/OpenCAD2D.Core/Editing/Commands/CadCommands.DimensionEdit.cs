@@ -42,7 +42,6 @@ namespace OpenCAD2D
             string text = null;
             double angle = 0.0;
             double? textAngle = null;
-            bool slanted = false;
 
             if (kind == "New")
             {
@@ -75,15 +74,12 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt.ForAngle("Enter obliquing angle (press ENTER for none)");
 
-                if (c.Input.Kind == CadInputKind.Number)
-                {
-                    angle = Turned(c.Session.Ucs.AngleToWorld(c.Input.Number));
-                    slanted = true;
-                }
-                else if (!c.Input.IsNone)
+                if (c.Input.Kind != CadInputKind.Number)
                 {
                     yield break;
                 }
+
+                angle = Turned(c.Session.Ucs.AngleToWorld(c.Input.Number));
             }
 
             string property =
@@ -137,7 +133,7 @@ namespace OpenCAD2D
                         d.TextRotation = StoredTextRotation(d, textAngle);
                         break;
                     default:
-                        double oblique = slanted ? Turned(angle - LineAngleOf(d)) : 0.0;
+                        double oblique = Turned(angle - LineAngleOf(d));
 
                         if (d is DxfRotatedDimension rotated)
                         {
@@ -263,19 +259,26 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimSpace(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select base dimension");
+            DxfDimension baseDimension;
 
-            if (c.Input.Kind != CadInputKind.Selection)
+            while (true)
             {
-                yield break;
-            }
+                yield return CadPrompt.ForEntity("Select base dimension");
 
-            DxfDimension baseDimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
 
-            if (baseDimension == null || !IsChained(baseDimension))
-            {
-                c.Write("The base dimension must be linear or angular.");
-                yield break;
+                baseDimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+
+                if (baseDimension == null)
+                {
+                    c.Write("Selected object is not a dimension.");
+                    continue;
+                }
+
+                break;
             }
 
             yield return CadPrompt.ForSelection("Select dimensions to space");
@@ -286,25 +289,74 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<string> handles = c.Unlocked(c.Input.Handles);
-            yield return CadPrompt.ForDistance("Enter value", null, new[] { "Auto" }, "Auto");
-            double spacing;
+            bool unsupported = !IsChained(baseDimension);
+            DxfDimension effectiveBase = unsupported ? null : baseDimension;
+            var supportedHandles = new List<string>();
 
-            if (c.Input.Is("Auto"))
+            foreach (string handle in handles)
             {
-                DxfDimStyleTableRecord data = baseDimension.GetDimstyleData();
-                spacing = 2.0 * data.Dimtxt * (data.Dimscale > 0.0 ? data.Dimscale : 1.0);
+                if (!(c.Document.FindEntity(handle) is DxfDimension candidate))
+                {
+                    continue;
+                }
+
+                if (!IsChained(candidate))
+                {
+                    unsupported = true;
+                    continue;
+                }
+
+                if (effectiveBase == null)
+                {
+                    effectiveBase = candidate;
+                }
+                else if (!string.Equals(handle, effectiveBase.Handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    supportedHandles.Add(handle);
+                }
             }
-            else if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
+
+            if (effectiveBase == null || supportedHandles.Count == 0)
             {
-                spacing = c.Input.Number;
-            }
-            else
-            {
+                c.Write("Invalid Input.");
                 yield break;
             }
 
+            double spacing;
+
+            while (true)
+            {
+                yield return CadPrompt.ForDistance("Enter value", null, new[] { "Auto" }, "Auto");
+
+                if (c.Input.Is("Auto"))
+                {
+                    DxfDimStyleTableRecord data = effectiveBase.GetDimstyleData();
+                    spacing = 2.0 * data.Dimtxt * (data.Dimscale > 0.0 ? data.Dimscale : 1.0);
+                    break;
+                }
+
+                if (c.Input.Kind == CadInputKind.Number)
+                {
+                    if (c.Input.Number < 0.0)
+                    {
+                        c.Write("Invalid spacing value, spacing value cannot be negative.");
+                        continue;
+                    }
+
+                    spacing = c.Input.Number;
+                    break;
+                }
+
+                yield break;
+            }
+
+            if (unsupported)
+            {
+                c.Write("Ignoring unsupported dimension type.");
+            }
+
             var moves = new SortedDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
-            int apart = Spaced(c, baseDimension, handles, spacing, moves);
+            int apart = Spaced(c, effectiveBase, supportedHandles, spacing, moves);
 
             if (apart > 0)
             {
@@ -317,7 +369,7 @@ namespace OpenCAD2D
 
             List<DxfDimension> dimensions = Changeable(c, moves.Keys.ToList(), "Dimension line position", d => true);
             ChangeDimensions(c, dimensions, "Dimension line position", Values(spacing), d =>
-                ShiftLine(d, baseDimension.Handle, moves[d.Handle], c.Document)
+                ShiftLine(d, effectiveBase.Handle, moves[d.Handle], c.Document)
             );
         }
 
@@ -335,27 +387,37 @@ namespace OpenCAD2D
         /// </remarks>
         private static IEnumerable<CadPrompt> DimBreak(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select dimension to add/remove break", new[] { "Multiple" });
+            DxfDimension dimension;
 
-            if (c.Input.Is("Multiple"))
+            while (true)
             {
-                foreach (CadPrompt prompt in DimBreakMany(c))
+                yield return CadPrompt.ForEntity("Select dimension to add/remove break", new[] { "Multiple" });
+
+                if (c.Input.Is("Multiple"))
                 {
-                    yield return prompt;
+                    foreach (CadPrompt prompt in DimBreakMany(c))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
                 }
 
-                yield break;
-            }
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
 
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
+                DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
 
-            if (!(c.Document.FindEntity(c.Input.Handles[0]) is DxfDimension dimension))
-            {
+                if (picked is DxfDimension dim)
+                {
+                    dimension = dim;
+                    break;
+                }
+
                 // AutoCAD 2021 takes a multileader at this prompt too.
-                if (c.Document.FindEntity(c.Input.Handles[0]) is DxfMLeader multileader)
+                if (picked is DxfMLeader multileader)
                 {
                     foreach (CadPrompt prompt in DimBreakMLeader(c, multileader))
                     {
@@ -365,8 +427,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Write("Object selected is not a dimension.");
-                yield break;
+                c.Write("Selected object is not a dimension or multileader.");
             }
 
             if (Changeable(c, new[] { dimension.Handle }, "Dimension break", d => true).Count == 0)
@@ -846,7 +907,7 @@ namespace OpenCAD2D
                 far,
                 at,
                 diameter,
-                Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "%%c" : "R"),
+                Formatted(dimension, diameter ? 2.0 * radius : radius, DimensionPrefix(dimension)),
                 true,
                 false,
                 out bool atPoint
@@ -2294,6 +2355,7 @@ namespace OpenCAD2D
                 {
                     Layer = line.Layer,
                     Color = line.Color,
+                    Linetype = line.Linetype,
                     LineWeight = line.LineWeight,
                 };
                 picture.AppendEntity(part);
