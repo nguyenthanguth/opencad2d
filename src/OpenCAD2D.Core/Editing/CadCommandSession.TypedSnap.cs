@@ -692,6 +692,7 @@ namespace OpenCAD2D
                     Snap = kind,
                     Object = first,
                     First = LastPoint,
+                    FirstZ = LastPointZ,
                 }
             );
             Prompt = CadPrompt.ForPoint(" and").WithoutColon();
@@ -730,7 +731,7 @@ namespace OpenCAD2D
 
             if (!best.HasValue)
             {
-                LastPoint = asking.First.Value;
+                SetLastPoint(new GeoPoint3(asking.First.Value.X, asking.First.Value.Y, asking.FirstZ));
                 Write(NotFound(asking.Snap == CadSnapKind.Intersection ? "Intersection" : string.Empty));
 
                 if (_option != null)
@@ -752,10 +753,9 @@ namespace OpenCAD2D
 
             if (_modifiers.Count > 0)
             {
-                LastPoint = best.Value;
-                return TakeModifierInput(
-                    new CadInput(CadInputKind.Point, best.Value, 0.0, null, null) { Snap = result }
-                );
+                var snapInput = new CadInput(CadInputKind.Point, best.Value, 0.0, null, null) { Snap = result };
+                SetLastPoint(new GeoPoint3(best.Value.X, best.Value.Y, CadCommands.PointElevation(this, snapInput)));
+                return TakeModifierInput(snapInput);
             }
 
             _snapFed = result;

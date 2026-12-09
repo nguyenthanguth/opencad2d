@@ -176,7 +176,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DOR", P(100, 0), P(100, -40));
 
             Run(session, "DCO");
-            Assert.Equal("Specify feature location or [Select/Undo] <Select>:", session.PromptText);
+            Assert.Equal("Specify feature location or [Undo/Select] <Select>:", session.PromptText);
             Run(session, P(250, 10), P(400, 20), "U", Enter, Enter);
             Run(session, "DBA", P(320, 5), Enter, Enter);
 
@@ -257,9 +257,12 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DIMJOGLINE", "R");
             Assert.Equal("Select jog to remove:", session.PromptText);
             Run(session, (object)new[] { handle });
-            Assert.Null(
-                Entity<DxfRotatedDimension>(document, handle).GetXDataForApplication("ACAD_DSTYLE_DIMJAG_POSITION")
-            );
+            IReadOnlyList<DxfTypedValue> hidden = Entity<DxfRotatedDimension>(document, handle)
+                .GetXDataForApplication("ACAD_DSTYLE_DIMJAG_POSITION");
+            Assert.NotNull(hidden);
+            Assert.Equal("2", hidden[2].Value.Trim());
+            Assert.Equal(20, double.Parse(hidden[4].Value, CultureInfo.InvariantCulture), 9);
+            Assert.Equal(-30, double.Parse(hidden[5].Value, CultureInfo.InvariantCulture), 9);
             Assert.Equal(lines, PictureLines(Entity<DxfRotatedDimension>(document, handle)).Count);
 
             Assert.True(document.Undo());
@@ -283,7 +286,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(x > 0 && x < 50);
 
             Run(session, "DJL", new[] { dimensions[1].Handle });
-            Assert.Equal("Jogs can be added to linear dimensions only.", session.History.Last());
+            Assert.Equal("Object selected is not a linear dimension.", session.History.Last());
+            Assert.Equal("Select dimension to add jog or [Remove]:", session.PromptText);
+            Run(session, Enter);
 
             Run(session, "DLI", P(0, 100), P(100, 100), P(50, 70));
             DxfRotatedDimension owned = All<DxfRotatedDimension>(document.ModelSpace).Last();
@@ -383,11 +388,11 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "DIMS" });
 
-            Run(session, "DIM", "LA", "DIMS", P(0, 0), P(100, 0), P(50, -30), "U");
+            Run(session, "DIM", "LA", "DIMS", "X", P(0, 0), P(100, 0), P(50, -30), "U");
             Assert.Empty(All<DxfRotatedDimension>(document.ModelSpace));
             Run(session, P(0, 0), P(100, 0), P(50, -30));
             Run(session, "C", P(100, -15), P(200, 0), Enter, Enter);
-            Run(session, "O", P(300, 40), P(300, 80));
+            Run(session, "O", P(300, 40), P(300, 80), Enter);
             Run(session, Enter);
             Assert.False(session.IsRunning);
 

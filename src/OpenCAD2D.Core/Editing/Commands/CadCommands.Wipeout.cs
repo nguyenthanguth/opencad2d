@@ -38,6 +38,7 @@ namespace OpenCAD2D
                     )
                     .Recorded(CadEditRecordKind.TableChanged)
                     .AlsoRecording(WipeoutFrameRecord)
+                    .Regenerating()
             );
         }
 
@@ -207,7 +208,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Undo"))
                 {
                     points.RemoveAt(points.Count - 1);
-                    c.Session.LastPoint = points[points.Count - 1];
+                    c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
                 }
                 else
                 {
@@ -254,7 +255,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Apply(
+            CadEditResult applied = c.Apply(
                 new[]
                 {
                     new CadEditRecord(CadEditRecordKind.TableChanged, null, "WIPEOUTFRAME", Values(old), Values(value)),
@@ -262,6 +263,11 @@ namespace OpenCAD2D
                 },
                 s => SetWipeoutFrame(c, value)
             );
+
+            if (applied.Succeeded)
+            {
+                c.Write("Regenerating model.");
+            }
         }
 
         /// <summary>
@@ -395,7 +401,7 @@ namespace OpenCAD2D
             }
             catch (ArgumentException)
             {
-                c.Write("*Invalid* The points do not close an area.");
+                // AutoCAD 2021 ends silently without creating a wipeout when points are collinear or enclose no area.
                 return;
             }
 

@@ -820,12 +820,34 @@ namespace OpenCAD2D
 
             if (!w.Settings.CombinePartialOverlaps && !w.Settings.CombineEndToEnd)
             {
+                // AutoCAD 2021 still optimizes consecutive collinear segments inside each polyline when Optimize polylines=Yes,
+                // even with both Combine options set to No (without printing the overlap count line).
+                if (lines && w.Settings.OptimizePolylines)
+                {
+                    foreach (
+                        IGrouping<Pline, Piece> owned in live.Where(p => p.InPolyline)
+                            .GroupBy(p => p.Segment.Owner)
+                            .OrderBy(g => g.Key.Order)
+                    )
+                    {
+                        foreach (List<Piece> group in LineGroups(owned.ToList(), w.Half, false, true))
+                        {
+                            if (group.Count > 1)
+                            {
+                                TryMergeInPlace(group, w);
+                            }
+                        }
+                    }
+                }
+
                 return;
             }
 
             // Made one: those that overlap in part or meet end to end.
             live = live.Where(p => lines || !p.Full).ToList();
-            List<List<Piece>> groups = lines ? LineGroups(live, w) : ArcGroups(live, w);
+            List<List<Piece>> groups = lines
+                ? LineGroups(live, w.Half, w.Settings.CombinePartialOverlaps, w.Settings.CombineEndToEnd)
+                : ArcGroups(live, w);
 
             foreach (List<Piece> group in groups)
             {
@@ -866,7 +888,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static List<List<Piece>> LineGroups(List<Piece> live, Work w)
+        private static List<List<Piece>> LineGroups(List<Piece> live, double half, bool partialOverlaps, bool endToEnd)
         {
             var groups = new List<List<Piece>>();
             List<Piece> sorted = live.OrderBy(p => p.S)
@@ -881,10 +903,7 @@ namespace OpenCAD2D
             {
                 bool link =
                     current != null
-                    && (
-                        (w.Settings.CombinePartialOverlaps && p.S < reach - w.Half)
-                        || (w.Settings.CombineEndToEnd && Math.Abs(p.S - reach) <= w.Half)
-                    );
+                    && ((partialOverlaps && p.S < reach - half) || (endToEnd && Math.Abs(p.S - reach) <= half));
 
                 if (link)
                 {
@@ -1037,95 +1056,108 @@ namespace OpenCAD2D
             return groups;
         }
 
-        private static void MergeLines(List<Piece> group, Work w)
+        /// <summary>Merges consecutive same-direction collinear segments of a single polyline in place.</summary>
+        private static bool TryMergeInPlace(List<Piece> group, Work w)
         {
-            // A run of consecutive segments of one polyline, in one direction: joined in place, the vertices between them gone.
-            if (group.All(p => p.InPolyline) && group.Select(p => p.Segment.Owner).Distinct().Count() == 1)
+            if (!group.All(p => p.InPolyline) || group.Select(p => p.Segment.Owner).Distinct().Count() != 1)
             {
-                List<Piece> inOrder = group.OrderBy(p => p.Segment.Index).ToList();
-                Pline owner = inOrder[0].Segment.Owner;
-                bool sameDirection = inOrder.All(p => p.Reversed == inOrder[0].Reversed);
-                bool consecutive = sameDirection;
+                return false;
+            }
 
-                for (int i = 1; i < inOrder.Count && consecutive; i++)
+            List<Piece> inOrder = group.OrderBy(p => p.Segment.Index).ToList();
+            Pline owner = inOrder[0].Segment.Owner;
+            bool sameDirection = inOrder.All(p => p.Reversed == inOrder[0].Reversed);
+            bool consecutive = sameDirection;
+
+            for (int i = 1; i < inOrder.Count && consecutive; i++)
+            {
+                // Only segments dropped for being no length may lie between them.
+                for (int k = inOrder[i - 1].Segment.Index + 1; k < inOrder[i].Segment.Index; k++)
                 {
-                    // Only segments dropped for being no length may lie between them.
-                    for (int k = inOrder[i - 1].Segment.Index + 1; k < inOrder[i].Segment.Index; k++)
-                    {
-                        consecutive &= owner.Segments[k].Dropped;
-                    }
-
-                    consecutive &= inOrder[i].Segment.Index > inOrder[i - 1].Segment.Index;
+                    consecutive &= owner.Segments[k].Dropped;
                 }
 
-                // On a closed polyline, a collinear run may wrap across the seam from the last segment to segment 0;
-                // merging across the seam opens the polyline to match AutoCAD 2021 (-OVERKILL writes 70=0 with closing vertex).
-                bool seamWrap = false;
+                consecutive &= inOrder[i].Segment.Index > inOrder[i - 1].Segment.Index;
+            }
 
-                if (!consecutive && sameDirection && owner.Closed)
+            // On a closed polyline, a collinear run may wrap across the seam from the last segment to segment 0;
+            // merging across the seam opens the polyline to match AutoCAD 2021 (-OVERKILL writes 70=0 with closing vertex).
+            bool seamWrap = false;
+
+            if (!consecutive && sameDirection && owner.Closed)
+            {
+                int total = owner.Segments.Count;
+                int gapIndex = -1;
+                int activeGaps = 0;
+
+                for (int i = 0; i < inOrder.Count; i++)
                 {
-                    int total = owner.Segments.Count;
-                    int gapIndex = -1;
-                    int activeGaps = 0;
+                    int from = inOrder[i].Segment.Index;
+                    int to = inOrder[(i + 1) % inOrder.Count].Segment.Index;
+                    bool hasActiveBetween = false;
+
+                    for (int k = (from + 1) % total; k != to; k = (k + 1) % total)
+                    {
+                        if (!owner.Segments[k].Dropped)
+                        {
+                            hasActiveBetween = true;
+                            break;
+                        }
+                    }
+
+                    if (hasActiveBetween)
+                    {
+                        activeGaps++;
+                        gapIndex = i;
+                    }
+                }
+
+                if (activeGaps == 1)
+                {
+                    int runStart = (gapIndex + 1) % inOrder.Count;
+                    var rotated = new List<Piece>(inOrder.Count);
 
                     for (int i = 0; i < inOrder.Count; i++)
                     {
-                        int from = inOrder[i].Segment.Index;
-                        int to = inOrder[(i + 1) % inOrder.Count].Segment.Index;
-                        bool hasActiveBetween = false;
-
-                        for (int k = (from + 1) % total; k != to; k = (k + 1) % total)
-                        {
-                            if (!owner.Segments[k].Dropped)
-                            {
-                                hasActiveBetween = true;
-                                break;
-                            }
-                        }
-
-                        if (hasActiveBetween)
-                        {
-                            activeGaps++;
-                            gapIndex = i;
-                        }
+                        rotated.Add(inOrder[(runStart + i) % inOrder.Count]);
                     }
 
-                    if (activeGaps == 1)
-                    {
-                        int runStart = (gapIndex + 1) % inOrder.Count;
-                        var rotated = new List<Piece>(inOrder.Count);
-
-                        for (int i = 0; i < inOrder.Count; i++)
-                        {
-                            rotated.Add(inOrder[(runStart + i) % inOrder.Count]);
-                        }
-
-                        inOrder = rotated;
-                        consecutive = true;
-                        seamWrap = true;
-                    }
+                    inOrder = rotated;
+                    consecutive = true;
+                    seamWrap = true;
                 }
+            }
 
-                if (consecutive)
-                {
-                    Segment head = inOrder[0].Segment;
-                    head.B = inOrder[inOrder.Count - 1].Segment.B;
-                    head.EndWidth = inOrder[inOrder.Count - 1].Segment.EndWidth;
+            if (!consecutive)
+            {
+                return false;
+            }
 
-                    for (int i = 1; i < inOrder.Count; i++)
-                    {
-                        inOrder[i].Segment.Dropped = true;
-                    }
+            Segment head = inOrder[0].Segment;
+            head.B = inOrder[inOrder.Count - 1].Segment.B;
+            head.EndWidth = inOrder[inOrder.Count - 1].Segment.EndWidth;
 
-                    if (seamWrap)
-                    {
-                        owner.Closed = false;
-                    }
+            for (int i = 1; i < inOrder.Count; i++)
+            {
+                inOrder[i].Segment.Dropped = true;
+            }
 
-                    head.Owner.Touched = true;
-                    w.Overlaps += group.Count - 1;
-                    return;
-                }
+            if (seamWrap)
+            {
+                owner.Closed = false;
+            }
+
+            head.Owner.Touched = true;
+            w.Overlaps += group.Count - 1;
+            return true;
+        }
+
+        private static void MergeLines(List<Piece> group, Work w)
+        {
+            // A run of consecutive segments of one polyline, in one direction: joined in place, the vertices between them gone.
+            if (TryMergeInPlace(group, w))
+            {
+                return;
             }
 
             List<Piece> loose = group.Where(p => !p.InPolyline).ToList();

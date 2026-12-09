@@ -103,6 +103,7 @@ namespace OpenCAD2D
             double arcStart = start;
             double arcSweep = sweep;
             string text = null;
+            bool textGiven = false;
             double? textAngle = null;
             bool leader = false;
             bool partial = false;
@@ -136,6 +137,7 @@ namespace OpenCAD2D
                     );
                     yield return DimTextPrompt(c, style, radius * shownSweep);
                     ReadDimText(c, ref text);
+                    textGiven = true;
                     continue;
                 }
 
@@ -207,6 +209,28 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            GeoPoint2 placedAt = c.Input.Point;
+            GeoPoint2? textAt = null;
+
+            if (IsExplodedDim(c))
+            {
+                if (!textGiven)
+                {
+                    double shownStart = start;
+                    double shownSweep = sweep;
+                    ArcLengthSpanAt(center, placedAt, c.Session.Tolerance.EqualPoint, ref shownStart, ref shownSweep);
+                    yield return DimTextPrompt(c, style, radius * shownSweep);
+                    ReadDimText(c, ref text);
+                }
+
+                yield return CadPrompt.ForPoint("Enter text location (or press ENTER)");
+
+                if (c.Input.IsPoint)
+                {
+                    textAt = c.Input.Point;
+                }
+            }
+
             string handle = MakeArcLength(
                 c,
                 style,
@@ -216,11 +240,12 @@ namespace OpenCAD2D
                 sweep,
                 ends,
                 parameters,
-                c.Input.Point,
+                placedAt,
                 text,
                 textAngle,
                 partial,
-                leader
+                leader,
+                textAt
             );
 
             // Tied to the arc, the ends of its length and its centre, as AutoCAD 2021 ties an arc length dimension.
@@ -294,12 +319,13 @@ namespace OpenCAD2D
             string text,
             double? textAngle,
             bool partial,
-            bool leader
+            bool leader,
+            GeoPoint2? textAt = null
         )
         {
             ArcLengthSpanAt(center, location, c.Session.Tolerance.EqualPoint, ref start, ref sweep);
 
-            double distance = Math.Max((location - center).Length, 1E-9);
+            double distance = Math.Max(((textAt ?? location) - center).Length, 1E-9);
             ArcLengthPlace(center, radius, start, sweep, distance, false, out GeoPoint2 arcPoint);
             GeoPoint2 first = center + Heading(ends[0]) * radius;
             GeoPoint2 second = center + Heading(ends[1]) * radius;
@@ -315,8 +341,12 @@ namespace OpenCAD2D
                 Leader2Point = P3(second),
             };
 
-            string words = Words(style, made, radius * sweep, text, string.Empty);
-            c.Write("Dimension text = " + words);
+            string words = Words(c, style, made, radius * sweep, text, string.Empty);
+
+            if (!IsExplodedDim(c))
+            {
+                c.Write("Dimension text = " + DimTextDefault(c, style, radius * sweep, false));
+            }
             double textHeight = TextHeight(c, style);
             List<DxfEntity> picture = ArcLength(
                 style,
@@ -332,7 +362,8 @@ namespace OpenCAD2D
                 textAngle,
                 leader,
                 out bool led,
-                out bool wordsFirst
+                out bool wordsFirst,
+                textAt
             );
 
             if (picture == null)
@@ -458,7 +489,8 @@ namespace OpenCAD2D
             double? textAngle,
             bool leader,
             out bool led,
-            out bool wordsFirst
+            out bool wordsFirst,
+            GeoPoint2? textAt = null
         )
         {
             led = false;
@@ -507,7 +539,7 @@ namespace OpenCAD2D
                 near,
                 far,
                 words,
-                null,
+                textAt,
                 before,
                 textAngle,
                 out _,
@@ -604,9 +636,11 @@ namespace OpenCAD2D
                 AddArrow(picture, style, DxfDimArrowFlag.FirstArrow, leaderTo, -at, arrow, allowTicks: false);
             }
 
+            ArcLengthPlace(center, radius, start, sweep, distance, wordsFirst, out GeoPoint2 arcPoint);
             picture.Add(Definition(center));
             picture.Add(Definition(ends[0]));
             picture.Add(Definition(ends[1]));
+            picture.Add(Definition(arcPoint));
             return picture;
         }
 

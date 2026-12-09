@@ -31,7 +31,7 @@ namespace OpenCAD2D
             VerticesOf((DxfPolyline2d)entity)[segment].Bulge;
 
         /// <summary>The vertices of the frame of a POLYLINE fitted with a curve or a spline: those the fitting did not make, the vertices it was given.</summary>
-        private static List<DxfVertex2d> FrameOf(DxfPolyline2d heavy) =>
+        internal static List<DxfVertex2d> FrameOf(DxfPolyline2d heavy) =>
             heavy
                 .Where(v =>
                     v.VertexType == DxfVertex2dType.SimpleVertex || v.VertexType == DxfVertex2dType.SplineControlVertex

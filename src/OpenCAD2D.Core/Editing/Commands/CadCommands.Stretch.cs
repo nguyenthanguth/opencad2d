@@ -58,12 +58,12 @@ namespace OpenCAD2D
             }
 
             c.ClearsSelection = true;
-            var move = new Ref<GeoVector2?>();
+            var move = new Ref<GeoVector3?>();
             Func<GeoPoint3, bool> inside = p => InAny(boxes, polygons, p);
 
             // The objects as the displacement to the cursor would leave them: copies moved whole or stretched by the points the
             // windows hold, as AutoCAD 2021 drags them; those of the model that cannot be stretched left out.
-            IEnumerable<DxfEntity> Stretched(GeoVector2 by)
+            IEnumerable<DxfEntity> Stretched(GeoVector3 by)
             {
                 var copies = new List<DxfEntity>();
 
@@ -95,7 +95,7 @@ namespace OpenCAD2D
 
                     if (held == null || Array.TrueForAll(held, h => h))
                     {
-                        copy.TransformBy(GeoTransform3.Translation(new GeoVector3(by.X, by.Y, 0.0)));
+                        copy.TransformBy(GeoTransform3.Translation(by));
                     }
                     else
                     {
@@ -118,7 +118,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoVector2 by = move.Value.Value;
+            GeoVector3 by = move.Value.Value;
             var planned = new List<CadEditRecord>();
             var stretched = new List<KeyValuePair<string, bool[]>>();
 
@@ -183,11 +183,11 @@ namespace OpenCAD2D
 
                     if (one.Value == null)
                     {
-                        entity.TransformBy(GeoTransform3.Translation(new GeoVector3(by.X, by.Y, 0.0)));
+                        entity.TransformBy(GeoTransform3.Translation(by));
                     }
                     else
                     {
-                        if (entity is DxfRotatedDimension dimension)
+                        if (entity is DxfDimension dimension)
                         {
                             OwnPicture(s.Database, dimension);
                             StretchPoints(entity, one.Value, by);
@@ -263,6 +263,31 @@ namespace OpenCAD2D
                     }
 
                     return vertices;
+                case DxfPolyline2d heavy when Math.Abs(Math.Abs(heavy.Normal.Z) - 1.0) <= Tolerance.Default.EqualVector:
+                {
+                    List<DxfVertex2d> frame =
+                        heavy.PolyType == DxfPoly2dType.SimplePoly ? heavy.ToList() : CadGrips.FrameOf(heavy);
+                    var held = new bool[frame.Count];
+
+                    for (int i = 0; i < held.Length; i++)
+                    {
+                        held[i] = inside(heavy.VertexPosition(frame[i]));
+                    }
+
+                    return held;
+                }
+                case DxfSpline spline when !spline.IsNull:
+                {
+                    int count = CadGrips.SplineGripCount(spline);
+                    var held = new bool[count];
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        held[i] = inside(CadGrips.SplinePoint(spline, i));
+                    }
+
+                    return held;
+                }
                 case DxfArc arc when Math.Abs(Math.Abs(arc.Normal.Z) - 1.0) <= Tolerance.Default.EqualVector:
                     return new[] { inside(arc.StartPoint), inside(arc.EndPoint) };
                 case DxfCircle circle:
@@ -281,6 +306,13 @@ namespace OpenCAD2D
                         inside(rotated.XLine1Point),
                         inside(rotated.XLine2Point),
                         inside(rotated.DimLinePoint),
+                    };
+                case DxfAlignedDimension aligned:
+                    return new[]
+                    {
+                        inside(aligned.XLine1Point),
+                        inside(aligned.XLine2Point),
+                        inside(aligned.DimLinePoint),
                     };
                 case DxfDBPoint point:
                     return new[] { inside(point.Position) };
@@ -367,7 +399,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The lines a multiline stretched by the vertices held would break into, for the preview; none where two vertices would meet.</summary>
-        private static IEnumerable<DxfEntity> StretchedMline(DxfUnknownEntity mline, bool[] held, GeoVector2 by)
+        private static IEnumerable<DxfEntity> StretchedMline(DxfUnknownEntity mline, bool[] held, GeoVector3 by)
         {
             var builder = new DxfMlineBuilder(mline);
             var moves = new Dictionary<int, GeoPoint3>();
@@ -377,7 +409,7 @@ namespace OpenCAD2D
                 if (held[i])
                 {
                     GeoPoint3 at = builder.Points[i];
-                    moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z);
+                    moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z + by.Z);
                 }
             }
 
@@ -394,7 +426,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Moves the points STRETCH holds of an entity it stretches: a line's ends, a polyline's vertices, an arc's ends, a linear dimension's points, a multiline's vertices.</summary>
-        private static void StretchPoints(DxfEntity entity, bool[] held, GeoVector2 by)
+        private static void StretchPoints(DxfEntity entity, bool[] held, GeoVector3 by)
         {
             switch (entity)
             {
@@ -404,13 +436,17 @@ namespace OpenCAD2D
                         line.StartPoint = new GeoPoint3(
                             line.StartPoint.X + by.X,
                             line.StartPoint.Y + by.Y,
-                            line.StartPoint.Z
+                            line.StartPoint.Z + by.Z
                         );
                     }
 
                     if (held[1])
                     {
-                        line.EndPoint = new GeoPoint3(line.EndPoint.X + by.X, line.EndPoint.Y + by.Y, line.EndPoint.Z);
+                        line.EndPoint = new GeoPoint3(
+                            line.EndPoint.X + by.X,
+                            line.EndPoint.Y + by.Y,
+                            line.EndPoint.Z + by.Z
+                        );
                     }
 
                     break;
@@ -418,66 +454,116 @@ namespace OpenCAD2D
                 {
                     // In the plane of a polyline whose normal points down, x runs along the world's -x.
                     double across = polyline.Normal.Z < 0.0 ? -by.X : by.X;
-                    int count = polyline.NumberOfVertices;
-                    var chords = new double[count];
-
-                    for (int i = 0; i < count; i++)
-                    {
-                        chords[i] = (polyline.GetPoint2dAt((i + 1) % count) - polyline.GetPoint2dAt(i)).Length;
-                    }
-
-                    for (int i = 0; i < held.Length; i++)
-                    {
-                        if (held[i])
-                        {
-                            GeoPoint2 at = polyline.GetPoint2dAt(i);
-                            polyline.SetPointAt(i, new GeoPoint2(at.X + across, at.Y + by.Y));
-                        }
-                    }
-
-                    // An arc with one end moved keeps its height off its chord, as AutoCAD 2021 stretches one: the half
-                    // circle from (100, 200) to (100, 300) whose end goes to (100, 320) takes a bulge of 100 / 120.
-                    for (int i = 0; i < (polyline.Closed ? count : count - 1); i++)
-                    {
-                        double bulge = polyline.GetBulgeAt(i);
-
-                        if (bulge == 0.0 || held[i] == held[(i + 1) % count])
-                        {
-                            continue;
-                        }
-
-                        double chord = (polyline.GetPoint2dAt((i + 1) % count) - polyline.GetPoint2dAt(i)).Length;
-
-                        if (chord <= 1E-12)
-                        {
-                            polyline.SetBulgeAt(i, 0.0);
-                            continue;
-                        }
-
-                        double scaled = bulge * chords[i] / chord;
-                        polyline.SetBulgeAt(i, double.IsNaN(scaled) || double.IsInfinity(scaled) ? 0.0 : scaled);
-                    }
-
+                    StretchPolylineChain(
+                        polyline.NumberOfVertices,
+                        polyline.Closed,
+                        held,
+                        across,
+                        by.Y,
+                        polyline.GetPoint2dAt,
+                        polyline.SetPointAt,
+                        polyline.GetBulgeAt,
+                        polyline.SetBulgeAt
+                    );
                     break;
                 }
 
+                case DxfPolyline2d heavy:
+                {
+                    double across = heavy.Normal.Z < 0.0 ? -by.X : by.X;
+
+                    if (heavy.PolyType != DxfPoly2dType.SimplePoly)
+                    {
+                        DxfPoly2dType type = heavy.PolyType;
+                        heavy.Straighten();
+                        List<DxfVertex2d> frame = heavy.ToList();
+
+                        for (int i = 0; i < held.Length && i < frame.Count; i++)
+                        {
+                            if (held[i])
+                            {
+                                GeoPoint3 at = frame[i].Position;
+                                frame[i].Position = new GeoPoint3(at.X + across, at.Y + by.Y, at.Z);
+                            }
+                        }
+
+                        heavy.ConvertToPolyType(type);
+                        break;
+                    }
+
+                    List<DxfVertex2d> vertices = heavy.ToList();
+                    StretchPolylineChain(
+                        vertices.Count,
+                        heavy.Closed,
+                        held,
+                        across,
+                        by.Y,
+                        i => new GeoPoint2(vertices[i].Position.X, vertices[i].Position.Y),
+                        (i, p) => vertices[i].Position = new GeoPoint3(p.X, p.Y, vertices[i].Position.Z),
+                        i => vertices[i].Bulge,
+                        (i, b) => vertices[i].Bulge = b
+                    );
+                    break;
+                }
+
+                case DxfSpline spline:
+                    StretchSpline(spline, held, by);
+                    break;
+
                 case DxfRotatedDimension rotated:
                 {
-                    var step = new GeoVector3(by.X, by.Y, 0.0);
+                    double dimLineZ = rotated.DimLinePoint.Z;
+                    GeoVector3 step = by;
                     rotated.XLine1Point = held[0] ? rotated.XLine1Point + step : rotated.XLine1Point;
                     rotated.XLine2Point = held[1] ? rotated.XLine2Point + step : rotated.XLine2Point;
                     GeoPoint3 line = held[2] ? rotated.DimLinePoint + step : rotated.DimLinePoint;
 
-                    // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin.
+                    // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin,
+                    // preserving its Z (AutoCAD 2021 keeps group 10 Z unchanged when stretching 14 or 10+14 in 3D).
                     var square = new GeoVector3(-Math.Sin(rotated.Rotation), Math.Cos(rotated.Rotation), 0.0);
                     double off = (line - rotated.XLine2Point).X * square.X + (line - rotated.XLine2Point).Y * square.Y;
-                    rotated.DimLinePoint = rotated.XLine2Point + square * off;
+                    GeoPoint3 dimLine = rotated.XLine2Point + square * off;
+                    rotated.DimLinePoint = new GeoPoint3(dimLine.X, dimLine.Y, dimLineZ);
+                    break;
+                }
+
+                case DxfAlignedDimension aligned:
+                {
+                    GeoVector3 oldAlong = aligned.XLine2Point - aligned.XLine1Point;
+                    var step = new GeoVector3(by.X, by.Y, 0.0);
+                    aligned.XLine1Point = held[0] ? aligned.XLine1Point + step : aligned.XLine1Point;
+                    aligned.XLine2Point = held[1] ? aligned.XLine2Point + step : aligned.XLine2Point;
+                    GeoPoint3 line = held[2] ? aligned.DimLinePoint + step : aligned.DimLinePoint;
+
+                    // Kept square across from the second origin along the new aligned direction, as AutoCAD 2021 keeps it.
+                    GeoVector3 along = aligned.XLine2Point - aligned.XLine1Point;
+                    double length = Math.Sqrt(along.X * along.X + along.Y * along.Y);
+                    GeoVector3 square;
+
+                    if (length > Tolerance.Default.EqualPoint)
+                    {
+                        square = new GeoVector3(-along.Y / length, along.X / length, 0.0);
+                    }
+                    else
+                    {
+                        double oldLength = Math.Sqrt(oldAlong.X * oldAlong.X + oldAlong.Y * oldAlong.Y);
+                        square =
+                            oldLength > Tolerance.Default.EqualPoint
+                                ? new GeoVector3(-oldAlong.Y / oldLength, oldAlong.X / oldLength, 0.0)
+                                : new GeoVector3(0.0, 1.0, 0.0);
+                    }
+
+                    double off = (line - aligned.XLine2Point).X * square.X + (line - aligned.XLine2Point).Y * square.Y;
+                    aligned.DimLinePoint = aligned.XLine2Point + square * off;
                     break;
                 }
 
                 case DxfArc arc:
-                    StretchArc(arc, held[0] ? by : default, held[1] ? by : default);
+                {
+                    var planar = new GeoVector2(by.X, by.Y);
+                    StretchArc(arc, held[0] ? planar : default, held[1] ? planar : default, by.Z);
                     break;
+                }
                 case DxfViewport frame:
                 {
                     // The frame becomes the box of its corners as moved, the model standing still on the sheet (AutoCAD 2021): a
@@ -518,7 +604,7 @@ namespace OpenCAD2D
                         if (held[i])
                         {
                             GeoPoint3 at = builder.Points[i];
-                            moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z);
+                            moves[i] = new GeoPoint3(at.X + by.X, at.Y + by.Y, at.Z + by.Z);
                         }
                     }
 
@@ -529,12 +615,122 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Moves held vertices of a light or heavy 2D polyline in its OCS and preserves arc sagitta where one end moves.</summary>
+        private static void StretchPolylineChain(
+            int count,
+            bool closed,
+            bool[] held,
+            double across,
+            double dy,
+            Func<int, GeoPoint2> getPoint,
+            Action<int, GeoPoint2> setPoint,
+            Func<int, double> getBulge,
+            Action<int, double> setBulge
+        )
+        {
+            var chords = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                chords[i] = (getPoint((i + 1) % count) - getPoint(i)).Length;
+            }
+
+            for (int i = 0; i < held.Length && i < count; i++)
+            {
+                if (held[i])
+                {
+                    GeoPoint2 at = getPoint(i);
+                    setPoint(i, new GeoPoint2(at.X + across, at.Y + dy));
+                }
+            }
+
+            // An arc with one end moved keeps its height off its chord, as AutoCAD 2021 stretches one: the half
+            // circle from (100, 200) to (100, 300) whose end goes to (100, 320) takes a bulge of 100 / 120.
+            for (int i = 0; i < (closed ? count : count - 1); i++)
+            {
+                double bulge = getBulge(i);
+
+                if (bulge == 0.0 || held[i] == held[(i + 1) % count])
+                {
+                    continue;
+                }
+
+                double chord = (getPoint((i + 1) % count) - getPoint(i)).Length;
+
+                if (chord <= 1E-12)
+                {
+                    setBulge(i, 0.0);
+                    continue;
+                }
+
+                double scaled = bulge * chords[i] / chord;
+                setBulge(i, double.IsNaN(scaled) || double.IsInfinity(scaled) ? 0.0 : scaled);
+            }
+        }
+
+        /// <summary>Moves held fit points (atomically refitting) or control points of a spline.</summary>
+        private static void StretchSpline(DxfSpline spline, bool[] held, GeoVector3 by)
+        {
+            GeoVector3 step = by;
+
+            if (spline.HasFitData)
+            {
+                DxfFitData data = spline.FitData;
+                var points = new List<GeoPoint3>(data.GetFitPoints());
+
+                for (int i = 0; i < held.Length && i < points.Count; i++)
+                {
+                    if (held[i])
+                    {
+                        points[i] = points[i] + step;
+                    }
+                }
+
+                // DxfSpline.FitData refuses CustomParameterization; fall back to Chord as DxfSpline.Refit does.
+                DxfKnotParameterizationEnum knotParam =
+                    data.KnotParam == DxfKnotParameterizationEnum.CustomParameterization
+                        ? DxfKnotParameterizationEnum.Chord
+                        : data.KnotParam;
+
+                try
+                {
+                    spline.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
+                    {
+                        StartTangent = data.StartTangent,
+                        EndTangent = data.EndTangent,
+                        TangentsExist = data.TangentsExist,
+                        KnotParam = knotParam,
+                        Periodic = data.Periodic,
+                    };
+                }
+                catch (ArgumentException exception)
+                {
+                    // FitData throws ArgumentException when stretching collapses all fit points to a single point or
+                    // yields a singular cubic system (e.g. dragging one end of a 2-point fit spline onto the other);
+                    // leave the spline atomically unchanged instead of half-moved.
+                    GeometryHelperLog.Debug("STRETCH: spline fit rebuild skipped: " + exception.Message);
+                }
+
+                return;
+            }
+
+            int controlCount = spline.NumControlPoints;
+
+            for (int i = 0; i < held.Length && i < controlCount; i++)
+            {
+                if (held[i])
+                {
+                    spline.SetControlPointAt(i, spline.GetControlPointAt(i) + step);
+                }
+            }
+        }
+
         /// <summary>
         /// Moves the ends of an arc, drawing it anew through them in its plane and its sense with the height of its middle off its
         /// chord kept, as AutoCAD 2021 stretches one: the arc of radius 10 from (100, 25) to (90, 35) whose start goes to
         /// (150, 25) keeps 2.929 and takes a radius of 159.37. An arc whose ends would meet moves whole by its start's move.
         /// </summary>
-        private static void StretchArc(DxfArc arc, GeoVector2 start, GeoVector2 end)
+        private static void StretchArc(DxfArc arc, GeoVector2 start, GeoVector2 end, double dz)
         {
             GeoPoint3 from = arc.StartPoint;
             GeoPoint3 to = arc.EndPoint;
@@ -550,7 +746,7 @@ namespace OpenCAD2D
 
             if (!(chord > 0.0) || !(reach > Tolerance.Default.EqualPoint))
             {
-                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, dz)));
                 return;
             }
 
@@ -576,14 +772,14 @@ namespace OpenCAD2D
                 || double.IsInfinity(centreY)
             )
             {
-                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, dz)));
                 return;
             }
 
             var centre = new GeoPoint2(centreX, centreY);
             double startAngle = Math.Atan2(a.Y - centre.Y, a.X - centre.X);
             double endAngle = Math.Atan2(b.Y - centre.Y, b.X - centre.X);
-            arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z);
+            arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z + dz);
             arc.Radius = radius;
 
             if (arc.Normal.Z < 0.0)

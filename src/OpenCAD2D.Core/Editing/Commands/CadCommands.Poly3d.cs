@@ -56,7 +56,7 @@ namespace OpenCAD2D
                     }
 
                     points.RemoveAt(points.Count - 1);
-                    c.Session.LastPoint = P2(points[points.Count - 1]);
+                    c.Session.SetLastPoint(points[points.Count - 1]);
                 }
                 else if (c.Input.Is("Close"))
                 {

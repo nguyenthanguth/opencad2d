@@ -239,6 +239,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The intersection reference at <paramref name="point"/> for <paramref name="entity"/> where another curve meets it,
+        /// as QDIM's <c>seTtings -&gt; Intersection</c> priority ties corner points; null when no second curve meets there.
+        /// </summary>
+        internal static DxfOsnapPointRef IntersectionAt(
+            CadDocument document,
+            int pointIndex,
+            DxfEntity entity,
+            GeoPoint2 point
+        ) => Crossing(document, pointIndex, entity, new GeoPoint3(point.X, point.Y, 0.0));
+
+        /// <summary>
         /// The reference of a point snapped where two objects cross: the line, arc, circle or light polyline drawn later first
         /// (group 331), the other second (332), each polyline with its segment (groups 91 and 92), its parameter on the first,
         /// as AutoCAD 2021 wrote a DIMLINEAR snapped to the crossing of two lines, and of a line drawn after a polyline across
@@ -991,7 +1002,8 @@ namespace OpenCAD2D
         /// end vertex where it turns clockwise), the parameters counted on from the arc's start, the end past a turn where it
         /// crosses 0: 5.235988 and 8.028514 for the arc from 300 to 100 degrees. A partial length's are nearest points of the arc
         /// at their angles counted so, 0.349066 and 1.745329 for one from 20 to 100 degrees. Then the arc's centre, at the
-        /// parameter of the arc's start.
+        /// parameter of the arc's start. When <paramref name="dimension"/> is null (such as in DIMREASSOCIATE), the whole arc's
+        /// start (0), end (1), and centre (2) references are returned directly.
         /// </summary>
         internal static DxfOsnapPointRef[] ArcLengthEnds(
             DxfEntity source,
@@ -999,10 +1011,9 @@ namespace OpenCAD2D
             GeoPoint2 center,
             double start,
             double sweep,
-            DxfArcDimension dimension
+            DxfArcDimension dimension = null
         )
         {
-            double least = Tolerance.Default.EqualPoint;
             GeoPoint3 startPoint;
             GeoPoint3 endPoint;
             GeoPoint3 centerPoint;
@@ -1022,27 +1033,37 @@ namespace OpenCAD2D
                 centerPoint = new GeoPoint3(center.X, center.Y, startPoint.Z);
             }
 
-            GeoPoint3[] ends = { dimension.XLine1Point, dimension.XLine2Point };
             var references = new DxfOsnapPointRef[3];
 
-            for (int i = 0; i < 2; i++)
+            if (dimension == null)
             {
-                GeoPoint3 end = ends[i];
-                var at = new GeoPoint2(end.X, end.Y);
-                references[i] =
-                    !dimension.IsPartial && Distance(at, startPoint) <= least
-                        ? new DxfOsnapPointRef(i, startType, source.Handle, marker, start, startPoint, null)
-                    : !dimension.IsPartial && Distance(at, endPoint) <= least
-                        ? new DxfOsnapPointRef(i, endType, source.Handle, marker, start + sweep, endPoint, null)
-                    : new DxfOsnapPointRef(
-                        i,
-                        DxfOsnapType.Nearest,
-                        source.Handle,
-                        marker,
-                        start + Normal(AngleOf(at, center) - start),
-                        end,
-                        null
-                    );
+                references[0] = new DxfOsnapPointRef(0, startType, source.Handle, marker, start, startPoint, null);
+                references[1] = new DxfOsnapPointRef(1, endType, source.Handle, marker, start + sweep, endPoint, null);
+            }
+            else
+            {
+                double least = Tolerance.Default.EqualPoint;
+                GeoPoint3[] ends = { dimension.XLine1Point, dimension.XLine2Point };
+
+                for (int i = 0; i < 2; i++)
+                {
+                    GeoPoint3 end = ends[i];
+                    var at = new GeoPoint2(end.X, end.Y);
+                    references[i] =
+                        !dimension.IsPartial && Distance(at, startPoint) <= least
+                            ? new DxfOsnapPointRef(i, startType, source.Handle, marker, start, startPoint, null)
+                        : !dimension.IsPartial && Distance(at, endPoint) <= least
+                            ? new DxfOsnapPointRef(i, endType, source.Handle, marker, start + sweep, endPoint, null)
+                        : new DxfOsnapPointRef(
+                            i,
+                            DxfOsnapType.Nearest,
+                            source.Handle,
+                            marker,
+                            start + Normal(AngleOf(at, center) - start),
+                            end,
+                            null
+                        );
+                }
             }
 
             references[2] = new DxfOsnapPointRef(
@@ -1913,6 +1934,8 @@ namespace OpenCAD2D
                         : (GeoPoint3?)null;
                 case DxfRadialDimension radial:
                     return index == 1 ? radial.Center : (GeoPoint3?)null;
+                case DxfRadialDimensionLarge jogged:
+                    return index == 1 ? jogged.Center : (GeoPoint3?)null;
                 case DxfDiametricDimension diametric:
                     return index == 1 ? Lerp(diametric.ChordPoint, diametric.FarChordPoint, 0.5) : (GeoPoint3?)null;
                 case DxfPoint3AngularDimension angular:
@@ -1972,16 +1995,20 @@ namespace OpenCAD2D
             double? oldRadius = null;
 
             if (
-                (dimension is DxfRadialDimension || dimension is DxfDiametricDimension)
-                && objects.TryGetValue(1, out DxfEntity round)
+                (
+                    dimension is DxfRadialDimension
+                    || dimension is DxfDiametricDimension
+                    || dimension is DxfRadialDimensionLarge
+                ) && objects.TryGetValue(1, out DxfEntity round)
             )
             {
                 radius =
                     round is DxfCircle circle ? circle.Radius
                     : round is DxfArc arc ? arc.Radius
                     : (double?)null;
-                oldRadius = dimension is DxfRadialDimension r
-                    ? Distance(r.ChordPoint, r.Center)
+                oldRadius =
+                    dimension is DxfRadialDimension r ? Distance(r.ChordPoint, r.Center)
+                    : dimension is DxfRadialDimensionLarge j ? Distance(j.ChordPoint, j.Center)
                     : Distance(
                         ((DxfDiametricDimension)dimension).ChordPoint,
                         ((DxfDiametricDimension)dimension).FarChordPoint
@@ -2112,6 +2139,21 @@ namespace OpenCAD2D
                     break;
                 }
 
+                case DxfRadialDimensionLarge jogged when radius.HasValue:
+                {
+                    GeoPoint3 center = points[1];
+                    GeoVector3 delta = center - jogged.Center;
+                    GeoVector3 outward = Unit(jogged.ChordPoint - jogged.Center);
+                    GeoPoint3 oldChord = jogged.ChordPoint;
+                    GeoPoint3 newChord = center + outward * radius.Value;
+                    jogged.Center = center;
+                    jogged.OverrideCenter = jogged.OverrideCenter + delta;
+                    jogged.JogPoint = jogged.JogPoint + delta;
+                    jogged.ChordPoint = newChord;
+                    jogged.TextPosition = jogged.TextPosition + (newChord - oldChord);
+                    break;
+                }
+
                 case DxfPoint3AngularDimension angular:
                 {
                     GeoPoint3 start = points.TryGetValue(0, out GeoPoint3 a) ? a : angular.XLine1Point;
@@ -2200,7 +2242,10 @@ namespace OpenCAD2D
             int[] whole =
                 dimension is DxfPoint3AngularDimension || dimension is DxfArcDimension ? new[] { 0, 1, 2 }
                 : dimension is DxfLineAngularDimension2 ? new[] { 0, 1, 2, 3 }
-                : dimension is DxfRadialDimension || dimension is DxfDiametricDimension ? new[] { 1 }
+                : dimension is DxfRadialDimension
+                || dimension is DxfDiametricDimension
+                || dimension is DxfRadialDimensionLarge
+                    ? new[] { 1 }
                 : new[] { 0, 1 };
             shift = default;
 

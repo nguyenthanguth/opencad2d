@@ -129,7 +129,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Contains("Enter image option [?/Detach/Path/Reload/Unload/Attach] <Attach>: A", session.History);
             Assert.Contains("Base image size: Width: 10.584811, Height: 7.938608, Millimeters", session.History);
-            Assert.Contains("Specify scale factor <1>:", session.History);
+            Assert.Contains("Specify scale factor or [Unit] <1>:", session.History);
             Assert.Contains("Specify rotation angle <0>:", session.History);
 
             DxfRasterImage image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
@@ -651,7 +651,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1.0000", ShownProperty(document, img1.Handle, "Scale"));
 
             // Switching INSUNITS back to 0 makes AutoCAD LIST report Scale: 0.4167 for the 0.416667-wide image.
-            document.Database.Insunits = DxfUnits.Undefined;
+            Run(session, "SETVAR", "INSUNITS", "0");
             Assert.Equal("0.4167", ShownProperty(document, img1.Handle, "Scale"));
         }
 

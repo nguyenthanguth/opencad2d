@@ -101,6 +101,10 @@ namespace OpenCAD2D
 
         /// <summary>Takes the clip boundary off underlays, as PDFCLIP Delete does: each shows its whole page again.</summary>
         internal static CadEditResult RemoveClipping(CadDocument document, IReadOnlyList<string> handles) =>
-            Edit(document, handles, "PDFCLIP", "Clip boundary", "Whole page", underlay => underlay.ClearClipBoundary());
+            Edit(document, handles, "PDFCLIP", "Clip boundary", "Whole page", underlay =>
+            {
+                underlay.ClearClipBoundary();
+                underlay.IsClipped = false;
+            });
     }
 }

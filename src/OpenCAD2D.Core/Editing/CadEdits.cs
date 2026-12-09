@@ -218,6 +218,7 @@ namespace OpenCAD2D
                         CadDimAssociation.TieCopies(s, copies);
                         CadViewportClips.TieCopies(s, copies, transform, how);
                         CadHatchAssociation.TieCopies(s, copies);
+                        CadCommands.TieCopiedGroups(s, copies);
 
                         foreach (string handle in handles)
                         {
@@ -319,7 +320,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Plans one pick of OFFSET: the curve offset to the side of a point (or through it where the distance is below
-        /// nought), the copies added to the space of the curve and the curve erased where asked.
+        /// nought), the copies added to the space of the curve and the curve erased where asked. Lightweight polylines
+        /// follow the session's <c>OFFSETGAPTYPE</c> (<c>0</c> extend, <c>1</c> fillet, <c>2</c> chamfer) and preserve
+        /// per-vertex start and end widths.
         /// </summary>
         /// <param name="session">The session whose tolerance and drawing it is.</param>
         /// <param name="handle">The handle of the curve.</param>

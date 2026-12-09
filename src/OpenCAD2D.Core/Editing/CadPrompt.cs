@@ -419,14 +419,30 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether this selection prompt is removing members from a group (-GROUP Remove / GROUPEDIT Remove), writing
-        /// <c>"N found, M removed"</c> or <c>"N found, unable to remove"</c> per pick as AutoCAD 2021 does.
+        /// <c>"N found, M removed"</c> or <c>"N found, unable to remove"</c> (with remaining <c>", K total"</c> from the
+        /// second pick onward) as AutoCAD 2021 does.
         /// </summary>
         internal bool RemovesFromGroup { get; private set; }
 
+        /// <summary>
+        /// Existing member handles of the target group for <c>-GROUP Add/Remove</c> and <c>GROUPEDIT Add/Remove</c>:
+        /// used to report existing members as duplicates immediately when adding and to report remaining member totals
+        /// on subsequent picks when adding or removing, matching AutoCAD 2021.
+        /// </summary>
+        internal ISet<string> GroupMembers { get; private set; }
+
+        /// <summary>Marks a selection prompt as adding members to a group whose existing handles are <paramref name="members"/> (<see cref="GroupMembers"/>).</summary>
+        internal CadPrompt AddingToGroup(ISet<string> members)
+        {
+            GroupMembers = members;
+            return this;
+        }
+
         /// <summary>Formats pick counts as AutoCAD 2021's group-member removal prompt (<see cref="RemovesFromGroup"/>).</summary>
-        internal CadPrompt RemovingFromGroup()
+        internal CadPrompt RemovingFromGroup(ISet<string> members = null)
         {
             RemovesFromGroup = true;
+            GroupMembers = members;
             return this;
         }
 

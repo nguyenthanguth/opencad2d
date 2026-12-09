@@ -44,7 +44,7 @@ namespace OpenCAD2D.UnitTest
             string before = document.Database.ToText();
 
             Run(session, "DCO");
-            Assert.Equal("Specify a second extension line origin or [Select/Undo] <Select>:", session.PromptText);
+            Assert.Equal("Specify second extension line origin or [Select/Undo] <Select>:", session.PromptText);
             Run(session, P(250, 0));
             Assert.StartsWith("Dimension text = 150", session.History.Last(), StringComparison.Ordinal);
             Run(session, P(300, 10), P(400, 0), "U");
@@ -192,7 +192,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             Run(session, "QDIM", circles, Enter, "E", P(100, 0), "X", "C", P(50, -50));
-            Assert.Contains("One dimension point removed.", session.History);
+            Assert.Contains("One dimension point removed", session.History);
             Assert.Empty(All<DxfRotatedDimension>(document.ModelSpace));
             Assert.Contains(
                 "No dimensions made: the geometry selected has nothing to dimension that way.",

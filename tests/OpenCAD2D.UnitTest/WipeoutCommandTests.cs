@@ -136,7 +136,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "WIPEOUT", P(10, 10), P(20, 10), P(30, 10), Enter);
 
             Assert.Empty(All<DxfWipeout>(document.ModelSpace));
-            Assert.Contains("*Invalid* The points do not close an area.", session.History);
+            Assert.DoesNotContain("*Invalid* The points do not close an area.", session.History);
         }
 
         [Fact]

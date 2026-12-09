@@ -55,18 +55,18 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 over = c.Input.Point;
-            var probe = new DxfRadialDimensionLarge(
-                P3(center),
-                P3(center),
-                P3(over),
-                P3(over),
-                0.0,
-                string.Empty,
-                null
-            );
-            c.Write("Dimension text = " + Words(style, probe, radius, null, string.Empty));
             string text = null;
             double? textAngle = null;
+
+            if (IsExplodedDim(c))
+            {
+                yield return DimTextPrompt(c, style, radius);
+                ReadDimText(c, ref text);
+            }
+            else
+            {
+                c.Write("Dimension text = " + DimTextDefault(c, style, radius, false));
+            }
 
             while (true)
             {
@@ -158,8 +158,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // AutoCAD 2021 writes DIMJOGANG on every jogged radius, the style's own too: 1070 50, 1040 45.
-            AddedHandle(Place(c, style, TextHeight(c, style), made, picture, always: 50));
+            // AutoCAD 2021 writes DIMJOGANG on every jogged radius, the style's own too: 1070 50, 1040 45,
+            // and ties its center to the circle or arc under DIMASSOC 2.
+            CadDimAssociation.Tie(
+                c,
+                AddedHandle(Place(c, style, TextHeight(c, style), made, picture, always: 50)),
+                CadDimAssociation.CenterOf(picked)
+            );
         }
 
         private static GeoPoint2 Middle2(GeoPoint2 a, GeoPoint2 b) =>
@@ -209,7 +214,7 @@ namespace OpenCAD2D
                 text ?? string.Empty,
                 null
             );
-            string words = Words(style, probe, radius, text, "R");
+            string words = Words(c, style, probe, radius, text, "R");
             Sizes(
                 style,
                 Dimscale(c),

@@ -590,6 +590,7 @@ namespace OpenCAD2D.UnitTest
 
             // DIMSPACE rejects locked dim as target to space.
             Run(session, "DIMSPACE", new[] { freeDim.Handle }, new[] { lockedDim.Handle }, Enter, "10");
+            Assert.DoesNotContain("Invalid Input.", session.History);
             Assert.Equal(lockedLineYBefore, Entity<DxfRotatedDimension>(document, lockedDim.Handle).DimLinePoint.Y, 9);
 
             // DIMSPACE allows locked dim as base (not modified) to space an unlocked target, as AutoCAD 2021 does.

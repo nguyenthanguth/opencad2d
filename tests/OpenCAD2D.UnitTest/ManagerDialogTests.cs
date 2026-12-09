@@ -772,7 +772,7 @@ namespace OpenCAD2D.UnitTest
 
             // PICKSTYLE 1: the pick of C takes in the members of G1 and G2 (not D, whose group G3 only A belongs to).
             Run(session, "UNGROUP", new[] { h[2] });
-            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>", session.PromptText);
             Run(session, Enter);
 
             // The pick's group made last is exploded first, as AutoCAD 2021 offers it; the group only a member added belongs to is not touched.
@@ -791,7 +791,7 @@ namespace OpenCAD2D.UnitTest
             document.Selection.Set(new[] { h[0], h[1], h[2] });
 
             Run(session, "UNGROUP");
-            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>", session.PromptText);
             Run(session, Enter);
 
             // The selection's newest object, C, is in both groups, and the group made last is offered first.

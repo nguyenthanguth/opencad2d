@@ -1542,25 +1542,26 @@ namespace OpenCAD2D
                     if (redefine)
                     {
                         Redefine(s.Database.BlockTable[whole], other, ofFile ? null : other.BlockTable[block]);
-                        return;
                     }
-
-                    if (ofFile)
+                    else if (ofFile)
                     {
                         s.Database.Insert(whole, other, true);
-                        return;
                     }
-
-                    // An INSERT of the block made in the other drawing and copied over brings the block with what it places, as
-                    // AutoCAD's deep clone does; the copy itself is taken out again, the block staying.
-                    var carrier = new DxfBlockReference(GeoPoint3.Origin, other.BlockTable[block]);
-                    other.ModelSpace.AppendEntity(carrier);
-                    IReadOnlyList<DxfEntity> copies = other.WblockCloneObjects(new[] { carrier }, space.Block);
-
-                    foreach (DxfEntity copy in copies)
+                    else
                     {
-                        copy.Erase();
+                        // An INSERT of the block made in the other drawing and copied over brings the block with what it places, as
+                        // AutoCAD's deep clone does; the copy itself is taken out again, the block staying.
+                        var carrier = new DxfBlockReference(GeoPoint3.Origin, other.BlockTable[block]);
+                        other.ModelSpace.AppendEntity(carrier);
+                        IReadOnlyList<DxfEntity> copies = other.WblockCloneObjects(new[] { carrier }, space.Block);
+
+                        foreach (DxfEntity copy in copies)
+                        {
+                            copy.Erase();
+                        }
                     }
+
+                    SyncRasterVariablesUnit(s.Database);
                 }
             );
 

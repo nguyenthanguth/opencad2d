@@ -221,7 +221,7 @@ namespace OpenCAD2D
 
                     // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the segment left last
                     // is the one drawn last, as it goes on from it.
-                    c.Session.LastPoint = points[points.Count - 1];
+                    c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
 
                     if (points.Count >= 2)
                     {
@@ -385,7 +385,7 @@ namespace OpenCAD2D
 
                 if (fromLength)
                 {
-                    c.Session.LastPoint = next;
+                    c.Session.SetLastPoint(P3(next, elevation));
                 }
 
                 RememberLast(c, next, leaving, arcs, elevation);
@@ -495,6 +495,7 @@ namespace OpenCAD2D
         )
         {
             var tangents = new List<GeoVector2> { c.Session.LastSegment ?? new GeoVector2(1.0, 0.0) };
+            double elevation = c.Session.LastPointZ;
             points.Add(start);
             bulges.Add(0.0);
             bool arcs = false;
@@ -595,7 +596,7 @@ namespace OpenCAD2D
                     arcs = false;
 
                     // The vertex left last is the last point again, so that a relative point goes on from it.
-                    c.Session.LastPoint = points[points.Count - 1];
+                    c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
                     continue;
                 }
 
@@ -739,7 +740,7 @@ namespace OpenCAD2D
 
                         if (fromLength)
                         {
-                            c.Session.LastPoint = next;
+                            c.Session.SetLastPoint(P3(next, elevation));
                         }
                     }
 
@@ -753,7 +754,7 @@ namespace OpenCAD2D
 
                 if (fromLength)
                 {
-                    c.Session.LastPoint = next;
+                    c.Session.SetLastPoint(P3(next, elevation));
                 }
             }
         }

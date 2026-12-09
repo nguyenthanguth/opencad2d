@@ -358,7 +358,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "UNGROUP");
-            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>", session.PromptText);
             Run(session, Enter);
 
             Assert.False(document.Database.GroupDictionary.Contains(exploded));
@@ -379,7 +379,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Run(session, "UNGROUP", new[] { h[2] });
-            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>", session.PromptText);
             Run(session, Enter);
 
             Assert.False(document.Database.GroupDictionary.Contains(exploded));

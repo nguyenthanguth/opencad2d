@@ -34,35 +34,53 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// DIMREASSOCIATE: the dimensions selected, then for each its points asked again, as AutoCAD asks them: a linear or an
-        /// aligned one "Specify first extension line origin or [Select object] &lt;next&gt;:" and "Specify second extension line
-        /// origin &lt;next&gt;:", Select object tying both to a line, a polyline segment, an arc or a circle; a radius or a diameter "Select arc or circle
-        /// &lt;next&gt;:"; an angle of an arc "Select arc &lt;next&gt;:". A point picked with an object snap ties that point
-        /// there and the dimension moves to it; Enter keeps the point as it is tied, and a point given with no snap of an
-        /// object keeps it too. Other dimensions are passed over.
+        /// DIMREASSOCIATE: writes "Select dimensions to reassociate ...", selects dimensions (or all disassociated
+        /// dimensions in the current space via [Disassociated]), then asks each selected dimension for its points again
+        /// as AutoCAD 2021 asks them across all dimension kinds: linear/aligned, 2-line angular, 3-point/arc/circle
+        /// angular, radial/diameter/jogged, arc length, and ordinate.
         /// </summary>
         private static IEnumerable<CadPrompt> DimReassociate(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfDimension))
+            c.Write("Select dimensions to reassociate ...");
+
+            foreach (
+                CadPrompt prompt in c.SelectObjectsOf(
+                    "Select objects",
+                    e => e is DxfDimension,
+                    new[] { "Disassociated" }
+                )
+            )
             {
                 yield return prompt;
             }
 
             var dimensions = new List<string>();
 
-            foreach (string handle in c.Selected)
+            if (c.Input.Is("Disassociated"))
             {
-                DxfEntity entity = c.Document.FindEntity(handle);
+                Func<string, bool> refEditLocked = c.Document.RefEditLockTest();
 
-                if (
-                    entity is DxfRotatedDimension
-                    || entity is DxfAlignedDimension
-                    || entity is DxfRadialDimension
-                    || entity is DxfDiametricDimension
-                    || entity is DxfPoint3AngularDimension
-                )
+                foreach (DxfEntity entity in c.Space.Block)
                 {
-                    dimensions.Add(handle);
+                    if (
+                        entity is DxfDimension dim
+                        && !dim.IsErased
+                        && (dim.DimAssoc == null || dim.DimAssoc.PointReferences.Count == 0)
+                        && !CadCommandContext.IsOnLockedLayer(c.Document, dim, dim.Handle, refEditLocked)
+                    )
+                    {
+                        dimensions.Add(dim.Handle);
+                    }
+                }
+            }
+            else
+            {
+                foreach (string handle in c.Selected)
+                {
+                    if (c.Document.FindEntity(handle) is DxfDimension)
+                    {
+                        dimensions.Add(handle);
+                    }
                 }
             }
 
@@ -174,40 +192,241 @@ namespace OpenCAD2D
                         changed |= Take(c, references, 1);
                     }
                 }
-                else if (dimension is DxfPoint3AngularDimension)
+                else if (dimension is DxfLineAngularDimension2)
                 {
-                    yield return CadPrompt.ForEntity("Select arc", null, "next");
+                    DxfLine firstLine = null;
+                    DxfLine secondLine = null;
 
-                    if (
-                        c.Input.Kind == CadInputKind.Selection
-                        && c.Document.FindEntity(c.Input.Handles[0]) is DxfArc arc
-                    )
+                    while (true)
                     {
-                        foreach (DxfOsnapPointRef reference in CadDimAssociation.ArcEnds(arc))
+                        yield return CadPrompt.ForEntity("Select first line", null, "next");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
                         {
-                            references[reference.PointIndex] = reference;
+                            break;
                         }
 
+                        if (c.Document.FindEntity(c.Input.Handles[0]) is DxfLine line1)
+                        {
+                            firstLine = line1;
+                            break;
+                        }
+
+                        c.Write("Object selected is not a line.");
+                    }
+
+                    while (true)
+                    {
+                        yield return CadPrompt.ForEntity("Select second line", null, "next");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            break;
+                        }
+
+                        if (c.Document.FindEntity(c.Input.Handles[0]) is DxfLine line2)
+                        {
+                            secondLine = line2;
+                            break;
+                        }
+
+                        c.Write("Object selected is not a line.");
+                    }
+
+                    // AutoCAD 2021 writes the line selected second as XLine1 (indices 0, 1) and the first as XLine2 (2, 3).
+                    if (secondLine != null)
+                    {
+                        DxfOsnapPointRef[] ends = CadDimAssociation.LineEnds(secondLine);
+                        references[0] = ends[0];
+                        references[1] = ends[1];
+                        changed = true;
+                    }
+
+                    if (firstLine != null)
+                    {
+                        DxfOsnapPointRef[] ends = CadDimAssociation.LineEnds(firstLine);
+                        references[2] = CadDimAssociation.Renumbered(ends[0], 2);
+                        references[3] = CadDimAssociation.Renumbered(ends[1], 3);
                         changed = true;
                     }
                 }
-                else
+                else if (dimension is DxfPoint3AngularDimension angular)
                 {
-                    yield return CadPrompt.ForEntity("Select arc or circle", null, "next");
+                    yield return CadPrompt.ForPoint(
+                        "Specify angle vertex",
+                        null,
+                        new[] { "Select arc or circle" },
+                        "next"
+                    );
 
-                    if (c.Input.Kind == CadInputKind.Selection)
+                    if (c.Input.Is("Select arc or circle"))
                     {
+                        while (true)
+                        {
+                            yield return CadPrompt.ForEntity("Select arc or circle", null, "next");
+
+                            if (c.Input.Kind != CadInputKind.Selection)
+                            {
+                                break;
+                            }
+
+                            DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+
+                            if (picked is DxfArc arc)
+                            {
+                                foreach (DxfOsnapPointRef reference in CadDimAssociation.ArcEnds(arc))
+                                {
+                                    references[reference.PointIndex] = reference;
+                                }
+
+                                changed = true;
+                                break;
+                            }
+
+                            if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
+                            {
+                                GeoPoint2 oldVertex = P2(angular.CenterPoint);
+                                GeoVector2 v1 = P2(angular.XLine1Point) - oldVertex;
+                                GeoVector2 v2 = P2(angular.XLine2Point) - oldVertex;
+                                double a1 = v1.Length > c.Session.Tolerance.EqualPoint ? Math.Atan2(v1.Y, v1.X) : 0.0;
+                                double a2 =
+                                    v2.Length > c.Session.Tolerance.EqualPoint ? Math.Atan2(v2.Y, v2.X) : Math.PI / 2.0;
+                                GeoPoint2 center = P2(circle.Center);
+                                GeoPoint2 on1 = center + new GeoVector2(Math.Cos(a1), Math.Sin(a1)) * circle.Radius;
+                                GeoPoint2 on2 = center + new GeoVector2(Math.Cos(a2), Math.Sin(a2)) * circle.Radius;
+
+                                foreach (
+                                    DxfOsnapPointRef reference in CadDimAssociation.CircleAngle(
+                                        c.Document,
+                                        circle,
+                                        on1,
+                                        on2,
+                                        null
+                                    )
+                                )
+                                {
+                                    references[reference.PointIndex] = reference;
+                                }
+
+                                changed = true;
+                                break;
+                            }
+
+                            c.Write("Object selected is not an arc or circle.");
+                        }
+                    }
+                    else
+                    {
+                        changed |= Take(c, references, 2);
+                        yield return CadPrompt.ForPoint("Specify first angle endpoint", null, null, "next");
+                        changed |= Take(c, references, 0);
+                        yield return CadPrompt.ForPoint("Specify second angle endpoint", null, null, "next");
+                        changed |= Take(c, references, 1);
+                    }
+                }
+                else if (dimension is DxfOrdinateDimension)
+                {
+                    yield return CadPrompt.ForPoint("Specify feature location", null, null, "next");
+
+                    if (Take(c, references, 1))
+                    {
+                        references[1] = CadDimAssociation.WithoutLastPoint(references[1]);
+                        changed = true;
+                    }
+                }
+                else if (dimension is DxfArcDimension)
+                {
+                    while (true)
+                    {
+                        yield return CadPrompt.ForEntity("Select arc or polyline arc segment");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            break;
+                        }
+
+                        DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
+
+                        if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
+                        {
+                            double arcSweep = Turned(arc.EndAngle - arc.StartAngle);
+                            arcSweep = arcSweep <= 1E-12 ? 2.0 * Math.PI : arcSweep;
+
+                            foreach (
+                                DxfOsnapPointRef reference in CadDimAssociation.ArcLengthEnds(
+                                    arc,
+                                    0,
+                                    P2(arc.Center),
+                                    arc.StartAngle,
+                                    arcSweep
+                                )
+                            )
+                            {
+                                references[reference.PointIndex] = reference;
+                            }
+
+                            changed = true;
+                            break;
+                        }
+
+                        if (
+                            picked is DxfPolyline polyline
+                            && CadDimAssociation.ArcSegmentAt(
+                                polyline,
+                                c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null,
+                                out GeoPoint2 center,
+                                out _,
+                                out double start,
+                                out double sweep,
+                                out int marker
+                            )
+                        )
+                        {
+                            foreach (
+                                DxfOsnapPointRef reference in CadDimAssociation.ArcLengthEnds(
+                                    polyline,
+                                    marker,
+                                    center,
+                                    start,
+                                    sweep
+                                )
+                            )
+                            {
+                                references[reference.PointIndex] = reference;
+                            }
+
+                            changed = true;
+                            break;
+                        }
+
+                        c.Write("Object selected is not an arc or polyline arc segment.");
+                    }
+                }
+                else if (
+                    dimension is DxfRadialDimension
+                    || dimension is DxfDiametricDimension
+                    || dimension is DxfRadialDimensionLarge
+                )
+                {
+                    while (true)
+                    {
+                        yield return CadPrompt.ForEntity("Select arc or circle", null, "next");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            break;
+                        }
+
                         DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
 
                         if (picked is DxfCircle || picked is DxfArc)
                         {
                             references[1] = CadDimAssociation.CenterOf(picked)[0];
                             changed = true;
+                            break;
                         }
-                        else
-                        {
-                            c.Write("Object selected is not a circle or arc.");
-                        }
+
+                        c.Write("Object selected is not a circle or arc.");
                     }
                 }
 
@@ -247,7 +466,7 @@ namespace OpenCAD2D
 
             if (reference == null)
             {
-                c.Write("The point is on no object to tie it to.");
+                c.Write("Dimension point not reassociated.");
                 return false;
             }
 
@@ -310,27 +529,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// DIMDISASSOCIATE: the associative dimensions selected untied from their objects, keeping their points, as AutoCAD's,
-        /// which then says how many: "2 disassociated."; the others passed over.
+        /// DIMDISASSOCIATE: writes "Select dimensions to disassociate ...", unties selected associative dimensions from their
+        /// objects (keeping their points), counts non-associative selected dimensions as well ("2 disassociated."), and exits
+        /// quietly when no unlocked dimensions are selected.
         /// </summary>
         private static IEnumerable<CadPrompt> DimDisassociate(CadCommandContext c)
         {
+            c.Write("Select dimensions to disassociate ...");
+
             foreach (CadPrompt prompt in c.SelectObjectsOf("Select objects", e => e is DxfDimension))
             {
                 yield return prompt;
             }
 
             var tied = new List<string>();
+            int alreadyUntied = 0;
 
             foreach (string handle in c.Selected)
             {
-                if (c.Document.FindEntity(handle) is DxfDimension dimension && dimension.DimAssoc != null)
+                if (c.Document.FindEntity(handle) is DxfDimension dimension)
                 {
-                    tied.Add(handle);
+                    if (dimension.DimAssoc != null)
+                    {
+                        tied.Add(handle);
+                    }
+                    else
+                    {
+                        alreadyUntied++;
+                    }
                 }
             }
 
-            int disassociated = 0;
+            if (tied.Count == 0 && alreadyUntied == 0)
+            {
+                yield break;
+            }
+
+            int disassociated = alreadyUntied;
 
             if (tied.Count > 0)
             {
@@ -356,7 +591,7 @@ namespace OpenCAD2D
 
                 if (applied.Succeeded)
                 {
-                    disassociated = tied.Count;
+                    disassociated += tied.Count;
                 }
             }
 

@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using SkiaSharp;
@@ -295,6 +296,71 @@ namespace OpenCAD2D.Wpf.UnitTest
                     dialog.Error
                 );
                 Assert.False(dialog.CanOk);
+            }
+        }
+
+        [Fact]
+        public void TheImageDialog_UsesInsunits_AndSyncsLegacyGroup72ZeroOnOpen()
+        {
+            using (var folder = new TestFolder())
+            {
+                string png254 = Path.Combine(folder.FullPath, "dpi254.png");
+                var source = BitmapSource.Create(
+                    40,
+                    30,
+                    254.0,
+                    254.0,
+                    PixelFormats.Bgr24,
+                    null,
+                    new byte[40 * 30 * 3],
+                    40 * 3
+                );
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(source));
+
+                using (FileStream stream = File.Create(png254))
+                {
+                    encoder.Save(stream);
+                }
+
+                // Legacy saved metric drawing: INSUNITS = Millimeters (4) with RASTERVARIABLES group 72 = 0.
+                // AutoCAD 2021 (pe.utf8.txt:36-122) syncs group 72 to Millimeter (1) on open and uses Millimeters.
+                DxfDatabase legacyDb = CadTemplate.CreateMetric();
+                DxfRasterVariables.GetRasterVariables(legacyDb).UserScale = DxfUnit.None;
+                string legacyPath = folder.Write("legacy-dpi.dxf", legacyDb);
+
+                var model = new MainViewModel();
+                Assert.True(model.Open(legacyPath));
+                Assert.Equal(
+                    DxfUnit.Millimeter,
+                    DxfRasterVariables.GetRasterVariables(model.Document.Database).UserScale
+                );
+
+                var legacy = new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
+                {
+                    FileName = png254,
+                };
+                Assert.Equal("Millimeters", legacy.UnitText);
+                Assert.Equal("40 × 30 px · 1 px = 0.1 mm", legacy.UnitSecond);
+
+                // Even if group 72 is stale (0) in memory while INSUNITS is Centimeters (5), the dialog uses INSUNITS
+                model.Document.Database.Insunits = DxfUnits.Centimeters;
+                DxfRasterVariables.GetRasterVariables(model.Document.Database).UserScale = DxfUnit.None;
+                var inCm = new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
+                {
+                    FileName = png254,
+                };
+                Assert.Equal("Centimeters", inCm.UnitText);
+                Assert.Equal("40 × 30 px · 1 px = 0.01 cm", inCm.UnitSecond);
+
+                // INSUNITS = Undefined (0) shows Unitless with width 1 unit
+                model.Document.Database.Insunits = DxfUnits.Undefined;
+                var inUnitless = new AttachReferenceViewModel(new CadAttachRequest(model.Document, CadAttachKind.Image))
+                {
+                    FileName = png254,
+                };
+                Assert.Equal("Unitless", inUnitless.UnitText);
+                Assert.Equal("40 × 30 px · width 1 unit", inUnitless.UnitSecond);
             }
         }
 

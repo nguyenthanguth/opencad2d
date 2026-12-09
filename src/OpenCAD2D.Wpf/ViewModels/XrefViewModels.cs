@@ -1151,7 +1151,7 @@ namespace OpenCAD2D.Wpf
                         + " · 1 px = "
                         + (Request.BaseWidth / Request.PixelWidth).ToString("0.####", CultureInfo.InvariantCulture)
                         + " "
-                        + UnitShort(Request.Document.Database.Insunits)
+                        + UnitShort(Request.Units)
                     : pixels + " · width 1 unit";
             }
         }
@@ -1352,10 +1352,16 @@ namespace OpenCAD2D.Wpf
                     return "cm";
                 case DxfUnits.Meters:
                     return "m";
+                case DxfUnits.Kilometers:
+                    return "km";
                 case DxfUnits.Inches:
                     return "in";
                 case DxfUnits.Feet:
                     return "ft";
+                case DxfUnits.Yards:
+                    return "yd";
+                case DxfUnits.Miles:
+                    return "mi";
                 default:
                     return "units";
             }

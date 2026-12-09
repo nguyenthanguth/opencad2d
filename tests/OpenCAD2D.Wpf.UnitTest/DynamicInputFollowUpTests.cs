@@ -281,8 +281,8 @@ namespace OpenCAD2D.Wpf.UnitTest
         [InlineData("DIMLINEAR|1000,1000", "Specify second extension line origin")]
         [InlineData("DIMALIGNED|1000,1000", "Specify second extension line origin")]
         [InlineData("DIMANGULAR||1000,1000", "Specify first angle endpoint")]
-        [InlineData("DIMLINEAR|0,-500|1000,-500|500,-900|DIMCONTINUE", "Specify a second extension line origin")]
-        [InlineData("DIMLINEAR|0,-500|1000,-500|500,-900|DIMBASELINE", "Specify a second extension line origin")]
+        [InlineData("DIMLINEAR|0,-500|1000,-500|500,-900|DIMCONTINUE", "Specify second extension line origin")]
+        [InlineData("DIMLINEAR|0,-500|1000,-500|500,-900|DIMBASELINE", "Specify second extension line origin")]
         [InlineData("REVCLOUD|P|1000,1000", "Specify next point")]
         public void ASecondPointFromABasePoint_ShowsTheLengthAndTheAngle_AsAutoCadsPolarDefault(
             string typed,

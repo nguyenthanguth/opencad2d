@@ -180,6 +180,25 @@ namespace OpenCAD2D
             return all;
         }
 
+        /// <summary>Gets the live handles from <see cref="PreviousSelection"/> that belong to the current working space.</summary>
+        internal List<string> PreviousWorkingSpaceHandles()
+        {
+            var previous = new List<string>();
+
+            foreach (string handle in _previous)
+            {
+                if (
+                    Document.FindEntity(handle) != null
+                    && ReferenceEquals(Document.FindSpace(handle), Document.WorkingSpace)
+                )
+                {
+                    previous.Add(handle);
+                }
+            }
+
+            return previous;
+        }
+
         /// <summary>An option typed at "Select objects:", by its capital letters or whole.</summary>
         private bool SelectOption(string option, string echo)
         {
@@ -223,18 +242,7 @@ namespace OpenCAD2D
 
                     return Gather(last == null ? new List<string>() : new List<string> { last }, _removing);
                 case "Previous":
-                    var previous = new List<string>();
-
-                    foreach (string handle in _previous)
-                    {
-                        if (
-                            Document.FindEntity(handle) != null
-                            && ReferenceEquals(Document.FindSpace(handle), Document.WorkingSpace)
-                        )
-                        {
-                            previous.Add(handle);
-                        }
-                    }
+                    List<string> previous = PreviousWorkingSpaceHandles();
 
                     if (!_removing)
                     {
@@ -379,7 +387,7 @@ namespace OpenCAD2D
             }
 
             Echo(echo);
-            LastPoint = point;
+            SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
             _band.Add(point);
 
             if (_option == "Window" || _option == "Crossing" || _option == "BOX")

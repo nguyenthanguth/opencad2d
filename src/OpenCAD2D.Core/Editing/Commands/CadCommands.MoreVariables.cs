@@ -66,7 +66,7 @@ namespace OpenCAD2D
                     0,
                     24,
                     d => (int)d.Insunits,
-                    (d, v) => d.Insunits = (DxfUnits)v,
+                    (d, v) => SetInsunits(d, (DxfUnits)v),
                     (c, v) => SinceR2000(c, "INSUNITS")
                 )
             );
@@ -273,6 +273,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("EXPLMODE", 0, 1, "explmode", 1));
             registry.AddVariable(KeptWhole("DELOBJ", -3, 3, DelobjKey, 3).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("OFFSETGAPTYPE", 0, 2, OffsetGapTypeKey, 0).KeptIn(CadVariableStorage.App));
 
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
@@ -295,6 +296,13 @@ namespace OpenCAD2D
                         (c, v) => c.Document.OsnapOptions = v
                     )
                     .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(KeptWhole("REFPATHTYPE", 0, 2, RefPathTypeKey, 1).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("IMAGEHLT", 0, 1, "imagehlt", 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                KeptWhole("UOSNAP", 0, 2, "uosnap", 1)
+                    .KeptIn(CadVariableStorage.App)
+                    .RefusingRange("Requires 0 or 1 only")
             );
 
             // How HATCH shows its settings: the command line alone (0), the Hatch dialog (1) or the Hatch Creation tab (2).
@@ -972,6 +980,18 @@ namespace OpenCAD2D
 
         /// <summary>The key of XREFTYPE in <see cref="CadCommandSession.Remembered"/>: 0 Attach, 1 Overlay.</summary>
         private const string XrefTypeKey = "xreftype";
+
+        /// <summary>The key of REFPATHTYPE in <see cref="CadCommandSession.Remembered"/>: 0 No path, 1 Relative, 2 Full.</summary>
+        internal const string RefPathTypeKey = "refpathtype";
+
+        /// <summary>The default path type for attaching references, images and PDF underlays from REFPATHTYPE (default Relative).</summary>
+        internal static CadPathType DefaultRefPathType(CadCommandSession session)
+        {
+            int mode = (int)Kept(session, RefPathTypeKey, 1.0);
+            return mode == 0 ? CadPathType.None
+                : mode == 2 ? CadPathType.Full
+                : CadPathType.Relative;
+        }
 
         /// <summary>The key INSUNITSDEFSOURCE is kept under in <see cref="CadCommandSession.Remembered"/> (default 1 = Inches).</summary>
         internal const string InsunitsDefSourceKey = "insunitsdefsource";

@@ -37,34 +37,120 @@ namespace OpenCAD2D
             while (true)
             {
                 bool fromPreSelection = c.HasPreSelection;
-
-                foreach (CadPrompt prompt in c.SelectObjects())
-                {
-                    yield return prompt;
-                }
-
                 references.Clear();
-                int ineligible = 0;
 
-                foreach (string handle in c.Selected)
+                if (fromPreSelection)
                 {
-                    if (c.Document.FindEntity(handle) is DxfBlockReference)
+                    foreach (CadPrompt prompt in c.SelectObjects())
                     {
-                        references.Add(handle);
+                        yield return prompt;
                     }
-                    else
+
+                    int ineligible = 0;
+
+                    foreach (string handle in c.Selected)
                     {
-                        ineligible++;
+                        if (c.Document.FindEntity(handle) is DxfBlockReference)
+                        {
+                            references.Add(handle);
+                        }
+                        else
+                        {
+                            ineligible++;
+                        }
+                    }
+
+                    if (ineligible > 0)
+                    {
+                        c.Write(
+                            ineligible.ToString(CultureInfo.InvariantCulture)
+                                + (ineligible == 1 ? " was" : " were")
+                                + " ineligible for clipping."
+                        );
                     }
                 }
-
-                if (ineligible > 0)
+                else
                 {
-                    c.Write(
-                        ineligible.ToString(CultureInfo.InvariantCulture)
-                            + (ineligible == 1 ? " was" : " were")
-                            + " ineligible for clipping."
-                    );
+                    yield return CadPrompt
+                        .ForSelection()
+                        .FilteringFound(found =>
+                        {
+                            Func<string, bool> held = c.Document.RefEditLockTest();
+                            var kept = new List<string>(found.Count);
+
+                            foreach (string handle in found)
+                            {
+                                DxfEntity entity = c.Document.FindEntity(handle);
+
+                                if (
+                                    entity is DxfBlockReference
+                                    && (held == null || !held(handle))
+                                    && !CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, held)
+                                )
+                                {
+                                    kept.Add(handle);
+                                }
+                            }
+
+                            return kept;
+                        })
+                        .WhenFound(found =>
+                        {
+                            Func<string, bool> held = c.Document.RefEditLockTest();
+                            int locked = 0;
+                            int ineligible = 0;
+
+                            foreach (string handle in found)
+                            {
+                                DxfEntity entity = c.Document.FindEntity(handle);
+
+                                if (entity == null || (held != null && held(handle)))
+                                {
+                                    continue;
+                                }
+
+                                if (CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, held))
+                                {
+                                    locked++;
+                                }
+                                else if (!(entity is DxfBlockReference))
+                                {
+                                    ineligible++;
+                                }
+                            }
+
+                            if (locked > 0)
+                            {
+                                c.Write(CadCommandContext.LockedLine(locked));
+                            }
+
+                            if (ineligible > 0)
+                            {
+                                c.Write(
+                                    ineligible.ToString(CultureInfo.InvariantCulture)
+                                        + (ineligible == 1 ? " was" : " were")
+                                        + " ineligible for clipping."
+                                );
+                            }
+                        });
+
+                    Func<string, bool> finalHeld = c.Document.RefEditLockTest();
+
+                    foreach (string handle in c.Input.Handles ?? Array.Empty<string>())
+                    {
+                        DxfEntity entity = c.Document.FindEntity(handle);
+
+                        if (
+                            entity is DxfBlockReference
+                            && (finalHeld == null || !finalHeld(handle))
+                            && !CadCommandContext.IsOnLockedLayer(c.Document, entity, handle, finalHeld)
+                        )
+                        {
+                            references.Add(handle);
+                        }
+                    }
+
+                    c.ClearsSelection = true;
                 }
 
                 if (references.Count > 0)
@@ -81,7 +167,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword("Enter clipping option", XClipOptions, "New");
+                yield return CadPrompt
+                    .ForKeyword("Enter clipping option", XClipOptions, "New")
+                    .BreakingBeforeKeywords();
 
                 if (c.Input.Is("New boundary") || c.Input.IsNone)
                 {
@@ -182,6 +270,11 @@ namespace OpenCAD2D
             if (points == null || points.Count < 2)
             {
                 return null;
+            }
+
+            if (CadXClips.TryUninvert(points, out IReadOnlyList<GeoPoint2> uninverted))
+            {
+                points = uninverted;
             }
 
             if (points.Count == 2)
@@ -354,7 +447,7 @@ namespace OpenCAD2D
 
                 if (f.HasValue && b.HasValue && f.Value - b.Value <= 1E-6 + 1E-10)
                 {
-                    c.Write("Front clipping plane behind back clipping plane.  Clipdepth not applied.");
+                    c.Write("Error: Front clipping plane behind back clipping plane.  Clipdepth not applied.");
                     yield break;
                 }
             }
@@ -822,6 +915,8 @@ namespace OpenCAD2D
 
             points.Add(c.Input.Point);
 
+            double elevation = c.Session.LastPointZ;
+
             while (true)
             {
                 GeoPoint2 last = points[points.Count - 1];
@@ -849,7 +944,7 @@ namespace OpenCAD2D
                     if (points.Count > 1)
                     {
                         points.RemoveAt(points.Count - 1);
-                        c.Session.LastPoint = points[points.Count - 1];
+                        c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
                     }
 
                     continue;
@@ -1051,27 +1146,8 @@ namespace OpenCAD2D
                 }
 
                 DxfEntity entity = c.Document.FindEntity(c.Input.Handles[0]);
-                int count;
-                Func<int, GeoPoint3> vertex;
 
-                if (entity is DxfPolyline lightweight)
-                {
-                    count = lightweight.NumberOfVertices;
-                    vertex = i => lightweight.GetPointAtParameter(i);
-                }
-                else if (entity is DxfPolyline2d heavy)
-                {
-                    var all = new List<GeoPoint3>();
-
-                    foreach (DxfVertex2d corner in heavy)
-                    {
-                        all.Add(heavy.VertexPosition(corner));
-                    }
-
-                    count = all.Count;
-                    vertex = i => all[i];
-                }
-                else
+                if (!TryPolylineVertices(entity, out List<GeoPoint3> vertices))
                 {
                     c.Write("Selected object is not a polyline.");
                     continue;
@@ -1079,9 +1155,9 @@ namespace OpenCAD2D
 
                 var points = new List<GeoPoint2>();
 
-                for (int i = 0; i < count; i++)
+                for (int i = 0; i < vertices.Count; i++)
                 {
-                    GeoPoint3 world = vertex(i);
+                    GeoPoint3 world = vertices[i];
                     GeoPoint2 point = ucs.ToUcs(new GeoPoint2(world.X, world.Y));
 
                     if (
