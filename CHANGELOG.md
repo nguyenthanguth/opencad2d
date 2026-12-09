@@ -4,6 +4,9 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-ATTDEF` `Multiple lines` now works on R2000 (`AC1015`) through R2018 (`AC1032`) drawings (including R2013 templates) and refuses up front on R12/R14 drawings with GeometryHelper's R2000 message (`docs/presenter/editing.md`).
+- **FIXED.** `MTEXT` and `-MTEXT` `Style` now apply `TEXTSTYLE` after `TEXTSIZE` on commit so choosing a variable-height style resets height to the current `TEXTSIZE` before switching styles, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `STYLE`, `-STYLE`, the Text Style dialog, `TEXTSTYLE` and `TEXT`/`MTEXT` `Style` skip the `Textstyle` setter when the style is already current (including headerless drawings with `STANDARD`), and `CadTemplate.CreateImperial` keeps `Standard`'s `PriorSize` at `0.2` (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).

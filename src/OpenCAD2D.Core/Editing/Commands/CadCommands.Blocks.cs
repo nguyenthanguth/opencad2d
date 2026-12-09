@@ -3005,17 +3005,16 @@ namespace OpenCAD2D
         /// </summary>
         private static string MultilineAttributeLimitation(DxfDatabase database)
         {
-            if (database.File.Supports(1032))
+            if (database.File.Supports(1015))
             {
                 return null;
             }
 
             try
             {
-                // A new drawing is made only from AC1015 on: an R12 or R14 drawing asks as the oldest of those.
-                string version = database.Version;
-                var scratch = new DxfDatabase(
-                    version != null && string.CompareOrdinal(version, "AC1015") >= 0 ? version : "AC1015"
+                // A new drawing is made only from AC1015 on, so probe the core's refusal on a minimal R12 file.
+                DxfDatabase scratch = DxfDatabase.Parse(
+                    "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n"
                 );
                 var probe = new DxfAttributeDefinition { Tag = "T" };
                 scratch.ModelSpace.AppendEntity(probe);

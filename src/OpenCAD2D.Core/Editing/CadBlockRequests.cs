@@ -446,7 +446,7 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether it keeps its place in the block (Lock position); true until set, as AutoCAD's.</summary>
         public bool LockPosition { get; set; } = true;
 
-        /// <summary>Gets or sets whether it is of several lines (Multiple lines), which needs a drawing of R2018.</summary>
+        /// <summary>Gets or sets whether it is of several lines (Multiple lines), which needs a drawing of R2000 (AC1015) or later.</summary>
         public bool MultipleLines { get; set; }
 
         /// <summary>Gets or sets the tag, GRID: one word, written in capitals.</summary>

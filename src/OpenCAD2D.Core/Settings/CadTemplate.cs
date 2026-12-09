@@ -155,6 +155,7 @@ namespace OpenCAD2D
             Pin(database, "$CLAYER", 8, "0");
 
             database.TextStyleTable["Standard"].FileName = "arial.ttf";
+            database.TextStyleTable["Standard"].PriorSize = 0.2;
 
             var annotative = new DxfTextStyleTableRecord { Name = "Annotative", FileName = "arial.ttf" };
             database.TextStyleTable.Add(annotative);
