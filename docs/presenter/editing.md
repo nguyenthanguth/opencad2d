@@ -3435,11 +3435,14 @@ appearance.`; the other way a model line from (100, 100) to (600, 300) is the pa
 twisted viewport turns the objects with its view. The command ends where the objects went: on the paper after a move to
 the paper, in the viewport after a move into model space, all in one undo step that also restores MSPACE/PSPACE on UNDO.
 
-BURST (Express Tools) asks `Select objects:` for block references and explodes each as EXPLODE does, but its attributes
-come out as TEXTs of the values they show (an attribute of several lines as an MTEXT), placed, styled and on the layer they
-were, an invisible one too, and a constant attribute of the block's definition becomes a TEXT of its value where a variable
-one is left out. What comes out on layer 0 goes to the layer of the reference, and what is ByBlock takes the reference's
-colour and linetype. A block that may not be exploded is passed over (`1 was not able to be exploded.`). One undo step.
+BURST (Express Tools) asks `Select objects:` for block references and explodes each as EXPLODE does (associative arrays
+into their item source objects), but its attributes come out as TEXTs of the values they show (an attribute of several
+lines as an MTEXT), placed, styled and on the layer they were, an invisible one too, and a constant attribute of the
+block's definition becomes a TEXT of its value where a variable one is left out. What comes out on layer 0 goes to the
+layer of the reference, and what is ByBlock takes the reference's colour and linetype. External references (`1 was an
+external reference.`), MINSERTs (`1 was minserted.`), non-uniformly or negatively scaled references under `EXPLMODE = 0`
+(`1 was not uniformly and positively scaled.`) and blocks that may not be exploded (`1 could not be exploded.`) are passed
+over without erasing them. One undo step.
 
 TXTEXP (Express Tools) writes `Select text to be EXPLODED: `, asks `Select objects:` for TEXT and MTEXT (not the text of a
 leader), replaces each with the lines of its letters and says `2 text object(s) have been exploded to lines.` and `The line
@@ -3447,7 +3450,8 @@ objects have been placed on layer 0.` AutoCAD sends the text through a metafile 
 the letters as it draws them: a letter of an SHX font is an open polyline for each stroke, a letter of a TrueType font a
 closed polyline for each outline of it (an O is its ring and its hole, an I the four corners of its stem), the curves cut
 into six pieces each, read from the font's file (the `glyf` outlines of a .ttf, composite letters included; an OpenType
-file of CFF outlines is not read). An MTEXT is broken into the TEXTs EXPLODE makes of it first. The polylines are on layer
+file of CFF outlines is not read), together with open polylines for TrueType underline (`%%U`, `\L`), overline (`%%O`, `\O`)
+and strikethrough (`%%K`, `\K`) marks. An MTEXT is broken into the TEXTs EXPLODE makes of it first. The polylines are on layer
 0, ByLayer, in the space of the text. Text whose font file is not found or not read is left as it is, `1 text object(s)
 could not be exploded: their font has no outlines to read here.` One undo step.
 
@@ -5756,10 +5760,13 @@ selection a command gathers. `IsLocked(database, name)` asks.
 
 LAYMRG and LAYDEL (and -LAYMRG and -LAYDEL, which are the same here) ask as AutoCAD 2021's command line forms do (probed in
 its console): `Select object on layer to merge or [Name]:`, which takes an object on each layer or a name, until Enter; after
-the first layer `[Name/Undo]`, and each answer is followed by `Selected layers: DOOR,TRIM.`; Undo takes the last one out. Name
+the first layer `[Name/Undo]`, and each answer is followed by `Selected layers: DOOR,TRIM.`; Undo takes the last one out
+(writing `Everything has been undone.` and returning to `[Name]:` when the list empties). Name
 asks `Enter layer name or [?]:` (? lists the layers that match, one on a line); a name the drawing has not says `Invalid Layer
-name.` and asks again. The current layer is refused (`Cannot merge current layer.`, `Cannot delete current layer.`), and so is
-layer 0 (`Cannot delete layer "0".`). LAYMRG then asks `Select object on target layer or [Name]:` (the layer itself again says
+name.` and asks again. Locked layers are refused (`Layer "DOOR" is locked and cannot be merged.`, `Layer "DOOR" is locked
+and cannot be deleted.`), and so are the current layer (`Cannot merge current layer.`, `Cannot delete current layer.`) and
+layer 0 (`Cannot delete layer "0".`). LAYMRG then asks `Select object on target layer or [Name]:` (locked and frozen target
+layers are allowed; the layer itself again says
 `Cannot merge a layer with itself. Layer DOOR is already selected.`), both write a warning, `You are about to merge layer "DOOR"
 into layer "WALL".` or `You are about to delete layer "B" from this drawing.` (several: `You are about to merge 2 layers into
 layer "E".`, or `the following layers` with each name on a line), and ask `Do you wish to continue? [Yes/No] <No>:`; with No,
@@ -5771,7 +5778,7 @@ WALL, a line and a circle on DOOR and a block holding a line on DOOR has all fou
 [`CadLayerEditor.Merge(document, names, target)`](xref:OpenCAD2D.CadLayerEditor.Merge*)
 and
 [`DeleteWithObjects(document, names)`](xref:OpenCAD2D.CadLayerEditor.DeleteWithObjects*)
-do the same without the questions; they allow `Defpoints` (refusing layer 0, the current layer and a layer of an xref), and both `LAYDEL` and `LAYMRG` warn when block definitions reference the deleted or merged layer(s).
+do the same without the questions; they allow `Defpoints` (refusing locked layers, layer 0, the current layer and a layer of an xref), and both `LAYDEL` and `LAYMRG` warn when block definitions reference the deleted or merged layer(s).
 
 `LAYMCUR`, `LAYMCH` and `-LAYMCH` run in the core command session as well as the window (`LAYMCH`/`-LAYMCH` prompt `Select objects to be changed:` and `Select object on destination layer or [Name]:`, offering to create a missing layer and reporting `One object changed to layer "L2"` / `2 objects changed to layer "L3"`). `LAYISO` supports `Settings` (`Off [Vpfreeze/Off]` with default `Viewports=Off`, and `Lock and fade` with fade `0–90` updating `LAYLOCKFADECTL`), `LAYUNISO` restores `CLAYER` and only layers isolated by `LAYISO`, and `LAYLOCKFADECTL` (`-90` to `90`, default `50`; negative turns fading off while keeping the value) fades locked layers on the interactive app canvas only (never in `CadRender`, MCP `render_png`, output jobs or plots). `-LAYER` supports `MATerial` (`?` listing, unknown-material reprompt, creating `ACAD_MATERIAL` with `ByBlock`/`ByLayer`/`Global` when absent on R2007+ drawings and writing group `347`), `rEconcile` (`?` listing, selection/name reconciliation via `ADSK_XREC_LAYER_RECONCILED` with `(280 . 1) (290 . 1)`, matching the `Unreconciled New Layers` filter), `Description` (`<select objects>:  <*>:` defaulting Enter to `*`), frozen-layer `Set`/`Make` wording (`Layer "L2" is frozen.  Cannot be current layer until thawed.`) and `Ltype ?` no-match reporting (`No matching linetype names found.`), while `CHPROP`/`CHANGE` `LAyer` refuse xref-dependent layers with `Invalid layer name.`.
 
@@ -5781,9 +5788,10 @@ objects on a locked layer are left, with `1 was on a locked layer.`. COPYTOLAYER
 copy:`, then `Specify the destination layer name or [?/= (select object)] <0>:` with the current layer as Enter: a name, ? for
 the list, or = to take the layer of an object picked. A name the drawing has not asks `The layer 'Cable' does not exist. Do you
 want to create it? [Yes/No]:`. The copies are made on the layer at once (`1 object(s) copied and placed on layer "Steel".`) and
-`Specify base point or [Displacement/eXit] <eXit>:` moves them: two points (the second, or Enter, `use first point as
-displacement`), or Displacement and a vector; eXit leaves them where the originals stand. The copy and the move are one undo
-step. A name with a character a layer name cannot hold says `Invalid characters in layer name.` and asks again.
+`Specify base point or [Displacement/eXit] <eXit>:` moves them (preserving 3D `Z` elevation): two points (the second, or
+Enter, `use first point as displacement`), or Displacement and a 3D vector; eXit leaves them where the originals stand.
+The copy and the move are one undo step. A name with a character a layer name cannot hold says `Invalid characters in
+layer name.` and asks again.
 
 ### LAYWALK and LAYTRANS
 

@@ -37,6 +37,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** Field number formatting now suppresses the thousands separator when it matches the decimal separator (e.g. `%th1%ds44` -> `1234567,89`), and `\AcExpr` division always produces a real (`8/2` -> `4.000000`) (`docs/presenter/editing.md`).
 
+- **FIXED.** `BURST` now refuses external references (`1 was an external reference.`) instead of erasing them, honours `EXPLMODE = 0` (`1 was not uniformly and positively scaled.`), bursts associative arrays into their item source objects, and reports `1 was minserted.` / `1 could not be exploded.` matching `EXPLODE` (`docs/presenter/editing.md`).
+- **FIXED.** `TXTEXP` now emits open polylines on layer `0` for TrueType underline (`%%U`, `\L`), overline (`%%O`, `\O`) and strikethrough (`%%K`, `\K`) marks (`docs/presenter/editing.md`).
+- **FIXED.** `COPYTOLAYER` and `-COPYTOLAYER` now preserve 3D `Z` elevation for `Displacement`, two-point and first-point-as-displacement moves (`docs/presenter/editing.md`).
+- **FIXED.** `LAYDEL`/`-LAYDEL`, `LAYMRG`/`-LAYMRG` and `CadLayerEditor.DeleteWithObjects`/`Merge` now refuse locked source layers (`Layer "<name>" is locked and cannot be deleted.` / `merged.`), and `-LAYDEL`/`-LAYMRG` `Undo` writes `Everything has been undone.` when the selected-layer list empties (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
