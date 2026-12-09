@@ -772,6 +772,186 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_MatchesAutoCad()
+        {
+            // AutoCAD 2021 (nit40-acad/probe-ang-apply3.utf8.txt:153-314): after zooming a viewport 1:2 -> 1:1 without
+            // DIMREGEN, -DIMSTYLE Apply re-places trans-spatial DIMANGULAR (arc and 2-line) and DIMARC against the
+            // zoomed viewport identically to DIMREGEN, keeping associativity and updating DIMARC's DIMLFAC from -2 to -1.
+            CadDocument document = TransSpaceSheet(
+                out CadCommandSession session,
+                out DxfViewport viewport,
+                out _,
+                out _,
+                out _,
+                out _
+            );
+
+            // 1. DIMANGULAR 2-line at 1:2 (paper lines (35,45)-(85,45) and (35,45)-(35,75), vertex (35,45))
+            Run(session, "DIMANGULAR", P(70, 45), P(35, 60), P(50, 50));
+            DxfLineAngularDimension2 ang2 = Assert.Single(All<DxfLineAngularDimension2>(document.CurrentSpace));
+            GeoVector3 ang2OffsetBefore = ang2.ArcPoint - new GeoPoint3(35, 45, 0);
+
+            // 2. DIMANGULAR on model arc (center (20,40) R=10 -> paper center (45,65) R=5, arc point at radius 20)
+            Run(session, "DIMANGULAR", P(45, 70), P(45, 85));
+            DxfPoint3AngularDimension angArc = Assert.Single(All<DxfPoint3AngularDimension>(document.CurrentSpace));
+            double angArcRadiusBefore = (angArc.ArcPoint - angArc.CenterPoint).Length;
+
+            // 3. DIMARC on model arc (paper center (45,65) R=5, DIMLFAC=-2.0, arc length 10*pi = 31.4159)
+            Run(session, "DIMARC", P(45, 70), P(45, 80));
+            DxfArcDimension arcDim = Assert.Single(All<DxfArcDimension>(document.CurrentSpace));
+            double arcDimRadiusBefore = (arcDim.ArcPoint - arcDim.CenterPoint).Length;
+            Assert.Equal(-2.0, arcDim.Dimlfac, 6);
+
+            // Zoom viewport 1:2 -> 1:1 without DIMREGEN, then -DIMSTYLE Apply BIG3 (DIMTXT=5.0).
+            Assert.True(document.SetViewportView(viewport.Handle, P(50, 30), 100.0, "ZOOM").Succeeded);
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG3");
+            Run(session, "-DIMSTYLE", "A", new[] { angArc.Handle, ang2.Handle, arcDim.Handle }, Enter);
+
+            // DIMANGULAR (arc): origins and center move to 1:1 paper positions; arc point keeps paper radius from center.
+            angArc = Entity<DxfPoint3AngularDimension>(document, angArc.Handle);
+            Assert.NotNull(angArc.DimAssoc);
+            Assert.True(angArc.DimAssoc.IsTransSpace);
+            Assert.Equal(7, angArc.DimAssoc.AssociativityFlags);
+            Assert.Equal("BIG3", angArc.DimensionStyleName);
+            Near(new GeoPoint3(40, 70, 0), angArc.XLine1Point, 1E-6);
+            Near(new GeoPoint3(20, 70, 0), angArc.XLine2Point, 1E-6);
+            Near(new GeoPoint3(30, 70, 0), angArc.CenterPoint, 1E-6);
+            Assert.Equal(angArcRadiusBefore, (angArc.ArcPoint - angArc.CenterPoint).Length, 6);
+            Near(
+                new GeoPoint3(
+                    30.0 + angArcRadiusBefore * Math.Cos(Math.PI / 3.0),
+                    70.0 + angArcRadiusBefore * Math.Sin(Math.PI / 3.0),
+                    0.0
+                ),
+                angArc.ArcPoint,
+                1E-6
+            );
+            Assert.Equal(Math.PI, angArc.Measurement, 6);
+
+            // DIMANGULAR (2-line): line endpoints move to 1:1 paper positions; arc point keeps exact offset from vertex (10,30).
+            ang2 = Entity<DxfLineAngularDimension2>(document, ang2.Handle);
+            Assert.NotNull(ang2.DimAssoc);
+            Assert.True(ang2.DimAssoc.IsTransSpace);
+            Assert.Equal(15, ang2.DimAssoc.AssociativityFlags);
+            Assert.Equal("BIG3", ang2.DimensionStyleName);
+            Near(new GeoPoint3(10, 30, 0), ang2.XLine1Start, 1E-6);
+            Near(new GeoPoint3(10, 90, 0), ang2.XLine1End, 1E-6);
+            Near(new GeoPoint3(10, 30, 0), ang2.XLine2Start, 1E-6);
+            Near(new GeoPoint3(110, 30, 0), ang2.XLine2End, 1E-6);
+            Near(new GeoPoint3(10, 30, 0) + ang2OffsetBefore, ang2.ArcPoint, 1E-6);
+            Assert.Equal(Math.PI / 2.0, ang2.Measurement, 6);
+
+            // DIMARC: origins and center move to 1:1 paper positions; arc point keeps paper radius; DIMLFAC & XDATA -> -1.0.
+            arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
+            Assert.NotNull(arcDim.DimAssoc);
+            Assert.True(arcDim.DimAssoc.IsTransSpace);
+            Assert.Equal(7, arcDim.DimAssoc.AssociativityFlags);
+            Assert.Equal("BIG3", arcDim.DimensionStyleName);
+            Near(new GeoPoint3(40, 70, 0), arcDim.XLine1Point, 1E-6);
+            Near(new GeoPoint3(20, 70, 0), arcDim.XLine2Point, 1E-6);
+            Near(new GeoPoint3(30, 70, 0), arcDim.CenterPoint, 1E-6);
+            Assert.Equal(arcDimRadiusBefore, (arcDim.ArcPoint - arcDim.CenterPoint).Length, 6);
+            Assert.Equal(-1.0, arcDim.Dimlfac, 6);
+            IReadOnlyList<DxfTypedValue> arcCalc = arcDim.GetXDataForApplication("ACAD_DIMASSOC_CALC_DIMLFAC");
+            IReadOnlyList<DxfTypedValue> arcFac = arcDim.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");
+            Assert.NotNull(arcCalc);
+            Assert.NotNull(arcFac);
+            Assert.Equal(-1.0, double.Parse(arcCalc[1].Value, System.Globalization.CultureInfo.InvariantCulture), 6);
+            Assert.Equal(-1.0, double.Parse(arcFac[1].Value, System.Globalization.CultureInfo.InvariantCulture), 6);
+            Assert.Contains("31.42", Words(arcDim).Replace(',', '.'), StringComparison.Ordinal);
+
+            // Running DIMREGEN afterwards leaves all three dimensions at the exact same points.
+            GeoPoint3 angArcPt = angArc.ArcPoint;
+            GeoPoint3 ang2Pt = ang2.ArcPoint;
+            GeoPoint3 arcDimPt = arcDim.ArcPoint;
+            Run(session, "DIMREGEN");
+            Near(angArcPt, Entity<DxfPoint3AngularDimension>(document, angArc.Handle).ArcPoint, 1E-6);
+            Near(ang2Pt, Entity<DxfLineAngularDimension2>(document, ang2.Handle).ArcPoint, 1E-6);
+            Near(arcDimPt, Entity<DxfArcDimension>(document, arcDim.Handle).ArcPoint, 1E-6);
+        }
+
+        [Fact]
+        public void CopyAndRenumbered_OnDimensionTiedToXrefObject_KeepXrefHandles301And302()
+        {
+            // ghda67 review nit 5: CadDimAssociation.Copy / Renumbered / WithoutLastPoint rebuild DxfOsnapPointRef
+            // through GeometryHelper's internal constructor and must preserve DXF groups 301 and 302 (xref handles).
+            var database = new DxfDatabase("AC1027");
+            var host = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            database.ModelSpace.AppendEntity(host);
+            var block = new DxfBlockTableRecord { Name = "*D" };
+            database.BlockTable.Add(block);
+            var dim = new DxfRotatedDimension(
+                0.0,
+                host.StartPoint,
+                host.EndPoint,
+                new GeoPoint3(100, 20, 0),
+                string.Empty,
+                null
+            )
+            {
+                DimBlock = block,
+            };
+            database.ModelSpace.AppendEntity(dim);
+            dim.SetDimAssoc(
+                new[]
+                {
+                    new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, host.Handle, 0, 0.0, host.StartPoint, null),
+                    new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, host.Handle, 0, 1.0, host.EndPoint, null),
+                }
+            );
+
+            // Inject AutoCAD 2021's exact xref layout (group 301 after 91, group 302 after 92) and parse back.
+            string dxf = database.ToText().Replace("\r\n", "\n");
+            string dimHandle = dim.Handle;
+            string hostHandle = host.Handle;
+            int bodyAt = dxf.IndexOf("100\nAcDbDimAssoc\n", StringComparison.Ordinal);
+            Assert.True(bodyAt >= 0);
+            int bodyEnd = dxf.IndexOf("\n  0\n", bodyAt, StringComparison.Ordinal);
+            Assert.True(bodyEnd > bodyAt);
+
+            string xrefBody =
+                "100\nAcDbDimAssoc\n330\n"
+                + dimHandle
+                + "\n 90\n3\n 70\n0\n 71\n0\n"
+                + "  1\nAcDbOsnapPointRef\n 72\n6\n331\n"
+                + hostHandle
+                + "\n 73\n2\n 91\n0\n301\n155\n 40\n0.5\n 10\n0.0\n 20\n0.0\n 30\n0.0\n332\n"
+                + hostHandle
+                + "\n 74\n2\n 92\n0\n302\n156\n 75\n0\n"
+                + "  1\nAcDbOsnapPointRef\n 72\n1\n331\n"
+                + hostHandle
+                + "\n 73\n2\n 91\n0\n301\n155\n 40\n1.0\n 10\n0.0\n 20\n0.0\n 30\n2E+50\n 75\n0";
+            DxfDatabase parsed = DxfDatabase.Parse(dxf.Substring(0, bodyAt) + xrefBody + dxf.Substring(bodyEnd));
+            CadDocument document = CadDocument.From(parsed, "xref-dim.dxf");
+            CadCommandSession session = Session(document);
+
+            var readDim = Entity<DxfRotatedDimension>(document, dimHandle);
+            DxfOsnapPointRef[] originalRefs = readDim.DimAssoc.PointReferences.ToArray();
+            Assert.Equal(2, originalRefs.Length);
+
+            // 1. Renumbered & WithoutLastPoint must keep groups 301 and 302.
+            DxfOsnapPointRef renumbered = CadDimAssociation.Renumbered(originalRefs[0], 1);
+            DxfOsnapPointRef stripped = CadDimAssociation.WithoutLastPoint(originalRefs[1]);
+            readDim.SetDimAssoc(new[] { CadDimAssociation.Renumbered(stripped, 0), renumbered });
+            string afterRenumber = parsed.ToText().Replace("\r\n", "\n");
+            Assert.Contains("331\n" + hostHandle + "\n 73\n2\n 91\n0\n301\n155\n 40\n1\n", afterRenumber);
+            Assert.Contains("331\n" + hostHandle + "\n 73\n2\n 91\n0\n301\n155\n 40\n0.5\n", afterRenumber);
+            Assert.Contains("332\n" + hostHandle + "\n 74\n2\n 92\n0\n302\n156\n 75\n0\n", afterRenumber);
+
+            // 2. COPY of the dimension together with its host object must keep groups 301 and 302 on the copied DIMASSOC.
+            readDim.SetDimAssoc(originalRefs);
+            Run(session, "COPY", new[] { hostHandle, dimHandle }, Enter, P(0, 0), P(0, 50), Enter);
+            DxfLine copiedHost = All<DxfLine>(document.ModelSpace).Single(l => l.Handle != hostHandle);
+            DxfRotatedDimension copiedDim = All<DxfRotatedDimension>(document.ModelSpace)
+                .Single(d => d.Handle != dimHandle);
+            Assert.NotNull(copiedDim.DimAssoc);
+            string afterCopy = parsed.ToText().Replace("\r\n", "\n");
+            Assert.Contains("331\n" + copiedHost.Handle + "\n 73\n2\n 91\n0\n301\n155\n 40\n0.5\n", afterCopy);
+            Assert.Contains("332\n" + copiedHost.Handle + "\n 74\n2\n 92\n0\n302\n156\n 75\n0\n", afterCopy);
+            Assert.Contains("331\n" + copiedHost.Handle + "\n 73\n2\n 91\n0\n301\n155\n 40\n1\n", afterCopy);
+        }
+
+        [Fact]
         public void Row8_EntmodDisassociatingDimensionOrHatch_WritesNoticeAfterReturnValue()
         {
             // AutoCAD 2021 (probe-entmod.utf8.txt:68-72): (entmod ...) returns its modified DXF list first and then

@@ -1327,14 +1327,28 @@ namespace OpenCAD2D
 
                     if (TryDirectDistance(typed, out GeoPoint2 from, out double along))
                     {
-                        GeoPoint2 reached = AlongTheBand(from, along);
+                        double fromZ =
+                            Prompt.BasePoint == null || (from - LastPoint).Length <= Tolerance.Default.EqualPoint
+                                ? LastPointZ
+                                : CadCommands.DrawingElevation(this);
+                        bool planar =
+                            AngleOverride.HasValue
+                            || !Cursor.HasValue
+                            || IsTrackingOn()
+                            || (Prompt.BasePoint.HasValue && Document.Database.Orthomode);
+                        GeoPoint3 reached = AlongTheBand(from, fromZ, along, planar);
 
                         if (!reached.IsValid)
                         {
                             return Invalid(PointRefusal(), echo);
                         }
 
-                        return Answer(new CadInput(CadInputKind.Point, reached, 0.0, typed, null), echo, reached);
+                        var reached2 = new GeoPoint2(reached.X, reached.Y);
+                        return Answer(
+                            new CadInput(CadInputKind.Point, reached2, 0.0, typed, null) { TypedZ = reached.Z },
+                            echo,
+                            reached2
+                        );
                     }
 
                     if (Prompt.AcceptsText)
@@ -3433,31 +3447,53 @@ namespace OpenCAD2D
         /// </summary>
         private GeoPoint2 AlongTheBand(GeoPoint2 from, double along)
         {
-            GeoVector2 toward =
+            GeoPoint3 reached = AlongTheBand(from, 0.0, along, planar: true);
+            return new GeoPoint2(reached.X, reached.Y);
+        }
+
+        /// <summary>
+        /// Direct distance entry in 3D, matching AutoCAD 2021: steps <paramref name="along"/> from
+        /// (<paramref name="from"/>, <paramref name="fromZ"/>) along the 3D ray toward the cursor on the current elevation
+        /// plane, or horizontally at <paramref name="fromZ"/> when <paramref name="planar"/> (angle override, tracking,
+        /// ORTHOMODE with a base point, or no cursor).
+        /// </summary>
+        private GeoPoint3 AlongTheBand(GeoPoint2 from, double fromZ, double along, bool planar)
+        {
+            GeoVector2 xy =
                 AngleOverride.HasValue ? Overridden(from)
                 : Cursor.HasValue ? (IsTrackingOn() ? Square(from, Cursor.Value) : Cursor.Value) - from
                 : new GeoVector2(1.0, 0.0);
-            double length = toward.Length;
-            GeoVector2 unit;
+            double dz = planar ? 0.0 : CadCommands.DrawingElevation(this) - fromZ;
+            double length = Math.Sqrt(xy.X * xy.X + xy.Y * xy.Y + dz * dz);
+            double ux;
+            double uy;
+            double uz;
 
             if (length > 0.0 && Guard.IsFinite(length))
             {
-                unit = toward / length;
+                ux = xy.X / length;
+                uy = xy.Y / length;
+                uz = dz / length;
             }
             else if (double.IsInfinity(length))
             {
-                double scale = Math.Max(Math.Abs(toward.X), Math.Abs(toward.Y));
-                double sx = toward.X / scale;
-                double sy = toward.Y / scale;
-                double norm = Math.Sqrt(sx * sx + sy * sy);
-                unit = new GeoVector2(sx / norm, sy / norm);
+                double scale = Math.Max(Math.Max(Math.Abs(xy.X), Math.Abs(xy.Y)), Math.Abs(dz));
+                double sx = xy.X / scale;
+                double sy = xy.Y / scale;
+                double sz = dz / scale;
+                double norm = Math.Sqrt(sx * sx + sy * sy + sz * sz);
+                ux = sx / norm;
+                uy = sy / norm;
+                uz = sz / norm;
             }
             else
             {
-                unit = new GeoVector2(1.0, 0.0);
+                ux = 1.0;
+                uy = 0.0;
+                uz = 0.0;
             }
 
-            return from + unit * along;
+            return new GeoPoint3(from.X + ux * along, from.Y + uy * along, fromZ + uz * along);
         }
 
         /// <summary>

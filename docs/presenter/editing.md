@@ -2189,7 +2189,7 @@ point prompts with `Invalid input.` / `Invalid point input.` as AutoCAD 2021 doe
 selected dimensions as well (`1 disassociated.`), and exits quietly when no unlocked dimensions are selected (AutoCAD
 2021 has no `-DIMDISASSOCIATE` command). Legacy `DIMASO` is registered as an `ON`/`OFF` drawing system variable: setting
 it writes `DIMASO support will be discontinued, DIMASSOC has been set to 0.` (or `1.`) and sets `DIMASSOC` accordingly. A copy of a dimension alone is tied to nothing; copied with
-its objects, it is tied to their copies, as AutoCAD's COPY ties it. Each copy of a dimension (COPY, ARRAY, a grip's Copy)
+its objects, it is tied to their copies, as AutoCAD's COPY ties it (preserving xref handles, DXF groups 301 and 302, when copying or renumbering point references). Each copy of a dimension (COPY, ARRAY, a grip's Copy)
 gets a picture block of its own, and a dimension made here is written with flag 32 of group 70, so a plain MOVE takes its
 picture with it. The window hands the
 snap with its point through `CadCommandSession.Feed(CadSnapResult, bool)`; a point typed or fed with `Feed(GeoPoint2)` ties

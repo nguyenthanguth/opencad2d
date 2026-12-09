@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Copying or renumbering an associative dimension tied to an xref object now preserves DXF groups 301 and 302 (xref handles) on its `DIMASSOC` point references (`docs/presenter/editing.md`).
+- **FIXED.** Direct distance entry at AutoLISP `getpoint` and point prompts now steps in 3D from the origin's Z (`LASTPOINT` or base point) toward the cursor on the current `ELEVATION` plane (staying planar at the origin's Z under `ORTHOMODE = 1` with a base point or with no cursor), matching AutoCAD 2021 (`docs/presenter/lisp.md`).
 - **FIXED.** `ERASE` and `EXPLODE` on associative dimensions now release `DIMASSOC` and persistent reactors immediately before erasing, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Properties (`Misc`) and `QSELECT` now expose the read-only `Associative` (`Yes`/`No`) property on dimensions (`docs/presenter/editing.md`).
 - **FIXED.** `LIST` now reports `associative: partial` for partially associative dimensions, and `DIMREASSOCIATE` `[Disassociated]` includes partially associative dimensions alongside untied ones (`docs/presenter/editing.md`).
