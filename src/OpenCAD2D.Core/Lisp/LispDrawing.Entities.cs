@@ -2476,17 +2476,37 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Checks that a pattern <c>HATCH</c> (<c>70 = 0</c>) carries AutoCAD 2021's required pattern header groups
-        /// (<c>52, 41, 77, 78</c>) and <c>78</c> complete pattern line definitions (<c>53, 43, 44, 45, 46, 79</c> plus
-        /// <c>79</c> dash lengths <c>49</c>); solid hatches (<c>70 != 0</c>) need none.
+        /// Checks that a <c>HATCH</c> carries valid <c>AcDbHatch</c> groups after <c>76</c>: no group <c>47</c> before
+        /// <c>98</c> (on solid or pattern hatches), and for pattern hatches (<c>70 = 0</c>), <c>52, 41, 77, 78</c> in that
+        /// exact order after <c>76</c> followed by <c>78</c> complete pattern lines (<c>53, 43, 44, 45, 46, 79</c> plus
+        /// <c>79</c> dash lengths <c>49</c>) directly before <c>98</c>. Common <c>AcDbEntity</c> head groups (such as
+        /// <c>8</c> or <c>62</c>) are ignored here because <see cref="Fragment"/> moves them to <c>AcDbEntity</c>.
         /// </summary>
         private static bool HasValidHatchPattern(List<KeyValuePair<int, object>> groups)
         {
-            int solidAt = groups.FindIndex(p => p.Key == 70);
+            List<KeyValuePair<int, object>> body = groups.FindAll(p => !LispEntityData.IsHeadCode(p.Key));
+            int solidAt = body.FindIndex(p => p.Key == 70);
 
-            if (solidAt < 0 || !(groups[solidAt].Value is int solidFlag))
+            if (solidAt < 0 || !(body[solidAt].Value is int solidFlag))
             {
                 return false;
+            }
+
+            int idx76 = body.FindIndex(p => p.Key == 76);
+            int idx98 = body.FindIndex(p => p.Key == 98);
+
+            if (idx76 < 0 || idx98 <= idx76)
+            {
+                return false;
+            }
+
+            // AutoCAD 2021 refuses group 47 (pixel size) before group 98 on both pattern and solid hatches.
+            for (int i = 0; i < idx98; i++)
+            {
+                if (body[i].Key == 47)
+                {
+                    return false;
+                }
             }
 
             if (solidFlag != 0)
@@ -2494,58 +2514,32 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            int idx76 = groups.FindIndex(p => p.Key == 76);
-
-            if (idx76 < 0)
+            if (
+                idx76 + 4 >= idx98
+                || body[idx76 + 1].Key != 52
+                || body[idx76 + 2].Key != 41
+                || body[idx76 + 3].Key != 77
+                || body[idx76 + 4].Key != 78
+                || !(body[idx76 + 4].Value is int lineCount)
+                || lineCount < 0
+            )
             {
                 return false;
             }
 
-            int idx78 = groups.FindIndex(idx76 + 1, p => p.Key == 78);
-
-            if (idx78 < 0 || !(groups[idx78].Value is int lineCount) || lineCount < 0)
-            {
-                return false;
-            }
-
-            bool has52 = false;
-            bool has41 = false;
-            bool has77 = false;
-
-            for (int i = idx76 + 1; i < idx78; i++)
-            {
-                switch (groups[i].Key)
-                {
-                    case 52:
-                        has52 = true;
-                        break;
-                    case 41:
-                        has41 = true;
-                        break;
-                    case 77:
-                        has77 = true;
-                        break;
-                }
-            }
-
-            if (!has52 || !has41 || !has77)
-            {
-                return false;
-            }
-
-            int cursor = idx78 + 1;
+            int cursor = idx76 + 5;
 
             for (int line = 0; line < lineCount; line++)
             {
                 if (
-                    cursor + 5 >= groups.Count
-                    || groups[cursor].Key != 53
-                    || groups[cursor + 1].Key != 43
-                    || groups[cursor + 2].Key != 44
-                    || groups[cursor + 3].Key != 45
-                    || groups[cursor + 4].Key != 46
-                    || groups[cursor + 5].Key != 79
-                    || !(groups[cursor + 5].Value is int dashCount)
+                    cursor + 5 >= idx98
+                    || body[cursor].Key != 53
+                    || body[cursor + 1].Key != 43
+                    || body[cursor + 2].Key != 44
+                    || body[cursor + 3].Key != 45
+                    || body[cursor + 4].Key != 46
+                    || body[cursor + 5].Key != 79
+                    || !(body[cursor + 5].Value is int dashCount)
                     || dashCount < 0
                 )
                 {
@@ -2556,7 +2550,7 @@ namespace OpenCAD2D.Lisp
 
                 for (int dash = 0; dash < dashCount; dash++)
                 {
-                    if (cursor >= groups.Count || groups[cursor].Key != 49)
+                    if (cursor >= idx98 || body[cursor].Key != 49)
                     {
                         return false;
                     }
@@ -2565,7 +2559,7 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            return true;
+            return cursor == idx98;
         }
 
         /// <summary>Whether the parameter of an ellipse's arc is in one turn, 0 to 2 pi.</summary>
@@ -2675,13 +2669,58 @@ namespace OpenCAD2D.Lisp
                             var picture = new DxfBlockTableRecord { Name = "*D" };
                             s.Database.BlockTable.Add(picture);
                             dimension.DimBlock = picture;
-                            CadCommands.Redraw(dimension, s.Database);
+
+                            if (
+                                !CadCommands.Redraw(dimension, s.Database)
+                                && dimension is DxfLineAngularDimension2 twoLines
+                                && TryCollinearAngularMeasurement(twoLines, out double collinearAngle)
+                            )
+                            {
+                                dimension.WriteMeasurement(collinearAngle);
+                            }
                         }
                     }
                 }
 
                 return added;
             };
+        }
+
+        /// <summary>
+        /// Computes group <c>42</c> for a collinear two-line angular dimension (<see cref="DxfLineAngularDimension2"/>)
+        /// whose lines do not intersect at a single point: <see cref="Math.PI"/> when the arc point lies off the common
+        /// line and <c>0.0</c> when it lies on the line (matching AutoCAD 2021); false for parallel non-collinear or
+        /// zero-length lines (where AutoCAD leaves <c>42</c> unset / <c>-1.0</c>).
+        /// </summary>
+        private static bool TryCollinearAngularMeasurement(DxfLineAngularDimension2 dimension, out double angle)
+        {
+            angle = 0.0;
+            var tolerance = new Tolerance(1E-9, 1E-9);
+            var d1 = new GeoVector2(
+                dimension.XLine1End.X - dimension.XLine1Start.X,
+                dimension.XLine1End.Y - dimension.XLine1Start.Y
+            );
+            var d2 = new GeoVector2(
+                dimension.XLine2End.X - dimension.XLine2Start.X,
+                dimension.XLine2End.Y - dimension.XLine2Start.Y
+            );
+
+            if (d1.Length <= tolerance.EqualPoint || d2.Length <= tolerance.EqualPoint)
+            {
+                return false;
+            }
+
+            var line1 = new GeoXLine2(new GeoPoint2(dimension.XLine1Start.X, dimension.XLine1Start.Y), d1);
+            var line2 = new GeoXLine2(new GeoPoint2(dimension.XLine2Start.X, dimension.XLine2Start.Y), d2);
+
+            if (!line1.IsSameLineAs(line2, tolerance))
+            {
+                return false;
+            }
+
+            var arcPoint = new GeoPoint2(dimension.ArcPoint.X, dimension.ArcPoint.Y);
+            angle = line1.DistanceTo(arcPoint, tolerance) <= tolerance.EqualPoint ? 0.0 : Math.PI;
+            return true;
         }
 
         /// <summary>

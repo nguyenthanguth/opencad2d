@@ -1215,7 +1215,16 @@ namespace OpenCAD2D.Lisp
             if (type == "HATCH")
             {
                 var result = new List<KeyValuePair<int, object>>(groups.Count + 1) { Pair(100, "AcDbHatch") };
-                result.AddRange(groups);
+
+                foreach (KeyValuePair<int, object> pair in groups)
+                {
+                    // AutoCAD 2021 drops trailing group 47 after 98 on entmake (r3-v2 [v2-entget]); writing a bare 47 after 98 makes AutoCAD discard the DXF.
+                    if (pair.Key != 47)
+                    {
+                        result.Add(pair);
+                    }
+                }
+
                 return result;
             }
 

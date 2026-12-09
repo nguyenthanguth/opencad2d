@@ -159,6 +159,22 @@ namespace OpenCAD2D.UnitTest
                     "(progn (setq d6 (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 0 0) (70 . 34) (3 . \"Standard\") (100 . \"AcDb2LineAngularDimension\") (13 0 0 0) (14 0 10 0) (15 0 0 0) (16 3 3 0)))) (list (type d6) (wcmatch (cdr (assoc 2 (entget d6))) \"`*D*\") (cdr (assoc 70 (entget d6))) (< (abs (- (cdr (assoc 42 (entget d6))) (/ pi 2.0))) 1e-4)))"
                 )
             );
+            // AutoCAD 2021 (r3-probe [a-col-same], r3-probe2 [col-arc-on-line]): collinear 2-line angular writes 42 = pi
+            // when the arc point is off the common line, and 42 = 0.0 when it lies on the line.
+            Assert.Equal(
+                "(ENAME T T)",
+                Value(
+                    session,
+                    "(progn (setq d6c (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 0 0) (11 3 3 0) (70 . 34) (3 . \"Standard\") (100 . \"AcDb2LineAngularDimension\") (13 0 0 0) (14 10 0 0) (15 0 0 0) (16 0 10 0)))) (list (type d6c) (not (null (assoc 42 (entget d6c)))) (< (abs (- (cdr (assoc 42 (entget d6c))) pi)) 1e-4)))"
+                )
+            );
+            Assert.Equal(
+                "(ENAME T T)",
+                Value(
+                    session,
+                    "(progn (setq d6z (entmakex '((0 . \"DIMENSION\") (100 . \"AcDbEntity\") (100 . \"AcDbDimension\") (10 10 0 0) (70 . 34) (3 . \"Standard\") (100 . \"AcDb2LineAngularDimension\") (13 0 0 0) (14 10 0 0) (15 0 0 0) (16 5 0 0)))) (list (type d6z) (not (null (assoc 42 (entget d6z)))) (< (abs (cdr (assoc 42 (entget d6z)))) 1e-4)))"
+                )
+            );
             Assert.Equal(
                 "(ENAME T T)",
                 Value(
@@ -265,9 +281,11 @@ namespace OpenCAD2D.UnitTest
                 DxfDimension dim = dimensions[i];
                 List<KeyValuePair<string, List<int>>> sections = entitySections[i];
 
-                // AcDbDimension base never carries entget-only 54; 52 sits in AcDbDimension (between 75 and 53/3) only for rotated/aligned.
+                // AcDbDimension base never carries entget-only 54 and always carries measurement 42;
+                // 52 sits in AcDbDimension (between 75 and 53/3) only for rotated/aligned.
                 List<int> baseCodes = sections.First(s => s.Key == "AcDbDimension").Value;
                 Assert.DoesNotContain(54, baseCodes);
+                Assert.Contains(42, baseCodes);
 
                 if (dim is DxfRotatedDimension rotated)
                 {
@@ -439,6 +457,13 @@ namespace OpenCAD2D.UnitTest
                 "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI32\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 2) (98 . 0)))",
                 "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI32\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.785398) (43 . 0.0) (44 . 0.0) (45 . -2.245) (46 . 2.245) (79 . 2) (49 . 1.0) (98 . 0)))",
                 "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"_USER\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.0) (43 . 0.0) (44 . 0.0) (45 . 0.0) (46 . 1.0) (79 . 0) (98 . 0)))",
+                // AutoCAD 2021 (rvle64b2 ref.out [hatch.lsp 23, 24], var.out [v1, v3, v4]):
+                // out-of-order pattern header (41 before 52, 77 before 41) and group 47 before 98 (pattern or SOLID) return nil.
+                "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (41 . 1.0) (52 . 0.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (98 . 0)))",
+                "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (77 . 0) (41 . 1.0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (98 . 0)))",
+                "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 120 0) (10 130 0) (10 125 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (47 . 0.5) (98 . 0)))",
+                "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (47 . 0.5) (98 . 1) (10 45 3)))",
+                "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"SOLID\") (70 . 1) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (47 . 0.5) (98 . 0)))",
             };
 
             foreach (string form in refused)
@@ -474,6 +499,36 @@ namespace OpenCAD2D.UnitTest
                 Value(
                     session,
                     "(entmake '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"_USER\") (70 . 0) (71 . 0) (91 . 0) (75 . 0) (76 . 0) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.0) (43 . 0.0) (44 . 0.0) (45 . 0.0) (46 . 1.0) (79 . 0) (98 . 0)))"
+                )
+            );
+            // AutoCAD 2021 (rvle64b2 var.out [v2, v5, v6, v7], r3-v2 [v2-entget]): 47 after 98 is accepted and dropped
+            // from the stored record, seed point after 98 and common group (8 . "0") before or after 98 are accepted.
+            Assert.Equal(
+                "(ENAME nil)",
+                Value(
+                    session,
+                    "(progn (setq hv2 (entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (98 . 0) (47 . 0.5)))) (list (type hv2) (assoc 47 (entget hv2))))"
+                )
+            );
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (98 . 1) (10 45 3)))"
+                )
+            );
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (8 . \"0\") (98 . 0)))"
+                )
+            );
+            Assert.NotEqual(
+                "nil",
+                Value(
+                    session,
+                    "(entmakex '((0 . \"HATCH\") (100 . \"AcDbEntity\") (100 . \"AcDbHatch\") (10 0 0 0) (210 0 0 1) (2 . \"ANSI31\") (70 . 0) (71 . 0) (91 . 1) (92 . 2) (72 . 0) (73 . 1) (93 . 3) (10 40 0) (10 50 0) (10 45 10) (97 . 0) (75 . 0) (76 . 1) (52 . 0.0) (41 . 1.0) (77 . 0) (78 . 1) (53 . 0.7853981633974483) (43 . 0.0) (44 . 0.0) (45 . -2.245064030267288) (46 . 2.245064030267288) (79 . 0) (98 . 0) (8 . \"0\")))"
                 )
             );
 

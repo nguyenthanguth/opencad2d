@@ -971,8 +971,9 @@ lselsetp nil`.
 
 `(entget ename [apps])` gives the entity as an association list: `(-1 . ename)` first, then its groups in the order the
 presenter holds them (when any leading `102` block such as `{ACAD_REACTORS` or `{ACAD_XDICTIONARY` is present, group `5`
-precedes the `102` blocks and owner `330` follows them, as in AutoCAD 2021). The pointer groups (330-369, 390-399, 480-481) are entity names, the points (10-18, 110-112, 210,
-1010-1013) lists of their coordinates, two for each vertex `10` of an LWPOLYLINE, the integers and reals follow the group's
+precedes the `102` blocks and owner `330` follows them, as in AutoCAD 2021). The pointer groups (330-369, 390-399,
+480-481) are entity names, the points (10-18, 110-112, 210, 1010-1013) lists of their coordinates, two for each vertex
+`10` of an LWPOLYLINE, the integers and reals follow the group's
 type, and the `102` groups are kept. Extended data is `(-3 ("APP" ...))` for the applications named in `apps`, and
 `'("*")` gives every one. An erased or unknown entity gives `nil`. A group the presenter does not hold is not invented, except
 the defaults AutoCAD 2021's list has for these types (measured in its console): an **ATTRIB** and an **ATTDEF** list the text's
@@ -1044,13 +1045,20 @@ made, the entity goes into the current space, and `(entlast)` is it. A list with
 none where CELTYPE is ByLayer, and a list with no group `62` takes CECOLOR, `(62 . 1)` for colour 1 and `(62 . 0)` for
 ByBlock, listed before the `6` (AutoCAD 2021, console, probe ph); a `(6 . "ByLayer")` or `(62 . 256)` the list gives is
 dropped, as AutoCAD drops it, and the entity lists neither; a true colour `(420 . rgb)` always writes its nearest ACI
-colour index in group `62`, overriding any given `62` or `CECOLOR`. A list straight from `entget` is taken: the leading `-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending `(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The presenter makes LINE, POINT,
-CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE, SPLINE (by control points with knots or by two or more fit points `11`), HATCH (pattern hatches with `70=0` require `52, 41, 77, 78` and `78` complete pattern lines `53, 43, 44, 45, 46, 79` plus `79` dash lengths `49`), LEADER (two or more vertices here; one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`, keeping an explicit text point `11` when bit 128 of `70` is set and placing `11` at the style's default when bit 128 is clear) and INSERT in one call, and
-by several calls what AutoCAD 2021 makes by several (probe pa). R13+ entity types (`MTEXT`, `LWPOLYLINE`, `ELLIPSE`,
-`SPLINE`, `RAY`, `XLINE`, `LEADER` and `HATCH`) require `(100 . "AcDbEntity")` followed by their subclass marker in exact
-case, a `DIMENSION` supplying any `100` marker requires its base and subtype markers, and `SOLID`, `TRACE` and `3DFACE`
-require all four corner points (`10`–`13`). An ELLIPSE whose `41` or `42` is outside 0 to 2 pi is `nil`,
-as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
+colour index in group `62`, overriding any given `62` or `CECOLOR`. A list straight from `entget` is taken: the leading
+`-1`, and the `5` and `330` groups, are ignored, duplicate non-repeating groups take the last value (so appending
+`(8 . "L2")`, `(62 . 256)` or `(66 . 0)` overrides earlier groups), and a two-dimensional point is completed. The
+presenter makes LINE, POINT, CIRCLE, ARC, ELLIPSE, TEXT, MTEXT, ATTDEF, LWPOLYLINE, SOLID, TRACE, 3DFACE, RAY, XLINE,
+SPLINE (by control points with knots or by two or more fit points `11`), HATCH (pattern hatches with `70=0` require
+`52, 41, 77, 78` in that order after `76` and `78` complete pattern lines `53, 43, 44, 45, 46, 79` plus `79` dash
+lengths `49`, and neither pattern nor solid hatches allow `47` before `98`), LEADER (two or more vertices here;
+one-vertex leaders are left out below), DIMENSION (generating its anonymous `*D` picture block and measurement `42`,
+keeping an explicit text point `11` when bit 128 of `70` is set and placing `11` at the style's default when bit 128 is
+clear) and INSERT in one call, and by several calls what AutoCAD 2021 makes by several (probe pa). R13+ entity types
+(`MTEXT`, `LWPOLYLINE`, `ELLIPSE`, `SPLINE`, `RAY`, `XLINE`, `LEADER` and `HATCH`) require `(100 . "AcDbEntity")`
+followed by their subclass marker in exact case, a `DIMENSION` supplying any `100` marker requires its base and subtype
+markers, and `SOLID`, `TRACE` and `3DFACE` require all four corner points (`10`–`13`). An ELLIPSE whose `41` or `42` is
+outside 0 to 2 pi is `nil`, as AutoCAD gives it (`41 5.0`, `42 8.0` and `41 -1.0`, `42 1.0` are both `nil`).
 
 A POLYLINE is begun by `(entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0) (70 . 0)))`, which gives its list and makes
 nothing, then one `VERTEX` for each corner (`(42 . 0.5)` is the bulge, `40` and `41` the widths of that vertex), then
@@ -3306,8 +3314,11 @@ colour tiles of `acad.dcl`, `audit_level` and the `acad.dce` file are left out, 
 [that section](#what-is-parked-in-the-dialog-stage) says. A `vl-sort` function that is no ordering can give
 another list than AutoCAD's: for `'(2 1 2 1)` and a function that always answers `nil` AutoCAD gave `(1 2 1)` and the presenter
 gives `(2 1 2 1)`, and for `'(1 2 3 2 1)` and one that always answers `T`, `(1 2 3 1)` and `(1 2 3 2 1)`. `vl-list->string` leaves out the codes
-outside 1 to 65535 where AutoCAD printed other text, Unicode typed
-at the command line reaches `read-line` through the ANSI code page, and `entmake`/`entmakex` of a single-vertex `LEADER` returns `nil` because GeometryHelper's `DxfLeader` requires at least two vertices (AutoCAD 2021 creates a 1-vertex leader). Every stage of the plan is built; the trusted folders
-of the last, L6, are [above](#trusted-folders-and-secureload).
+outside 1 to 65535 where AutoCAD printed other text, Unicode typed at the command line reaches `read-line` through the
+ANSI code page, `entmake`/`entmakex` of a single-vertex `LEADER` returns `nil` because GeometryHelper's `DxfLeader`
+requires at least two vertices (AutoCAD 2021 creates a 1-vertex leader), and `entmake`/`entmakex` of a radial
+`DIMENSION` with bit 128 set (`70=164`, `DIMTMOVE=0`) keeps the given `11` in the entity record where AutoCAD 2021
+projects `11` onto the radial line (`(11 3.0 0.0 0.0)` instead of `(11 3.0 3.0 0.0)`). Every stage of the plan is built;
+the trusted folders of the last, L6, are [above](#trusted-folders-and-secureload).
 
 A routine that opens with `(vl-load-com)` loads, and has the [ActiveX functions](#activex-objects) after it.
