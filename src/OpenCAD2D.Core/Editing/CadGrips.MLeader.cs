@@ -461,6 +461,40 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Computes the new MText wrapping width for dragging a <see cref="MLeaderRole.TextWidth"/> grip to <paramref name="to"/>.</summary>
+        private static bool TryComputeMLeaderTextWidth(
+            DxfMLeader mleader,
+            MLeaderGrip grip,
+            GeoPoint2 to,
+            out double newWidth,
+            out string refusal
+        )
+        {
+            newWidth = 0.0;
+            refusal = null;
+            DxfMText beforeText = mleader.MText;
+
+            if (beforeText == null)
+            {
+                refusal = "The multileader has no MText content.";
+                return false;
+            }
+
+            GeoPoint3 loc = mleader.TextLocation;
+            double proj = (to.X - loc.X) * grip.Direction.X + (to.Y - loc.Y) * grip.Direction.Y;
+            int col = ((int)beforeText.Attachment - 1) % 3;
+            double computed = Math.Max(0.0, col == 1 ? 2.0 * proj : proj);
+
+            if (!Guard.IsFinite(computed))
+            {
+                refusal = "The text width is not finite.";
+                return false;
+            }
+
+            newWidth = computed;
+            return true;
+        }
+
         /// <summary>
         /// A grip of a multileader dragged to a point. A leader line's vertex goes there; the landing goes there with the ends of
         /// the leader's lines, the content and the other landings following as the library moves them (see
@@ -490,21 +524,9 @@ namespace OpenCAD2D
 
             if (grip.Role == MLeaderRole.TextWidth)
             {
-                DxfMText beforeText = mleader.MText;
-
-                if (beforeText == null)
+                if (!TryComputeMLeaderTextWidth(mleader, grip, to, out double newWidth, out string refusal))
                 {
-                    return CadEditResult.Refuse("The multileader has no MText content.");
-                }
-
-                GeoPoint3 loc = mleader.TextLocation;
-                double proj = (to.X - loc.X) * grip.Direction.X + (to.Y - loc.Y) * grip.Direction.Y;
-                int col = ((int)beforeText.Attachment - 1) % 3;
-                double newWidth = Math.Max(0.0, col == 1 ? 2.0 * proj : proj);
-
-                if (!Guard.IsFinite(newWidth))
-                {
-                    return CadEditResult.Refuse("The text width is not finite.");
+                    return CadEditResult.Refuse(refusal);
                 }
 
                 return Reshape(document, handle, property, was, went, () =>

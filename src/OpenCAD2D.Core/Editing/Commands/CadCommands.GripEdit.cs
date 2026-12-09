@@ -398,14 +398,12 @@ namespace OpenCAD2D
 
             for (int i = 0; i < indices.Count; i++)
             {
-                int idx = indices[i];
+                CadGrip g = CadGrips.FindByIndex(grips, indices[i]);
 
-                if (idx < 0 || idx >= grips.Count)
+                if (g == null)
                 {
                     return false;
                 }
-
-                CadGrip g = grips[idx];
 
                 if (
                     g.Kind == CadGripKind.CustomFlip

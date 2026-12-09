@@ -100,6 +100,9 @@ namespace OpenCAD2D
         internal const string DryRunRefusal =
             "Saving, exporting, or plotting to a file is not allowed during a dry run.";
 
+        /// <summary>When true, <see cref="ApplyEdit"/> runs the edit directly on this scratch preview document without undo snapshots, association followers or change events.</summary>
+        internal bool IsPreviewScratch { get; set; }
+
         /// <summary>Gets whether the drawing is inside a dry run, during which every save, export, and plot to a file is refused.</summary>
         internal bool IsDryRun => _dryRunDepth > 0;
 
@@ -366,6 +369,19 @@ namespace OpenCAD2D
             if (apply == null)
             {
                 throw new ArgumentNullException(nameof(apply));
+            }
+
+            if (IsPreviewScratch)
+            {
+                try
+                {
+                    apply(new CadEditScope(this, null));
+                    return CadEditResult.Done(planned ?? Array.Empty<CadEditRecord>());
+                }
+                catch (Exception exception)
+                {
+                    return CadEditResult.Fail(exception);
+                }
             }
 
             if (_groupFailed)

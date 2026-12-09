@@ -187,7 +187,8 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The revision cloud cannot add a vertex there.");
             }
 
-            GeoPoint2 was = Shown(document, cloud)[gripIndex].Point;
+            CadGrip found = FindShown(document, cloud, gripIndex);
+            GeoPoint2 was = found != null ? found.Point : default;
             return Reshape(
                 document,
                 handle,
@@ -212,7 +213,8 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("A revision cloud keeps at least three corners.");
             }
 
-            GeoPoint2 was = Shown(document, cloud)[gripIndex].Point;
+            CadGrip found = FindShown(document, cloud, gripIndex);
+            GeoPoint2 was = found != null ? found.Point : default;
             return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () =>
                 CadCommands.RevCloudRemoveCorner((DxfPolyline)document.FindEntity(handle), gripIndex, true)
             );
@@ -237,7 +239,8 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The three points of the arc lie in a line.");
             }
 
-            GeoPoint2 was = Shown(document, cloud)[gripIndex].Point;
+            CadGrip found = FindShown(document, cloud, gripIndex);
+            GeoPoint2 was = found != null ? found.Point : default;
             return Reshape(
                 document,
                 handle,

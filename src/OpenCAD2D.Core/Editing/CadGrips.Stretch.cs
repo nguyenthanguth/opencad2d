@@ -59,7 +59,7 @@ namespace OpenCAD2D
             {
                 int idx = gripIndices[i];
 
-                if (idx < 0 || idx >= grips.Count)
+                if (FindByIndex(grips, idx) == null)
                 {
                     return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip " + idx + ".");
                 }
@@ -77,11 +77,11 @@ namespace OpenCAD2D
 
             if (unique.Count == 1)
             {
-                return DragAt(document, handle, unique[0], grips[unique[0]].Point + offset, unitsPerPixel);
+                return DragAt(document, handle, unique[0], FindByIndex(grips, unique[0]).Point + offset, unitsPerPixel);
             }
 
             int primary = unique[0];
-            CadGrip first = grips[primary];
+            CadGrip first = FindByIndex(grips, primary);
             GeoPoint2 to = first.Point + offset;
             string property = "Grip " + primary;
             string was = CadCommands.Values(first.Point.X, first.Point.Y);
@@ -93,14 +93,14 @@ namespace OpenCAD2D
             if (entity is DxfViewport viewport)
             {
                 bool translates =
-                    hotSet.Any(i => grips[i].Kind == CadGripKind.Center)
+                    hotSet.Any(i => FindByIndex(grips, i)?.Kind == CadGripKind.Center)
                     || (hotSet.Contains(0) && hotSet.Contains(2))
                     || (hotSet.Contains(1) && hotSet.Contains(3));
 
                 if (translates)
                 {
-                    int centerIndex = grips.First(g => g.Kind == CadGripKind.Center).Index;
-                    return DragAt(document, handle, centerIndex, grips[centerIndex].Point + offset, unitsPerPixel);
+                    CadGrip centerGrip = grips.First(g => g.Kind == CadGripKind.Center);
+                    return DragAt(document, handle, centerGrip.Index, centerGrip.Point + offset, unitsPerPixel);
                 }
 
                 if (
@@ -129,7 +129,11 @@ namespace OpenCAD2D
             // Entities where a Center or Insertion grip hot alongside any other grip translates the whole entity.
             if (
                 !(entity is DxfMLeader)
-                && hotSet.Any(i => grips[i].Kind == CadGripKind.Center || grips[i].Kind == CadGripKind.Insertion)
+                && hotSet.Any(i =>
+                {
+                    CadGrip g = FindByIndex(grips, i);
+                    return g != null && (g.Kind == CadGripKind.Center || g.Kind == CadGripKind.Insertion);
+                })
             )
             {
                 return Move(document, handle, property, shift, CadCommands.Values(shift.X, shift.Y));
@@ -204,7 +208,7 @@ namespace OpenCAD2D
                     if (heavy.PolyType != DxfPoly2dType.SimplePoly)
                     {
                         bool below = heavy.Normal.Z < 0.0;
-                        GeoVector2 shifted = Own(grips[0].Point + offset, below) - Own(grips[0].Point, below);
+                        GeoVector2 shifted = Own(first.Point + offset, below) - Own(first.Point, below);
                         return Reshape(document, handle, property, was, went, () =>
                         {
                             var fitted = (DxfPolyline2d)document.FindEntity(handle);
@@ -267,6 +271,11 @@ namespace OpenCAD2D
                     );
 
                 case DxfHatch hatch:
+                    if (ShouldDragHatchEachInOrder(hatch, unique))
+                    {
+                        return DragEachInOrder(document, handle, grips, unique, offset, unitsPerPixel);
+                    }
+
                     if (
                         !TryPlanHatchBoundaryMany(
                             hatch,
@@ -381,7 +390,12 @@ namespace OpenCAD2D
 
                         foreach (int idx in unique)
                         {
-                            MoveDimensionPoint(changed, idx, grips[idx].Point + offset);
+                            CadGrip dg = FindByIndex(grips, idx);
+
+                            if (dg != null)
+                            {
+                                MoveDimensionPoint(changed, idx, dg.Point + offset);
+                            }
                         }
 
                         if (!CadCommands.Redraw(changed))
@@ -411,7 +425,8 @@ namespace OpenCAD2D
                     });
                 }
 
-                case DxfBlockReference insert when unique.All(i => grips[i].Kind == CadGripKind.ClipVertex):
+                case DxfBlockReference insert
+                    when unique.All(i => FindByIndex(grips, i)?.Kind == CadGripKind.ClipVertex):
                 {
                     int firstClip = grips.First(g => g.Kind == CadGripKind.ClipVertex).Index;
                     var verts = new List<int>(unique.Count);
@@ -447,12 +462,20 @@ namespace OpenCAD2D
                 case DxfEllipse ellipse when hotSet.Contains(5) && hotSet.Contains(6) && unique.Count == 2:
                 {
                     // Both ends of an elliptical arc hot: compute both new angles simultaneously.
+                    CadGrip startGrip = FindByIndex(grips, 5);
+                    CadGrip endGrip = FindByIndex(grips, 6);
+
+                    if (startGrip == null || endGrip == null)
+                    {
+                        return CadEditResult.Refuse("The ellipse does not have both arc endpoint grips.");
+                    }
+
                     GeoPoint3 c = ellipse.Center;
                     GeoVector3 major = ellipse.MajorAxis;
                     GeoVector3 majorDir = major.Divide(major.Length);
                     GeoVector3 minorDir = ellipse.Normal.CrossProduct(majorDir);
-                    GeoPoint2 pStart = grips[5].Point + offset;
-                    GeoPoint2 pEnd = grips[6].Point + offset;
+                    GeoPoint2 pStart = startGrip.Point + offset;
+                    GeoPoint2 pEnd = endGrip.Point + offset;
                     var dStart = new GeoVector3(pStart.X - c.X, pStart.Y - c.Y, 0.0);
                     var dEnd = new GeoVector3(pEnd.X - c.X, pEnd.Y - c.Y, 0.0);
                     double least = Tolerance.Default.EqualPoint;
@@ -509,13 +532,14 @@ namespace OpenCAD2D
                 for (int i = 0; i < unique.Count; i++)
                 {
                     int idx = unique[i];
-                    CadEditResult result = DragAt(
-                        document,
-                        handle,
-                        idx,
-                        originalGrips[idx].Point + offset,
-                        unitsPerPixel
-                    );
+                    CadGrip original = FindByIndex(originalGrips, idx);
+
+                    if (original == null)
+                    {
+                        continue;
+                    }
+
+                    CadEditResult result = DragAt(document, handle, idx, original.Point + offset, unitsPerPixel);
 
                     if (result.Succeeded)
                     {
@@ -604,9 +628,19 @@ namespace OpenCAD2D
             till = 0.0;
             refusal = null;
             bool below = arc.Normal.Z < 0.0;
-            GeoPoint2 p1 = Own(hotSet.Contains(0) ? grips[0].Point + offset : grips[0].Point, below);
-            GeoPoint2 p2 = Own(hotSet.Contains(2) ? grips[2].Point + offset : grips[2].Point, below);
-            GeoPoint2 p3 = Own(hotSet.Contains(1) ? grips[1].Point + offset : grips[1].Point, below);
+            CadGrip g0 = FindByIndex(grips, 0);
+            CadGrip g1 = FindByIndex(grips, 1);
+            CadGrip g2 = FindByIndex(grips, 2);
+
+            if (g0 == null || g1 == null || g2 == null)
+            {
+                refusal = "The arc does not have the required grips.";
+                return false;
+            }
+
+            GeoPoint2 p1 = Own(hotSet.Contains(0) ? g0.Point + offset : g0.Point, below);
+            GeoPoint2 p2 = Own(hotSet.Contains(2) ? g2.Point + offset : g2.Point, below);
+            GeoPoint2 p3 = Own(hotSet.Contains(1) ? g1.Point + offset : g1.Point, below);
 
             if (!ArcThrough(p1, p2, p3, out GeoPoint2 center, out radius, out from, out till))
             {
@@ -679,7 +713,15 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                GeoPoint2 ownMid = Own(grips[n + seg].Point + offset, below);
+                CadGrip midGrip = FindByIndex(grips, n + seg);
+
+                if (midGrip == null)
+                {
+                    refusal = "The grip cannot be dragged.";
+                    return false;
+                }
+
+                GeoPoint2 ownMid = Own(midGrip.Point + offset, below);
 
                 if (!BulgeThrough(newPoints[seg], ownMid, newPoints[next], out double bent))
                 {
@@ -780,6 +822,45 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Whether multi-grip hatch stretching must fall back to <see cref="DragEachInOrder"/>: inverted-normal hatches
+        /// (<c>Normal.Z &lt; 0</c>) and any hot ellipse or spline loop (which <see cref="TryPlanHatchBoundaryMany"/> does not
+        /// model as polyline/circle loops).
+        /// </summary>
+        private static bool ShouldDragHatchEachInOrder(DxfHatch hatch, IReadOnlyList<int> unique)
+        {
+            if (hatch.Normal.Z < 0.0)
+            {
+                return true;
+            }
+
+            int first = 1;
+
+            foreach (HatchBoundary boundary in HatchBoundaries(hatch))
+            {
+                int start = first;
+                int end = first + boundary.GripCount;
+                first = end;
+
+                if (!boundary.IsEllipse && !boundary.IsSpline && !boundary.Below)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < unique.Count; i++)
+                {
+                    int idx = unique[i];
+
+                    if (idx >= start && idx < end)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private static bool TryPlanHatchBoundaryMany(
             DxfHatch hatch,
             IReadOnlyList<CadGrip> grips,
@@ -817,7 +898,15 @@ namespace OpenCAD2D
 
                 if (boundary.IsCircle)
                 {
-                    GeoPoint2 target = grips[start + locals[0]].Point + offset;
+                    CadGrip circleGrip = FindByIndex(grips, start + locals[0]);
+
+                    if (circleGrip == null)
+                    {
+                        refusal = "The grip cannot be dragged.";
+                        return false;
+                    }
+
+                    GeoPoint2 target = circleGrip.Point + offset;
                     double radius = (target - boundary.Center).Length;
 
                     if (!(radius > 0.0) || !Guard.IsFinite(radius))
@@ -887,7 +976,15 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    GeoPoint2 newMid = grips[start + (2 * seg) + 1].Point + offset;
+                    CadGrip midGrip = FindByIndex(grips, start + (2 * seg) + 1);
+
+                    if (midGrip == null)
+                    {
+                        refusal = "The grip cannot be dragged.";
+                        return false;
+                    }
+
+                    GeoPoint2 newMid = midGrip.Point + offset;
 
                     if (!BulgeThrough(points[seg], newMid, points[next], out double bent))
                     {
@@ -1006,6 +1103,21 @@ namespace OpenCAD2D
                         g.Vertex,
                         new GeoPoint3(g.Point.X + offset.X, g.Point.Y + offset.Y, g.Point.Z)
                     );
+                }
+                else if (
+                    g.Role == MLeaderRole.TextWidth
+                    && TryComputeMLeaderTextWidth(
+                        mleader,
+                        g,
+                        new GeoPoint2(g.Point.X + offset.X, g.Point.Y + offset.Y),
+                        out double newWidth,
+                        out _
+                    )
+                )
+                {
+                    DxfMText mt = mleader.MText;
+                    mt.Width = newWidth;
+                    mleader.MText = mt;
                 }
             }
         }

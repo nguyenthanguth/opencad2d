@@ -254,7 +254,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> GripAddVertex(CadCommandContext c, string handle, int gripIndex)
         {
             DxfEntity polyline = c.Document.FindEntity(handle);
-            CadGrip grip = CadGrips.Shown(c.Document, polyline)[gripIndex];
+            CadGrip grip = CadGrips.FindShown(c.Document, polyline, gripIndex);
             int after = CadGrips.VertexAfter(c.Document, polyline, grip, gripIndex);
             GeoPoint2 origin = grip.Point;
             GeoPoint2 basePoint = origin;

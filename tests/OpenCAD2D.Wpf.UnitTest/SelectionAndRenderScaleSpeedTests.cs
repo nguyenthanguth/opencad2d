@@ -91,7 +91,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void FindGrips_WithAHundredThousandSelected_MatchesFullSortWithoutCopyingAllHandles()
+        public void FindGrips_SuppressesOverGripObjLimit_AndBuildsAtLimit()
         {
             const int count = 100_000;
             CadDocument document = MakeLines(count, out List<string> handles);
@@ -166,7 +166,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CadTilesView_Grips_WithAHundredThousandSelected_MatchesFullSortWithoutCopyingAllHandles()
+        public void CadTilesView_Grips_SuppressesOverGripObjLimit_AndBuildsAtLimit()
         {
             const int count = 100_000;
             CadDocument document = MakeLines(count, out List<string> handles);

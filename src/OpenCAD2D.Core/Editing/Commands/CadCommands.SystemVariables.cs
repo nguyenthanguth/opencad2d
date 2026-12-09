@@ -752,7 +752,6 @@ namespace OpenCAD2D
                         (c, v) => c.Document.GripBlock = v != 0
                     )
                     .KeptIn(CadVariableStorage.App)
-                    .WithoutUndo()
             );
             registry.AddVariable(
                 CadSystemVariable

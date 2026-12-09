@@ -225,6 +225,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     // Persist and reload in a fresh MainViewModel session.
                     model.Execute("GRIPS");
                     model.Execute("1");
+                    model.Execute("GRIPBLOCK");
+                    model.Execute("1");
                     model.Execute("GRIPOBJLIMIT");
                     model.Execute("42");
                     model.Execute("CENTERMT");
@@ -236,6 +238,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     reloaded.OpenDocument(CadDocument.From(CadTemplate.CreateMetric(), "reloaded.dxf"));
 
                     Assert.Equal(1, reloaded.Session.Registry.FindVariable("GRIPS").ValueForLisp(reloaded.Session));
+                    Assert.Equal(1, reloaded.Session.Registry.FindVariable("GRIPBLOCK").ValueForLisp(reloaded.Session));
                     Assert.Equal(
                         42,
                         reloaded.Session.Registry.FindVariable("GRIPOBJLIMIT").ValueForLisp(reloaded.Session)

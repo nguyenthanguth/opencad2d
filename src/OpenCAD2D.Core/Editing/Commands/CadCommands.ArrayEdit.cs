@@ -701,7 +701,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Resolves an ARRAYEDIT Key point pick on any unreplaced, non-erased item of the associative array to the
-        /// corresponding nearest constraint point on the first (source) item, reusing <see cref="CadArrays.ReadArray"/>,
+        /// corresponding nearest constraint point on the first (source) item, reusing
+        /// <see cref="CadArrays.ReadArray(CadDocument, CadArrays.Record, out List{CadArrayItem})"/>,
         /// <see cref="TryHitArrayItem"/> and <see cref="TryEntityKeyPoint"/>. Picks on a replaced item's visible
         /// geometry set <paramref name="hitNonSourceItem"/> so the caller refuses them as AutoCAD 2021 does.
         /// </summary>

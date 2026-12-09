@@ -284,7 +284,7 @@ namespace OpenCAD2D.Wpf
 
             if (grip.Kind == CadGripKind.TableBreak)
             {
-                // Drawn grey under the bottom edge, never hot: table breaking is not offered.
+                // As large at the default size as it was before the grips followed the size: 8 under the edge, 14 across.
                 double j = square / 15.0;
                 var below = new Point(at.X + 8.0 * j * Math.Cos(angle), at.Y + 8.0 * j * Math.Sin(angle));
                 dc.DrawGeometry(NotOfferedBrush, null, Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7)));
