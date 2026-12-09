@@ -809,6 +809,12 @@ namespace OpenCAD2D
                 return IsFiniteBox(box) ? BoundsFinite : BoundsUnbounded;
             }
 
+            if (_pdmode == 1)
+            {
+                box = DisplayBox.Empty;
+                return BoundsEmpty;
+            }
+
             if (_pdsize > 0.0)
             {
                 box = new DisplayBox(p.X - _pdsize, p.Y - _pdsize, p.X + _pdsize, p.Y + _pdsize);

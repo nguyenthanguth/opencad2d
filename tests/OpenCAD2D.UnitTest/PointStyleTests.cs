@@ -54,8 +54,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, document.Database.Pdmode);
             List<DisplayItem2> cross = Drawn(document);
             Assert.Equal(2, cross.Count);
-            Segment(cross[0], 95, 45, 105, 55);
-            Segment(cross[1], 95, 55, 105, 45);
+            double d = 10.0 / Math.Sqrt(2.0);
+            Segment(cross[0], 100 - d, 50 - d, 100 + d, 50 + d);
+            Segment(cross[1], 100 - d, 50 + d, 100 + d, 50 - d);
 
             Assert.True(document.Undo());
             Assert.Equal(0, document.Database.Pdmode);
@@ -116,8 +117,8 @@ namespace OpenCAD2D.UnitTest
             List<DisplayItem2> dot = Drawn(Points(32, 4.0, new GeoPoint3(10, 20, 0)));
 
             Assert.Equal(3, plus.Count);
-            Segment(plus[0], 8, 20, 12, 20);
-            Segment(plus[1], 10, 18, 10, 22);
+            Segment(plus[0], 6, 20, 14, 20);
+            Segment(plus[1], 10, 16, 10, 24);
             DisplayArc2 circle = Assert.IsType<DisplayArc2>(plus[2]);
             Assert.Equal(10.0, circle.Cx, 9);
             Assert.Equal(20.0, circle.Cy, 9);
@@ -138,8 +139,10 @@ namespace OpenCAD2D.UnitTest
             relative.PointViewHeight = 300.0;
             fivePercent.PointViewHeight = 300.0;
 
-            Segment(Drawn(relative)[0], -15, -15, 15, 15);
-            Segment(Drawn(fivePercent)[0], -7.5, -7.5, 7.5, 7.5);
+            double d15 = 15.0 / Math.Sqrt(2.0);
+            double d75 = 7.5 / Math.Sqrt(2.0);
+            Segment(Drawn(relative)[0], -d15, -d15, d15, d15);
+            Segment(Drawn(fivePercent)[0], -d75, -d75, d75, d75);
 
             // REGEN takes the height of the view of its command line, 600 pixels at 4 a unit.
             CadCommandSession session = Session(relative);
@@ -148,7 +151,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "REGEN");
 
             Assert.Equal(150.0, relative.PointViewHeight, 9);
-            Segment(Drawn(relative)[0], -7.5, -7.5, 7.5, 7.5);
+            Segment(Drawn(relative)[0], -d75, -d75, d75, d75);
         }
     }
 }
