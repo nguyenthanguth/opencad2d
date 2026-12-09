@@ -434,6 +434,174 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void SaveAsDxfPrecision0_PreservesHatchBoundariesAndPattern_ImageAndWipeoutVectors_AndViewportUcs()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+
+            // 1. User-patterned HATCH on a circle edge (non-integer centre, radius, angle, spacing) + linetype scale 48.
+            var circleHatch = new DxfHatch { LinetypeScale = 1.3456789 };
+            circleHatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_USER");
+            circleHatch.PatternAngle = 23.456789 * Math.PI / 180.0;
+            circleHatch.PatternSpace = 1.2345678;
+            circleHatch.AppendLoop(
+                new DxfHatchLoop(
+                    DxfHatchLoopTypes.External,
+                    new object[]
+                    {
+                        new GeoCircle3(new GeoPoint3(30.1234567, 30.2345678, 0.0), new GeoVector3(0, 0, 1), 5.6789123),
+                    }
+                )
+            );
+            database.ModelSpace.AppendEntity(circleHatch);
+
+            // 2. Solid HATCH on a closed bulged polyline loop.
+            var polyHatch = new DxfHatch();
+            polyHatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            polyHatch.AppendLoop(
+                DxfHatchLoopTypes.External,
+                new[]
+                {
+                    new GeoPoint2(60.1234567, 1.2345678),
+                    new GeoPoint2(70.2345678, 2.3456789),
+                    new GeoPoint2(65.3456789, 9.4567891),
+                },
+                new[] { 0.5678912, 0.0, 0.0 }
+            );
+            database.ModelSpace.AppendEntity(polyHatch);
+
+            // 3. Solid HATCH on a full ellipse edge.
+            var ellipseHatch = new DxfHatch();
+            ellipseHatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            ellipseHatch.AppendLoop(
+                new DxfHatchLoop(
+                    DxfHatchLoopTypes.External,
+                    new object[]
+                    {
+                        new GeoEllipse3(
+                            new GeoPoint3(100.1234567, 20.2345678, 0.0),
+                            new GeoVector3(0, 0, 1),
+                            new GeoVector3(1.0, 0.0, 0.0),
+                            5.3456789,
+                            5.3456789 * 0.4567891
+                        ),
+                    }
+                )
+            );
+            database.ModelSpace.AppendEntity(ellipseHatch);
+
+            // 4. WIPEOUT (keeps U/V vectors 11/21/12/22 unrounded; rounds insertion point 10/20).
+            var wipeout = new DxfWipeout();
+            wipeout.SetFrom(
+                new[]
+                {
+                    new GeoPoint2(-5.4321098, -3.2109876),
+                    new GeoPoint2(20.3456789, 10.4567891),
+                    new GeoPoint2(15.5678912, 18.6789123),
+                    new GeoPoint2(-5.4321098, -3.2109876),
+                },
+                new GeoVector3(0, 0, 1)
+            );
+            database.ModelSpace.AppendEntity(wipeout);
+            wipeout.GetOrientation(out _, out GeoVector3 expectedWipeU, out GeoVector3 expectedWipeV);
+
+            // 5. IMAGE (keeps U/V vectors 11/21/12/22 unrounded; rounds insertion point 10/20).
+            DxfDBDictionary imageDict = DxfRasterImageDef.CreateImageDictionary(database);
+            var imageDef = new DxfRasterImageDef("tiny.bmp", new GeoVector2(1, 1));
+            imageDict.SetAt("tiny", imageDef);
+            var image = new DxfRasterImage(imageDef);
+            image.SetOrientation(
+                new GeoPoint3(1.2345678, 2.3456789, 0.0),
+                new GeoVector3(3.3768523, 0.7390935, 0.0),
+                new GeoVector3(-0.7390935, 3.3768523, 0.0)
+            );
+            database.ModelSpace.AppendEntity(image);
+
+            // 6. VIEWPORT in Paper Space (keeps UCS 110..132 and elevation 146; rounds center/width/height).
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(25.8456784, 21.4567850, 0.0),
+                Width = 49.2222213,
+                Height = 38.2222123,
+                UcsPerViewport = true,
+                Ucs = new GeoCoordinateSystem3(
+                    new GeoPoint3(1.2345678, 2.3456789, 0.0),
+                    new GeoVector3(0.6, 0.8, 0.0),
+                    new GeoVector3(-0.8, 0.6, 0.0)
+                ),
+                Elevation = 3.4567891,
+            };
+            database.PaperSpace.AppendEntity(viewport);
+
+            CadDocument document = CadDocument.From(database, "prec0_hatch.dwg");
+            CadCommandSession session = Session(document);
+            Run(session, "FILEDIA", "0");
+
+            string p0Path = Path.Combine(_folder, "prec0_hatch.dxf");
+            Run(session, "SAVEAS", "_D", "0", p0Path);
+            Assert.False(session.IsRunning);
+
+            DxfDatabase reopened = DxfDatabase.Open(p0Path);
+            List<DxfHatch> hatches = reopened.ModelSpace.OfType<DxfHatch>().ToList();
+            Assert.Equal(3, hatches.Count);
+
+            // HATCH 1: circle edge + user pattern kept; linetype scale 48 rounded to 1.
+            DxfHatch reCircle = hatches[0];
+            Assert.Equal(1.0, reCircle.LinetypeScale, 6);
+            Assert.Equal(23.456789 * Math.PI / 180.0, reCircle.PatternAngle, 5);
+            Assert.Equal(1.2345678, reCircle.PatternSpace, 6);
+            var circleEdge = Assert.IsType<GeoCircle3>(Assert.Single(reCircle.GetLoopAt(0).Curves));
+            Assert.Equal(30.1234567, circleEdge.Center.X, 6);
+            Assert.Equal(30.2345678, circleEdge.Center.Y, 6);
+            Assert.Equal(5.6789123, circleEdge.Radius, 6);
+
+            // HATCH 2: bulged polyline vertices and bulge kept unrounded.
+            DxfHatch rePoly = hatches[1];
+            var polyLoop = Assert.IsType<GeoPolygonArc3>(rePoly.GetLoopAt(0).Polyline);
+            Assert.Equal(60.1234567, polyLoop.Vertices[0].X, 6);
+            Assert.Equal(1.2345678, polyLoop.Vertices[0].Y, 6);
+            Assert.Equal(0.5678912, polyLoop.Bulges[0], 6);
+
+            // HATCH 3: ellipse edge centre, major radius and minor radius kept unrounded (ratio not collapsed to 0).
+            DxfHatch reEllipse = hatches[2];
+            var ellipseEdge = Assert.IsType<GeoEllipse3>(Assert.Single(reEllipse.GetLoopAt(0).Curves));
+            Assert.Equal(100.1234567, ellipseEdge.Center.X, 6);
+            Assert.Equal(20.2345678, ellipseEdge.Center.Y, 6);
+            Assert.Equal(5.3456789, ellipseEdge.MajorRadius, 6);
+            Assert.Equal(5.3456789 * 0.4567891, ellipseEdge.MinorRadius, 5);
+
+            // WIPEOUT: insertion point rounded, U/V vectors kept.
+            DxfWipeout reWipeout = Assert.Single(reopened.ModelSpace.OfType<DxfWipeout>());
+            reWipeout.GetOrientation(out GeoPoint3 reWipeOrigin, out GeoVector3 reWipeU, out GeoVector3 reWipeV);
+            Assert.Equal(-5.0, reWipeOrigin.X, 6);
+            Assert.Equal(-3.0, reWipeOrigin.Y, 6);
+            Assert.Equal(expectedWipeU.X, reWipeU.X, 6);
+            Assert.Equal(expectedWipeV.Y, reWipeV.Y, 6);
+
+            // IMAGE: insertion point rounded, U/V vectors kept.
+            DxfRasterImage reImage = Assert.Single(reopened.ModelSpace.OfType<DxfRasterImage>(), e =>
+                !(e is DxfWipeout)
+            );
+            reImage.GetOrientation(out GeoPoint3 reImgOrigin, out GeoVector3 reImgU, out GeoVector3 reImgV);
+            Assert.Equal(1.0, reImgOrigin.X, 6);
+            Assert.Equal(2.0, reImgOrigin.Y, 6);
+            Assert.Equal(3.3768523, reImgU.X, 6);
+            Assert.Equal(0.7390935, reImgU.Y, 6);
+            Assert.Equal(-0.7390935, reImgV.X, 6);
+            Assert.Equal(3.3768523, reImgV.Y, 6);
+
+            // VIEWPORT: center/width/height rounded; UCS origin/axes and elevation kept.
+            DxfViewport reVp = reopened.PaperSpace.OfType<DxfViewport>().Last();
+            Assert.Equal(26.0, reVp.CenterPoint.X, 6);
+            Assert.Equal(49.0, reVp.Width, 6);
+            Assert.Equal(38.0, reVp.Height, 6);
+            Assert.Equal(1.2345678, reVp.Ucs.Origin.X, 6);
+            Assert.Equal(2.3456789, reVp.Ucs.Origin.Y, 6);
+            Assert.Equal(0.6, reVp.Ucs.XAxis.X, 6);
+            Assert.Equal(0.8, reVp.Ucs.XAxis.Y, 6);
+            Assert.Equal(3.4567891, reVp.Elevation, 6);
+        }
+
+        [Fact]
         public void SaveAsBinaryDxf_EncodesXdata1004AsLengthPrefixedBinaryChunk()
         {
             DxfDatabase database = CadTemplate.CreateMetric();

@@ -36,18 +36,18 @@ namespace OpenCAD2D
         /// </summary>
         internal void WriteTransformed(byte[] asciiBytes, string version, Stream output)
         {
-            string resolvedVersion = ResolveTextDecoding(
+            CadCodePages.EnsureRegistered();
+            DxfReader.TextDecoding decoding = DxfReader.TextDecoding.Of(
                 asciiBytes,
-                version,
-                out DxfReader.TextDecoding decode,
-                out DxfReader.TextDecoding encode
+                asciiBytes.Length,
+                new List<string>()
             );
-            List<DxfPair> pairs = ParsePairs(asciiBytes, decode);
+            List<DxfPair> pairs = ParsePairs(asciiBytes, decoding);
             pairs = FilterPairs(pairs, SelectedHandles, Preview);
 
             if (Binary)
             {
-                WriteBinary(pairs, resolvedVersion, encode, output);
+                WriteBinary(pairs, version, decoding, output);
                 return;
             }
 
@@ -56,7 +56,7 @@ namespace OpenCAD2D
                 RoundPrecision(pairs, Precision);
             }
 
-            WriteAscii(pairs, encode, output);
+            WriteAscii(pairs, decoding, output);
         }
 
         private readonly struct DxfPair
@@ -70,161 +70,6 @@ namespace OpenCAD2D
             internal int Code { get; }
 
             internal string Value { get; }
-        }
-
-        private static string ResolveTextDecoding(
-            byte[] asciiBytes,
-            string version,
-            out DxfReader.TextDecoding decode,
-            out DxfReader.TextDecoding encode
-        )
-        {
-            ReadHeaderEncodingInfo(asciiBytes, out string headerVersion, out string headerCodePage);
-            string resolvedVersion = !string.IsNullOrEmpty(headerVersion) ? headerVersion : version;
-            bool markedUtf8 =
-                asciiBytes.Length >= 3 && asciiBytes[0] == 0xEF && asciiBytes[1] == 0xBB && asciiBytes[2] == 0xBF;
-            bool isUtf8 = markedUtf8 || string.CompareOrdinal(resolvedVersion ?? string.Empty, "AC1021") >= 0;
-
-            if (isUtf8)
-            {
-                decode = DxfReader.TextDecoding.Of(asciiBytes, asciiBytes.Length, new List<string>());
-                encode = DxfReader.TextDecoding.OfPage("ANSI_1252").WithLetters("AC1021", null);
-                return resolvedVersion;
-            }
-
-            CadCodePages.EnsureRegistered();
-            decode = DxfReader.TextDecoding.OfPage(headerCodePage ?? "ANSI_1252");
-            encode = decode;
-            return resolvedVersion;
-        }
-
-        /// <summary>
-        /// Reads <c>$ACADVER</c> and <c>$DWGCODEPAGE</c> from the ASCII HEADER section using Latin-1 byte-to-char mapping
-        /// (preserving all ASCII group codes and values) before full text decoding.
-        /// </summary>
-        private static void ReadHeaderEncodingInfo(byte[] asciiBytes, out string version, out string codePage)
-        {
-            version = null;
-            codePage = null;
-            int start =
-                asciiBytes.Length >= 3 && asciiBytes[0] == 0xEF && asciiBytes[1] == 0xBB && asciiBytes[2] == 0xBF
-                    ? 3
-                    : 0;
-            bool inHeader = false;
-            string variable = null;
-            int pos = start;
-
-            while (pos < asciiBytes.Length)
-            {
-                string codeLine = ReadAsciiLine(asciiBytes, ref pos);
-
-                if (codeLine == null)
-                {
-                    break;
-                }
-
-                string valueLine = ReadAsciiLine(asciiBytes, ref pos);
-
-                if (valueLine == null)
-                {
-                    break;
-                }
-
-                if (!int.TryParse(codeLine.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int code))
-                {
-                    continue;
-                }
-
-                if (code == 0)
-                {
-                    string tag = valueLine.Trim();
-
-                    if (inHeader)
-                    {
-                        return;
-                    }
-
-                    if (string.Equals(tag, "SECTION", StringComparison.OrdinalIgnoreCase))
-                    {
-                        string nextCode = ReadAsciiLine(asciiBytes, ref pos);
-                        string nextValue = ReadAsciiLine(asciiBytes, ref pos);
-
-                        if (
-                            nextCode != null
-                            && nextValue != null
-                            && int.TryParse(
-                                nextCode.Trim(),
-                                NumberStyles.Integer,
-                                CultureInfo.InvariantCulture,
-                                out int secCode
-                            )
-                            && secCode == 2
-                        )
-                        {
-                            inHeader = string.Equals(nextValue.Trim(), "HEADER", StringComparison.OrdinalIgnoreCase);
-
-                            if (!inHeader)
-                            {
-                                return;
-                            }
-                        }
-                    }
-
-                    continue;
-                }
-
-                if (!inHeader)
-                {
-                    continue;
-                }
-
-                if (code == 9)
-                {
-                    variable = valueLine.Trim();
-                }
-                else if (code == 1 && string.Equals(variable, "$ACADVER", StringComparison.OrdinalIgnoreCase))
-                {
-                    version = valueLine.Trim();
-                }
-                else if (code == 3 && string.Equals(variable, "$DWGCODEPAGE", StringComparison.OrdinalIgnoreCase))
-                {
-                    codePage = valueLine.Trim();
-                }
-
-                if (version != null && codePage != null)
-                {
-                    return;
-                }
-            }
-        }
-
-        private static string ReadAsciiLine(byte[] bytes, ref int pos)
-        {
-            if (pos >= bytes.Length)
-            {
-                return null;
-            }
-
-            int start = pos;
-
-            while (pos < bytes.Length && bytes[pos] != (byte)'\n')
-            {
-                pos++;
-            }
-
-            int end = pos;
-
-            if (pos < bytes.Length && bytes[pos] == (byte)'\n')
-            {
-                pos++;
-            }
-
-            if (end > start && bytes[end - 1] == (byte)'\r')
-            {
-                end--;
-            }
-
-            return Encoding.ASCII.GetString(bytes, start, end - start);
         }
 
         private static List<DxfPair> ParsePairs(byte[] asciiBytes, DxfReader.TextDecoding decoding)
@@ -484,7 +329,9 @@ namespace OpenCAD2D
         /// Whether AutoCAD 2021 leaves <paramref name="code"/> on <paramref name="entityType"/> at full precision even
         /// when DXF decimal places are reduced (measured at precision 0 across entity kinds): extrusion normals (210..239),
         /// CIRCLE/ARC radii (40), ELLIPSE major axis/ratio/parameters (11/21/31/40/41/42), RAY/XLINE direction (11/21/31),
-        /// SPLINE geometry (all non-XDATA doubles except 39/48), and MLINE geometry (all non-XDATA doubles except 39/40/48).
+        /// IMAGE/WIPEOUT U/V vectors (11/21/31/12/22/32), VIEWPORT UCS and elevation (110..132/146), SPLINE and HATCH
+        /// geometry/pattern data (all non-XDATA doubles except 39/48), and MLINE geometry (all non-XDATA doubles except
+        /// 39/40/48).
         /// </summary>
         private static bool IsUnroundedDouble(string entityType, int code)
         {
@@ -519,7 +366,23 @@ namespace OpenCAD2D
                 return code == 11 || code == 21 || code == 31;
             }
 
-            if (string.Equals(entityType, "SPLINE", StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(entityType, "IMAGE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entityType, "WIPEOUT", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return code == 11 || code == 21 || code == 31 || code == 12 || code == 22 || code == 32;
+            }
+
+            if (string.Equals(entityType, "VIEWPORT", StringComparison.OrdinalIgnoreCase))
+            {
+                return (code >= 110 && code <= 132) || code == 146;
+            }
+
+            if (
+                string.Equals(entityType, "SPLINE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entityType, "HATCH", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 return code < 1000 && code != 39 && code != 48;
             }

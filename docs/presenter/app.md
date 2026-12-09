@@ -310,10 +310,12 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   refused, "R14 is not written: a DXF is saved as R12 or R2000 and later."), Binary writes an AutoCAD Binary DXF
   (readable by AutoCAD; OpenCAD2D's DXF reader cannot open binary DXF files yet), select Objects limits the ENTITIES
   section to the selected objects, Preview toggles thumbnail retention (`Save thumbnail preview image? [Yes/No]
-  <Yes>:`), and a decimal precision under 16 rounds floating-point values (leaving CIRCLE/ARC radii, extrusion
-  normals, ELLIPSE major axis/ratio/parameters, RAY/XLINE directions, and SPLINE/MLINE geometry unrounded as AutoCAD
-  2021 does, and preserving `$DWGCODEPAGE` bytes on R12/2000/2004), remembers the setting, and writes `Warning:  You
-  have specified a lower precision for the DXF file, which may result in loss of drawing accuracy.`. Then "Save
+  <Yes>:`), and a decimal precision under 16 rounds floating-point values (leaving only extrusion normals, CIRCLE/ARC
+  radii, ELLIPSE major axis/ratio/parameters, RAY/XLINE directions, IMAGE/WIPEOUT U/V vectors, VIEWPORT UCS and
+  elevation, and SPLINE/HATCH/MLINE geometry/pattern data unrounded as AutoCAD 2021 does, while other entity kinds
+  including MULTILEADER and proxy entities such as MPOLYGON are rounded, and preserving `$DWGCODEPAGE` bytes on
+  R12/2000/2004), remembers the setting, and writes `Warning:  You have specified a lower precision for the DXF file,
+  which may result in loss of drawing accuracy.`. Then "Save
   drawing as &lt;Drawing1.dwg&gt;:" for the file, appending the chosen format's extension whenever the typed name does
   not already end in it (for example `test.dwg` under DXF becomes `test.dwg.dxf`). QSAVE of a drawing with no file
   asks the same.

@@ -5,12 +5,22 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 ## Unreleased
 
 - **FIXED.** `-PURGE Zero-length geometry`, `-PURGE Empty text objects`, `-PURGE All` and `PURGE` now skip entities on locked layers (`docs/presenter/editing.md`).
-- **FIXED.** `SAVEAS` (`FILEDIA = 0`) now uses AutoCAD 2021's `Standards/DXF/Template` option order, writes `.dws` standards files, recognises `.dwt`/`.dws` as the current format, and saves `SAVEAS Template` immediately without extra description or measurement prompts (`docs/presenter/app.md`).
-- **FIXED.** `SAVEAS DXF` and `DXFOUT` (`FILEDIA = 0`) now prompt `Save drawing as <...dxf>:` and support `[Binary/select Objects/Preview/Version]` with decimal precision rounding (preserving radii, normals, and spline/ellipse/ray/xline/mline geometry as AutoCAD 2021 does, and keeping R12/2000/2004 `$DWGCODEPAGE` bytes), low-precision warning, and extension appending on `.dwg`/`.dxf` mismatches; binary DXF files are written for AutoCAD and cannot yet be reopened by OpenCAD2D (`docs/presenter/app.md`).
-- **FIXED.** Overwrite confirmation in `SAVE`, `SAVEAS`, `DXFOUT` and `-EXPORT` (`FILEDIA = 0`) now prompts `Do you want to replace it? <N>` without a trailing colon and loops with `Yes or No, please.` on invalid input (`docs/presenter/app.md`).
-- **FIXED.** `RECOVER` now honours `FILEDIA = 1` via Select File (`GETFILED`), prompts `Enter name of drawing to open <...>:` with `FILEDIA = 0`, appends `.dwg` for bare names, re-prompts after `Cannot find the specified drawing file.`, and prints OpenCAD2D's audit summary (`Auditing Header` through `Total errors found` / `Erased`) (`docs/presenter/app.md`).
-- **FIXED.** Registered the `EXPORTEPLOTFORMAT` (`0..3`) system variable for `-EXPORT`, updated `EXPORT` (`FILEDIA = 0`) to prompt `Enter file name (extension defines export type) <...bmp>:` (keeping `.bmp` as the writable default), and added overwrite confirmation before `-EXPORT` replaces an existing PDF (`docs/presenter/plot.md`).
-
+- **FIXED.** `SAVEAS` (`FILEDIA = 0`) now lists `Standards/DXF/Template` in AutoCAD 2021's order and recognises `.dwt`/`.dws` as the current format (`docs/presenter/app.md`).
+- **FIXED.** `SAVEAS Standards` (`FILEDIA = 0`) now writes `.dws` standards files (`docs/presenter/app.md`).
+- **FIXED.** `SAVEAS Template` (`FILEDIA = 0`) now saves immediately without extra description or measurement prompts (`docs/presenter/app.md`).
+- **FIXED.** `SAVEAS` (`FILEDIA = 0`) now appends the chosen format's extension when a typed name ends in `.dwg` or `.dxf` (`docs/presenter/app.md`).
+- **FIXED.** `DXFOUT` (`FILEDIA = 0`) now prompts `Save drawing as <...dxf>:` (`docs/presenter/app.md`).
+- **FIXED.** `SAVEAS DXF` and `DXFOUT` (`FILEDIA = 0`) now support `[Binary/select Objects/Preview/Version]` (`docs/presenter/app.md`; binary DXF is written for AutoCAD and cannot yet be reopened by OpenCAD2D).
+- **FIXED.** `SAVEAS DXF` and `DXFOUT` precision under 16 now rounds doubles while keeping normals, `CIRCLE`/`ARC` radii, `ELLIPSE`/`RAY`/`XLINE`/`IMAGE`/`WIPEOUT` vectors, `VIEWPORT` UCS/elevation and `SPLINE`/`HATCH`/`MLINE` data unrounded (`docs/presenter/app.md`).
+- **FIXED.** `SAVEAS DXF` and `DXFOUT` now remember the last DXF precision/preview settings and print the low-precision warning when precision is under 16 (`docs/presenter/app.md`).
+- **FIXED.** Reprocessed R12/2000/2004 DXF saves (precision < 16, `Binary`, `select Objects`, `Preview`) now preserve `$DWGCODEPAGE` bytes for non-ASCII text (`docs/presenter/app.md`).
+- **FIXED.** Overwrite confirmation in `SAVE`, `SAVEAS`, `DXFOUT` and `-EXPORT` (`FILEDIA = 0`) now prompts `Do you want to replace it? <N>` without a colon and loops with `Yes or No, please.` (`docs/presenter/app.md`).
+- **FIXED.** `RECOVER` now honours `FILEDIA = 1` via Select File (`GETFILED`) (`docs/presenter/app.md`).
+- **FIXED.** `RECOVER` (`FILEDIA = 0`) now prompts `Enter name of drawing to open <...>:`, appends `.dwg` for bare names, and re-prompts after `Cannot find the specified drawing file.` (`docs/presenter/app.md`).
+- **FIXED.** `RECOVER` now prints OpenCAD2D's audit summary (`Auditing Header` through `Total errors found` / `Erased`) (`docs/presenter/app.md`).
+- **FIXED.** Registered the `EXPORTEPLOTFORMAT` (`0..3`) system variable for `-EXPORT`'s default format (`docs/presenter/plot.md`).
+- **FIXED.** `EXPORT` (`FILEDIA = 0`) now prompts `Enter file name (extension defines export type) <...bmp>:` while keeping `.bmp` as the writable default (`docs/presenter/plot.md`).
+- **FIXED.** `-EXPORT` (`FILEDIA = 0`) now asks to confirm before overwriting an existing PDF (`docs/presenter/plot.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
