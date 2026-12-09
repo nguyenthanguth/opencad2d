@@ -176,7 +176,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "DOR", P(100, 0), P(100, -40));
 
             Run(session, "DCO");
-            Assert.Equal("Specify feature location or [Select/Undo] <Select>:", session.PromptText);
+            Assert.Equal("Specify feature location or [Undo/Select] <Select>:", session.PromptText);
             Run(session, P(250, 10), P(400, 20), "U", Enter, Enter);
             Run(session, "DBA", P(320, 5), Enter, Enter);
 
@@ -383,11 +383,11 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "DIMS" });
 
-            Run(session, "DIM", "LA", "DIMS", P(0, 0), P(100, 0), P(50, -30), "U");
+            Run(session, "DIM", "LA", "DIMS", "X", P(0, 0), P(100, 0), P(50, -30), "U");
             Assert.Empty(All<DxfRotatedDimension>(document.ModelSpace));
             Run(session, P(0, 0), P(100, 0), P(50, -30));
             Run(session, "C", P(100, -15), P(200, 0), Enter, Enter);
-            Run(session, "O", P(300, 40), P(300, 80));
+            Run(session, "O", P(300, 40), P(300, 80), Enter);
             Run(session, Enter);
             Assert.False(session.IsRunning);
 

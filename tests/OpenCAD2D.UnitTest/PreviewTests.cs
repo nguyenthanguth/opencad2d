@@ -581,7 +581,7 @@ namespace OpenCAD2D.UnitTest
             PreviewMakes(session, P(40, 60));
 
             Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 20), "DIMCONTINUE");
-            Assert.StartsWith("Specify a second extension line origin", session.PromptText);
+            Assert.StartsWith("Specify second extension line origin", session.PromptText);
             PreviewMakes(session, P(160, 0), Esc);
 
             Run(session, "DIMBASELINE");

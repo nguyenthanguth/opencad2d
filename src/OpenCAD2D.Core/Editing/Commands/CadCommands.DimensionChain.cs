@@ -180,7 +180,9 @@ namespace OpenCAD2D
                     moving.Keep(DxfDimVariable.Named("Dimtmove"), 1);
                 }
 
-                double spacing = baseline ? offset ?? style.Dimdli * DrawnScale(c, style) : 0.0;
+                // AutoCAD 2021 (01-h4-l4-m9.utf8.txt:120-184): DIMBASELINE always uses the current $DIMDLI scaled by the drawn
+                // dimension's DIMSCALE (base's scale under DIMCONTINUEMODE 1, current scale under DIMCONTINUEMODE 0).
+                double spacing = baseline ? offset ?? c.Database.Dimdli * DrawnScale(c, style) : 0.0;
                 Chain from = chain;
 
                 // The dimension the point at the cursor would add to the row, as it is added.
@@ -225,11 +227,11 @@ namespace OpenCAD2D
                 });
                 yield return (
                     chain.Ordinate
-                        ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Select", "Undo" }, "Select")
+                        ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Undo", "Select" }, "Select")
                     : seed != null
                         ? CadPrompt.ForPoint("Specify endpoint of dimension line", chain.Origin, new[] { "Undo" })
                     : CadPrompt.ForPoint(
-                        fromDim ? "Specify second extension line origin" : "Specify a second extension line origin",
+                        "Specify second extension line origin",
                         chain.Origin,
                         fromDim && baseline ? new[] { "Select", "Offset", "Undo" } : new[] { "Select", "Undo" },
                         "Select"
@@ -816,12 +818,16 @@ namespace OpenCAD2D
             return Angular(style, DrawnScale(c, style), textHeight, vertex, radius, from, sweep, near, far, drawnWords);
         }
 
+        /// <summary>The linear/ordinate modes QDIM remembers between runs (AutoCAD 2021 does not remember Radius or Diameter).</summary>
+        private static readonly string[] QuickRememberedModes = { "Continuous", "Staggered", "Baseline", "Ordinate" };
+
         /// <summary>
         /// QDIM: dimensions of the geometry selected, made at once where the dimension line is put: Continuous, a row end to
         /// end; Staggered, pairs from the outside in, nested DIMDLI apart; Baseline, each from the first point (or the datum);
         /// Ordinate, an ordinate dimension of each from the datum (or the origin of the UCS), its leader ending on the line;
-        /// Radius and Diameter, one of each circle and arc. The points are the ends of lines, the vertices of polylines and the
-        /// centres of circles and arcs, measured level or upright by where the line is put, as DIMLINEAR measures.
+        /// Radius and Diameter, one of each circle and arc. The points are the ends of lines, the vertices of polylines, the
+        /// centres of circles and arcs, and the origins of existing linear or ordinate dimensions (which are replaced on placement),
+        /// measured level or upright by where the line is put, as DIMLINEAR measures.
         /// </summary>
         private static IEnumerable<CadPrompt> QuickDimension(CadCommandContext c)
         {
@@ -844,16 +850,18 @@ namespace OpenCAD2D
 
             var points = new List<GeoPoint2>();
             var round = new List<DxfCurve>();
+            var replaced = new List<string>();
+            bool sawDimension = false;
 
             // What each point is tied to, as AutoCAD 2021's QDIM ties it: the ends of lines, the vertices of polylines, the
-            // centres of circles and arcs.
+            // centres of circles and arcs, and existing ties on edited linear/ordinate dimensions.
             var ties = new Dictionary<GeoPoint2, DxfOsnapPointRef>();
 
             void Add(GeoPoint2 point, DxfOsnapPointRef tie)
             {
                 points.Add(point);
 
-                if (!ties.ContainsKey(point))
+                if (tie != null && !ties.ContainsKey(point))
                 {
                     ties[point] = tie;
                 }
@@ -883,16 +891,50 @@ namespace OpenCAD2D
                         Add(P2(arc.Center), CadDimAssociation.CenterOf(arc)[0]);
                         round.Add(arc);
                         break;
+                    case DxfRotatedDimension rotated:
+                    {
+                        GeoPoint2 p1 = P2(rotated.XLine1Point);
+                        GeoPoint2 p2 = P2(rotated.XLine2Point);
+                        Add(p1, CadDimAssociation.TiedAt(rotated, p1, 0));
+                        Add(p2, CadDimAssociation.TiedAt(rotated, p2, 1));
+                        replaced.Add(rotated.Handle);
+                        break;
+                    }
+                    case DxfAlignedDimension aligned:
+                    {
+                        GeoPoint2 p1 = P2(aligned.XLine1Point);
+                        GeoPoint2 p2 = P2(aligned.XLine2Point);
+                        Add(p1, CadDimAssociation.TiedAt(aligned, p1, 0));
+                        Add(p2, CadDimAssociation.TiedAt(aligned, p2, 1));
+                        replaced.Add(aligned.Handle);
+                        break;
+                    }
+                    case DxfOrdinateDimension ordinate:
+                    {
+                        GeoPoint2 feature = P2(ordinate.DefiningPoint);
+                        Add(feature, CadDimAssociation.TiedAt(ordinate, feature, 1));
+                        replaced.Add(ordinate.Handle);
+                        break;
+                    }
+                    case DxfDimension _:
+                        sawDimension = true;
+                        break;
                 }
             }
 
             if (points.Count == 0)
             {
-                c.Write("No geometry selected to dimension.");
+                c.Write(sawDimension ? "Invalid number of dimension points found." : "No objects found to dimension.");
                 yield break;
             }
 
-            string mode = "Continuous";
+            int rememberedIndex = (int)Math.Round(c.Remembered("qdim.mode", 0.0));
+            string mode =
+                points.Count == 1 && round.Count == 1
+                    ? "Radius"
+                    : QuickRememberedModes[
+                        rememberedIndex >= 0 && rememberedIndex < QuickRememberedModes.Length ? rememberedIndex : 0
+                    ];
             GeoPoint2? datum = null;
             string[] keywords =
             {
@@ -912,7 +954,17 @@ namespace OpenCAD2D
             {
                 if (mode != "Radius" && mode != "Diameter")
                 {
-                    return QuickLinear(c, style, points, ties, datum, location, mode, preview);
+                    return QuickLinear(
+                        c,
+                        style,
+                        points,
+                        ties,
+                        datum,
+                        location,
+                        mode,
+                        priority == "Intersection",
+                        preview
+                    );
                 }
 
                 int count = 0;
@@ -992,7 +1044,7 @@ namespace OpenCAD2D
                             {
                                 GeoPoint2 gone = points[nearest];
                                 points.RemoveAll(p => (p - gone).Length <= c.Session.Tolerance.EqualPoint);
-                                c.Write("One dimension point removed.");
+                                c.Write("One dimension point removed");
                             }
                             else
                             {
@@ -1034,9 +1086,29 @@ namespace OpenCAD2D
                 }
             }
 
-            if (Dimensioned(c.Input.Point, null) == 0)
+            int madeCount = Dimensioned(c.Input.Point, null);
+
+            if (madeCount == 0)
             {
                 c.Write("No dimensions made: the geometry selected has nothing to dimension that way.");
+                yield break;
+            }
+
+            if (replaced.Count > 0)
+            {
+                IReadOnlyList<string> unlocked = c.Unlocked(replaced);
+
+                if (unlocked.Count > 0)
+                {
+                    EraseAll(c, unlocked);
+                }
+            }
+
+            int nextModeIndex = Array.IndexOf(QuickRememberedModes, mode);
+
+            if (nextModeIndex >= 0)
+            {
+                c.Remember("qdim.mode", nextModeIndex);
             }
         }
 
@@ -1069,6 +1141,7 @@ namespace OpenCAD2D
             GeoPoint2? datum,
             GeoPoint2 location,
             string mode,
+            bool preferIntersection = false,
             List<DxfEntity> preview = null
         )
         {
@@ -1100,7 +1173,9 @@ namespace OpenCAD2D
             // AutoCAD 2021 writes QDIM's upright dimensions at 270 degrees in the UCS (normalised to [0, 360) in world space).
             double angle = Turned(ucs.AngleToWorld(level ? 0.0 : 3.0 * Math.PI / 2.0));
 
-            // Ordered along the axis measured, then across it, then as given; one point kept of those the tolerance makes one.
+            double across = level ? at.Y : at.X;
+            // Ordered along the axis measured, then nearest the dimension line across it, then across, then as given;
+            // one point kept of those the tolerance makes one.
             var order = new List<int>();
 
             for (int i = 0; i < local.Count; i++)
@@ -1118,23 +1193,76 @@ namespace OpenCAD2D
                         return byAlong;
                     }
 
-                    int byAcross = (level ? local[i].Y : local[i].X).CompareTo(level ? local[j].Y : local[j].X);
+                    double ai = level ? local[i].Y : local[i].X;
+                    double aj = level ? local[j].Y : local[j].X;
+                    int byNearLine = Math.Abs(ai - across).CompareTo(Math.Abs(aj - across));
+
+                    if (byNearLine != 0)
+                    {
+                        return byNearLine;
+                    }
+
+                    int byAcross = ai.CompareTo(aj);
                     return byAcross != 0 ? byAcross : i.CompareTo(j);
                 }
             );
 
             var row = new List<GeoPoint2>();
-            double lastAlong = double.NaN;
+            double tolAlong = c.Session.Tolerance.EqualPoint;
+            int idx = 0;
 
-            foreach (int i in order)
+            while (idx < order.Count)
             {
-                double along = level ? local[i].X : local[i].Y;
+                // Cluster consecutive points whose along-axis coordinates lie within Tolerance.EqualPoint, then pick the
+                // point nearest the dimension line (full tie-break: distance to across, across, along, original index).
+                double clusterStart = level ? local[order[idx]].X : local[order[idx]].Y;
+                int best = order[idx];
+                double bestAlong = clusterStart;
+                double bestAcross = level ? local[best].Y : local[best].X;
+                double bestNear = Math.Abs(bestAcross - across);
+                idx++;
 
-                if (row.Count == 0 || along - lastAlong > c.Session.Tolerance.EqualPoint)
+                while (idx < order.Count)
                 {
-                    row.Add(points[i]);
-                    lastAlong = along;
+                    int cand = order[idx];
+                    double candAlong = level ? local[cand].X : local[cand].Y;
+
+                    if (candAlong - clusterStart > tolAlong)
+                    {
+                        break;
+                    }
+
+                    double candAcross = level ? local[cand].Y : local[cand].X;
+                    double candNear = Math.Abs(candAcross - across);
+                    int cmp = candNear.CompareTo(bestNear);
+
+                    if (cmp == 0)
+                    {
+                        cmp = candAcross.CompareTo(bestAcross);
+                    }
+
+                    if (cmp == 0)
+                    {
+                        cmp = candAlong.CompareTo(bestAlong);
+                    }
+
+                    if (cmp == 0)
+                    {
+                        cmp = cand.CompareTo(best);
+                    }
+
+                    if (cmp < 0)
+                    {
+                        best = cand;
+                        bestAlong = candAlong;
+                        bestAcross = candAcross;
+                        bestNear = candNear;
+                    }
+
+                    idx++;
                 }
+
+                row.Add(points[best]);
             }
 
             if (row.Count == 0)
@@ -1143,7 +1271,6 @@ namespace OpenCAD2D
             }
 
             // Lines further out are put away from the points: up or right where the line is put above or to the right of their middle.
-            double across = level ? at.Y : at.X;
             double middle = level ? (minY + maxY) / 2.0 : (minX + maxX) / 2.0;
             GeoVector2 square = new GeoVector2(-Math.Sin(angle), Math.Cos(angle)) * (across >= middle ? 1.0 : -1.0);
             double spacing = style.Dimdli * (Dimscale(c) > 0.0 ? Dimscale(c) : 1.0);
@@ -1161,9 +1288,21 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < tied.Length; i++)
                 {
-                    references[i] = ties.TryGetValue(tied[i], out DxfOsnapPointRef tie)
-                        ? CadDimAssociation.Renumbered(tie, first + i)
-                        : null;
+                    if (!ties.TryGetValue(tied[i], out DxfOsnapPointRef tie))
+                    {
+                        continue;
+                    }
+
+                    DxfOsnapPointRef upgraded =
+                        preferIntersection && !string.IsNullOrEmpty(tie.ObjectHandle)
+                            ? CadDimAssociation.IntersectionAt(
+                                c.Document,
+                                first + i,
+                                c.Document.FindEntity(tie.ObjectHandle),
+                                tied[i]
+                            )
+                            : null;
+                    references[i] = upgraded ?? CadDimAssociation.Renumbered(tie, first + i);
                 }
 
                 CadDimAssociation.Tie(c, handle, references);
@@ -1235,26 +1374,91 @@ namespace OpenCAD2D
 
                     break;
                 case "Baseline":
-                    GeoPoint2 origin = datum ?? row[0];
-                    int step = 0;
+                {
+                    double AlongOf(GeoPoint2 p)
+                    {
+                        GeoPoint2 u = ucs.ToUcs(p);
+                        return level ? u.X : u.Y;
+                    }
+
+                    double tol = c.Session.Tolerance.EqualPoint;
+                    GeoPoint2 origin = row[0];
+                    double originAlong = AlongOf(origin);
+
+                    if (datum.HasValue)
+                    {
+                        // AutoCAD 2021 (05-round2:213-490): Baseline snaps datumPoint to the first row point whose
+                        // along-axis coordinate is at or after datumAlong (within tolerance), clamping to the last row
+                        // point when datumAlong lies past all points.
+                        double datumAlong = AlongOf(datum.Value);
+                        origin = row[row.Count - 1];
+                        originAlong = AlongOf(origin);
+
+                        foreach (GeoPoint2 candidate in row)
+                        {
+                            double ca = AlongOf(candidate);
+
+                            if (ca >= datumAlong - tol)
+                            {
+                                origin = candidate;
+                                originAlong = ca;
+                                break;
+                            }
+                        }
+                    }
+
+                    // AutoCAD 2021 (03b:653-705, 02:356-408) steps baseline dimensions independently outward on each side of the datum.
+                    var left = new List<GeoPoint2>();
+                    var right = new List<GeoPoint2>();
 
                     foreach (GeoPoint2 point in row)
                     {
-                        if (Measured(origin, point, location + square * (spacing * step)))
+                        double pa = AlongOf(point);
+
+                        if (pa < originAlong - tol)
+                        {
+                            left.Add(point);
+                        }
+                        else if (pa > originAlong + tol)
+                        {
+                            right.Add(point);
+                        }
+                    }
+
+                    int stepLeft = 0;
+
+                    for (int k = left.Count - 1; k >= 0; k--)
+                    {
+                        if (Measured(origin, left[k], location + square * (spacing * stepLeft)))
                         {
                             made++;
-                            step++;
+                            stepLeft++;
+                        }
+                    }
+
+                    int stepRight = 0;
+
+                    for (int k = 0; k < right.Count; k++)
+                    {
+                        if (Measured(origin, right[k], location + square * (spacing * stepRight)))
+                        {
+                            made++;
+                            stepRight++;
                         }
                     }
 
                     break;
+                }
                 case "Staggered":
-                    for (int i = row.Count / 2 - 1, step2 = 0; i >= 0; i--)
+                    // AutoCAD 2021 (08:1147-1166, 02:185-317): with an odd point count, drops the last point and pairs the even prefix.
+                    int even = (row.Count / 2) * 2;
+
+                    for (int i = even / 2 - 1, step2 = 0; i >= 0; i--)
                     {
                         // AutoCAD 2021 keeps the innermost staggered dimension centred and alternates DIMJUST 2 and 1 outward.
                         int? just = step2 == 0 ? (int?)null : (step2 % 2 == 1 ? 2 : 1);
 
-                        if (Measured(row[i], row[row.Count - 1 - i], location + square * (spacing * step2), just))
+                        if (Measured(row[i], row[even - 1 - i], location + square * (spacing * step2), just))
                         {
                             made++;
                             step2++;
@@ -1315,11 +1519,11 @@ namespace OpenCAD2D
             GeoPoint2 chord = center + unit * radius;
             GeoPoint2 far = center - unit * radius;
             double leader = 2.0 * ArrowSize(style, scale);
-            string prefix = diameter ? "%%c" : "R";
+            // AutoCAD 2021 (03b:946, 1006) writes LeaderLength = 0.0 (group 40) and non-default text flag (70 = 164 / 163).
             DxfDimension made = diameter
-                ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), leader, string.Empty, null)
-                : new DxfRadialDimension(P3(center), P3(chord), leader, string.Empty, null);
-            string words = Words(c, style, made, diameter ? 2.0 * radius : radius, null, prefix);
+                ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), 0.0, string.Empty, null)
+                : new DxfRadialDimension(P3(center), P3(chord), 0.0, string.Empty, null);
+            string words = Words(c, style, made, diameter ? 2.0 * radius : radius, null, DimensionPrefix(made));
             List<DxfEntity> picture = Radial(
                 style,
                 Dimscale(c),
@@ -1332,6 +1536,13 @@ namespace OpenCAD2D
                 diameter,
                 words
             );
+            GeoPoint3? placedWords = RecordedPoint(picture);
+
+            if (placedWords.HasValue)
+            {
+                made.TextPosition = placedWords.Value;
+                made.UsingDefaultTextPosition = false;
+            }
 
             if (preview != null)
             {

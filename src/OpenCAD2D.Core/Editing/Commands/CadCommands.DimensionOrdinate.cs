@@ -18,9 +18,15 @@ namespace OpenCAD2D
         /// <summary>
         /// DIMORDINATE: the feature location (or the one given), then the leader endpoint, an X datum where the leader runs more
         /// along Y than along X, else a Y datum, as AutoCAD decides; Xdatum and Ydatum say which, Mtext and Text give the words
-        /// (&lt;&gt; for the measurement), Angle turns them.
+        /// (&lt;&gt; for the measurement), Angle turns them. When <paramref name="fromDim"/> is true (DIM's Ordinate option),
+        /// loops "Specify feature location or [Undo]:" with Undo at the leader endpoint prompt cancelling that feature point
+        /// and Undo or Enter at the feature prompt returning to DIM.
         /// </summary>
-        private static IEnumerable<CadPrompt> DimOrdinateFrom(CadCommandContext c, GeoPoint2? given)
+        private static IEnumerable<CadPrompt> DimOrdinateFrom(
+            CadCommandContext c,
+            GeoPoint2? given,
+            bool fromDim = false
+        )
         {
             DxfDimStyleTableRecord style = DimStyle(c);
 
@@ -30,145 +36,163 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 feature;
-            GeoPoint2? last = null;
+            while (true)
+            {
+                GeoPoint2 feature;
+                GeoPoint2? last = null;
 
-            if (given.HasValue)
-            {
-                feature = given.Value;
-            }
-            else
-            {
-                last = c.Session.LastPoint;
-                yield return CadPrompt
-                    .ForPoint("Specify feature location")
-                    .SnappingFrom(last.Value)
-                    .Refusing("Invalid point input.");
+                if (given.HasValue)
+                {
+                    feature = given.Value;
+                    given = null;
+                }
+                else
+                {
+                    last = c.Session.LastPoint;
+                    yield return (
+                        fromDim
+                            ? CadPrompt.ForPoint("Specify feature location", null, new[] { "Undo" })
+                            : CadPrompt.ForPoint("Specify feature location")
+                    )
+                        .SnappingFrom(last.Value)
+                        .Refusing("Invalid point input.");
+
+                    if (!c.Input.IsPoint)
+                    {
+                        yield break;
+                    }
+
+                    feature = c.Input.Point;
+                }
+
+                // The feature is the ordinate's point 1, tied as AutoCAD 2021 ties it (group 90 of its DIMASSOC 2): a perpendicular or a
+                // tangent drawn from the last point, which is not tied with it.
+                DxfOsnapPointRef tied = CadDimAssociation.WithoutLastPoint(
+                    CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, last)
+                );
+
+                if (!fromDim && c.Database.DimAssoc == 2 && tied == null)
+                {
+                    c.Write("Non-associative dimension created.");
+                }
+
+                bool? xDatum = null;
+                string text = null;
+                bool textGiven = false;
+                double? turn = null;
+                string[] leaderKeywords = fromDim
+                    ? new[] { "Xdatum", "Ydatum", "Mtext", "Text", "Angle", "Undo" }
+                    : new[] { "Xdatum", "Ydatum", "Mtext", "Text", "Angle" };
+
+                while (true)
+                {
+                    // The dimension the leader's end at the cursor would make, along the axis the leader's way chooses unless one was.
+                    string words = text;
+                    bool? chosen = xDatum;
+                    double? turned = turn;
+                    yield return CadPrompt
+                        .ForPoint("Specify leader endpoint", feature, leaderKeywords)
+                        .Refusing("Invalid point input.")
+                        .Previewing(DimPreview(c, input =>
+                            {
+                                CadUcs system = c.Session.Ucs;
+                                GeoVector2 way = system.ToUcs(input.Point - feature);
+
+                                return (input.Point - feature).Length <= c.Session.Tolerance.EqualPoint
+                                    ? null
+                                    : OrdinateMade(
+                                        c,
+                                        style,
+                                        chosen ?? Math.Abs(way.Y) > Math.Abs(way.X),
+                                        new GeoPoint2(system.Origin.X, system.Origin.Y),
+                                        system.Angle,
+                                        feature,
+                                        input.Point,
+                                        words,
+                                        turned,
+                                        out _,
+                                        out _
+                                    );
+                            }));
+
+                    if (c.Input.Is("Xdatum") || c.Input.Is("Ydatum"))
+                    {
+                        xDatum = c.Input.Is("Xdatum");
+                        continue;
+                    }
+
+                    if (c.Input.Is("Mtext") || c.Input.Is("Text"))
+                    {
+                        CadUcs system = c.Session.Ucs;
+                        bool along = xDatum
+                            ?? (
+                                !c.Session.Cursor.HasValue
+                                || Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).Y)
+                                    > Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).X)
+                            );
+                        GeoPoint2 local = system.ToUcs(feature);
+                        yield return DimTextPrompt(c, style, Math.Abs(along ? local.X : local.Y));
+                        ReadDimText(c, ref text);
+                        textGiven = true;
+                        continue;
+                    }
+
+                    if (c.Input.Is("Angle"))
+                    {
+                        var askedAngle = new Ref<double?>();
+
+                        foreach (
+                            CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle)
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        if (askedAngle.Value.HasValue)
+                        {
+                            turn = TextAngle(c, askedAngle.Value.Value);
+                        }
+
+                        continue;
+                    }
+
+                    break;
+                }
+
+                if (fromDim && c.Input.Is("Undo"))
+                {
+                    continue;
+                }
 
                 if (!c.Input.IsPoint)
                 {
                     yield break;
                 }
 
-                feature = c.Input.Point;
-            }
+                CadUcs ucs = c.Session.Ucs;
+                GeoPoint2 end = c.Input.Point;
+                GeoVector2 leader = ucs.ToUcs(end - feature);
+                bool alongX = xDatum ?? Math.Abs(leader.Y) > Math.Abs(leader.X);
+                var origin = new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
 
-            // The feature is the ordinate's point 1, tied as AutoCAD 2021 ties it (group 90 of its DIMASSOC 2): a perpendicular or a
-            // tangent drawn from the last point, which is not tied with it.
-            DxfOsnapPointRef tied = CadDimAssociation.WithoutLastPoint(
-                CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, last)
-            );
-
-            if (c.Database.DimAssoc == 2 && tied == null)
-            {
-                c.Write("Non-associative dimension created.");
-            }
-
-            bool? xDatum = null;
-            string text = null;
-            bool textGiven = false;
-            double? turn = null;
-
-            while (true)
-            {
-                // The dimension the leader's end at the cursor would make, along the axis the leader's way chooses unless one was.
-                string words = text;
-                bool? chosen = xDatum;
-                double? turned = turn;
-                yield return CadPrompt
-                    .ForPoint(
-                        "Specify leader endpoint",
-                        feature,
-                        new[] { "Xdatum", "Ydatum", "Mtext", "Text", "Angle" }
-                    )
-                    .Refusing("Invalid point input.")
-                    .Previewing(DimPreview(c, input =>
-                        {
-                            CadUcs system = c.Session.Ucs;
-                            GeoVector2 way = system.ToUcs(input.Point - feature);
-
-                            return (input.Point - feature).Length <= c.Session.Tolerance.EqualPoint
-                                ? null
-                                : OrdinateMade(
-                                    c,
-                                    style,
-                                    chosen ?? Math.Abs(way.Y) > Math.Abs(way.X),
-                                    new GeoPoint2(system.Origin.X, system.Origin.Y),
-                                    system.Angle,
-                                    feature,
-                                    input.Point,
-                                    words,
-                                    turned,
-                                    out _,
-                                    out _
-                                );
-                        }));
-
-                if (c.Input.Is("Xdatum") || c.Input.Is("Ydatum"))
+                if (IsExplodedDim(c) && !textGiven)
                 {
-                    xDatum = c.Input.Is("Xdatum");
-                    continue;
-                }
-
-                if (c.Input.Is("Mtext") || c.Input.Is("Text"))
-                {
-                    CadUcs system = c.Session.Ucs;
-                    bool along = xDatum
-                        ?? (
-                            !c.Session.Cursor.HasValue
-                            || Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).Y)
-                                > Math.Abs(system.ToUcs(c.Session.Cursor.Value - feature).X)
-                        );
-                    GeoPoint2 local = system.ToUcs(feature);
-                    yield return DimTextPrompt(c, style, Math.Abs(along ? local.X : local.Y));
+                    GeoPoint2 local = ucs.ToUcs(feature);
+                    yield return DimTextPrompt(c, style, Math.Abs(alongX ? local.X : local.Y));
                     ReadDimText(c, ref text);
-                    textGiven = true;
-                    continue;
                 }
 
-                if (c.Input.Is("Angle"))
+                CadDimAssociation.Tie(
+                    c,
+                    OrdinateDimension(c, style, alongX, origin, ucs.Angle, feature, end, text, turn, true),
+                    new[] { tied }
+                );
+
+                if (!fromDim)
                 {
-                    var askedAngle = new Ref<double?>();
-
-                    foreach (CadPrompt prompt in AskDimAngle(c, "Specify angle of dimension text", null, askedAngle))
-                    {
-                        yield return prompt;
-                    }
-
-                    if (askedAngle.Value.HasValue)
-                    {
-                        turn = TextAngle(c, askedAngle.Value.Value);
-                    }
-
-                    continue;
+                    yield break;
                 }
-
-                break;
             }
-
-            if (!c.Input.IsPoint)
-            {
-                yield break;
-            }
-
-            CadUcs ucs = c.Session.Ucs;
-            GeoPoint2 end = c.Input.Point;
-            GeoVector2 leader = ucs.ToUcs(end - feature);
-            bool alongX = xDatum ?? Math.Abs(leader.Y) > Math.Abs(leader.X);
-            var origin = new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
-
-            if (IsExplodedDim(c) && !textGiven)
-            {
-                GeoPoint2 local = ucs.ToUcs(feature);
-                yield return DimTextPrompt(c, style, Math.Abs(alongX ? local.X : local.Y));
-                ReadDimText(c, ref text);
-            }
-
-            CadDimAssociation.Tie(
-                c,
-                OrdinateDimension(c, style, alongX, origin, ucs.Angle, feature, end, text, turn, true),
-                new[] { tied }
-            );
         }
 
         /// <summary>
