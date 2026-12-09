@@ -253,7 +253,7 @@ namespace OpenCAD2D.Wpf
                         _include,
                         _session?.Tolerance ?? Tolerance.Default
                     );
-            string line = _quick.Apply(matched, _append);
+            string line = _quick.Apply(matched, _append, _session);
             _session?.Write(line);
             return line;
         }
@@ -640,13 +640,15 @@ namespace OpenCAD2D.Wpf
             _searched = _findWhat;
         }
 
-        /// <summary>Which text a result is of: its object and, in a table, its cell.</summary>
+        /// <summary>Which text a result is of: its object and, in a table or multi-field object, its cell or part.</summary>
         private static string Key(CadFindResult result) =>
             result.Target
             + "|"
             + result.Row.ToString(CultureInfo.InvariantCulture)
             + "|"
-            + result.Column.ToString(CultureInfo.InvariantCulture);
+            + result.Column.ToString(CultureInfo.InvariantCulture)
+            + "|"
+            + result.Part;
 
         /// <summary>The result with only the matches Replace has not passed counted; null where none is left.</summary>
         private CadFindResult Left(CadFindResult result)
@@ -671,7 +673,8 @@ namespace OpenCAD2D.Wpf
                     result.Target,
                     result.Row,
                     result.Column,
-                    count
+                    count,
+                    result.Part
                 );
         }
 

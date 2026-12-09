@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `'FILTER` (and `'FI`) now runs transparently at another command's `Select objects:` prompt, joining its filtered set into the parent selection before resuming the parent prompt (`docs/presenter/editing.md`, `docs/presenter/app.md`).
+
+- **FIXED.** `FILTER` now matches `Thickness` on `SOLID` and heavy 2D `POLYLINE`, stops matching `HATCH` on `Elevation`, covers `ELLIPSE`, `SOLID`, heavy 2D `POLYLINE`, `DIMENSION`, `LEADER`, `TOLERANCE`, planar `SPLINE` and `MLEADER` on `Normal Vector`, and writes `filter.nfl` group `440` transparency alpha with floor (`10% -> 229`, `50% -> 127`) matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** `QSELECT` now skips hidden (`group 60`) and undrawn (frozen, off or viewport-frozen layer) entities, lists `Plot style`, `Transparency` and `Hyperlink` under `Multiple`, builds each object type's property list as the union over all entities of that type in scope, and remembers the resulting selection as `Previous` (`docs/presenter/editing.md`).
+
+- **FIXED.** `FIND` now skips invisible (`group 60`) entities when ignoring hidden items, never searches or replaces inside XREF blocks, reads and replaces `DIMENSION` text through plain MTEXT parsing (searching the formatted measured value as find-only when the override text is empty), and searches `ATTDEF` tag/prompt/default and `MLEADER` block attribute values (`docs/presenter/editing.md`).
+
 - **FIXED.** `COPY`, `MIRROR`, `ROTATE` Copy and `SCALE` Copy now create a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description and preserved member order whenever every member of a selectable group is copied together (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects, writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
 - **FIXED.** `UNGROUP` and `GROUPEDIT` now write `Object is not a member of a group.`, loop `Select group or [Name]:` on non-member picks, accept hidden `Previous` (`Expects a point or ALL/Previous` / `Expects a point or Previous`), omit the trailing colon on `[Accept/Next] <Accept>`, and omit `<*A...>` when renaming an anonymous group (`docs/presenter/editing.md`).

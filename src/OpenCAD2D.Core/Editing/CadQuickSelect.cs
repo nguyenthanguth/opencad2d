@@ -49,7 +49,10 @@ namespace OpenCAD2D
             "Layer",
             "Linetype",
             "Linetype scale",
+            "Plot style",
             "Lineweight",
+            "Transparency",
+            "Hyperlink",
         };
 
         private static readonly HashSet<string> TextProperties = new HashSet<string>(StringComparer.Ordinal)
@@ -90,11 +93,14 @@ namespace OpenCAD2D
             Space = space ?? document.CurrentSpace;
             _rows = CadProperties.RowReader(document.Database);
 
+            ISet<string> viewportFrozen =
+                Space == document.ModelSpace ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
+
             if (current == null)
             {
                 foreach (DxfEntity entity in Space.Block)
                 {
-                    if (entity.Handle != null && !(entity is DxfViewport viewport && viewport.Number == 1))
+                    if (entity.Handle != null && IsSelectable(document.Database, entity, viewportFrozen))
                     {
                         _scope.Add(entity);
                     }
@@ -119,12 +125,32 @@ namespace OpenCAD2D
                 {
                     DxfEntity entity = document.FindEntity(handle);
 
-                    if (entity != null && document.FindSpace(handle) == Space)
+                    if (
+                        entity != null
+                        && document.FindSpace(handle) == Space
+                        && IsSelectable(document.Database, entity, viewportFrozen)
+                    )
                     {
                         _scope.Add(entity);
                     }
                 }
             }
+        }
+
+        /// <summary>Whether an object is visible and drawn in scope: not paper viewport 1, not hidden (group 60), and not on a frozen, off, or viewport-frozen layer.</summary>
+        private static bool IsSelectable(DxfDatabase database, DxfEntity entity, ISet<string> viewportFrozen)
+        {
+            if (entity is DxfViewport viewport && viewport.Number == 1)
+            {
+                return false;
+            }
+
+            if (viewportFrozen != null && viewportFrozen.Contains(entity.Layer ?? "0"))
+            {
+                return false;
+            }
+
+            return CadDocument.IsDrawn(database, entity, null);
         }
 
         /// <summary>Gets the space the objects are of.</summary>
@@ -158,9 +184,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the properties of a type, as the Properties panel lists them for an object of it: Color, Layer, Linetype,
-        /// Linetype scale and Lineweight, then those of its kind (Start X to Angle for a line); the General ones alone for
-        /// <see cref="Multiple"/>.
+        /// Gets the properties of a type, as the Properties panel lists them across the objects of that type in scope (the
+        /// union in first-seen order); the General ones alone for <see cref="Multiple"/>.
         /// </summary>
         /// <param name="objectType">The type.</param>
         /// <returns>The labels; empty for a type no object in scope is of.</returns>
@@ -171,15 +196,26 @@ namespace OpenCAD2D
                 return _scope.Count > 0 ? GeneralLabels : Array.Empty<string>();
             }
 
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var labels = new List<string>();
+
             foreach (DxfEntity entity in _scope)
             {
-                if (CadProperties.KindOf(entity) == objectType)
+                if (CadProperties.KindOf(entity) != objectType)
                 {
-                    return _rows(entity, true).ConvertAll(r => r.Label);
+                    continue;
+                }
+
+                foreach (CadPropertyRow row in _rows(entity, true))
+                {
+                    if (seen.Add(row.Label))
+                    {
+                        labels.Add(row.Label);
+                    }
                 }
             }
 
-            return Array.Empty<string>();
+            return labels;
         }
 
         /// <summary>
@@ -301,6 +337,21 @@ namespace OpenCAD2D
             }
 
             return matched.Count.ToString(CultureInfo.InvariantCulture) + " item(s) selected.";
+        }
+
+        /// <summary>Applies a match and remembers the resulting selection as the session's Previous set.</summary>
+        internal string Apply(IReadOnlyList<string> matched, bool append, CadCommandSession session)
+        {
+            string line = Apply(matched, append);
+
+            if (session != null && _document.Selection.Count > 0)
+            {
+                var remembered = new List<string>(_document.Selection.Handles);
+                remembered.Sort(CompareHandles);
+                session.RememberSelection(remembered);
+            }
+
+            return line;
         }
 
         private IEnumerable<DxfEntity> OfType(string objectType)

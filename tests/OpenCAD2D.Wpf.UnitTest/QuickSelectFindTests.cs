@@ -85,6 +85,34 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void QselectApply_RemembersSelectionAsPrevious_ForFollowingCommand()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Open(folder);
+                model.ShowQuickSelect = dialog =>
+                {
+                    dialog.ObjectType = "Line";
+                    dialog.Value = "WALLS";
+                    return true;
+                };
+
+                model.Execute("QSELECT");
+                Assert.Equal(2, model.Document.Selection.Count);
+                string[] selected = model.Document.Selection.Handles.OrderBy(h => h).ToArray();
+
+                // Clear active grips, then start ERASE and choose Previous: QSELECT's selection must be recalled.
+                model.Document.Selection.Clear();
+                model.Execute("ERASE");
+                model.Execute("P");
+                model.Execute(string.Empty);
+
+                Assert.False(model.Session.IsRunning);
+                Assert.All(selected, h => Assert.Null(model.Document.FindEntity(h)));
+            }
+        }
+
+        [Fact]
         public void Append_LooksAmongEveryObjectOfTheDrawing_EvenWhereApplyToIsTheCurrentSelection()
         {
             using (var folder = new TestFolder())
