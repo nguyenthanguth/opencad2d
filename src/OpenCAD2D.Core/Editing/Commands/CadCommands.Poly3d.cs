@@ -28,11 +28,13 @@ namespace OpenCAD2D
             while (true)
             {
                 GeoPoint3 last = points[points.Count - 1];
-                yield return CadPrompt.ForPoint(
-                    "Specify endpoint of line",
-                    P2(last),
-                    points.Count >= 3 ? new[] { "Close", "Undo" } : new[] { "Undo" }
-                );
+                yield return CadPrompt
+                    .ForPoint(
+                        "Specify endpoint of line",
+                        P2(last),
+                        points.Count >= 3 ? new[] { "Close", "Undo" } : new[] { "Undo" }
+                    )
+                    .FromZ(last.Z);
 
                 if (c.Input.Is("Undo"))
                 {

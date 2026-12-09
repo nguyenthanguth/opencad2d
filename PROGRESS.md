@@ -492,6 +492,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     remote 484; pystubs 77; mcp 862; python 1880 both runtimes; csharpier green. MERGED to main. GH main f22cd708.
     Next: nit40 (angular dim under -DIMSTYLE Apply probe, entmod notice timing, xref handles lost in
     CadDimAssociation.Copy/Renumbered, getpoint LASTPOINT Z). Gemini weekly quota nearly spent (G3 resets 12-16).
+  - (done, 2026-12-09) int39: nit40 (DIMASSOC xref handles kept through copy and renumber; direct distance Z from the
+    last or base point; trans-spatial DIMANGULAR/DIMARC under -DIMSTYLE Apply) (+ review nit at merge). F3INT39A:
+    build; unit 22447/22448; wpf 4998/5000; plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880 both
+    runtimes; csharpier green. MERGED to main. Parked with numbers: (a) DIMARC text fit on a short arc with DIMTXT 5
+    (r 15): AutoCAD moves group 10 from 60 to 120 deg and 11 to (+37.6, -0.18) from the centre, OpenCAD2D keeps 10 at
+    60 deg; (b) FROM then a direct distance at <Offset> loses Z (LINE 10,20,7, FROM 0,0,3, 5: AutoCAD Z 1.04406,
+    OpenCAD2D 0). Gemini weekly quota spent (G3 resets 2026-12-16); new packages wait for it.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

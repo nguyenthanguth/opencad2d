@@ -550,7 +550,10 @@ namespace OpenCAD2D
             {
                 case LispAskKind.Point:
                 case LispAskKind.Corner:
-                    built = CadPrompt.ForPoint(text, basePoint, shown, null, anyText).AsRaw();
+                    built = CadPrompt
+                        .ForPoint(text, basePoint, shown, null, anyText)
+                        .FromZ(ask.BasePoint.HasValue ? Ucs.Origin.Z + ask.BasePoint.Value.Z : (double?)null)
+                        .AsRaw();
 
                     if (ask.Kind == LispAskKind.Point)
                     {

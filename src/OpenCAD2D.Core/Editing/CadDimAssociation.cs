@@ -1015,7 +1015,7 @@ namespace OpenCAD2D
                     reference.IntersectionObjectHandle
                 );
 
-        /// <summary>A copy of a reference without its last point, numbered, tied to the objects and at the point given; its snap, segments, parameter and viewport kept.</summary>
+        /// <summary>A copy of a reference without its last point, numbered, tied to the objects and at the point given; its snap, segments, parameter, viewport and xref handles kept.</summary>
         private static DxfOsnapPointRef Copy(
             DxfOsnapPointRef reference,
             int pointIndex,
@@ -1035,7 +1035,9 @@ namespace OpenCAD2D
                 reference.IntersectionSubentType,
                 reference.IntersectionGsMarker,
                 null,
-                reference.ViewportHandle
+                reference.ViewportHandle,
+                reference.XrefHandles,
+                reference.IntersectionXrefHandles
             );
 
         /// <summary>
@@ -3359,7 +3361,9 @@ namespace OpenCAD2D
                 reference.IntersectionSubentType,
                 reference.IntersectionGsMarker,
                 last,
-                reference.ViewportHandle
+                reference.ViewportHandle,
+                reference.XrefHandles,
+                reference.IntersectionXrefHandles
             );
         }
 

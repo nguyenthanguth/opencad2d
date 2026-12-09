@@ -126,12 +126,9 @@ namespace OpenCAD2D
             {
                 if (firstPrompt)
                 {
-                    yield return CadPrompt.ForPoint(
-                        "Specify second point",
-                        from2,
-                        new[] { "Array" },
-                        "use first point as displacement"
-                    );
+                    yield return CadPrompt
+                        .ForPoint("Specify second point", from2, new[] { "Array" }, "use first point as displacement")
+                        .FromZ(from.Z);
 
                     if (c.Input.IsNone)
                     {
@@ -143,12 +140,9 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    yield return CadPrompt.ForPoint(
-                        "Specify second point",
-                        from2,
-                        new[] { "Array", "Exit", "Undo" },
-                        "Exit"
-                    );
+                    yield return CadPrompt
+                        .ForPoint("Specify second point", from2, new[] { "Array", "Exit", "Undo" }, "Exit")
+                        .FromZ(from.Z);
 
                     if (c.Input.Is("Exit"))
                     {

@@ -300,19 +300,20 @@ namespace OpenCAD2D
         private static CadPrompt FirstPrompt(PointModifier modifier)
         {
             GeoPoint2? basePoint = modifier.Outer.BasePoint;
+            double? basePointZ = modifier.Outer.BasePointZ;
 
             switch (modifier.Kind)
             {
                 case ModifierKind.From:
-                    return CadPrompt.ForPoint("Base point", basePoint);
+                    return CadPrompt.ForPoint("Base point", basePoint).FromZ(basePointZ);
                 case ModifierKind.Mid:
-                    return CadPrompt.ForPoint("First point of mid", basePoint);
+                    return CadPrompt.ForPoint("First point of mid", basePoint).FromZ(basePointZ);
                 case ModifierKind.Track:
-                    return CadPrompt.ForPoint("Specify temporary OTRACK point", basePoint);
+                    return CadPrompt.ForPoint("Specify temporary OTRACK point", basePoint).FromZ(basePointZ);
                 case ModifierKind.Tracking:
-                    return CadPrompt.ForPoint("First tracking point", basePoint);
+                    return CadPrompt.ForPoint("First tracking point", basePoint).FromZ(basePointZ);
                 default:
-                    return CadPrompt.ForPoint("of", basePoint).WithoutColon();
+                    return CadPrompt.ForPoint("of", basePoint).FromZ(basePointZ).WithoutColon();
             }
         }
 
@@ -343,7 +344,9 @@ namespace OpenCAD2D
             {
                 modifier.First = modifier.First.HasValue ? Square(modifier.First.Value, point) : point;
                 LastPoint = modifier.First.Value;
-                Prompt = CadPrompt.ForPoint("Next point  (Press ENTER to end tracking)", modifier.First);
+                Prompt = CadPrompt
+                    .ForPoint("Next point  (Press ENTER to end tracking)", modifier.First)
+                    .FromZ(LastPointZ);
                 Changed();
                 return true;
             }
@@ -372,7 +375,9 @@ namespace OpenCAD2D
 
                     if (needed.Length > 0)
                     {
-                        Prompt = CadPrompt.ForPoint("(need " + needed + ")", modifier.Outer.BasePoint);
+                        Prompt = CadPrompt
+                            .ForPoint("(need " + needed + ")", modifier.Outer.BasePoint)
+                            .FromZ(modifier.Outer.BasePointZ);
                         Changed();
                         return true;
                     }
@@ -403,10 +408,10 @@ namespace OpenCAD2D
                 switch (modifier.Kind)
                 {
                     case ModifierKind.From:
-                        Prompt = CadPrompt.ForPoint("<Offset>", point);
+                        Prompt = CadPrompt.ForPoint("<Offset>", point).FromZ(LastPointZ);
                         break;
                     default:
-                        Prompt = CadPrompt.ForPoint("Second point of mid", point);
+                        Prompt = CadPrompt.ForPoint("Second point of mid", point).FromZ(LastPointZ);
                         break;
                 }
 
