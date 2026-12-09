@@ -686,5 +686,16 @@ namespace OpenCAD2D.UnitTest
             Run(stbSession, "MATCHPROP", new[] { stbLine.Handle }, Esc);
             Assert.Contains(AllActiveSettingsLine, stbSession.History);
         }
+
+        [Fact]
+        public void MatchPropertiesSetter_KeepsTheMatchmodeBitsTheFlagsDoNotModel()
+        {
+            CadCommandSession session = Session(Blank());
+
+            session.MatchProperties = session.MatchProperties;
+
+            // Material (8192), Shadow display (16384) and Center object (131072) stay set, as AutoCAD 2021's 262143.
+            Assert.Equal("262143", session.Registry.FindVariable("MATCHMODE").GetValue(session));
+        }
     }
 }

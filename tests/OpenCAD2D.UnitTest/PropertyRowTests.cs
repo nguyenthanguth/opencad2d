@@ -458,7 +458,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select destination object(s) or [Settings]:", session.PromptText);
             Run(session, "S");
             Assert.Equal(1, asked);
-            Assert.Equal("Current active settings:  Layer", session.History.Last());
+            // Material, Shadow display and Center object have no CadMatchProperties flag: they stay as MATCHMODE has them.
+            Assert.Equal("Current active settings:  Layer Material Center object", session.History.Last());
             Run(session, new[] { "A2" }, Enter);
 
             Assert.Equal("Steel", Entity<DxfLine>(document, "A2").Layer);

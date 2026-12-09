@@ -53,7 +53,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(shown.Basic.Single(b => b.Name == "Plot Style").IsEnabled);
             Assert.False(shown.Special.Single(b => b.Name == "Material").IsChecked);
             Assert.Equal(CadMatchProperties.All & ~CadMatchProperties.Color, model.Session.MatchProperties);
-            Assert.Equal("106494", model.Session.Registry.FindVariable("MATCHMODE").GetValue(model.Session));
+            Assert.Equal("262142", model.Session.Registry.FindVariable("MATCHMODE").GetValue(model.Session));
             Assert.True(plain.Color.IsByLayer);
             Assert.Equal(2.0, plain.LinetypeScale);
 

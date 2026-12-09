@@ -367,7 +367,11 @@ namespace OpenCAD2D
         public CadMatchProperties MatchProperties
         {
             get => CadPropertyMatcher.FromMode(CadCommands.MatchMode(this));
-            set => Remembered[CadCommands.MatchModeKey] = CadPropertyMatcher.ToMode(value);
+            // Keep the MATCHMODE bits the flags do not model (Material, Shadow display, Center object).
+            set =>
+                Remembered[CadCommands.MatchModeKey] =
+                    (CadCommands.MatchMode(this) & ~CadPropertyMatcher.ToMode(CadMatchProperties.All))
+                    | CadPropertyMatcher.ToMode(value);
         }
 
         /// <summary>
