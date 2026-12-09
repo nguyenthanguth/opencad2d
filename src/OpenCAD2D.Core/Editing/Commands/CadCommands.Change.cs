@@ -925,10 +925,17 @@ namespace OpenCAD2D
                     string target = yes ? "Yes" : "No";
                     var handles = new List<string>();
                     var records = new List<CadEditRecord>();
+                    bool unsupportedAnnotative = false;
 
                     foreach (string handle in c.Selected)
                     {
                         DxfEntity entity = c.Document.FindEntity(handle);
+
+                        if (entity is DxfLeader || entity is DxfTolerance)
+                        {
+                            unsupportedAnnotative = true;
+                            continue;
+                        }
 
                         if (entity == null || !CanMakeAnnotative(entity))
                         {
@@ -954,33 +961,36 @@ namespace OpenCAD2D
                         );
                     }
 
-                    if (handles.Count == 0)
+                    if (handles.Count > 0)
                     {
-                        continue;
+                        string refusal = null;
+                        c.Apply(records, s =>
+                        {
+                            foreach (string handle in handles)
+                            {
+                                if (s.IsHandled(handle))
+                                {
+                                    continue;
+                                }
+
+                                DxfEntity entity = s.Document.FindEntity(handle);
+
+                                if (entity != null)
+                                {
+                                    refusal = refusal ?? SetAnnotative(s.Database, entity, yes);
+                                }
+                            }
+                        });
+
+                        if (refusal != null)
+                        {
+                            c.Write(refusal);
+                        }
                     }
 
-                    string refusal = null;
-                    c.Apply(records, s =>
+                    if (unsupportedAnnotative)
                     {
-                        foreach (string handle in handles)
-                        {
-                            if (s.IsHandled(handle))
-                            {
-                                continue;
-                            }
-
-                            DxfEntity entity = s.Document.FindEntity(handle);
-
-                            if (entity != null)
-                            {
-                                refusal = refusal ?? SetAnnotative(s.Database, entity, yes);
-                            }
-                        }
-                    });
-
-                    if (refusal != null)
-                    {
-                        c.Write(refusal);
+                        c.Write("Annotative LEADER/TOLERANCE are not supported yet.");
                     }
                 }
             }

@@ -46,7 +46,7 @@ namespace OpenCAD2D.UnitTest
             return at < 0 ? null : common.Substring(at + marker.Length).Split('\n')[0].Trim();
         }
 
-        private static void AssertAcadAnnotativeOn(DxfEntity entity)
+        private static void AssertAcadAnnotativeFlag(DxfEntity entity, string expectedFlag)
         {
             IReadOnlyList<DxfTypedValue> xdata = entity.GetXDataForApplication("AcadAnnotative");
             Assert.NotNull(xdata);
@@ -60,9 +60,51 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1070, xdata[3].TypeCode);
             Assert.Equal("1", xdata[3].Value.Trim());
             Assert.Equal(1070, xdata[4].TypeCode);
-            Assert.Equal("1", xdata[4].Value.Trim());
+            Assert.Equal(expectedFlag, xdata[4].Value.Trim());
             Assert.Equal(1002, xdata[5].TypeCode);
             Assert.Equal("}", xdata[5].Value);
+        }
+
+        private static double? DStyleDimscaleOverride(DxfDimension dimension)
+        {
+            IReadOnlyList<DxfTypedValue> acad = dimension.GetXDataForApplication("ACAD");
+
+            if (acad == null)
+            {
+                return null;
+            }
+
+            bool inDstyle = false;
+
+            for (int i = 0; i < acad.Count; i++)
+            {
+                if (acad[i].TypeCode == 1000 && acad[i].Value == "DSTYLE")
+                {
+                    inDstyle = true;
+                }
+                else if (inDstyle && acad[i].TypeCode == 1002 && acad[i].Value == "}")
+                {
+                    inDstyle = false;
+                }
+                else if (
+                    inDstyle
+                    && acad[i].TypeCode == 1070
+                    && acad[i].Value.Trim() == "40"
+                    && i + 1 < acad.Count
+                    && acad[i + 1].TypeCode == 1040
+                    && double.TryParse(
+                        acad[i + 1].Value,
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out double value
+                    )
+                )
+                {
+                    return value;
+                }
+            }
+
+            return null;
         }
 
         [Fact]
@@ -90,9 +132,6 @@ namespace OpenCAD2D.UnitTest
                 Prompt = "Prompt1",
                 TextString = "Val1",
             };
-            var leader = new DxfLeader();
-            leader.AppendVertex(new GeoPoint3(0, 40, 0));
-            leader.AppendVertex(new GeoPoint3(10, 45, 0));
             var hatch = new DxfHatch();
             hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
             hatch.AppendLoop(
@@ -103,7 +142,6 @@ namespace OpenCAD2D.UnitTest
             db.ModelSpace.AppendEntity(text);
             db.ModelSpace.AppendEntity(mtext);
             db.ModelSpace.AppendEntity(attdef);
-            db.ModelSpace.AppendEntity(leader);
             db.ModelSpace.AppendEntity(hatch);
 
             CadCommandSession session = Session(document);
@@ -112,7 +150,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MLEADER", P(0, 95), P(10, 100), "ML");
             DxfMLeader mleader = All<DxfMLeader>(document.ModelSpace).Single();
 
-            DxfEntity[] xdataKinds = { text, mtext, attdef, leader, hatch, dim };
+            DxfEntity[] xdataKinds = { text, mtext, attdef, hatch, dim };
             string[] allHandles = xdataKinds.Select(e => e.Handle).Append(mleader.Handle).ToArray();
 
             Run(session, "CHPROP", allHandles, Enter, "A");
@@ -123,9 +161,12 @@ namespace OpenCAD2D.UnitTest
             {
                 DxfEntity live = document.FindEntity(entity.Handle);
                 Assert.Equal(DxfAnnotativeStates.True, live.Annotative);
-                AssertAcadAnnotativeOn(live);
+                AssertAcadAnnotativeFlag(live, "1");
             }
 
+            // Known GeometryHelper difference: AutoCAD 2021 leaves MULTILEADER group 293 = 0 and tracks annotative state
+            // in its extension-dictionary context, whereas GeometryHelper's MakeEntityAnnotative sets group 293 = 1
+            // (EnableAnnotationScale) alongside the scale context.
             DxfMLeader liveMLeader = Entity<DxfMLeader>(document, mleader.Handle);
             Assert.Equal(DxfAnnotativeStates.True, liveMLeader.Annotative);
             Assert.True(liveMLeader.EnableAnnotationScale);
@@ -134,17 +175,78 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Make Annotative? [Yes/No] <Yes>:", session.PromptText);
             Run(session, "N", Enter);
 
-            foreach (string handle in allHandles)
+            foreach (DxfEntity entity in xdataKinds)
             {
-                DxfEntity live = document.FindEntity(handle);
+                DxfEntity live = document.FindEntity(entity.Handle);
                 Assert.Equal(DxfAnnotativeStates.False, live.Annotative);
-                Assert.Null(live.GetXDataForApplication("AcadAnnotative"));
+                AssertAcadAnnotativeFlag(live, "0");
             }
 
-            Assert.False(Entity<DxfMLeader>(document, mleader.Handle).EnableAnnotationScale);
+            double? dimscaleOff = DStyleDimscaleOverride(Entity<DxfDimension>(document, dim.Handle));
+            Assert.NotNull(dimscaleOff);
+            Assert.Equal(1.0, dimscaleOff.Value, 9);
+
+            DxfMLeader offMLeader = Entity<DxfMLeader>(document, mleader.Handle);
+            Assert.Equal(DxfAnnotativeStates.False, offMLeader.Annotative);
+            Assert.False(offMLeader.EnableAnnotationScale);
+            Assert.Null(offMLeader.GetXDataForApplication("AcadAnnotative"));
 
             Assert.True(document.Undo());
             Assert.Equal(DxfAnnotativeStates.True, document.FindEntity(text.Handle).Annotative);
+        }
+
+        [Fact]
+        public void M1_LeaderAndTolerance_AreReadOnlyInProperties_AndRefusedCleanlyByChPropAnnotative()
+        {
+            CadDocument document = Blank();
+            DxfDatabase db = document.Database;
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 10, 0),
+                Height = 2.5,
+                TextString = "HELLO",
+            };
+            var leader = new DxfLeader();
+            leader.AppendVertex(new GeoPoint3(0, 40, 0));
+            leader.AppendVertex(new GeoPoint3(10, 45, 0));
+            var tolerance = new DxfTolerance { Location = new GeoPoint3(0, 60, 0), Text = "%%v0.1" };
+            db.ModelSpace.AppendEntity(text);
+            db.ModelSpace.AppendEntity(leader);
+            db.ModelSpace.AppendEntity(tolerance);
+
+            // Properties palette keeps Annotative read-only for LEADER and TOLERANCE and refuses writes.
+            foreach (string handle in new[] { leader.Handle, tolerance.Handle })
+            {
+                CadPropertyRow row = CadProperties
+                    .Describe(document, null, new[] { handle })
+                    .Groups.SelectMany(g => g.Rows)
+                    .Single(r => r.Label == "Annotative");
+                Assert.True(row.IsReadOnly);
+                Assert.False(CadPropertyEditor.Set(document, new[] { handle }, "Annotative", "Yes").Succeeded);
+            }
+
+            CadCommandSession session = Session(document);
+            int beforeLeader = session.History.Count;
+            Run(session, "CHPROP", new[] { leader.Handle }, Enter, "A", "Y", Enter);
+            Assert.Contains("Annotative LEADER/TOLERANCE are not supported yet.", session.History.Skip(beforeLeader));
+            Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(leader.Handle).Annotative);
+            Assert.Null(document.FindEntity(leader.Handle).GetXDataForApplication("AcadAnnotative"));
+
+            int beforeTol = session.History.Count;
+            Run(session, "CHANGE", new[] { tolerance.Handle }, Enter, "P", "A", "Y", Enter);
+            Assert.Contains("Annotative LEADER/TOLERANCE are not supported yet.", session.History.Skip(beforeTol));
+            Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(tolerance.Handle).Annotative);
+            Assert.Null(document.FindEntity(tolerance.Handle).GetXDataForApplication("AcadAnnotative"));
+
+            // Mixed TEXT + LEADER converts TEXT, leaves LEADER untouched, and prints the refusal once.
+            int beforeMixed = session.History.Count;
+            Run(session, "CHPROP", new[] { text.Handle, leader.Handle }, Enter, "A", "Y", Enter);
+            Assert.Equal(DxfAnnotativeStates.True, document.FindEntity(text.Handle).Annotative);
+            Assert.Equal(DxfAnnotativeStates.False, document.FindEntity(leader.Handle).Annotative);
+            Assert.Equal(
+                1,
+                session.History.Skip(beforeMixed).Count(h => h == "Annotative LEADER/TOLERANCE are not supported yet.")
+            );
         }
 
         [Fact]
@@ -250,6 +352,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("ByBlock", row.Choices);
 
             Assert.True(CadPropertyEditor.Set(document, new[] { second.Handle }, "Plot style", "Normal").Succeeded);
+            Assert.Null(CommonGroup(document, second.Handle, 380));
             Assert.Equal(normalHandle, CommonGroup(document, second.Handle, 390));
             Assert.Equal(
                 "Normal",
@@ -260,15 +363,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("1", CommonGroup(document, second.Handle, 380));
             Assert.Null(CommonGroup(document, second.Handle, 390));
 
-            // MATCHPROP copies ByBlock (380=1, no 390), Normal (390), and ByLayer (clears 380/390).
+            // MATCHPROP copies ByBlock (380=1, no 390), Normal (no 380, 390=<handle>, matching AutoCAD 2021 entget),
+            // and ByLayer (clears 380/390).
             Run(session, "CHPROP", new[] { second.Handle }, Enter, "PL", "Normal", Enter);
             Run(session, "MATCHPROP", new[] { first.Handle }, new[] { third.Handle }, Enter);
             Assert.Equal("1", CommonGroup(document, third.Handle, 380));
             Assert.Null(CommonGroup(document, third.Handle, 390));
 
             Run(session, "MATCHPROP", new[] { second.Handle }, new[] { third.Handle }, Enter);
+            Assert.Null(CommonGroup(document, third.Handle, 380));
             Assert.Equal(normalHandle, CommonGroup(document, third.Handle, 390));
-            Assert.NotEqual("1", CommonGroup(document, third.Handle, 380));
 
             Run(session, "CHPROP", new[] { first.Handle }, Enter, "PL", "ByLayer", Enter);
             Assert.Null(CommonGroup(document, first.Handle, 380));

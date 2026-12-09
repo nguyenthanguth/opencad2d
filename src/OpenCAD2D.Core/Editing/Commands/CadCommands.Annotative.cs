@@ -67,15 +67,23 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader, a dimension, a leader or a tolerance.</summary>
+        private static readonly DxfTypedValue[] AnnotativeOffXData =
+        {
+            new DxfTypedValue(1001, "AcadAnnotative"),
+            new DxfTypedValue(1000, "AnnotativeData"),
+            new DxfTypedValue(1002, "{"),
+            new DxfTypedValue(1070, "1"),
+            new DxfTypedValue(1070, "0"),
+            new DxfTypedValue(1002, "}"),
+        };
+
+        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
             entity is DxfDBText && !(entity is DxfAttributeReference)
             || entity is DxfMText
             || entity is DxfHatch
             || entity is DxfMLeader
-            || entity is DxfDimension
-            || entity is DxfLeader
-            || entity is DxfTolerance;
+            || entity is DxfDimension;
 
         /// <summary>
         /// Makes an entity annotative at the scale of its space, as the palette's Annotative row, CHPROP/CHANGE Annotative
@@ -89,25 +97,6 @@ namespace OpenCAD2D
                 if (!CanMakeAnnotative(entity))
                 {
                     return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
-                }
-
-                if (entity is DxfLeader || entity is DxfTolerance)
-                {
-                    if (!database.File.Supports(1021))
-                    {
-                        return "A DXF older than R2007 (AC1021) has no annotative objects: AutoCAD 2008, which saves R2007, brought them.";
-                    }
-
-                    entity.XData = new[]
-                    {
-                        new DxfTypedValue(1001, "AcadAnnotative"),
-                        new DxfTypedValue(1000, "AnnotativeData"),
-                        new DxfTypedValue(1002, "{"),
-                        new DxfTypedValue(1070, "1"),
-                        new DxfTypedValue(1070, "1"),
-                        new DxfTypedValue(1002, "}"),
-                    };
-                    return null;
                 }
 
                 bool isModel = !(entity.BlockName ?? string.Empty).StartsWith(
@@ -136,7 +125,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Sets or clears whether an entity is annotative, as the Properties palette and CHPROP/CHANGE Annotative do: null on
-        /// success, else the refusal.
+        /// success, else the refusal. Turning Annotative off keeps AcadAnnotative xdata with its flag at 0 (for non-MLEADER
+        /// kinds) and sets DSTYLE DIMSCALE (40) to 1.0 on a dimension, matching AutoCAD 2021.
         /// </summary>
         internal static string SetAnnotative(DxfDatabase database, DxfEntity entity, bool annotative)
         {
@@ -147,7 +137,23 @@ namespace OpenCAD2D
 
             if (!annotative)
             {
+                if (entity.Annotative != DxfAnnotativeStates.True)
+                {
+                    return null;
+                }
+
                 entity.Annotative = DxfAnnotativeStates.False;
+
+                if (!(entity is DxfMLeader))
+                {
+                    entity.XData = AnnotativeOffXData;
+                }
+
+                if (entity is DxfDimension dimension)
+                {
+                    dimension.WriteOverride(DxfDimVariable.Named("Dimscale"), 1.0);
+                }
+
                 return null;
             }
 

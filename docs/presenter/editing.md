@@ -3369,9 +3369,11 @@ the property), ltScale (nought is `Value must be nonzero.`, a negative one is ta
 0.35 mm with a word), Thickness and TRansparency (0 to 90 or ByLayer or ByBlock, `Requires an integer between 0 and 90.`).
 Each prompt offers the value the run gave last, else the drawing's current one, and Enter takes it. Material is asked and
 changes nothing (the presenter holds no materials). Annotative asks `Make Annotative? [Yes/No] <No>:` (or `<Yes>` when any
-selected object is already annotative) and sets or clears `AcadAnnotative` extended data (and scale contexts or
-`EnableAnnotationScale`) on TEXT, MTEXT, ATTDEF, HATCH, DIMENSION, LEADER, MLEADER and TOLERANCE while leaving other kinds
-(such as LINE and INSERT) unchanged silently, matching AutoCAD 2021. One undo step.
+selected object is already annotative) and sets or clears annotative state (scale contexts, `AcadAnnotative` flag `1` or
+`0`, `DSTYLE` `DIMSCALE` `1.0` when turning a dimension off, and `EnableAnnotationScale` on multileaders) on TEXT, MTEXT,
+ATTDEF, HATCH, DIMENSION and MLEADER without showing AutoCAD's modal warning box on `No`. `LEADER` and `TOLERANCE` print
+`Annotative LEADER/TOLERANCE are not supported yet.` without changing (their Properties `Annotative` row stays read-only),
+while other non-annotative kinds (such as LINE and INSERT) are skipped silently as AutoCAD 2021 does. One undo step.
 
 **CHPROP, REVERSE, SETBYLAYER, CHSPACE, BURST, TXTEXP and XLINE Offset.** CHPROP asks `Select objects:` and then `Enter
 property to change [Color/LAyer/LType/ltScale/LWeight/Thickness/TRansparency/Material/Annotative]:` until Enter, as
@@ -3379,8 +3381,9 @@ AutoCAD 2021 does: the questions of CHANGE's Properties option less Elev, asked 
 given colour 1 by one is the line the other gives. In a drawing of named plot styles (`$PSTYLEMODE` 0) both offer
 `PLotstyle` before Annotative, `Enter Plot Style or [?] <ByLayer>:` (offering `<ByBlock>`, the shared style name or
 `<varies>`): `?` prints `Plot Styles:`, `-----------------` and one style per line starting with `ByLayer` and `ByBlock`;
-`ByBlock` writes DXF group `380 = 1` without `390`, `ByLayer` clears both, a named entry writes `380 = 3` with its group
-`390` handle, and an unknown name prints `Unknown plot style.` and asks again.
+`ByBlock` writes DXF group `380 = 1` without `390`, `ByLayer` clears both, a named entry writes its group `390` handle
+without `380` (matching AutoCAD 2021), and an unknown name prints `Unknown plot style.` and asks again. `ByBlock` plot
+styles are kept in DXF and not yet in DWG.
 
 REVERSE asks `Select line, polyline, spline or helix to reverse direction:` and `Select objects:`, passes over what is not
 one of the four kinds without a word, and ends with `Object direction has been reversed.` once. A line runs from its end
@@ -3553,7 +3556,8 @@ hidden, are left out. In a drawing of lines A1 and A2 on layer Steel and A8 on l
 under 130 and all three under 0. `SEttings` shows the Select Similar Settings dialog, eight check boxes that set
 SELECTSIMILARMODE; with no window the command says so. On named-plot-style drawings (`$PSTYLEMODE` 0), bit 32 compares each
 object's plot style (`ByLayer`, `ByBlock` or named entry, from groups 380 and 390); on color-dependent drawings every
-object is `ByColor`. ADDSELECTED asks `Select object:` (an object selected alone before it is
+object is `ByColor`. Unknown DXF entities are keyed by their DXF type name (`MLINE`, `SHAPE`, etc.) so distinct unknown
+kinds do not match each other even under mode 0. ADDSELECTED asks `Select object:` (an object selected alone before it is
 taken), echoes the command that draws an object of that kind (`_.circle`) and runs it with the layer, colour, linetype,
 linetype scale and lineweight of the object picked as the drawing's own, which come back when it ends or Esc ends it. It
 draws LINE, CIRCLE, ARC, ELLIPSE, PLINE, POINT, XLINE, RAY, SOLID, HATCH, SPLINE (where the drawing has the command),

@@ -1130,7 +1130,6 @@ namespace OpenCAD2D
             if (found != null)
             {
                 name = found;
-                type = "3";
                 handle = db.PlotStyleNameDictionary.GetAt(found)?.Handle;
                 return null;
             }
@@ -1139,8 +1138,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes an entity's plot style groups (380 and 390): ByLayer clears both, ByBlock sets 380 = 1 without 390, and a
-        /// named plot style sets 380 = 3 with its group 390 handle.
+        /// Writes an entity's plot style groups (380 and 390), matching AutoCAD 2021: ByLayer clears both, ByBlock sets
+        /// 380 = 1 without 390, and a named plot style sets group 390 without 380.
         /// </summary>
         internal static void WritePlotStyle(DxfEntity entity, string type, string handle)
         {

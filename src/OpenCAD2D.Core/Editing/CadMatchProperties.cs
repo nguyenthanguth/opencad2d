@@ -243,8 +243,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The plot style of one object given to another of the same drawing: group 380 (ByLayer none/0, ByBlock 1, dictionary
-        /// default 2, named 3) and the handle of its entry of the dictionary of plot style names (group 390).
+        /// The plot style of one object given to another of the same drawing, matching AutoCAD 2021: ByLayer clears groups
+        /// 380 and 390, ByBlock writes 380 = 1 without 390, dictionary default keeps 380 = 2 without 390, and a named entry
+        /// writes its group 390 handle without 380.
         /// </summary>
         private static void PlotStyle(DxfEntity from, DxfEntity to)
         {
@@ -261,9 +262,9 @@ namespace OpenCAD2D
             {
                 handle = null;
             }
-            else if (!string.IsNullOrEmpty(handle) && string.IsNullOrEmpty(type))
+            else if (!string.IsNullOrEmpty(handle))
             {
-                type = "3";
+                type = null;
             }
 
             CadPropertyEditor.WritePlotStyle(to, type, handle);
