@@ -860,6 +860,88 @@ namespace OpenCAD2D.UnitTest
                 }
             }
 
+            // Exercise comb polylines with many collinear short tips and bases (> 16 per carrier) across gap types 0/1/2,
+            // including axis-aligned, rotated, near-pi wrap-seam, large-coordinate shifted and closed overlapping-base combs.
+            var combConfigs = new (int Teeth, double Tip, double Angle, double ShiftX, double ShiftY, bool Closed)[]
+            {
+                (30, 0.01, 0.0, 0.0, 0.0, false),
+                (30, 0.3, 0.0, 0.0, 0.0, false),
+                (30, 0.001, 0.0, 0.0, 0.0, false),
+                (30, 0.01, 0.645, 0.0, 0.0, false),
+                (30, 0.01, Math.PI - 1E-6, 0.0, 0.0, false),
+                (30, 0.01, 0.37, 100000.0, -200000.0, false),
+                (30, 0.01, 0.0, 0.0, 0.0, true),
+            };
+
+            for (int ci = 0; ci < combConfigs.Length; ci++)
+            {
+                var cfg = combConfigs[ci];
+                DxfPolyline comb = BuildComb(cfg.Teeth, cfg.Tip, true, cfg.Angle, cfg.ShiftX, cfg.ShiftY);
+                comb.Closed = cfg.Closed;
+                CadDocument doc = Blank();
+                doc.Database.ModelSpace.AppendEntity(comb);
+                CadCommandSession session = Start(doc);
+
+                double cos = Math.Cos(cfg.Angle);
+                double sin = Math.Sin(cfg.Angle);
+                GeoPoint2[] combSides =
+                {
+                    new GeoPoint2(cfg.ShiftX + 0.3 * cos - 5.0 * sin, cfg.ShiftY + 0.3 * sin + 5.0 * cos),
+                    new GeoPoint2(cfg.ShiftX + 0.3 * cos + 5.0 * sin, cfg.ShiftY + 0.3 * sin - 5.0 * cos),
+                };
+
+                for (int s = 0; s < combSides.Length; s++)
+                {
+                    GeoPoint2 side = combSides[s];
+                    GeoPoint3 near = comb.GetClosestPointTo(new GeoPoint3(side.X, side.Y, 0.0), false);
+                    GeoVector3 way = comb.GetFirstDerivative(near);
+
+                    if (Math.Sqrt(way.X * way.X + way.Y * way.Y) <= Tolerance.Default.EqualPoint)
+                    {
+                        continue;
+                    }
+
+                    double left = way.X * (side.Y - near.Y) - way.Y * (side.X - near.X);
+                    double sign = left < 0.0 ? 1.0 : -1.0;
+
+                    for (int gapType = 0; gapType <= 2; gapType++)
+                    {
+                        Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString(CultureInfo.InvariantCulture));
+
+                        foreach (double dist in new[] { 0.05, 0.1, 0.25 })
+                        {
+                            IReadOnlyList<DxfCurve> curves = CadCommands.OffsetCurves(
+                                session,
+                                comb.Handle,
+                                side,
+                                dist,
+                                true
+                            );
+
+                            if (curves == null || curves.Count == 0)
+                            {
+                                continue;
+                            }
+
+                            double offsetDist = sign * dist;
+
+                            for (int c = 0; c < curves.Count; c++)
+                            {
+                                DxfPolyline actual = Assert.IsType<DxfPolyline>(curves[c]);
+                                AssertWidthsMatchBruteForce(
+                                    comb,
+                                    actual,
+                                    offsetDist,
+                                    Tolerance.Default,
+                                    $"comb={ci} side={s} gap={gapType} dist={dist} piece={c}"
+                                );
+                                checkedPieces++;
+                            }
+                        }
+                    }
+                }
+            }
+
             Assert.True(checkedPieces >= 4000, $"Expected at least 4000 checked offset pieces, got {checkedPieces}.");
         }
 
@@ -1195,6 +1277,41 @@ namespace OpenCAD2D.UnitTest
 
             return poly;
         }
+
+        internal static DxfPolyline BuildComb(
+            int teeth,
+            double tip,
+            bool withPerVertexWidths,
+            double angleRad = 0.0,
+            double shiftX = 0.0,
+            double shiftY = 0.0
+        )
+        {
+            var poly = new DxfPolyline();
+            double cos = Math.Cos(angleRad);
+            double sin = Math.Sin(angleRad);
+            int idx = 0;
+
+            for (int k = 0; k < teeth; k++)
+            {
+                double[] xs = { k, k + 0.2, k + 0.2 + tip, k + 0.9 };
+                double[] ys = { 0.0, 1.0, 1.0, 0.0 };
+
+                for (int m = 0; m < 4; m++)
+                {
+                    double rx = xs[m];
+                    double ry = ys[m];
+                    double x = shiftX + rx * cos - ry * sin;
+                    double y = shiftY + rx * sin + ry * cos;
+                    double sw = withPerVertexWidths ? 0.25 + (idx % 4) * 0.25 : 0.0;
+                    double ew = withPerVertexWidths ? sw + 0.25 : 0.0;
+                    poly.AddVertexAt(idx, new GeoPoint2(x, y), 0.0, sw, ew);
+                    idx++;
+                }
+            }
+
+            return poly;
+        }
     }
 
     /// <summary>
@@ -1295,6 +1412,99 @@ namespace OpenCAD2D.UnitTest
             Assert.True(
                 wideBest <= 1.5 * plainBest,
                 "OFFSET with widths took "
+                    + wideBest.ToString("0", CultureInfo.InvariantCulture)
+                    + " ms against "
+                    + plainBest.ToString("0", CultureInfo.InvariantCulture)
+                    + " ms without widths ("
+                    + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
+                    + "x, limit 1.50x; plain: "
+                    + SpeedGuard.Describe(plainMs)
+                    + "; wide: "
+                    + SpeedGuard.Describe(wideMs)
+                    + ")."
+            );
+        }
+
+        [Theory]
+        [Trait("Category", "Timing")]
+        [InlineData(4000, 0)]
+        [InlineData(4000, 2)]
+        [InlineData(16000, 0)]
+        [InlineData(16000, 2)]
+        public void Row1_Offset_CombPolylineWithWidths_IsWithinOneAndAHalfTimesNoWidthPath(int vertices, int gapType)
+        {
+            const double tip = 0.01;
+            const double dist = 0.1;
+            GeoPoint2 side = new GeoPoint2(0.3, 5.0);
+            int teeth = vertices / 4;
+
+            CadDocument warmDoc = Blank();
+            DxfPolyline warmPlain = Audit48ModifyParityTests.BuildComb(20, tip, false);
+            DxfPolyline warmWide = Audit48ModifyParityTests.BuildComb(20, tip, true);
+            warmDoc.Database.ModelSpace.AppendEntity(warmPlain);
+            warmDoc.Database.ModelSpace.AppendEntity(warmWide);
+            CadCommandSession warmSession = Session(warmDoc);
+            warmSession.Tolerance = Tolerance.Default;
+            Run(warmSession, "SETVAR", "OFFSETGAPTYPE", gapType.ToString(CultureInfo.InvariantCulture));
+            CadCommands.OffsetCurves(warmSession, warmPlain.Handle, side, dist, true);
+            CadCommands.OffsetCurves(warmSession, warmWide.Handle, side, dist, true);
+
+            CadDocument doc = Blank();
+            DxfPolyline plain = Audit48ModifyParityTests.BuildComb(teeth, tip, false);
+            DxfPolyline wide = Audit48ModifyParityTests.BuildComb(teeth, tip, true);
+            doc.Database.ModelSpace.AppendEntity(plain);
+            doc.Database.ModelSpace.AppendEntity(wide);
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "SETVAR", "OFFSETGAPTYPE", gapType.ToString(CultureInfo.InvariantCulture));
+
+            var plainMs = new List<double>();
+            var wideMs = new List<double>();
+            double plainBest = double.MaxValue;
+            double wideBest = double.MaxValue;
+            DxfPolyline plainOut = null;
+            DxfPolyline wideOut = null;
+
+            for (int i = 0; i < MostRuns && (i < Runs || wideBest > 1.5 * plainBest); i++)
+            {
+                double tPlain = Measure(() =>
+                    plainOut = (DxfPolyline)CadCommands.OffsetCurves(session, plain.Handle, side, dist, true)[0]
+                );
+                plainMs.Add(tPlain);
+                plainBest = Math.Min(plainBest, tPlain);
+
+                double tWide = Measure(() =>
+                    wideOut = (DxfPolyline)CadCommands.OffsetCurves(session, wide.Handle, side, dist, true)[0]
+                );
+                wideMs.Add(tWide);
+                wideBest = Math.Min(wideBest, tWide);
+            }
+
+            _output.WriteLine(
+                $"OFFSET {vertices}-vertex comb (gap={gapType}): plain best "
+                    + plainBest.ToString("0.0", CultureInfo.InvariantCulture)
+                    + " ms ("
+                    + SpeedGuard.Describe(plainMs)
+                    + "), wide best "
+                    + wideBest.ToString("0.0", CultureInfo.InvariantCulture)
+                    + " ms ("
+                    + SpeedGuard.Describe(wideMs)
+                    + "), ratio "
+                    + (wideBest / plainBest).ToString("0.00", CultureInfo.InvariantCulture)
+                    + "x"
+            );
+
+            Assert.NotNull(plainOut);
+            Assert.NotNull(wideOut);
+            Assert.Equal(plainOut.NumberOfVertices, wideOut.NumberOfVertices);
+
+            // Spot-check that first segment keeps source segment 0's width (0.25, 0.50).
+            Assert.Equal(0.25, wideOut.GetStartWidthAt(0), 6);
+            Assert.Equal(0.50, wideOut.GetEndWidthAt(0), 6);
+
+            Assert.True(
+                wideBest <= 1.5 * plainBest,
+                $"OFFSET comb ({vertices} vertices, gap={gapType}) with widths took "
                     + wideBest.ToString("0", CultureInfo.InvariantCulture)
                     + " ms against "
                     + plainBest.ToString("0", CultureInfo.InvariantCulture)
