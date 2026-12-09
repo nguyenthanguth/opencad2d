@@ -672,6 +672,116 @@ namespace OpenCAD2D
                 70
             );
 
+        private const string AnnoAllVisibleApp = "AcadAnnoAV";
+
+        /// <summary>
+        /// Gets the per-space <c>ANNOALLVISIBLE</c> flag matching AutoCAD 2021: Model Space reads
+        /// <see cref="DxfDatabase.AnnoAllVisible"/> (default <c>true</c>); a Paper Space layout reads XDATA
+        /// <c>AcadAnnoAV</c> group <c>1070</c> on its <see cref="DxfLayout"/> (default <c>false</c> when absent).
+        /// </summary>
+        internal static bool AnnoAllVisibleOf(DxfDatabase database, DxfLayout layout)
+        {
+            if (layout == null || layout.ModelType)
+            {
+                return database == null || database.AnnoAllVisible;
+            }
+
+            try
+            {
+                IReadOnlyList<DxfTypedValue> xdata = layout.GetXDataForApplication(AnnoAllVisibleApp);
+
+                if (xdata != null)
+                {
+                    foreach (DxfTypedValue group in xdata)
+                    {
+                        if (
+                            group.TypeCode == 1070
+                            && int.TryParse(
+                                group.Value?.Trim(),
+                                NumberStyles.Integer,
+                                CultureInfo.InvariantCulture,
+                                out int flag
+                            )
+                        )
+                        {
+                            return flag != 0;
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Fall back to Paper Space default (0).
+            }
+
+            return false;
+        }
+
+        /// <summary>Gets the per-space <c>ANNOALLVISIBLE</c> flag for <paramref name="space"/> in <paramref name="document"/>.</summary>
+        internal static bool AnnoAllVisibleOf(CadDocument document, CadSpace space)
+        {
+            if (document == null)
+            {
+                return true;
+            }
+
+            if (space == null || space.IsModel)
+            {
+                return document.Database.AnnoAllVisible;
+            }
+
+            DxfLayout layout = space.Layout ?? CadPlotSettings.LayoutOf(document, space);
+            return AnnoAllVisibleOf(document.Database, layout);
+        }
+
+        /// <summary>
+        /// Sets the per-space <c>ANNOALLVISIBLE</c> flag matching AutoCAD 2021: Model Space writes
+        /// <see cref="DxfDatabase.AnnoAllVisible"/>; a Paper Space layout writes XDATA <c>AcadAnnoAV</c>
+        /// (<c>1070 = 1</c>) when on and removes it when off.
+        /// </summary>
+        internal static void SetAnnoAllVisible(DxfDatabase database, DxfLayout layout, bool on)
+        {
+            if (layout == null || layout.ModelType)
+            {
+                if (database != null)
+                {
+                    database.AnnoAllVisible = on;
+                }
+
+                return;
+            }
+
+            if (on)
+            {
+                layout.WriteXData(
+                    new[] { new DxfTypedValue(1001, AnnoAllVisibleApp), new DxfTypedValue(1070, "1") },
+                    false
+                );
+            }
+            else if (layout.GetXDataForApplication(AnnoAllVisibleApp) != null)
+            {
+                layout.WriteXData(new[] { new DxfTypedValue(1001, AnnoAllVisibleApp) }, false);
+            }
+        }
+
+        /// <summary>Sets the per-space <c>ANNOALLVISIBLE</c> flag for <paramref name="space"/> in <paramref name="document"/>.</summary>
+        internal static void SetAnnoAllVisible(CadDocument document, CadSpace space, bool on)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            if (space == null || space.IsModel)
+            {
+                document.Database.AnnoAllVisible = on;
+                return;
+            }
+
+            DxfLayout layout = space.Layout ?? CadPlotSettings.LayoutOf(document, space);
+            SetAnnoAllVisible(document.Database, layout, on);
+        }
+
         /// <summary>
         /// Gets the per-layout <c>PSLTSCALE</c> flag (bit 1 of group 70 in <c>AcDbLayout</c>), matching AutoCAD 2021;
         /// returns <c>true</c> when the layout or group 70 is absent.
@@ -930,6 +1040,13 @@ namespace OpenCAD2D
                     viewport.ViewCenter = viewCenter;
                     viewport.ViewHeight = viewHeight;
                     viewport.On = true;
+                    DxfAnnotationScale initialScale = CadCommands.ScaleNamed(s.Database, s.Database.Cannoscale);
+
+                    if (initialScale != null)
+                    {
+                        CadAnnotationScale.SetViewportAnnotationScale(s.Database, viewport, initialScale);
+                    }
+
                     s.Document.Ucs.CopyModelIconTo(viewport);
                     handle = viewport.Handle;
                 });

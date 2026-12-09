@@ -505,6 +505,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (!hover)
+            {
+                RenderAlternateAnnotationScales(canvas, document, space, view, options, handles);
+            }
+
             List<DisplayItem2> items = VisibleItems(document, space, view, handles);
 
             if (
@@ -1876,6 +1881,63 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Draws faded alternate scale representations for selected annotative entities when
+        /// <see cref="CadDocument.SelectionAnnoDisplay"/> (<c>SELECTIONANNODISPLAY</c>) is on, matching AutoCAD 2021.
+        /// </summary>
+        private void RenderAlternateAnnotationScales(
+            SKCanvas canvas,
+            CadDocument document,
+            CadSpace space,
+            CadView view,
+            CanvasOptions options,
+            IReadOnlyCollection<string> handles
+        )
+        {
+            if (
+                document == null
+                || space == null
+                || options.IdOf != null
+                || _plot != null
+                || document.SelectionAnnoDisplay == 0
+                || handles == null
+                || handles.Count == 0
+            )
+            {
+                return;
+            }
+
+            DisplayList2 list = document.GetDisplay(space);
+
+            if (list == null || !list.AnnotativeSeen)
+            {
+                return;
+            }
+
+            string activeScale = space.IsModel ? CadAnnotationScale.CurrentScaleName(document) : "1:1";
+            IReadOnlyList<DisplayItem2> alternates = new DisplayBuilder(
+                document.Database,
+                document
+            ).BuildAlternateScales(space.Block, handles, activeScale);
+
+            if (alternates.Count == 0)
+            {
+                return;
+            }
+
+            double previousFade = options.Fade;
+            options.Fade = Math.Max(previousFade, 0.6);
+
+            try
+            {
+                RenderItems(canvas, document, space, view, options, alternates);
+            }
+            finally
+            {
+                options.Fade = previousFade;
+            }
+        }
+
         /// <summary>A case-insensitive handle set, reusing <paramref name="handles"/> where it already is one.</summary>
         private static HashSet<string> HandleSet(IReadOnlyCollection<string> handles) =>
             handles is HashSet<string> set && Equals(set.Comparer, StringComparer.OrdinalIgnoreCase)
@@ -2560,6 +2622,11 @@ namespace OpenCAD2D.Wpf
                 null,
                 options.BackgroundOf(space)
             );
+
+            if (only == null && selected != null && selected.Count > 0)
+            {
+                RenderAlternateAnnotationScales(canvas, document, space, view, options, selected);
+            }
         }
 
         /// <summary>The ring of a box, its four corners.</summary>

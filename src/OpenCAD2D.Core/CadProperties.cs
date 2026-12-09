@@ -2594,7 +2594,7 @@ namespace OpenCAD2D
 
         private static string ViewportAnnotationScaleText(DxfDatabase database, DxfViewport viewport)
         {
-            string matched = CadAnnotationScale.MatchScaleName(database, viewport.CustomScale);
+            string matched = CadAnnotationScale.ViewportScaleName(database, viewport);
 
             if (matched != null)
             {

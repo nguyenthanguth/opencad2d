@@ -89,6 +89,12 @@ namespace OpenCAD2D
         public int AnnoAutoScale { get; set; } = -4;
 
         /// <summary>
+        /// Gets or sets SELECTIONANNODISPLAY, as AutoCAD 2021's: 1 displays faded alternate scale representations when an
+        /// annotative object is selected, 0 shows only the current scale representation. Default 1; kept by the app (registry).
+        /// </summary>
+        public int SelectionAnnoDisplay { get; set; } = 1;
+
+        /// <summary>
         /// Gets the objects a pick takes with PICKSTYLE: those given, then (when bit 1 is set) the other eligible members of
         /// each selectable group any of them is in, and (when bit 2 is set) the eligible boundary objects of any associative
         /// hatch among them, in ordinal order of their handles. Members or boundaries on globally frozen or viewport-frozen
