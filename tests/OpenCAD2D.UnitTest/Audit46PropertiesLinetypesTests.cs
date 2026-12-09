@@ -452,10 +452,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(33, entityColor.Blue);
         }
 
-        // Row 19: MATCHPROP hides PlotStyle on CTB (PSTYLEMODE=1), accepts single pre-selection,
-        // and allows changing Settings between destination picks.
+        // Row 19 (updated for audit59 L4): MATCHPROP lists PlotStyle on CTB (PSTYLEMODE=1) too with two spaces
+        // after the colon, accepts single pre-selection, and allows changing Settings between destination picks.
         [Fact]
-        public void Row19_MatchProp_HidesPlotStyleOnCtb_AcceptsPreSelection_AndChangesSettingsMidCommand()
+        public void Row19_MatchProp_ListsPlotStyleOnCtb_AcceptsPreSelection_AndChangesSettingsMidCommand()
         {
             CadDocument document = Blank();
             document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "L1" });
@@ -484,14 +484,14 @@ namespace OpenCAD2D.UnitTest
                 }
             };
 
-            // Pre-selection of 1 entity skips "Select source object:" and CTB omits PlotStyle.
+            // Pre-selection of 1 entity skips "Select source object:" and CTB lists PlotStyle with two spaces after ':'.
             document.Selection.Set(new[] { src.Handle });
             Run(session, "MATCHPROP");
             Assert.Equal("Select destination object(s) or [Settings]:", session.PromptText);
             string activeSettings = session.History.Last(h =>
-                h.StartsWith("Current active settings:", StringComparison.Ordinal)
+                h.StartsWith("Current active settings:  ", StringComparison.Ordinal)
             );
-            Assert.DoesNotContain("PlotStyle", activeSettings);
+            Assert.Contains("PlotStyle", activeSettings);
 
             // Pick dst1 (gets Color + Layer), then Settings (Color only), then pick dst2 (Color only), then Enter.
             Run(session, new[] { dst1.Handle }, "Settings", new[] { dst2.Handle }, Enter);

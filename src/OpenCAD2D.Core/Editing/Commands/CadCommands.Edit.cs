@@ -1666,6 +1666,13 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The key of MATCHMODE in <see cref="CadCommandSession.Remembered"/>.</summary>
+        internal const string MatchModeKey = "matchmode";
+
+        /// <summary>The bits of MATCHMODE: 262143 (all 18 AutoCAD bits set) until changed.</summary>
+        internal static int MatchMode(CadCommandSession session) =>
+            (int)Kept(session, MatchModeKey, CadPropertyMatcher.AllMode);
+
         private static IEnumerable<CadPrompt> MatchProperties(CadCommandContext c)
         {
             string source;
@@ -1677,6 +1684,11 @@ namespace OpenCAD2D
             }
             else
             {
+                if (c.PreSelected.Count > 1)
+                {
+                    c.Write("Only one entity can be selected as source object.");
+                }
+
                 c.ClearsSelection = c.PreSelected.Count > 0;
                 yield return CadPrompt.ForEntity("Select source object");
 
@@ -1688,10 +1700,7 @@ namespace OpenCAD2D
                 source = c.Input.Handles[0];
             }
 
-            bool namedPlotStyles = !c.Database.PlotStyleMode;
-            c.Write(
-                "Current active settings: " + CadPropertyMatcher.Describe(c.Session.MatchProperties, namedPlotStyles)
-            );
+            c.Write(CadPropertyMatcher.ActiveSettingsLine(MatchMode(c.Session)));
 
             while (true)
             {
@@ -1711,19 +1720,21 @@ namespace OpenCAD2D
                     c.Write("The Property Settings dialog is shown by the window.");
                 }
 
-                c.Write(
-                    "Current active settings: "
-                        + CadPropertyMatcher.Describe(c.Session.MatchProperties, namedPlotStyles)
-                );
+                c.Write(CadPropertyMatcher.ActiveSettingsLine(MatchMode(c.Session)));
             }
         }
 
         private static void ApplyMatchTargets(CadCommandContext c, string source, IReadOnlyList<string> found)
         {
-            List<string> targets = c.Unlocked(
-                    found.Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase)).ToList()
-                )
+            List<string> candidates = found
+                .Where(h => !string.Equals(h, source, StringComparison.OrdinalIgnoreCase))
                 .ToList();
+            IReadOnlyList<string> targets = c.Unlocked(candidates, out int locked, quiet: true);
+
+            for (int i = 0; i < locked; i++)
+            {
+                c.Write("Destination object on a locked layer. Cannot be updated.");
+            }
 
             if (targets.Count == 0)
             {

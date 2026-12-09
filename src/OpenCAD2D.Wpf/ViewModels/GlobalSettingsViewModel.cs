@@ -585,6 +585,7 @@ namespace OpenCAD2D.Wpf
             ["RIBBON"] = "Show or hide the ribbon",
             ["DRAWINGS"] = "Show or hide the Drawings list",
             ["MATCHCELL"] = "Copy the look of a table cell to others",
+            ["MATCHMODE"] = "Which properties MATCHPROP copies",
             ["MATCHPROP"] = "Copy properties from one object to others",
             ["LAYER"] = "Open the Layer manager",
             ["LAYERCLOSE"] = "Close the Layer Properties Manager",

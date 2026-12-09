@@ -42,6 +42,18 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("EXPLODE", Explode, true));
             registry.Add(new CadCommand("XPLODE", XPlode, true));
             registry.Add(new CadCommand("MATCHPROP", MatchProperties, true));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "MATCHMODE",
+                        false,
+                        0,
+                        CadPropertyMatcher.AllMode,
+                        s => MatchMode(s),
+                        (c, v) => c.Remember(MatchModeKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
             registry.Add(new CadCommand("LAYER", Layer));
             registry.Add(new CadCommand("-LAYER", LayerTyped));
             registry.Add(new CadCommand("LAYERCLOSE", LayerClose));

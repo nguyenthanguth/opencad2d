@@ -440,6 +440,7 @@ namespace OpenCAD2D.UnitTest
                     "LWDEFAULT",
                     "LWDISPLAY",
                     "LWUNITS",
+                    "MATCHMODE",
                     "MAXACTVP",
                     "MEASUREMENT",
                     "MENUECHO",

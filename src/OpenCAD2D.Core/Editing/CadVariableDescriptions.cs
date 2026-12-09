@@ -197,6 +197,8 @@ namespace OpenCAD2D
                 "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTIONPREVIEW"] =
                 "When objects highlight under the cursor or a selection box, as a sum: 1 when no command is active, 2 when a command asks for objects, 3 both, 0 off.",
+            ["MATCHMODE"] =
+                "The properties copied by MATCHPROP, as a sum of bits from 0 to 262143 (default 262143, all on).",
             ["SELECTSIMILARMODE"] =
                 "The properties an object must share to be selected by SELECTSIMILAR, as a sum of bits.",
             ["SETBYLAYERMODE"] =

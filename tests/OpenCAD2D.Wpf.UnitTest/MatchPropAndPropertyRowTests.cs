@@ -53,8 +53,28 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(shown.Basic.Single(b => b.Name == "Plot Style").IsEnabled);
             Assert.False(shown.Special.Single(b => b.Name == "Material").IsChecked);
             Assert.Equal(CadMatchProperties.All & ~CadMatchProperties.Color, model.Session.MatchProperties);
+            Assert.Equal("106494", model.Session.Registry.FindVariable("MATCHMODE").GetValue(model.Session));
             Assert.True(plain.Color.IsByLayer);
             Assert.Equal(2.0, plain.LinetypeScale);
+
+            // Setting MATCHMODE via command line updates the dialog check boxes on the next Settings open.
+            model.Execute("SETVAR");
+            model.Execute("MATCHMODE");
+            model.Execute("2");
+            MatchPropSettingsViewModel afterSetVar = null;
+            model.ShowMatchPropSettings = dialog =>
+            {
+                afterSetVar = dialog;
+                return false;
+            };
+            model.StartCommand("MATCHPROP");
+            model.Session.FeedSelection(new[] { red.Handle });
+            model.Execute("S");
+            model.Enter();
+            Assert.NotNull(afterSetVar);
+            Assert.True(afterSetVar.Basic.Single(b => b.Name == "Layer").IsChecked);
+            Assert.False(afterSetVar.Basic.Single(b => b.Name == "Color").IsChecked);
+            Assert.False(afterSetVar.Basic.Single(b => b.Name == "Linetype").IsChecked);
         }
 
         [Fact]

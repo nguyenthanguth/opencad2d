@@ -21,9 +21,9 @@ namespace OpenCAD2D.UnitTest
             return Run(session, inputs);
         }
 
-        // #114: MATCHPROP aggregates locked-layer message as "N were on a locked layer." instead of N separate lines
+        // #114 (updated for audit59 M1): AutoCAD 2021 MATCHPROP prints "Destination object on a locked layer. Cannot be updated." per locked target.
         [Fact]
-        public void MatchProp_MultipleTargetsOnLockedLayer_WritesSingleAggregatedCount()
+        public void MatchProp_MultipleTargetsOnLockedLayer_WritesPerTargetLockedMessage()
         {
             var db = new DxfDatabase("AC1027");
             db.LayerTable.Add(new DxfLayerTableRecord { Name = "LK", IsLocked = true });
@@ -45,7 +45,11 @@ namespace OpenCAD2D.UnitTest
                 Enter
             );
 
-            Assert.Contains("3 were on a locked layer.", session.History);
+            Assert.Equal(
+                3,
+                session.History.Count(h => h == "Destination object on a locked layer. Cannot be updated.")
+            );
+            Assert.DoesNotContain("3 were on a locked layer.", session.History);
             Assert.DoesNotContain("1 was on a locked layer.", session.History);
         }
 

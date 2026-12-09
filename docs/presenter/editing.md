@@ -5647,18 +5647,13 @@ the dynamic block's name, not that of the anonymous block the INSERT places.
 
 ## MATCHPROP
 
-MATCHPROP (MA) takes a single pre-selected object as its source object (or asks for the source object), says the settings it copies
-("Current active settings: Color Layer Ltype Ltscale Lineweight Transparency Thickness Dim Text Hatch Polyline Viewport Table
-Multileader", adding `PlotStyle` only in named-plot-style drawings where `PSTYLEMODE` is 0) and asks "Select destination object(s)
-or [Settings]:", applying each pick immediately so `Settings` can be changed between destination picks while keeping the whole run as
-one undo step. Settings shows the Property Settings dialog, whose check boxes are
+MATCHPROP (MA, PAINTER) takes a single pre-selected object as its source object (or writes `Only one entity can be selected as source object.` when two or more objects are pre-selected and asks `Select source object:`), prints the active settings from the `MATCHMODE` system variable (default `262143`, `0x3FFFF`, kept in app settings) with two spaces after the colon (`Current active settings:  Color Layer Ltype Ltscale Lineweight Transparency Thickness PlotStyle Dim Text Hatch Polyline Viewport Table Material Multileader Center object`, listing `PlotStyle` on CTB drawings too as AutoCAD 2021 does), and asks `Select destination object(s) or [Settings]:`, applying each pick immediately so `Settings` can be changed between destination picks while keeping the whole run as one undo step. Each destination object on a locked layer is skipped with `Destination object on a locked layer. Cannot be updated.`. Settings shows the Property Settings dialog, whose check boxes stay synchronised with `MATCHMODE` and
 [`CadCommandSession.MatchProperties`](xref:OpenCAD2D.CadCommandSession.MatchProperties), every one until
-changed: with Layer alone checked, a red line matched to a line on Steel goes to Steel and stays red. The special
-properties are copied between objects of one kind: a dimension's style and its overrides (drawn again), a text's or an
-MTEXT's text style and height (and a text's oblique angle and width factor onto a text), a hatch's pattern, angle and scale
-or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a polyline's linetype generation and its width where the source has one width all along, a
-viewport's scale, display lock and frozen layers, a table's table style and a multileader's style. Material, Shadow display
-and Center object are greyed; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
+changed: with Layer alone checked (`MATCHMODE = 2`), a red line matched to a line on Steel goes to Steel and stays red. The special
+properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects), a hatch's pattern, angle and scale
+or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a lightweight or heavy 2D polyline's linetype generation, thickness and constant width (written to the header and every `VERTEX` on heavy 2D polylines, leaving target widths unchanged when the source has varying widths), a
+viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. Material, Shadow display
+and Center object are greyed in the dialog; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
 `'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP
 form typed at a prompt) saves and restores any selection the outer command had gathered and its selection undo steps (and an AutoLISP form that returns a selection set or entity name at `"Select objects:"`, such as `(ssget)`, adds those objects to the restored gathering, as AutoCAD 2021 does; at a prompt that takes one object, such as OFFSET's `Select object to offset`, it takes the last object of the set), and `'ZOOM`
