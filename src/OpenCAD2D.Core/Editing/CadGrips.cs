@@ -82,7 +82,7 @@ namespace OpenCAD2D
         /// <summary>The bottom right grip of a table, a triangle pointing into its corner: stretches the columns and the rows alike.</summary>
         TableSize,
 
-        /// <summary>The table breaking grip under the middle of a table's bottom edge: drawn as AutoCAD's, not offered; dragged, it does nothing.</summary>
+        /// <summary>The table breaking grip under the middle of a table's bottom edge: sets the break height when dragged.</summary>
         TableBreak,
 
         /// <summary>
@@ -130,6 +130,12 @@ namespace OpenCAD2D
         /// turns the clip inside out (<see cref="CadGrips.ClickClipFlip"/>); not dragged.
         /// </summary>
         ClipFlip,
+
+        /// <summary>The text width grip of a multileader's MText content, a triangle pointing along the text: dragged, sets its wrapping width.</summary>
+        MLeaderTextWidth,
+
+        /// <summary>The downward triangle beside a spline's first point: switches between fit points and control vertices.</summary>
+        SplineMethod,
     }
 
     /// <summary>One grip of an entity: where it is drawn and what dragging it does.</summary>
@@ -352,7 +358,9 @@ namespace OpenCAD2D
 
                     break;
                 case DxfSpline spline:
-                    SplineGrips(spline, at => Add(CadGripKind.Vertex, at.X, at.Y));
+                    SplineGrips(spline, unitsPerPixel, (kind, at, way) =>
+                        grips.Add(new CadGrip(grips.Count, kind, at, way))
+                    );
                     break;
                 case DxfHatch hatch when IsPlan(hatch.Normal):
                 {
@@ -363,7 +371,9 @@ namespace OpenCAD2D
                     if (centre.HasValue)
                     {
                         Add(CadGripKind.Center, centre.Value.X, centre.Value.Y);
-                        HatchBoundaryGrips(hatch, (kind, at) => Add(kind, at.X, at.Y));
+                        HatchBoundaryGrips(hatch, (kind, at, way) =>
+                            grips.Add(new CadGrip(grips.Count, kind, at, way))
+                        );
                     }
 
                     break;
@@ -421,7 +431,7 @@ namespace OpenCAD2D
                     TableGrips(table, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
                     break;
                 case DxfOle2Frame frame:
-                    OleGrips(frame, (x, y) => Add(CadGripKind.Corner, x, y));
+                    OleGrips(frame, Add);
                     break;
                 case DxfUnknownEntity mline when CadMlineEdit.IsMline(mline) && IsPlan(mline.MlineNormal()):
                     // A grip at each vertex of the line the multiline is drawn on, as AutoCAD 2021's GetGripPoints gives them.
@@ -459,7 +469,7 @@ namespace OpenCAD2D
                     WipeoutGrips(wipeout, Add);
                     break;
                 case DxfMLeader mleader when IsPlan(mleader.Normal):
-                    MLeaderGrips(mleader, Add);
+                    MLeaderGrips(mleader, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
                     break;
                 case DxfViewport viewport when !(viewport.On && viewport.Number == 1):
                 {
@@ -577,7 +587,17 @@ namespace OpenCAD2D
         /// arc through three points in a line, a circle of no radius, a chord point dragged to its centre); failed, the
         /// drawing as it was, for a dimension that would measure nothing.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
-        public static CadEditResult Drag(CadDocument document, string handle, int gripIndex, GeoPoint2 to)
+        public static CadEditResult Drag(CadDocument document, string handle, int gripIndex, GeoPoint2 to) =>
+            DragAt(document, handle, gripIndex, to, 0.0);
+
+        /// <summary>Drags a grip as <see cref="Drag"/> does, reading view-dependent grips (XLINE/RAY) at <paramref name="unitsPerPixel"/>.</summary>
+        internal static CadEditResult DragAt(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 to,
+            double unitsPerPixel
+        )
         {
             if (document == null)
             {
@@ -606,7 +626,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The viewport is locked.");
             }
 
-            IReadOnlyList<CadGrip> grips = Shown(document, entity);
+            IReadOnlyList<CadGrip> grips = ShownAt(document, entity, unitsPerPixel);
 
             if (gripIndex < 0 || gripIndex >= grips.Count)
             {
@@ -635,6 +655,11 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The arrow of a clip boundary is clicked, not dragged.");
             }
 
+            if (grip.Kind == CadGripKind.SplineMethod)
+            {
+                return CadEditResult.Refuse("The spline method grip switches between fit points and control vertices.");
+            }
+
             if (grip.Kind == CadGripKind.ClipVertex)
             {
                 return DragClipVertex(
@@ -655,7 +680,7 @@ namespace OpenCAD2D
 
                 if (drag == null)
                 {
-                    return CadEditResult.Refuse("The table breaking grip is not offered.");
+                    return CadEditResult.Refuse("That table grip cannot be dragged.");
                 }
 
                 drag.Update(to, false);

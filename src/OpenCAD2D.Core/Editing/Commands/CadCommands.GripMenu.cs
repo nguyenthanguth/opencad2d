@@ -25,7 +25,14 @@ namespace OpenCAD2D
             bool cycled = false
         )
         {
-            if (cycled && (action == CadGripAction.RemoveVertex || action == CadGripAction.ConvertToLine))
+            if (
+                cycled
+                && (
+                    action == CadGripAction.RemoveVertex
+                    || action == CadGripAction.ConvertToLine
+                    || action == CadGripAction.RefineVertices
+                )
+            )
             {
                 foreach (CadPrompt prompt in GripPicked(c, handle, gripIndex, action))
                 {
@@ -51,7 +58,8 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in c.Document.FindEntity(handle) is DxfSpline
                             ? GripAddSplineVertex(c, handle, gripIndex)
-                        : c.Document.FindEntity(handle) is DxfMLeader ? GripMLeader(c, handle, gripIndex, action)
+                        : c.Document.FindEntity(handle) is DxfMLeader
+                            ? GripMLeader(c, handle, gripIndex, action, cycled)
                         : GripAddVertex(c, handle, gripIndex)
                     )
                     {
@@ -70,6 +78,7 @@ namespace OpenCAD2D
                     GripConvertToLine(c, handle, gripIndex);
                     break;
                 case CadGripAction.HatchScale:
+                case CadGripAction.HatchSpacing:
                 case CadGripAction.HatchAngle:
                 case CadGripAction.HatchOrigin:
                     foreach (CadPrompt prompt in GripHatch(c, handle, gripIndex, action))
@@ -77,6 +86,33 @@ namespace OpenCAD2D
                         yield return prompt;
                     }
 
+                    break;
+                case CadGripAction.ShowFitPoints:
+                case CadGripAction.ShowControlVertices:
+                {
+                    c.OpenUndoStep();
+                    CadEditResult switched = CadGrips.SetSplineMethod(
+                        c.Document,
+                        handle,
+                        action == CadGripAction.ShowFitPoints
+                    );
+
+                    if (!switched.Succeeded)
+                    {
+                        c.Write(switched.Message);
+                    }
+
+                    break;
+                }
+                case CadGripAction.TangentDirection:
+                    foreach (CadPrompt prompt in GripSplineTangent(c, handle, gripIndex))
+                    {
+                        yield return prompt;
+                    }
+
+                    break;
+                case CadGripAction.RefineVertices:
+                    GripRefineSplineVertex(c, handle, gripIndex);
                     break;
                 case CadGripAction.Lengthen:
                 case CadGripAction.Radius:
@@ -89,7 +125,7 @@ namespace OpenCAD2D
                 case CadGripAction.LengthenLanding:
                 case CadGripAction.AddLeader:
                 case CadGripAction.RemoveLeader:
-                    foreach (CadPrompt prompt in GripMLeader(c, handle, gripIndex, action))
+                    foreach (CadPrompt prompt in GripMLeader(c, handle, gripIndex, action, cycled))
                     {
                         yield return prompt;
                     }
@@ -99,7 +135,7 @@ namespace OpenCAD2D
                     GripRemoveVertex(c, handle, gripIndex);
                     break;
                 default:
-                    foreach (CadPrompt prompt in GripDimension(c, handle, gripIndex, action))
+                    foreach (CadPrompt prompt in GripDimension(c, handle, gripIndex, action, cycled))
                     {
                         yield return prompt;
                     }
@@ -129,6 +165,11 @@ namespace OpenCAD2D
                 c.Write("** CONVERT TO LINE **");
                 yield return CadPrompt.ForPoint("Pick to convert to line segment");
             }
+            else if (action == CadGripAction.RefineVertices)
+            {
+                c.Write("** REFINE CONTROL VERTICES **");
+                yield return CadPrompt.ForPoint("Pick to refine vertices");
+            }
             else
             {
                 c.Write(
@@ -147,6 +188,10 @@ namespace OpenCAD2D
             if (action == CadGripAction.ConvertToLine)
             {
                 GripConvertToLine(c, handle, gripIndex);
+            }
+            else if (action == CadGripAction.RefineVertices)
+            {
+                GripRefineSplineVertex(c, handle, gripIndex);
             }
             else
             {
@@ -177,10 +222,36 @@ namespace OpenCAD2D
         /// given back as it was. With a Base point given the vertex goes where the point lies from the base as the grip lies
         /// from where it was.
         /// </summary>
+        private static void GripRefineSplineVertex(CadCommandContext c, string handle, int gripIndex)
+        {
+            c.OpenUndoStep();
+            CadEditResult result = CadGrips.RefineSplineVertex(c.Document, handle, gripIndex);
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+            }
+        }
+
+        private static IEnumerable<CadPrompt> GripSplineTangent(CadCommandContext c, string handle, int gripIndex)
+        {
+            var spline = (DxfSpline)c.Document.FindEntity(handle);
+            return GripAskPoint(
+                c,
+                handle,
+                "** TANGENT DIRECTION **",
+                "Specify tangent direction",
+                CadGrips.Of(spline)[gripIndex].Point,
+                (e, target) => CadGrips.SplineTangentAt(e, gripIndex, target),
+                (edited, target) => CadGrips.SetSplineTangent(c.Document, edited, gripIndex, target),
+                false
+            );
+        }
+
         private static IEnumerable<CadPrompt> GripAddVertex(CadCommandContext c, string handle, int gripIndex)
         {
             DxfEntity polyline = c.Document.FindEntity(handle);
-            CadGrip grip = CadGrips.Of(polyline)[gripIndex];
+            CadGrip grip = CadGrips.Shown(c.Document, polyline)[gripIndex];
             int after = CadGrips.VertexAfter(polyline, grip, gripIndex);
             GeoPoint2 origin = grip.Point;
             GeoPoint2 basePoint = origin;
@@ -268,8 +339,22 @@ namespace OpenCAD2D
                 }
 
                 // The next vertex goes after the one just made, rubber-banded from it.
-                after++;
-                at = after;
+                if (polyline is DxfHatch)
+                {
+                    int step = grip.Kind == CadGripKind.Vertex ? 2 : 1;
+                    after += step;
+                    at = after;
+                }
+                else if (polyline is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(c.Document, cloud))
+                {
+                    after = (after / 2 + 1) * 2;
+                    at = after;
+                }
+                else
+                {
+                    after++;
+                    at = after;
+                }
                 preview.Forget();
                 origin = target;
                 basePoint = target;
@@ -335,27 +420,31 @@ namespace OpenCAD2D
         {
             GeoPoint2 centre = CadGrips.Of(c.Document.FindEntity(handle))[gripIndex].Point;
             bool scale = action == CadGripAction.HatchScale;
+            bool spacing = action == CadGripAction.HatchSpacing;
             bool angle = action == CadGripAction.HatchAngle;
             // The pattern file is read once for the command, not at every cursor move of the preview.
             CadHatchPattern pattern =
-                scale || angle ? null : CadGrips.HatchPatternOf(c.Document.FindEntity(handle), c.Document);
+                scale || spacing || angle ? null : CadGrips.HatchPatternOf(c.Document.FindEntity(handle), c.Document);
             CadPreview preview = CadPreview.Reshaping(c, handle, (e, point) =>
             {
                 GeoVector2 way = point - centre;
                 return scale ? CadGrips.HatchScaleAt(e, way.Length)
+                    : spacing ? CadGrips.HatchSpacingAt(e, way.Length)
                     : angle ? CadGrips.HatchAngleAt(e, Math.Atan2(way.Y, way.X))
                     : CadGrips.HatchOriginAt(e, point, pattern);
             });
             c.Write(
                 scale ? "** HATCH SCALE **"
+                : spacing ? "** HATCH SPACING **"
                 : angle ? "** HATCH ANGLE **"
-                : "** ORIGIN POINT **"
+                : "** HATCH ORIGIN **"
             );
 
             while (true)
             {
                 CadPrompt asked =
                     scale ? CadPrompt.ForDistance("Specify hatch scale", centre)
+                    : spacing ? CadPrompt.ForDistance("Specify hatch spacing", centre)
                     : angle ? CadPrompt.ForAngle("Specify hatch angle", centre)
                     : CadPrompt.ForPoint("Specify origin point", centre);
                 yield return asked.Previewing(preview);
@@ -369,6 +458,7 @@ namespace OpenCAD2D
                 c.OpenUndoStep();
                 CadEditResult result =
                     scale ? CadGrips.ChangeHatchScale(c.Document, handle, input.Number)
+                    : spacing ? CadGrips.ChangeHatchSpacing(c.Document, handle, input.Number)
                     : angle ? CadGrips.ChangeHatchAngle(c.Document, handle, c.Session.Ucs.AngleToWorld(input.Number))
                     : CadGrips.SetHatchOrigin(c.Document, handle, input.Point);
 
@@ -549,7 +639,7 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> GripConvertToArc(CadCommandContext c, string handle, int gripIndex)
         {
             DxfEntity polyline = c.Document.FindEntity(handle);
-            int segment = CadGrips.VertexAfter(polyline, CadGrips.Of(polyline)[gripIndex], gripIndex);
+            int segment = CadGrips.VertexAfter(polyline, CadGrips.Shown(c.Document, polyline)[gripIndex], gripIndex);
             CadPreview preview = CadPreview.Reshaping(c, handle, (entity, point) =>
                 CadGrips.BendIntoAt(entity, segment, point)
             );
@@ -586,7 +676,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string handle,
             int gripIndex,
-            CadGripAction action
+            CadGripAction action,
+            bool cycled
         )
         {
             if (!(c.Document.FindEntity(handle) is DxfMLeader mleader))
@@ -672,7 +763,23 @@ namespace OpenCAD2D
                 }
             }
 
-            // Remove Leader.
+            // Remove Leader: from the hover menu on a leader arrowhead grip, remove that leader directly without prompting;
+            // from a landing grip or when reached via Ctrl cycling, prompt to pick the leader to remove.
+            if (!cycled && grip.Role == CadGrips.MLeaderRole.Vertex && grip.Vertex == 0 && grip.Line >= 0)
+            {
+                if (mleader.LeaderLineCount <= 1)
+                {
+                    c.Write("A multileader keeps at least one leader line.");
+                    yield break;
+                }
+
+                c.OpenUndoStep();
+                ChangeLeaderLines(c, handle, "Leader line removed", new GeoPoint2(grip.Point.X, grip.Point.Y), m =>
+                    m.RemoveLeaderLine(grip.Line)
+                );
+                yield break;
+            }
+
             c.Write("** REMOVE LEADER **");
 
             while (true)
@@ -694,6 +801,17 @@ namespace OpenCAD2D
 
                 GeoPoint2 point = c.Input.Point;
                 int line = NearestLeaderLine(current, point, c.Session.PickAperture);
+
+                if (
+                    line < 0
+                    && cycled
+                    && grip.Role == CadGrips.MLeaderRole.Vertex
+                    && grip.Vertex == 0
+                    && grip.Line >= 0
+                )
+                {
+                    line = grip.Line;
+                }
 
                 if (line < 0)
                 {

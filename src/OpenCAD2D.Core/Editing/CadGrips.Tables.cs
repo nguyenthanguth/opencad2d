@@ -37,11 +37,12 @@ namespace OpenCAD2D
             add(CadGripKind.TableWidth, corners[1], across);
             add(CadGripKind.TableHeight, corners[3], down);
             add(CadGripKind.TableSize, corners[2], across + down);
-            add(
-                CadGripKind.TableBreak,
-                new GeoPoint2((corners[2].X + corners[3].X) / 2.0, (corners[2].Y + corners[3].Y) / 2.0),
-                down
-            );
+            double breakHeight = CadTableEditor.FirstBreakSectionHeight(table);
+            GeoPoint2 breakAt =
+                breakHeight > 0.0
+                    ? corners[0] + across * (table.Width / 2.0) + down * breakHeight
+                    : new GeoPoint2((corners[2].X + corners[3].X) / 2.0, (corners[2].Y + corners[3].Y) / 2.0);
+            add(CadGripKind.TableBreak, breakAt, down);
         }
 
         /// <summary>A vector of length one along a way, or the normalized fallback where the way has none.</summary>

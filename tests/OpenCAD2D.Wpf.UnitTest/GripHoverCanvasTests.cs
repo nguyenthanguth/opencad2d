@@ -519,6 +519,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     DxfRotatedDimension dimension = model
                         .Document.Database.ModelSpace.OfType<DxfRotatedDimension>()
                         .Single();
+                    dimension.TextPosition = new GeoPoint3(80, -30, 0);
+                    dimension.UsingDefaultTextPosition = false;
                     model.Document.Selection.Set(new[] { dimension.Handle });
                     canvas.RenderNow();
                     CadGrip words = CadGrips.Of(dimension).Single(g => g.Kind == CadGripKind.Text);
@@ -531,11 +533,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     CanvasMouseTests.Click(canvas, new Point(box.X + 40, box.Y + 3 + 22 * 6 + 11));
 
-                    Assert.True(model.Session.IsRunning);
-                    Assert.Equal("Pick to reset text to default location:", model.Prompt);
-                    Assert.Contains("** RESET TEXT POSITION **", model.History);
-                    canvas.Cancel();
                     Assert.False(model.Session.IsRunning);
+                    Assert.True(dimension.UsingDefaultTextPosition);
                 }
             );
         }

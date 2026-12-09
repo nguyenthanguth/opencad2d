@@ -28,40 +28,57 @@ namespace OpenCAD2D
             /// <summary>Whether the loop is one whole circle.</summary>
             internal bool IsCircle { get; set; }
 
+            /// <summary>Whether the loop is one whole ellipse.</summary>
+            internal bool IsEllipse { get; set; }
+
+            /// <summary>Whether the loop is one closed spline.</summary>
+            internal bool IsSpline { get; set; }
+
+            /// <summary>Whether the hatch lies on the inverted plan (Normal.Z &lt; 0).</summary>
+            internal bool Below { get; set; }
+
             internal GeoPoint2 Center { get; set; }
 
             internal double Radius { get; set; }
 
+            internal GeoEllipse3 Ellipse { get; set; }
+
+            internal GeoSpline3 Spline { get; set; }
+
             internal double Elevation { get; set; }
 
-            /// <summary>The vertices of a chain, closed back to the first.</summary>
+            /// <summary>The vertices of a chain, closed back to the first, in the hatch's own plane.</summary>
             internal List<GeoPoint2> Points { get; } = new List<GeoPoint2>();
 
             /// <summary>The bulge of the segment that leaves each vertex, above nought where it runs counter-clockwise.</summary>
             internal List<double> Bulges { get; } = new List<double>();
 
-            /// <summary>How many grips the loop has: a vertex and a middle for each segment, or the four quadrants.</summary>
-            internal int GripCount => IsCircle ? 4 : 2 * Points.Count;
+            /// <summary>How many grips the loop has.</summary>
+            internal int GripCount =>
+                IsCircle || IsEllipse ? 4
+                : IsSpline ? Spline.ControlPoints.Count
+                : 2 * Points.Count;
         }
 
         /// <summary>
-        /// The loops of a hatch that have grips: none for a hatch that follows objects, is not drawn from above or has an edge
-        /// that is not a line or an arc; the loops of such edges, an open polyline or an ellipse or a spline alone are left out.
+        /// The loops of a hatch that have grips: none for an associative hatch or one out of the plan.
         /// </summary>
         private static List<HatchBoundary> HatchBoundaries(DxfHatch hatch)
         {
             var boundaries = new List<HatchBoundary>();
 
-            if (hatch.Associative || hatch.Normal.Z <= 0.0)
+            if (hatch.Associative || !IsPlan(hatch.Normal))
             {
                 return boundaries;
             }
+
+            bool below = hatch.Normal.Z < 0.0;
 
             for (int i = 0; i < hatch.NumberOfLoops; i++)
             {
                 try
                 {
-                    HatchBoundary boundary = BoundaryOf(hatch.GetLoopAt(i), i);
+                    HatchBoundary boundary = BoundaryOf(hatch.GetLoopAt(i), i, below);
 
                     if (boundary != null)
                     {
@@ -77,13 +94,14 @@ namespace OpenCAD2D
             return boundaries;
         }
 
-        internal static HatchBoundary BoundaryOf(DxfHatchLoop loop, int index)
+        internal static HatchBoundary BoundaryOf(DxfHatchLoop loop, int index, bool below = false)
         {
             var boundary = new HatchBoundary
             {
                 Loop = index,
                 Type = loop.LoopType,
                 IsPolyline = loop.IsPolyline,
+                Below = below,
             };
             var edges = new List<GeoEdge3>();
 
@@ -101,7 +119,7 @@ namespace OpenCAD2D
             }
             else if (loop.Curves.Count == 1 && loop.Curves[0] is GeoCircle3 circle)
             {
-                if (circle.Normal.Z <= 0.0 || !IsPlan(circle.Normal))
+                if (!IsPlan(circle.Normal))
                 {
                     return null;
                 }
@@ -110,6 +128,31 @@ namespace OpenCAD2D
                 boundary.Center = new GeoPoint2(circle.Center.X, circle.Center.Y);
                 boundary.Radius = circle.Radius;
                 boundary.Elevation = circle.Center.Z;
+                return boundary;
+            }
+            else if (loop.Curves.Count == 1 && loop.Curves[0] is GeoEllipse3 ellipse)
+            {
+                if (!IsPlan(ellipse.Normal))
+                {
+                    return null;
+                }
+
+                boundary.IsEllipse = true;
+                boundary.Ellipse = ellipse;
+                boundary.Center = new GeoPoint2(ellipse.Center.X, ellipse.Center.Y);
+                boundary.Elevation = ellipse.Center.Z;
+                return boundary;
+            }
+            else if (loop.Curves.Count == 1 && loop.Curves[0] is GeoSpline3 spline)
+            {
+                if (spline.ControlPoints.Count < 2)
+                {
+                    return null;
+                }
+
+                boundary.IsSpline = true;
+                boundary.Spline = spline;
+                boundary.Elevation = spline.ControlPoints[0].Z;
                 return boundary;
             }
             else
@@ -170,20 +213,108 @@ namespace OpenCAD2D
             return boundary;
         }
 
-        /// <summary>Adds the grips of a hatch's boundary in the order AutoCAD 2021 gives them; <paramref name="add"/> takes a kind and a point.</summary>
-        private static void HatchBoundaryGrips(DxfHatch hatch, Action<CadGripKind, GeoPoint2> add)
+        /// <summary>Finds which boundary loop and local grip index a hatch grip corresponds to; false for grip 0 or out of range.</summary>
+        internal static bool TryHatchBoundaryGrip(DxfHatch hatch, int gripIndex, out HatchBoundary found, out int local)
+        {
+            found = null;
+            local = -1;
+
+            if (gripIndex < 1)
+            {
+                return false;
+            }
+
+            int first = 1;
+
+            foreach (HatchBoundary boundary in HatchBoundaries(hatch))
+            {
+                int at = gripIndex - first;
+                first += boundary.GripCount;
+
+                if (at >= 0 && at < boundary.GripCount)
+                {
+                    found = boundary;
+                    local = at;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether a polyline/edge hatch boundary can lose a vertex while keeping a valid closed area.</summary>
+        internal static bool HatchBoundaryCanRemoveVertex(HatchBoundary boundary)
+        {
+            if (boundary == null || boundary.IsCircle || boundary.IsEllipse || boundary.IsSpline)
+            {
+                return false;
+            }
+
+            if (boundary.Points.Count > 3)
+            {
+                return true;
+            }
+
+            if (boundary.Points.Count == 3)
+            {
+                foreach (double b in boundary.Bulges)
+                {
+                    if (Math.Abs(b) >= 1E-12)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Adds the grips of a hatch's boundary in the order AutoCAD 2021 gives them; <paramref name="add"/> takes a kind, a point and a bar direction.</summary>
+        private static void HatchBoundaryGrips(DxfHatch hatch, Action<CadGripKind, GeoPoint2, GeoVector2> add)
         {
             foreach (HatchBoundary boundary in HatchBoundaries(hatch))
             {
+                bool below = boundary.Below;
+
                 if (boundary.IsCircle)
                 {
                     // East, west, north and south, as AutoCAD 2021 gives them.
-                    GeoPoint2 c = boundary.Center;
+                    GeoPoint2 c = Own(boundary.Center, below);
                     double r = boundary.Radius;
-                    add(CadGripKind.Quadrant, new GeoPoint2(c.X + r, c.Y));
-                    add(CadGripKind.Quadrant, new GeoPoint2(c.X - r, c.Y));
-                    add(CadGripKind.Quadrant, new GeoPoint2(c.X, c.Y + r));
-                    add(CadGripKind.Quadrant, new GeoPoint2(c.X, c.Y - r));
+                    add(CadGripKind.Quadrant, new GeoPoint2(c.X + r, c.Y), default);
+                    add(CadGripKind.Quadrant, new GeoPoint2(c.X - r, c.Y), default);
+                    add(CadGripKind.Quadrant, new GeoPoint2(c.X, c.Y + r), default);
+                    add(CadGripKind.Quadrant, new GeoPoint2(c.X, c.Y - r), default);
+                    continue;
+                }
+
+                if (boundary.IsEllipse)
+                {
+                    GeoEllipse3 e = boundary.Ellipse;
+                    GeoPoint2 c = Own(new GeoPoint2(e.Center.X, e.Center.Y), below);
+                    GeoVector2 major = new GeoVector2(e.MajorAxis.X, e.MajorAxis.Y) * e.MajorRadius;
+                    GeoVector2 minor = new GeoVector2(e.MinorAxis.X, e.MinorAxis.Y) * e.MinorRadius;
+
+                    if (below)
+                    {
+                        major = new GeoVector2(-major.X, major.Y);
+                        minor = new GeoVector2(-minor.X, minor.Y);
+                    }
+
+                    add(CadGripKind.Quadrant, c + major, default);
+                    add(CadGripKind.Quadrant, c + minor, default);
+                    add(CadGripKind.Quadrant, c - major, default);
+                    add(CadGripKind.Quadrant, c - minor, default);
+                    continue;
+                }
+
+                if (boundary.IsSpline)
+                {
+                    foreach (GeoPoint3 cp in boundary.Spline.ControlPoints)
+                    {
+                        add(CadGripKind.Vertex, Own(new GeoPoint2(cp.X, cp.Y), below), default);
+                    }
+
                     continue;
                 }
 
@@ -192,8 +323,16 @@ namespace OpenCAD2D
                 for (int i = 0; i < n; i++)
                 {
                     GeoPoint2 from = boundary.Points[i];
-                    add(CadGripKind.Vertex, from);
-                    add(CadGripKind.Middle, SegmentMiddle(from, boundary.Points[(i + 1) % n], boundary.Bulges[i]));
+                    GeoPoint2 to = boundary.Points[(i + 1) % n];
+                    GeoVector2 chord = to - from;
+                    double length = chord.Length;
+                    var along = length > 0.0 ? new GeoVector2(chord.X / length, chord.Y / length) : default;
+                    add(CadGripKind.Vertex, Own(from, below), default);
+                    add(
+                        CadGripKind.SegmentMiddle,
+                        Own(SegmentMiddle(from, to, boundary.Bulges[i]), below),
+                        below ? new GeoVector2(-along.X, along.Y) : along
+                    );
                 }
             }
         }
@@ -231,11 +370,12 @@ namespace OpenCAD2D
                 }
 
                 loop = boundary.Loop;
-                int n = boundary.Points.Count;
+                bool below = boundary.Below;
+                GeoPoint2 ownTo = Own(to, below);
 
                 if (boundary.IsCircle)
                 {
-                    double radius = (to - boundary.Center).Length;
+                    double radius = (ownTo - boundary.Center).Length;
 
                     if (!(radius > 0.0) || !Guard.IsFinite(radius))
                     {
@@ -256,6 +396,62 @@ namespace OpenCAD2D
                     break;
                 }
 
+                if (boundary.IsEllipse)
+                {
+                    GeoEllipse3 e = boundary.Ellipse;
+                    double r = (ownTo - boundary.Center).Length;
+
+                    if (!(r > Tolerance.Default.EqualPoint) || !Guard.IsFinite(r))
+                    {
+                        return CadEditResult.Refuse("An ellipse needs axes above nought.");
+                    }
+
+                    bool majorGrip = local == 0 || local == 2;
+                    double alongRadius = majorGrip ? r : e.MajorRadius;
+                    double acrossRadius = majorGrip ? e.MinorRadius : r;
+                    bool swapped = acrossRadius > alongRadius;
+                    GeoVector3 axis = swapped ? e.MinorAxis : e.MajorAxis;
+                    double majorR = swapped ? acrossRadius : alongRadius;
+                    double minorR = swapped ? alongRadius : acrossRadius;
+                    made = new DxfHatchLoop(
+                        boundary.Type,
+                        new object[] { new GeoEllipse3(e.Center, e.Normal, axis, majorR, minorR) }
+                    );
+                    break;
+                }
+
+                if (boundary.IsSpline)
+                {
+                    GeoSpline3 s = boundary.Spline;
+                    var cps = new List<GeoPoint3>(s.ControlPoints);
+                    cps[local] = new GeoPoint3(ownTo.X, ownTo.Y, cps[local].Z);
+
+                    if (
+                        cps.Count > 1
+                        && (local == 0 || local == cps.Count - 1)
+                        && s.ControlPoints[0].IsEqualTo(s.ControlPoints[cps.Count - 1], Tolerance.Default)
+                    )
+                    {
+                        cps[0] = cps[local];
+                        cps[cps.Count - 1] = cps[local];
+                    }
+
+                    try
+                    {
+                        made = new DxfHatchLoop(
+                            boundary.Type,
+                            new object[] { new GeoSpline3(s.Degree, cps, s.Knots, s.IsRational ? s.Weights : null) }
+                        );
+                    }
+                    catch (ArgumentException)
+                    {
+                        return CadEditResult.Refuse("The spline boundary cannot be stretched there.");
+                    }
+
+                    break;
+                }
+
+                int n = boundary.Points.Count;
                 int segment = local / 2;
                 int next = (segment + 1) % n;
                 var points = new List<GeoPoint2>(boundary.Points);
@@ -263,16 +459,16 @@ namespace OpenCAD2D
 
                 if (local % 2 == 0)
                 {
-                    points[segment] = to;
+                    points[segment] = ownTo;
                 }
                 else if (Math.Abs(bulges[segment]) < 1E-12)
                 {
                     // A straight segment is moved whole, its two vertices with it, as AutoCAD's Stretch moves it.
-                    GeoVector2 shifted = to - grip.Point;
+                    GeoVector2 shifted = ownTo - Own(grip.Point, below);
                     points[segment] = points[segment] + shifted;
                     points[next] = points[next] + shifted;
                 }
-                else if (!BulgeThrough(points[segment], to, points[next], out double bent))
+                else if (!BulgeThrough(points[segment], ownTo, points[next], out double bent))
                 {
                     return CadEditResult.Refuse("The three points of the arc lie in a line.");
                 }
@@ -343,6 +539,273 @@ namespace OpenCAD2D
             }
 
             return new DxfHatchLoop(boundary.Type, edges);
+        }
+
+        /// <summary>Inserts a vertex into a non-associative hatch boundary loop after the segment of <paramref name="gripIndex"/>; also previews on a copy.</summary>
+        internal static bool InsertHatchVertexAt(DxfHatch hatch, int gripIndex, GeoPoint2 point)
+        {
+            if (
+                hatch == null
+                || !point.IsValid
+                || !TryHatchBoundaryGrip(hatch, gripIndex, out HatchBoundary boundary, out int local)
+                || boundary.IsCircle
+                || boundary.IsEllipse
+                || boundary.IsSpline
+            )
+            {
+                return false;
+            }
+
+            int n = boundary.Points.Count;
+            int after = local / 2;
+            GeoPoint2 own = Own(point, boundary.Below);
+            var points = new List<GeoPoint2>(boundary.Points);
+            var bulges = new List<double>(boundary.Bulges);
+            GeoPoint2 a = points[after];
+            GeoPoint2 b = points[(after + 1) % n];
+            double bulge = bulges[after];
+            SplitSegment(a, own, b, bulge, 0.0, 0.0, out double first, out double second, out _);
+            bulges[after] = first;
+            points.Insert(after + 1, own);
+            bulges.Insert(after + 1, second);
+
+            try
+            {
+                DxfHatchLoop made = HatchLoopOf(boundary, points, bulges);
+                hatch.RemoveLoopAt(boundary.Loop);
+                hatch.InsertLoopAt(boundary.Loop, made);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        private static CadEditResult AddHatchBoundaryVertex(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 point
+        )
+        {
+            var hatch = (DxfHatch)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (
+                !TryHatchBoundaryGrip(hatch, gripIndex, out HatchBoundary boundary, out int local)
+                || boundary.IsCircle
+                || boundary.IsEllipse
+                || boundary.IsSpline
+            )
+            {
+                return CadEditResult.Refuse("The hatch has no editable boundary grip " + gripIndex + ".");
+            }
+
+            if (!InsertHatchVertexAt((DxfHatch)hatch.Clone(), gripIndex, point))
+            {
+                return CadEditResult.Refuse("The vertex cannot be added there.");
+            }
+
+            GeoPoint2 was = Of(hatch)[gripIndex].Point;
+            return Reshape(
+                document,
+                handle,
+                "Add vertex",
+                CadCommands.Values(was.X, was.Y),
+                CadCommands.Values(point.X, point.Y),
+                () => InsertHatchVertexAt((DxfHatch)document.FindEntity(handle), gripIndex, point)
+            );
+        }
+
+        private static CadEditResult RemoveHatchBoundaryVertex(CadDocument document, string handle, int gripIndex)
+        {
+            var hatch = (DxfHatch)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (
+                !TryHatchBoundaryGrip(hatch, gripIndex, out HatchBoundary boundary, out int local)
+                || local % 2 != 0
+                || boundary.IsCircle
+                || boundary.IsEllipse
+                || boundary.IsSpline
+            )
+            {
+                return CadEditResult.Refuse("Only a boundary vertex can be removed.");
+            }
+
+            if (!HatchBoundaryCanRemoveVertex(boundary))
+            {
+                return CadEditResult.Refuse("A hatch boundary keeps at least three vertices.");
+            }
+
+            int vertex = local / 2;
+            var points = new List<GeoPoint2>(boundary.Points);
+            var bulges = new List<double>(boundary.Bulges);
+            int before = vertex > 0 ? vertex - 1 : points.Count - 1;
+            bulges[before] = 0.0;
+            points.RemoveAt(vertex);
+            bulges.RemoveAt(vertex);
+            DxfHatchLoop made;
+
+            try
+            {
+                made = HatchLoopOf(boundary, points, bulges);
+            }
+            catch (ArgumentException)
+            {
+                return CadEditResult.Refuse("The boundary cannot lose that vertex.");
+            }
+
+            GeoPoint2 was = Of(hatch)[gripIndex].Point;
+            return Reshape(document, handle, "Remove vertex", CadCommands.Values(was.X, was.Y), null, () =>
+            {
+                var h = (DxfHatch)document.FindEntity(handle);
+                h.RemoveLoopAt(boundary.Loop);
+                h.InsertLoopAt(boundary.Loop, made);
+                return true;
+            });
+        }
+
+        /// <summary>Bends a straight segment of a non-associative hatch boundary through <paramref name="point"/>; also previews on a copy.</summary>
+        internal static bool BendHatchSegmentAt(DxfHatch hatch, int gripIndex, GeoPoint2 point)
+        {
+            if (
+                hatch == null
+                || !point.IsValid
+                || !TryHatchBoundaryGrip(hatch, gripIndex, out HatchBoundary boundary, out int local)
+                || local % 2 == 0
+                || boundary.IsCircle
+                || boundary.IsEllipse
+                || boundary.IsSpline
+            )
+            {
+                return false;
+            }
+
+            int segment = local / 2;
+
+            if (Math.Abs(boundary.Bulges[segment]) >= 1E-12)
+            {
+                return false;
+            }
+
+            GeoPoint2 own = Own(point, boundary.Below);
+            int next = (segment + 1) % boundary.Points.Count;
+
+            if (!BulgeThrough(boundary.Points[segment], own, boundary.Points[next], out double bulge))
+            {
+                return false;
+            }
+
+            var bulges = new List<double>(boundary.Bulges);
+            bulges[segment] = bulge;
+
+            try
+            {
+                DxfHatchLoop made = HatchLoopOf(boundary, boundary.Points, bulges);
+                hatch.RemoveLoopAt(boundary.Loop);
+                hatch.InsertLoopAt(boundary.Loop, made);
+                return true;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+
+        private static CadEditResult ConvertHatchBoundaryToArc(
+            CadDocument document,
+            string handle,
+            int gripIndex,
+            GeoPoint2 point
+        )
+        {
+            var hatch = (DxfHatch)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (
+                !TryHatchBoundaryGrip(hatch, gripIndex, out HatchBoundary boundary, out int local)
+                || local % 2 == 0
+                || boundary.IsCircle
+                || boundary.IsEllipse
+                || boundary.IsSpline
+            )
+            {
+                return CadEditResult.Refuse("Only the middle of a boundary segment converts to an arc.");
+            }
+
+            if (Math.Abs(boundary.Bulges[local / 2]) >= 1E-12)
+            {
+                return CadEditResult.Refuse("The segment is an arc already.");
+            }
+
+            if (!BendHatchSegmentAt((DxfHatch)hatch.Clone(), gripIndex, point))
+            {
+                return CadEditResult.Refuse("The three points of the arc lie in a line.");
+            }
+
+            GeoPoint2 was = Of(hatch)[gripIndex].Point;
+            return Reshape(
+                document,
+                handle,
+                "Convert to arc",
+                CadCommands.Values(was.X, was.Y),
+                CadCommands.Values(point.X, point.Y),
+                () => BendHatchSegmentAt((DxfHatch)document.FindEntity(handle), gripIndex, point)
+            );
+        }
+
+        private static CadEditResult ConvertHatchBoundaryToLine(CadDocument document, string handle, int gripIndex)
+        {
+            var hatch = (DxfHatch)document.FindEntity(handle);
+
+            if (CadLayerEditor.IsLocked(document.Database, hatch.Layer))
+            {
+                return CadEditResult.Refuse("The object is on a locked layer.");
+            }
+
+            if (
+                !TryHatchBoundaryGrip(hatch, gripIndex, out HatchBoundary boundary, out int local)
+                || local % 2 == 0
+                || boundary.IsCircle
+                || boundary.IsEllipse
+                || boundary.IsSpline
+            )
+            {
+                return CadEditResult.Refuse("Only the middle of an arc segment converts to a line.");
+            }
+
+            int segment = local / 2;
+
+            if (Math.Abs(boundary.Bulges[segment]) < 1E-12)
+            {
+                return CadEditResult.Refuse("Only the middle of an arc segment converts to a line.");
+            }
+
+            var bulges = new List<double>(boundary.Bulges);
+            bulges[segment] = 0.0;
+            DxfHatchLoop made = HatchLoopOf(boundary, boundary.Points, bulges);
+            GeoPoint2 was = Of(hatch)[gripIndex].Point;
+            return Reshape(document, handle, "Convert to line", CadCommands.Values(was.X, was.Y), null, () =>
+            {
+                var h = (DxfHatch)document.FindEntity(handle);
+                h.RemoveLoopAt(boundary.Loop);
+                h.InsertLoopAt(boundary.Loop, made);
+                return true;
+            });
         }
     }
 }

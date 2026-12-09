@@ -23,11 +23,22 @@ namespace OpenCAD2D
 
             /// <summary>The words or the block: moves the content and the landings, the leader lines' own vertices staying.</summary>
             Content,
+
+            /// <summary>The width triangle of MText content: sets the wrapping width of the words.</summary>
+            TextWidth,
         }
 
         internal sealed class MLeaderGrip
         {
-            internal MLeaderGrip(CadGripKind kind, GeoPoint3 point, MLeaderRole role, int leader, int line, int vertex)
+            internal MLeaderGrip(
+                CadGripKind kind,
+                GeoPoint3 point,
+                MLeaderRole role,
+                int leader,
+                int line,
+                int vertex,
+                GeoVector2 direction = default
+            )
             {
                 Kind = kind;
                 Point = point;
@@ -35,6 +46,7 @@ namespace OpenCAD2D
                 Leader = leader;
                 Line = line;
                 Vertex = vertex;
+                Direction = direction;
             }
 
             internal CadGripKind Kind { get; }
@@ -51,6 +63,9 @@ namespace OpenCAD2D
 
             /// <summary>The index of the vertex in its line.</summary>
             internal int Vertex { get; }
+
+            /// <summary>The direction a triangle grip points along; default for plain square grips.</summary>
+            internal GeoVector2 Direction { get; }
         }
 
         /// <summary>
@@ -135,6 +150,7 @@ namespace OpenCAD2D
                                 -1
                             )
                         );
+                        AddMLeaderTextWidthGrip(mleader, list);
                         break;
                     case DxfContentType.BlockContent:
                         list.Add(
@@ -417,11 +433,48 @@ namespace OpenCAD2D
             );
         }
 
-        private static void MLeaderGrips(DxfMLeader mleader, Action<CadGripKind, double, double> add)
+        private static void AddMLeaderTextWidthGrip(DxfMLeader mleader, List<MLeaderGrip> list)
+        {
+            DxfMText mtext = mleader.MText;
+
+            if (mtext == null)
+            {
+                return;
+            }
+
+            GeoVector2 along = Unit(new GeoVector2(mtext.Direction.X, mtext.Direction.Y), new GeoVector2(1.0, 0.0));
+            int col = ((int)mtext.Attachment - 1) % 3;
+            double sign = col == 2 ? -1.0 : 1.0;
+            double width = mtext.Width;
+
+            if (!(width > Tolerance.Default.EqualPoint))
+            {
+                string plain = mtext.Text ?? string.Empty;
+                int longest = 0;
+
+                foreach (string line in plain.Replace("\r", string.Empty).Split('\n'))
+                {
+                    if (line.Length > longest)
+                    {
+                        longest = line.Length;
+                    }
+                }
+
+                width = Math.Max(mtext.TextHeight * 2.0, longest * mtext.TextHeight * 0.65);
+            }
+
+            double reach = col == 1 ? width / 2.0 : width;
+            GeoVector2 way = along * sign;
+            GeoPoint3 loc = mleader.TextLocation;
+            GeoPoint3 at = new GeoPoint3(loc.X + way.X * reach, loc.Y + way.Y * reach, loc.Z);
+            list.Add(new MLeaderGrip(CadGripKind.MLeaderTextWidth, at, MLeaderRole.TextWidth, -1, -1, -1, way));
+        }
+
+        private static void MLeaderGrips(DxfMLeader mleader, Action<CadGripKind, GeoPoint2, GeoVector2> add)
         {
             foreach (MLeaderGrip grip in MLeaderGripList(mleader))
             {
-                add(grip.Kind, grip.Point.X, grip.Point.Y);
+                add(grip.Kind, new GeoPoint2(grip.Point.X, grip.Point.Y), grip.Direction);
             }
         }
 
@@ -451,6 +504,41 @@ namespace OpenCAD2D
             }
 
             MLeaderGrip grip = list[gripIndex];
+
+            if (grip.Role == MLeaderRole.TextWidth)
+            {
+                DxfMText beforeText = mleader.MText;
+
+                if (beforeText == null)
+                {
+                    return CadEditResult.Refuse("The multileader has no MText content.");
+                }
+
+                GeoPoint3 loc = mleader.TextLocation;
+                double proj = (to.X - loc.X) * grip.Direction.X + (to.Y - loc.Y) * grip.Direction.Y;
+                int col = ((int)beforeText.Attachment - 1) % 3;
+                double newWidth = Math.Max(0.0, col == 1 ? 2.0 * proj : proj);
+
+                if (!Guard.IsFinite(newWidth))
+                {
+                    return CadEditResult.Refuse("The text width is not finite.");
+                }
+
+                return Reshape(document, handle, property, was, went, () =>
+                {
+                    var m = (DxfMLeader)document.FindEntity(handle);
+                    DxfMText mt = m.MText;
+
+                    if (mt == null)
+                    {
+                        return false;
+                    }
+
+                    mt.Width = newWidth;
+                    m.MText = mt;
+                    return true;
+                });
+            }
 
             return Reshape(document, handle, property, was, went, () =>
             {

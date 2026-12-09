@@ -21,6 +21,9 @@ namespace OpenCAD2D
 
         /// <summary>The autofill grip of the cells selected: the cells passed over filled from them.</summary>
         Autofill,
+
+        /// <summary>The table breaking grip: sets the break height of the table.</summary>
+        Break,
     }
 
     /// <summary>A cell an autofill will fill and the text it will hold, which the canvas shows while the grip is dragged.</summary>
@@ -186,6 +189,9 @@ namespace OpenCAD2D
         /// <summary>Gets the cells the autofill grip was dragged from.</summary>
         public DxfCellRange Source => _source;
 
+        /// <summary>Gets the break height set by a <see cref="CadTableDragKind.Break"/> drag; 0 when table breaking is inactive.</summary>
+        public double BreakHeight { get; private set; }
+
         /// <summary>
         /// Gets or sets how an autofill fills, as the right-click menu of the drag chooses it: <see cref="FillSeries"/> by
         /// default, a series alone for Fill Series Without Formatting, the content and the format for Copy Cells, the content
@@ -289,10 +295,21 @@ namespace OpenCAD2D
                 : new CadTableDrag(document, table, CadTableDragKind.Autofill, 0, false, false, false, source);
         }
 
+        /// <summary>Starts a drag of the table breaking grip, which sets the break height of the table.</summary>
+        /// <param name="document">The document.</param>
+        /// <param name="handle">The table's handle.</param>
+        /// <returns>The drag; null where the handle names no table.</returns>
+        public static CadTableDrag Break(CadDocument document, string handle)
+        {
+            DxfTable table = TableOf(document, handle);
+            return table == null || table.NumRows < 1 || table.NumColumns < 1
+                ? null
+                : new CadTableDrag(document, table, CadTableDragKind.Break, 0, false, false, false, null);
+        }
+
         /// <summary>
-        /// Starts the drag a grip of a whole table makes, as <see cref="CadGrips.Of"/> gives them: a column grip, or a stretch
-        /// grip; null for the move grip, which moves the table as any base grip does, the table breaking grip, which is not
-        /// offered, and a grip of anything else.
+        /// Starts the drag a grip of a whole table makes, as <see cref="CadGrips.Of"/> gives them: a column grip, a stretch
+        /// grip, or the table breaking grip; null for the move grip and a grip of anything else.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handle">The table's handle.</param>
@@ -332,6 +349,8 @@ namespace OpenCAD2D
                     return Size(document, handle, false, true);
                 case CadGripKind.TableSize:
                     return Size(document, handle, true, true);
+                case CadGripKind.TableBreak:
+                    return Break(document, handle);
                 default:
                     return null;
             }
@@ -368,6 +387,9 @@ namespace OpenCAD2D
                     break;
                 case CadTableDragKind.Size:
                     Stretch(x, y);
+                    break;
+                case CadTableDragKind.Break:
+                    BreakAt(y);
                     break;
                 default:
                     Autofill(cursor);
@@ -431,6 +453,8 @@ namespace OpenCAD2D
                         _stretchesHeight ? _newHeights : null,
                         default
                     );
+                case CadTableDragKind.Break:
+                    return CadTableEditor.SetBreakHeight(_document, Handle, BreakHeight);
                 default:
                     return FillRange == null
                         ? CadEditResult.Done(Array.Empty<CadEditRecord>())
@@ -479,6 +503,37 @@ namespace OpenCAD2D
             Tip = columns
                 ? CadTableEditor.ColumnName(changing) + " width = " + size
                 : "Row " + (changing + 1).ToString(CultureInfo.InvariantCulture) + " height = " + size;
+        }
+
+        /// <summary>Updates the preview outline and tip for dragging the table breaking grip to <paramref name="y"/> down the table.</summary>
+        private void BreakAt(double y)
+        {
+            double width = Sum(_widths, _widths.Length);
+            double total = Sum(_heights, _heights.Length);
+
+            if (y >= total - Tolerance.Default.EqualPoint)
+            {
+                BreakHeight = 0.0;
+                Outline = new[]
+                {
+                    _origin,
+                    _origin + _across * width,
+                    _origin + _across * width + _down * total,
+                    _origin + _down * total,
+                };
+                Tip = "Table breaking inactive";
+                return;
+            }
+
+            BreakHeight = Math.Max(_heights[0], y);
+            Outline = new[]
+            {
+                _origin,
+                _origin + _across * width,
+                _origin + _across * width + _down * BreakHeight,
+                _origin + _down * BreakHeight,
+            };
+            Tip = "Break height = " + BreakHeight.ToString("F" + Precision(), CultureInfo.InvariantCulture);
         }
 
         /// <summary>A stretch: the columns (and rows) scaled alike to the cursor, none below its least.</summary>

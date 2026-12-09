@@ -234,18 +234,12 @@ namespace OpenCAD2D.Wpf
             {
                 CadGripKind kind = _grips[_hotGrip].Grip.Kind;
 
-                if (kind == CadGripKind.TableBreak)
-                {
-                    // Drawn for parity: a press does nothing.
-                    _swallowUp = true;
-                    return true;
-                }
-
                 if (
                     kind == CadGripKind.TableColumn
                     || kind == CadGripKind.TableWidth
                     || kind == CadGripKind.TableHeight
                     || kind == CadGripKind.TableSize
+                    || kind == CadGripKind.TableBreak
                 )
                 {
                     drag = CadTableDrag.FromGrip(Document, _grips[_hotGrip].Handle, _grips[_hotGrip].Grip.Index);

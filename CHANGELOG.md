@@ -4,6 +4,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Dimension grip hover menus now support `Flip Arrow` on radial, diametric, jogged, angular and arc dimensions and `Continue Dimension`/`Baseline Dimension` on angular and ordinate dimensions, and one-tap hover items (`Flip Arrow`, `Above Dim Line`, `Center Vertically`, `Reset Text Position`) execute immediately without an extra pick (`docs/presenter/editing.md`).
+
+- **FIXED.** Spline, hatch and revision cloud grip menus now include the spline fit/CV switch grip (`Show Fit Points`/`Show Control Vertices`), fit `Tangent Direction`, CV `Refine Vertices` and relative CV `Add Vertex`, non-associative hatch boundary menus (with `SegmentMiddle` bars, `Normal.Z < 0` and ellipse/spline loops), user-defined `Hatch Spacing`, gradient `Hatch Angle`, `** HATCH ORIGIN **` title, and polygonal `REVCLOUD` menus (`docs/presenter/editing.md`).
+
+- **FIXED.** Registered `CENTERMT` (`0`–`1`, Registry) and fixed `MTEXT` width and height triangle grips to resize one axis at a time while keeping `Location` fixed (`docs/presenter/editing.md`).
+
+- **FIXED.** Added the `MLeaderTextWidth` triangle grip on `MLEADER` MText content and made `Remove Leader` on an arrowhead hover menu remove that leader immediately (`docs/presenter/editing.md`).
+
+- **FIXED.** Enabled the `DxfTable` breaking grip (`TableBreak`) to set break height and split the table into column sections, added the centre move grip to `DxfOle2Frame`, and recorded view-dependent `was` points for `XLINE`/`RAY` grip edits (`docs/presenter/editing.md`).
+
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).

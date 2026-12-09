@@ -18,7 +18,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string handle,
             int gripIndex,
-            CadGripAction action
+            CadGripAction action,
+            bool cycled = false
         )
         {
             var dimension = (DxfDimension)c.Document.FindEntity(handle);
@@ -29,9 +30,10 @@ namespace OpenCAD2D
                 case CadGripAction.ContinueDimension:
                 case CadGripAction.BaselineDimension:
                 {
-                    // The row goes on from the extension line origin on the side of the grip: the first for grips 0 and 2, the
-                    // second for 1 and 3.
-                    GeoPoint2 origin = grips[gripIndex == 1 || gripIndex == 3 ? 1 : 0].Point;
+                    bool linear = dimension is DxfRotatedDimension || dimension is DxfAlignedDimension;
+                    GeoPoint2 origin = linear
+                        ? grips[gripIndex == 1 || gripIndex == 3 ? 1 : 0].Point
+                        : grips[gripIndex].Point;
 
                     foreach (
                         CadPrompt prompt in DimChain(
@@ -51,15 +53,24 @@ namespace OpenCAD2D
 
                 case CadGripAction.FlipArrow:
                 {
-                    c.Write("** FLIP ARROW**");
-                    yield return CadPrompt.ForPoint("Pick to flip arrowhead");
-
-                    if (!c.Input.IsPoint)
+                    if (cycled)
                     {
-                        yield break;
+                        c.Write("** FLIP ARROW**");
+                        yield return CadPrompt.ForPoint("Pick to flip arrowhead");
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
                     }
 
-                    bool first = gripIndex == 2;
+                    // AutoCAD 2021: linear grip 2 flips first (74) and grip 3 second (75); radial/jogged chord flips 75;
+                    // diametric chord (0) flips 75 and far chord (1) flips 74; angular/arc flips 74.
+                    bool first =
+                        dimension is DxfRotatedDimension || dimension is DxfAlignedDimension ? gripIndex == 2
+                        : dimension is DxfDiametricDimension ? gripIndex == 1
+                        : dimension is DxfRadialDimension || dimension is DxfRadialDimensionLarge ? false
+                        : true;
                     ChangeDimensions(
                         c,
                         Changeable(c, new[] { handle }, "Flip arrow", d => true),
@@ -126,16 +137,20 @@ namespace OpenCAD2D
                 case CadGripAction.CenterVertically:
                 {
                     bool above = action == CadGripAction.AboveDimLine;
-                    c.Write(above ? "** ABOVE DIMENSION LINE **" : "** CENTER VERTICALLY **");
-                    yield return CadPrompt.ForPoint(
-                        above
-                            ? "Pick to place text above dimension line"
-                            : "Pick to center text vertically with dimension line"
-                    );
 
-                    if (!c.Input.IsPoint)
+                    if (cycled)
                     {
-                        yield break;
+                        c.Write(above ? "** ABOVE DIMENSION LINE **" : "** CENTER VERTICALLY **");
+                        yield return CadPrompt.ForPoint(
+                            above
+                                ? "Pick to place text above dimension line"
+                                : "Pick to center text vertically with dimension line"
+                        );
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
                     }
 
                     // DIMTAD 1 puts the words above the line, 0 on it; words put by hand along a linear dimension's line are
@@ -173,12 +188,15 @@ namespace OpenCAD2D
 
                 default:
                 {
-                    c.Write("** RESET TEXT POSITION **");
-                    yield return CadPrompt.ForPoint("Pick to reset text to default location");
-
-                    if (!c.Input.IsPoint)
+                    if (cycled)
                     {
-                        yield break;
+                        c.Write("** RESET TEXT POSITION **");
+                        yield return CadPrompt.ForPoint("Pick to reset text to default location");
+
+                        if (!c.Input.IsPoint)
+                        {
+                            yield break;
+                        }
                     }
 
                     ChangeDimensions(

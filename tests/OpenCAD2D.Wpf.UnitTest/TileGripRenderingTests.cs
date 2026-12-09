@@ -28,7 +28,6 @@ namespace OpenCAD2D.Wpf.UnitTest
         private const int Dynamic = 0x00BFFF;
         private const int Hot = 0xF85149;
         private const int Hover = 0xFF7F7F;
-        private const int NotOffered = 0x5B6573;
 
         private static void OnSta(Action body)
         {
@@ -348,10 +347,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(Grip, Pixel(tilePixels, (int)AreaWidth, tileWidthAt, 0, 0));
                 Assert.NotEqual(Grip, Pixel(tilePixels, (int)AreaWidth, tileWidthAt, 5, -5));
 
-                // TableBreak is the grey NotOffered triangle 8 px below the bottom edge, not a cold blue square.
+                // TableBreak is the active grip triangle 8 px below the bottom edge, not a square at the edge.
                 Point tileBreakAt = ScreenOf(view, rect, breakGrip.Point);
                 Point canvasBreakAt = ScreenOf(view, new Rect(0, 0, rect.Width, rect.Height), breakGrip.Point);
-                Assert.Equal(NotOffered, Pixel(tilePixels, (int)AreaWidth, tileBreakAt, 0, 8));
+                Assert.Equal(Grip, Pixel(tilePixels, (int)AreaWidth, tileBreakAt, 0, 8));
                 Assert.NotEqual(Grip, Pixel(tilePixels, (int)AreaWidth, tileBreakAt, 0, 0));
                 AssertGripMaskMatchesCanvas(
                     canvasPixels,
@@ -361,7 +360,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     (int)AreaWidth,
                     tileBreakAt,
                     16,
-                    NotOffered,
+                    Grip,
                     "TableBreak"
                 );
             });

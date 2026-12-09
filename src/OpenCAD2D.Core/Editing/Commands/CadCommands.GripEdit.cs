@@ -505,7 +505,13 @@ namespace OpenCAD2D
 
                 // Each grip goes from where it was as the edit started: a circle's centre and quadrant both hot move the circle
                 // and keep its radius, as AutoCAD's.
-                CadEditResult result = c.Document.GripDrag(handle, grip.Value, origins[i] + way);
+                CadEditResult result = CadGrips.DragAt(
+                    c.Document,
+                    handle,
+                    grip.Value,
+                    origins[i] + way,
+                    c.Session.GripUnitsPerPixel
+                );
 
                 if (!result.Succeeded)
                 {

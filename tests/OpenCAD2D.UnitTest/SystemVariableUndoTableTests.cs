@@ -92,6 +92,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "TSPACETYPE", "2", 2, true };
             yield return new object[] { "MTEXTCOLUMN", "0", 0, true };
             yield return new object[] { "MTEXTFIXED", "0", 0, true };
+            yield return new object[] { "CENTERMT", "1", 1, true };
             yield return new object[] { "TEXTEDITMODE", "1", 1, true };
             yield return new object[] { "ERRNO", "7", 7, false };
             yield return new object[] { "BLIPMODE", "1", 1, true };

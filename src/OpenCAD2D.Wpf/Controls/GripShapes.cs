@@ -27,9 +27,6 @@ namespace OpenCAD2D.Wpf
         // A dynamic block's custom grips and triangle stretch grips, edged dark, as the design draws them.
         internal static readonly Pen CustomEdge = Frozen(new Pen(Solid(0x0B1220), 0.8));
 
-        // The table breaking grip (not offered), drawn grey below the bottom edge.
-        internal static readonly Brush NotOfferedBrush = Solid(0x5B6573);
-
         /// <summary>The side of a plain grip's square at a grip size: <c>2 × size + 5</c>, 7 at 1, 15 at 5, 25 at 10.</summary>
         internal static double Square(int gripSize) => 2.0 * gripSize + 5.0;
 
@@ -219,8 +216,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// A grip of a whole table: a stretch grip a triangle pointing along the table, down it, or into its corner, as large
         /// as a plain grip's square (a triangle 10 across scaled by the square's side over 10: 15 across at the default grip
-        /// size of 5, 25 at 10), filled as the squares are; the table breaking grip a grey triangle under the bottom edge, never
-        /// hot, a little smaller and growing with the size too; true where the grip is one of these.
+        /// size of 5, 25 at 10), filled as the squares are; the table breaking grip a triangle under the bottom edge,
+        /// a little smaller and growing with the size too; true where the grip is one of these.
         /// </summary>
         internal static bool DrawTable(
             DrawingContext dc,
@@ -254,10 +251,10 @@ namespace OpenCAD2D.Wpf
 
             if (grip.Kind == CadGripKind.TableBreak)
             {
-                // As large at the default size as it was before the grips followed the size: 8 under the edge, 14 across.
+                // Drawn under the bottom edge of the table (or first broken section), coloured like the other grips.
                 double j = square / 15.0;
                 var below = new Point(at.X + 8.0 * j * Math.Cos(angle), at.Y + 8.0 * j * Math.Sin(angle));
-                dc.DrawGeometry(NotOfferedBrush, null, Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7)));
+                dc.DrawGeometry(fill, CustomEdge, Polygon(Shape(below, angle, j, -4, -7, 4, 0, -4, 7)));
                 return true;
             }
 
@@ -288,7 +285,9 @@ namespace OpenCAD2D.Wpf
                 || grip.Kind == CadGripKind.MTextGutter
                 || grip.Kind == CadGripKind.MTextHeight
                 || grip.Kind == CadGripKind.MTextColumnHeight
-                || grip.Kind == CadGripKind.ClipFlip;
+                || grip.Kind == CadGripKind.ClipFlip
+                || grip.Kind == CadGripKind.MLeaderTextWidth
+                || grip.Kind == CadGripKind.SplineMethod;
             bool corner = grip.Kind == CadGripKind.MTextSize;
 
             // A corner of an MTEXT's box of no columns: its way along, down or both, the two at once as long as a diagonal.

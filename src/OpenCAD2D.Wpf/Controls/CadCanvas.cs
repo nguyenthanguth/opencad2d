@@ -7272,7 +7272,16 @@ namespace OpenCAD2D.Wpf
         {
             if (grip.Grip.Kind == CadGripKind.TableBreak)
             {
-                return "Table breaking: not offered";
+                double breakHeight = document?.FindEntity(grip.Handle) is DxfTable table
+                    ? CadTableEditor.GetBreakHeight(table)
+                    : 0.0;
+                return breakHeight > 0.0
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Table breaking active.\nBreak height: {0:0.####}",
+                        breakHeight
+                    )
+                    : "Table breaking inactive.\nClick and drag to set break height.";
             }
 
             if (grip.Grip.Custom == null || !(document?.FindEntity(grip.Handle) is DxfBlockReference insert))

@@ -129,10 +129,10 @@ namespace OpenCAD2D.UnitTest
             At(0.0, 0.0, CadGripKind.Insertion, grips[0]);
         }
 
-        // AutoCAD 2021 moved each grip of a two-line MTEXT 2.5 high and 60 wide by (5, -3); here four times the size.
+        // Width triangle (1) changes width alone, height triangle (2) changes height alone, diagonal corner (3) changes both, keeping Location fixed.
         [Theory]
-        [InlineData(1, 260.0, 10.0 + (50.0 / 3.0) - 12.0, 0.0, -12.0)]
-        [InlineData(2, 220.0, 10.0 + (50.0 / 3.0) + 12.0, 20.0, 0.0)]
+        [InlineData(1, 260.0, 0.0, 0.0, 0.0)]
+        [InlineData(2, 240.0, 10.0 + (50.0 / 3.0) + 12.0, 0.0, 0.0)]
         [InlineData(3, 260.0, 10.0 + (50.0 / 3.0) + 12.0, 0.0, 0.0)]
         public void ACornerDragged_TakesItsTwoEdgesOfTheBoxWithIt_TheLocationStayingAtTheTopLeft(
             int grip,
@@ -191,11 +191,11 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Made("II", 240.0, out DxfMText mtext);
 
-            // The top right corner taken 12 down: the box of one line, 10 high, would be -2 high.
-            Assert.True(CadGrips.Drag(document, mtext.Handle, 1, P(260.0, -12.0)).Succeeded);
+            // The bottom-left height grip dragged above the top edge clamps height to one text height, keeping Location fixed.
+            Assert.True(CadGrips.Drag(document, mtext.Handle, 2, P(0.0, 12.0)).Succeeded);
             var after = (DxfMText)document.FindEntity(mtext.Handle);
             Assert.Equal(10.0, after.Height, 9);
-            Assert.Equal(-12.0, after.Location.Y, 9);
+            Assert.Equal(0.0, after.Location.Y, 9);
 
             CadEditResult refused = CadGrips.Drag(document, mtext.Handle, 1, P(0.0, -12.0));
             Assert.True(refused.Refused);

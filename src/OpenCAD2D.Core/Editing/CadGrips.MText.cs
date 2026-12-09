@@ -322,8 +322,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// An MTEXT's box with a corner (0 top left, 1 top right, 2 bottom left, 3 bottom right) taken to a point: its width
-        /// and defined height the box's, its location at the point of the box its attachment names.
+        /// An MTEXT's box with a corner (0 top left, 1 top right width arrow, 2 bottom left height arrow, 3 bottom right corner
+        /// arrow) taken to a point: the width arrow changes width alone, the height arrow height alone, and corners 0 and 3 both;
+        /// horizontally centred MTEXT keeps its centre fixed when CENTERMT is 1.
         /// </summary>
         private static CadEditResult ResizeMText(
             CadDocument document,
@@ -348,29 +349,51 @@ namespace OpenCAD2D
             double x = (way.X * along.X) + (way.Y * along.Y);
             double y = (way.X * up.X) + (way.Y * up.Y);
 
-            if (corner % 2 == 0)
-            {
-                left = x;
-            }
-            else
-            {
-                right = x;
-            }
+            bool widthOnly = corner == 1;
+            bool heightOnly = corner == 2;
+            bool changesWidth = !heightOnly;
+            bool changesHeight = !widthOnly && text.Item.File.Supports(1021);
+            bool centeredSymmetric = column == 1 && document.CenterMt != 0;
 
             double width = right - left;
 
-            if (!(width > Tolerance.Default.EqualPoint) || !Guard.IsFinite(width))
+            if (changesWidth)
             {
-                return CadEditResult.Refuse("An MTEXT needs a box of some width.");
+                if (centeredSymmetric)
+                {
+                    if (corner % 2 == 0)
+                    {
+                        left = x;
+                        right = -x;
+                    }
+                    else
+                    {
+                        right = x;
+                        left = -x;
+                    }
+                }
+                else if (corner % 2 == 0)
+                {
+                    left = x;
+                }
+                else
+                {
+                    right = x;
+                }
+
+                width = right - left;
+
+                if (!(width > Tolerance.Default.EqualPoint) || !Guard.IsFinite(width))
+                {
+                    return CadEditResult.Refuse("An MTEXT needs a box of some width.");
+                }
             }
 
-            // A file before R2007 holds no height of the box: the box keeps its top and bottom there.
-            bool high = text.Item.File.Supports(1021);
             double height = top - bottom;
 
-            if (high)
+            if (changesHeight)
             {
-                // The box is at least as high as the letters, the edge dragged staying at the point, as AutoCAD's.
+                // The box is at least as high as the letters; dragging the bottom edge keeps the top edge fixed.
                 if (corner < 2)
                 {
                     top = y;
@@ -378,32 +401,40 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    bottom = y;
-                    top = Math.Max(top, bottom + text.TextHeight);
+                    bottom = Math.Min(y, top - text.TextHeight);
                 }
 
                 height = top - bottom;
             }
 
-            double atX = left + (column * width / 2.0);
-            double atY = top - (row * height / 2.0);
+            double atX = changesWidth ? left + (column * width / 2.0) : 0.0;
+            double atY = changesHeight ? top - (row * height / 2.0) : 0.0;
             GeoPoint2 moved = location + (along * atX) + (up * atY);
 
             if (!Guard.IsFinite(height) || !Guard.IsFinite(moved.X) || !Guard.IsFinite(moved.Y))
             {
                 return CadEditResult.Refuse("An MTEXT needs a finite box.");
             }
+
             return Reshape(document, handle, property, was, went, () =>
             {
                 var m = (DxfMText)document.FindEntity(handle);
-                m.Width = width;
 
-                if (high)
+                if (changesWidth)
+                {
+                    m.Width = width;
+                }
+
+                if (changesHeight)
                 {
                     m.Height = height;
                 }
 
-                m.Location = new GeoPoint3(moved.X, moved.Y, m.Location.Z);
+                if (Math.Abs(atX) > 1E-12 || Math.Abs(atY) > 1E-12)
+                {
+                    m.Location = new GeoPoint3(moved.X, moved.Y, m.Location.Z);
+                }
+
                 return true;
             });
         }

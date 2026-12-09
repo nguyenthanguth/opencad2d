@@ -634,6 +634,11 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable
+                    .Whole("CENTERMT", false, 0, 1, s => s.Document.CenterMt, (c, v) => c.Document.CenterMt = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
                     .Number(
                         "REVCLOUDMINARCLENGTH",
                         false,

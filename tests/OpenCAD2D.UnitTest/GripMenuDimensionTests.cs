@@ -127,7 +127,10 @@ namespace OpenCAD2D.UnitTest
             int words = grips.Single(g => g.Kind == CadGripKind.Text).Index;
 
             Assert.Equal(7, CadGripMenus.Of(document, radius.Handle, words).Count);
-            Assert.Empty(CadGripMenus.Of(document, radius.Handle, grips.First(g => g.Kind != CadGripKind.Text).Index));
+            Assert.Equal(
+                new[] { "Stretch", "Flip Arrow" },
+                Texts(document, radius.Handle, grips.First(g => g.Kind != CadGripKind.Text).Index)
+            );
         }
 
         [Fact]
@@ -141,13 +144,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal((0.0, a), ArrowAt(dimension, 0.0));
             Assert.Equal((100.0 - a, 100.0), ArrowAt(dimension, 100.0));
 
+            // Hover menu Flip Arrow flips immediately with no extra pick; Ctrl cycling asks "Pick to flip arrowhead:".
             Assert.True(session.StartGripAction(handle, 2, CadGripAction.FlipArrow));
-            Assert.Equal("** FLIP ARROW**", session.History.Last());
-            Assert.Equal("Pick to flip arrowhead:", session.PromptText);
-            Assert.False(Flips(document)[0]);
-
-            Run(session, P(10, -20));
-
             Assert.False(session.IsRunning);
             dimension = Entity<DxfRotatedDimension>(document, handle);
             Assert.True(Flips(document)[0]);
@@ -165,7 +163,6 @@ namespace OpenCAD2D.UnitTest
 
             // Flipped again it is as it was, and Undo gives each step back.
             Assert.True(session.StartGripAction(handle, 2, CadGripAction.FlipArrow));
-            Run(session, P(10, -20));
             dimension = Entity<DxfRotatedDimension>(document, handle);
             Assert.False(Flips(document)[0]);
             Assert.Equal((0.0, a), ArrowAt(dimension, 0.0));
@@ -180,14 +177,19 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = WithDimension(out CadCommandSession session, out string handle);
             double a = Entity<DxfRotatedDimension>(document, handle).Dimasz;
 
-            Assert.True(session.StartGripAction(handle, 3, CadGripAction.FlipArrow));
+            // Ctrl-cycled Flip Arrow asks for a pick and Esc leaves both arrowheads as they were.
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, 3) }));
+            Assert.True(session.CycleGripOption());
+            Assert.True(session.CycleGripOption());
+            Assert.True(session.CycleGripOption());
+            Assert.Equal("** FLIP ARROW**", session.History.Last());
+            Assert.Equal("Pick to flip arrowhead:", session.PromptText);
             Run(session, Esc);
             Assert.False(session.IsRunning);
             Assert.NotEqual("GRIP", document.NextUndo.Name);
             Assert.False(Flips(document)[1]);
 
             Assert.True(session.StartGripAction(handle, 3, CadGripAction.FlipArrow));
-            Run(session, P(90, -20));
             var dimension = Entity<DxfRotatedDimension>(document, handle);
             Assert.False(Flips(document)[0]);
             Assert.True(Flips(document)[1]);
@@ -358,16 +360,12 @@ namespace OpenCAD2D.UnitTest
             Assert.True(Height() > -30.0, "The words stand above the line at DIMTAD 1.");
 
             Assert.True(session.StartGripAction(handle, 4, CadGripAction.CenterVertically));
-            Assert.Equal("** CENTER VERTICALLY **", session.History.Last());
-            Assert.Equal("Pick to center text vertically with dimension line:", session.PromptText);
-            Run(session, P(50, -30));
+            Assert.False(session.IsRunning);
             Assert.Equal(0, Entity<DxfRotatedDimension>(document, handle).Dimtad);
             Assert.Equal(-30.0, Height(), 6);
 
             Assert.True(session.StartGripAction(handle, 4, CadGripAction.AboveDimLine));
-            Assert.Equal("** ABOVE DIMENSION LINE **", session.History.Last());
-            Assert.Equal("Pick to place text above dimension line:", session.PromptText);
-            Run(session, P(50, -30));
+            Assert.False(session.IsRunning);
             Assert.Equal(1, Entity<DxfRotatedDimension>(document, handle).Dimtad);
             Assert.True(Height() > -30.0);
         }
@@ -395,14 +393,22 @@ namespace OpenCAD2D.UnitTest
             Run(session, P(60, -50));
             Assert.False(Entity<DxfRotatedDimension>(document, handle).UsingDefaultTextPosition);
 
-            Assert.True(session.StartGripAction(handle, 4, CadGripAction.ResetTextPosition));
+            // Ctrl-cycled Reset Text Position asks for a pick and Esc leaves words where they were.
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, 4) }));
+
+            for (int k = 0; k < 6; k++)
+            {
+                Assert.True(session.CycleGripOption());
+            }
+
             Assert.Equal("** RESET TEXT POSITION **", session.History.Last());
             Assert.Equal("Pick to reset text to default location:", session.PromptText);
             Run(session, Esc);
             Assert.False(Entity<DxfRotatedDimension>(document, handle).UsingDefaultTextPosition);
 
+            // Hover menu Reset Text Position executes immediately.
             Assert.True(session.StartGripAction(handle, 4, CadGripAction.ResetTextPosition));
-            Run(session, P(0, 0));
+            Assert.False(session.IsRunning);
             var dimension = Entity<DxfRotatedDimension>(document, handle);
             Assert.True(dimension.UsingDefaultTextPosition);
             Assert.Equal(50.0, CadGrips.Of(dimension)[4].Point.X, 6);

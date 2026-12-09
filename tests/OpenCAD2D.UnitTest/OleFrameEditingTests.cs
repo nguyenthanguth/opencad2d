@@ -33,12 +33,14 @@ namespace OpenCAD2D.UnitTest
 
             var grips = CadGrips.Of(frame);
 
-            Assert.Equal(4, grips.Count);
-            Assert.All(grips, g => Assert.Equal(CadGripKind.Corner, g.Kind));
+            Assert.Equal(5, grips.Count);
+            Assert.All(grips.Take(4), g => Assert.Equal(CadGripKind.Corner, g.Kind));
+            Assert.Equal(CadGripKind.Center, grips[4].Kind);
             Near(new GeoPoint2(10, 20), grips[0].Point);
             Near(new GeoPoint2(10, 40), grips[1].Point);
             Near(new GeoPoint2(50, 40), grips[2].Point);
             Near(new GeoPoint2(50, 20), grips[3].Point);
+            Near(new GeoPoint2(30, 30), grips[4].Point);
         }
 
         [Fact]

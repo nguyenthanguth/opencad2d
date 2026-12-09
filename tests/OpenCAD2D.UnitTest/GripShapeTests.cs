@@ -445,7 +445,8 @@ namespace OpenCAD2D.UnitTest
             DxfMLeader mleader = Entity<DxfMLeader>(document, handle);
             IReadOnlyList<CadGrip> grips = CadGrips.Of(mleader);
 
-            Assert.Equal(4, grips.Count);
+            Assert.Equal(5, grips.Count);
+            Assert.Equal(CadGripKind.MLeaderTextWidth, grips[4].Kind);
             Near(P(0, 0), grips[0].Point);
             Near(P(30, 20), grips[1].Point);
             GeoPoint3 text = mleader.TextLocation;
