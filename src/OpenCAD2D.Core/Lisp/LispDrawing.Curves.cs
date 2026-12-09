@@ -17,10 +17,11 @@ namespace OpenCAD2D.Lisp
     /// </summary>
     internal static partial class LispDrawing
     {
-        // A point is on a curve, and a parameter or a distance is in its range, within this fraction of (1 + the size of the curve)
-        // for the functions below: AutoCAD takes 1E-4 off a line as off it already (probe a4), far less than the 1E-3 the entity
-        // classes read a point with.
+        // A parameter or a distance is in a non-periodic range within this fraction of (1 + the size of the curve).
         private const double CurveFraction = 1E-9;
+
+        // A point is on a curve within AutoCAD's AcGeContext::gTol.equalPoint() (1E-10), independent of curve size.
+        private const double OnCurveTolerance = 1E-10;
 
         static partial void RegisterCurves(LispInterpreter lisp, CadCommandSession session)
         {
@@ -34,7 +35,7 @@ namespace OpenCAD2D.Lisp
                 Curve1(lisp, session, state, "VLAX-CURVE-GETENDPOINT", c => PointOrNil(EndPoint(c)));
                 Curve1(lisp, session, state, "VLAX-CURVE-GETAREA", c => RealOrNil(AreaOf(c)));
                 Curve1(lisp, session, state, "VLAX-CURVE-ISCLOSED", c => lisp.Bool(c.Closed));
-                Curve1(lisp, session, state, "VLAX-CURVE-ISPERIODIC", c => lisp.Bool(c.IsPeriodic));
+                Curve1(lisp, session, state, "VLAX-CURVE-ISPERIODIC", c => lisp.Bool(IsPeriodicCurve(c)));
                 Curve1(lisp, session, state, "VLAX-CURVE-ISPLANAR", c => lisp.Bool(IsPlanarCurve(c)));
 
                 CurveNumber(lisp, session, state, "VLAX-CURVE-GETPOINTATPARAM", (c, v) =>
@@ -130,9 +131,12 @@ namespace OpenCAD2D.Lisp
             throw new LispException("bad argument value: AcDbCurve " + number.ToString(CultureInfo.InvariantCulture));
         }
 
-        /// <summary>Whether the value of an object stands for a handle: an entity, a block or a table record; not the application, the document, a collection, a selection set or a color.</summary>
+        /// <summary>Whether the value of an object stands for a handle: an entity, a non-entity drawing object, a block or a table record; not the application, the document, a collection, a selection set or a color.</summary>
         private static bool HasHandle(LispVlaObject target) =>
-            target.Kind == LispVlaKind.Entity || target.Kind == LispVlaKind.Block || target.Kind == LispVlaKind.Record;
+            target.Kind == LispVlaKind.Entity
+            || target.Kind == LispVlaKind.Object
+            || target.Kind == LispVlaKind.Block
+            || target.Kind == LispVlaKind.Record;
 
         /// <summary>A number argument: <c>bad argument type: numberp: "a"</c> for anything else.</summary>
         private static double NumberArgument(object value) =>
@@ -299,6 +303,16 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
+        /// Whether AutoCAD's <c>vlax-curve-isPeriodic</c> reports T: a circle, any ellipse (full or partial), a closed
+        /// lightweight polyline (<c>LWPOLYLINE</c>, straight or bulged; not 2D/3D <c>POLYLINE</c>), or a periodic spline.
+        /// </summary>
+        private static bool IsPeriodicCurve(DxfCurve curve) =>
+            curve is DxfCircle
+            || curve is DxfEllipse
+            || (curve is DxfPolyline polyline && polyline.Closed)
+            || curve.IsPeriodic;
+
+        /// <summary>
         /// Whether the curve lies in one plane. The class of a spline reads a flag of its record that a spline made by the SPLINE
         /// command does not carry, so a spline is judged by its control points.
         /// </summary>
@@ -400,12 +414,12 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
-        /// <summary>Folds <paramref name="value"/> into [<paramref name="start"/>, <paramref name="end"/>] for a periodic span, reporting how many full turns were wrapped.</summary>
+        /// <summary>Folds <paramref name="value"/> into [<paramref name="start"/>, <paramref name="end"/>] for a periodic span (positive or negative), reporting how many full turns were wrapped.</summary>
         private static bool TryWrapPeriodic(double value, double start, double end, out double inside, out double turns)
         {
             double span = end - start;
 
-            if (span <= 0.0 || !Guard.IsFinite(value) || value < start - Slack(span))
+            if (span <= 0.0 || !Guard.IsFinite(value))
             {
                 inside = 0.0;
                 turns = 0.0;
@@ -417,8 +431,162 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
+        /// <summary>Whether an arc parameter shifted by whole turns of 2π falls in [<see cref="DxfCurve.StartParam"/>, <see cref="DxfCurve.EndParam"/>] within slack.</summary>
+        private static bool IsArcParamInRange(DxfArc arc, double value)
+        {
+            if (!Guard.IsFinite(value))
+            {
+                return false;
+            }
+
+            const double Turn = 2.0 * Math.PI;
+            double start = arc.StartParam;
+            double end = arc.EndParam;
+            double offset = value - start;
+            double wrapped = start + (offset - Math.Floor(offset / Turn) * Turn);
+            double slack = Slack(end - start);
+            return wrapped <= end + slack || wrapped >= start + Turn - slack;
+        }
+
+        private static GeoPoint3? EllipsePoint(DxfEllipse ellipse, double value)
+        {
+            if (!Guard.IsFinite(value) || ellipse.IsNull)
+            {
+                return null;
+            }
+
+            return Read(() =>
+                ellipse
+                    .Center.Add(ellipse.MajorAxis.Multiply(Math.Cos(value)))
+                    .Add(ellipse.MinorAxis.Multiply(Math.Sin(value)))
+            );
+        }
+
+        private static GeoVector3? EllipseFirstDeriv(DxfEllipse ellipse, double value)
+        {
+            if (!Guard.IsFinite(value) || ellipse.IsNull)
+            {
+                return null;
+            }
+
+            return Read(() =>
+                ellipse.MajorAxis.Multiply(-Math.Sin(value)).Add(ellipse.MinorAxis.Multiply(Math.Cos(value)))
+            );
+        }
+
+        private static GeoVector3? EllipseSecondDeriv(DxfEllipse ellipse, double value)
+        {
+            if (!Guard.IsFinite(value) || ellipse.IsNull)
+            {
+                return null;
+            }
+
+            return Read(() =>
+                ellipse.MajorAxis.Multiply(Math.Cos(value)).Add(ellipse.MinorAxis.Multiply(Math.Sin(value))).Negate()
+            );
+        }
+
+        private static double? EllipseDistAtParam(DxfEllipse ellipse, double value)
+        {
+            if (!Guard.IsFinite(value) || !TryParameterRange(ellipse, out double start, out double end))
+            {
+                return null;
+            }
+
+            if (value <= start)
+            {
+                return 0.0;
+            }
+
+            if (value >= end)
+            {
+                return LengthOf(ellipse);
+            }
+
+            return Read(() => ellipse.GetDistanceAtParameter(value));
+        }
+
+        private static double? EllipseParamAtDist(DxfEllipse ellipse, double value)
+        {
+            if (!Guard.IsFinite(value) || ellipse.IsNull)
+            {
+                return null;
+            }
+
+            return Read(() =>
+            {
+                const double Turn = 2.0 * Math.PI;
+                var whole = new DxfEllipse(
+                    ellipse.Center,
+                    ellipse.Normal,
+                    ellipse.MajorAxis,
+                    ellipse.RadiusRatio,
+                    0.0,
+                    Turn
+                );
+                double circumference = whole.GetDistanceAtParameter(Turn);
+
+                if (!(circumference > 0.0))
+                {
+                    return ellipse.StartParam;
+                }
+
+                double start = ellipse.StartParam;
+                double startTurns = Math.Floor(start / Turn);
+                double startMod = Math.Max(0.0, Math.Min(Turn, start - startTurns * Turn));
+                double startDist = startTurns * circumference + whole.GetDistanceAtParameter(startMod);
+                double targetDist = startDist + (value % circumference);
+                double turns = Math.Floor(targetDist / circumference);
+                double rem = Math.Max(0.0, Math.Min(circumference, targetDist - turns * circumference));
+                return turns * Turn + whole.GetParameterAtDistance(rem);
+            });
+        }
+
+        private static GeoPoint3? RayPoint(DxfRay ray, double value) =>
+            Guard.IsFinite(value) ? Read(() => ray.BasePoint.Add(ray.GetFirstDerivative(0.0).Multiply(value))) : null;
+
+        /// <summary>Evaluates an arc at a parameter validated by <see cref="IsArcParamInRange"/>, using <see cref="DxfCircle"/> when the angle lies below <see cref="DxfCurve.StartParam"/> (e.g. 0 on an arc crossing 0) so <c>sin(0)</c> stays exact 0.</summary>
+        private static T? ArcAtParam<T>(DxfArc arc, double value, Func<DxfCurve, double, T> read)
+            where T : struct
+        {
+            if (!IsArcParamInRange(arc, value))
+            {
+                return null;
+            }
+
+            return Read(() =>
+            {
+                const double Turn = 2.0 * Math.PI;
+                double angle = value - Math.Floor(value / Turn) * Turn;
+
+                if (angle >= Turn)
+                {
+                    angle = 0.0;
+                }
+
+                return angle >= arc.StartParam && angle <= arc.EndParam
+                    ? read(arc, angle)
+                    : read(new DxfCircle(arc.Center, arc.Normal, arc.Radius), angle);
+            });
+        }
+
         private static GeoPoint3? PointAtParam(DxfCurve curve, double value)
         {
+            if (curve is DxfEllipse ellipse)
+            {
+                return EllipsePoint(ellipse, value);
+            }
+
+            if (curve is DxfArc arc)
+            {
+                return ArcAtParam(arc, value, (c, p) => c.GetPointAtParameter(p));
+            }
+
+            if (curve is DxfRay ray)
+            {
+                return RayPoint(ray, value);
+            }
+
             if (curve.IsPeriodic)
             {
                 return Wrapped(curve, value, (c, p) => c.GetPointAtParameter(p), out GeoPoint3 point)
@@ -436,10 +604,30 @@ namespace OpenCAD2D.Lisp
 
         private static double? DistAtParam(DxfCurve curve, double value)
         {
-            // A line gives the parameter as it is, whatever it is (probe a4: -0.5).
+            if (!Guard.IsFinite(value))
+            {
+                return null;
+            }
+
+            // A line gives the parameter as it is, whatever it is (AutoCAD 2021).
             if (curve is DxfLine)
             {
                 return value;
+            }
+
+            if (curve is DxfXline || curve is DxfRay)
+            {
+                return Math.Abs(value);
+            }
+
+            if (curve is DxfArc arc)
+            {
+                return Read(() => arc.Radius * (value - arc.StartParam));
+            }
+
+            if (curve is DxfEllipse ellipse)
+            {
+                return EllipseDistAtParam(ellipse, value);
             }
 
             if (!TryParameterRange(curve, out double low, out double high))
@@ -464,6 +652,30 @@ namespace OpenCAD2D.Lisp
 
         private static double? ParamAtDist(DxfCurve curve, double value)
         {
+            if (!Guard.IsFinite(value))
+            {
+                return null;
+            }
+
+            if (curve is DxfLine || curve is DxfXline || curve is DxfRay)
+            {
+                return value;
+            }
+
+            if (curve is DxfArc arc)
+            {
+                return Read(() =>
+                {
+                    double radius = arc.Radius;
+                    return arc.StartParam + (radius > 0.0 ? value / radius : 0.0);
+                });
+            }
+
+            if (curve is DxfEllipse ellipse)
+            {
+                return EllipseParamAtDist(ellipse, value);
+            }
+
             double length = LengthOf(curve);
 
             if (curve.IsPeriodic && length > 0.0)
@@ -478,6 +690,27 @@ namespace OpenCAD2D.Lisp
 
         private static GeoPoint3? PointAtDist(DxfCurve curve, double value)
         {
+            if (!Guard.IsFinite(value))
+            {
+                return null;
+            }
+
+            if (curve is DxfXline)
+            {
+                return Read(() => curve.GetPointAtDist(value));
+            }
+
+            if (curve is DxfRay ray)
+            {
+                return RayPoint(ray, value);
+            }
+
+            if (curve is DxfEllipse ellipse)
+            {
+                double? param = EllipseParamAtDist(ellipse, value);
+                return param.HasValue ? EllipsePoint(ellipse, param.Value) : null;
+            }
+
             double length = LengthOf(curve);
 
             if (curve.IsPeriodic && length > 0.0)
@@ -519,8 +752,8 @@ namespace OpenCAD2D.Lisp
         #region A point of the curve
 
         /// <summary>
-        /// The point of the curve nearest a point, when it is on the curve: within a thousand-millionth of 1 plus the size of the
-        /// curve, as the functions below take a point (AutoCAD takes one 1E-4 off a line as off it already, a4); null where it is not.
+        /// The point of the curve nearest a point, when it is on the curve: within AutoCAD's absolute 1E-10 tolerance
+        /// (<c>AcGeContext::gTol.equalPoint()</c>); null where it is not.
         /// </summary>
         private static GeoPoint3? OnTheCurve(DxfCurve curve, GeoPoint3 point)
         {
@@ -531,11 +764,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            double coordMagnitude = Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
-            double size = LengthOf(curve);
-            size = double.IsInfinity(size) ? coordMagnitude : Math.Max(size, coordMagnitude);
-
-            return (point - nearest.Value).Length <= Slack(size) ? nearest : null;
+            return (point - nearest.Value).Length <= OnCurveTolerance ? nearest : null;
         }
 
         private static double? ParamAtPoint(DxfCurve curve, GeoPoint3 point)
@@ -547,7 +776,14 @@ namespace OpenCAD2D.Lisp
         private static double? DistAtPoint(DxfCurve curve, GeoPoint3 point)
         {
             GeoPoint3? on = OnTheCurve(curve, point);
-            return on.HasValue ? Read(() => curve.GetDistAtPoint(on.Value)) : null;
+
+            if (!on.HasValue)
+            {
+                return null;
+            }
+
+            double? distance = Read(() => curve.GetDistAtPoint(on.Value));
+            return distance.HasValue && curve is DxfXline ? Math.Abs(distance.Value) : distance;
         }
 
         private static GeoPoint3? ClosestPoint(DxfCurve curve, GeoPoint3 point, bool extend) =>
@@ -694,8 +930,28 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (curve is DxfLine line)
+            {
+                return Read(() => line.Delta);
+            }
+
+            if (curve is DxfRay ray)
+            {
+                return Read(() => ray.GetFirstDerivative(0.0));
+            }
+
+            if (curve is DxfEllipse ellipse)
+            {
+                return EllipseFirstDeriv(ellipse, value);
+            }
+
+            if (curve is DxfArc arc)
+            {
+                return ArcAtParam(arc, value, (c, p) => c.GetFirstDerivative(p));
+            }
+
             GeoVector3? derivative =
-                curve is DxfSpline && curve.IsPeriodic
+                curve is DxfCircle || (curve is DxfSpline && curve.IsPeriodic)
                     ? (
                         Wrapped(curve, value, (c, p) => c.GetFirstDerivative(p), out GeoVector3 wrapped)
                             ? wrapped
@@ -706,11 +962,6 @@ namespace OpenCAD2D.Lisp
             if (!derivative.HasValue)
             {
                 return null;
-            }
-
-            if (curve is DxfLine line)
-            {
-                return derivative.Value * line.Length;
             }
 
             double? sweep = BulgeSweep(curve, value);
@@ -725,8 +976,23 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (curve is DxfLine || curve is DxfRay)
+            {
+                return new GeoVector3(0.0, 0.0, 0.0);
+            }
+
+            if (curve is DxfEllipse ellipse)
+            {
+                return EllipseSecondDeriv(ellipse, value);
+            }
+
+            if (curve is DxfArc arc)
+            {
+                return ArcAtParam(arc, value, (c, p) => c.GetSecondDerivative(p));
+            }
+
             GeoVector3? derivative =
-                curve is DxfSpline && curve.IsPeriodic
+                curve is DxfCircle || (curve is DxfSpline && curve.IsPeriodic)
                     ? (
                         Wrapped(curve, value, (c, p) => c.GetSecondDerivative(p), out GeoVector3 wrapped)
                             ? wrapped

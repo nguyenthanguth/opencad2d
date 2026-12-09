@@ -484,11 +484,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("(vlax-curve-getDistAtParam eL 11)", "11.0")] // ours: D210, a line gives the parameter as it is
-        [InlineData("(vlax-curve-getParamAtPoint eL '(5 100.0000000001 0))", "5.0")] // ours: D210, a thousand-millionth of 1 + the size is on the curve
+        [InlineData("(vlax-curve-getDistAtParam eL 11)", "11.0")] // AutoCAD 2021: a line gives the parameter as it is
+        [InlineData("(vlax-curve-getParamAtPoint eL '(5 100.00000000005 0))", "5.0")] // AutoCAD 2021: within 1E-10 is on the curve
+        [InlineData("(vlax-curve-getParamAtPoint eL '(5 100.0000000001 0))", "nil")] // AutoCAD 2021: 100.0000000001 - 100.0 > 1E-10
         [InlineData("(vlax-curve-getPointAtParam eL 10.0000000001)", "(10.0 100.0 0.0)")] // ours: D210, a value that close to the end is the end
-        [InlineData("(vlax-curve-getPointAtParam eL -0.0001)", "nil")] // ours: D210
-        [InlineData("(vlax-curve-getParamAtDist eL -0.0001)", "nil")] // ours: D210
+        [InlineData("(vlax-curve-getPointAtParam eL -0.0001)", "nil")] // AutoCAD 2021
+        [InlineData("(vlax-curve-getParamAtDist eL -0.0001)", "-0.0001")] // AutoCAD 2021: a line gives the distance as it is
         public void ALine_TakesAValueAtItsEndWithinAThousandMillionthOfItsSize(string form, string expected)
         {
             CadCommandSession session = Session(Blank());
@@ -500,10 +501,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
-        [InlineData("(vlax-curve-getPointAtDist eC 70)", "(7.53902 206.57 0.0)")] // ours: a distance past a turn goes round, as getParamAtDist does (a5)
-        [InlineData("(vlax-curve-getPointAtParam eC -1)", "nil")] // ours: a parameter before the start is nil
-        [InlineData("(vlax-curve-getParamAtDist eC -1)", "nil")] // ours
-        [InlineData("(vlax-curve-getDistAtParam eC 13.0)", "130.0")] // ours: two turns and a bit, the distance is the radius times the parameter as at 7.0 (a5)
+        [InlineData("(vlax-curve-getPointAtDist eC 70)", "(7.53902 206.57 0.0)")] // AutoCAD 2021: a distance past a turn goes round
+        [InlineData("(vlax-curve-getPointAtParam eC -1)", "(5.40302 191.585 0.0)")] // AutoCAD 2021: negative parameter wraps round
+        [InlineData("(vlax-curve-getParamAtDist eC -1)", "6.18319")] // AutoCAD 2021: negative distance wraps round
+        [InlineData("(vlax-curve-getDistAtParam eC 13.0)", "130.0")] // AutoCAD 2021: two turns and a bit, the distance is the radius times the parameter
         public void ACircle_PastATurn_GoesRoundForEveryFunction(string form, string expected)
         {
             Assert.Equal(expected, V(Probe5(), form));

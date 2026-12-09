@@ -833,8 +833,15 @@ namespace OpenCAD2D.Lisp
 
             Property("Application", everything, o => Application);
             Property("ActiveDocument", app, o => DocumentObject);
+            Method("Update", app, 0, NoParameters, (o, a) => null);
 
-            Property("ActiveSpace", doc, o => Document.WorkingSpace.IsModel ? 1 : 0);
+            Property(
+                "ActiveSpace",
+                doc,
+                o => Document.WorkingSpace.IsModel ? 1 : 0,
+                LispAxType.Int,
+                (o, value) => SetActiveSpace((int)value)
+            );
             Property(
                 "ActiveLayer",
                 doc,
@@ -1068,6 +1075,7 @@ namespace OpenCAD2D.Lisp
                 }
             );
             Method("Highlight", set, 1, new[] { LispAxType.Bool }, (o, a) => null);
+            Method("Update", set, 0, NoParameters, (o, a) => null);
         }
 
         private void RegisterColorMembers()
@@ -1198,6 +1206,39 @@ namespace OpenCAD2D.Lisp
         /// <summary>The block of the current layout; the last shown layout's while model space is current (D219).</summary>
         private DxfBlockTableRecord PaperSpaceBlock() =>
             Document.ActivePaperSpace()?.Block ?? Document.Database.PaperSpace;
+
+        private void SetActiveSpace(int space)
+        {
+            if (space != 0 && space != 1)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            CadSystemVariable variable = LispDrawing.Named(Session, "TILEMODE");
+
+            if (variable == null)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+
+            if (!variable.SetFromLisp(Session, space))
+            {
+                throw Automation("Invalid argument");
+            }
+
+            if (
+                space == 0
+                && Document.CurrentSpace != null
+                && !Document.CurrentSpace.IsModel
+                && Document.CurrentSpace.Through != null
+            )
+            {
+                Document.WorkThrough(null, "PSPACE");
+            }
+        }
 
         private void SetActiveLayer(LispVlaObject layer)
         {

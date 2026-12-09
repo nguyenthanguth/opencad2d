@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `vlax-curve-getDistAtPoint` and `vlax-curve-getParamAtPoint` now use AutoCAD 2021's absolute `1e-10` on-curve tolerance instead of scaling with curve size (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vlax-curve-*` now wraps negative and `> 2pi` parameters, distances and derivatives on `CIRCLE` and full/partial `ELLIPSE`, reports `T` from `vlax-curve-isPeriodic` for closed `LWPOLYLINE` and partial `ELLIPSE`, and matches AutoCAD 2021 parameter/distance ranges on `LINE`, `ARC` (including arcs crossing `0`), `RAY` and `XLINE` (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vlax-erased-p`, `vlax-read-enabled-p` and `vlax-write-enabled-p` now accept non-entity drawing objects such as dictionaries and xrecords (`docs/presenter/lisp.md`).
+- **FIXED.** ActiveX `vla-Update` now applies to `IAcadApplication` and `IAcadSelectionSet`, and `IAcadDocument.ActiveSpace` is now writable via `vla-put-ActiveSpace` (`docs/presenter/lisp.md`).
 - **FIXED.** `FROM` point modifier `<Offset>:` now preserves Z for 3D direct distance entry (stepping from the base point's Z toward the cursor on `ELEVATION`, or staying planar at the base point's Z under `ORTHOMODE = 1`) and typed offsets (`@dx,dy`, `@dx,dy,dz`, `x,y,z`), including nested `FROM` and AutoLISP `getpoint`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Copying or renumbering an associative dimension tied to an xref object now preserves DXF groups 301 and 302 (xref handles) on its `DIMASSOC` point references (`docs/presenter/editing.md`).
 - **FIXED.** Direct distance entry at command point prompts (`LINE`, `COPY`, `MOVE`, etc.) and AutoLISP `getpoint` now steps in 3D from the origin's Z (the base point's own Z, or `LASTPOINT`'s Z when no base point is set) toward the cursor on the current `ELEVATION` plane (staying planar at the origin's Z under `ORTHOMODE = 1` with a base point or with no cursor), matching AutoCAD 2021 (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).
