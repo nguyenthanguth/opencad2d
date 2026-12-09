@@ -412,6 +412,32 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void QuickCalc_Evaluate_UsesActiveSessionForGetVarUcsAndLispVariables()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Open(folder);
+                model.Session.Document.Database.Textsize = 5.0;
+                model.Session.Document.Ucs.SetCurrent(
+                    new CadUcs(GeoPoint3.Origin, new GeoVector3(0.0, 1.0, 0.0), new GeoVector3(-1.0, 0.0, 0.0))
+                );
+
+                QuickCalcViewModel shown = null;
+                model.ShowQuickCalc = palette => shown = palette;
+                model.Execute("QUICKCALC");
+                Assert.NotNull(shown);
+
+                shown.Input = "getvar(textsize)";
+                Assert.True(shown.Evaluate());
+                Assert.Equal("5", shown.Result);
+
+                shown.Input = "w2u([1,0,0])";
+                Assert.True(shown.Evaluate());
+                Assert.Equal("0,-1,0", shown.Result);
+            }
+        }
+
+        [Fact]
         public void Qpmode_On_ShowsTheGeneralRowsOfTheObjectsPicked_AndCtrlShiftPTurnsItOff()
         {
             using (var folder = new TestFolder())

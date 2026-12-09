@@ -335,7 +335,7 @@ namespace OpenCAD2D
             try
             {
                 var parser = new Parser(expression ?? string.Empty, null, record, null);
-                parser.Expression();
+                parser.TopExpression(out _);
             }
             catch (CadCalcException)
             {
@@ -390,7 +390,7 @@ namespace OpenCAD2D
         )
         {
             var parser = new Parser(expression ?? string.Empty, answers, null, session);
-            CadCalcValue value = parser.Expression();
+            CadCalcValue value = parser.TopExpression(out string assignTarget);
             parser.SkipSpaces();
 
             if (!parser.AtEnd)
@@ -403,7 +403,41 @@ namespace OpenCAD2D
                 );
             }
 
+            if (assignTarget != null && session != null)
+            {
+                session.Lisp.SetValue(assignTarget, ToLispValue(value));
+            }
+
             return value;
+        }
+
+        /// <summary>Converts a calculator value into an AutoLISP value: int, double, or 3D point list.</summary>
+        internal static object ToLispValue(CadCalcValue value)
+        {
+            if (value.IsVector)
+            {
+                return LispInterpreter.ListOf(new object[] { value.X, value.Y, value.Z });
+            }
+
+            return value.IsInteger ? (object)(int)(long)value.X : value.Number;
+        }
+
+        /// <summary>Converts a world point into the active UCS, cleaning floating-point noise near zero.</summary>
+        internal static GeoPoint3 ToUcs(CadUcs ucs, GeoPoint3 world)
+        {
+            if (ucs == null || ucs.IsWorld)
+            {
+                return world;
+            }
+
+            GeoPoint3 point = ucs.ToUcs(world);
+            double scale = (world - GeoPoint3.Origin).Length + (ucs.Origin - GeoPoint3.Origin).Length;
+            double snap = 1E-14 * Math.Max(1.0, scale);
+            return new GeoPoint3(
+                Math.Abs(point.X) < snap ? 0.0 : point.X,
+                Math.Abs(point.Y) < snap ? 0.0 : point.Y,
+                Math.Abs(point.Z) < snap ? 0.0 : point.Z
+            );
         }
 
         private sealed class Parser
@@ -472,6 +506,37 @@ namespace OpenCAD2D
                 }
 
                 return false;
+            }
+
+            public CadCalcValue TopExpression(out string assignTarget)
+            {
+                assignTarget = null;
+                SkipSpaces();
+                int mark = _at;
+
+                if (!AtEnd && (char.IsLetter(Current) || Current == '_'))
+                {
+                    int start = _at;
+
+                    while (!AtEnd && IsIdentChar(Current))
+                    {
+                        _at++;
+                    }
+
+                    string upper = _text.Substring(start, _at - start).ToUpperInvariant();
+                    SkipSpaces();
+
+                    if (!AtEnd && Current == '=' && !IsKnownFunction(upper) && !IsReservedConstantOrDirection(upper))
+                    {
+                        _at++;
+                        assignTarget = upper;
+                        return Expression();
+                    }
+
+                    _at = mark;
+                }
+
+                return Expression();
             }
 
             public CadCalcValue Expression()
@@ -648,7 +713,7 @@ namespace OpenCAD2D
                     return NumberOf();
                 }
 
-                if (char.IsLetter(c))
+                if (char.IsLetter(c) || c == '_')
                 {
                     if ((c == 'N' || c == 'n' || c == 'S' || c == 's') && TrySurveyorBearing(out double bearing))
                     {
@@ -1186,11 +1251,34 @@ namespace OpenCAD2D
                 return CadCalcValue.Real(ParseRealText(text));
             }
 
+            private static string SnapNameOf(string upper)
+            {
+                if (SnapNames.Contains(upper))
+                {
+                    return upper;
+                }
+
+                if (upper.Length > 1 && upper[0] == '_')
+                {
+                    string stripped = upper.Substring(1);
+
+                    if (SnapNames.Contains(stripped))
+                    {
+                        return stripped;
+                    }
+                }
+
+                return null;
+            }
+
+            private static bool IsReservedConstantOrDirection(string upper) =>
+                upper == "PI" || upper == "E" || upper == "N" || upper == "W" || upper == "S";
+
             private static bool IsKnownFunction(string upper) =>
                 RealFunctions.Contains(upper)
                 || PointFunctions.Contains(upper)
                 || VectorFunctions.ContainsKey(upper)
-                || SnapNames.Contains(upper)
+                || SnapNameOf(upper) != null
                 || upper == "GETVAR"
                 || upper == "ROT"
                 || upper == "CUR"
@@ -1234,9 +1322,9 @@ namespace OpenCAD2D
                     return GetVar();
                 }
 
-                if (SnapNames.Contains(upper))
+                if (SnapNameOf(upper) is string snapArg)
                 {
-                    throw new CadCalcException("Function _" + upper + " takes no arguments");
+                    throw new CadCalcException("Function _" + snapArg + " takes no arguments");
                 }
 
                 if (upper == "CUR" || upper == "RAD" || IsPairFunction(upper))
@@ -1299,9 +1387,16 @@ namespace OpenCAD2D
                     case "VEE":
                     case "VEE1":
                     case "DEE":
-                        CadCalcValue a = Pick(new CadCalcInput(CadCalcInputKind.Snap, "END"));
+                        CadCalcValue a = Pick(
+                            new CadCalcInput(CadCalcInputKind.Snap, "END", ">> Select one endpoint for " + upper)
+                        );
                         CadCalcValue b = Pick(
-                            new CadCalcInput(CadCalcInputKind.Snap, "END", mustDifferFromPrevious: upper == "VEE1")
+                            new CadCalcInput(
+                                CadCalcInputKind.Snap,
+                                "END",
+                                ">> Select another endpoint for " + upper,
+                                mustDifferFromPrevious: upper == "VEE1"
+                            )
                         );
 
                         if (IsListing)
@@ -1319,18 +1414,43 @@ namespace OpenCAD2D
                             : upper == "DEE" ? Checked(Length(Between(a, b)))
                             : Unit(upper == "VEE1", Between(a, b));
                     case "ILLE":
-                        var four = new List<CadCalcValue>();
-
-                        for (int i = 0; i < 4; i++)
+                        var four = new List<CadCalcValue>
                         {
-                            four.Add(Pick(new CadCalcInput(CadCalcInputKind.Snap, "END")));
-                        }
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select one endpoint for ILLE:First line"
+                                )
+                            ),
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select another endpoint for ILLE:First line"
+                                )
+                            ),
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select one endpoint for ILLE:Second line"
+                                )
+                            ),
+                            Pick(
+                                new CadCalcInput(
+                                    CadCalcInputKind.Snap,
+                                    "END",
+                                    ">> Select another endpoint for ILLE:Second line"
+                                )
+                            ),
+                        };
 
                         return IsListing ? four[0] : Intersection(four);
                     default:
-                        if (SnapNames.Contains(upper))
+                        if (SnapNameOf(upper) is string snapBare)
                         {
-                            return Pick(new CadCalcInput(CadCalcInputKind.Snap, upper));
+                            return Pick(new CadCalcInput(CadCalcInputKind.Snap, snapBare));
                         }
 
                         if (upper == "GETVAR")
@@ -1353,10 +1473,40 @@ namespace OpenCAD2D
                             throw new CadCalcException(Short + pointForm);
                         }
 
+                        if (RealFunctions.Contains(upper))
+                        {
+                            throw new CadCalcException("Function " + upper + " requires one argument");
+                        }
+
+                        if (IsListing)
+                        {
+                            return CadCalcValue.Real(1.0);
+                        }
+
+                        object lispValue = _session?.LispIfCreated?.GetValue(upper);
+
+                        if (lispValue == null)
+                        {
+                            throw new CadCalcException("AutoLISP variable " + upper + " has no value");
+                        }
+
+                        if (lispValue is int whole)
+                        {
+                            return CadCalcValue.Integer(whole);
+                        }
+
+                        if (lispValue is double real)
+                        {
+                            return Checked(real);
+                        }
+
+                        if (LispDrawing.PointOf(lispValue) is GeoPoint3 pt)
+                        {
+                            return Checked3(pt.X, pt.Y, pt.Z);
+                        }
+
                         throw new CadCalcException(
-                            RealFunctions.Contains(upper)
-                                ? "Function " + upper + " requires one argument"
-                                : "AutoLISP variable " + upper + " has no value"
+                            "Value of AutoLISP variable " + upper + " must be a point, real or integer"
                         );
                 }
             }
@@ -1414,7 +1564,7 @@ namespace OpenCAD2D
                     || !(char.IsLetter(token[0]) || token[0] == '"' || token[0] == '_')
                     || RealFunctions.Contains(upper)
                     || PointFunctions.Contains(upper)
-                    || SnapNames.Contains(upper)
+                    || SnapNameOf(upper) != null
                     || KnownNames.Contains(upper)
                     || VectorFunctions.ContainsKey(upper)
                 )
@@ -1483,8 +1633,13 @@ namespace OpenCAD2D
                             return arg;
                         }
 
-                        GeoPoint3 point =
-                            name == "W2U" ? _session.Ucs.ToUcs(arg.Point) : _session.Ucs.ToWorld(arg.Point);
+                        if (name == "W2U")
+                        {
+                            GeoPoint3 ucsPt = ToUcs(_session.Ucs, arg.Point);
+                            return CadCalcValue.Vector(ucsPt.X, ucsPt.Y, ucsPt.Z);
+                        }
+
+                        GeoPoint3 point = _session.Ucs.ToWorld(arg.Point);
                         double scale = Length(arg) + (_session.Ucs.Origin - GeoPoint3.Origin).Length;
                         double snap = 1E-14 * scale;
                         return CadCalcValue.Vector(
@@ -1642,14 +1797,7 @@ namespace OpenCAD2D
 
                 string upper = unit.ToUpperInvariant();
 
-                if (
-                    IsKnownFunction(upper)
-                    || upper == "PI"
-                    || upper == "E"
-                    || upper == "N"
-                    || upper == "W"
-                    || upper == "S"
-                )
+                if (IsKnownFunction(upper) || IsReservedConstantOrDirection(upper))
                 {
                     throw new CadCalcException(Short + CvUnitForm);
                 }

@@ -975,6 +975,7 @@ namespace OpenCAD2D.Wpf
     {
         private readonly Action<string, Action<CadCalcValue>> _pick;
         private readonly Action<string> _paste;
+        private readonly Func<CadCommandSession> _session;
         private string _input = string.Empty;
         private string _message;
         private double _memory;
@@ -984,9 +985,21 @@ namespace OpenCAD2D.Wpf
         /// <param name="pick">Runs CAL with an expression of <c>cur</c> points and gives back its value; null where no drawing is open.</param>
         /// <param name="paste">Puts a text on the command line, as Paste value to command line; null for none.</param>
         public QuickCalcViewModel(Action<string, Action<CadCalcValue>> pick, Action<string> paste)
+            : this(pick, paste, null) { }
+
+        /// <summary>Makes the palette with access to the active command session for <c>getvar</c>, <c>w2u</c>/<c>u2w</c>, and AutoLISP variables.</summary>
+        /// <param name="pick">Runs CAL with an expression of <c>cur</c> points and gives back its value; null where no drawing is open.</param>
+        /// <param name="paste">Puts a text on the command line, as Paste value to command line; null for none.</param>
+        /// <param name="session">Returns the active drawing's command session, or null when no drawing is open.</param>
+        public QuickCalcViewModel(
+            Action<string, Action<CadCalcValue>> pick,
+            Action<string> paste,
+            Func<CadCommandSession> session
+        )
         {
             _pick = pick;
             _paste = paste;
+            _session = session;
         }
 
         /// <summary>Gets the keys of the number pad, row by row: the memory key first, then five.</summary>
@@ -1082,7 +1095,11 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                CadCalcValue value = CadCalculator.Evaluate(expression);
+                CadCalcValue value = CadCalculator.Evaluate(
+                    expression,
+                    Array.Empty<CadCalcValue>(),
+                    _session?.Invoke()
+                );
                 History.Add(new QuickCalcLine(expression, value));
                 _last = value;
                 Message = null;

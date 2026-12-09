@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Lisp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -563,6 +565,280 @@ namespace OpenCAD2D.UnitTest
         public void Row24_DegenerateGeometryErrorWording(string expression, string expected)
         {
             Assert.Equal(expected, Refused(expression));
+        }
+
+        #endregion
+
+        #region Group 3 — Integration (rows 4, 6, 10, 11, 13, 19, 25)
+
+        // Row 4: AutoLISP variables in CAL, top-level assignment x=expr, and AutoLISP (cal "expr").
+        [Fact]
+        public void Row04_AutoLispVariablesAssignmentAndCalLispFunction()
+        {
+            CadCommandSession session = Session(Blank());
+            LispResult seed = session.Lisp.Run(
+                "(setq a 10 b 2.5 p '(1.0 2.0 3.0) p2 '(4.0 5.0) myStr \"abc\" myNil nil myList '(1 2 3 4) mySym 'foo e 42 d 46 r 47 g 48)"
+            );
+            Assert.False(seed.Failed);
+
+            // Reading AutoLISP variables (case-insensitive, 2D/3D points, cardinal directions win over LISP vars).
+            Assert.Equal("12.5", Eval("A+B", session));
+            Assert.Equal("2,3,4", Eval("p+[1,1,1]", session));
+            Assert.Equal("5,6,1", Eval("p2+[1,1,1]", session));
+            Assert.Equal("0", Eval("e", session));
+            Assert.Equal("46", Eval("d", session));
+            Assert.Equal("47", Eval("r", session));
+            Assert.Equal("48", Eval("g", session));
+
+            Assert.Equal(
+                "Value of AutoLISP variable MYSTR must be a point, real or integer",
+                Refused("myStr", session)
+            );
+            Assert.Equal(
+                "Value of AutoLISP variable MYLIST must be a point, real or integer",
+                Refused("myList", session)
+            );
+            Assert.Equal(
+                "Value of AutoLISP variable MYSYM must be a point, real or integer",
+                Refused("mySym", session)
+            );
+            Assert.Equal("AutoLISP variable MYNIL has no value", Refused("myNil", session));
+
+            // Top-level assignment writes to AutoLISP symbol table; nested/chained/keyword assignments are refused.
+            Assert.Equal("3", Eval("x=1+2", session));
+            Assert.Equal(3, session.Lisp.GetValue("X"));
+            Assert.Equal("30", Eval("x*10", session));
+            Assert.Equal("7", Eval("x = 3 + 4", session));
+            Assert.Equal(7, session.Lisp.GetValue("X"));
+
+            Assert.Equal("1,2,3", Eval("v=[1,2,3]", session));
+            Assert.Equal("2,4,6", Eval("v+p", session));
+            Assert.Equal("42", Eval("_x=42", session));
+            Assert.Equal(42, session.Lisp.GetValue("_X"));
+
+            Assert.Equal("Wrong syntax of expression", Refused("y=x=5", session));
+            Assert.Null(session.Lisp.GetValue("Y"));
+            Assert.Equal("AutoLISP variable Z has no value", Refused("(z=7)+1", session));
+            Assert.Null(session.Lisp.GetValue("Z"));
+            Assert.Equal("Function SIN requires one argument", Refused("sin=5", session));
+            Assert.Equal("Wrong syntax of expression", Refused("pi=5", session));
+            Assert.Equal("Wrong syntax of expression", Refused("e=5", session));
+
+            // AutoLISP (cal "expr") function.
+            LispResult rInt = session.Lisp.Run("(cal \"1+2\")");
+            Assert.False(rInt.Failed);
+            Assert.Equal(3, rInt.Value);
+
+            LispResult rReal = session.Lisp.Run("(cal \"1/2\")");
+            Assert.False(rReal.Failed);
+            Assert.Equal(0.5, (double)rReal.Value, 9);
+
+            LispResult rVec = session.Lisp.Run("(cal \"[1,2,3]\")");
+            Assert.False(rVec.Failed);
+            Assert.Equal("(1.0 2.0 3.0)", LispPrinter.Print(rVec.Value, true));
+
+            LispResult rAssign = session.Lisp.Run("(cal \"q=10+5\")");
+            Assert.False(rAssign.Failed);
+            Assert.Equal(15, rAssign.Value);
+            Assert.Equal(15, session.Lisp.GetValue("Q"));
+
+            // Error in (cal ...) writes Error: message and returns nil without throwing a LISP error.
+            LispResult rErr = session.Lisp.Run("(cal \"1/0\")");
+            Assert.False(rErr.Failed);
+            Assert.Null(rErr.Value);
+            Assert.Contains("Division by 0", rErr.Output);
+
+            // Bad argument types/counts to (cal ...) return nil without error (measured in AutoCAD 2021 probe3).
+            foreach (string bad in new[] { "(cal 123)", "(cal \"1\" \"2\")", "(cal nil)" })
+            {
+                LispResult rBad = session.Lisp.Run(bad);
+                Assert.False(rBad.Failed);
+                Assert.Null(rBad.Value);
+            }
+        }
+
+        // Row 6: cur and snap functions preserve 3D Z / ELEVATION and return UCS coordinates; LASTPOINT stores real 3D Z.
+        [Fact]
+        public void Row06_CurAndSnaps_Preserve3DZAndReturnUcsCoordinates()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 10), new GeoPoint3(100, 0, 20)));
+            db.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(200, 0, 5), new GeoVector3(0, 0, 1), 10));
+            db.ModelSpace.AppendEntity(new DxfDBPoint(new GeoPoint3(400, 50, 7)));
+            CadDocument doc = CadDocument.From(db, "cal3d.dxf");
+            CadCommandSession session = Session(doc);
+
+            // Snaps on 3D geometry preserve Z and store 3D LASTPOINT.
+            Run(session, "CAL", "end", P(80, 0));
+            Assert.Equal("100,0,20", session.History.Last());
+            Assert.Equal(new GeoPoint3(100, 0, 20), session.LastPoint3);
+
+            Run(session, "CAL", "mid", P(40, 0));
+            Assert.Equal("50,0,15", session.History.Last());
+            Assert.Equal(new GeoPoint3(50, 0, 15), session.LastPoint3);
+
+            Run(session, "CAL", "nea", P(40, 0));
+            Assert.Equal("40,0,14", session.History.Last());
+
+            Run(session, "CAL", "cen", P(210, 0));
+            Assert.Equal("200,0,5", session.History.Last());
+
+            Run(session, "CAL", "nod", P(400, 50));
+            Assert.Equal("400,50,7", session.History.Last());
+
+            // cur preserves explicit Z and ELEVATION.
+            Run(session, "CAL", "cur", "11,22,33");
+            Assert.Equal("11,22,33", session.History.Last());
+            Assert.Equal(new GeoPoint3(11, 22, 33), session.LastPoint3);
+
+            doc.Database.Elevation = 5.0;
+            Run(session, "CAL", "cur", "11,22");
+            Assert.Equal("11,22,5", session.History.Last());
+
+            // Under UCS Origin (10,20,5) Z 90: cur returns UCS coordinates and snaps return UCS coordinates.
+            DxfDatabase db2 = CadTemplate.CreateMetric();
+            db2.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            db2.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(200, 0, 5), new GeoVector3(0, 0, 1), 10));
+            db2.Elevation = 5.0;
+            CadDocument doc2 = CadDocument.From(db2, "calucs.dxf");
+            doc2.Ucs.SetCurrent(
+                new CadUcs(new GeoPoint3(10, 20, 5), new GeoVector3(0, 1, 0), new GeoVector3(-1, 0, 0))
+            );
+            CadCommandSession session2 = Session(doc2);
+
+            Run(session2, "CAL", "cur", "1,2,3");
+            Assert.Equal("1,2,3", session2.History.Last());
+
+            Run(session2, "CAL", "cur", "1,2");
+            Assert.Equal("1,2,5", session2.History.Last());
+
+            // WCS line endpoint (100,0,0) in UCS O(10,20,5) Z 90 -> (-20,-90,-5).
+            Run(session2, "CAL", "end", P(80, 0));
+            Assert.Equal("-20,-90,-5", session2.History.Last());
+
+            // WCS circle center (200,0,5) in UCS O(10,20,5) Z 90 -> (-20,-190,0).
+            Run(session2, "CAL", "cen", P(210, 0));
+            Assert.Equal("-20,-190,0", session2.History.Last());
+        }
+
+        // Row 10: Nested CAL via BeginNested writes its value and fires UiRequested instead of discarding into TransparentResult.
+        [Fact]
+        public void Row10_NestedCal_WritesResultInsteadOfDiscardingTransparentResult()
+        {
+            CadCommandSession session = Session(Blank());
+            object requested = null;
+            session.UiRequested += (s, e) =>
+            {
+                if (e.Name == "CAL")
+                {
+                    requested = e.Payload;
+                    e.Handled = true;
+                }
+            };
+
+            IEnumerable<CadPrompt> HostBody(CadCommandContext c)
+            {
+                yield return CadPrompt.ForWaiting("Waiting");
+            }
+
+            var host = new CadCommand("HOSTWAIT", HostBody);
+            session.Begin(host);
+            Assert.True(session.BeginNested(host, session.Registry.Find("CAL")));
+            Assert.True(session.IsTransparent);
+            Assert.True(session.IsNested);
+
+            Run(session, "1+2");
+            Assert.Equal("3", session.History.Last());
+            Assert.NotNull(requested);
+            Assert.Equal("3", ((CadCalcValue)requested).ToString());
+            Assert.False(session.IsNested);
+            Assert.Equal("HOSTWAIT", session.Current.Name);
+        }
+
+        // Row 11: AutoCAD 2021 parity under TEXTEVAL=0 and TEXTEVAL=1 (measured in probe4.txt).
+        [Fact]
+        public void Row11_TextEval_MatchesAutoCad2021AtCalExpressionPrompt()
+        {
+            CadCommandSession session = Session(Blank());
+            Run(session, "SETVAR", "TEXTEVAL", "0");
+            Run(session, "CAL", "(1+2)*3");
+            Assert.False(session.IsRunning);
+            Assert.Equal("9", session.History.Last());
+
+            // With TEXTEVAL=1, AutoCAD 2021 itself routes '(' at >> Expression: to AutoLISP (probe4.txt).
+            Run(session, "SETVAR", "TEXTEVAL", "1");
+            Run(session, "CAL", "(1+2)*3");
+            Assert.True(session.IsRunning);
+            Assert.Equal(">> Expression:", session.PromptText);
+            Assert.Contains(session.History, h => h.Contains("no function definition: 1+2"));
+
+            Run(session, "(+ 1 2)");
+            Assert.False(session.IsRunning);
+            Assert.Equal("3", session.History.Last());
+        }
+
+        // Row 13: Empty Enter at >> Expression: or >>>> Expression: re-prompts instead of exiting CAL.
+        [Fact]
+        public void Row13_EmptyEnterAtExpressionPrompt_RepromptsInsteadOfExiting()
+        {
+            CadCommandSession session = Session(Blank());
+            Run(session, "CAL", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal(">> Expression:", session.PromptText);
+            Run(session, "2+2");
+            Assert.False(session.IsRunning);
+            Assert.Equal("4", session.History.Last());
+
+            // Transparent 'CAL inside LINE also re-prompts on empty Enter and still cancels on Esc.
+            Run(session, "LINE", "'CAL", Enter);
+            Assert.True(session.IsRunning);
+            Assert.Equal(">>>> Expression:", session.PromptText);
+            Run(session, "[10,20]");
+            Assert.StartsWith("Specify next point", session.PromptText);
+            Run(session, Esc);
+            Assert.False(session.IsRunning);
+        }
+
+        // Row 19: Specific prompts for mee/dee/vee/vee1/ille and leading '_' support (_end, _mid, _N).
+        [Fact]
+        public void Row19_PairFunctionPromptsAndLeadingUnderscore()
+        {
+            Assert.Equal(
+                new[] { ">> Select one endpoint for MEE", ">> Select another endpoint for MEE" },
+                CadCalculator.Inputs("mee").Select(i => i.Prompt).ToArray()
+            );
+            Assert.Equal(
+                new[] { ">> Select one endpoint for DEE", ">> Select another endpoint for DEE" },
+                CadCalculator.Inputs("dee").Select(i => i.Prompt).ToArray()
+            );
+            Assert.Equal(
+                new[] { ">> Select one endpoint for VEE", ">> Select another endpoint for VEE" },
+                CadCalculator.Inputs("vee").Select(i => i.Prompt).ToArray()
+            );
+            Assert.Equal(
+                new[] { ">> Select one endpoint for VEE1", ">> Select another endpoint for VEE1" },
+                CadCalculator.Inputs("vee1").Select(i => i.Prompt).ToArray()
+            );
+            Assert.Equal(
+                new[]
+                {
+                    ">> Select one endpoint for ILLE:First line",
+                    ">> Select another endpoint for ILLE:First line",
+                    ">> Select one endpoint for ILLE:Second line",
+                    ">> Select another endpoint for ILLE:Second line",
+                },
+                CadCalculator.Inputs("ille").Select(i => i.Prompt).ToArray()
+            );
+
+            // Leading '_' on snap functions and variable names.
+            CadCommandSession session = Session(Plan());
+            Run(session, "CAL", "_end");
+            Assert.Equal(">> Select entity for END snap:", session.PromptText);
+            Run(session, P(80, 0));
+            Assert.Equal("100,0,0", session.History.Last());
+
+            Assert.Equal("Function _END takes no arguments", Refused("_end(1)"));
+            Assert.Equal("AutoLISP variable _N has no value", Refused("_N"));
         }
 
         #endregion

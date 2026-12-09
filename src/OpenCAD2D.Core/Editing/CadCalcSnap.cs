@@ -94,6 +94,46 @@ namespace OpenCAD2D
             return Snap(session, kind, handle, pick, fromLast ? session.LastPoint : (GeoPoint2?)null);
         }
 
+        /// <summary>As <see cref="Snap(CadCommandSession, string, string, GeoPoint2)"/>, preserving the 3D world Z of the snapped entity (or ELEVATION when OSNAPZ=1).</summary>
+        internal static GeoPoint3? Snap3(CadCommandSession session, string mode, string handle, GeoPoint2 pick)
+        {
+            CadSnapKind kind = KindOf(mode);
+            bool fromLast = kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent;
+            GeoPoint2? from = fromLast ? session.LastPoint : (GeoPoint2?)null;
+
+            if (kind == CadSnapKind.Intersection)
+            {
+                return SnapAt3(session, CadSnapModes.Intersection, pick, from);
+            }
+
+            CadDocument document = session.Document;
+            PickIndex whole = document.GetPickIndex(document.WorkingSpace);
+            PickIndex index = Only(whole, new[] { handle }, pick, out double aperture);
+
+            if (index == null)
+            {
+                return null;
+            }
+
+            var snap = new ObjectSnap(session.Tolerance)
+            {
+                IsOn = true,
+                Override = ModeOf(kind),
+                Ucs = session.Ucs,
+                HiddenLayers = CadViewportSnap.FrozenIn(session.Document.ActiveViewport),
+                EntityOf = session.Document.FindEntity,
+                IgnoreHatchObjects = IgnoreHatchObjects(session),
+            };
+            CadSnapResult found = snap.Snap(index, pick, aperture, from);
+
+            if (found == null || found.Kind != kind)
+            {
+                return null;
+            }
+
+            return ResolveSnap3(session, found, handle, whole);
+        }
+
         /// <summary>
         /// The object-snap search half-width in drawing units, as AutoCAD 2021 sizes it for <c>(osnap)</c> and CAL's snap
         /// functions: <c>APERTURE</c> pixels (default 10) divided by the current view's pixels per unit.
@@ -198,6 +238,16 @@ namespace OpenCAD2D
                 return null;
             }
 
+            return ResolveSnap3(session, found, null, space);
+        }
+
+        private static GeoPoint3 ResolveSnap3(
+            CadCommandSession session,
+            CadSnapResult found,
+            string fallbackHandle,
+            PickIndex space
+        )
+        {
             double z = 0.0;
             CadSystemVariable osnapzVar = session.Registry.FindVariable("OSNAPZ");
             double[] osnapzVals = osnapzVar?.GetNumbers(session);
@@ -211,18 +261,23 @@ namespace OpenCAD2D
             {
                 z = found.ExplicitZ.Value;
             }
-            else if (!string.IsNullOrEmpty(found.Handle))
+            else
             {
-                DxfEntity entity = session.Document.FindEntity(found.Handle);
-                DisplayList2 list = (space ?? session.Document.GetPickIndex(session.Document.WorkingSpace)).List;
-                bool preferOrigin = found.Kind == CadSnapKind.Insertion;
+                string entityHandle = !string.IsNullOrEmpty(found.Handle) ? found.Handle : fallbackHandle;
 
-                if (
-                    entity != null
-                    && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ, list, preferOrigin)
-                )
+                if (!string.IsNullOrEmpty(entityHandle))
                 {
-                    z = entityZ;
+                    DxfEntity entity = session.Document.FindEntity(entityHandle);
+                    DisplayList2 list = (space ?? session.Document.GetPickIndex(session.Document.WorkingSpace)).List;
+                    bool preferOrigin = found.Kind == CadSnapKind.Insertion;
+
+                    if (
+                        entity != null
+                        && CadCommands.TryEntityZAt(entity, found.Point, out double entityZ, list, preferOrigin)
+                    )
+                    {
+                        z = entityZ;
+                    }
                 }
             }
 

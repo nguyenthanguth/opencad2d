@@ -497,7 +497,7 @@ namespace OpenCAD2D
 
                 if (expression == null)
                 {
-                    yield break;
+                    continue;
                 }
 
                 var answers = new List<CadCalcValue>();
@@ -519,8 +519,10 @@ namespace OpenCAD2D
                                 yield break;
                             }
 
-                            GeoPoint3 point = P3(c.Input.Point);
-                            answers.Add(CadCalcValue.Vector(point.X, point.Y, point.Z));
+                            GeoPoint3 world = InputPoint3(c);
+                            c.Session.SetLastPoint(world);
+                            GeoPoint3 ucs = CadCalculator.ToUcs(c.Session.Ucs, world);
+                            answers.Add(CadCalcValue.Vector(ucs.X, ucs.Y, ucs.Z));
                             answered = true;
                             continue;
                         }
@@ -567,7 +569,12 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        GeoPoint2? snapped = CadCalcSnap.Snap(c.Session, input.Mode, c.Input.Handles[0], c.Input.Point);
+                        GeoPoint3? snapped = CadCalcSnap.Snap3(
+                            c.Session,
+                            input.Mode,
+                            c.Input.Handles[0],
+                            c.Input.Point
+                        );
 
                         if (snapped == null)
                         {
@@ -575,7 +582,9 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        CadCalcValue picked = CadCalcValue.Vector(snapped.Value.X, snapped.Value.Y, 0.0);
+                        GeoPoint3 snapWorld = snapped.Value;
+                        GeoPoint3 snapUcs = CadCalculator.ToUcs(c.Session.Ucs, snapWorld);
+                        CadCalcValue picked = CadCalcValue.Vector(snapUcs.X, snapUcs.Y, snapUcs.Z);
 
                         if (
                             input.MustDifferFromPrevious
@@ -589,7 +598,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Session.SetLastPoint(P3(snapped.Value, DrawingElevation(c)));
+                        c.Session.SetLastPoint(snapWorld);
                         answers.Add(picked);
                         answered = true;
                     }
@@ -608,7 +617,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (c.Session.IsTransparent)
+                if (c.Session.IsTransparent && !c.Session.IsNested)
                 {
                     c.TransparentResult = value.ToTyped();
                 }
