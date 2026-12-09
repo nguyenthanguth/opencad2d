@@ -175,11 +175,6 @@ namespace OpenCAD2D
                 {
                     piece.Linetype = insert.Linetype;
                 }
-
-                if (piece.LineWeight == DxfLineWeight.ByBlock)
-                {
-                    piece.LineWeight = insert.LineWeight;
-                }
             }
 
             return made;
@@ -211,6 +206,10 @@ namespace OpenCAD2D
 
             var text = new DxfDBText();
             text.SetPropertiesFrom(attribute);
+            // AutoCAD 2021 Express/burst.lsp ATT-TEXT entmakes TEXT from groups 8, 6, 38, 39, 62, 67, 210, 10, 40, 1,
+            // 50, 41, 51, 7, 71, 72, 73, 11, 74 only (no 440 transparency or 370 lineweight), so both default to ByLayer.
+            text.Transparency = DxfTransparency.ByLayer;
+            text.LineWeight = DxfLineWeight.ByLayer;
             text.Normal = attribute.Normal;
             text.Thickness = attribute.Thickness;
             text.TextString = attribute.TextString;

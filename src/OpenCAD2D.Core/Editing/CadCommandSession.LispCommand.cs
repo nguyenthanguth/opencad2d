@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
@@ -47,6 +48,7 @@ namespace OpenCAD2D
         // The PAUSE the routine waits at: the command whose prompt the user answers, and what to call when the routine is done.
         private bool _lispPause;
         private bool _pauseUntilEnd;
+        private bool _pauseNoCancelError;
         private CadCommand _pauseCommand;
         private Action<LispResult> _pauseFinished;
 
@@ -79,7 +81,10 @@ namespace OpenCAD2D
             || argument is double
             || argument is LispEntityName
             || argument is LispSelectionSet
-            || (argument is LispCons && LispDrawing.PointOf(argument) != null);
+            || (
+                argument is LispCons
+                && (LispDrawing.PointOf(argument) != null || LispDrawing.TryEntityPoint(argument, out _, out _))
+            );
 
         /// <summary>
         /// Gives one argument of <c>command</c> to the command running, or starts the command it names; called on the owner
@@ -194,6 +199,7 @@ namespace OpenCAD2D
                     return LispNumber(argument) + (space ? " " : string.Empty);
                 case LispEntityName _:
                 case LispSelectionSet _:
+                case LispCons _ when LispDrawing.TryEntityPoint(argument, out _, out _):
                     return "  ";
                 default:
                     return string.Empty;
@@ -304,6 +310,11 @@ namespace OpenCAD2D
                         break;
                     case LispSelectionSet set:
                         took = FeedSelection(LiveHandles(set));
+                        break;
+                    case LispCons _
+                        when LispDrawing.TryEntityPoint(argument, out LispEntityName picked, out GeoPoint3 at):
+                        GeoPoint2 world = Ucs.ToWorld(new GeoPoint2(at.X, at.Y));
+                        took = TakeSelection(new[] { picked.Handle }, world, false, null, false);
                         break;
                     case LispCons _:
                         // A point answers its prompt with no words after it; the point is typed, in the UCS, but not written.
@@ -500,45 +511,117 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// <c>command-s</c>: the first argument names the command, each of the others goes to its prompts one after the other as
-        /// <c>command</c> feeds them, but a prompt that refuses one writes its words and takes the next argument at the same
-        /// prompt, and what is left when the command ends is dropped (AutoCAD 2021, probes g6 to g6d). Called on the owner thread.
+        /// Starts the command named by the first argument of <c>command-s</c>: validates the name up front (so an unknown name
+        /// throws <c>Unknown (command-s) failure.</c> without disturbing an active command), and when another command is already
+        /// open either invokes a transparent command inside it, cancels an interactive prompt-interrupted command, or suspends
+        /// a same-evaluation <c>(command)</c> silently until the <c>command-s</c> command completes. Called on the owner thread.
         /// </summary>
-        /// <param name="arguments">The arguments, at least one, none of them nil.</param>
-        /// <returns>True where the command is left at a prompt and the routine waits until it ends.</returns>
+        /// <param name="firstArgument">The first argument of <c>command-s</c>, naming the command.</param>
+        /// <param name="answersFollow">Whether further arguments of the same <c>command-s</c> call follow.</param>
+        /// <returns>The command instance started if it is still waiting at a prompt; null if it ended immediately.</returns>
         /// <exception cref="LispException">Thrown with <c>Unknown (command-s) failure.</c> where the first argument is no command name.</exception>
-        internal bool FeedLispStack(object[] arguments)
+        internal CadCommand StartLispStack(object firstArgument, bool answersFollow)
         {
-            if (
-                !(arguments[0] is string first)
-                || first.Trim().Length == 0
-                || (!HasLispCommand && LispCommandNamed(first.Trim()) == null)
-            )
+            if (!(firstArgument is string raw) || raw.Trim().Length == 0 || LispCommandNamed(raw.Trim()) == null)
             {
                 throw new LispException("Unknown (command-s) failure.");
             }
 
-            for (int i = 0; i < arguments.Length; i++)
-            {
-                if (i > 0 && !HasLispCommand)
-                {
-                    break;
-                }
+            string trimmed = raw.Trim();
+            CadCommand outer = HasLispCommand ? Current : null;
+            bool pushedStack = false;
 
-                // PAUSE has nothing to wait at in the middle of the call; the routine waits at its end.
-                if (!(arguments[i] is string text && text == "\\"))
+            if (outer != null)
+            {
+                bool transparent =
+                    trimmed.Length >= 2
+                    && trimmed[0] == '\''
+                    && IsTransparentName(Registry, WithoutPrefixes(trimmed.Substring(1)));
+
+                if (!transparent)
                 {
-                    FeedLispArgument(arguments[i], i < arguments.Length - 1);
+                    if (_lispAnswers)
+                    {
+                        _lispFeeding = true;
+
+                        try
+                        {
+                            Finish(CadCommandOutcome.Cancelled);
+                        }
+                        finally
+                        {
+                            _lispFeeding = false;
+                        }
+
+                        outer = null;
+                    }
+                    else
+                    {
+                        _suspended.Push(new Suspended(this, saveGathering: true) { ForStack = true });
+                        pushedStack = true;
+                        Clear();
+                        _body = null;
+                        _context = null;
+                        Current = null;
+                        Prompt = null;
+                    }
                 }
             }
 
-            // The prompt the command waits at is shown whatever CMDECHO says (AutoCAD 2021, probe g6).
-            if (HasLispCommand && !CommandEchoOn)
+            FeedLispArgument(raw, answersFollow);
+
+            // If a suspended command-s start was refused (e.g. Block Editor / dry run), restore the outer command.
+            if (pushedStack && Current == null && _suspended.Count > 0 && _suspended.Peek().ForStack)
+            {
+                _suspended.Pop().Restore(this);
+                Changed();
+                return null;
+            }
+
+            return HasLispCommand && !ReferenceEquals(Current, outer) ? Current : null;
+        }
+
+        /// <summary>Whether the command started by <c>command-s</c> is still active (either current or suspended under a transparent command).</summary>
+        internal bool IsStackCommandRunning(CadCommand started)
+        {
+            if (started == null || !HasLispCommand)
+            {
+                return false;
+            }
+
+            if (ReferenceEquals(Current, started))
+            {
+                return true;
+            }
+
+            foreach (Suspended frame in _suspended)
+            {
+                if (ReferenceEquals(frame.Command, started))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Prepares the trailing wait after all arguments of <c>command-s</c> have been fed: shows the current prompt when
+        /// CMDECHO is 0 (AutoCAD 2021, probe g6) and reports whether <c>command-s</c> must keep waiting until its command ends.
+        /// </summary>
+        internal bool PrepareLispStackWait(CadCommand started)
+        {
+            if (!IsStackCommandRunning(started))
+            {
+                return false;
+            }
+
+            if (!CommandEchoOn)
             {
                 Write(Prompt.Text);
             }
 
-            return HasLispCommand;
+            return true;
         }
 
         /// <summary>
@@ -569,7 +652,7 @@ namespace OpenCAD2D
             Changed();
         }
 
-        /// <summary><c>(command)</c> with no argument: cancels the command running, with no <c>*Cancel*</c> line.</summary>
+        /// <summary><c>(command)</c> / <c>(vl-cmdf)</c> with no argument: cancels the command running with no <c>*Cancel*</c> line, or writes <c>*Cancel*</c> when no command is running (AutoCAD 2021).</summary>
         internal void CancelLispCommand()
         {
             WriteLispBefore();
@@ -587,6 +670,11 @@ namespace OpenCAD2D
                 {
                     _lispFeeding = false;
                 }
+            }
+            else
+            {
+                Write("*Cancel*");
+                _lispPrefix = CommandEchoOn ? "Command: " : null;
             }
 
             Changed();
@@ -679,6 +767,7 @@ namespace OpenCAD2D
 
             _lispPause = true;
             _pauseUntilEnd = Lisp.Waiting.UntilEnd;
+            _pauseNoCancelError = Lisp.Waiting.UntilEnd || Lisp.Waiting.FromStack;
             _pauseCommand = Current;
             _pauseFinished = finished;
 
@@ -694,15 +783,16 @@ namespace OpenCAD2D
         private void ResumePause(CadCommandOutcome outcome)
         {
             Action<LispResult> finished = _pauseFinished;
-            bool untilEnd = _pauseUntilEnd;
+            bool noCancelError = _pauseNoCancelError;
             _lispPause = false;
             _pauseUntilEnd = false;
+            _pauseNoCancelError = false;
             _pauseCommand = null;
             _pauseFinished = null;
 
-            // command-s that waited for the end of the command is over with it, Esc or not, and gives nil.
+            // command-s (whether at PAUSE or waiting for the end of the command) ends cleanly with nil on Esc.
             LispResult result =
-                outcome == CadCommandOutcome.Cancelled && !untilEnd ? Lisp.CancelWait() : Lisp.Resume(null);
+                outcome == CadCommandOutcome.Cancelled && !noCancelError ? Lisp.CancelWait() : Lisp.Resume(null);
             LispContinue(result, finished);
         }
     }

@@ -91,16 +91,23 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void FindGrips_WithAHundredThousandSelected_MatchesFullSortWithoutCopyingAllHandles()
+        public void FindGrips_SuppressesOverGripObjLimit_AndBuildsAtLimit()
         {
             const int count = 100_000;
             CadDocument document = MakeLines(count, out List<string> handles);
             document.GetDisplay(document.ModelSpace);
             document.Selection.Set(handles);
 
-            var expectedHandles = new List<string>(document.Selection.Handles);
-            expectedHandles.Sort(StringComparer.OrdinalIgnoreCase);
-            List<KeyValuePair<string, CadGrip>> expected = CadCanvas.ShownGrips(document, expectedHandles, 0.0);
+            // Within GRIPOBJLIMIT (100): cover the grip-building path end-to-end against sorted ShownGrips.
+            List<string> atLimit = handles.Take(100).ToList();
+            var expectedAtLimitHandles = new List<string>(atLimit);
+            expectedAtLimitHandles.Sort(StringComparer.OrdinalIgnoreCase);
+            List<KeyValuePair<string, CadGrip>> expectedAtLimit = CadCanvas.ShownGrips(
+                document,
+                expectedAtLimitHandles,
+                0.0
+            );
+            Assert.Equal(300, expectedAtLimit.Count);
 
             OnSta(() =>
             {
@@ -119,34 +126,37 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.NotNull(findGrips);
                     Assert.NotNull(gripsField);
 
-                    // Warmup before measuring allocations.
+                    // 1. Over GRIPOBJLIMIT (100 000 > 100): returns empty in O(1) well under 256 KB.
                     findGrips.Invoke(canvas, null);
-
                     long allocated = AllocatedBytes(() => findGrips.Invoke(canvas, null));
                     var actualList = (IList)gripsField.GetValue(canvas);
                     Assert.NotNull(actualList);
-                    Assert.Equal(expected.Count, actualList.Count);
-
-                    PropertyInfo handleProp = actualList[0].GetType().GetProperty("Handle");
-                    PropertyInfo gripProp = actualList[0].GetType().GetProperty("Grip");
-
-                    for (int i = 0; i < expected.Count; i++)
-                    {
-                        string gotHandle = (string)handleProp.GetValue(actualList[i]);
-                        var gotGrip = (CadGrip)gripProp.GetValue(actualList[i]);
-                        Assert.Equal(expected[i].Key, gotHandle);
-                        Assert.Equal(expected[i].Value.Point.X, gotGrip.Point.X, 12);
-                        Assert.Equal(expected[i].Value.Point.Y, gotGrip.Point.Y, 12);
-                        Assert.Equal(expected[i].Value.Kind, gotGrip.Kind);
-                    }
-
-                    // Copying and sorting 100 000 handles takes ~950 KB; keeping only the first 100 stays well under 256 KB.
+                    Assert.Empty(actualList);
                     Assert.True(
                         allocated < 256 * 1024,
                         "FindGrips allocated "
                             + (allocated / 1024.0).ToString("F1", CultureInfo.InvariantCulture)
                             + " KB for 100 000 selected handles."
                     );
+
+                    // 2. At GRIPOBJLIMIT (100): builds all 300 grips in handle order matching ShownGrips.
+                    document.Selection.Set(atLimit);
+                    findGrips.Invoke(canvas, null);
+                    actualList = (IList)gripsField.GetValue(canvas);
+                    Assert.Equal(expectedAtLimit.Count, actualList.Count);
+
+                    PropertyInfo handleProp = actualList[0].GetType().GetProperty("Handle");
+                    PropertyInfo gripProp = actualList[0].GetType().GetProperty("Grip");
+
+                    for (int i = 0; i < expectedAtLimit.Count; i++)
+                    {
+                        string gotHandle = (string)handleProp.GetValue(actualList[i]);
+                        var gotGrip = (CadGrip)gripProp.GetValue(actualList[i]);
+                        Assert.Equal(expectedAtLimit[i].Key, gotHandle);
+                        Assert.Equal(expectedAtLimit[i].Value.Point.X, gotGrip.Point.X, 12);
+                        Assert.Equal(expectedAtLimit[i].Value.Point.Y, gotGrip.Point.Y, 12);
+                        Assert.Equal(expectedAtLimit[i].Value.Kind, gotGrip.Kind);
+                    }
                 }
                 finally
                 {
@@ -156,16 +166,22 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CadTilesView_Grips_WithAHundredThousandSelected_MatchesFullSortWithoutCopyingAllHandles()
+        public void CadTilesView_Grips_SuppressesOverGripObjLimit_AndBuildsAtLimit()
         {
             const int count = 100_000;
             CadDocument document = MakeLines(count, out List<string> handles);
             document.GetDisplay(document.ModelSpace);
             document.Selection.Set(handles);
 
-            var expectedHandles = new List<string>(document.Selection.Handles);
-            expectedHandles.Sort(StringComparer.OrdinalIgnoreCase);
-            List<KeyValuePair<string, CadGrip>> expected = CadCanvas.ShownGrips(document, expectedHandles, 0.0);
+            List<string> atLimit = handles.Take(100).ToList();
+            var expectedAtLimitHandles = new List<string>(atLimit);
+            expectedAtLimitHandles.Sort(StringComparer.OrdinalIgnoreCase);
+            List<KeyValuePair<string, CadGrip>> expectedAtLimit = CadCanvas.ShownGrips(
+                document,
+                expectedAtLimitHandles,
+                0.0
+            );
+            Assert.Equal(300, expectedAtLimit.Count);
 
             OnSta(() =>
             {
@@ -181,32 +197,34 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
                 Assert.NotNull(gripsMethod);
 
-                // Warmup before measuring allocations.
+                // 1. Over GRIPOBJLIMIT (100 000 > 100): returns empty in O(1) well under 256 KB.
                 gripsMethod.Invoke(tilesView, new object[] { 0.0 });
-
                 List<KeyValuePair<string, CadGrip>> actual = null;
                 long allocated = AllocatedBytes(() =>
                     actual = (List<KeyValuePair<string, CadGrip>>)gripsMethod.Invoke(tilesView, new object[] { 0.0 })
                 );
 
                 Assert.NotNull(actual);
-                Assert.Equal(expected.Count, actual.Count);
-
-                for (int i = 0; i < expected.Count; i++)
-                {
-                    Assert.Equal(expected[i].Key, actual[i].Key);
-                    Assert.Equal(expected[i].Value.Point.X, actual[i].Value.Point.X, 12);
-                    Assert.Equal(expected[i].Value.Point.Y, actual[i].Value.Point.Y, 12);
-                    Assert.Equal(expected[i].Value.Kind, actual[i].Value.Kind);
-                }
-
-                // Copying and sorting 100 000 handles takes ~950 KB; reusing FirstHandles stays well under 256 KB.
+                Assert.Empty(actual);
                 Assert.True(
                     allocated < 256 * 1024,
                     "CadTilesView.Grips allocated "
                         + (allocated / 1024.0).ToString("F1", CultureInfo.InvariantCulture)
                         + " KB for 100 000 selected handles."
                 );
+
+                // 2. At GRIPOBJLIMIT (100): builds all 300 grips in handle order matching ShownGrips.
+                document.Selection.Set(atLimit);
+                actual = (List<KeyValuePair<string, CadGrip>>)gripsMethod.Invoke(tilesView, new object[] { 0.0 });
+                Assert.Equal(expectedAtLimit.Count, actual.Count);
+
+                for (int i = 0; i < expectedAtLimit.Count; i++)
+                {
+                    Assert.Equal(expectedAtLimit[i].Key, actual[i].Key);
+                    Assert.Equal(expectedAtLimit[i].Value.Point.X, actual[i].Value.Point.X, 12);
+                    Assert.Equal(expectedAtLimit[i].Value.Point.Y, actual[i].Value.Point.Y, 12);
+                    Assert.Equal(expectedAtLimit[i].Value.Kind, actual[i].Value.Kind);
+                }
             });
         }
 

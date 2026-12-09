@@ -340,10 +340,8 @@ namespace OpenCAD2D
         /// <summary>
         /// A preview of an entity of the drawing as an edit at the cursor would leave it: a copy of it, with its block and
         /// layer, in a drawing of its own, made anew from the drawing at each point, the edit made on the copy and the copy
-        /// drawn by that drawing's layers and styles; nothing where the edit says false. A dynamic block's grip dragged so
-        /// shows the block worked out at the cursor, as AutoCAD 2021 redraws it while the grip moves; a viewport's corner grip the
-        /// frame resized, with the model it shows standing still on the sheet. The last point's
-        /// drawing is kept, so that a canvas drawn again with the cursor still makes no copy.
+        /// drawn by that drawing's layers and styles; nothing where the edit says false. The last point's drawing is kept,
+        /// so that a canvas drawn again with the cursor still makes no copy.
         /// </summary>
         internal static CadPreview Reshaping(CadCommandContext c, string handle, Func<DxfEntity, GeoPoint2, bool> edit)
         {
@@ -371,7 +369,6 @@ namespace OpenCAD2D
 
                     if (entity is DxfViewport)
                     {
-                        // A viewport edited in a clone of itself and drawn by the drawing's layers, showing the drawing's model space.
                         var shown = (DxfEntity)entity.Clone();
 
                         if (edit(shown, input.Point))
@@ -396,6 +393,237 @@ namespace OpenCAD2D
                     if (made != null && edit(made, input.Point))
                     {
                         drawn = new DisplayBuilder(copy, document).BuildLoose(new[] { made });
+                    }
+
+                    return drawn;
+                },
+            };
+        }
+
+        /// <summary>
+        /// A preview of one or more entities stretched by hot grips, running <see cref="CadGrips.DragMany"/> directly on
+        /// clones inside a scratch <see cref="CadDocument"/> so preview and committed result share one code path. Returns
+        /// nothing at zero displacement so an unmoved click leaves the hot grip square unblended.
+        /// </summary>
+        internal static CadPreview Stretching(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            IReadOnlyDictionary<string, List<int>> hotIndices,
+            Func<GeoPoint2> basePoint,
+            double unitsPerPixel
+        )
+        {
+            GeoPoint2? last = null;
+            IReadOnlyList<DisplayItem2> drawn = NoItems;
+
+            return new CadPreview(c.Session, null, null, null, true)
+            {
+                _forget = () => last = null,
+                _drawn = input =>
+                {
+                    if (last.HasValue && last.Value.IsEqualTo(input.Point, Exactly))
+                    {
+                        return drawn;
+                    }
+
+                    last = input.Point;
+                    drawn = NoItems;
+                    GeoVector2 offset = input.Point - basePoint();
+
+                    if (Math.Abs(offset.X) <= 1E-12 && Math.Abs(offset.Y) <= 1E-12)
+                    {
+                        return drawn;
+                    }
+
+                    CadDocument document = c.Document;
+                    List<KeyValuePair<string, DxfViewport>> viewports = null;
+                    List<KeyValuePair<string, DxfEntity>> others = null;
+
+                    for (int i = 0; i < handles.Count; i++)
+                    {
+                        string handle = handles[i];
+                        DxfEntity entity = document.FindEntity(handle);
+
+                        if (entity == null)
+                        {
+                            continue;
+                        }
+
+                        if (entity is DxfViewport vp)
+                        {
+                            if (viewports == null)
+                            {
+                                viewports = new List<KeyValuePair<string, DxfViewport>>();
+                            }
+
+                            viewports.Add(new KeyValuePair<string, DxfViewport>(handle, vp));
+                        }
+                        else
+                        {
+                            if (others == null)
+                            {
+                                others = new List<KeyValuePair<string, DxfEntity>>();
+                            }
+
+                            others.Add(new KeyValuePair<string, DxfEntity>(handle, entity));
+                        }
+                    }
+
+                    List<DisplayItem2> combined = null;
+
+                    if (others != null)
+                    {
+                        var copy = new DxfDatabase(document.Database.Version);
+                        var sourceEntities = new DxfEntity[others.Count];
+
+                        for (int i = 0; i < others.Count; i++)
+                        {
+                            sourceEntities[i] = others[i].Value;
+                        }
+
+                        // Use the returned clone list in input order so entities that pull in annotations (such as LEADER
+                        // with MTEXT) do not mismatch ModelSpace's total count and empty the preview.
+                        IReadOnlyList<DxfEntity> cloned = document.Database.WblockCloneObjects(
+                            sourceEntities,
+                            copy.ModelSpace
+                        );
+
+                        if (cloned.Count == others.Count)
+                        {
+                            CadDocument scratch = CadDocument.From(copy, document.FileName);
+                            scratch.IsPreviewScratch = true;
+                            scratch.RevCloudGrips = document.RevCloudGrips;
+                            scratch.Grips = document.Grips;
+                            scratch.GripBlock = document.GripBlock;
+                            var builder = new DisplayBuilder(copy, document);
+                            var mutated = new List<DxfEntity>(others.Count);
+
+                            for (int i = 0; i < others.Count; i++)
+                            {
+                                string cloneHandle = cloned[i].Handle;
+                                CadEditResult res = CadGrips.DragMany(
+                                    scratch,
+                                    cloneHandle,
+                                    hotIndices[others[i].Key],
+                                    offset,
+                                    unitsPerPixel
+                                );
+
+                                if (res.Succeeded)
+                                {
+                                    DxfEntity stretched = scratch.FindEntity(cloneHandle);
+
+                                    if (stretched != null)
+                                    {
+                                        mutated.Add(stretched);
+                                    }
+                                }
+                            }
+
+                            if (mutated.Count > 0)
+                            {
+                                IReadOnlyList<DisplayItem2> built = builder.BuildLoose(mutated);
+
+                                if (viewports == null)
+                                {
+                                    drawn = built;
+                                    return drawn;
+                                }
+
+                                combined = new List<DisplayItem2>(built);
+                            }
+                        }
+                    }
+
+                    if (viewports != null)
+                    {
+                        var vpDb = new DxfDatabase(document.Database.Version);
+                        DxfBlockTableRecord vpSpace = vpDb.PaperSpace ?? vpDb.ModelSpace;
+                        var clonedPairs = new List<KeyValuePair<string, DxfViewport>>(viewports.Count);
+
+                        for (int i = 0; i < viewports.Count; i++)
+                        {
+                            DxfViewport source = viewports[i].Value;
+
+                            if (source.NonRectClipEntity != null)
+                            {
+                                document.Database.WblockCloneObjects(
+                                    new DxfEntity[] { source, source.NonRectClipEntity },
+                                    vpSpace
+                                );
+                                DxfViewport clonedVp = null;
+
+                                foreach (DxfEntity e in vpSpace)
+                                {
+                                    if (e is DxfViewport v)
+                                    {
+                                        clonedVp = v;
+                                    }
+                                }
+
+                                if (clonedVp != null)
+                                {
+                                    clonedPairs.Add(new KeyValuePair<string, DxfViewport>(viewports[i].Key, clonedVp));
+                                }
+                            }
+                            else
+                            {
+                                var clone = (DxfViewport)source.Clone();
+                                vpSpace.AppendEntity(clone);
+                                clonedPairs.Add(new KeyValuePair<string, DxfViewport>(viewports[i].Key, clone));
+                            }
+                        }
+
+                        if (clonedPairs.Count > 0)
+                        {
+                            CadDocument vpScratch = CadDocument.From(vpDb, document.FileName);
+                            vpScratch.IsPreviewScratch = true;
+                            vpScratch.Grips = document.Grips;
+                            vpScratch.GripBlock = document.GripBlock;
+                            var mutatedVps = new List<DxfEntity>(clonedPairs.Count);
+
+                            for (int i = 0; i < clonedPairs.Count; i++)
+                            {
+                                string cloneHandle = clonedPairs[i].Value.Handle;
+                                CadEditResult res = CadGrips.DragMany(
+                                    vpScratch,
+                                    cloneHandle,
+                                    hotIndices[clonedPairs[i].Key],
+                                    offset,
+                                    unitsPerPixel
+                                );
+
+                                if (res.Succeeded)
+                                {
+                                    DxfEntity stretched = vpScratch.FindEntity(cloneHandle);
+
+                                    if (stretched != null)
+                                    {
+                                        mutatedVps.Add(stretched);
+                                    }
+                                }
+                            }
+
+                            if (mutatedVps.Count > 0)
+                            {
+                                var own = new DisplayBuilder(document.Database, document);
+                                own.UseModel(document.GetDisplay(document.ModelSpace));
+                                IReadOnlyList<DisplayItem2> vpItems = own.BuildLoose(mutatedVps);
+
+                                if (combined == null)
+                                {
+                                    drawn = vpItems;
+                                    return drawn;
+                                }
+
+                                combined.AddRange(vpItems);
+                            }
+                        }
+                    }
+
+                    if (combined != null)
+                    {
+                        drawn = combined;
                     }
 
                     return drawn;

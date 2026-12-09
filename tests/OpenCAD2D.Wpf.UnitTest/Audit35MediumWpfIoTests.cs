@@ -35,6 +35,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("Extents");
                 model.Execute("No");
                 model.Execute(outPdf);
+                model.Execute("Y");
             }
 
             Assert.Contains(model.History, line =>

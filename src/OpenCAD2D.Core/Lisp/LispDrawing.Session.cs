@@ -35,6 +35,29 @@ namespace OpenCAD2D.Lisp
             lisp.Define("TEXTSCR", 0, 0, a => Screen(lisp, session, "TEXTSCR"));
             lisp.Define("TEXTPAGE", 0, 0, a => Screen(lisp, session, "TEXTSCR"));
             lisp.Define("GRAPHSCR", 0, 0, a => Screen(lisp, session, "GRAPHSCR"));
+            lisp.Define("CAL", 0, int.MaxValue, a => Cal(lisp, session, a));
+        }
+
+        private static object Cal(LispInterpreter lisp, CadCommandSession session, object[] a)
+        {
+            if (a.Length != 1 || !(a[0] is string expression))
+            {
+                return null;
+            }
+
+            return lisp.OnOwner(() =>
+            {
+                try
+                {
+                    CadCalcValue value = CadCalculator.Evaluate(expression, Array.Empty<CadCalcValue>(), session);
+                    return CadCalculator.ToLispValue(value);
+                }
+                catch (CadCalcException ex)
+                {
+                    lisp.Write("Error:\n" + ex.Message + "\n");
+                    return null;
+                }
+            });
         }
 
         #region trans

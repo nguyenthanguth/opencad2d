@@ -12,6 +12,9 @@ namespace OpenCAD2D
     {
         private LispInterpreter _lisp;
 
+        /// <summary>Gets the AutoLISP interpreter if it has already been created for this session; null otherwise.</summary>
+        internal LispInterpreter LispIfCreated => _lisp;
+
         // The text of a line of AutoLISP that waits for its closing parenthesis, and the prompt that asks for the rest; null else.
         private string _lispText;
         private string _lispPrompt;

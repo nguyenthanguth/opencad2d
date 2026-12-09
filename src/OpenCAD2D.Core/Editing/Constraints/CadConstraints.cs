@@ -22,14 +22,14 @@ namespace OpenCAD2D
         /// <summary>The message of constraints no place can meet.</summary>
         internal const string CannotSatisfy = "Constraints cannot be satisfied.";
 
-        /// <summary>The heaviest weight, that of a number an edit has just placed.</summary>
+        /// <summary>The heaviest weight, that of a number an edit has just placed (or a symmetry axis held still).</summary>
         private const double Pinned = 1E30;
 
-        /// <summary>The weight of the object a constraint is made on first: the others move to it.</summary>
-        private const double Anchored = 1E24;
+        /// <summary>The weight of the object a constraint is made on first, or the unmoved parts of an edited object.</summary>
+        private const double Anchored = 1E20;
 
-        /// <summary>The weight of a line's start over its end, which AutoCAD 2021 keeps where it is as it turns or stretches the line.</summary>
-        private const double Start = 1E12;
+        /// <summary>The weight of a line's start (or picked pivot end) over its other end.</summary>
+        private const double Start = 1E10;
 
         /// <summary>The working state of one operation on the constraints of one space.</summary>
         internal sealed class Work
@@ -188,11 +188,19 @@ namespace OpenCAD2D
         #region Solving
 
         /// <summary>
-        /// Solves a set where the objects stand now. The weights keep what an edit placed (<paramref name="pinned"/>, by handle)
-        /// where it is, and the object a constraint was made on first (<paramref name="anchor"/>) nearly so; every line keeps its
-        /// start nearer than its end.
+        /// Solves a set where the objects stand now. The weights keep what an edit placed (<paramref name="pinned"/> by
+        /// handle, or <paramref name="pinnedVars"/> for the specific variables that moved on an edited handle) where it is,
+        /// the unmoved variables of an edited handle or the first-picked <paramref name="anchor"/> next, and each line's
+        /// start (or picked end in <paramref name="pivotVars"/>) over its other end.
         /// </summary>
-        internal static CadSolveResult Solve(Work work, ISet<string> pinned, string anchor)
+        internal static CadSolveResult Solve(
+            Work work,
+            ISet<string> pinned,
+            string anchor,
+            IReadOnlyDictionary<string, HashSet<int>> pinnedVars = null,
+            IReadOnlyDictionary<string, HashSet<int>> pivotVars = null,
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null
+        )
         {
             Func<string, double?> parameter = name =>
             {
@@ -202,10 +210,34 @@ namespace OpenCAD2D
 
             CadConstraintSolver.Weighter weight = (handle, index) =>
             {
+                if (pinnedVars != null && pinnedVars.TryGetValue(handle, out HashSet<int> moved))
+                {
+                    return moved.Contains(index) ? Pinned : Anchored;
+                }
+
                 double w = 1.0;
                 CadShape shape = work.Shapes[handle];
 
-                if (shape.Kind == CadShapeKind.Line && index < 2)
+                if (pivotVars != null && pivotVars.TryGetValue(handle, out HashSet<int> pivot))
+                {
+                    if (pivot.Contains(index))
+                    {
+                        w *= Start;
+                    }
+                }
+                else if (shape.Kind == CadShapeKind.Line && index < 2)
+                {
+                    w *= Start;
+                }
+                else if (shape.Kind == CadShapeKind.Arc && index < 5)
+                {
+                    w *= Start;
+                }
+                else if (shape.Kind == CadShapeKind.Ellipse && (index < 2 || index == 4))
+                {
+                    w *= Start;
+                }
+                else if (shape.Kind == CadShapeKind.Text && index < 2)
                 {
                     w *= Start;
                 }
@@ -222,7 +254,77 @@ namespace OpenCAD2D
                 return w;
             };
 
-            return CadConstraintSolver.Solve(work.Set, work.Shapes, parameter, weight);
+            return CadConstraintSolver.Solve(work.Set, work.Shapes, parameter, weight, keepLengths);
+        }
+
+        /// <summary>
+        /// The place a Fix constraint holds from where <paramref name="shape"/> stands now: (x, y) for a point,
+        /// (px, py, dx, dy) with unit direction for a line or polyline segment, or (cx, cy, r) for a circle or arc;
+        /// null where the reference does not fit the shape.
+        /// </summary>
+        internal static double[] FixPlace(CadShape shape, CadRef reference)
+        {
+            if (shape == null || reference == null)
+            {
+                return null;
+            }
+
+            if (reference.IsPoint)
+            {
+                GeoPoint2? p = CadConstraintShapes.PointOf(shape, reference);
+                return p.HasValue ? new[] { p.Value.X, p.Value.Y } : null;
+            }
+
+            if (shape.Kind == CadShapeKind.Line || shape.Kind == CadShapeKind.Polyline)
+            {
+                GeoPoint2? p = CadConstraintShapes.PointOf(shape, reference.Of(CadPart.Start));
+                GeoPoint2? q = CadConstraintShapes.PointOf(shape, reference.Of(CadPart.End));
+
+                if (!p.HasValue || !q.HasValue)
+                {
+                    return null;
+                }
+
+                double dx = q.Value.X - p.Value.X;
+                double dy = q.Value.Y - p.Value.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+
+                if (len < 1E-12)
+                {
+                    return null;
+                }
+
+                return new[] { p.Value.X, p.Value.Y, dx / len, dy / len };
+            }
+
+            if (shape.Kind == CadShapeKind.Circle || shape.Kind == CadShapeKind.Arc)
+            {
+                return new[] { shape.Values[0], shape.Values[1], shape.Values[2] };
+            }
+
+            return null;
+        }
+
+        /// <summary>The first variable index (x, followed by y) of an end of a line or polyline segment, or -1 if none.</summary>
+        internal static int EndIndex(CadShape shape, int segment, CadPart end)
+        {
+            if (shape == null || (end != CadPart.Start && end != CadPart.End))
+            {
+                return -1;
+            }
+
+            if (shape.Kind == CadShapeKind.Line)
+            {
+                return end == CadPart.Start ? 0 : 2;
+            }
+
+            if (shape.Kind == CadShapeKind.Polyline && segment >= 0 && segment < shape.Segments)
+            {
+                int vertex = end == CadPart.Start ? segment : (segment + 1) % shape.Vertices;
+                return 2 * vertex;
+            }
+
+            return -1;
         }
 
         /// <summary>
@@ -276,7 +378,7 @@ namespace OpenCAD2D
                     if (CadConstraintShapes.Differ(before.Values, pair.Value))
                     {
                         CadConstraintShapes.Apply(work.Entity(pair.Key), before, pair.Value);
-                        work.Shapes[pair.Key] = new CadShape(pair.Key, before.Kind, pair.Value, before.Closed);
+                        work.Shapes[pair.Key] = before.WithValues(pair.Value);
                     }
                 }
             }
@@ -298,6 +400,16 @@ namespace OpenCAD2D
         {
             foreach (CadDimConstraint constraint in work.Set.Dimensional)
             {
+                if (constraint.IsReference)
+                {
+                    CadParameter parameter = work.Set.Parameter(constraint.Name);
+
+                    if (parameter != null)
+                    {
+                        parameter.Value = CadCommands.Measured(work, constraint.Kind, constraint.Refs, out _);
+                    }
+                }
+
                 if (constraint.DimensionHandle == null)
                 {
                     continue;
@@ -308,6 +420,428 @@ namespace OpenCAD2D
                     CadCommands.RefreshConstraintDimension(work, constraint, dimension);
                 }
             }
+        }
+
+        /// <summary>
+        /// Changes CONSTRAINTNAMEFORMAT and refreshes every existing dimensional constraint in one undo step,
+        /// marking the document modified when any constraint dimension changes.
+        /// </summary>
+        internal static void SetNameFormat(CadDocument document, int value, CadCommandContext context = null)
+        {
+            if (document == null)
+            {
+                return;
+            }
+
+            int old = document.ConstraintSettings.NameFormat;
+            bool useCommandGroup = context != null && context.Session.IsRunning;
+
+            if (useCommandGroup)
+            {
+                context.OpenUndoStep();
+            }
+            else
+            {
+                document.BeginGroup("CONSTRAINTNAMEFORMAT");
+            }
+
+            try
+            {
+                if (old != value)
+                {
+                    string oldText = old.ToString(CultureInfo.InvariantCulture);
+                    string newText = value.ToString(CultureInfo.InvariantCulture);
+                    bool applied = false;
+                    document.RecordSetting(
+                        context?.Command?.Name ?? "CONSTRAINTNAMEFORMAT",
+                        "CONSTRAINTNAMEFORMAT",
+                        () => applied ? newText : oldText,
+                        () =>
+                        {
+                            applied = true;
+                            document.ConstraintSettings.NameFormat = value;
+                        },
+                        (doc, forward) => doc.ConstraintSettings.NameFormat = forward ? value : old,
+                        false,
+                        true,
+                        true,
+                        false
+                    );
+                }
+
+                RefreshNameFormat(document, value);
+            }
+            finally
+            {
+                if (!useCommandGroup)
+                {
+                    document.EndGroup();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Updates every existing dimensional constraint in the drawing to display using <paramref name="format"/>
+        /// (AutoCAD's CONSTRAINTNAMEFORMAT: 0 name, 1 value, 2 name and expression) inside an edit so it is recorded
+        /// for undo and marks the drawing modified.
+        /// </summary>
+        internal static void RefreshNameFormat(CadDocument document, int format)
+        {
+            if (document == null || !HoldsAny(document.Database))
+            {
+                return;
+            }
+
+            var works = new List<Work>();
+            var planned = new List<CadEditRecord>();
+
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (CadConstraintStore.NetworkOf(space.Block) == null)
+                {
+                    continue;
+                }
+
+                Work work = Open(document, space);
+                bool anyInSpace = false;
+
+                foreach (CadDimConstraint constraint in work.Set.Dimensional)
+                {
+                    if (constraint.NameFormat == format)
+                    {
+                        continue;
+                    }
+
+                    anyInSpace = true;
+
+                    if (constraint.DimensionHandle != null && work.Entity(constraint.DimensionHandle) != null)
+                    {
+                        planned.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.PropertyChanged,
+                                constraint.DimensionHandle,
+                                OwnProperty
+                            )
+                            {
+                                Space = space.Name,
+                            }
+                        );
+                    }
+                }
+
+                if (anyInSpace)
+                {
+                    works.Add(work);
+                }
+            }
+
+            if (works.Count == 0)
+            {
+                return;
+            }
+
+            if (planned.Count == 0)
+            {
+                planned.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.SettingChanged,
+                        null,
+                        "CONSTRAINTNAMEFORMAT",
+                        null,
+                        format.ToString(CultureInfo.InvariantCulture)
+                    )
+                );
+            }
+
+            document.ApplyEdit("CONSTRAINTNAMEFORMAT", planned, s =>
+            {
+                foreach (Work work in works)
+                {
+                    foreach (CadDimConstraint constraint in work.Set.Dimensional)
+                    {
+                        constraint.NameFormat = format;
+                    }
+
+                    RefreshDimensions(work);
+                    Write(work);
+                }
+            });
+        }
+
+        /// <summary>
+        /// Duplicates geometric and dimensional constraints onto entities produced by COPY or MIRROR according to
+        /// <see cref="CadConstraintSettings.CopyMode"/> (AutoCAD's PARAMETERCOPYMODE: 0 none, 1..4 copy dimensional
+        /// constraints with fresh parameter names and remapped references).
+        /// </summary>
+        internal static void TieCopies(CadEditScope s, Dictionary<string, DxfEntity> copies, GeoTransform3 transform)
+        {
+            if (
+                s == null
+                || copies == null
+                || copies.Count == 0
+                || s.Document.ConstraintSettings.CopyMode == 0
+                || !HoldsAny(s.Database)
+            )
+            {
+                return;
+            }
+
+            var addedByHandle = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity copy in copies.Values)
+            {
+                if (!string.IsNullOrEmpty(copy.Handle))
+                {
+                    addedByHandle[copy.Handle] = copy;
+                }
+            }
+
+            foreach (CadSpace space in s.Document.Spaces)
+            {
+                if (CadConstraintStore.NetworkOf(space.Block) == null)
+                {
+                    continue;
+                }
+
+                Work work = Open(s.Document, space);
+
+                if (work.Set.IsEmpty)
+                {
+                    continue;
+                }
+
+                bool copiedAny = false;
+                var newGeometric = new List<CadGeoConstraint>();
+
+                foreach (CadGeoConstraint geo in work.Set.Geometric)
+                {
+                    if (!AllCopied(geo.Refs, copies))
+                    {
+                        continue;
+                    }
+
+                    var refs = MapRefs(geo.Refs, copies, work);
+                    var clone = new CadGeoConstraint(geo.Kind, refs) { Side = geo.Side };
+                    newGeometric.Add(clone);
+                }
+
+                var matched = new List<(CadDimConstraint Source, CadParameter OldParam)>();
+
+                foreach (CadDimConstraint dim in work.Set.Dimensional)
+                {
+                    if (!AllCopied(dim.Refs, copies))
+                    {
+                        continue;
+                    }
+
+                    CadParameter oldParam = work.Set.Parameter(dim.Name);
+
+                    if (oldParam != null)
+                    {
+                        matched.Add((dim, oldParam));
+                    }
+                }
+
+                // AutoCAD 2021 allocates copied parameter names in reverse order (copying d1=10 and d2=d1+ucp gives
+                // d4=10 and d3=d4+ucp) while listing the new parameters in the source constraints' order.
+                var allocated = new CadParameter[matched.Count];
+                var renamed = new List<KeyValuePair<string, string>>(matched.Count);
+                int beforeCount = work.Set.Parameters.Count;
+
+                for (int i = matched.Count - 1; i >= 0; i--)
+                {
+                    (CadDimConstraint dim, CadParameter oldParam) = matched[i];
+                    string newName = work.Set.NextName(CadDimConstraint.PrefixOf(dim.Kind));
+                    var newParam = new CadParameter(newName, oldParam.Expression, oldParam.Value, false);
+                    work.Set.Parameters.Add(newParam);
+                    allocated[i] = newParam;
+                    renamed.Add(new KeyValuePair<string, string>(oldParam.Name, newName));
+                }
+
+                if (matched.Count > 1)
+                {
+                    work.Set.Parameters.RemoveRange(beforeCount, matched.Count);
+                    work.Set.Parameters.AddRange(allocated);
+                }
+
+                foreach (CadGeoConstraint geo in newGeometric)
+                {
+                    work.Set.Geometric.Add(geo);
+                    s.Document.ConstraintBars.Added(geo);
+                    copiedAny = true;
+                }
+
+                for (int i = 0; i < matched.Count; i++)
+                {
+                    (CadDimConstraint source, CadParameter oldParam) = matched[i];
+                    CadParameter newParam = allocated[i];
+
+                    if (!string.IsNullOrEmpty(oldParam.Expression))
+                    {
+                        string rewritten = oldParam.Expression;
+
+                        foreach (KeyValuePair<string, string> pair in renamed)
+                        {
+                            rewritten = CadParameters.Renamed(rewritten, pair.Key, pair.Value);
+                        }
+
+                        newParam.Expression = rewritten;
+                    }
+
+                    List<CadRef> refs = MapRefs(source.Refs, copies, work);
+                    var clonedDim = new CadDimConstraint(source.Kind, refs, newParam.Name)
+                    {
+                        Direction = source.Direction,
+                        Dynamic = source.Dynamic,
+                        NameFormat = source.NameFormat,
+                        IsReference = source.IsReference,
+                    };
+
+                    if (
+                        source.DimensionHandle != null
+                        && copies.TryGetValue(source.DimensionHandle, out DxfEntity copiedDimEntity)
+                        && copiedDimEntity is DxfDimension existingCopiedDim
+                    )
+                    {
+                        clonedDim.DimensionHandle = existingCopiedDim.Handle;
+                    }
+                    else
+                    {
+                        DxfDimension sourceDim =
+                            source.DimensionHandle != null ? work.Entity(source.DimensionHandle) as DxfDimension : null;
+                        GeoPoint2 location = TransformDimensionLocation(work, clonedDim, sourceDim, transform);
+                        string handle = CadCommands.AddConstraintDimension(
+                            s,
+                            space,
+                            work,
+                            clonedDim,
+                            newParam.Value,
+                            location,
+                            sourceDim?.DimensionStyle
+                        );
+                        clonedDim.DimensionHandle = handle;
+
+                        foreach (DxfEntity e in space.Block)
+                        {
+                            if (string.Equals(e.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                            {
+                                addedByHandle[handle] = e;
+                                break;
+                            }
+                        }
+                    }
+
+                    work.Set.Dimensional.Add(clonedDim);
+                    copiedAny = true;
+                }
+
+                if (!copiedAny)
+                {
+                    continue;
+                }
+
+                Evaluate(work.Set, out _);
+
+                foreach (CadDimConstraint constraint in work.Set.Dimensional)
+                {
+                    if (constraint.DimensionHandle == null)
+                    {
+                        continue;
+                    }
+
+                    DxfEntity dimEnt = addedByHandle.TryGetValue(constraint.DimensionHandle, out DxfEntity addedDim)
+                        ? addedDim
+                        : work.Entity(constraint.DimensionHandle);
+
+                    if (dimEnt is DxfDimension dimension)
+                    {
+                        CadCommands.RefreshConstraintDimension(work, constraint, dimension);
+                    }
+                }
+
+                CadConstraintStore.Write(work.Document.Database, work.Space.Block, work.Set, work.Shapes, h =>
+                    addedByHandle.TryGetValue(h, out DxfEntity e) ? e : work.Document.FindEntity(h)
+                );
+            }
+        }
+
+        private static bool AllCopied(List<CadRef> refs, Dictionary<string, DxfEntity> copies)
+        {
+            if (refs == null || refs.Count == 0)
+            {
+                return false;
+            }
+
+            foreach (CadRef r in refs)
+            {
+                if (!copies.ContainsKey(r.Handle))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static List<CadRef> MapRefs(List<CadRef> refs, Dictionary<string, DxfEntity> copies, Work work)
+        {
+            var mapped = new List<CadRef>(refs.Count);
+
+            foreach (CadRef r in refs)
+            {
+                DxfEntity copy = copies[r.Handle];
+                CadShape shape = CadConstraintShapes.Of(copy);
+
+                if (shape != null)
+                {
+                    work.Shapes[copy.Handle] = shape;
+                }
+
+                mapped.Add(new CadRef(copy.Handle, r.Segment, r.Part));
+            }
+
+            return mapped;
+        }
+
+        private static GeoPoint2 TransformDimensionLocation(
+            Work work,
+            CadDimConstraint constraint,
+            DxfDimension sourceDim,
+            GeoTransform3 transform
+        )
+        {
+            GeoPoint3 anchor;
+
+            switch (sourceDim)
+            {
+                case DxfRotatedDimension rotated:
+                    anchor = rotated.DimLinePoint;
+                    break;
+                case DxfAlignedDimension aligned:
+                    anchor = aligned.DimLinePoint;
+                    break;
+                case DxfLineAngularDimension2 angular:
+                    anchor = angular.ArcPoint;
+                    break;
+                case DxfPoint3AngularDimension three:
+                    anchor = three.ArcPoint;
+                    break;
+                case DxfRadialDimension radial:
+                    anchor = radial.ChordPoint;
+                    break;
+                case DxfDiametricDimension diametric:
+                    anchor = diametric.ChordPoint;
+                    break;
+                default:
+                    GeoPoint2? p = CadConstraintShapes.PointOf(
+                        work.Shapes[constraint.Refs[0].Handle],
+                        constraint.Refs[0]
+                    );
+                    return p ?? default;
+            }
+
+            GeoPoint3 moved = transform.Transform(anchor);
+            return new GeoPoint2(moved.X, moved.Y);
         }
 
         #endregion
@@ -502,17 +1036,17 @@ namespace OpenCAD2D
             }
 
             var mine = new HashSet<string>(work.Set.Handles(), StringComparer.OrdinalIgnoreCase);
-            var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var editedMine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in edited)
             {
                 if (mine.Contains(handle))
                 {
-                    pinned.Add(handle);
+                    editedMine.Add(handle);
                 }
             }
 
-            if (pinned.Count == 0 && !taken)
+            if (editedMine.Count == 0 && !taken)
             {
                 return;
             }
@@ -534,7 +1068,30 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadSolveResult result = Solve(work, pinned, null);
+            var pinned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var pinnedVars = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in editedMine)
+            {
+                if (!work.Shapes.TryGetValue(handle, out CadShape shape))
+                {
+                    continue;
+                }
+
+                work.Set.Cached.TryGetValue(handle, out Dictionary<int, double> cached);
+                HashSet<int> moved = MovedIndices(shape, cached);
+
+                if (moved == null)
+                {
+                    pinned.Add(handle);
+                }
+                else
+                {
+                    pinnedVars[handle] = moved;
+                }
+            }
+
+            CadSolveResult result = Solve(work, pinned, null, pinnedVars);
 
             if (!result.Succeeded)
             {
@@ -543,7 +1100,7 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in Moves(work, result))
             {
-                if (!pinned.Contains(record.Handle))
+                if (!editedMine.Contains(record.Handle))
                 {
                     followed.Add(
                         new CadEditRecord(CadEditRecordKind.Reshaped, record.Handle, OwnProperty) { Space = space.Name }
@@ -552,6 +1109,91 @@ namespace OpenCAD2D
             }
 
             Commit(work, result);
+        }
+
+        /// <summary>
+        /// The variable indices of <paramref name="shape"/> whose logical point or radius changed compared to the cached
+        /// pre-edit values; null when no cached values exist so the caller pins the whole entity.
+        /// </summary>
+        private static HashSet<int> MovedIndices(CadShape shape, Dictionary<int, double> cached)
+        {
+            if (cached == null || cached.Count == 0)
+            {
+                return null;
+            }
+
+            var moved = new HashSet<int>();
+            double[] v = shape.Values;
+
+            void TakePoint(int a)
+            {
+                if (
+                    (cached.TryGetValue(a, out double cx) && CadConstraintShapes.Differs(v[a], cx))
+                    || (cached.TryGetValue(a + 1, out double cy) && CadConstraintShapes.Differs(v[a + 1], cy))
+                )
+                {
+                    moved.Add(a);
+                    moved.Add(a + 1);
+                }
+            }
+
+            switch (shape.Kind)
+            {
+                case CadShapeKind.Line:
+                    TakePoint(0);
+                    TakePoint(2);
+                    break;
+                case CadShapeKind.Circle:
+                    TakePoint(0);
+
+                    if (cached.TryGetValue(2, out double cr) && CadConstraintShapes.Differs(v[2], cr))
+                    {
+                        moved.Add(2);
+                    }
+
+                    break;
+                case CadShapeKind.Arc:
+                    TakePoint(0);
+
+                    if (cached.TryGetValue(2, out double ar) && CadConstraintShapes.Differs(v[2], ar))
+                    {
+                        moved.Add(2);
+                    }
+
+                    TakePoint(3);
+                    TakePoint(5);
+                    break;
+                case CadShapeKind.Polyline:
+                    for (int i = 0; i < shape.Vertices; i++)
+                    {
+                        TakePoint(2 * i);
+                    }
+
+                    break;
+                case CadShapeKind.Ellipse:
+                    TakePoint(0);
+                    TakePoint(2);
+
+                    if (cached.TryGetValue(4, out double ratio) && CadConstraintShapes.Differs(v[4], ratio))
+                    {
+                        moved.Add(4);
+                    }
+
+                    break;
+                case CadShapeKind.Text:
+                    TakePoint(0);
+                    TakePoint(2);
+                    break;
+                case CadShapeKind.Spline:
+                    for (int i = 0; i + 1 < v.Length; i += 2)
+                    {
+                        TakePoint(i);
+                    }
+
+                    break;
+            }
+
+            return moved;
         }
 
         /// <summary>Takes the constraints on an object out of the work, and the dimensions of the dimensional ones; true where there were any.</summary>

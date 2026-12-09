@@ -162,7 +162,7 @@ namespace OpenCAD2D
 
                 double along = ((point.X - kept.X) * way.X + (point.Y - kept.Y) * way.Y) / length;
 
-                if (!(along > least) || !Guard.IsFinite(along))
+                if (!(Math.Abs(along) > least) || !Guard.IsFinite(along))
                 {
                     return false;
                 }

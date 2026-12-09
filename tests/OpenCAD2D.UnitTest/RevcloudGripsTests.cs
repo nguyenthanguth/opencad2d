@@ -412,7 +412,14 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Make("R,0,0,60,40,10,0", out CadDocument document);
             string handle = Cloud(document).Handle;
 
-            Assert.Empty(CadGripMenus.Of(document, handle, 0));
+            Assert.Equal(
+                new[] { "Stretch Vertex", "Add Vertex", "Remove Vertex" },
+                CadGripMenus.Of(document, handle, 0).Select(i => i.Text)
+            );
+            Assert.Equal(
+                new[] { "Stretch", "Add Vertex", "Convert to Arc" },
+                CadGripMenus.Of(document, handle, 1).Select(i => i.Text)
+            );
 
             Run(session, "REVCLOUDGRIPS", "0");
 

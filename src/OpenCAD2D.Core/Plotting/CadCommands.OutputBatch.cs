@@ -381,16 +381,18 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("User Fields") || c.Input.Is("User"))
                 {
+                    // AutoCAD 2021 (accoreconsole): User Fields always prompts with empty default <> even when set;
+                    // pressing Enter takes that empty default (clears the field), while "." or "<>" is stored literally.
                     yield return CadPrompt
-                        .ForString("Enter user field 1", stamp.UserField1)
+                        .ForString("Enter user field 1", string.Empty)
                         .ShowingEmptyDefault()
                         .AllowingSpaces();
-                    stamp.UserField1 = UserField(c, stamp.UserField1);
+                    stamp.UserField1 = UserField(c);
                     yield return CadPrompt
-                        .ForString("Enter user field 2", stamp.UserField2)
+                        .ForString("Enter user field 2", string.Empty)
                         .ShowingEmptyDefault()
                         .AllowingSpaces();
-                    stamp.UserField2 = UserField(c, stamp.UserField2);
+                    stamp.UserField2 = UserField(c);
                 }
                 else if (c.Input.Is("Log file"))
                 {
@@ -597,11 +599,9 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The text typed for a user field; Enter keeps the field, a point clears it.</summary>
-        private static string UserField(CadCommandContext c, string current) =>
-            c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0 ? current
-            : c.Input.Text.Trim() == "." ? string.Empty
-            : c.Input.Text.Trim();
+        /// <summary>The text typed for a user field; Enter takes the empty default and clears it, any non-empty text is stored literally.</summary>
+        private static string UserField(CadCommandContext c) =>
+            c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0 ? string.Empty : c.Input.Text.Trim();
 
         private static string Four(double value) => value.ToString("0.0000", CultureInfo.InvariantCulture);
     }

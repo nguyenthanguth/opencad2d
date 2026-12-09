@@ -430,25 +430,29 @@ namespace OpenCAD2D
                     _owned[parameter.Name] = new List<string>();
                 }
 
-                _group = _file.AddObject("ACDBASSOC2DCONSTRAINTGROUP", null, b =>
-                {
-                    b.Group(330, _network.Handle);
-                    b.Group(100, "AcDbAssocAction");
-                });
+                bool hasGroup = _set.Geometric.Count > 0 || _set.Dimensional.Count > 0;
 
-                foreach (CadGeoConstraint constraint in _set.Geometric)
+                if (hasGroup)
                 {
-                    AddGeometric(constraint);
+                    _group = _file.AddObject("ACDBASSOC2DCONSTRAINTGROUP", null, b =>
+                    {
+                        b.Group(330, _network.Handle);
+                        b.Group(100, "AcDbAssocAction");
+                    });
+
+                    foreach (CadGeoConstraint constraint in _set.Geometric)
+                    {
+                        AddGeometric(constraint);
+                    }
+
+                    foreach (CadDimConstraint constraint in _set.Dimensional)
+                    {
+                        AddDimensional(constraint);
+                    }
+
+                    WriteGroup();
                 }
 
-                var dimensional = new List<KeyValuePair<CadDimConstraint, Node>>();
-
-                foreach (CadDimConstraint constraint in _set.Dimensional)
-                {
-                    dimensional.Add(new KeyValuePair<CadDimConstraint, Node>(constraint, AddDimensional(constraint)));
-                }
-
-                WriteGroup();
                 WriteVariables();
 
                 foreach (CadParameter parameter in _set.Parameters)
@@ -456,7 +460,10 @@ namespace OpenCAD2D
                     CadCenterMarks.List(_file, _network, 360, parameter.Source);
                 }
 
-                CadCenterMarks.List(_file, _network, 360, _group.Handle);
+                if (hasGroup)
+                {
+                    CadCenterMarks.List(_file, _network, 360, _group.Handle);
+                }
             }
 
             #region Nodes
@@ -502,13 +509,17 @@ namespace OpenCAD2D
                     Segment = r.Segment,
                 };
                 string dependency = AddGeomDependency(r);
-                bool line = shape.Kind == CadShapeKind.Line || shape.Kind == CadShapeKind.Polyline;
-                geometry.Own = NewNode(
+                bool line =
+                    shape.Kind == CadShapeKind.Line
+                    || shape.Kind == CadShapeKind.Polyline
+                    || shape.Kind == CadShapeKind.Text;
+                string cls =
                     line ? "AcConstrainedBoundedLine"
-                        : shape.Kind == CadShapeKind.Circle ? "AcConstrainedCircle"
-                        : "AcConstrainedArc",
-                    1
-                );
+                    : shape.Kind == CadShapeKind.Circle ? "AcConstrainedCircle"
+                    : shape.Kind == CadShapeKind.Arc ? "AcConstrainedArc"
+                    : shape.Kind == CadShapeKind.Ellipse ? "AcConstrainedEllipse"
+                    : "AcConstrainedSpline";
+                geometry.Own = NewNode(cls, 1);
                 _geometry[key] = geometry;
                 CadCenterMarks.Gs g = geometry.Own.Body;
                 double[] v = shape.Values;
@@ -517,8 +528,14 @@ namespace OpenCAD2D
 
                 if (line)
                 {
-                    GeoPoint2 p = CadConstraintShapes.PointOf(shape, r.Of(CadPart.Start)).Value;
-                    GeoPoint2 q = CadConstraintShapes.PointOf(shape, r.Of(CadPart.End)).Value;
+                    GeoPoint2 p =
+                        shape.Kind == CadShapeKind.Text
+                            ? new GeoPoint2(v[0], v[1])
+                            : CadConstraintShapes.PointOf(shape, r.Of(CadPart.Start)).Value;
+                    GeoPoint2 q =
+                        shape.Kind == CadShapeKind.Text
+                            ? new GeoPoint2(v[2], v[3])
+                            : CadConstraintShapes.PointOf(shape, r.Of(CadPart.End)).Value;
                     double length = Math.Sqrt((q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y));
                     double dx = length > 1E-12 ? (q.X - p.X) / length : 1.0;
                     double dy = length > 1E-12 ? (q.Y - p.Y) / length : 0.0;
@@ -527,6 +544,21 @@ namespace OpenCAD2D
                     g.G(290, 0);
                     g.P(10, p.X, p.Y, 0.0);
                     g.P(11, q.X, q.Y, 0.0);
+                }
+                else if (shape.Kind == CadShapeKind.Ellipse)
+                {
+                    g.P(10, v[0], v[1], 0.0);
+                    g.P(11, v[2] - v[0], v[3] - v[1], 0.0);
+                    g.G(40, v[4]);
+                }
+                else if (shape.Kind == CadShapeKind.Spline)
+                {
+                    int nPts = v.Length / 2;
+
+                    for (int i = 0; i < nPts; i++)
+                    {
+                        g.P(10, v[2 * i], v[2 * i + 1], 0.0);
+                    }
                 }
                 else
                 {
@@ -550,6 +582,15 @@ namespace OpenCAD2D
                     geometry.Start = Implicit(geometry, 0, "AcPointCurveConstraint");
                     geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint");
                     JoinPolyline(r, shape);
+                }
+                else if (shape.Kind == CadShapeKind.Ellipse)
+                {
+                    geometry.Center = Implicit(geometry, 3, "AcCenterPointConstraint");
+                }
+                else if (shape.Kind == CadShapeKind.Spline)
+                {
+                    geometry.Start = Implicit(geometry, 0, "AcPointCurveConstraint");
+                    geometry.End = Implicit(geometry, 1, "AcPointCurveConstraint");
                 }
                 else
                 {
@@ -721,7 +762,7 @@ namespace OpenCAD2D
                     {
                         Node n = NewNode("AcFixedConstraint", 0);
                         Plain(n, 0);
-                        Tie(n, PointOf(c.Refs[0]));
+                        Tie(n, c.Refs[0].IsPoint ? PointOf(c.Refs[0]) : GeometryOf(c.Refs[0]).Own);
                         break;
                     }
 
@@ -779,6 +820,14 @@ namespace OpenCAD2D
                         break;
                     }
 
+                    case CadGeoKind.Smooth:
+                    {
+                        Node n = NewNode("AcG2SmoothConstraint", 0);
+                        Plain(n, 0);
+                        Tie(n, PointOf(c.Refs[0]), PointOf(c.Refs[1]));
+                        break;
+                    }
+
                     default:
                     {
                         string cls;
@@ -816,13 +865,15 @@ namespace OpenCAD2D
                 }
             }
 
-            /// <summary>The groups every constraint node has: a 90, and two flags, the first 1 where AutoCAD made the constraint itself.</summary>
-            private static void Plain(Node n, int own)
+            /// <summary>The groups every constraint node has: a 90, and two flags, the first 1 where AutoCAD made the constraint itself and the second 0 for a reference constraint.</summary>
+            private static void Plain(Node n, int own, int active = 1)
             {
                 n.Body.G(90, 0);
                 n.Body.G(290, own);
-                n.Body.G(290, 1);
+                n.Body.G(290, active);
             }
+
+            private Node NodeFor(CadRef r) => r.IsPoint ? PointOf(r) : GeometryOf(r).Own;
 
             private Node AddDimensional(CadDimConstraint c)
             {
@@ -834,9 +885,11 @@ namespace OpenCAD2D
                     _group.Handle,
                     parameter.Value,
                     parameter.Expression,
-                    0
+                    0,
+                    c.IsReference
                 );
                 string dimensionDependency = c.DimensionHandle == null ? "0" : AddDimensionDependency(c);
+                int active = c.IsReference ? 0 : 1;
                 Node n;
 
                 switch (c.Kind)
@@ -845,7 +898,7 @@ namespace OpenCAD2D
                     case CadDimKind.Vertical:
                     case CadDimKind.Aligned:
                         n = NewNode("AcDistanceConstraint", 0);
-                        Plain(n, 0);
+                        Plain(n, 0, active);
                         n.Body.G(340, valueDependency);
                         n.Body.G(340, dimensionDependency);
 
@@ -865,11 +918,22 @@ namespace OpenCAD2D
                             );
                         }
 
-                        Tie(n, PointOf(c.Refs[0]), PointOf(c.Refs[1]));
+                        Tie(n, NodeFor(c.Refs[0]), NodeFor(c.Refs[1]));
                         break;
                     case CadDimKind.Angular:
+                        if (c.Refs.Count == 3)
+                        {
+                            n = NewNode("Ac3PointAngleConstraint", 0);
+                            Plain(n, 0, active);
+                            n.Body.G(340, valueDependency);
+                            n.Body.G(340, dimensionDependency);
+                            n.Body.G(280, 0);
+                            Tie(n, PointOf(c.Refs[0]), PointOf(c.Refs[1]), PointOf(c.Refs[2]));
+                            break;
+                        }
+
                         n = NewNode("AcAngleConstraint", 0);
-                        Plain(n, 0);
+                        Plain(n, 0, active);
                         n.Body.G(340, valueDependency);
                         n.Body.G(340, dimensionDependency);
                         n.Body.G(280, 0);
@@ -877,7 +941,7 @@ namespace OpenCAD2D
                         break;
                     default:
                         n = NewNode("AcRadiusDiameterConstraint", 0);
-                        Plain(n, 0);
+                        Plain(n, 0, active);
                         n.Body.G(340, valueDependency);
                         n.Body.G(340, dimensionDependency);
                         n.Body.G(280, c.Kind == CadDimKind.Diameter ? 1 : 0);
@@ -973,7 +1037,14 @@ namespace OpenCAD2D
                 return made.Handle;
             }
 
-            private string AddValueDependency(string target, string owner, double value, string expression, int order)
+            private string AddValueDependency(
+                string target,
+                string owner,
+                double value,
+                string expression,
+                int order,
+                bool isReference = false
+            )
             {
                 string previous = "0";
                 bool byGroup = order <= 0;
@@ -987,7 +1058,7 @@ namespace OpenCAD2D
                 Dependency(
                     g,
                     owner,
-                    new[] { true, false, true, true },
+                    isReference ? new[] { false, true, true, true } : new[] { true, false, true, true },
                     0,
                     target,
                     previous,

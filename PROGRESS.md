@@ -479,6 +479,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     fixed, ShortcutDescriptionTests 3/3); plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880 both
     runtimes; csharpier green. MERGED to main. GH main 2aeb421e. Next (int37): cs62b (lead fix), gp60i r2, ca65 r2,
     ex61c r3, le64b r3, nit37, li66a-c (audit66).
+  - (done, 2026-12-09) int37: cs62b (incl. cs62a; lead fix after r3), gp60i, le64b, nit37, ex61c, li66a, li66b, li66c,
+    ca65 (lead nit: rounding within 1e-16 of the operand) (+ review nits at merge; Shortcuts descriptions for GRIP_*,
+    python.md 19 785). F3INT37A: unit 2 constraint failures, fixed (GCHORIZONTAL tie margin scaled to the coordinates
+    far from the origin; GCFIX arc test makes one Fix as audit62 H5). F3INT37C: build; unit 22408/22409; wpf
+    4998/5000; plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880 both runtimes; csharpier green. MERGED
+    to main. Next (int38): nit38, dz68 (-Z dimensions), da67b, da67c (audit67); GH rows 1, 14, 15 of audit67 later.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

@@ -18,7 +18,10 @@ namespace OpenCAD2D.UnitTest
     public class SaveAsPromptTests : IDisposable
     {
         private const string FormatPrompt =
-            "Enter file format [R14(LT98&LT97)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)/Dxf/Template/Standards] <2018>:";
+            "Enter file format [R14(LT98&LT97)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)/Standards/DXF/Template] <2018>:";
+
+        private const string DxfAccuracyPrompt =
+            "Enter decimal places of accuracy (0 to 16) or [Binary/select Objects/Preview/Version] <16>:";
 
         private const string VersionList =
             "R12(LT2)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)";
@@ -140,17 +143,19 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(version, document.SaveVersion);
         }
 
-        [Theory]
-        [InlineData("St", "A drawing standards file (*.dws) is not written here.")]
-        public void Standards_AreNotWritten_AndSaidSo(string typed, string said)
+        [Fact]
+        public void Standards_SavesADwgNamedDws()
         {
             CadCommandSession session = NewDwg(out CadDocument document);
+            string path = Path.Combine(_folder, "office");
 
-            Run(session, "SAVEAS", typed);
+            Run(session, "SAVEAS", "St");
+            Assert.Equal("Save drawing as <Drawing1.dws>:", session.PromptText);
+            Run(session, path);
 
             Assert.False(session.IsRunning);
-            Assert.Contains(said, session.History);
-            Assert.False(document.HasFile);
+            Assert.Equal(path + ".dws", document.FileName);
+            Assert.Equal("AC1032", Magic(path + ".dws"));
         }
 
         [Fact]
@@ -177,7 +182,7 @@ namespace OpenCAD2D.UnitTest
                 "Current DXF settings: Precision= 16 Format= ASCII Preview= No Version= 2018",
                 session.History
             );
-            Assert.Equal("Enter decimal places of accuracy (0 to 16) or [Version] <16>:", session.PromptText);
+            Assert.Equal(DxfAccuracyPrompt, session.PromptText);
 
             Run(session, "Version");
 
@@ -185,11 +190,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "2010");
 
-            Assert.Contains(
-                "Current DXF settings: Precision= 16 Format= ASCII Preview= No Version= 2010",
-                session.History
-            );
-            Assert.Equal("Enter decimal places of accuracy (0 to 16) or [Version] <16>:", session.PromptText);
+            Assert.Equal(DxfAccuracyPrompt, session.PromptText);
 
             Run(session, Enter);
 
@@ -220,40 +221,44 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void APlacesNumberAtTheAccuracyPrompt_IsSaid_AndTheDxfIsWrittenInFull()
+        public void APlacesNumberAtTheAccuracyPrompt_SavesAtThatPrecisionAndWarns_AndOutOfRangeAsksAgain()
         {
             CadCommandSession session = NewDwg(out _);
+            string path = Path.Combine(_folder, "p8.dxf");
 
             Run(session, "SAVEAS", "Dxf", "8");
 
+            Assert.Equal("Save drawing as <Drawing1.dxf>:", session.PromptText);
+            Run(session, path);
             Assert.Contains(
-                "The coordinates are written in full: the places of accuracy are not set.",
+                "Warning:  You have specified a lower precision for the DXF file, which may result in loss of drawing accuracy.",
                 session.History
             );
-            Assert.Equal("Save drawing as <Drawing1.dxf>:", session.PromptText);
 
-            Run(session, Esc);
             Run(session, "SAVEAS", "Dxf", "20");
 
             Assert.True(session.IsRunning);
-            Assert.Contains("Value must be between 0 and 16.", session.History);
+            Assert.Contains("Requires an integer between 0 and 16, or option keyword.", session.History);
         }
 
         [Fact]
-        public void ADxfNamedForADwg_AndADwgNamedForADxf_WhenTheFormatWasTyped_AreRefused()
+        public void ADxfNamedForADwg_AndADwgNamedForADxf_WhenTheFormatWasTyped_AppendTheirFormatExtension()
         {
             CadCommandSession session = NewDwg(out CadDocument document);
+            string dxfAsDwg = Path.Combine(_folder, "wrong.dwg");
 
-            Run(session, "SAVEAS", "Dxf", Enter, Path.Combine(_folder, "wrong.dwg"));
+            Run(session, "SAVEAS", "Dxf", Enter, dxfAsDwg);
 
             Assert.False(session.IsRunning);
-            Assert.Contains("A DXF is saved to a name ending in .dxf, not .dwg.", session.History);
+            Assert.Equal(dxfAsDwg + ".dxf", document.FileName);
+            Assert.True(File.Exists(dxfAsDwg + ".dxf"));
 
-            Run(session, "SAVEAS", "2018", Path.Combine(_folder, "wrong.dxf"));
+            string dwgAsDxf = Path.Combine(_folder, "wrong.dxf");
+            Run(session, "SAVEAS", "2018", dwgAsDxf);
 
-            Assert.Contains("A DWG is saved to a name ending in .dwg, not .dxf.", session.History);
-            Assert.False(document.HasFile);
-            Assert.Empty(Directory.GetFiles(_folder));
+            Assert.False(session.IsRunning);
+            Assert.Equal(dwgAsDxf + ".dwg", document.FileName);
+            Assert.Equal("AC1032", Magic(dwgAsDxf + ".dwg"));
         }
 
         [Fact]
@@ -293,7 +298,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(
                 "Enter file format ["
-                    + "R14(LT98&LT97)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)/Dxf/Template/Standards] <Dxf>:",
+                    + "R14(LT98&LT97)/2000(LT2000)/2004(LT2004)/2007(LT2007)/2010(LT2010)/2013(LT2013)/2018(LT2018)/Standards/DXF/Template] <2013 DXF>:",
                 session.PromptText
             );
 
@@ -369,14 +374,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "DXFOUT");
 
-            Assert.Equal("Enter DXF file name <Drawing1>:", session.PromptText);
+            Assert.Equal("Save drawing as <Drawing1.dxf>:", session.PromptText);
             Run(session, path);
 
             Assert.Contains(
                 "Current DXF settings: Precision= 16 Format= ASCII Preview= No Version= 2018",
                 session.History
             );
-            Assert.Equal("Enter decimal places of accuracy (0 to 16) or [Version] <16>:", session.PromptText);
+            Assert.Equal(DxfAccuracyPrompt, session.PromptText);
 
             Run(session, "V", "2007", Enter);
 

@@ -906,9 +906,9 @@ namespace OpenCAD2D.Lisp
 
             lists = Math.Min(lists, head.Count);
 
-            // An entity with an extension dictionary lists its handle, the groups of its lists, then the owner (AutoCAD 2021,
-            // console, C4b probe l2); one without lists the owner and the handle.
-            if (handle != null && head.GetRange(0, lists).Exists(p => p.Key == 360))
+            // An entity with any leading 102 block (such as {ACAD_XDICTIONARY or {ACAD_REACTORS) lists its handle, the
+            // 102 blocks, then the owner (AutoCAD 2021, console, audit64 row 13); one without lists the owner then the handle.
+            if (handle != null && lists > 0)
             {
                 result.Add(Pair(5, handle));
                 result.AddRange(head.GetRange(0, lists));
@@ -1286,7 +1286,197 @@ namespace OpenCAD2D.Lisp
                 return result;
             }
 
+            if (type == "HATCH")
+            {
+                var result = new List<KeyValuePair<int, object>>(groups.Count + 1) { Pair(100, "AcDbHatch") };
+
+                foreach (KeyValuePair<int, object> pair in groups)
+                {
+                    // AutoCAD 2021 drops trailing group 47 after 98 on entmake (r3-v2 [v2-entget]); writing a bare 47 after 98 makes AutoCAD discard the DXF.
+                    if (pair.Key != 47)
+                    {
+                        result.Add(pair);
+                    }
+                }
+
+                return result;
+            }
+
+            if (type == "LEADER")
+            {
+                return MarkLeader(groups);
+            }
+
+            if (type == "DIMENSION")
+            {
+                return MarkDimension(groups);
+            }
+
             return Merge(type, groups, false);
+        }
+
+        private static List<KeyValuePair<int, object>> MarkLeader(List<KeyValuePair<int, object>> groups)
+        {
+            var result = new List<KeyValuePair<int, object>>(groups.Count + 8) { Pair(100, "AcDbLeader") };
+            var vertices = groups.FindAll(p => p.Key == 10);
+            var others = groups.FindAll(p => p.Key != 10 && p.Key != 76);
+
+            void TakeOrDefault(int code, object fallback)
+            {
+                int at = others.FindLastIndex(p => p.Key == code);
+
+                if (at >= 0)
+                {
+                    result.Add(others[at]);
+                    others.RemoveAll(p => p.Key == code);
+                }
+                else
+                {
+                    result.Add(Pair(code, fallback));
+                }
+            }
+
+            TakeOrDefault(3, "Standard");
+            TakeOrDefault(71, 1);
+            TakeOrDefault(72, 0);
+            TakeOrDefault(73, 3);
+            TakeOrDefault(74, 1);
+            TakeOrDefault(75, 0);
+
+            foreach (int code in new[] { 40, 41 })
+            {
+                int at = others.FindLastIndex(p => p.Key == code);
+
+                if (at >= 0)
+                {
+                    result.Add(others[at]);
+                    others.RemoveAll(p => p.Key == code);
+                }
+            }
+
+            result.Add(Pair(76, vertices.Count));
+            result.AddRange(vertices);
+            result.AddRange(others);
+            return result;
+        }
+
+        private static List<KeyValuePair<int, object>> MarkDimension(List<KeyValuePair<int, object>> groups)
+        {
+            int flagsAt = groups.FindLastIndex(p => p.Key == 70);
+            int flags = flagsAt >= 0 && groups[flagsAt].Value is int whole ? whole : 0;
+            int kind = flags & 15;
+            var rest = new List<KeyValuePair<int, object>>(groups);
+            var result = new List<KeyValuePair<int, object>>(groups.Count + 6) { Pair(100, "AcDbDimension") };
+
+            void TakeLast(int code)
+            {
+                int at = rest.FindLastIndex(p => p.Key == code);
+
+                if (at >= 0)
+                {
+                    result.Add(rest[at]);
+                    rest.RemoveAll(p => p.Key == code);
+                }
+            }
+
+            void TakeLastOrDefault(int code, object fallback)
+            {
+                int at = rest.FindLastIndex(p => p.Key == code);
+
+                if (at >= 0)
+                {
+                    result.Add(rest[at]);
+                    rest.RemoveAll(p => p.Key == code);
+                }
+                else
+                {
+                    result.Add(Pair(code, fallback));
+                }
+            }
+
+            TakeLast(280);
+            TakeLast(2);
+            TakeLastOrDefault(10, Zero);
+            TakeLast(11);
+            TakeLast(12);
+            TakeLastOrDefault(70, flags);
+            TakeLast(1);
+            TakeLast(71);
+            TakeLast(72);
+            TakeLast(41);
+            TakeLast(42);
+            TakeLast(73);
+            TakeLast(74);
+            TakeLast(75);
+
+            // AutoCAD writes oblique angle 52 in AcDbDimension (between 75 and 53/3) for linear/aligned kinds only.
+            if (kind == 0 || kind == 1)
+            {
+                TakeLast(52);
+            }
+
+            TakeLast(53);
+            TakeLast(51);
+            TakeLast(210);
+            TakeLast(3);
+
+            switch (kind)
+            {
+                case 0:
+                    result.Add(Pair(100, "AcDbAlignedDimension"));
+                    TakeLast(13);
+                    TakeLast(14);
+                    TakeLast(50);
+                    result.Add(Pair(100, "AcDbRotatedDimension"));
+                    break;
+                case 1:
+                    result.Add(Pair(100, "AcDbAlignedDimension"));
+                    TakeLast(13);
+                    TakeLast(14);
+                    break;
+                case 2:
+                    result.Add(Pair(100, "AcDb2LineAngularDimension"));
+                    TakeLast(13);
+                    TakeLast(14);
+                    TakeLast(15);
+                    TakeLast(16);
+                    break;
+                case 3:
+                    result.Add(Pair(100, "AcDbDiametricDimension"));
+                    TakeLast(15);
+                    TakeLast(40);
+                    break;
+                case 4:
+                    result.Add(Pair(100, "AcDbRadialDimension"));
+                    TakeLast(15);
+                    TakeLast(40);
+                    break;
+                case 5:
+                    result.Add(Pair(100, "AcDb3PointAngularDimension"));
+                    TakeLast(13);
+                    TakeLast(14);
+                    TakeLast(15);
+                    break;
+                case 6:
+                    result.Add(Pair(100, "AcDbOrdinateDimension"));
+                    TakeLast(13);
+                    TakeLast(14);
+                    break;
+            }
+
+            // Drop entget-only base group 54 and leftover subclass slots that do not belong to this dimension kind.
+            rest.RemoveAll(p =>
+                p.Key == 13
+                || p.Key == 14
+                || p.Key == 15
+                || p.Key == 16
+                || p.Key == 40
+                || p.Key == 50
+                || p.Key == 52
+                || p.Key == 54
+            );
+            result.AddRange(rest);
+            return result;
         }
 
         /// <summary>
@@ -2289,7 +2479,7 @@ namespace OpenCAD2D.Lisp
                         groups.Add(
                             new KeyValuePair<int, string>(
                                 code,
-                                Number(degrees && IsAngle(code) ? real * 180.0 / Math.PI : real)
+                                Number(degrees && IsAngle(code) ? AngleDegrees(type, code, real) : real)
                             )
                         );
                         break;
@@ -2298,7 +2488,7 @@ namespace OpenCAD2D.Lisp
                             new KeyValuePair<int, string>(
                                 code,
                                 KindOf(code) == Kind.Real
-                                    ? Number(degrees && IsAngle(code) ? whole * 180.0 / Math.PI : whole)
+                                    ? Number(degrees && IsAngle(code) ? AngleDegrees(type, code, whole) : whole)
                                     : whole.ToString(CultureInfo.InvariantCulture)
                             )
                         );
@@ -2319,6 +2509,18 @@ namespace OpenCAD2D.Lisp
             }
 
             return groups;
+        }
+
+        /// <summary>Converts an angle in radians to DXF degrees, wrapping ARC start/end angles (50/51) into <c>[0, 360)</c> as AutoCAD 2021 does.</summary>
+        private static double AngleDegrees(string type, int code, double radians)
+        {
+            if (type == "ARC" && (code == 50 || code == 51))
+            {
+                double wrapped = CadUnits.NormalizeAngle(radians) * 180.0 / Math.PI;
+                return wrapped >= 360.0 ? 0.0 : wrapped;
+            }
+
+            return radians * 180.0 / Math.PI;
         }
 
         /// <summary>A real as the text a file holds, with all the digits it has.</summary>

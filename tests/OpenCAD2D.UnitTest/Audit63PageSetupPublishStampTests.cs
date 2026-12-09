@@ -317,6 +317,38 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row13_DashPlotstamp_UserFieldsAlwaysPromptEmptyDefault_EnterClearsAndLiteralDotOrBracketsStored()
+        {
+            // AutoCAD 2021 (accoreconsole, pa.utf8.txt, pd2.utf8.txt, ps_direct/enter/angle/dot.log):
+            // User Fields always prompts "Enter user field 1 <>:" / "Enter user field 2 <>:" even when set,
+            // pressing Enter takes the empty default and clears the field, and "." or "<>" is stored literally.
+            CadDocument doc = SavedPlan();
+            CadCommandSession session = Session(doc);
+
+            Run(session, "-PLOTSTAMP", "U");
+            Assert.Equal("Enter user field 1 <>:", session.PromptText);
+            Run(session, "FieldA");
+            Assert.Equal("Enter user field 2 <>:", session.PromptText);
+            Run(session, "FieldB");
+            Assert.Equal("FieldA", session.PlotStamp.UserField1);
+            Assert.Equal("FieldB", session.PlotStamp.UserField2);
+
+            Run(session, "U");
+            Assert.Equal("Enter user field 1 <>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Enter user field 2 <>:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal(string.Empty, session.PlotStamp.UserField1);
+            Assert.Equal(string.Empty, session.PlotStamp.UserField2);
+
+            Run(session, "U", "<>", ".");
+            Assert.Equal("<>", session.PlotStamp.UserField1);
+            Assert.Equal(".", session.PlotStamp.UserField2);
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
         public void Row16_CadPublishListLoad_ReadsPlotStampOnFromSheetSetProperties()
         {
             CadDocument doc = SavedPlan("stamp-pub.dxf");

@@ -271,7 +271,7 @@ namespace OpenCAD2D
         {
             if (
                 session.Current == null
-                || !Checked.Contains(session.Current.Name)
+                || (!Checked.Contains(session.Current.Name) && session.Prompt?.ChecksLimits != true)
                 || !session.Document.Database.Limcheck
                 || !Of(session.Document, out GeoPoint2 min, out GeoPoint2 max)
             )

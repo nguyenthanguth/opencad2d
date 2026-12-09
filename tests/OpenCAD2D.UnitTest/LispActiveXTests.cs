@@ -61,7 +61,7 @@ namespace OpenCAD2D.UnitTest
             Value(session, "(setq a4 (entlast))");
             Value(
                 session,
-                "(entmake '((0 . \"LWPOLYLINE\") (8 . \"0\") (90 . 3) (70 . 0) (10 0.0 100.0) (10 100.0 100.0) (10 100.0 150.0)))"
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (8 . \"0\") (90 . 3) (70 . 0) (10 0.0 100.0) (10 100.0 100.0) (10 100.0 150.0)))"
             );
             Value(session, "(setq a5 (entlast))");
             Value(session, "(entmake '((0 . \"TEXT\") (8 . \"0\") (10 0.0 200.0 0.0) (40 . 5.0) (1 . \"NOTE\")))");
