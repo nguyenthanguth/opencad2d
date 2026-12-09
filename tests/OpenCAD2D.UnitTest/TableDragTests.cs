@@ -68,8 +68,7 @@ namespace OpenCAD2D.UnitTest
             Near(P(0, -56), grips[6].Point);
             Near(P(317.5, -56), grips[7].Point);
             Near(P(158.75, -56), grips[8].Point);
-            Assert.True(CadGrips.Drag(document, handle, 8, P(158.75, -30)).Succeeded);
-            Assert.Equal(30.0, CadTableEditor.GetBreakHeight(Entity<DxfTable>(document, handle)), 6);
+            Assert.True(CadGrips.Drag(document, handle, 8, P(158.75, -90)).Refused);
         }
 
         [Fact]

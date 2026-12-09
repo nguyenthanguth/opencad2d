@@ -80,7 +80,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The vertex point is not valid.");
             }
 
-            int after = VertexAfter(polyline, grip, gripIndex);
+            int after = VertexAfter(document, polyline, grip, gripIndex);
 
             return Reshape(
                 document,
@@ -357,14 +357,14 @@ namespace OpenCAD2D
         }
 
         /// <summary>The vertex a new vertex goes after: the grip's own, or the one the segment of a segment middle leaves from.</summary>
-        internal static int VertexAfter(DxfEntity polyline, CadGrip grip, int gripIndex)
+        internal static int VertexAfter(CadDocument document, DxfEntity polyline, CadGrip grip, int gripIndex)
         {
             if (polyline is DxfHatch)
             {
                 return gripIndex;
             }
 
-            if (polyline is DxfPolyline cloud && CadCommands.RevCloudShapeOf(cloud) != null)
+            if (polyline is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud))
             {
                 return gripIndex;
             }
@@ -481,17 +481,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>A polyline, hatch boundary or revision cloud with a vertex put after a vertex, for a point of the world: what the prompts of the menu items preview.</summary>
-        internal static bool InsertVertexAfterAt(DxfEntity entity, int after, GeoPoint2 point) =>
+        internal static bool InsertVertexAfterAt(CadDocument document, DxfEntity entity, int after, GeoPoint2 point) =>
             entity is DxfHatch hatch ? InsertHatchVertexAt(hatch, after, point)
-            : entity is DxfPolyline cloud && CadCommands.RevCloudShapeOf(cloud) != null
+            : entity is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud)
                 ? CadCommands.RevCloudAddCorner(cloud, after, point, true)
             : entity is DxfPolyline polyline ? InsertVertexAfter(polyline, after, Own(point, polyline.Normal.Z < 0.0))
             : entity is DxfPolyline2d heavy && InsertVertexAfter(heavy, after, Own(point, heavy.Normal.Z < 0.0));
 
         /// <summary>A polyline, hatch boundary or revision cloud with a segment bent through a point of the world: what the prompt of Convert to Arc previews.</summary>
-        internal static bool BendIntoAt(DxfEntity entity, int segment, GeoPoint2 point) =>
+        internal static bool BendIntoAt(CadDocument document, DxfEntity entity, int segment, GeoPoint2 point) =>
             entity is DxfHatch hatch ? BendHatchSegmentAt(hatch, segment, point)
-            : entity is DxfPolyline cloud && CadCommands.RevCloudShapeOf(cloud) != null
+            : entity is DxfPolyline cloud && CadCommands.RevCloudHasFewGrips(document, cloud)
                 ? CadCommands.RevCloudConvertToArc(cloud, segment, point, true)
             : entity is DxfPolyline polyline ? BendInto(polyline, segment, Own(point, polyline.Normal.Z < 0.0))
             : entity is DxfPolyline2d heavy && BendInto(heavy, segment, Own(point, heavy.Normal.Z < 0.0));

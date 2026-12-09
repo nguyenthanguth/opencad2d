@@ -437,7 +437,7 @@ namespace OpenCAD2D
         {
             DxfMText mtext = mleader.MText;
 
-            if (mtext == null)
+            if (mtext == null || !(mtext.Width > Tolerance.Default.EqualPoint))
             {
                 return;
             }
@@ -446,23 +446,6 @@ namespace OpenCAD2D
             int col = ((int)mtext.Attachment - 1) % 3;
             double sign = col == 2 ? -1.0 : 1.0;
             double width = mtext.Width;
-
-            if (!(width > Tolerance.Default.EqualPoint))
-            {
-                string plain = mtext.Text ?? string.Empty;
-                int longest = 0;
-
-                foreach (string line in plain.Replace("\r", string.Empty).Split('\n'))
-                {
-                    if (line.Length > longest)
-                    {
-                        longest = line.Length;
-                    }
-                }
-
-                width = Math.Max(mtext.TextHeight * 2.0, longest * mtext.TextHeight * 0.65);
-            }
-
             double reach = col == 1 ? width / 2.0 : width;
             GeoVector2 way = along * sign;
             GeoPoint3 loc = mleader.TextLocation;

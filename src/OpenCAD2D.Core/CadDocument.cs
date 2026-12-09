@@ -1025,12 +1025,6 @@ namespace OpenCAD2D
         public bool RevCloudGrips { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets AutoCAD's CENTERMT: how grips stretch horizontally centred multiline text (0 moves the centre grip
-        /// in the same direction while the opposite side stays; 1 keeps the centre grip fixed and stretches both sides equally).
-        /// </summary>
-        public int CenterMt { get; set; }
-
-        /// <summary>
         /// Gets or sets which OLE objects are shown and plotted, as AutoCAD's OLEHIDE: 0, the default, those of both spaces, 1
         /// those of paper space only, 2 those of model space only, 3 none. AutoCAD keeps it in the registry; here it lasts as
         /// long as the document is open. A display list already made keeps its objects until <see cref="Regen"/>.

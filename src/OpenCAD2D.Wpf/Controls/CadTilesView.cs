@@ -490,7 +490,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>
         private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel) =>
-            CadCanvas.ShownGrips(_model.Document, FirstSelectedHandles(), unitsPerPixel);
+            CadCanvas.ShownGrips(_model.Document, FirstSelectedHandles(), unitsPerPixel, _gripSize);
 
         /// <summary>The first 100 selected handles, computed once per selection change rather than once per tile or render pass.</summary>
         private IReadOnlyList<string> FirstSelectedHandles()

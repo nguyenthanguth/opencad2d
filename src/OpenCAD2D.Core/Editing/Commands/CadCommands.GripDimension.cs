@@ -64,12 +64,15 @@ namespace OpenCAD2D
                         }
                     }
 
-                    // AutoCAD 2021: linear grip 2 flips first (74) and grip 3 second (75); radial/jogged chord flips 75;
-                    // diametric chord (0) flips 75 and far chord (1) flips 74; angular/arc flips 74.
+                    // AutoCAD 2021: linear grip 2 flips first (74) and grip 3 second (75); radial, diametric (both near
+                    // and far chord: accoreconsole AIDIMFLIPARROW at far chord gives 74=0 75=1) and jogged flip 75;
+                    // angular and arc flip 74.
                     bool first =
                         dimension is DxfRotatedDimension || dimension is DxfAlignedDimension ? gripIndex == 2
-                        : dimension is DxfDiametricDimension ? gripIndex == 1
-                        : dimension is DxfRadialDimension || dimension is DxfRadialDimensionLarge ? false
+                        : dimension is DxfDiametricDimension
+                        || dimension is DxfRadialDimension
+                        || dimension is DxfRadialDimensionLarge
+                            ? false
                         : true;
                     ChangeDimensions(
                         c,

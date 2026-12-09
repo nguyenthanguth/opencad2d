@@ -82,7 +82,7 @@ namespace OpenCAD2D
         /// <summary>The bottom right grip of a table, a triangle pointing into its corner: stretches the columns and the rows alike.</summary>
         TableSize,
 
-        /// <summary>The table breaking grip under the middle of a table's bottom edge: sets the break height when dragged.</summary>
+        /// <summary>The table breaking grip under the middle of a table's bottom edge: drawn as AutoCAD's, not offered; dragged, it does nothing.</summary>
         TableBreak,
 
         /// <summary>
@@ -259,7 +259,7 @@ namespace OpenCAD2D
         /// base point as the view shows them: <see cref="DirectionGripPixels"/> pixels, where a pixel is
         /// <paramref name="unitsPerPixel"/> drawing units; 100 where it is not above nought (no view is known).
         /// </summary>
-        internal static IReadOnlyList<CadGrip> OfAt(DxfEntity entity, double unitsPerPixel)
+        internal static IReadOnlyList<CadGrip> OfAt(DxfEntity entity, double unitsPerPixel, int gripSize = 5)
         {
             if (entity == null)
             {
@@ -358,7 +358,7 @@ namespace OpenCAD2D
 
                     break;
                 case DxfSpline spline:
-                    SplineGrips(spline, unitsPerPixel, (kind, at, way) =>
+                    SplineGrips(spline, unitsPerPixel, gripSize, (kind, at, way) =>
                         grips.Add(new CadGrip(grips.Count, kind, at, way))
                     );
                     break;
@@ -680,7 +680,7 @@ namespace OpenCAD2D
 
                 if (drag == null)
                 {
-                    return CadEditResult.Refuse("That table grip cannot be dragged.");
+                    return CadEditResult.Refuse("The table breaking grip is not offered.");
                 }
 
                 drag.Update(to, false);

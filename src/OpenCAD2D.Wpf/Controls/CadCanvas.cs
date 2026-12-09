@@ -872,6 +872,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _gripSize = value;
                     CloseGripMenu();
+                    FindGrips();
                     InvalidateVisual();
                 }
             }
@@ -2217,6 +2218,13 @@ namespace OpenCAD2D.Wpf
                         _hot.Clear();
                         _swallowUp = true;
                         CustomGripClicked?.Invoke(this, new CadGripEventArgs(grip.Key, grip.Value));
+                    }
+                    else if ((Modifiers & ModifierKeys.Shift) == 0 && kind == CadGripKind.SplineMethod)
+                    {
+                        // A spline's method-switch triangle lists its method menu when clicked rather than starting a STRETCH.
+                        _hot.Clear();
+                        _swallowUp = true;
+                        OpenGripMenuNow(onClick: true);
                     }
                     else if ((Modifiers & ModifierKeys.Shift) != 0)
                     {
@@ -6390,7 +6398,8 @@ namespace OpenCAD2D.Wpf
         internal static List<KeyValuePair<string, CadGrip>> ShownGrips(
             CadDocument document,
             IReadOnlyList<string> handles,
-            double unitsPerPixel = 0.0
+            double unitsPerPixel = 0.0,
+            int gripSize = 5
         )
         {
             var grips = new List<KeyValuePair<string, CadGrip>>();
@@ -6405,7 +6414,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel))
+                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel, gripSize))
                 {
                     grips.Add(new KeyValuePair<string, CadGrip>(handles[i], grip));
                 }
@@ -6564,9 +6573,10 @@ namespace OpenCAD2D.Wpf
             if (Session != null)
             {
                 Session.GripUnitsPerPixel = unit;
+                Session.GripSize = _gripSize;
             }
 
-            foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit))
+            foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit, _gripSize))
             {
                 _grips.Add(new GripAt(grip.Key, grip.Value));
             }
@@ -7272,16 +7282,7 @@ namespace OpenCAD2D.Wpf
         {
             if (grip.Grip.Kind == CadGripKind.TableBreak)
             {
-                double breakHeight = document?.FindEntity(grip.Handle) is DxfTable table
-                    ? CadTableEditor.GetBreakHeight(table)
-                    : 0.0;
-                return breakHeight > 0.0
-                    ? string.Format(
-                        CultureInfo.InvariantCulture,
-                        "Table breaking active.\nBreak height: {0:0.####}",
-                        breakHeight
-                    )
-                    : "Table breaking inactive.\nClick and drag to set break height.";
+                return "Table breaking: not offered";
             }
 
             if (grip.Grip.Custom == null || !(document?.FindEntity(grip.Handle) is DxfBlockReference insert))

@@ -37,8 +37,13 @@ namespace OpenCAD2D
             return ShownAt(document, entity, 0.0);
         }
 
-        /// <summary>The grips as <see cref="Shown"/> gives them, those of an xline or a ray as <see cref="OfAt"/> places them.</summary>
-        internal static IReadOnlyList<CadGrip> ShownAt(CadDocument document, DxfEntity entity, double unitsPerPixel)
+        /// <summary>The grips as <see cref="Shown"/> gives them, those of an xline, ray or spline method switch as <see cref="OfAt"/> places them.</summary>
+        internal static IReadOnlyList<CadGrip> ShownAt(
+            CadDocument document,
+            DxfEntity entity,
+            double unitsPerPixel,
+            int gripSize = 5
+        )
         {
             if (document == null)
             {
@@ -51,7 +56,7 @@ namespace OpenCAD2D
             }
 
             return (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null)
-                ?? OfAt(entity, unitsPerPixel);
+                ?? OfAt(entity, unitsPerPixel, gripSize);
         }
 
         /// <summary>A grip of a cloud with few grips dragged: the cloud drawn again along its shape as the grip changes it.</summary>

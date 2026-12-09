@@ -338,67 +338,6 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadGrips.ConvertToArc(document, cloud.Handle, 1, P(-10, 20)).Succeeded);
         }
 
-        // --- M2 ---
-
-        [Fact]
-        public void M2_CenterMtVariable_AndMTextWidthHeightTrianglesModifyOneAxisAndKeepLocation()
-        {
-            var database = new DxfDatabase("AC1027");
-            var tc = new DxfMText
-            {
-                Contents = "CENTERED",
-                Location = new GeoPoint3(80, 160, 0),
-                TextHeight = 5.0,
-                Width = 40.0,
-                Height = 20.0,
-                Attachment = DxfAttachmentPoint.TopCenter,
-            };
-            database.ModelSpace.AppendEntity(tc);
-            var tl = new DxfMText
-            {
-                Contents = "LEFT",
-                Location = new GeoPoint3(0, 160, 0),
-                TextHeight = 5.0,
-                Width = 40.0,
-                Height = 20.0,
-                Attachment = DxfAttachmentPoint.TopLeft,
-            };
-            database.ModelSpace.AppendEntity(tl);
-            CadDocument document = CadDocument.From(database, "centermt.dxf");
-            CadCommandSession session = Session(document);
-            session.Tolerance = Tolerance.Default;
-
-            // CENTERMT registered in Core, default 0, range 0..1.
-            Assert.Equal(0, document.CenterMt);
-            Run(session, "SETVAR", "CENTERMT", "-1", "1");
-            Assert.Contains("Requires 0 or 1 only.", session.History);
-            Assert.Equal(1, document.CenterMt);
-
-            // TC with CENTERMT=1: grip 0 = Insertion (80,160), 1 = TL (60,160), 2 = TR (100,160), 3 = BL (60,140), 4 = BR (100,140).
-            Assert.True(CadGrips.Drag(document, tc.Handle, 2, P(110, 155)).Succeeded);
-            DxfMText tcAfter = Entity<DxfMText>(document, tc.Handle);
-            Assert.Equal(80.0, tcAfter.Location.X, 9);
-            Assert.Equal(160.0, tcAfter.Location.Y, 9);
-            Assert.Equal(60.0, tcAfter.Width, 9);
-            Assert.Equal(20.0, tcAfter.Height, 9);
-
-            // TopLeft: dragging width triangle (grip 1 at (40,160)) to (45,157) changes Width only, keeping Height=20 and Location=(0,160).
-            Assert.True(CadGrips.Drag(document, tl.Handle, 1, P(45, 157)).Succeeded);
-            DxfMText tlAfter = Entity<DxfMText>(document, tl.Handle);
-            Assert.Equal(45.0, tlAfter.Width, 9);
-            Assert.Equal(20.0, tlAfter.Height, 9);
-            Assert.Equal(0.0, tlAfter.Location.X, 9);
-            Assert.Equal(160.0, tlAfter.Location.Y, 9);
-
-            // TopLeft: dragging height triangle (grip 2 at (0,140)) to (5,130) changes Height only, keeping Width=45 and Location=(0,160).
-            Assert.True(CadGrips.Drag(document, tl.Handle, 2, P(5, 130)).Succeeded);
-            tlAfter = Entity<DxfMText>(document, tl.Handle);
-            Assert.Equal(45.0, tlAfter.Width, 9);
-            Assert.Equal(30.0, tlAfter.Height, 9);
-            Assert.Equal(0.0, tlAfter.Location.X, 9);
-            Assert.Equal(160.0, tlAfter.Location.Y, 9);
-        }
-
         // --- M5 ---
 
         [Fact]
@@ -410,14 +349,21 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MLEADER", P(0, 100), P(20, 120), "NOTE");
             DxfMLeader ml = Assert.Single(All<DxfMLeader>(document.ModelSpace));
 
-            // 0 = arrowhead, 1 = landing, 2 = landing end, 3 = content insertion, 4 = text width triangle.
+            // With no defined text width (Width == 0), no invented text-width grip is added (4 grips).
+            Assert.Equal(4, CadGrips.Of(ml).Count);
+
+            // With a defined text width, grip 4 is the text-width triangle at exact defined width.
+            DxfMText defined = ml.MText;
+            defined.Width = 25.0;
+            ml.MText = defined;
             IReadOnlyList<CadGrip> grips = CadGrips.Of(ml);
             Assert.Equal(5, grips.Count);
             Assert.Equal(CadGripKind.MLeaderTextWidth, grips[4].Kind);
             Assert.True(grips[4].Direction.Length > 0.5);
+            GeoPoint2 loc = grips[3].Point;
+            Near(P(loc.X + 25.0, loc.Y), grips[4].Point);
 
             // Dragging the text width triangle sets MText wrapping width.
-            GeoPoint2 loc = grips[3].Point;
             Assert.True(CadGrips.Drag(document, ml.Handle, 4, P(loc.X + 40.0, loc.Y)).Succeeded);
             Assert.Equal(40.0, Entity<DxfMLeader>(document, ml.Handle).MText.Width, 6);
             Assert.True(document.Undo());
@@ -430,44 +376,6 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.StartGripAction(ml.Handle, 1, CadGripAction.RemoveLeader));
             Assert.False(session.IsRunning);
             Assert.Equal(1, Entity<DxfMLeader>(document, ml.Handle).LeaderLineCount);
-        }
-
-        // --- M6 ---
-
-        [Fact]
-        public void M6_TableBreakGrip_SetsBreakHeight_InsteadOfRefusing()
-        {
-            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "tablebreak.dxf");
-            CadCommandSession session = Session(document);
-            session.UiRequested += (sender, e) =>
-            {
-                if (e.Name == "TABLE" && e.Payload is CadInsertTableRequest request)
-                {
-                    request.Action = CadDialogAction.Ok;
-                    e.Handled = true;
-                }
-            };
-            Run(session, "TABLE", P(0, 0), Esc);
-            string handle = Assert.Single(All<DxfTable>(document.ModelSpace)).Handle;
-            IReadOnlyList<CadGrip> grips = CadGrips.Of(document.FindEntity(handle));
-            int breakIdx = grips.Single(g => g.Kind == CadGripKind.TableBreak).Index;
-
-            CadEditResult result = CadGrips.Drag(document, handle, breakIdx, P(158.75, -30));
-            Assert.True(result.Succeeded, result.Message);
-            DxfTable broken = Entity<DxfTable>(document, handle);
-            Assert.Equal(30.0, CadTableEditor.GetBreakHeight(broken), 6);
-            Assert.NotNull(CadTableDrag.FromGrip(document, handle, breakIdx));
-
-            // Broken block extends horizontally beyond the single table width (two side-by-side column sections).
-            Assert.True(
-                broken.BlockTableRecord.Cast<DxfEntity>().Max(e => e.GeometricExtents.Max.X) > broken.Width + 1.0
-            );
-
-            // Dragging past full height turns breaking off; Undo brings it back.
-            Assert.True(CadGrips.Drag(document, handle, breakIdx, P(158.75, -80)).Succeeded);
-            Assert.Equal(0.0, CadTableEditor.GetBreakHeight(Entity<DxfTable>(document, handle)), 6);
-            Assert.True(document.Undo());
-            Assert.Equal(30.0, CadTableEditor.GetBreakHeight(Entity<DxfTable>(document, handle)), 6);
         }
 
         // --- M7 ---
@@ -549,6 +457,93 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(40.0, box.Min.Y, 6);
             Assert.Equal(60.0, box.Max.X, 6);
             Assert.Equal(60.0, box.Max.Y, 6);
+        }
+
+        // --- Round 2 review tests ---
+
+        [Fact]
+        public void R2_RevCloudWithRevCloudGripsZero_AddVertexWithCopyAddsBothPoints()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "REVCLOUDARCVARIANCE", "0", "REVCLOUDAPPROXARCLEN", "10", "REVCLOUDGRIPS", "0");
+            Run(session, "REVCLOUD", P(0, 0), P(60, 40));
+            DxfPolyline cloud = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.Equal(20, cloud.NumberOfVertices);
+
+            // Grip 20 is the middle of segment 0; Add Vertex + Copy adds (-2,4) and (-2,7) at indices 1 and 2.
+            Assert.True(session.StartGripAction(cloud.Handle, 20, CadGripAction.AddVertex));
+            Run(session, "Copy", P(-2, 4), P(-2, 7), Esc);
+
+            DxfPolyline after = Entity<DxfPolyline>(document, cloud.Handle);
+            Assert.Equal(22, after.NumberOfVertices);
+            Near(P(-2, 4), after.GetPoint2dAt(1));
+            Near(P(-2, 7), after.GetPoint2dAt(2));
+        }
+
+        [Fact]
+        public void R2_DiametricFlipArrow_OnFarChordGrip_FlipsSecondArrow75()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "CIRCLE", P(0, 0), "10");
+            DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
+            Run(session, "DIMDIAMETER", new[] { circle.Handle }, P(-15, -5));
+            DxfDiametricDimension dia = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace));
+
+            // Measured in AutoCAD 2021 accoreconsole: picking at far chord (grip 1) flips group 75 (74=0, 75=1).
+            Assert.True(session.StartGripAction(dia.Handle, 1, CadGripAction.FlipArrow));
+            Assert.False(session.IsRunning);
+            Assert.Equal(new[] { false, true }, Flips(document, dia.Handle));
+        }
+
+        [Fact]
+        public void R2_SplineMethodGrip_UsesFourGripSizesOffset_AndStartGripEditRefusesStretch()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "SPLINE", P(0, 0), P(40, 20), P(80, 0), Enter);
+            DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
+
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(spline);
+            CadGrip method = grips.Single(g => g.Kind == CadGripKind.SplineMethod);
+
+            // Probed in AutoCAD 2021: 4 grip sizes right of and below the first point (4 * 5 = 20 at default GRIPSIZE 5).
+            Near(P(20, -20), method.Point);
+
+            // Clicking / starting a grip STRETCH on SplineMethod must not start a STRETCH command.
+            Assert.False(session.StartGripEdit(new[] { new KeyValuePair<string, int>(spline.Handle, method.Index) }));
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void R2_RemoveHatchBoundaryVertex_OnThreeVertexLoopWithArc_RefusesToLeaveTwoPoints()
+        {
+            var database = new DxfDatabase("AC1027");
+            var hatch = new DxfHatch { Associative = false };
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
+            hatch.AppendLoop(
+                new DxfHatchLoop(
+                    DxfHatchLoopTypes.Polyline,
+                    new GeoPolygonArc3(
+                        new[] { new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0), new GeoPoint3(50, 60, 0) },
+                        new[] { 0.0, 0.0, 0.4 },
+                        new[] { new GeoVector3(0, 0, 1), new GeoVector3(0, 0, 1), new GeoVector3(0, 0, 1) }
+                    )
+                )
+            );
+            database.ModelSpace.AppendEntity(hatch);
+            CadDocument document = CadDocument.From(database, "hatch3.dxf");
+
+            // Vertex 0 is grip 1 (grip 0 is hatch center). Removing it would leave only 2 vertices.
+            CadGripMenuItem remove = CadGripMenus
+                .Of(document, hatch.Handle, 1)
+                .Single(i => i.Action == CadGripAction.RemoveVertex);
+            Assert.False(remove.Enabled);
+            Assert.False(CadGrips.RemoveVertex(document, hatch.Handle, 1).Succeeded);
         }
     }
 }

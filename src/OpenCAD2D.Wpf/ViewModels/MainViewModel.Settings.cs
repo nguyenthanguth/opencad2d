@@ -240,7 +240,6 @@ namespace OpenCAD2D.Wpf
             "AUTOSNAP",
             "BLIPMODE",
             "CCONSTRAINTFORM",
-            "CENTERMT",
             "CMDDIA",
             "CONSTRAINTBARDISPLAY",
             "CONSTRAINTBARMODE",

@@ -215,13 +215,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>
-        /// "** ADD VERTEX **" and "Specify new vertex point or [Base point/Copy/Undo/eXit]:", the polyline previewed with the
-        /// vertex at the cursor. A point puts the vertex after the grip's vertex and ends; with Copy on, each next vertex goes
-        /// after the one just made, until eXit, Enter or Esc, and Undo takes the last vertex made back, the segment it split
-        /// given back as it was. With a Base point given the vertex goes where the point lies from the base as the grip lies
-        /// from where it was.
-        /// </summary>
+        /// <summary>Refines a spline control vertex by inserting a knot around the grip's control point, as one undo step.</summary>
         private static void GripRefineSplineVertex(CadCommandContext c, string handle, int gripIndex)
         {
             c.OpenUndoStep();
@@ -233,6 +227,7 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>"** TANGENT DIRECTION **" and "Specify tangent direction:", setting the start or end fit tangent of a spline.</summary>
         private static IEnumerable<CadPrompt> GripSplineTangent(CadCommandContext c, string handle, int gripIndex)
         {
             var spline = (DxfSpline)c.Document.FindEntity(handle);
@@ -248,18 +243,25 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>
+        /// "** ADD VERTEX **" and "Specify new vertex point or [Base point/Copy/Undo/eXit]:", the polyline previewed with the
+        /// vertex at the cursor. A point puts the vertex after the grip's vertex and ends; with Copy on, each next vertex goes
+        /// after the one just made, until eXit, Enter or Esc, and Undo takes the last vertex made back, the segment it split
+        /// given back as it was. With a Base point given the vertex goes where the point lies from the base as the grip lies
+        /// from where it was.
+        /// </summary>
         private static IEnumerable<CadPrompt> GripAddVertex(CadCommandContext c, string handle, int gripIndex)
         {
             DxfEntity polyline = c.Document.FindEntity(handle);
             CadGrip grip = CadGrips.Shown(c.Document, polyline)[gripIndex];
-            int after = CadGrips.VertexAfter(polyline, grip, gripIndex);
+            int after = CadGrips.VertexAfter(c.Document, polyline, grip, gripIndex);
             GeoPoint2 origin = grip.Point;
             GeoPoint2 basePoint = origin;
             int at = gripIndex;
             bool multiple = false;
             var made = new List<AddedVertex>();
             CadPreview preview = CadPreview.Reshaping(c, handle, (entity, point) =>
-                CadGrips.InsertVertexAfterAt(entity, after, origin + (point - basePoint))
+                CadGrips.InsertVertexAfterAt(c.Document, entity, after, origin + (point - basePoint))
             );
 
             while (true)
@@ -639,9 +641,14 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> GripConvertToArc(CadCommandContext c, string handle, int gripIndex)
         {
             DxfEntity polyline = c.Document.FindEntity(handle);
-            int segment = CadGrips.VertexAfter(polyline, CadGrips.Shown(c.Document, polyline)[gripIndex], gripIndex);
+            int segment = CadGrips.VertexAfter(
+                c.Document,
+                polyline,
+                CadGrips.Shown(c.Document, polyline)[gripIndex],
+                gripIndex
+            );
             CadPreview preview = CadPreview.Reshaping(c, handle, (entity, point) =>
-                CadGrips.BendIntoAt(entity, segment, point)
+                CadGrips.BendIntoAt(c.Document, entity, segment, point)
             );
             c.Write("** CONVERT TO ARC **");
 

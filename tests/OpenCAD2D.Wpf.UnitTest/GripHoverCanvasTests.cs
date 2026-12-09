@@ -670,5 +670,40 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(12, size);
             Assert.Equal(1, ways);
         }
+
+        [Fact]
+        public void R2_ClickingSplineMethodGrip_OpensMenuInsteadOfStartingStretch()
+        {
+            OnElbow(
+                (model, canvas) =>
+                {
+                    model.Session.Feed("SPLINE");
+                    model.Session.Feed(new GeoPoint2(0, 0));
+                    model.Session.Feed(new GeoPoint2(40, 20));
+                    model.Session.Feed(new GeoPoint2(80, 0));
+                    model.Session.Feed(string.Empty);
+                    DxfSpline spline = model.Document.Database.ModelSpace.OfType<DxfSpline>().Single();
+                    model.Document.Selection.Set(new[] { spline.Handle });
+                    canvas.RenderNow();
+                    CadGrip method = CadGrips
+                        .ShownAt(model.Document, spline, model.Session.GripUnitsPerPixel)
+                        .Single(g => g.Kind == CadGripKind.SplineMethod);
+
+                    Point at = At(canvas, method.Point.X, method.Point.Y);
+                    CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, at);
+                    CanvasMouseTests.Click(canvas, at);
+
+                    Assert.False(model.Session.IsRunning);
+                    Assert.Equal(
+                        new[] { "Show Fit Points", "Show Control Vertices" },
+                        canvas.GripMenuItems.Select(i => i.Text).ToArray()
+                    );
+                    Rect box = canvas.GripMenuBox;
+                    CanvasMouseTests.Click(canvas, new Point(box.X + 40, box.Y + 3 + 22 + 11));
+                    Assert.False(model.Session.IsRunning);
+                    Assert.False(model.Document.Database.ModelSpace.OfType<DxfSpline>().Single().HasFitData);
+                }
+            );
+        }
     }
 }

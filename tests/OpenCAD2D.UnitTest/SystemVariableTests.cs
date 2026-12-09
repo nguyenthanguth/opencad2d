@@ -264,7 +264,6 @@ namespace OpenCAD2D.UnitTest
                     "CENTERLTSCALE",
                     "CENTERLTYPE",
                     "CENTERMARKEXE",
-                    "CENTERMT",
                     "CETRANSPARENCY",
                     "CHAMFERA",
                     "CHAMFERB",

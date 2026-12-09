@@ -27,6 +27,7 @@ namespace OpenCAD2D
         private static void SplineGrips(
             DxfSpline spline,
             double unitsPerPixel,
+            int gripSize,
             Action<CadGripKind, GeoPoint2, GeoVector2> add
         )
         {
@@ -40,8 +41,11 @@ namespace OpenCAD2D
 
             if (n > 0)
             {
+                // AutoCAD 2021 GetGripPoints (probed): 4 grip sizes right of and below the first point.
                 GeoPoint3 first = SplinePoint(spline, 0);
-                double offset = unitsPerPixel > 0.0 && !double.IsInfinity(unitsPerPixel) ? 20.0 * unitsPerPixel : 10.0;
+                int size = gripSize > 0 ? gripSize : 5;
+                double unit = unitsPerPixel > 0.0 && !double.IsInfinity(unitsPerPixel) ? unitsPerPixel : 1.0;
+                double offset = 4.0 * size * unit;
                 add(
                     CadGripKind.SplineMethod,
                     new GeoPoint2(first.X + offset, first.Y - offset),

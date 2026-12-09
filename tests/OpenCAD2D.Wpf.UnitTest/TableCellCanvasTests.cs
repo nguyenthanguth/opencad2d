@@ -249,15 +249,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal(32.0, table.ColumnWidth(1), 6);
                     Assert.Equal("Column Width", model.Document.NextUndo.Name);
 
-                    // The stretch and breaking grips are triangles drawn in the cold grip colour.
+                    // The stretch grips are triangles and the breaking grip grey; hovered, it says it is not offered.
                     int[] pixels = Pixels(canvas);
                     Point breaking = At(canvas, 60, -38);
-                    Assert.Equal(Accent, Pixel(pixels, new Point(breaking.X, breaking.Y + 8)));
+                    Assert.Equal(0x5B6573, Pixel(pixels, new Point(breaking.X, breaking.Y + 8)));
                 }
             );
         }
 
-        /// <summary>The box (width, height) of the pixels near a colour below a point (excluding the table's bottom line); 0 by 0 where there are none.</summary>
+        /// <summary>The box (width, height) of the pixels near a colour within 30 pixels of a point; 0 by 0 where there are none.</summary>
         private static Size Extent(int[] pixels, Point at, int colour)
         {
             int left = int.MaxValue,
@@ -265,7 +265,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 top = int.MaxValue,
                 bottom = int.MinValue;
 
-            for (int y = (int)Math.Ceiling(at.Y) + 3; y <= (int)at.Y + 30; y++)
+            for (int y = (int)at.Y - 30; y <= (int)at.Y + 30; y++)
             {
                 for (int x = (int)at.X - 30; x <= (int)at.X + 30; x++)
                 {
@@ -375,9 +375,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                     model.Document.Selection.Set(new[] { handle });
                     Point breaking = At(canvas, 60, -38);
                     int[] pixels = Pixels(canvas);
-                    Size standard = Extent(pixels, breaking, Accent);
+                    Size standard = Extent(pixels, breaking, 0x5B6573);
                     canvas.GripSize = 10;
-                    Size large = Extent(Pixels(canvas), breaking, Accent);
+                    Size large = Extent(Pixels(canvas), breaking, 0x5B6573);
                     Assert.True(large.Width > standard.Width + 4.0);
                     Assert.True(large.Height > standard.Height + 4.0);
 

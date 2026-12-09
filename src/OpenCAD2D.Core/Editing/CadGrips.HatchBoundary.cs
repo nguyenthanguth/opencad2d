@@ -78,7 +78,7 @@ namespace OpenCAD2D
             {
                 try
                 {
-                    HatchBoundary boundary = BoundaryOf(hatch.GetLoopAt(i), i, below);
+                    HatchBoundary boundary = ReadBoundary(hatch.GetLoopAt(i), i, below, forGrips: true);
 
                     if (boundary != null)
                     {
@@ -94,7 +94,10 @@ namespace OpenCAD2D
             return boundaries;
         }
 
-        internal static HatchBoundary BoundaryOf(DxfHatchLoop loop, int index, bool below = false)
+        internal static HatchBoundary BoundaryOf(DxfHatchLoop loop, int index) =>
+            ReadBoundary(loop, index, below: false, forGrips: false);
+
+        private static HatchBoundary ReadBoundary(DxfHatchLoop loop, int index, bool below, bool forGrips)
         {
             var boundary = new HatchBoundary
             {
@@ -119,7 +122,7 @@ namespace OpenCAD2D
             }
             else if (loop.Curves.Count == 1 && loop.Curves[0] is GeoCircle3 circle)
             {
-                if (!IsPlan(circle.Normal))
+                if ((!forGrips && circle.Normal.Z <= 0.0) || !IsPlan(circle.Normal))
                 {
                     return null;
                 }
@@ -130,7 +133,7 @@ namespace OpenCAD2D
                 boundary.Elevation = circle.Center.Z;
                 return boundary;
             }
-            else if (loop.Curves.Count == 1 && loop.Curves[0] is GeoEllipse3 ellipse)
+            else if (forGrips && loop.Curves.Count == 1 && loop.Curves[0] is GeoEllipse3 ellipse)
             {
                 if (!IsPlan(ellipse.Normal))
                 {
@@ -143,7 +146,7 @@ namespace OpenCAD2D
                 boundary.Elevation = ellipse.Center.Z;
                 return boundary;
             }
-            else if (loop.Curves.Count == 1 && loop.Curves[0] is GeoSpline3 spline)
+            else if (forGrips && loop.Curves.Count == 1 && loop.Curves[0] is GeoSpline3 spline)
             {
                 if (spline.ControlPoints.Count < 2)
                 {
@@ -242,32 +245,13 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>Whether a polyline/edge hatch boundary can lose a vertex while keeping a valid closed area.</summary>
-        internal static bool HatchBoundaryCanRemoveVertex(HatchBoundary boundary)
-        {
-            if (boundary == null || boundary.IsCircle || boundary.IsEllipse || boundary.IsSpline)
-            {
-                return false;
-            }
-
-            if (boundary.Points.Count > 3)
-            {
-                return true;
-            }
-
-            if (boundary.Points.Count == 3)
-            {
-                foreach (double b in boundary.Bulges)
-                {
-                    if (Math.Abs(b) >= 1E-12)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
+        /// <summary>Whether a polyline/edge hatch boundary can lose a vertex while keeping at least three vertices.</summary>
+        internal static bool HatchBoundaryCanRemoveVertex(HatchBoundary boundary) =>
+            boundary != null
+            && !boundary.IsCircle
+            && !boundary.IsEllipse
+            && !boundary.IsSpline
+            && boundary.Points.Count > 3;
 
         /// <summary>Adds the grips of a hatch's boundary in the order AutoCAD 2021 gives them; <paramref name="add"/> takes a kind, a point and a bar direction.</summary>
         private static void HatchBoundaryGrips(DxfHatch hatch, Action<CadGripKind, GeoPoint2, GeoVector2> add)
