@@ -252,6 +252,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(handent (strcat _hd \" \"))"));
             Assert.Equal("nil", Value(session, "(handent (strcat \"\\t\" _h))"));
             Assert.Equal("nil", Value(session, "(handent \"0000\")"));
+            // The 16-character cap counts the typed digits, leading zeros included (AutoCAD 2021: 16 gives T, 17 nil).
+            Value(session, "(setq _z \"00000000000000000000\")");
+            Assert.Equal("T", Value(session, "(equal (handent (strcat (substr _z 1 (- 16 (strlen _h))) _h)) _e)"));
+            Assert.Equal("nil", Value(session, "(handent (strcat (substr _z 1 (- 17 (strlen _h))) _h))"));
+            Assert.Equal(
+                "T",
+                Value(session, "(equal (handent (strcat \"    \" (substr _z 1 (- 16 (strlen _h))) _h)) _e)")
+            );
             Assert.Equal("nil", Value(session, "(handent (strcat \"+\" _h))"));
             Assert.Equal("nil", Value(session, "(handent (strcat \"0x\" _h))"));
         }

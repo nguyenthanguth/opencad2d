@@ -1353,7 +1353,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Parses a handle string as AutoCAD 2021's <c>handent</c> does: optional leading ASCII spaces, hexadecimal digits
-        /// only (no trailing whitespace, tabs, signs or 0x prefix), non-zero, up to 16 significant hex digits with leading zeros stripped.
+        /// only (no trailing whitespace, tabs, signs or 0x prefix), non-zero, at most 16 digits counting leading zeros, which are then stripped.
         /// </summary>
         private static bool TryNormalizeHandle(string text, out string normalized)
         {
@@ -1386,12 +1386,18 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            // AutoCAD 2021 caps the typed digits at 16, leading zeros included.
+            if (text.Length - start > 16)
+            {
+                return false;
+            }
+
             while (start < text.Length && text[start] == '0')
             {
                 start++;
             }
 
-            if (start == text.Length || text.Length - start > 16)
+            if (start == text.Length)
             {
                 return false;
             }
