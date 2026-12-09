@@ -118,21 +118,14 @@ namespace OpenCAD2D
         )
         {
             oblique = CadCommands.ObliqueOf(dimension);
-            bool below = dimension.Normal.Z < 0.0;
-
-            if (below)
-            {
-                oblique = -oblique;
-            }
 
             if (dimension is DxfRotatedDimension rotated)
             {
                 p1 = P2(rotated.XLine1Point);
                 p2 = P2(rotated.XLine2Point);
                 onLine = P2(rotated.DimLinePoint);
-                double cos = Math.Cos(rotated.Rotation);
-                double sin = Math.Sin(rotated.Rotation);
-                along = below ? new GeoVector2(-cos, sin) : new GeoVector2(cos, sin);
+                double angle = CadCommands.LineAngleOf(rotated);
+                along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
                 return;
             }
 

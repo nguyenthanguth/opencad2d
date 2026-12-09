@@ -70,6 +70,15 @@ namespace OpenCAD2D
                 DxfOsnapPointRef tied = CadDimAssociation.WithoutLastPoint(
                     CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, last)
                 );
+                DxfViewport throughVp =
+                    tied?.ViewportHandle != null ? c.Document.FindEntity(tied.ViewportHandle) as DxfViewport : null;
+                DxfDimStyleTableRecord effectiveStyle = style;
+
+                if (throughVp != null)
+                {
+                    effectiveStyle = DimStyle(c);
+                    ApplyViewportScale(effectiveStyle, throughVp);
+                }
 
                 if (!fromDim && c.Database.DimAssoc == 2 && tied == null)
                 {
@@ -102,9 +111,11 @@ namespace OpenCAD2D
                                     ? null
                                     : OrdinateMade(
                                         c,
-                                        style,
+                                        effectiveStyle,
                                         chosen ?? Math.Abs(way.Y) > Math.Abs(way.X),
-                                        new GeoPoint2(system.Origin.X, system.Origin.Y),
+                                        throughVp != null
+                                            ? P2(CadDimAssociation.ModelUcsOriginOnSheet(throughVp))
+                                            : new GeoPoint2(system.Origin.X, system.Origin.Y),
                                         system.Angle,
                                         feature,
                                         input.Point,
@@ -173,19 +184,26 @@ namespace OpenCAD2D
                 GeoPoint2 end = c.Input.Point;
                 GeoVector2 leader = ucs.ToUcs(end - feature);
                 bool alongX = xDatum ?? Math.Abs(leader.Y) > Math.Abs(leader.X);
-                var origin = new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
+                GeoPoint2 origin =
+                    throughVp != null
+                        ? P2(CadDimAssociation.ModelUcsOriginOnSheet(throughVp))
+                        : new GeoPoint2(ucs.Origin.X, ucs.Origin.Y);
 
                 if (IsExplodedDim(c) && !textGiven)
                 {
                     GeoPoint2 local = ucs.ToUcs(feature);
-                    yield return DimTextPrompt(c, style, Math.Abs(alongX ? local.X : local.Y));
+                    yield return DimTextPrompt(c, effectiveStyle, Math.Abs(alongX ? local.X : local.Y));
                     ReadDimText(c, ref text);
                 }
 
+                DxfOsnapPointRef[] ordinateTies =
+                    throughVp != null && tied != null
+                        ? new[] { CadDimAssociation.OrdinateOrigin(throughVp), tied }
+                        : new[] { tied };
                 CadDimAssociation.Tie(
                     c,
-                    OrdinateDimension(c, style, alongX, origin, ucs.Angle, feature, end, text, turn, true),
-                    new[] { tied }
+                    OrdinateDimension(c, effectiveStyle, alongX, origin, ucs.Angle, feature, end, text, turn, true),
+                    ordinateTies
                 );
 
                 if (!fromDim)

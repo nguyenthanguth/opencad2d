@@ -485,6 +485,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     far from the origin; GCFIX arc test makes one Fix as audit62 H5). F3INT37C: build; unit 22408/22409; wpf
     4998/5000; plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880 both runtimes; csharpier green. MERGED
     to main. Next (int38): nit38, dz68 (-Z dimensions), da67b, da67c (audit67); GH rows 1, 14, 15 of audit67 later.
+  - (done, 2026-12-09) int38: Lib bump to GH f22cd708 (ghint9: ghda67, DIMASSOC DWG/DXF serialisation and reactors,
+    audit67 rows 1, 14, 15), nit38, dz68 (-Z dimensions DIMEDIT Oblique, DIMJOGLINE, TRIM/EXTEND), da67c (audit67
+    commands, snaps, properties; -DIMDISASSOCIATE removed, DIMASO added; 421 commands), nit39, da67b (audit67 rows 2,
+    3, 4, 5, 8, 13) (+ review nits at merge). F3INT38A: build; unit 22443/22444; wpf 4998/5000; plugins 170 + 135;
+    remote 484; pystubs 77; mcp 862; python 1880 both runtimes; csharpier green. MERGED to main. GH main f22cd708.
+    Next: nit40 (angular dim under -DIMSTYLE Apply probe, entmod notice timing, xref handles lost in
+    CadDimAssociation.Copy/Renumbered, getpoint LASTPOINT Z). Gemini weekly quota nearly spent (G3 resets 12-16).
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

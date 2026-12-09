@@ -373,7 +373,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = LineWithDimension(out CadCommandSession session, out string line, out string handle);
 
-            Run(session, "-DIMDISASSOCIATE", new[] { handle, line }, Enter);
+            Run(session, "DIMDISASSOCIATE", new[] { handle, line }, Enter);
 
             Assert.Contains("1 disassociated.", session.History);
             Assert.Null(Entity<DxfRotatedDimension>(document, handle).DimAssoc);

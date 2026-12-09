@@ -131,14 +131,12 @@ namespace OpenCAD2D
             GeoPoint2 p1;
             GeoPoint2 p2;
             GeoPoint2 onLine;
-            double angle;
 
             if (dimension is DxfRotatedDimension rotated)
             {
                 p1 = P2(rotated.XLine1Point);
                 p2 = P2(rotated.XLine2Point);
                 onLine = P2(rotated.DimLinePoint);
-                angle = rotated.Rotation;
             }
             else
             {
@@ -146,9 +144,9 @@ namespace OpenCAD2D
                 p1 = P2(aligned.XLine1Point);
                 p2 = P2(aligned.XLine2Point);
                 onLine = P2(aligned.DimLinePoint);
-                angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
             }
 
+            double angle = LineAngleOf(dimension);
             var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
             double oblique = ObliqueOf(dimension);
             q1 = Foot(p1, onLine, along, oblique);

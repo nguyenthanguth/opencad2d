@@ -321,7 +321,7 @@ namespace OpenCAD2D
                         P2(rotated.XLine1Point),
                         P2(rotated.XLine2Point),
                         P2(rotated.DimLinePoint),
-                        rotated.Normal.Z < 0.0 ? Math.PI - rotated.Rotation : rotated.Rotation
+                        LineAngleOf(rotated)
                     );
                 case DxfAlignedDimension aligned:
                     GeoPoint2 a = P2(aligned.XLine1Point);
@@ -421,11 +421,6 @@ namespace OpenCAD2D
             double measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
             double oblique = ObliqueOf(dimension);
 
-            if (dimension.Normal.Z < 0.0)
-            {
-                oblique = -oblique;
-            }
-
             if (!IsFiniteNumber(oblique))
             {
                 return null;
@@ -485,20 +480,21 @@ namespace OpenCAD2D
                 return 0.0;
             }
 
-            double direction = LineAngleOf(dimension) + oblique;
+            double direction = LineAngleOf(dimension) + (dimension.Normal.Z < 0.0 ? -oblique : oblique);
             return direction == 0.0 ? 2.0 * Math.PI : direction;
         }
 
         /// <summary>
-        /// The angle of a linear dimension's line in radians from the x axis, which its oblique angle is measured from: a
-        /// rotated one's rotation, an aligned one's direction from its first extension line's origin to its second's.
+        /// The angle of a linear dimension's line in radians from the world x axis, which its oblique angle is measured
+        /// from: a rotated one's rotation (mirrored to <c>pi - Rotation</c> when <c>Normal.Z &lt; 0</c>), an aligned one's
+        /// direction from its first extension line's origin to its second's.
         /// </summary>
         internal static double LineAngleOf(DxfDimension dimension)
         {
             switch (dimension)
             {
                 case DxfRotatedDimension rotated:
-                    return rotated.Rotation;
+                    return rotated.Normal.Z < 0.0 ? Math.PI - rotated.Rotation : rotated.Rotation;
                 case DxfAlignedDimension aligned:
                     return Math.Atan2(
                         aligned.XLine2Point.Y - aligned.XLine1Point.Y,

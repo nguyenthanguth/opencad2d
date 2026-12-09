@@ -245,7 +245,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 string[] labels = RowLabels(model);
                 Assert.DoesNotContain("Color", labels);
                 Assert.DoesNotContain("Layer", labels);
-                Assert.Equal(new[] { "Dim style", "Annotative", "Measurement", "Text override" }, labels);
+                Assert.Equal(
+                    new[] { "Associative", "Dim style", "Annotative", "Measurement", "Text override" },
+                    labels
+                );
             }
         }
 
@@ -757,19 +760,40 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 model.Document.Selection.Set(new[] { threePointHandle });
                 Assert.Equal(
-                    new[] { "Color", "Layer", "Dim style", "Annotative", "Measurement", "Text override" },
+                    new[]
+                    {
+                        "Color",
+                        "Layer",
+                        "Associative",
+                        "Dim style",
+                        "Annotative",
+                        "Measurement",
+                        "Text override",
+                    },
                     RowLabels(model)
                 );
 
                 model.Document.Selection.Set(new[] { twoLineHandle });
-                Assert.Equal(new[] { "Dim style", "Annotative", "Measurement", "Text override" }, RowLabels(model));
+                Assert.Equal(
+                    new[] { "Associative", "Dim style", "Annotative", "Measurement", "Text override" },
+                    RowLabels(model)
+                );
 
                 // Choosing Angular Dimension in a mixed selection of a Line + 3-point angular dimension still shows Color and Layer.
                 model.Document.Selection.Set(new[] { lineHandle, threePointHandle });
                 Assert.Equal(new[] { "Color", "Layer" }, RowLabels(model));
                 model.SelectedKind = "Angular Dimension (1)";
                 Assert.Equal(
-                    new[] { "Color", "Layer", "Dim style", "Annotative", "Measurement", "Text override" },
+                    new[]
+                    {
+                        "Color",
+                        "Layer",
+                        "Associative",
+                        "Dim style",
+                        "Annotative",
+                        "Measurement",
+                        "Text override",
+                    },
                     RowLabels(model)
                 );
             }

@@ -179,6 +179,8 @@ namespace OpenCAD2D
                 }
             }
 
+            FlushDeferredLispNotices();
+
             Changed();
         }
 

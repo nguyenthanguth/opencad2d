@@ -41,6 +41,7 @@ namespace OpenCAD2D
 
             string text = null;
             double angle = 0.0;
+            double typedAngle = 0.0;
             double? textAngle = null;
 
             if (kind == "New")
@@ -79,7 +80,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                angle = Turned(c.Session.Ucs.AngleToWorld(c.Input.Number));
+                typedAngle = c.Input.Number;
+                angle = Turned(c.Session.Ucs.AngleToWorld(typedAngle));
             }
 
             string property =
@@ -133,7 +135,16 @@ namespace OpenCAD2D
                         d.TextRotation = StoredTextRotation(d, textAngle);
                         break;
                     default:
-                        double oblique = Turned(angle - LineAngleOf(d));
+                        // AutoCAD 2021 rotates the UCS X-axis by the typed angle around the dimension's normal:
+                        // +Z gives world angle ucs + typed, while -Z rotates clockwise in world XY to ucs - typed
+                        // (storing LineAngle + typed - ucs, and clearing perpendicular or parallel to 0).
+                        double world = d.Normal.Z < 0.0 ? Turned(c.Session.Ucs.AngleToWorld(-typedAngle)) : angle;
+                        double oblique = Turned(d.Normal.Z < 0.0 ? LineAngleOf(d) - world : world - LineAngleOf(d));
+
+                        if (Math.Abs(Math.Cos(oblique)) <= 1E-9 || Math.Abs(Math.Sin(oblique)) <= 1E-9)
+                        {
+                            oblique = 0.0;
+                        }
 
                         if (d is DxfRotatedDimension rotated)
                         {
@@ -994,18 +1005,16 @@ namespace OpenCAD2D
             {
                 case DxfRotatedDimension rotated when withLine:
                 {
-                    bool below = rotated.Normal.Z < 0.0;
-                    double rotation = below ? Math.PI - rotated.Rotation : rotated.Rotation;
-                    double oblique = below ? -ObliqueOf(rotated) : ObliqueOf(rotated);
-                    rotated.DimLinePoint = P3(LineUnder(P2(rotated.XLine2Point), rotation, oblique, at));
+                    rotated.DimLinePoint = P3(
+                        LineUnder(P2(rotated.XLine2Point), LineAngleOf(rotated), ObliqueOf(rotated), at)
+                    );
                     break;
                 }
                 case DxfAlignedDimension aligned when withLine:
                 {
                     GeoPoint2 a = P2(aligned.XLine1Point);
                     GeoPoint2 b = P2(aligned.XLine2Point);
-                    double oblique = aligned.Normal.Z < 0.0 ? -ObliqueOf(aligned) : ObliqueOf(aligned);
-                    aligned.DimLinePoint = P3(LineUnder(b, Math.Atan2(b.Y - a.Y, b.X - a.X), oblique, at));
+                    aligned.DimLinePoint = P3(LineUnder(b, Math.Atan2(b.Y - a.Y, b.X - a.X), ObliqueOf(aligned), at));
                     break;
                 }
                 case DxfPoint3AngularDimension three when withLine:

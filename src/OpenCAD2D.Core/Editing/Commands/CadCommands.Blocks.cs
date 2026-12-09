@@ -2617,18 +2617,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsExpertSuppressingReplace(CadCommandContext c)
-        {
-            CadSystemVariable variable = c.Session.Registry.FindVariable("EXPERT");
-            return variable != null
-                && int.TryParse(
-                    variable.GetValue(c.Session),
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out int level
-                )
-                && level >= 2;
-        }
+        private static bool IsExpertSuppressingReplace(CadCommandContext c) => Kept(c.Session, "expert", 0.0) >= 2.0;
 
         private static bool TryGetWritableBlock(CadCommandContext c, string blockName, out DxfBlockTableRecord record)
         {

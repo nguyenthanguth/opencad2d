@@ -204,17 +204,13 @@ namespace OpenCAD2D
                     deferNotices: true
                 );
 
-                notices = CollectDisassociationNotices(c.Document, editResult, erasedAssociativeHatch);
+                notices = CollectDisassociationNotices(editResult, erasedAssociativeHatch);
             }
 
             return new CadOverkillResult(work.Duplicates, work.Overlaps, notices);
         }
 
-        private static List<string> CollectDisassociationNotices(
-            CadDocument document,
-            CadEditResult editResult,
-            bool erasedAssociativeHatch
-        )
+        private static List<string> CollectDisassociationNotices(CadEditResult editResult, bool erasedAssociativeHatch)
         {
             List<string> notices = null;
             bool hasHatchNotice = false;
@@ -235,26 +231,6 @@ namespace OpenCAD2D
             if (erasedAssociativeHatch && !hasHatchNotice)
             {
                 (notices ?? (notices = new List<string>())).Add(CadHatchAssociation.DisassociatedNotice);
-            }
-
-            if (editResult.Records != null)
-            {
-                foreach (CadEditRecord record in editResult.Records)
-                {
-                    if (
-                        record.Kind == CadEditRecordKind.PropertyChanged
-                        && string.Equals(record.Property, "Associative", StringComparison.Ordinal)
-                        && string.Equals(record.NewValue, "Untied", StringComparison.Ordinal)
-                    )
-                    {
-                        DxfDimension dim = document?.FindEntity(record.Handle) as DxfDimension;
-                        string notice =
-                            dim != null && dim.DimAssoc != null
-                                ? "Dimension extension disassociated."
-                                : "Dimension disassociated.";
-                        (notices ?? (notices = new List<string>())).Add(notice);
-                    }
-                }
             }
 
             return notices;

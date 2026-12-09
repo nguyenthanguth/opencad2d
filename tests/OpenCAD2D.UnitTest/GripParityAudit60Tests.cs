@@ -355,6 +355,137 @@ namespace OpenCAD2D.UnitTest
             AssertReopens(document);
         }
 
+        [Fact]
+        public void H6_NegativeZDimensionAt30Degrees_RedrawsInPlaceOnDimOverrideDashDimstyleAndGripDrag()
+        {
+            // AutoCAD 2021 (nit38-acad/probe.utf8.txt D1_NEGZ_OVR):
+            // DLI (0,0)-(100,0) rotated 150 deg at (50,-30), Normal=(0,0,-1), Rotation=30 deg,
+            // redrawn by DIMOVERRIDE DIMEXE 3 -> Measurement=86.602540, placed ExtLine2 ends at (73.010,-46.749)
+            // and placed MTEXT sits at positive X (~37.01, -22.5), matching a +Z twin.
+            CadDocument negDoc = Blank();
+            CadCommandSession negSession = Session(negDoc);
+            Run(negSession, "DLI", P(0, 0), P(100, 0), "R", "150", P(50, -30));
+            DxfRotatedDimension neg = Assert.Single(All<DxfRotatedDimension>(negDoc.ModelSpace));
+            neg.Normal = new GeoVector3(0, 0, -1);
+            neg.Rotation = Math.PI / 6.0;
+
+            CadDocument posDoc = Blank();
+            CadCommandSession posSession = Session(posDoc);
+            Run(posSession, "DLI", P(0, 0), P(100, 0), "R", "150", P(50, -30));
+            DxfRotatedDimension pos = Assert.Single(All<DxfRotatedDimension>(posDoc.ModelSpace));
+
+            Run(negSession, "DIMOVERRIDE", "DIMEXE", "3", Enter, new[] { neg.Handle }, Enter);
+            Run(posSession, "DIMOVERRIDE", "DIMEXE", "3", Enter, new[] { pos.Handle }, Enter);
+
+            neg = Entity<DxfRotatedDimension>(negDoc, neg.Handle);
+            pos = Entity<DxfRotatedDimension>(posDoc, pos.Handle);
+            Assert.Equal(-1.0, neg.Normal.Z, 9);
+            Assert.Equal(86.6025403784, neg.Measurement, 4);
+
+            List<DxfEntity> negExploded = neg.Explode().ToList();
+            List<DxfEntity> posExploded = pos.Explode().ToList();
+            DxfMText negText = Assert.Single(negExploded.OfType<DxfMText>());
+            DxfMText posText = Assert.Single(posExploded.OfType<DxfMText>());
+            Near(posText.Location, negText.Location, 1E-5);
+            Assert.True(
+                negText.Location.X > 30.0,
+                "Negative-Z dimension text should stay in positive X, got " + negText.Location
+            );
+
+            List<DxfLine> negLines = negExploded.OfType<DxfLine>().ToList();
+            List<DxfLine> posLines = posExploded.OfType<DxfLine>().ToList();
+            Assert.Equal(posLines.Count, negLines.Count);
+
+            for (int i = 0; i < posLines.Count; i++)
+            {
+                Near(posLines[i].StartPoint, negLines[i].StartPoint, 1E-5);
+                Near(posLines[i].EndPoint, negLines[i].EndPoint, 1E-5);
+            }
+
+            // -DIMSTYLE Apply also keeps Normal = (0,0,-1) and world placement.
+            Run(negSession, "-DIMSTYLE", "A", new[] { neg.Handle }, Enter);
+            neg = Entity<DxfRotatedDimension>(negDoc, neg.Handle);
+            Assert.Equal(-1.0, neg.Normal.Z, 9);
+            Assert.Equal(86.6025403784, neg.Measurement, 4);
+
+            // Grip drag of XLine2 to (150, 20) matches +Z twin: Measurement = 119.903811, grips match.
+            Assert.True(negDoc.GripDrag(neg.Handle, 1, P(150, 20)).Succeeded);
+            Assert.True(posDoc.GripDrag(pos.Handle, 1, P(150, 20)).Succeeded);
+            neg = Entity<DxfRotatedDimension>(negDoc, neg.Handle);
+            pos = Entity<DxfRotatedDimension>(posDoc, pos.Handle);
+            Assert.Equal(-1.0, neg.Normal.Z, 9);
+            Assert.Equal(119.9038105677, neg.Measurement, 4);
+            Assert.Equal(pos.Measurement, neg.Measurement, 6);
+
+            IReadOnlyList<CadGrip> negGrips = CadGrips.Of(neg);
+            IReadOnlyList<CadGrip> posGrips = CadGrips.Of(pos);
+            Assert.Equal(posGrips.Count, negGrips.Count);
+
+            for (int i = 0; i < posGrips.Count; i++)
+            {
+                Near(posGrips[i].Point, negGrips[i].Point, 1E-5);
+            }
+
+            // Dimension created under a 30-degree UCS (D3_UCS30_NEGZ_OVR): flipped to -Z with Rotation=150 deg,
+            // DIMOVERRIDE DIMEXE 3 preserves Measurement=100 and world placement.
+            CadDocument ucsDoc = Blank();
+            CadCommandSession ucsSession = Session(ucsDoc);
+            Run(ucsSession, "UCS", "Z", "30");
+            Run(ucsSession, "DLI", "0,0", "100,0", "50,-30");
+            Run(ucsSession, "UCS", "W");
+            DxfRotatedDimension ucsDim = Assert.Single(All<DxfRotatedDimension>(ucsDoc.ModelSpace));
+            ucsDim.Normal = new GeoVector3(0, 0, -1);
+            Assert.Equal(5.0 * Math.PI / 6.0, ucsDim.Rotation, 6);
+
+            Run(ucsSession, "DIMOVERRIDE", "DIMEXE", "3", Enter, new[] { ucsDim.Handle }, Enter);
+            ucsDim = Entity<DxfRotatedDimension>(ucsDoc, ucsDim.Handle);
+            Assert.Equal(-1.0, ucsDim.Normal.Z, 9);
+            Assert.Equal(100.0, ucsDim.Measurement, 4);
+            DxfMText ucsText = Assert.Single(ucsDim.Explode().OfType<DxfMText>());
+            Assert.InRange(ucsText.Location.X, 50.0, 65.0);
+            Assert.InRange(ucsText.Location.Y, -5.0, 5.0);
+            AssertReopens(negDoc);
+            AssertReopens(ucsDoc);
+        }
+
+        [Fact]
+        public void H6_NegativeZAlignedDimensionWithOblique_RedrawsAtWorldAngleMinusOblique()
+        {
+            // AutoCAD 2021 (nit38-acad/probe3.utf8.txt D2_NEGZ_OBL_OVR):
+            // DIMALIGNED (0,0)-(86.60254,50) (world angle 30 deg) with Normal=(0,0,-1) and Oblique=+70 deg
+            // draws extension lines along 30 - 70 = -40 deg (140 deg in world XY), NOT -(30 + 70) = -100 deg (80 deg).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            double x2 = 100.0 * Math.Cos(Math.PI / 6.0);
+            double y2 = 100.0 * Math.Sin(Math.PI / 6.0);
+            Run(session, "DAL", P(0, 0), P(x2, y2), P(20, 80));
+            DxfAlignedDimension aligned = Assert.Single(All<DxfAlignedDimension>(document.ModelSpace));
+            aligned.Normal = new GeoVector3(0, 0, -1);
+            aligned.Oblique = 70.0 * Math.PI / 180.0;
+
+            Run(session, "DIMOVERRIDE", "DIMEXE", "3", Enter, new[] { aligned.Handle }, Enter);
+            aligned = Entity<DxfAlignedDimension>(document, aligned.Handle);
+            Assert.Equal(-1.0, aligned.Normal.Z, 9);
+            Assert.Equal(100.0, aligned.Measurement, 4);
+
+            // Grip 2 is the foot of XLine1 (0,0) on the dimension line along the oblique ray (140 deg).
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(aligned);
+            GeoVector2 ray = grips[2].Point - P(0, 0);
+            double angleDeg = Math.Atan2(ray.Y, ray.X) * 180.0 / Math.PI;
+            Assert.Equal(140.0, angleDeg, 2);
+
+            // Exploded extension line from (0,0) also runs along 140 deg.
+            DxfLine ext1 = aligned
+                .Explode()
+                .OfType<DxfLine>()
+                .OrderBy(l => l.StartPoint.DistanceTo(GeoPoint3.Origin))
+                .First();
+            GeoVector3 extVec = ext1.EndPoint - ext1.StartPoint;
+            double extDeg = Math.Atan2(extVec.Y, extVec.X) * 180.0 / Math.PI;
+            Assert.Equal(140.0, extDeg, 2);
+            AssertReopens(document);
+        }
+
         // --- H7: Ordinate, Radial, Text/AttDef, and Closed 2-Vertex Polylines (DONUT) ---
 
         [Fact]
@@ -692,6 +823,189 @@ namespace OpenCAD2D.UnitTest
             DxfDBText moved = Entity<DxfDBText>(document, mc.Handle);
             Near(new GeoPoint3(17, 4, 0), moved.Position);
             Near(new GeoPoint3(25, 5, 0), moved.AlignmentPoint);
+        }
+
+        [Fact]
+        public void H5_AssociativePathArray_RowGripsCountAndDragUpdateRowsAndSpacing()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", P(0, 0), "2");
+            string item = Assert.Single(All<DxfCircle>(document.ModelSpace)).Handle;
+            Run(session, "LINE", P(0, 0), P(100, 0), Enter);
+            string path = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
+            Run(
+                session,
+                "ARRAYPATH",
+                new[] { item },
+                Enter,
+                new[] { path },
+                "AS",
+                "Y",
+                "M",
+                "M",
+                "I",
+                "25",
+                "3",
+                "R",
+                "3",
+                "15",
+                Enter,
+                "X"
+            );
+            DxfBlockReference arrayRef = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+
+            // 4 grips: Insertion (0,0), ItemSpacing (25,0), RowCount (0,30), RowSpacing (0,15).
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(arrayRef);
+            Assert.Equal(4, grips.Count);
+            Near(P(0, 0), grips.Single(g => g.Kind == CadGripKind.Insertion).Point, 1E-6);
+            Near(P(25, 0), grips.Single(g => g.Role == CadGripRole.ArrayPathItemSpacing).Point, 1E-6);
+            Near(P(0, 30), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+            Near(P(0, 15), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+
+            // Drag RowCount grip from (0,30) to (0,60) -> 5 rows at spacing 15.
+            int rowCountGrip = grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Index;
+            Assert.True(document.GripDrag(arrayRef.Handle, rowCountGrip, P(0, 60)).Succeeded);
+            grips = CadGrips.Of(Entity<DxfBlockReference>(document, arrayRef.Handle));
+            Assert.Equal(4, grips.Count);
+            Near(P(0, 60), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+            Near(P(0, 15), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+
+            // Drag RowSpacing grip from (0,15) to (0,20) -> 5 rows at spacing 20 -> RowCount moves to (0,80).
+            int rowSpacingGrip = grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Index;
+            Assert.True(document.GripDrag(arrayRef.Handle, rowSpacingGrip, P(0, 20)).Succeeded);
+            grips = CadGrips.Of(Entity<DxfBlockReference>(document, arrayRef.Handle));
+            Near(P(0, 20), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+            Near(P(0, 80), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+
+            // Drag RowSpacing negative to (0,-15) -> 5 rows at spacing -15 -> RowCount at (0,-60).
+            rowSpacingGrip = grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Index;
+            Assert.True(document.GripDrag(arrayRef.Handle, rowSpacingGrip, P(0, -15)).Succeeded);
+            grips = CadGrips.Of(Entity<DxfBlockReference>(document, arrayRef.Handle));
+            Near(P(0, -15), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+            Near(P(0, -60), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+
+            // Drag RowCount while RowSpacing is negative from (0,-60) to (0,-45) -> 4 rows (not 1).
+            rowCountGrip = grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Index;
+            Assert.True(document.GripDrag(arrayRef.Handle, rowCountGrip, P(0, -45)).Succeeded);
+            grips = CadGrips.Of(Entity<DxfBlockReference>(document, arrayRef.Handle));
+            Assert.Equal(4, grips.Count);
+            Near(P(0, -45), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+            Near(P(0, -15), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+
+            // Drag RowSpacing while already negative from (0,-15) to (0,-20) -> keeps negative sign (-20, RowCount at (0,-60)).
+            rowSpacingGrip = grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Index;
+            Assert.True(document.GripDrag(arrayRef.Handle, rowSpacingGrip, P(0, -20)).Succeeded);
+            grips = CadGrips.Of(Entity<DxfBlockReference>(document, arrayRef.Handle));
+            Assert.Equal(4, grips.Count);
+            Near(P(0, -20), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+            Near(P(0, -60), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+            AssertReopens(document);
+        }
+
+        [Fact]
+        public void H5_AssociativePathArrayDivide_RowGripsSurviveRowMajorItemOrder()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "CIRCLE", P(0, 0), "2");
+            string item = Assert.Single(All<DxfCircle>(document.ModelSpace)).Handle;
+            Run(session, "LINE", P(0, 0), P(100, 0), Enter);
+            string path = Assert.Single(All<DxfLine>(document.ModelSpace)).Handle;
+            Run(
+                session,
+                "ARRAYPATH",
+                new[] { item },
+                Enter,
+                new[] { path },
+                "AS",
+                "Y",
+                "M",
+                "D",
+                "I",
+                "3",
+                "R",
+                "3",
+                "15",
+                Enter,
+                "X"
+            );
+
+            // Reorder the AcDbAssocArrayItem chunks inside the DXF text from index-major ((0,0),(0,1),(0,2),(1,0)...)
+            // to row-major ((0,0),(1,0),(2,0),(0,1),(1,1),(2,1),(0,2),(1,2),(2,2)).
+            string dxf = ReorderAssocArrayItemsRowMajor(document.Database.ToText());
+            DxfDatabase reopened = DxfDatabase.Parse(dxf);
+            DxfBlockReference arrayRef = Assert.Single(reopened.ModelSpace.OfType<DxfBlockReference>());
+
+            // Divide path array with 3 rows must expose Insertion (0,0), RowCount (0,30) and RowSpacing (0,15).
+            IReadOnlyList<CadGrip> grips = CadGrips.Of(arrayRef);
+            Assert.Equal(3, grips.Count);
+            Near(P(0, 0), grips.Single(g => g.Kind == CadGripKind.Insertion).Point, 1E-6);
+            Near(P(0, 30), grips.Single(g => g.Role == CadGripRole.ArrayPathRowCount).Point, 1E-6);
+            Near(P(0, 15), grips.Single(g => g.Role == CadGripRole.ArrayPathRowSpacing).Point, 1E-6);
+        }
+
+        private static string ReorderAssocArrayItemsRowMajor(string dxfText)
+        {
+            string normalized = dxfText.Replace("\r\n", "\n");
+            string[] lines = normalized.Split('\n');
+            var starts = new List<int>();
+
+            for (int i = 0; i + 1 < lines.Length; i += 2)
+            {
+                if (lines[i].Trim() == "100" && lines[i + 1].Trim() == "AcDbAssocArrayItem")
+                {
+                    starts.Add(i);
+                }
+            }
+
+            Assert.Equal(9, starts.Count);
+            int itemsEnd = starts[starts.Count - 1];
+
+            for (int i = itemsEnd + 2; i + 1 < lines.Length; i += 2)
+            {
+                string code = lines[i].Trim();
+
+                if (code == "0" || code == "100" || code == "102")
+                {
+                    itemsEnd = i;
+                    break;
+                }
+            }
+
+            var chunks = new List<(int Row, int Index, string[] Slice)>();
+
+            for (int c = 0; c < starts.Count; c++)
+            {
+                int from = starts[c];
+                int to = c + 1 < starts.Count ? starts[c + 1] : itemsEnd;
+                string[] slice = new string[to - from];
+                Array.Copy(lines, from, slice, 0, slice.Length);
+                int index = int.Parse(slice[5].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+                int row = int.Parse(slice[7].Trim(), System.Globalization.CultureInfo.InvariantCulture);
+                chunks.Add((row, index, slice));
+            }
+
+            chunks.Sort((a, b) => a.Row != b.Row ? a.Row.CompareTo(b.Row) : a.Index.CompareTo(b.Index));
+
+            var output = new List<string>(lines.Length);
+
+            for (int i = 0; i < starts[0]; i++)
+            {
+                output.Add(lines[i]);
+            }
+
+            foreach ((int _, int _, string[] slice) in chunks)
+            {
+                output.AddRange(slice);
+            }
+
+            for (int i = itemsEnd; i < lines.Length; i++)
+            {
+                output.Add(lines[i]);
+            }
+
+            return string.Join("\n", output);
         }
     }
 }

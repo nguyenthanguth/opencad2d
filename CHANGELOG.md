@@ -4,6 +4,22 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `ERASE` and `EXPLODE` on associative dimensions now release `DIMASSOC` and persistent reactors immediately before erasing, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** Properties (`Misc`) and `QSELECT` now expose the read-only `Associative` (`Yes`/`No`) property on dimensions (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` now reports `associative: partial` for partially associative dimensions, and `DIMREASSOCIATE` `[Disassociated]` includes partially associative dimensions alongside untied ones (`docs/presenter/editing.md`).
+- **FIXED.** `DIMREASSOCIATE` now accepts `PER` and `TAN` snaps (storing `75 = 0`) and updates reassociated points when their source entities move (`docs/presenter/editing.md`).
+- **FIXED.** `DIMREASSOCIATE` on radial, diametric and jogged dimensions now writes `Object selected is not an arc or circle.` when a non-arc/non-circle is picked (`docs/presenter/editing.md`).
+- **FIXED.** `DIMREASSOCIATE` `<next>` point prompts now refuse unrecognised text with AutoCAD 2021's `Invalid input.` / `Invalid point input.` messages (`docs/presenter/editing.md`).
+- **FIXED.** Associative dimensions now support `INS` (`Insertion`, `72 = 7` on `TEXT`/`MTEXT`/`ATTDEF`/`INSERT`) and `APP` (`ApparentIntersection`, `72 = 11`) snaps and follow edits to their source entities (`docs/presenter/editing.md`).
+- **NEW.** Registered legacy system variable `DIMASO` (`ON`/`OFF`), printing `DIMASO support will be discontinued, DIMASSOC has been set to 0.` (or `1.`) and syncing `DIMASSOC` accordingly (`docs/presenter/editing.md`).
+- **BREAKING.** Removed the non-AutoCAD `-DIMDISASSOCIATE` command; scripts and AutoLISP calling it now get `Unknown command`, as in AutoCAD 2021 — use `DIMDISASSOCIATE` instead (`docs/presenter/editing.md`).
+- **FIXED.** AutoLISP `getpoint` without a base point now accepts direct distance from `LASTPOINT` (including over ambiguous numeric `initget` prefixes such as `(initget "10 12")` with `1`) (`docs/presenter/lisp.md`).
+- **FIXED.** Stretching or grip-dragging one extension origin of an associative dimension off its object now drops only the moved tie while keeping remaining origins associated (`docs/presenter/editing.md`).
+- **FIXED.** Associative dimension edits now emit AutoCAD 2021's disassociation notices (`Dimension disassociated.`, `Dimension extension disassociated.`, or `<N> dimension extensions disassociated.`) across edit commands and after AutoLISP `entmod` returns (`docs/presenter/editing.md`).
+- **FIXED.** Trans-spatial dimension associativity through Paper Space viewports now supports `DIMORDINATE` (tying point 0 to the viewport's model UCS origin), `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED` (scaling chord radii by the viewport scale on `DIMREGEN`), `DIMARC`, `DIMANGULAR` and `<select object>` picks (`docs/presenter/editing.md`).
+- **FIXED.** `-DIMSTYLE Apply`, `DIMUPDATE` and `DIMOVERRIDE Clear` on trans-spatial associative dimensions now update the negative viewport `DIMLFAC` and re-place the dimension against the viewport's current scale and view, while property edits (`CHPROP`) keep associativity and the prior `DIMLFAC` until `DIMREGEN` (`docs/presenter/editing.md`).
+- **FIXED.** `BREAK` splitting a line, arc or light polyline now transfers far-end associative dimension `StartPoint`/`Endpoint` references to the newly created piece instead of shrinking to the break point (`docs/presenter/editing.md`).
+- **FIXED.** In-place `MIRROR` of an arc now swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions do not flip (`docs/presenter/editing.md`).
 - **FIXED.** AutoLISP `(initget 129)` returns `""` on Enter across `get*`, and `(initget 128)` on `getpoint`/`getcorner` returns numeric text instead of direct distance (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `initget` keyword matching handles first-capital runs, short prefixes, ambiguity prompts, display-only `,` tails, bad comma abbreviations and mid-word `_` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `getint`, `getreal`, `getpoint`, `getcorner`, `getangle` and `getorient` re-prompt messages match AutoCAD 2021 with and without keywords or base points (`docs/presenter/lisp.md`).
@@ -17,7 +33,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** AutoLISP `(cvunit)` now follows AutoCAD's `acad.unt` unit names: adds `sq_`/`cu_`/`square_`/`cubic_` forms (such as `sq_ft`, `sq_inch`, `cu_in`, `square_feet`), `acre`, `hectare`, `liter`, `gallon`, `oz`, `week`, `'` and `"`, and drops non-`acad.unt` names (`lbs`, `deg`, `rad`, `gradian`, `s`, `h`, `d`) (`docs/presenter/lisp.md`).
 - **FIXED.** `CAL` now reads and assigns AutoLISP variables (`x=expr`), AutoLISP adds `(cal "expr")`, and `QuickCalc` evaluates against the active drawing session (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).
 - **FIXED.** `CAL` `cur` and snap functions preserve 3D Z/`ELEVATION` in UCS, `mee`/`dee`/`vee`/`vee1`/`ille` use AutoCAD prompts, snaps accept leading `_`, empty Enter re-prompts `>> Expression:`, and nested `CAL` writes its result normally (`docs/presenter/editing.md`).
-- **FIXED.** `QSELECT` now includes `Annotative scale` in `PropertiesOf("Leader")` when a drawing holds both plain and annotative `LEADER` entities (`docs/presenter/editing.md`).
+- **FIXED.** A mirrored (`-Z`) aligned dimension with an oblique angle now draws its extension lines at the angle AutoCAD 2021 draws them (`docs/presenter/editing.md`).
+- **FIXED.** `DIMEDIT` `Oblique` on mirrored (flipped `-Z`) linear and aligned dimensions now applies the typed angle around the flipped normal, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `DIMEDIT` `Oblique` with an angle perpendicular or parallel to the dimension line now stores an obliquing angle of `0` on any dimension, as AutoCAD 2021 does (`docs/presenter/editing.md`).
+- **FIXED.** `DIMJOGLINE` on mirrored (flipped `-Z`) rotated dimensions with oblique extension lines now lands picked and default jogs on the mirrored dimension line, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `TRIM` and `EXTEND` now trim and extend mirrored (flipped `-Z`) linear and aligned dimensions along their mirrored dimension line and oblique extension lines, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** Associative path-array row grips now survive row-major item order in Divide arrays and preserve row count and negative row spacing when dragged while row spacing is negative (`docs/presenter/editing.md`).
+- **FIXED.** The Properties list of `QSELECT` for `Leader` now includes `Annotative scale` when a drawing holds both plain and annotative `LEADER` entities (`docs/presenter/editing.md`).
 - **FIXED.** `-ATTDEF` `Multiple lines` with a fixed-height style now keeps both the definition/MTEXT height and `TEXTSIZE` at the style's fixed height even when `Height` is typed, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `-PLOTSTAMP` `User Fields` now always prompts `Enter user field 1 <>:` / `Enter user field 2 <>:`, clears a field on Enter, and stores `.` and `<>` literally, matching AutoCAD 2021 (`docs/presenter/plot.md`).
 - **FIXED.** `PLOTROTMODE` now accepts any signed 16-bit integer (including `3`) from AutoLISP `setvar` and omits DXF persistence (reopening as `2`) as AutoCAD 2021 does, and the five stored-only plot variables are documented as kept without acting on them (`docs/presenter/editing.md`).
@@ -25,16 +47,23 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** AutoLISP `ssadd` now uses a warm handle-index fast path, bringing 100 000 adds from 103–168 ms down to 12–52 ms (`docs/presenter/lisp.md`).
 - **FIXED.** `BURST` now leaves `ByBlock` lineweight unchanged and creates single-line attribute `TEXT`s with `ByLayer` transparency and lineweight, matching AutoCAD 2021's `burst.lsp` (`docs/presenter/editing.md`).
 - **FIXED.** AutoLISP `entmake` and `entmod` of an `ARC` now wrap angles `50` and `51` into `[0, 2π)` (`[0, 360)` degrees in DXF), matching AutoCAD 2021 (`docs/presenter/lisp.md`).
-- **FIXED.** AutoLISP `getangle` and `getorient` now apply `ANGBASE`/`ANGDIR` to typed angles (with `<<`/`<<<` overrides returning the angle directly) and always return radians counter-clockwise (from `ANGBASE` for `getangle`, from east for `getorient`) (`docs/presenter/lisp.md`).
-- **FIXED.** AutoLISP `getdist` now measures 3D Euclidean distance by default (honouring base Z, typed Z and `ELEVATION`) and enforces `(initget 64)` to project to 2D and reject 3D coordinates (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getangle` and `getorient` now apply `ANGBASE`/`ANGDIR` (with `<<`/`<<<` overrides) and return counter-clockwise radians from `ANGBASE` or east (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getdist` now measures 3D Euclidean distance by default, honouring base Z, typed Z and `ELEVATION` (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getdist` now enforces `(initget 64)` to project to 2D and reject 3D coordinates (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `getpoint` and `getcorner` now enforce `LIMCHECK = 1` (`**Outside limits`) unless `(initget 8)` is set (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `getdist`, `getangle` and `getorient` now prefer valid numeric/angle input over matching `initget` keywords (`docs/presenter/lisp.md`).
-- **FIXED.** Point input and AutoLISP `getpoint`/`getcorner` now support 3D absolute/relative/world cylindrical (`r<ang,z`) and spherical (`r<ang1<ang2`) coordinates, and relative `@` input without a base point inherits `LASTPOINT`'s Z (`docs/presenter/lisp.md`).
-- **FIXED.** AutoLISP `getreal` now parses fractions (`1/2`, `-1/2`, `1-1/2`) regardless of `LUNITS`, enforces exponent bounds `[-99, 99]`, and accepts tiny nonzero values (`1e-13`, `1e-99`) under `(initget 2)`/`(initget 6)` (`docs/presenter/lisp.md`).
-- **FIXED.** AutoLISP `command-s` now honours `PAUSE` (`"\\"`) at the prompt where it appears before feeding subsequent arguments, drops trailing `PAUSE` after the command ends, and starts its named command cleanly when another `(command)` is still open (`docs/presenter/lisp.md`).
+- **FIXED.** Point input and AutoLISP `getpoint`/`getcorner` now support 3D absolute, relative and world cylindrical (`r<ang,z`) and spherical (`r<ang1<ang2`) coordinates (`docs/presenter/lisp.md`).
+- **FIXED.** Relative `@` point input without a base point now inherits `LASTPOINT`'s Z (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getreal` now parses fractions (`1/2`, `-1/2`, `1-1/2`) regardless of `LUNITS` (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getreal` now enforces exponent bounds `[-99, 99]` (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getreal` (and positive-number prompts) now accept tiny nonzero values (`1e-13`, `1e-99`) under `(initget 2)`/`(initget 6)`, refusing only exact `0` (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `command-s` now honours `PAUSE` (`"\\"`) in place before feeding later arguments and drops trailing `PAUSE` after the command ends (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `command-s` now suspends and restores an open `(command)` cleanly when called inside the same expression (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `command`, `vl-cmdf` and `command-s` now accept `(ename pt)` entity-pick lists (with `pt` in the current UCS) at selection and single-object prompts such as `OFFSET`, `TRIM` and `ERASE`, matching AutoCAD 2021 (`docs/presenter/lisp.md`).
 - **FIXED.** User-defined `defun c:` commands can now be invoked transparently (`'name`, `'_name`, `'_.name`) inside active commands, feeding their return values back to the interrupted prompt without a `Resuming` line (`docs/presenter/lisp.md`).
-- **FIXED.** AutoLISP `vl-cmdf` now raises `invalid data type or data overflow:` on bad symbols/functions and returns `nil` after `Application ERROR: Invalid entity/point list.` / `Invalid type sent as command input` on bad lists or `T`, while idle `(command)` and `(vl-cmdf)` write `*Cancel*` and `(command-s)` is a no-op (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vl-cmdf` now raises `invalid data type or data overflow:` on unsupported symbols or functions (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vl-cmdf` now returns `nil` after `Application ERROR: Invalid entity/point list.` or `Invalid type sent as command input` on bad lists or `T` (`docs/presenter/lisp.md`).
+- **FIXED.** Idle `(command)` and `(vl-cmdf)` with no arguments now write `*Cancel*` while `(command-s)` is a no-op (`docs/presenter/lisp.md`).
 - **NEW.** Added `PSETUPIN` and `-PSETUPIN` to import named page setups from DWG/DWT/DXF drawings with `?`, wildcards and `Redefine it? [Yes/No] <N>:` prompts (`docs/presenter/plot.md`).
 - **FIXED.** `-PUBLISH` now prompts `Enter name of sheet list <>:`, accepts paths with spaces and default `.dsd` extension, remembers the last sheet list opened, and repeats on missing files (`docs/presenter/plot.md`).
 - **FIXED.** `-PLOTSTAMP` now matches AutoCAD 2021 startup defaults (`Times New Roman`, `my plot log.log`), prompt formatting (`[...] :`, `<>:`), `Value must be positive and nonzero.` on non-positive text height, and silent exit on invalid keywords or offsets (`docs/presenter/plot.md`).

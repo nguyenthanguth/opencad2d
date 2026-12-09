@@ -796,14 +796,15 @@ Stamp plot scale? [Yes/No] <No>:
 ```
 
 User Fields always asks `Enter user field 1 <>:` and `Enter user field 2 <>:` even after values are set; pressing Enter
-takes the empty default and clears the field, while `.` or `<>` is stored literally (matching AutoCAD 2021). Log file asks `Write plot stamp to log file? [Yes/No] <Yes>:` and `Enter log file path <my plot log.log>:`.
-LOCation asks `Enter location [TL/TR/BL/BR] <BL>:`, `Enter stamp orientation [Horizontal/Vertical] <Horizontal>:`, `Stamp
-upside-down? [Yes/No] <No>:`, `Specify plot stamp offset <0.1000,0.1000>:` and `Specify offset relative to [paper
-Border/printable Area] <printable Area>:`. Text Properties asks the font (`Times New Roman`), the height (`0.2000`; `0` or
-negative prints `Value must be positive and nonzero.` and re-prompts) and `Place plot stamp on single line? [Yes/No] <No>:`.
-UNits asks `Enter measurement units [Inches/Millimeters/Pixels] <Inches>:`; the offset and the height are in those units, a
-pixel being 1/96 inch. Typing an invalid keyword at any option or Yes/No prompt, or a non-pair offset at `Specify plot stamp
-offset`, exits `-PLOTSTAMP` silently as AutoCAD 2021 does.
+takes the empty default and clears the field, while `.` or `<>` is stored literally (matching AutoCAD 2021). Log file
+asks `Write plot stamp to log file? [Yes/No] <Yes>:` and `Enter log file path <my plot log.log>:`. LOCation asks `Enter
+location [TL/TR/BL/BR] <BL>:`, `Enter stamp orientation [Horizontal/Vertical] <Horizontal>:`, `Stamp upside-down?
+[Yes/No] <No>:`, `Specify plot stamp offset <0.1000,0.1000>:` and `Specify offset relative to [paper Border/printable
+Area] <printable Area>:`. Text Properties asks the font (`Times New Roman`), the height (`0.2000`; `0` or negative
+prints `Value must be positive and nonzero.` and re-prompts) and `Place plot stamp on single line? [Yes/No] <No>:`.
+UNits asks `Enter measurement units [Inches/Millimeters/Pixels] <Inches>:`; the offset and the height are in those
+units, a pixel being 1/96 inch. Typing an invalid keyword at any option or Yes/No prompt, or a non-pair offset at
+`Specify plot stamp offset`, exits `-PLOTSTAMP` silently as AutoCAD 2021 does.
 
 While the stamp is on, PLOT, -PLOT, EXPORTPDF and -EXPORT give the PDF they write a copy of it
 ([`CadPlotSettings.PlotStamp`](xref:OpenCAD2D.CadPlotSettings)), and OpenCAD2D PDF draws it as text using font fallback for

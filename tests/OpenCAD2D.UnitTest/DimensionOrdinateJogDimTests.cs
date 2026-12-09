@@ -302,6 +302,60 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void DimJogLine_OnNegativeZRotatedObliqueDimension_LandsOnMirroredDimensionLine_AsAutoCad2021()
+        {
+            // AutoCAD 2021 (accoreconsole, DLI (0,0)-(100,0) _R 150 (50,-30) + DIMEDIT _O 75 + MIRROR3D _XY):
+            // Normal=(0,0,-1), Rotation=30 deg (world line angle 150 deg), Oblique=225 deg (world ext lines -75 deg),
+            // DimLinePoint=(118.660254, -69.641016):
+            // - Explicit pick (20, -20) -> XDATA 1010 = (23.1699, -14.5096) on the 150 deg dimension line.
+            // - Default Enter -> XDATA 1010 lands on the 150 deg dimension line between q1 (~(0.36,-1.34)) and text (~(59.51,-35.49)).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DLI", P(0, 0), P(100, 0), "R", "150", P(50, -30));
+            DxfRotatedDimension explicitDim = Assert.Single(All<DxfRotatedDimension>(document.ModelSpace));
+            explicitDim.Normal = new GeoVector3(0, 0, -1);
+            explicitDim.Rotation = Math.PI / 6.0;
+            explicitDim.Oblique = 225.0 * Math.PI / 180.0;
+            explicitDim.DimLinePoint = new GeoPoint3(118.6602540378443, -69.64101615137749, 0.0);
+            Run(session, "DIMOVERRIDE", "DIMEXE", "0.18", Enter, new[] { explicitDim.Handle }, Enter);
+
+            Run(session, "DIMJOGLINE", new[] { explicitDim.Handle }, P(20, -20));
+            explicitDim = Entity<DxfRotatedDimension>(document, explicitDim.Handle);
+            IReadOnlyList<DxfTypedValue> jog = explicitDim.GetXDataForApplication("ACAD_DSTYLE_DIMJAG_POSITION");
+            Assert.NotNull(jog);
+            double jx = double.Parse(jog[4].Value, CultureInfo.InvariantCulture);
+            double jy = double.Parse(jog[5].Value, CultureInfo.InvariantCulture);
+            Assert.Equal(23.169873, jx, 4);
+            Assert.Equal(-14.509619, jy, 4);
+
+            // Default Enter on a fresh -Z rotated oblique dimension lands on the same mirrored dimension line.
+            Run(session, "DLI", P(0, 0), P(100, 0), "R", "150", P(50, -30));
+            DxfRotatedDimension defaultDim = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            defaultDim.Normal = new GeoVector3(0, 0, -1);
+            defaultDim.Rotation = Math.PI / 6.0;
+            defaultDim.Oblique = 225.0 * Math.PI / 180.0;
+            defaultDim.DimLinePoint = new GeoPoint3(118.6602540378443, -69.64101615137749, 0.0);
+            Run(session, "DIMOVERRIDE", "DIMEXE", "0.18", Enter, new[] { defaultDim.Handle }, Enter);
+
+            Run(session, "DIMJOGLINE", new[] { defaultDim.Handle }, Enter);
+            defaultDim = Entity<DxfRotatedDimension>(document, defaultDim.Handle);
+            IReadOnlyList<DxfTypedValue> defJog = defaultDim.GetXDataForApplication("ACAD_DSTYLE_DIMJAG_POSITION");
+            Assert.NotNull(defJog);
+            double dx = double.Parse(defJog[4].Value, CultureInfo.InvariantCulture);
+            double dy = double.Parse(defJog[5].Value, CultureInfo.InvariantCulture);
+
+            // Must lie on the -30 deg (150 deg) line through (118.660254, -69.641016):
+            // cross((p - dimLinePt), (cos(-30), sin(-30))) == 0, and between q1.x (~0.36) and text.x (~59.51).
+            double distFromLine = Math.Abs(
+                (dx - 118.6602540378443) * (-0.5) - (dy - -69.64101615137749) * (Math.Sqrt(3.0) / 2.0)
+            );
+            Assert.True(distFromLine < 1E-5, "Default jog off dimension line by " + distFromLine);
+            Assert.InRange(dx, 20.0, 40.0);
+            Assert.InRange(dy, -25.0, -12.0);
+            AssertReopens(document);
+        }
+
+        [Fact]
         public void Dim_ALinePickedIsDimensioned_LevelOrAlongItByWhereTheLineIsPut_AndASecondLineGivesTheAngle()
         {
             CadDocument document = Blank();

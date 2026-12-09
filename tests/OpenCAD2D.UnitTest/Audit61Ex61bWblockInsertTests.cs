@@ -103,12 +103,12 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void H3_DashWblock_OverwritePromptRejectsInvalidInput_CancelsOnNo_ReplacesOnYes_AndHonorsExpert()
+        public void H3_DashWblock_OverwritePromptRejectsInvalidInputAndCancelsOnNo()
         {
             DxfDatabase db = CadTemplate.CreateMetric();
             db.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10.0, 0.0, 0.0)));
             CadDocument document = CadDocument.From(db, Path.Combine(_folder, "source.dwg"));
-            string noExt = Path.Combine(_folder, "wb_over");
+            string noExt = Path.Combine(_folder, "wb_over_no");
             string expectedDwg = noExt + ".dwg";
 
             CadCommandSession session = Start(document, "-WBLOCK", noExt, "*");
@@ -125,17 +125,47 @@ namespace OpenCAD2D.UnitTest
             Run(session, "N");
             Assert.False(session.IsRunning);
             Assert.Equal(originalBytes, File.ReadAllBytes(expectedDwg));
+        }
 
-            // Answering Yes replaces the file.
+        [Fact]
+        public void H3_DashWblock_OverwritePromptReplacesOnYes()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10.0, 0.0, 0.0)));
+            CadDocument document = CadDocument.From(db, Path.Combine(_folder, "source.dwg"));
+            string expectedDwg = Path.Combine(_folder, "wb_over_yes.dwg");
+
+            CadCommandSession session = Start(document, "-WBLOCK", expectedDwg, "*");
+            Assert.False(session.IsRunning);
+            Assert.Single(DwgReader.Open(expectedDwg).ModelSpace.OfType<DxfLine>());
+
             db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(5, 5, 0)));
-            Run(session, "-WBLOCK", expectedDwg, "Y", "*");
+            Run(session, "-WBLOCK", expectedDwg);
+            Assert.Equal(expectedDwg + " already exists, do you want to replace it? [Yes/No] <N>:", session.PromptText);
+            Run(session, "Y", "*");
             Assert.False(session.IsRunning);
             Assert.Equal(2, DwgReader.Open(expectedDwg).ModelSpace.OfType<DxfLine>().Count());
+        }
 
-            // EXPERT >= 2 suppresses the overwrite prompt.
+        [Fact]
+        public void H3_DashWblock_Expert2SuppressesOverwritePrompt()
+        {
+            DxfDatabase db = CadTemplate.CreateMetric();
+            db.ModelSpace.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(10.0, 0.0, 0.0)));
+            CadDocument document = CadDocument.From(db, Path.Combine(_folder, "source.dwg"));
+            string expectedDwg = Path.Combine(_folder, "wb_over_expert.dwg");
+
+            CadCommandSession session = Start(document, "-WBLOCK", expectedDwg, "*");
+            Assert.False(session.IsRunning);
+            Assert.Single(DwgReader.Open(expectedDwg).ModelSpace.OfType<DxfLine>());
+
+            db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 5, 0), new GeoPoint3(5, 5, 0)));
+            int before = session.History.Count;
             Run(session, "EXPERT", "2");
             Run(session, "-WBLOCK", expectedDwg, "*");
             Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History.Skip(before), line => line.Contains("already exists"));
+            Assert.Equal(2, DwgReader.Open(expectedDwg).ModelSpace.OfType<DxfLine>().Count());
         }
 
         [Fact]

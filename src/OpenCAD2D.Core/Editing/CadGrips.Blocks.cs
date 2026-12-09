@@ -982,10 +982,21 @@ namespace OpenCAD2D
                     }
 
                     GeoVector2 rowUnit = new GeoVector2(rowVec.X / rowLen, rowVec.Y / rowLen);
+
+                    if (array.RowSpacing < 0.0)
+                    {
+                        rowUnit = new GeoVector2(-rowUnit.X, -rowUnit.Y);
+                    }
+
                     double along = (local.X - p0.X) * rowUnit.X + (local.Y - p0.Y) * rowUnit.Y;
 
                     if (grip.Role == CadGripRole.ArrayPathRowCount)
                     {
+                        if (Math.Abs(array.RowSpacing) <= least)
+                        {
+                            return CadEditResult.Refuse("Row spacing cannot be zero.");
+                        }
+
                         array.Rows = Math.Max(1, (int)Math.Round(along / array.RowSpacing) + 1);
                     }
                     else

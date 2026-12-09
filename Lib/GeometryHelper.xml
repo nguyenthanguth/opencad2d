@@ -84935,6 +84935,9 @@
         <member name="M:GeometryHelper.Dxf.DxfDimension.TiedObjects(GeometryHelper.Dxf.DxfDimAssoc)">
             <summary>The handles of the objects a DIMASSOC names, each once, in the order of its references.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.ReferencedHandles(GeometryHelper.Dxf.DxfOsnapPointRef)">
+            <summary>The non-null handles named by a point reference and any chained last-point reference.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.React(GeometryHelper.Dxf.DxfFile,System.String,System.String,System.Boolean)">
             <summary>Puts a DIMASSOC among the reactors of an object of the drawing, or takes it out; nothing for an object the drawing has not, or has erased.</summary>
         </member>

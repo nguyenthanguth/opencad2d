@@ -52,15 +52,21 @@ namespace OpenCAD2D
             }
 
             DxfEntity picked;
+            DxfViewport throughVp = null;
             GeoPoint2 center;
+            GeoPoint2 modelCenter;
             double radius;
             double start;
+            double modelStart;
             double sweep;
             int marker = 0;
 
             while (true)
             {
-                yield return CadPrompt.ForEntity("Select arc or polyline arc segment").MissingQuietly();
+                yield return CadPrompt
+                    .ForEntity("Select arc or polyline arc segment")
+                    .ThroughViewports()
+                    .MissingQuietly();
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -68,25 +74,48 @@ namespace OpenCAD2D
                 }
 
                 picked = c.Document.FindEntity(c.Input.Handles[0]);
+                DxfViewport vp =
+                    c.Input.ViewportHandle != null
+                        ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                        : null;
 
                 if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
                 {
-                    center = new GeoPoint2(arc.Center.X, arc.Center.Y);
-                    radius = arc.Radius;
-                    start = arc.StartAngle;
+                    modelCenter = new GeoPoint2(arc.Center.X, arc.Center.Y);
+                    modelStart = arc.StartAngle;
                     sweep = Turned(arc.EndAngle - arc.StartAngle);
                     sweep = sweep <= 1E-12 ? 2.0 * Math.PI : sweep;
+
+                    if (vp != null)
+                    {
+                        throughVp = vp;
+                        center = CadViewports.ToPaper(vp, modelCenter);
+                        radius = arc.Radius * CadDimAssociation.ViewportScale(vp);
+                        GeoPoint2 startPaper = CadViewports.ToPaper(vp, P2(arc.StartPoint));
+                        start = Math.Atan2(startPaper.Y - center.Y, startPaper.X - center.X);
+                    }
+                    else
+                    {
+                        center = modelCenter;
+                        radius = arc.Radius;
+                        start = modelStart;
+                    }
+
                     break;
                 }
+
+                GeoPoint2? pickedModel = c.Input.IsPickedAt
+                    ? (vp != null ? CadViewports.ToModel(vp, c.Input.Point) : c.Input.Point)
+                    : (GeoPoint2?)null;
 
                 if (
                     picked is DxfPolyline polyline
                     && CadDimAssociation.ArcSegmentAt(
                         polyline,
-                        c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null,
-                        out center,
-                        out radius,
-                        out start,
+                        pickedModel,
+                        out modelCenter,
+                        out double modelRadius,
+                        out modelStart,
                         out sweep,
                         out marker
                     )
@@ -94,11 +123,32 @@ namespace OpenCAD2D
                 {
                     // The arc segment of a polyline picked, measured as an arc: a segment of a polyline runs the way its bulge says,
                     // but the arc is taken counter-clockwise from its start, as AutoCAD 2021 writes it.
+                    if (vp != null)
+                    {
+                        throughVp = vp;
+                        center = CadViewports.ToPaper(vp, modelCenter);
+                        radius = modelRadius * CadDimAssociation.ViewportScale(vp);
+                        GeoPoint2 startOnModel = new GeoPoint2(
+                            modelCenter.X + modelRadius * Math.Cos(modelStart),
+                            modelCenter.Y + modelRadius * Math.Sin(modelStart)
+                        );
+                        GeoPoint2 startPaper = CadViewports.ToPaper(vp, startOnModel);
+                        start = Math.Atan2(startPaper.Y - center.Y, startPaper.X - center.X);
+                    }
+                    else
+                    {
+                        center = modelCenter;
+                        radius = modelRadius;
+                        start = modelStart;
+                    }
+
                     break;
                 }
 
                 c.Write("Object selected is not an arc or polyline arc segment.");
             }
+
+            ApplyViewportScale(style, throughVp);
 
             double arcStart = start;
             double arcSweep = sweep;
@@ -251,11 +301,34 @@ namespace OpenCAD2D
             // Tied to the arc, the ends of its length and its centre, as AutoCAD 2021 ties an arc length dimension.
             if (handle != null && c.Document.FindEntity(handle) is DxfArcDimension made)
             {
-                CadDimAssociation.Tie(
-                    c,
-                    handle,
-                    CadDimAssociation.ArcLengthEnds(picked, marker, center, arcStart, arcSweep, made)
-                );
+                DxfOsnapPointRef[] ties;
+
+                if (throughVp != null)
+                {
+                    DxfArcDimension arcDim = partial
+                        ? new DxfArcDimension(
+                            P3(CadViewports.ToModel(throughVp, P2(made.CenterPoint))),
+                            P3(CadViewports.ToModel(throughVp, P2(made.XLine1Point))),
+                            P3(CadViewports.ToModel(throughVp, P2(made.XLine2Point))),
+                            P3(CadViewports.ToModel(throughVp, P2(made.ArcPoint))),
+                            string.Empty,
+                            null
+                        )
+                        {
+                            IsPartial = true,
+                        }
+                        : null;
+                    ties = CadDimAssociation.WithViewport(
+                        CadDimAssociation.ArcLengthEnds(picked, marker, modelCenter, modelStart, arcSweep, arcDim),
+                        throughVp
+                    );
+                }
+                else
+                {
+                    ties = CadDimAssociation.ArcLengthEnds(picked, marker, center, arcStart, arcSweep, made);
+                }
+
+                CadDimAssociation.Tie(c, handle, ties);
             }
         }
 

@@ -910,6 +910,16 @@ namespace OpenCAD2D
             string defaultValue = null
         ) => new CadPrompt(CadPromptKind.Selection, message, keywords, defaultValue, null);
 
+        /// <summary>Gets whether an entity prompt on a paper-space layout also picks model-space entities seen through viewports (for trans-spatial dimensions).</summary>
+        internal bool PicksThroughViewports { get; private set; }
+
+        /// <summary>Allows an entity prompt on a paper-space layout to pick model-space entities through viewports.</summary>
+        internal CadPrompt ThroughViewports()
+        {
+            PicksThroughViewports = true;
+            return this;
+        }
+
         /// <summary>Asks for one object: "Select arc or circle:".</summary>
         /// <param name="message">The message.</param>
         /// <param name="keywords">The keywords offered; null for none.</param>
@@ -1547,6 +1557,9 @@ namespace OpenCAD2D
 
         /// <summary>Whether the one object of a selection was picked on the canvas, its <see cref="Point"/> the point it was picked at; false where it was given by its handle.</summary>
         internal bool IsPickedAt { get; set; }
+
+        /// <summary>The handle of the paper-space viewport through which a model-space entity was picked at an entity prompt; null for a direct pick in the working space.</summary>
+        internal string ViewportHandle { get; set; }
 
         /// <summary>The object snap a point answer was picked with (<see cref="CadCommandSession.Feed(CadSnapResult, bool)"/>), which an associative dimension ties its point to; null for a point typed or picked with none.</summary>
         internal CadSnapResult Snap { get; set; }

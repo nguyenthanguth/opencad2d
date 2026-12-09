@@ -932,6 +932,27 @@ namespace OpenCAD2D
                     // The tracking a temporary track point gave was for this point.
                     _trackPoints.Clear();
 
+                    // Dimension commands in Paper Space can pick model-space entities through an active viewport.
+                    string pickedViewport = null;
+
+                    if (
+                        picked.Count == 0
+                        && Prompt.Kind == CadPromptKind.Entity
+                        && Prompt.PicksThroughViewports
+                        && CadViewportSnap.PickThrough(
+                            Document,
+                            Document.WorkingSpace,
+                            point,
+                            PickAperture,
+                            out string modelPicked,
+                            out DxfViewport throughViewport
+                        )
+                    )
+                    {
+                        picked = new[] { modelPicked };
+                        pickedViewport = throughViewport.Handle;
+                    }
+
                     // In the Block Editor a parameter or an action is picked by its glyph, as an object is.
                     if (picked.Count == 0 && Prompt.Kind == CadPromptKind.Selection)
                     {
@@ -985,6 +1006,7 @@ namespace OpenCAD2D
                             {
                                 Shift = shift,
                                 IsPickedAt = true,
+                                ViewportHandle = pickedViewport,
                             },
                             PickEcho,
                             null
@@ -1303,19 +1325,9 @@ namespace OpenCAD2D
                         );
                     }
 
-                    // With no base point, SETVAR's point takes a number as a distance from the last point, as AutoCAD 2021's.
-                    GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
-
-                    // An argument of AutoLISP's command is a number, not a distance towards a cursor it has not got (q2);
-                    // initget bit 128 on getpoint/getcorner also takes a plain number as arbitrary text instead of direct distance.
-                    if (
-                        !_lispFeeding
-                        && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
-                        && measured != null
-                        && TryLength(typed, out double along)
-                    )
+                    if (TryDirectDistance(typed, out GeoPoint2 from, out double along))
                     {
-                        GeoPoint2 reached = AlongTheBand(measured.Value, along);
+                        GeoPoint2 reached = AlongTheBand(from, along);
 
                         if (!reached.IsValid)
                         {
@@ -2605,17 +2617,38 @@ namespace OpenCAD2D
                 case CadPromptKind.Angle:
                     return TryAngle(typed, Prompt, out _);
                 case CadPromptKind.Point:
-                    GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
-                    return TryPoint(typed, out _)
-                        || (
-                            !_lispFeeding
-                            && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
-                            && measured != null
-                            && TryLength(typed, out _)
-                        );
+                    return TryPoint(typed, out _) || TryDirectDistance(typed, out _, out _);
                 default:
                     return false;
             }
+        }
+
+        /// <summary>
+        /// Whether <paramref name="typed"/> is a direct-distance length at the active point prompt, returning the origin
+        /// it is measured from (<see cref="CadPrompt.BasePoint"/> or <see cref="LastPoint"/> when
+        /// <see cref="CadPrompt.FromLastPoint"/> is set) and the parsed distance.
+        /// </summary>
+        private bool TryDirectDistance(string typed, out GeoPoint2 from, out double distance)
+        {
+            // With no base point, SETVAR's point and AutoLISP getpoint take a number as a distance from the last point,
+            // as AutoCAD 2021 does. An argument of AutoLISP's command is a number, not a distance towards a cursor it has
+            // not got (q2); initget bit 128 on getpoint/getcorner also takes a plain number as arbitrary text.
+            GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
+
+            if (
+                !_lispFeeding
+                && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
+                && measured != null
+                && TryLength(typed, out distance)
+            )
+            {
+                from = measured.Value;
+                return true;
+            }
+
+            from = default;
+            distance = 0.0;
+            return false;
         }
 
         /// <summary>Enters AutoCAD 2021's ambiguous-keyword clarification prompt ("A or B? ").</summary>
