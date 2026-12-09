@@ -977,13 +977,12 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row8_EntmodDisassociatingDimensionOrHatch_WritesNoticeAfterReturnValue()
         {
-            // AutoCAD 2021 (probe-entmod.utf8.txt:68-72): (entmod ...) returns its modified DXF list first and then
-            // writes "Dimension disassociated." once after returning; hatch boundary disassociation notices must also
-            // be written after entmod returns rather than dropped.
+            // AutoCAD 2021: (entmod ...) returns its modified DXF list first, then prints the idle "Command:" prompt,
+            // and writes "Dimension disassociated." (or "Dimension extension disassociated.") after that "Command:" line.
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            // 1. Dimension disassociated by entmod
+            // 1. Diametric dimension disassociated by entmod at the Command prompt, followed by another command.
             Run(session, "CIRCLE", P(10, 20), "15");
             Run(session, "DIMDIAMETER", P(10, 35), P(10, 45));
             string dimHandle = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace)).Handle;
@@ -991,16 +990,95 @@ namespace OpenCAD2D.UnitTest
             Run(session, "(setq dd (entlast) dld (entget dd))");
 
             List<string> dimLines = CaptureOutput(session, () =>
-                Run(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))")
-            );
+            {
+                Run(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))");
+                Run(session, "REGEN");
+            });
             Assert.Null(Entity<DxfDiametricDimension>(document, dimHandle).DimAssoc);
+            int dimEchoIndex = dimLines.FindIndex(l => l.StartsWith("Command: (entmod", StringComparison.Ordinal));
             int dimListIndex = dimLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
+            int dimCommandIndex = dimLines.FindIndex(dimListIndex + 1, l => l == "Command:");
             int dimNoticeIndex = dimLines.FindIndex(l => l == "Dimension disassociated.");
-            Assert.True(dimListIndex >= 0, "Expected entmod return list in history.");
-            Assert.True(dimNoticeIndex > dimListIndex, "Expected 'Dimension disassociated.' after entmod return list.");
+            int dimNextCommandIndex = dimLines.FindIndex(l => l == "Command: REGEN");
+            Assert.True(dimEchoIndex >= 0, "Expected entmod echo in history.");
+            Assert.Equal(dimEchoIndex + 1, dimListIndex);
+            Assert.Equal(dimListIndex + 1, dimCommandIndex);
+            Assert.Equal(dimCommandIndex + 1, dimNoticeIndex);
+            Assert.Equal(dimNoticeIndex + 1, dimNextCommandIndex);
             Assert.Single(dimLines, l => l == "Dimension disassociated.");
 
-            // 2. Associative hatch boundary opened by entmod on one boundary line
+            // 2. Linear dimension with one extension moved in (progn (entmod ...) ...) prints after "Command:".
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            Run(session, "DIMLINEAR");
+            Snap(session, P(0.2, 0.1));
+            Snap(session, P(19.8, 0.1));
+            Run(session, P(10, 10));
+            Assert.Equal(3, Assert.Single(All<DxfRotatedDimension>(document.ModelSpace)).DimAssoc.AssociativityFlags);
+            Run(session, "(setq dl (entlast) dll (entget dl))");
+            List<string> extLines = CaptureOutput(session, () =>
+                Run(
+                    session,
+                    "(progn (entmod (subst (cons 13 '(5.0 0.0 0.0)) (assoc 13 dll) dll)) (princ \"\\nIN\\n\") 123)"
+                )
+            );
+            int extValueIndex = extLines.FindIndex(l => l == "123");
+            int extCommandIndex = extLines.FindIndex(extValueIndex + 1, l => l == "Command:");
+            int extNoticeIndex = extLines.FindIndex(l => l == "Dimension extension disassociated.");
+            Assert.True(extValueIndex >= 0, "Expected progn return value in history.");
+            Assert.Equal(extValueIndex + 1, extCommandIndex);
+            Assert.Equal(extCommandIndex + 1, extNoticeIndex);
+            Assert.Single(extLines, l => l == "Dimension extension disassociated.");
+
+            // 3. Routine that waits on (getpoint) after entmod holds the notice until the form returns to "Command:".
+            Run(session, "CIRCLE", P(50, 20), "10");
+            Run(session, "DIMDIAMETER", P(50, 30), P(50, 35));
+            Run(session, "(setq dd2 (entlast) dld2 (entget dd2))");
+            int beforeWait = session.History.Count;
+            Run(
+                session,
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld2))) (assoc 15 dld2) dld2)) (getpoint \"\\nPick pt: \"))"
+            );
+            Assert.DoesNotContain("Dimension disassociated.", session.History.Skip(beforeWait));
+            Run(session, "1,1");
+            List<string> waitLines = session.History.Skip(beforeWait).ToList();
+            int waitValueIndex = waitLines.FindIndex(l => l == "(1.0 1.0 0.0)");
+            int waitCommandIndex = waitLines.FindIndex(waitValueIndex + 1, l => l == "Command:");
+            int waitNoticeIndex = waitLines.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(waitValueIndex >= 0, "Expected getpoint return value in history.");
+            Assert.Equal(waitValueIndex + 1, waitCommandIndex);
+            Assert.Equal(waitCommandIndex + 1, waitNoticeIndex);
+            Assert.Single(waitLines, l => l == "Dimension disassociated.");
+
+            // 4. c: command calling entmod prints "Command:" then "Dimension disassociated." once the command finishes.
+            Run(session, "CIRCLE", P(50, 60), "10");
+            Run(session, "DIMDIAMETER", P(50, 70), P(50, 75));
+            Run(session, "(setq dd3 (entlast) dld3 (entget dd3))");
+            Run(
+                session,
+                "(defun c:testem () (entmod (subst (cons 15 (cdr (assoc 10 dld3))) (assoc 15 dld3) dld3)) (princ))"
+            );
+            List<string> cCmdLines = CaptureOutput(session, () => Run(session, "testem"));
+            Assert.Equal(new[] { "Command: testem", "Command:", "Dimension disassociated." }, cCmdLines);
+
+            // 5. entmod typed at an active command's prompt holds the notice until that command ends.
+            Run(session, "CIRCLE", P(90, 20), "5");
+            Run(session, "DIMDIAMETER", P(90, 25), P(90, 30));
+            Run(session, "(setq dd4 (entlast) dld4 (entget dd4))");
+            int beforeLine = session.History.Count;
+            Run(
+                session,
+                "LINE",
+                "0,0",
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld4))) (assoc 15 dld4) dld4)) '(10.0 0.0 0.0))"
+            );
+            Assert.DoesNotContain("Dimension disassociated.", session.History.Skip(beforeLine));
+            Run(session, Enter);
+            List<string> lineLines = session.History.Skip(beforeLine).ToList();
+            Assert.Equal("Dimension disassociated.", lineLines[lineLines.Count - 1]);
+            Assert.DoesNotContain("Command:", lineLines);
+            Assert.Single(lineLines, l => l == "Dimension disassociated.");
+
+            // 6. Associative hatch boundary opened by entmod on one boundary line.
             Run(session, "LINE", P(100, 0), P(120, 0), Enter);
             Run(session, "LINE", P(120, 0), P(120, 20), Enter);
             Run(session, "LINE", P(120, 20), P(100, 20), Enter);
@@ -1008,19 +1086,18 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, P(110, 10), Enter);
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.True(hatch.Associative);
-            string edgeHandle = All<DxfLine>(document.ModelSpace).First().Handle;
+            string edgeHandle = All<DxfLine>(document.ModelSpace).Last().Handle;
             Run(session, $"(setq el (entget (handent \"{edgeHandle}\")))");
 
             List<string> hatchLines = CaptureOutput(session, () =>
                 Run(session, "(entmod (subst '(11 150.0 50.0 0.0) (assoc 11 el) el))")
             );
             int hatchListIndex = hatchLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
+            int hatchCommandIndex = hatchLines.FindIndex(hatchListIndex + 1, l => l == "Command:");
             int hatchNoticeIndex = hatchLines.FindIndex(l => l == "Hatch boundary associativity removed.");
             Assert.True(hatchListIndex >= 0, "Expected entmod return list in history.");
-            Assert.True(
-                hatchNoticeIndex > hatchListIndex,
-                "Expected 'Hatch boundary associativity removed.' after entmod return list."
-            );
+            Assert.Equal(hatchListIndex + 1, hatchCommandIndex);
+            Assert.Equal(hatchCommandIndex + 1, hatchNoticeIndex);
             Assert.Single(hatchLines, l => l == "Hatch boundary associativity removed.");
         }
     }

@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `(entmod)` disassociation notices (`Dimension disassociated.`, `Dimension extension disassociated.`, `Hatch boundary associativity removed.`) now print after the idle `Command:` prompt once the LISP evaluation finishes (or after the active command ends when invoked at a command prompt), matching AutoCAD 2021 (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).
+- **FIXED.** The `TT` (temporary track point) point modifier now leaves `LASTPOINT` unchanged, so direct distances and `@dx,dy` offsets continue from the prior base point or `LASTPOINT`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `FROM` point modifier `<Offset>:` now preserves Z for 3D direct distance entry (stepping from the base point's Z toward the cursor on `ELEVATION`, or staying planar at the base point's Z under `ORTHOMODE = 1`) and typed offsets (`@dx,dy`, `@dx,dy,dz`, `x,y,z`), including nested `FROM` and AutoLISP `getpoint`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Copying or renumbering an associative dimension tied to an xref object now preserves DXF groups 301 and 302 (xref handles) on its `DIMASSOC` point references (`docs/presenter/editing.md`).
 - **FIXED.** Direct distance entry at command point prompts (`LINE`, `COPY`, `MOVE`, etc.) and AutoLISP `getpoint` now steps in 3D from the origin's Z (the base point's own Z, or `LASTPOINT`'s Z when no base point is set) toward the cursor on the current `ELEVATION` plane (staying planar at the origin's Z under `ORTHOMODE = 1` with a base point or with no cursor), matching AutoCAD 2021 (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).

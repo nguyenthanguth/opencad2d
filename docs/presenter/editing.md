@@ -2166,7 +2166,7 @@ axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an a
 the vertex and at the same share of the angle. Erasing tied objects, or moving/stretching/grip-dragging a dimension off one
 or more tied origins, drops only the affected ties (keeping any remaining origins tied) and writes `Dimension disassociated.`
 when no ties remain, `Dimension extension disassociated.` when one drops while others remain, or `<N> dimension extensions disassociated.`
-when several drop while others remain (matching AutoCAD 2021). Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
+when several drop while others remain (matching AutoCAD 2021; when triggered by AutoLISP `entmod`, the notice prints after the idle `Command:` prompt once evaluation finishes, or after the active command ends if evaluated at a command prompt). Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE` and
 `DIMBASELINE`) prompt `Enter dimension text <...>:` (plus `Enter text location (or press ENTER):` on `DIMANGULAR` and
 `DIMARC`, keeping the measured sector or arc span from the dimension-line point while taking the radius and text position from the text location—drawing one whole arc when the text falls outside—and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`
@@ -4849,7 +4849,7 @@ Any prompt for a point, and "Select objects:" and a prompt for one object, takes
 |---|---|---|
 | FROM | `Base point:`, then `<Offset>:` | the offset point: `@dx,dy`, `@dx,dy,dz`, `@distance<angle` and direct distances at `<Offset>:` are measured from the base point in 3D (preserving Z from the base point, direct-distance ray or typed Z; plain absolute `x,y` takes `ELEVATION`), matching AutoCAD 2021 |
 | M2P, MTP | `First point of mid:`, `Second point of mid:` | the point midway |
-| TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, and while OTRACK is on tracking lines run from the point (even when running OSNAP is off) |
+| TT | `Specify temporary OTRACK point:` | no point: the prompt is asked again, `LASTPOINT` stays unchanged (so direct distances and `@dx,dy` offsets still measure from the prior base point or `LASTPOINT`, as in AutoCAD 2021), and while OTRACK is on tracking lines run from the point (even when running OSNAP is off) |
 | TK, TRACK, TRACKING | `First tracking point:`, then `Next point  (Press ENTER to end tracking):` until Enter | the point tracked: each next point taken square from the one before, along the axis it lies farther along, upright where it lies as far along both |
 | .X .Y .Z .XY .XZ .YZ | `of`, then `(need YZ):` and so on | the coordinates named from the first point, the rest from the second |
 

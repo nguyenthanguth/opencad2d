@@ -130,7 +130,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Holds edit notices produced inside an AutoLISP call (such as <c>entmod</c>) so they are written to the command
-        /// history once the LISP evaluation prints its return value, matching AutoCAD 2021.
+        /// history after the idle <c>Command:</c> prompt once the LISP evaluation finishes (or after the active command
+        /// ends if evaluated at a command prompt), matching AutoCAD 2021.
         /// </summary>
         internal void DeferLispNotices(IReadOnlyList<string> notices)
         {
@@ -142,16 +143,25 @@ namespace OpenCAD2D
             _deferredLispNotices.AddRange(notices);
         }
 
-        /// <summary>Writes and clears any notices held by <see cref="DeferLispNotices"/>.</summary>
-        private void FlushDeferredLispNotices()
+        /// <summary>
+        /// Writes and clears any notices held by <see cref="DeferLispNotices"/> once no command or waiting LISP evaluation
+        /// is active; when <paramref name="afterCommandPrompt"/> is true, writes the idle <c>Command:</c> line first as
+        /// AutoCAD 2021 does after an AutoLISP evaluation returns.
+        /// </summary>
+        private void FlushDeferredLispNotices(bool afterCommandPrompt)
         {
-            if (_deferredLispNotices.Count == 0)
+            if (_deferredLispNotices.Count == 0 || _lispFeeding || IsLispWaiting || Current != null || Prompt != null)
             {
                 return;
             }
 
             string[] held = _deferredLispNotices.ToArray();
             _deferredLispNotices.Clear();
+
+            if (afterCommandPrompt)
+            {
+                Write("Command:");
+            }
 
             foreach (string notice in held)
             {
@@ -327,9 +337,9 @@ namespace OpenCAD2D
                 Write(held);
             }
 
-            FlushDeferredLispNotices();
             finished?.Invoke(result);
             CloseLispStep();
+            FlushDeferredLispNotices(afterCommandPrompt: true);
         }
 
         /// <summary>
@@ -419,7 +429,6 @@ namespace OpenCAD2D
 
                 ended = true;
                 _lispValue = !_lispAnswers || result.Failed ? null : result.Value;
-                FlushDeferredLispNotices();
                 finished?.Invoke(result);
             }
             finally
@@ -433,7 +442,6 @@ namespace OpenCAD2D
                     if (!ended)
                     {
                         SetLastPoint(lastPoint);
-                        FlushDeferredLispNotices();
                     }
 
                     // The wait ended before the routine did: it is told Function cancelled by RunLispCancel, once this command is
@@ -479,6 +487,11 @@ namespace OpenCAD2D
             }
 
             LispContinue(result, result.IsWaiting ? finished : null);
+
+            if (!result.IsWaiting)
+            {
+                Changed();
+            }
         }
 
         /// <summary>The prompt a question of a routine is asked with: its message as it wrote it, the keywords of <c>initget</c>, the base point.</summary>
