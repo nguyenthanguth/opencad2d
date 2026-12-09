@@ -12,7 +12,7 @@ namespace OpenCAD2D
         /// <summary>Adds the grips of a dimension in the order <see cref="Of"/> gives them; none for one of another kind, out of the plan or with no picture.</summary>
         private static void DimensionGrips(DxfDimension dimension, Action<CadGripKind, GeoPoint2> add)
         {
-            if (dimension.DimBlock == null || !IsPlan(dimension.Normal) || dimension.Normal.Z < 0.0)
+            if (dimension.DimBlock == null || !IsPlan(dimension.Normal))
             {
                 return;
             }
@@ -40,6 +40,7 @@ namespace OpenCAD2D
 
                 case DxfRadialDimension radial:
                     add(CadGripKind.DefinitionPoint, P2(radial.ChordPoint));
+                    add(CadGripKind.DefinitionPoint, P2(radial.Center));
                     add(CadGripKind.Text, WordsAt(dimension));
                     break;
                 case DxfDiametricDimension diametric:
@@ -68,9 +69,18 @@ namespace OpenCAD2D
                     add(CadGripKind.DimensionLine, P2(two.ArcPoint));
                     add(CadGripKind.Text, WordsAt(dimension));
                     break;
+                case DxfArcDimension arc:
+                    add(CadGripKind.DefinitionPoint, P2(arc.CenterPoint));
+                    add(CadGripKind.DefinitionPoint, P2(arc.XLine1Point));
+                    add(CadGripKind.DefinitionPoint, P2(arc.XLine2Point));
+                    add(CadGripKind.DimensionLine, P2(arc.ArcPoint));
+                    add(CadGripKind.Text, WordsAt(dimension));
+                    break;
                 case DxfOrdinateDimension ordinate:
                     add(CadGripKind.DefinitionPoint, P2(ordinate.DefiningPoint));
                     add(CadGripKind.DefinitionPoint, P2(ordinate.LeaderEndPoint));
+                    add(CadGripKind.DefinitionPoint, P2(ordinate.Origin));
+                    add(CadGripKind.Text, WordsAt(dimension));
                     break;
             }
         }
@@ -108,13 +118,21 @@ namespace OpenCAD2D
         )
         {
             oblique = CadCommands.ObliqueOf(dimension);
+            bool below = dimension.Normal.Z < 0.0;
+
+            if (below)
+            {
+                oblique = -oblique;
+            }
 
             if (dimension is DxfRotatedDimension rotated)
             {
                 p1 = P2(rotated.XLine1Point);
                 p2 = P2(rotated.XLine2Point);
                 onLine = P2(rotated.DimLinePoint);
-                along = new GeoVector2(Math.Cos(rotated.Rotation), Math.Sin(rotated.Rotation));
+                double cos = Math.Cos(rotated.Rotation);
+                double sin = Math.Sin(rotated.Rotation);
+                along = below ? new GeoVector2(-cos, sin) : new GeoVector2(cos, sin);
                 return;
             }
 
@@ -193,7 +211,12 @@ namespace OpenCAD2D
                     return (to - Middle(P2(diametric.ChordPoint), P2(diametric.FarChordPoint))).Length > least;
                 case DxfRadialDimensionLarge jogged when gripIndex == 0 || gripIndex == 3:
                     return (to - P2(jogged.Center)).Length > least;
-                case DxfOrdinateDimension ordinate:
+                case DxfArcDimension arc:
+                    return gripIndex == 0
+                            ? (P2(arc.XLine1Point) - to).Length > least && (P2(arc.XLine2Point) - to).Length > least
+                        : gripIndex <= 3 ? (to - P2(arc.CenterPoint)).Length > least
+                        : true;
+                case DxfOrdinateDimension ordinate when gripIndex <= 1:
                     return ((gripIndex == 0 ? P2(ordinate.LeaderEndPoint) : P2(ordinate.DefiningPoint)) - to).Length
                         > least;
                 default:
@@ -218,6 +241,32 @@ namespace OpenCAD2D
                         GeoPoint2 moved = center + Unit(to - center, chord - center) * (chord - center).Length;
                         TurnWords(dimension, center, chord, moved);
                         radial.ChordPoint = At(moved, radial.ChordPoint);
+                    }
+                    else if (gripIndex == 1)
+                    {
+                        // AutoCAD 2021 (probed): moving the centre keeps the radius and aims the chord point from the new
+                        // centre toward the text's place along the radial line (removing any DIMTAD lift when default).
+                        GeoPoint2 oldCenter = P2(radial.Center);
+                        GeoPoint2 oldChord = P2(radial.ChordPoint);
+                        GeoVector2 oldSpan = oldChord - oldCenter;
+                        double radius = oldSpan.Length;
+                        GeoPoint2 aim;
+
+                        if (!radial.UsingDefaultTextPosition)
+                        {
+                            aim = P2(radial.TextPosition);
+                        }
+                        else
+                        {
+                            GeoVector2 outward = Unit(oldSpan, new GeoVector2(1.0, 0.0));
+                            GeoVector2 toWords = WordsAt(dimension) - oldCenter;
+                            double reach = toWords.X * outward.X + toWords.Y * outward.Y;
+                            aim = oldCenter + outward * reach;
+                        }
+
+                        GeoVector2 dir = Unit(aim - to, oldSpan);
+                        radial.Center = At(to, radial.Center);
+                        radial.ChordPoint = At(to + dir * radius, radial.ChordPoint);
                     }
                     else
                     {
@@ -292,17 +341,59 @@ namespace OpenCAD2D
                     }
 
                     break;
-                case DxfOrdinateDimension ordinate:
-                    if (gripIndex == 0)
+                case DxfArcDimension arc:
+                    switch (gripIndex)
                     {
-                        ordinate.DefiningPoint = At(to, ordinate.DefiningPoint);
+                        case 0:
+                            arc.CenterPoint = At(to, arc.CenterPoint);
+                            break;
+                        case 1:
+                            arc.XLine1Point = At(to, arc.XLine1Point);
+                            break;
+                        case 2:
+                            arc.XLine2Point = At(to, arc.XLine2Point);
+                            break;
+                        case 3:
+                            arc.ArcPoint = At(to, arc.ArcPoint);
+                            break;
+                        default:
+                            CadCommands.DragWords(dimension, to);
+                            break;
                     }
-                    else
+
+                    break;
+                case DxfOrdinateDimension ordinate:
+                    switch (gripIndex)
                     {
-                        // Words the user placed go with the leader's end.
-                        GeoVector2 shift = to - P2(ordinate.LeaderEndPoint);
-                        ordinate.LeaderEndPoint = At(to, ordinate.LeaderEndPoint);
-                        Shift(dimension, shift);
+                        case 0:
+                            ordinate.DefiningPoint = At(to, ordinate.DefiningPoint);
+                            break;
+                        case 1:
+                        {
+                            // Words the user placed go with the leader's end.
+                            GeoVector2 shift = to - P2(ordinate.LeaderEndPoint);
+                            ordinate.LeaderEndPoint = At(to, ordinate.LeaderEndPoint);
+                            Shift(dimension, shift);
+                            break;
+                        }
+                        case 2:
+                            ordinate.Origin = At(to, ordinate.Origin);
+                            break;
+                        default:
+                        {
+                            GeoVector2 shift = to - WordsAt(dimension);
+
+                            if (dimension.Dimtmove != 2)
+                            {
+                                ordinate.LeaderEndPoint = At(
+                                    P2(ordinate.LeaderEndPoint) + shift,
+                                    ordinate.LeaderEndPoint
+                                );
+                            }
+
+                            ordinate.TextPosition = At(to, ordinate.TextPosition);
+                            break;
+                        }
                     }
 
                     break;

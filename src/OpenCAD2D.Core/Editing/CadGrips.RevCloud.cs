@@ -50,8 +50,23 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            return (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null)
-                ?? OfAt(entity, unitsPerPixel);
+            IReadOnlyList<CadGrip> few = document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null;
+
+            if (few != null)
+            {
+                return few;
+            }
+
+            IReadOnlyList<CadGrip> own = OfAt(entity, unitsPerPixel, document);
+
+            if (entity is DxfBlockReference insert && document.GripBlock)
+            {
+                var combined = new List<CadGrip>(own);
+                AppendBlockSubEntityGrips(insert, unitsPerPixel, combined);
+                return combined;
+            }
+
+            return own;
         }
 
         /// <summary>A grip of a cloud with few grips dragged: the cloud drawn again along its shape as the grip changes it.</summary>

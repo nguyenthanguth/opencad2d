@@ -17,8 +17,8 @@ namespace OpenCAD2D
         /// <summary>The vertices of a POLYLINE in order, for the edits of its grips.</summary>
         private static List<DxfVertex2d> VerticesOf(DxfPolyline2d heavy) => heavy.ToList();
 
-        /// <summary>How many segments a POLYLINE draws: one fewer than its vertices, and the closing one where it is closed on more than two.</summary>
-        private static int SegmentsOf(DxfPolyline2d heavy, int n) => heavy.Closed && n > 2 ? n : n - 1;
+        /// <summary>How many segments a POLYLINE draws: one fewer than its vertices, and the closing one where it is closed on two or more.</summary>
+        private static int SegmentsOf(DxfPolyline2d heavy, int n) => heavy.Closed && n > 1 ? n : n - 1;
 
         /// <summary>How many vertices a polyline of either kind has; nought for an entity that is neither.</summary>
         internal static int VertexCount(DxfEntity entity) =>

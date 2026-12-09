@@ -109,21 +109,8 @@ namespace OpenCAD2D
                 world.Add(new GeoPoint2(point.X, point.Y));
             }
 
-            double area = SignedDoubleArea(world);
-
-            GeoVector2 side = world[1] - world[0];
-            double length = side.Length;
             var middle = new GeoPoint2((world[0].X + world[1].X) / 2.0, (world[0].Y + world[1].Y) / 2.0);
-            GeoVector2 across = default;
-
-            if (length > 0.0)
-            {
-                // The right of the way along the first side is outside a polygon that runs counter-clockwise, the left inside it.
-                double turn = (area > 0.0) != shape.IsInverted ? 1.0 : -1.0;
-                across = new GeoVector2(turn * side.Y / length, -turn * side.X / length);
-            }
-
-            add(CadGripKind.ClipFlip, middle, across);
+            add(CadGripKind.ClipFlip, middle, ClipFlipDirection(world, shape.IsInverted));
 
             foreach (GeoPoint2 point in world)
             {
@@ -317,21 +304,67 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
-            if (!(document.FindEntity(handle) is DxfBlockReference insert))
+            DxfEntity entity = document.FindEntity(handle);
+
+            if (entity == null)
             {
                 return CadEditResult.Refuse("The drawing has no block reference " + handle + ".");
             }
 
-            if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
+            if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
                 return CadEditResult.Refuse("The object is on a locked layer.");
             }
 
-            IReadOnlyList<CadGrip> grips = Of(insert);
+            IReadOnlyList<CadGrip> grips = Shown(document, entity);
 
             if (gripIndex < 0 || gripIndex >= grips.Count || grips[gripIndex].Kind != CadGripKind.ClipFlip)
             {
                 return CadEditResult.Refuse("The grip is not the arrow of a clip boundary.");
+            }
+
+            if (entity is DxfRasterImage raster && !(raster is DxfWipeout))
+            {
+                if (!raster.IsClipInverted && !document.Database.File.Supports(1024))
+                {
+                    return CadEditResult.Refuse("Inverted image clipping requires R2010 or later.");
+                }
+
+                bool wasInverted = raster.IsClipInverted;
+                return Reshape(
+                    document,
+                    handle,
+                    "Grip " + gripIndex,
+                    wasInverted ? "Inside mode" : "Outside mode",
+                    wasInverted ? "Outside mode" : "Inside mode",
+                    () =>
+                    {
+                        ((DxfRasterImage)document.FindEntity(handle)).IsClipInverted = !wasInverted;
+                        return true;
+                    }
+                );
+            }
+
+            if (entity is DxfPdfUnderlay underlay)
+            {
+                bool wasInverted = underlay.IsClipInverted;
+                return Reshape(
+                    document,
+                    handle,
+                    "Grip " + gripIndex,
+                    wasInverted ? "Inside mode" : "Outside mode",
+                    wasInverted ? "Outside mode" : "Inside mode",
+                    () =>
+                    {
+                        ((DxfPdfUnderlay)document.FindEntity(handle)).IsClipInverted = !wasInverted;
+                        return true;
+                    }
+                );
+            }
+
+            if (!(entity is DxfBlockReference insert))
+            {
+                return CadEditResult.Refuse("The drawing has no block reference " + handle + ".");
             }
 
             ClipShape shape = ReadClip(insert);
