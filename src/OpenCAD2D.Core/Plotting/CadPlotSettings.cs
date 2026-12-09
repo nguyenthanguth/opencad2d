@@ -404,7 +404,11 @@ namespace OpenCAD2D
         public double PaperUnits
         {
             get => _paperUnits;
-            set => _paperUnits = Positive(value);
+            set
+            {
+                _paperUnits = Positive(value);
+                UseStandardScale = true;
+            }
         }
 
         /// <summary>Gets or sets the drawing units the <see cref="PaperUnits"/> stand for: 20 for 1:20; 1 by default.</summary>
@@ -412,7 +416,11 @@ namespace OpenCAD2D
         public double DrawingUnits
         {
             get => _drawingUnits;
-            set => _drawingUnits = Positive(value);
+            set
+            {
+                _drawingUnits = Positive(value);
+                UseStandardScale = true;
+            }
         }
 
         /// <summary>Gets or sets whether the plot is centred on the printable area; on by default. A plot of a layout's sheet is never centred.</summary>
@@ -1320,9 +1328,8 @@ namespace OpenCAD2D
                 );
 
                 settings.FitToPaper = layout.UseStandardScale && layout.StdScaleType == DxfStdScaleType.ScaleToFit;
-                settings.UseStandardScale = layout.UseStandardScale;
                 DxfCustomScale custom = layout.CustomPrintScale;
-                double inch = layout.PlotPaperUnits == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+                double inch = settings.PaperUnitsKind == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
 
                 if (
                     custom.Numerator > 0.0
@@ -1334,6 +1341,8 @@ namespace OpenCAD2D
                     settings.PaperUnits = custom.Numerator * inch;
                     settings.DrawingUnits = custom.Denominator;
                 }
+
+                settings.UseStandardScale = layout.UseStandardScale;
 
                 settings.Centered = layout.PlotCentered;
                 GeoPoint2 origin = layout.PlotOrigin;
@@ -1399,10 +1408,12 @@ namespace OpenCAD2D
             new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Page setup", null, space.Name) };
 
         /// <summary>The edit that writes a copy of the settings as they are now into a space's LAYOUT, found again by name in the drawing the edit sees.</summary>
-        internal Action<CadEditScope> EditOf(CadSpace space) => EditOf(space, DisplayBox.Empty);
+        internal Action<CadEditScope> EditOf(CadSpace space) => EditOf(space, DisplayBox.Empty, false);
 
         /// <summary>The edit that writes a copy of the settings into a space's LAYOUT, computing Fit scale and Center offset against <paramref name="display"/>.</summary>
-        internal Action<CadEditScope> EditOf(CadSpace space, DisplayBox display)
+        internal Action<CadEditScope> EditOf(CadSpace space, DisplayBox display) => EditOf(space, display, true);
+
+        private Action<CadEditScope> EditOf(CadSpace space, DisplayBox display, bool computeFitAndCenter)
         {
             string name = space.Name;
             bool isModel = space.IsModel;
@@ -1425,7 +1436,12 @@ namespace OpenCAD2D
 
                 DxfLayout layout = LayoutOf(scope.Document, target)
                     ?? throw new InvalidOperationException("The space " + name + " has no LAYOUT.");
-                settings.ComputeFitAndCenter(scope.Document, target, display);
+
+                if (computeFitAndCenter)
+                {
+                    settings.ComputeFitAndCenter(scope.Document, target, display);
+                }
+
                 settings.Write(scope.Database, layout);
                 target.ForgetPaper();
                 CadLimits.SyncPrimaryPaperLimits(scope.Database, layout);
@@ -1723,7 +1739,7 @@ namespace OpenCAD2D
 
             if (layout.ModelType && ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle)
             {
-                string handle = FindVisualStyleHandle(database, ShadePlotVisualStyle);
+                string handle = EnsureVisualStyleHandle(database, item.File, ShadePlotVisualStyle);
 
                 if (handle != null)
                 {
@@ -1818,6 +1834,195 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        private static string EnsureVisualStyleHandle(DxfDatabase database, DxfFile file, string name)
+        {
+            if (database == null || file == null || !file.Supports(1021))
+            {
+                return null;
+            }
+
+            string key = string.IsNullOrWhiteSpace(name) ? "Realistic" : name.Trim();
+            string existing = FindVisualStyleHandle(database, key);
+
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            DxfDBDictionary styles = database.VisualStyleDictionary;
+
+            if (styles == null)
+            {
+                database.NamedObjectsDictionary.SetAt("ACAD_VISUALSTYLE", new DxfDBDictionary());
+                styles = database.VisualStyleDictionary;
+            }
+
+            if (styles == null)
+            {
+                return null;
+            }
+
+            DxfItem created = styles.AddSorted(key, "VISUALSTYLE", b => WriteVisualStyle(b, file, key));
+            return created?.Handle;
+        }
+
+        private static int VisualStyleTypeCode(string name)
+        {
+            if (string.Equals(name, "Wireframe", StringComparison.OrdinalIgnoreCase))
+            {
+                return 5;
+            }
+
+            if (string.Equals(name, "Hidden", StringComparison.OrdinalIgnoreCase))
+            {
+                return 6;
+            }
+
+            if (string.Equals(name, "Realistic", StringComparison.OrdinalIgnoreCase))
+            {
+                return 8;
+            }
+
+            if (string.Equals(name, "Conceptual", StringComparison.OrdinalIgnoreCase))
+            {
+                return 9;
+            }
+
+            if (string.Equals(name, "Shades of Gray", StringComparison.OrdinalIgnoreCase))
+            {
+                return 23;
+            }
+
+            if (string.Equals(name, "Sketchy", StringComparison.OrdinalIgnoreCase))
+            {
+                return 24;
+            }
+
+            if (string.Equals(name, "X-Ray", StringComparison.OrdinalIgnoreCase))
+            {
+                return 25;
+            }
+
+            if (string.Equals(name, "Shaded with edges", StringComparison.OrdinalIgnoreCase))
+            {
+                return 26;
+            }
+
+            if (string.Equals(name, "Shaded", StringComparison.OrdinalIgnoreCase))
+            {
+                return 27;
+            }
+
+            return 29;
+        }
+
+        // First 28 AcDbVisualStyle base properties in AutoCAD 2021 order: (R2007/R2010 code, R2013+ code, value, optional 420 true colour).
+        private static readonly (int LegacyCode, int ListedCode, string Value, string TrueColor)[] VisualStyleBase =
+        {
+            (71, 90, "3", null),
+            (72, 90, "2", null),
+            (73, 90, "0", null),
+            (90, 90, "0", null),
+            (40, 40, "0.6", null),
+            (41, 40, "30.0", null),
+            (63, 62, "7", "16777215"),
+            (74, 90, "2", null),
+            (91, 90, "2", null),
+            (64, 62, "7", null),
+            (65, 62, "257", null),
+            (75, 90, "1", null),
+            (175, 90, "1", null),
+            (42, 40, "179.0", null),
+            (92, 90, "8", null),
+            (66, 62, "7", null),
+            (43, 40, "1.0", null),
+            (76, 90, "1", null),
+            (77, 90, "6", null),
+            (78, 90, "2", null),
+            (67, 62, "7", null),
+            (79, 90, "3", null),
+            (170, 90, "0", null),
+            (171, 90, "0", null),
+            (290, 290, "0", null),
+            (93, 90, "1", null),
+            (44, 40, "0.0", null),
+            (173, 90, "0", null),
+        };
+
+        /// <summary>Writes a minimal valid <c>AcDbVisualStyle</c> record for R2007, R2010 or R2013+.</summary>
+        private static void WriteVisualStyle(DxfFile.Builder builder, DxfFile file, string name)
+        {
+            builder.Group(100, "AcDbVisualStyle");
+            builder.Group(2, name);
+            builder.Group(70, VisualStyleTypeCode(name).ToString(CultureInfo.InvariantCulture));
+
+            if (file.Supports(1027))
+            {
+                List<KeyValuePair<int, string>> tail = DxfVersionConverter.DefaultVisualStyleTail();
+                builder.Group(177, "3");
+                builder.Group(291, "0");
+                builder.Group(70, (VisualStyleBase.Length + 30).ToString(CultureInfo.InvariantCulture));
+
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in VisualStyleBase)
+                {
+                    builder.Group(prop.ListedCode, prop.Value);
+
+                    if (prop.TrueColor != null)
+                    {
+                        builder.Group(420, prop.TrueColor);
+                    }
+
+                    builder.Group(176, "1");
+                }
+
+                foreach (KeyValuePair<int, string> pair in tail)
+                {
+                    builder.Group(pair.Key, pair.Value);
+                }
+            }
+            else if (file.Supports(1024))
+            {
+                builder.Group(177, "2");
+                builder.Group(291, "0");
+
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in VisualStyleBase)
+                {
+                    builder.Group(prop.LegacyCode, prop.Value);
+
+                    if (prop.TrueColor != null)
+                    {
+                        builder.Group(prop.LegacyCode + 358, prop.TrueColor);
+                    }
+
+                    builder.Group(176, "1");
+                }
+            }
+            else
+            {
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in VisualStyleBase)
+                {
+                    builder.Group(prop.LegacyCode, prop.Value);
+
+                    if (prop.TrueColor != null)
+                    {
+                        builder.Group(prop.LegacyCode + 358, prop.TrueColor);
+                    }
+
+                    if (prop.LegacyCode == 41)
+                    {
+                        builder.Group(62, "5");
+                    }
+                    else if (prop.LegacyCode == 290)
+                    {
+                        builder.Group(174, "0");
+                    }
+                }
+
+                builder.Group(291, "0");
+                builder.Group(45, "0.0");
+            }
         }
 
         private static void RemovePlotSettingsGroup(DxfItem item, int code)

@@ -144,6 +144,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("Office printer");
                 model.Execute("A4");
                 EnterUntil(model, "Write the plot to a file [Yes/No] <N>:");
+                model.Execute("Y");
+
+                Assert.Equal("Plot to file is not supported for this printer.", model.History.Last());
+                Assert.Equal("Write the plot to a file [Yes/No] <N>:", model.Session.PromptText);
                 model.Execute("N");
                 Assert.Equal("Save changes to page setup [Yes/No]? <N>", model.Session.PromptText);
                 model.Execute(string.Empty);

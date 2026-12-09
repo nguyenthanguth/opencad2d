@@ -290,11 +290,17 @@ namespace OpenCAD2D.UnitTest
             Run(session, "1/8\"=1'-0\"", "0,0", "Y", "monochrome.ctb", "Y", "A");
             Assert.Equal(DxfStdScaleType.StdScale1To8InchIs1ft, model.StdScaleType);
 
-            // Plain 1=96 also maps to StdScale1To8InchIs1ft (6), and 1=12 maps to StdScale1InchIs1ft (12).
+            // Plain 1=96 also maps to StdScale1To8InchIs1ft (6), 1=12 maps to StdScale1InchIs1ft (12),
+            // and scientific notation 1e2 is accepted as 100:1 (StdScale100To1 = 32, measured in AutoCAD 2021).
             SetScale("I", "1=96");
             Assert.Equal(DxfStdScaleType.StdScale1To8InchIs1ft, model.StdScaleType);
             SetScale("I", "1=12");
             Assert.Equal(DxfStdScaleType.StdScale1InchIs1ft, model.StdScaleType);
+            SetScale("M", "1e2");
+            Assert.Equal(1.0, model.CustomPrintScale.Numerator, 6);
+            Assert.Equal(0.01, model.CustomPrintScale.Denominator, 6);
+            Assert.Equal(DxfStdScaleType.StdScale100To1, model.StdScaleType);
+            Assert.Equal(100.0, model.StdScale, 6);
         }
 
         // Row 6: Model Shade plot Visual styles sub-prompt and Quality/custom DPI prompts (groups 76, 77, 78).
@@ -628,9 +634,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(1.0, dxfLayout1.StdScale, 6);
         }
 
-        // Row 11: -PLOT offers <None> when layout has none_device; Windows printer offers <N> and accepts Write to file = Y.
+        // Row 11: -PLOT offers <None> when layout has none_device; Windows printer offers <N>, refuses invalid with
+        // "Yes or No, please.", refuses Write to file = Y honestly and writes no file.
         [Fact]
-        public void Row11_DashPlotNoneDefault_AndWindowsPrinterWriteToFileYes()
+        public void Row11_DashPlotNoneDefault_AndWindowsPrinterWriteToFileRefusedHonestly()
         {
             CadDocument document = PlotTests.Plan();
             CadCommandSession session = Session(document);
@@ -642,7 +649,9 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Equal("Can not use None device for plotting.", session.History.Last());
 
-            // Windows printer: Write the plot to a file [Yes/No] <N>:, accepts Y and prompts Enter file name <...plt>:.
+            // Windows printer: Write the plot to a file [Yes/No] <N>:, refuses invalid with "Yes or No, please.",
+            // refuses Y honestly without writing any file.
+            CadPlotJob requestedJob = null;
             session.UiRequested += (sender, e) =>
             {
                 if (e.Name == "PLOTPRINTERS" && e.Payload is List<CadPlotPrinter> list)
@@ -654,16 +663,23 @@ namespace OpenCAD2D.UnitTest
                     );
                     e.Handled = true;
                 }
+                else if (e.Name == "-PLOT")
+                {
+                    requestedJob = e.Plot;
+                    e.Handled = true;
+                }
             };
             Run(session, "-PLOT", "N", "Model", Enter, "Microsoft Print to PDF");
             Assert.Equal("Write the plot to a file [Yes/No] <N>:", session.PromptText);
             Run(session, "abc");
             Assert.Equal("Yes or No, please.", session.History.Last());
             Run(session, "Y");
-            Assert.StartsWith("Enter file name <", session.PromptText);
-            Assert.EndsWith(".plt>:", session.PromptText);
-            Run(session, "printer_out.plt", "N", "N");
+            Assert.Equal("Plot to file is not supported for this printer.", session.History.Last());
+            Assert.Equal("Write the plot to a file [Yes/No] <N>:", session.PromptText);
+            Run(session, "N", "N", "Y");
             Assert.False(session.IsRunning);
+            Assert.NotNull(requestedJob);
+            Assert.Null(requestedJob.FileName);
         }
 
         // Row 12: -PAGESETUP with None uses none_device's 46-sheet list, Letter default, and 6.35 / 7.5+20 margins.
@@ -780,6 +796,174 @@ namespace OpenCAD2D.UnitTest
             Run(session, "P", "N", "E");
             Assert.Equal("Enter plot scale (Plotted Inches=Drawing Units) or [Fit] <1:2>:", session.PromptText);
             Run(session, Esc);
+        }
+
+        // Round 2 Should 3: Setting a standard scale via ApplyTo after a custom scale writes UseStandardScale=true and group 75.
+        [Fact]
+        public void Round2_ApplyToStandardScaleAfterCustom_RestoresUseStandardScaleAndGroup75()
+        {
+            CadDocument document = PlanWithPdf();
+            CadSpace layout1 = document.Spaces.First(s => !s.IsModel);
+            DxfLayout dxfLayout = layout1.Layout;
+
+            CadPlotSettings custom = CadPlotSettings.Read(document, layout1);
+            custom.FitToPaper = false;
+            custom.PaperUnits = 1.0;
+            custom.DrawingUnits = 3.0;
+            Assert.True(custom.ApplyTo(document, layout1).Succeeded);
+            Assert.False(dxfLayout.UseStandardScale);
+
+            CadPlotSettings standard = CadPlotSettings.Read(document, layout1);
+            standard.FitToPaper = false;
+            standard.PaperUnits = 1.0;
+            standard.DrawingUnits = 2.0;
+            Assert.True(standard.ApplyTo(document, layout1).Succeeded);
+
+            Assert.True(dxfLayout.UseStandardScale);
+            Assert.Equal(DxfStdScaleType.StdScale1To2, dxfLayout.StdScaleType);
+            Assert.Equal(0.5, dxfLayout.StdScale, 6);
+        }
+
+        // Round 2 Should 4: Visual style choice creates ACAD_VISUALSTYLE + VISUALSTYLE + group 333 and survives save/reopen.
+        [Fact]
+        public void Round2_VisualStyleWithoutDictionary_CreatesVisualStyleAndGroup333_SurvivingRoundTrip()
+        {
+            CadDocument document = PlanWithPdf();
+            Assert.Null(document.Database.VisualStyleDictionary);
+            CadCommandSession session = Session(document);
+
+            Run(
+                session,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "V",
+                "C"
+            );
+            Assert.False(session.IsRunning);
+            Assert.NotNull(document.Database.VisualStyleDictionary);
+            DxfDBObject conceptual = document.Database.VisualStyleDictionary["Conceptual"];
+            Assert.NotNull(conceptual);
+
+            string dxfText = document.Database.ToText();
+            Assert.Contains("\n333\n" + conceptual.Handle + "\n", dxfText, StringComparison.Ordinal);
+
+            // Reopen from DXF and verify Visual style default is <Conceptual>.
+            CadDocument reopened = CadDocument.From(DxfDatabase.Parse(dxfText), "vs-roundtrip.dxf");
+            CadPlotSettings read = CadPlotSettings.Read(reopened, reopened.ModelSpace);
+            Assert.Equal(DxfPlotSettingsShadePlotType.VisualStyle, read.ShadePlot);
+            Assert.Equal("Conceptual", read.ShadePlotVisualStyle);
+
+            CadCommandSession reopenedSession = Session(reopened);
+            Run(
+                reopenedSession,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "V"
+            );
+            Assert.Equal(
+                "Enter an option [Wireframe/Hidden/Realistic/Conceptual/Shaded/shade with Edges/shades of Grey/SKetchy/X-ray/Other] <Conceptual>:",
+                reopenedSession.PromptText
+            );
+            Run(reopenedSession, Esc);
+
+            // Switching to Rendered removes group 333 from AcDbPlotSettings.
+            Run(
+                reopenedSession,
+                "-PAGESETUP",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E",
+                "1=1",
+                "0,0",
+                "Y",
+                "monochrome.ctb",
+                "Y",
+                "R"
+            );
+            Assert.False(reopenedSession.IsRunning);
+            CadDocument afterRendered = CadDocument.From(DxfDatabase.Parse(reopened.Database.ToText()), "vs-ren.dxf");
+            Assert.Equal(
+                string.Empty,
+                CadPlotSettings.Read(afterRendered, afterRendered.ModelSpace).ShadePlotVisualStyle
+            );
+            Assert.DoesNotContain(
+                "\n333\n" + conceptual.Handle + "\n",
+                afterRendered.Database.ToText(),
+                StringComparison.Ordinal
+            );
+        }
+
+        // Round 2 Nit 5: Layout with 72=0 (Inches) and no paper size does not scale PaperUnits by 25.4 on Read.
+        [Fact]
+        public void Round2_LayoutWithInchesFlagAndNoPaperSize_OffersOneToOneAfterChoosingMillimeters()
+        {
+            CadDocument document = PlotTests.Plan();
+            DxfLayout model = CadPlotSettings.LayoutOf(document, document.ModelSpace);
+            Assert.Equal(DxfPlotPaperUnit.Inches, model.PlotPaperUnits);
+            Assert.Equal(0.0, model.PlotPaperSize.X);
+
+            CadCommandSession session = Session(document);
+            Run(
+                session,
+                "-PLOT",
+                "Y",
+                "Model",
+                CadPlotSettings.PdfDevice,
+                "ISO A4 (297.00 x 210.00 MM)",
+                "M",
+                "L",
+                "N",
+                "E"
+            );
+            Assert.Equal("Enter plot scale (Plotted Millimeters=Drawing Units) or [Fit] <1=1>:", session.PromptText);
+            Run(session, Esc);
+        }
+
+        // Round 2 Nit 6: ApplyTo does not run ComputeFitAndCenter (only -PLOT/-PAGESETUP do).
+        [Fact]
+        public void Round2_ApplyToWithDisplayFit_DoesNotOverwriteStoredCustomScaleOrOrigin()
+        {
+            CadDocument document = PlanWithPdf();
+            DxfLayout model = CadPlotSettings.LayoutOf(document, document.ModelSpace);
+            var settings = new CadPlotSettings
+            {
+                Area = CadPlotArea.Display,
+                FitToPaper = true,
+                Centered = true,
+                PaperUnits = 1.0,
+                DrawingUnits = 20.0,
+                OffsetX = 3.0,
+                OffsetY = 4.0,
+            };
+            Assert.True(settings.ApplyTo(document, document.ModelSpace).Succeeded);
+
+            Assert.Equal(1.0, model.CustomPrintScale.Numerator, 6);
+            Assert.Equal(20.0, model.CustomPrintScale.Denominator, 6);
+            Assert.Equal(3.0, model.PlotOrigin.X, 6);
+            Assert.Equal(4.0, model.PlotOrigin.Y, 6);
         }
     }
 }

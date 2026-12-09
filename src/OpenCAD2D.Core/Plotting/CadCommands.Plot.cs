@@ -66,7 +66,7 @@ namespace OpenCAD2D
                     string extension = PlotExtension(job.Settings.DeviceName);
                     string offered = Path.ChangeExtension(PlotFileName(c.Document, space), extension);
                     yield return PlotFilePrompt(offered);
-                    string file = ResolvePlotFile(c, offered, extension, keepExistingExtension: false);
+                    string file = ResolvePlotFile(c, offered, extension);
 
                     if (c.Session.Request("-PLOT", c.Document, new CadPlotJob(space, job.Settings, job.Display, file)))
                     {
@@ -429,15 +429,19 @@ namespace OpenCAD2D
 
             if (chosen != null)
             {
-                yield return CadPrompt
-                    .ForKeyword("Write the plot to a file", PlotYesNo, "N")
-                    .Refusing("Yes or No, please.");
-
-                if (c.Input.Is("Yes"))
+                // A printer prints; a file is not written through a printer's driver, as the Plot dialog says.
+                while (true)
                 {
-                    string offered = Path.ChangeExtension(PlotFileName(c.Document, space), ".plt");
-                    yield return PlotFilePrompt(offered);
-                    file = ResolvePlotFile(c, offered, ".plt", keepExistingExtension: true);
+                    yield return CadPrompt
+                        .ForKeyword("Write the plot to a file", PlotYesNo, "N")
+                        .Refusing("Yes or No, please.");
+
+                    if (!c.Input.Is("Yes"))
+                    {
+                        break;
+                    }
+
+                    c.Write("Plot to file is not supported for this printer.");
                 }
             }
             else
@@ -445,7 +449,7 @@ namespace OpenCAD2D
                 string extension = PlotExtension(settings.DeviceName);
                 string offered = Path.ChangeExtension(PlotFileName(c.Document, space), extension);
                 yield return PlotFilePrompt(offered);
-                file = ResolvePlotFile(c, offered, extension, keepExistingExtension: false);
+                file = ResolvePlotFile(c, offered, extension);
             }
 
             bool save;
@@ -728,7 +732,9 @@ namespace OpenCAD2D
                 if (oldUnit != newUnit)
                 {
                     // AutoCAD keeps the plot scale ratio in the new paper units (e.g. 1:2 MM stays 1:2 Inches).
+                    bool wasStandard = settings.UseStandardScale;
                     settings.PaperUnits = settings.PaperUnits * (newUnit / oldUnit);
+                    settings.UseStandardScale = wasStandard;
                 }
 
                 units = inches ? "Inches" : "Millimeters";
@@ -1471,26 +1477,16 @@ namespace OpenCAD2D
         private static CadPrompt PlotFilePrompt(string offered) =>
             CadPrompt.ForString("Enter file name", offered).AllowingSpaces();
 
-        private static string ResolvePlotFile(
-            CadCommandContext c,
-            string offered,
-            string extension,
-            bool keepExistingExtension
-        )
+        private static string ResolvePlotFile(CadCommandContext c, string offered, string extension)
         {
             string file =
                 c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
                     ? c.Input.Text.Trim().Trim('"')
                     : offered;
 
-            if (!string.IsNullOrEmpty(extension))
+            if (!string.IsNullOrEmpty(extension) && !file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
             {
-                bool hasExt = keepExistingExtension && Path.HasExtension(file);
-
-                if (!hasExt && !file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                {
-                    file += extension;
-                }
+                file += extension;
             }
 
             if (!Path.IsPathRooted(file))
