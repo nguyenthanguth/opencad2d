@@ -1488,13 +1488,13 @@ class Drawing:
     # ---- the view, the selection by area, the variables -----------------------------------------------------------
 
     def zoom_extents(self) -> None:
-        """Zoom to the extents, as ZOOM Extents does: what the space shown draws, fitted with a margin of 5 %. One undo step,
+        """Zoom to the extents, as ZOOM Extents does: what the space shown draws, fitted with a margin of 1/180 on each side. One undo step,
         ZOOM, and ``zoom_previous()`` goes back to the view before. Like every call that moves the view it works on the
         drawing the app shows (``CadRemoteException`` otherwise), and ``RuntimeError`` on a drawing of a file, which has none.
 
         Example:
             drawing.zoom_extents()                        # a line (0, 0)-(100, 0) and a circle about (50, 50) of radius 25 fill
-            drawing.view                                  # Box(min_x=-23.50187, min_y=-4.16667, max_x=123.50187, max_y=79.16667)
+            drawing.view                                  # Box(min_x=-16.89496, min_y=-0.42135, max_x=116.89496, max_y=75.42135)
         """
         self._backend.zoom_extents()
 
@@ -1507,12 +1507,12 @@ class Drawing:
         self._backend.zoom_window(point2(first), point2(second))
 
     def zoom_objects(self, items: Sequence[Entity | str]) -> None:
-        """Zoom to objects, as ZOOM Object does: the box of the ones drawn in the space shown, fitted with a margin of 5 %;
+        """Zoom to objects, as ZOOM Object does: the box of the ones drawn in the space shown, fitted with a margin of 1/180 on each side;
         none drawn there leaves the view as it was. ``items`` are entities or handles, committed ones.
 
         Example:
             circle = drawing.entities("CIRCLE")[0]        # a circle of radius 25 about (50, 50)
-            drawing.zoom_objects([circle])                # the view is 55.556 high about (50, 50)
+            drawing.zoom_objects([circle])                # the view is 50.562 high about (50, 50)
         """
         self._backend.zoom_objects(self._handles_of(items))
 
