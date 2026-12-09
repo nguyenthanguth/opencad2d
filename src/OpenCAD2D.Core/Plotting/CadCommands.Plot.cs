@@ -26,6 +26,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("-PAGESETUP", c => PlotTyped(c, true)));
             registry.Add(new CadCommand("PREVIEW", c => PlotDialog(c, "PREVIEW")));
             registry.Add(new CadCommand("PAGESETUP", c => PlotDialog(c, "PAGESETUP")));
+            registry.Add(new CadCommand("PSETUPIN", PageSetupInDialog));
+            registry.Add(new CadCommand("-PSETUPIN", PageSetupInTyped));
             registry.Add(new CadCommand("STYLESMANAGER", StylesManager));
         }
 
@@ -65,12 +67,8 @@ namespace OpenCAD2D
                     // FILEDIA 0: OK of the dialog leaves the file to the command line, as AutoCAD asks it.
                     string extension = PlotExtension(job.Settings.DeviceName);
                     string offered = Path.ChangeExtension(PlotFileName(c.Document, space), extension);
-                    yield return CadPrompt.ForString("Enter file name", offered);
-                    string file =
-                        c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
-                            ? c.Input.Text.Trim().Trim('"')
-                            : offered;
-                    file = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
+                    yield return PlotFilePrompt(offered);
+                    string file = ResolvePlotFile(c, offered, extension);
 
                     if (c.Session.Request("-PLOT", c.Document, new CadPlotJob(space, job.Settings, job.Display, file)))
                     {
@@ -212,10 +210,18 @@ namespace OpenCAD2D
                 if (c.Input.Is("?"))
                 {
                     c.Write("Layout(s) in drawing:");
+                    var names = c.Document.Spaces.Select(each => each.Name).ToList();
+                    names.Sort(
+                        (a, b) =>
+                        {
+                            int byName = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+                            return byName != 0 ? byName : string.CompareOrdinal(a, b);
+                        }
+                    );
 
-                    foreach (CadSpace each in c.Document.Spaces)
+                    foreach (string name in names)
                     {
-                        c.Write(each.Name);
+                        c.Write(name);
                     }
 
                     continue;
@@ -241,6 +247,7 @@ namespace OpenCAD2D
             }
 
             CadPlotSettings settings = CadPlotSettings.Read(c.Document, space);
+            string appliedSetupName = string.Empty;
 
             if (!detailed)
             {
@@ -253,13 +260,14 @@ namespace OpenCAD2D
                         break;
                     }
 
-                    CadPlotSettings named = CadPlotSettings.ReadPageSetup(c.Document, space, c.Input.Text.Trim());
+                    string typedSetup = c.Input.Text.Trim();
+                    CadPlotSettings named = CadPlotSettings.ReadPageSetup(c.Document, space, typedSetup);
 
                     if (named != null)
                     {
                         // AutoCAD keeps a page setup to the kind of space it was made in and asks again.
                         string kind = CadPlotSettings.PageSetupRefusedIn(
-                            CadPlotSettings.PageSetupIsModel(c.Document.Database, c.Input.Text.Trim()),
+                            CadPlotSettings.PageSetupIsModel(c.Document.Database, typedSetup),
                             space.IsModel
                         );
 
@@ -270,18 +278,25 @@ namespace OpenCAD2D
                         }
 
                         settings = named;
+                        appliedSetupName = CadPlotSettings
+                            .PageSetupNames(c.Document)
+                            .FirstOrDefault(n => string.Equals(n, typedSetup, StringComparison.OrdinalIgnoreCase))
+                            ?? typedSetup;
                         break;
                     }
 
-                    c.Write("<" + c.Input.Text.Trim() + "> not found.");
+                    c.Write("<" + typedSetup + "> not found.");
                 }
             }
+
+            settings.PageSetupName = appliedSetupName;
+            bool wasTurned = CadPlotPage.IsTurned(settings);
 
             // The printers of Windows the window has, by name: none where nothing answers, as a host with no printers.
             var printers = new List<CadPlotPrinter>();
             c.Session.Ask("PLOTPRINTERS", c.Document, printers);
 
-            // The page setup's own device where it is one of the presenter's or a printer this computer has, else the PDF one.
+            // The page setup's own device where it is one of the presenter's or a printer this computer has, else None/PDF.
             CadPlotPrinter chosen = PrinterNamed(
                 printers,
                 settings.IsPrinter ? settings.DeviceName
@@ -291,7 +306,7 @@ namespace OpenCAD2D
             string device =
                 chosen != null ? chosen.Name
                 : settings.IsRaster ? settings.DeviceName
-                : pageSetupOnly && settings.HasNoneDevice ? "None"
+                : settings.HasNoneDevice ? "None"
                 : CadPlotSettings.PdfDevice;
 
             while (true)
@@ -318,9 +333,7 @@ namespace OpenCAD2D
                 if (c.Input.Kind == CadInputKind.Text)
                 {
                     string typed = c.Input.Text.Trim();
-                    bool isNone =
-                        string.Equals(typed, "None", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(typed, CadPlotSettings.NoneDevice, StringComparison.OrdinalIgnoreCase);
+                    bool isNone = string.Equals(typed, "None", StringComparison.OrdinalIgnoreCase);
 
                     if (isNone)
                     {
@@ -342,19 +355,7 @@ namespace OpenCAD2D
 
                     if (!builtIn && printer == null)
                     {
-                        c.Write(
-                            "Printer/plotter \""
-                                + typed
-                                + "\" not found: the presenter plots with "
-                                + CadPlotSettings.PdfDevice
-                                + ", "
-                                + CadPlotSettings.PngDevice
-                                + (
-                                    printers.Count == 0
-                                        ? " or " + CadPlotSettings.JpgDevice + "."
-                                        : ", " + CadPlotSettings.JpgDevice + " or a printer of Windows, which ? lists."
-                                )
-                        );
+                        c.Write("<" + typed + "> not found.");
                         continue;
                     }
 
@@ -363,7 +364,20 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    chosen = PrinterNamed(printers, device);
+                    if (string.Equals(device, "None", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!pageSetupOnly)
+                        {
+                            c.Write("Can not use None device for plotting.");
+                            yield break;
+                        }
+
+                        chosen = null;
+                    }
+                    else
+                    {
+                        chosen = PrinterNamed(printers, device);
+                    }
                 }
 
                 break;
@@ -396,7 +410,7 @@ namespace OpenCAD2D
             {
                 bool cancelled = false;
 
-                foreach (CadPrompt prompt in PlotDetails(c, space, settings, sheets, () => cancelled = true))
+                foreach (CadPrompt prompt in PlotDetails(c, space, settings, sheets, wasTurned, () => cancelled = true))
                 {
                     yield return prompt;
                 }
@@ -409,7 +423,7 @@ namespace OpenCAD2D
 
             if (pageSetupOnly)
             {
-                c.Apply(CadPlotSettings.Planned(space), settings.EditOf(space));
+                c.Apply(CadPlotSettings.Planned(space), settings.EditOf(space, DisplayOf(c, space)));
                 yield break;
             }
 
@@ -420,7 +434,9 @@ namespace OpenCAD2D
                 // A printer prints; a file is not written through a printer's driver, as the Plot dialog says.
                 while (true)
                 {
-                    yield return CadPrompt.ForKeyword("Write the plot to a file", PlotYesNo, "No");
+                    yield return CadPrompt
+                        .ForKeyword("Write the plot to a file", PlotYesNo, "N")
+                        .Refusing("Yes or No, please.");
 
                     if (!c.Input.Is("Yes"))
                     {
@@ -434,31 +450,59 @@ namespace OpenCAD2D
             {
                 string extension = PlotExtension(settings.DeviceName);
                 string offered = Path.ChangeExtension(PlotFileName(c.Document, space), extension);
-                yield return CadPrompt.ForString("Enter file name", offered);
-                file =
-                    c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
-                        ? c.Input.Text.Trim().Trim('"')
-                        : offered;
-
-                if (!file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
-                {
-                    file += extension;
-                }
+                yield return PlotFilePrompt(offered);
+                file = ResolvePlotFile(c, offered, extension);
             }
 
-            // AutoCAD writes these two with a one-letter default, the first with a question mark after its keywords and no colon.
-            yield return CadPrompt
-                .ForKeyword("Save changes to page setup", PlotYesNo, "N")
-                .WithWordsAfterKeywords("?")
-                .WithoutColon();
-            bool save = c.Input.Is("Yes");
-            yield return CadPrompt.ForKeyword("Proceed with plot", PlotYesNo, "Y");
+            bool save;
+            bool asksShadeQuality =
+                space.IsModel
+                && (
+                    settings.ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle
+                    || settings.ShadePlot == DxfPlotSettingsShadePlotType.Rendered
+                );
+
+            if (asksShadeQuality)
+            {
+                yield return CadPrompt.ForKeyword(
+                    "Save changes to page setup? Or set shade plot quality?",
+                    new[] { "Yes", "No", "Quality" },
+                    "N"
+                );
+
+                if (c.Input.Is("Quality"))
+                {
+                    foreach (CadPrompt prompt in PlotShadeQuality(c, settings))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield return CadPrompt.ForKeyword("Save changes to page setup?", PlotYesNo, "No");
+                    save = c.Input.Is("Yes");
+                }
+                else
+                {
+                    save = c.Input.Is("Yes");
+                }
+            }
+            else
+            {
+                // AutoCAD writes these two with a one-letter default, the first with a question mark after its keywords and no colon.
+                yield return CadPrompt
+                    .ForKeyword("Save changes to page setup", PlotYesNo, "N")
+                    .WithWordsAfterKeywords("?")
+                    .WithoutColon()
+                    .Refusing("Yes or No, please.");
+                save = c.Input.Is("Yes");
+            }
+
+            yield return CadPrompt.ForKeyword("Proceed with plot", PlotYesNo, "Y").Refusing("Yes or No, please.");
             bool proceed = !c.Input.Is("No");
             DisplayBox display = DisplayOf(c, space);
 
             if (save)
             {
-                c.Apply(CadPlotSettings.Planned(space), settings.EditOf(space));
+                c.Apply(CadPlotSettings.Planned(space), settings.EditOf(space, display));
             }
 
             if (!proceed)
@@ -488,7 +532,7 @@ namespace OpenCAD2D
                 + " high"
                 + (settings.IsRaster ? " (pixels)" : string.Empty);
 
-            if (chosen != null)
+            if (chosen != null && file == null)
             {
                 // The window prints it and says where it went, or why it did not.
                 c.Write(area);
@@ -647,6 +691,7 @@ namespace OpenCAD2D
             CadSpace space,
             CadPlotSettings settings,
             IReadOnlyList<CadPaper> sheets,
+            bool wasTurned,
             Action cancel
         )
         {
@@ -655,24 +700,54 @@ namespace OpenCAD2D
                 yield return prompt;
             }
 
-            // An image is measured in pixels alone, as AutoCAD's raster devices are.
-            string defaultPaperUnit = settings.PaperUnitsKind == DxfPlotPaperUnit.Inches ? "Inches" : "Millimeters";
-            yield return settings.IsRaster
-                ? CadPrompt.ForKeyword("Enter paper units", new[] { "Pixels" }, "Pixels")
-                : CadPrompt.ForKeyword("Enter paper units", new[] { "Inches", "Millimeters" }, defaultPaperUnit);
-            bool inches =
-                !settings.IsRaster
-                && (c.Input.IsNone ? settings.PaperUnitsKind == DxfPlotPaperUnit.Inches : c.Input.Is("Inches"));
+            double oldUnit = settings.PaperUnitsKind == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+            bool nonePixels = settings.IsNoneDevice && settings.NoneMedia != null && settings.NoneMedia.IsPixels;
+            bool inches;
+            string units;
+
+            if (nonePixels)
+            {
+                settings.PaperUnitsKind = DxfPlotPaperUnit.Pixels;
+                inches = false;
+                units = "pixels";
+            }
+            else if (settings.IsRaster)
+            {
+                // An image is measured in pixels alone, as AutoCAD's raster devices are.
+                yield return CadPrompt.ForKeyword("Enter paper units", new[] { "Pixels" }, "Pixels");
+                inches = false;
+                units = "Pixels";
+            }
+            else
+            {
+                bool measurementInches = c.Document.Database.Measurement == DxfMeasurementValue.English;
+                string defaultPaperUnit = measurementInches ? "Inches" : "Millimeters";
+                yield return CadPrompt.ForKeyword(
+                    "Enter paper units",
+                    new[] { "Inches", "Millimeters" },
+                    defaultPaperUnit
+                );
+                inches = c.Input.IsNone ? measurementInches : c.Input.Is("Inches");
+                settings.PaperUnitsKind = inches ? DxfPlotPaperUnit.Inches : DxfPlotPaperUnit.Millimeters;
+                double newUnit = inches ? 25.4 : 1.0;
+
+                if (oldUnit != newUnit)
+                {
+                    // AutoCAD keeps the plot scale ratio in the new paper units (e.g. 1:2 MM stays 1:2 Inches).
+                    bool wasStandard = settings.UseStandardScale;
+                    settings.PaperUnits = settings.PaperUnits * (newUnit / oldUnit);
+                    settings.UseStandardScale = wasStandard;
+                }
+
+                units = inches ? "Inches" : "Millimeters";
+            }
 
             if (!settings.IsRaster)
             {
-                settings.PaperUnitsKind = inches ? DxfPlotPaperUnit.Inches : DxfPlotPaperUnit.Millimeters;
+                // AutoCAD derives the default orientation from the previous PlotRotation against the new sheet's aspect.
+                settings.Landscape = (settings.Paper.Width >= settings.Paper.Height) != wasTurned;
             }
 
-            string units =
-                settings.IsRaster ? "Pixels"
-                : inches ? "Inches"
-                : "Millimeters";
             yield return CadPrompt.ForKeyword(
                 "Enter drawing orientation",
                 new[] { "Portrait", "Landscape" },
@@ -836,6 +911,14 @@ namespace OpenCAD2D
                         : c.Input.Is("Visual styles") ? DxfPlotSettingsShadePlotType.VisualStyle
                         : c.Input.Is("Rendered") ? DxfPlotSettingsShadePlotType.Rendered
                         : DxfPlotSettingsShadePlotType.AsDisplayed;
+
+                    if (settings.ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle)
+                    {
+                        foreach (CadPrompt prompt in PlotVisualStyle(c, settings))
+                        {
+                            yield return prompt;
+                        }
+                    }
                 }
             }
             else
@@ -863,7 +946,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>"Enter paper size or [?]", a sheet for the PDF device, an image's size for a raster one, a sheet of the printer's own list (by its name, as AutoCAD lists it) for a printer of Windows.</summary>
+        /// <summary>"Enter paper size or [?]", a sheet for the PDF device, an image's size for a raster one, AutoCAD's 46 media for None, or a printer's own list for Windows printers.</summary>
         private static IEnumerable<CadPrompt> PlotPaperSize(
             CadCommandContext c,
             CadPlotSettings settings,
@@ -872,21 +955,31 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                yield return CadPrompt
-                    .ForKeywordOrText(
-                        "Enter paper size or",
-                        new[] { "?" },
-                        sheets == null ? settings.Paper.Label : settings.Paper.Name
-                    )
-                    .AllowingSpaces();
+                string offered =
+                    settings.IsNoneDevice ? (settings.NoneMedia?.Label ?? settings.Paper.Label)
+                    : sheets == null ? settings.Paper.Label
+                    : settings.Paper.Name;
+                yield return CadPrompt.ForKeywordOrText("Enter paper size or", new[] { "?" }, offered).AllowingSpaces();
 
                 if (c.Input.Is("?"))
                 {
                     c.Write("Available media sizes.");
 
-                    foreach (CadPaper each in sheets ?? (settings.IsRaster ? CadPaper.PixelSizes : CadPaper.Standard))
+                    if (settings.IsNoneDevice)
                     {
-                        c.Write("  \"" + (sheets == null ? each.Label : each.Name) + "\"");
+                        foreach (CadPlotSettings.NoneMediaEntry each in CadPlotSettings.NoneDeviceMedia)
+                        {
+                            c.Write("  \"" + each.Label + "\"");
+                        }
+                    }
+                    else
+                    {
+                        foreach (
+                            CadPaper each in sheets ?? (settings.IsRaster ? CadPaper.PixelSizes : CadPaper.Standard)
+                        )
+                        {
+                            c.Write("  \"" + (sheets == null ? each.Label : each.Name) + "\"");
+                        }
                     }
 
                     continue;
@@ -894,14 +987,31 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Text)
                 {
+                    string typed = c.Input.Text.Trim();
+
+                    if (settings.IsNoneDevice)
+                    {
+                        CadPlotSettings.NoneMediaEntry noneEntry = CadPlotSettings.FindNoneMedia(typed);
+
+                        if (noneEntry == null)
+                        {
+                            c.Write("<" + typed + "> not found.");
+                            continue;
+                        }
+
+                        settings.NoneMedia = noneEntry;
+                        settings.Paper = noneEntry.Paper;
+                        break;
+                    }
+
                     // A raster device takes an image's size, the listed ones or the user's own "2480 x 1754".
                     CadPaper paper = settings.IsRaster
-                        ? PixelsNamed(c.Input.Text.Trim())
-                        : PaperNamed(c.Input.Text.Trim(), sheets ?? CadPaper.Standard);
+                        ? PixelsNamed(typed)
+                        : PaperNamed(typed, sheets ?? CadPaper.Standard);
 
                     if (paper == null)
                     {
-                        c.Write("<" + c.Input.Text.Trim() + "> not found.");
+                        c.Write("<" + typed + "> not found.");
                         continue;
                     }
 
@@ -922,9 +1032,26 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                string scale = settings.FitToPaper
-                    ? "Fit"
-                    : Number(settings.PaperUnits / unit) + "=" + Number(settings.DrawingUnits);
+                double scalePaper = settings.PaperUnits / unit;
+                string scale;
+
+                if (settings.FitToPaper)
+                {
+                    scale = "Fit";
+                }
+                else if (settings.UseStandardScale)
+                {
+                    DxfStdScaleType std = CadPlotSettings.Standard(scalePaper, settings.DrawingUnits);
+                    scale =
+                        std != DxfStdScaleType.ScaleToFit
+                            ? CadPlotSettings.StandardScaleLabel(std)
+                            : Number(scalePaper) + "=" + Number(settings.DrawingUnits);
+                }
+                else
+                {
+                    scale = Number(scalePaper) + "=" + Number(settings.DrawingUnits);
+                }
+
                 yield return CadPrompt.ForKeywordOrText(
                     "Enter plot scale (Plotted " + units + "=Drawing Units) or",
                     new[] { "Fit" },
@@ -951,6 +1078,7 @@ namespace OpenCAD2D
                     settings.FitToPaper = false;
                     settings.PaperUnits = paper * unit;
                     settings.DrawingUnits = drawing;
+                    settings.UseStandardScale = CadPlotSettings.Standard(paper, drawing) != DxfStdScaleType.ScaleToFit;
                 }
 
                 break;
@@ -1003,6 +1131,7 @@ namespace OpenCAD2D
                     if (typed == ".")
                     {
                         settings.StyleSheet = string.Empty;
+                        settings.PlotWithPlotStyles = false;
                         break;
                     }
 
@@ -1135,19 +1264,328 @@ namespace OpenCAD2D
             return Path.Combine(folder ?? string.Empty, name + ".pdf");
         }
 
-        /// <summary>A scale typed as 1=20 or 1:20, both numbers finite and above nought.</summary>
+        private static readonly string[] PlotVisualStyleKeywords =
+        {
+            "Wireframe",
+            "Hidden",
+            "Realistic",
+            "Conceptual",
+            "Shaded",
+            "shade with Edges",
+            "shades of Grey",
+            "SKetchy",
+            "X-ray",
+            "Other",
+        };
+
+        private static readonly (string Keyword, string Name)[] StandardVisualStyles =
+        {
+            ("Wireframe", "Wireframe"),
+            ("Hidden", "Hidden"),
+            ("Realistic", "Realistic"),
+            ("Conceptual", "Conceptual"),
+            ("Shaded", "Shaded"),
+            ("shade with Edges", "Shaded with edges"),
+            ("shades of Grey", "Shades of Gray"),
+            ("SKetchy", "Sketchy"),
+            ("X-ray", "X-Ray"),
+        };
+
+        /// <summary>Sub-prompt after choosing Visual styles for Model's shade plot setting.</summary>
+        private static IEnumerable<CadPrompt> PlotVisualStyle(CadCommandContext c, CadPlotSettings settings)
+        {
+            string defaultStyle = VisualStylePromptDefault(settings.ShadePlotVisualStyle);
+            yield return CadPrompt.ForKeyword("Enter an option", PlotVisualStyleKeywords, defaultStyle);
+
+            if (c.Input.Is("Other"))
+            {
+                List<string> available = AvailableVisualStyles(c.Document.Database);
+
+                while (true)
+                {
+                    yield return CadPrompt
+                        .ForKeywordOrText("Enter a visual style name or", new[] { "?" }, null)
+                        .AllowingSpaces();
+
+                    if (c.Input.Is("?"))
+                    {
+                        foreach (string styleName in available)
+                        {
+                            c.Write("  \"" + styleName + "\"");
+                        }
+
+                        continue;
+                    }
+
+                    string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+                    string found = available.FirstOrDefault(v =>
+                        string.Equals(v, typed, StringComparison.OrdinalIgnoreCase)
+                    );
+
+                    if (found == null)
+                    {
+                        c.Write("The \"" + typed + "\" visual style does not exist");
+                        continue;
+                    }
+
+                    settings.ShadePlotVisualStyle = found;
+                    yield break;
+                }
+            }
+
+            if (c.Input.IsNone)
+            {
+                settings.ShadePlotVisualStyle = defaultStyle;
+                yield break;
+            }
+
+            foreach ((string Keyword, string Name) entry in StandardVisualStyles)
+            {
+                if (c.Input.Is(entry.Keyword))
+                {
+                    settings.ShadePlotVisualStyle = entry.Name;
+                    yield break;
+                }
+            }
+
+            settings.ShadePlotVisualStyle = "Realistic";
+        }
+
+        private static string VisualStylePromptDefault(string saved)
+        {
+            if (string.IsNullOrEmpty(saved))
+            {
+                return "Realistic";
+            }
+
+            foreach ((string Keyword, string Name) entry in StandardVisualStyles)
+            {
+                if (string.Equals(saved, entry.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Name;
+                }
+            }
+
+            if (string.Equals(saved, "3dWireframe", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Wireframe";
+            }
+
+            if (string.Equals(saved, "3dHidden", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Hidden";
+            }
+
+            return "Realistic";
+        }
+
+        private static List<string> AvailableVisualStyles(DxfDatabase database)
+        {
+            var names = new List<string>();
+
+            foreach ((string Keyword, string Name) entry in StandardVisualStyles)
+            {
+                names.Add(entry.Name);
+            }
+
+            DxfDBDictionary dict = database?.VisualStyleDictionary;
+
+            if (dict != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in dict)
+                {
+                    if (
+                        !string.IsNullOrEmpty(entry.Key)
+                        && !entry.Key.StartsWith("2d", StringComparison.OrdinalIgnoreCase)
+                        && !entry.Key.StartsWith("3d", StringComparison.OrdinalIgnoreCase)
+                        && !names.Exists(n => string.Equals(n, entry.Key, StringComparison.OrdinalIgnoreCase))
+                    )
+                    {
+                        names.Add(entry.Key);
+                    }
+                }
+            }
+
+            names.Sort(
+                (a, b) =>
+                {
+                    int byName = string.Compare(a, b, StringComparison.OrdinalIgnoreCase);
+                    return byName != 0 ? byName : string.CompareOrdinal(a, b);
+                }
+            );
+            return names;
+        }
+
+        /// <summary>"Enter shade plot quality" and optional "Enter custom dpi" for Model Visual styles / Rendered.</summary>
+        private static IEnumerable<CadPrompt> PlotShadeQuality(CadCommandContext c, CadPlotSettings settings)
+        {
+            string defaultQuality =
+                settings.ShadePlotResLevel == DxfShadePlotResLevel.Draft ? "Draft"
+                : settings.ShadePlotResLevel == DxfShadePlotResLevel.Preview ? "Preview"
+                : settings.ShadePlotResLevel == DxfShadePlotResLevel.Presentation ? "Presentation"
+                : settings.ShadePlotResLevel == DxfShadePlotResLevel.Maximum ? "Maximum"
+                : settings.ShadePlotResLevel == DxfShadePlotResLevel.Custom ? "Custom"
+                : "Normal";
+            yield return CadPrompt.ForKeyword(
+                "Enter shade plot quality",
+                new[] { "Draft", "Preview", "Normal", "pResentation", "Maximum", "Custom" },
+                defaultQuality
+            );
+
+            if (!c.Input.IsNone)
+            {
+                settings.ShadePlotResLevel =
+                    c.Input.Is("Draft") ? DxfShadePlotResLevel.Draft
+                    : c.Input.Is("Preview") ? DxfShadePlotResLevel.Preview
+                    : c.Input.Is("pResentation") ? DxfShadePlotResLevel.Presentation
+                    : c.Input.Is("Maximum") ? DxfShadePlotResLevel.Maximum
+                    : c.Input.Is("Custom") ? DxfShadePlotResLevel.Custom
+                    : DxfShadePlotResLevel.Normal;
+            }
+
+            if (settings.ShadePlotResLevel != DxfShadePlotResLevel.Custom)
+            {
+                yield break;
+            }
+
+            while (true)
+            {
+                yield return CadPrompt
+                    .ForInteger(
+                        "Enter custom dpi",
+                        null,
+                        settings.ShadePlotCustomDpi.ToString(CultureInfo.InvariantCulture)
+                    )
+                    .Refusing("Requires an integer between 100 and 300.");
+
+                if (c.Input.IsNone)
+                {
+                    yield break;
+                }
+
+                int dpi = (int)Math.Round(c.Input.Number);
+
+                if (dpi < 100 || dpi > 300)
+                {
+                    c.Write("Requires an integer between 100 and 300.");
+                    continue;
+                }
+
+                settings.ShadePlotCustomDpi = (short)dpi;
+                yield break;
+            }
+        }
+
+        private static CadPrompt PlotFilePrompt(string offered) =>
+            CadPrompt.ForString("Enter file name", offered).AllowingSpaces();
+
+        private static string ResolvePlotFile(CadCommandContext c, string offered, string extension)
+        {
+            string file =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
+                    ? c.Input.Text.Trim().Trim('"')
+                    : offered;
+
+            if (!string.IsNullOrEmpty(extension) && !file.EndsWith(extension, StringComparison.OrdinalIgnoreCase))
+            {
+                file += extension;
+            }
+
+            if (!Path.IsPathRooted(file))
+            {
+                string folder = Path.GetDirectoryName(offered) ?? string.Empty;
+
+                if (folder.Length > 0)
+                {
+                    file = Path.Combine(folder, file);
+                }
+            }
+
+            return file;
+        }
+
+        /// <summary>
+        /// A scale typed as <c>1=20</c>, <c>1:20</c>, single number (<c>2</c>, <c>0.5</c>), fraction (<c>1/2</c>,
+        /// <c>1/2=1</c>) or architectural feet-and-inches (<c>1/8"=1'</c>, <c>1/8"=1'-0"</c>), parsed through
+        /// <see cref="CadUnits.TryLength"/>.
+        /// </summary>
         private static bool TryRatio(string typed, out double paper, out double drawing)
         {
             paper = 0.0;
             drawing = 0.0;
-            string[] parts = typed.Split('=', ':');
-            return parts.Length == 2
-                && double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out paper)
-                && double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out drawing)
-                && paper > 0.0
-                && drawing > 0.0
-                && !double.IsInfinity(paper)
-                && !double.IsInfinity(drawing);
+            string trimmed = (typed ?? string.Empty).Trim();
+
+            if (trimmed.Length == 0)
+            {
+                return false;
+            }
+
+            string[] parts = trimmed.Split('=', ':');
+
+            if (parts.Length == 1)
+            {
+                if (
+                    !CadUnits.TryLength(trimmed, 2, out double factor)
+                    || !(factor > 0.0)
+                    || !Guard.IsFinite(factor)
+                    || !Guard.IsFinite(1.0 / factor)
+                )
+                {
+                    return false;
+                }
+
+                paper = 1.0;
+                drawing = 1.0 / factor;
+                return true;
+            }
+
+            if (parts.Length != 2)
+            {
+                return false;
+            }
+
+            string left = parts[0].Trim();
+            string right = parts[1].Trim();
+
+            if (
+                !CadUnits.TryLength(left, 4, out double leftVal)
+                || !CadUnits.TryLength(right, 4, out double rightVal)
+                || !(leftVal > 0.0)
+                || !(rightVal > 0.0)
+                || !Guard.IsFinite(leftVal)
+                || !Guard.IsFinite(rightVal)
+            )
+            {
+                return false;
+            }
+
+            bool normalize =
+                left.IndexOf('\'') >= 0
+                || left.IndexOf('"') >= 0
+                || left.IndexOf('/') >= 0
+                || right.IndexOf('\'') >= 0
+                || right.IndexOf('"') >= 0
+                || right.IndexOf('/') >= 0;
+
+            if (normalize)
+            {
+                double denom = rightVal / leftVal;
+
+                if (!(denom > 0.0) || !Guard.IsFinite(denom))
+                {
+                    return false;
+                }
+
+                paper = 1.0;
+                drawing = denom;
+            }
+            else
+            {
+                paper = leftVal;
+                drawing = rightVal;
+            }
+
+            return true;
         }
 
         /// <summary>An offset typed as x,y, both finite.</summary>

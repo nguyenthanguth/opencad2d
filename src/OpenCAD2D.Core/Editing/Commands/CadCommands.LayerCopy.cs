@@ -345,18 +345,19 @@ namespace OpenCAD2D
                     + "\"."
             );
             yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Displacement", "eXit" }, "eXit");
-            GeoVector2? move = null;
+            GeoVector3? move = null;
 
             if (c.Input.IsPoint)
             {
-                GeoPoint2 from = c.Input.Point;
+                GeoPoint3 from = InputPoint3(c);
+                var from2 = new GeoPoint2(from.X, from.Y);
                 yield return CadPrompt.ForPoint(
                     "Specify second point of displacement or",
-                    from,
+                    from2,
                     null,
                     "use first point as displacement"
                 );
-                move = c.Input.IsPoint ? c.Input.Point - from : AsDisplacement(c, from);
+                move = c.Input.IsPoint ? InputPoint3(c) - from : AsDisplacement3(c, from);
             }
             else if (c.Input.Is("Displacement"))
             {
@@ -366,12 +367,12 @@ namespace OpenCAD2D
                     null,
                     Length(0.0) + ", " + Length(0.0) + ", " + Length(0.0)
                 );
-                move = c.Input.IsPoint ? AsDisplacement(c, c.Input.Point) : (GeoVector2?)null;
+                move = c.Input.IsPoint ? AsDisplacement3(c, InputPoint3(c)) : (GeoVector3?)null;
             }
 
             if (move.HasValue)
             {
-                Transform(c, copies, GeoTransform3.Translation(new GeoVector3(move.Value.X, move.Value.Y, 0.0)), false);
+                Transform(c, copies, GeoTransform3.Translation(move.Value), false);
             }
         }
     }

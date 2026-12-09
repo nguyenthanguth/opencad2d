@@ -173,8 +173,15 @@ Save As… writes another; a value typed that a property cannot take is dropped 
 
 **STYLESMANAGER** shows the Plot Styles folder: every `.ctb` and `.stb` file with its kind, description and the time it
 was written, Edit… (or a double-click), New…, Delete and Open Folder. With no window it names the tables on the command line.
-Not done: Edit Lineweights, the Add-A-Plot-Style-Table wizard's other sources (PCP and PC2 files), CONVERTCTB and
-CONVERTPSTYLES, and the fill style of a filled area.
+**CONVERTCTB** converts a colour-dependent plot style table (`.ctb`) into a named table (`.stb`), grouping ACI colours 1 to
+255 that share identical plot properties into `Style 1`, `Style 2`, ... beside `Normal` and writing the `aci_table` colour-mapping
+table (`aci_table_available=TRUE`) needed to migrate drawings. **CONVERTPSTYLES** converts the current drawing (R2000 or later)
+between colour-dependent (`$PSTYLEMODE = 1`) and named (`$PSTYLEMODE = 0`) plot style modes as one undo step: CTB to STB
+requires a colour-mapped `.stb` file (refusing tables without a colour-mapping table), registers its styles in
+`ACAD_PLOTSTYLENAME`, maps each layer and explicit-ACI entity to its mapped style (true-colour objects to `Normal`, `ByBlock`
+to `ByBlock`), and attaches the `.stb` to layouts and named page setups; STB to CTB converts directly without prompting,
+resets layers, entities and viewport plot-style overrides, clears `.stb` attachments, and removes non-`Normal` placeholders.
+Not done: Edit Lineweights, the Add-A-Plot-Style-Table wizard's other sources (PCP and PC2 files), and the fill style of a filled area.
 
 **The colours of the three first tables.** [`CadPlotStyles.Map`](xref:OpenCAD2D.CadPlotStyles) gives the
 colour an object plots in with each of the three tables first made in code, which a table not found falls back to, and
@@ -237,6 +244,8 @@ pages of a small plan is 30.0 ms where it was 35.3 ms (the less it writes, the l
 | PLOT, Ctrl+P | the Plot dialog, expanded, on the space's page setup; OK asks for the file and writes the PDF, or the PNG or JPEG of a raster device; with no window, -PLOT's prompts |
 | PAGESETUP | the Page Setup Manager, [below](#named-page-setups); where a host shows none, the same dialog titled Page Setup, whose OK writes the page setup to the layout |
 | STYLESMANAGER | the Plot Styles folder: the plot style tables to edit, make and delete, [below](#plot-style-tables) |
+| CONVERTCTB | converts a `.ctb` plot style table into a colour-mapped `.stb` table |
+| CONVERTPSTYLES | converts the current drawing between colour-dependent (CTB) and named (STB) plot style modes |
 | PREVIEW | the plot preview of the space's page setup over the whole window; its Plot asks for the file and writes the PDF |
 | -PLOT | AutoCAD's plot on the command line |
 
@@ -280,13 +289,13 @@ Effective plotting area:  375.00 wide by 265.00 high
 
 With a viewport worked in (after MSPACE) the questions, the page setup and the output are those of the layout shown, not of model space: -PLOT offers the layout, and EXPORTPDF, -EXPORT Pdf, PSOUT and PNGOUT, JPGOUT and BMPOUT write the layout. A window corner picked there through the viewport is a model point; it is taken to where the plot shows it on the paper (the viewport as it was before VPMAX, if it is maximized), and a second corner typed relative to a picked first one (`@300,100`) is that many paper units from where the first stands on the paper, whatever the viewport's scale (at 1:20 a first corner at the model point (100, 200) and `@300,100` give a window 300 by 100 on the paper, not 15 by 5), along the UCS's axes as the viewport shows them (turned with the viewport's twist). That rule is the app's own choice: AutoCAD's console cannot be shown a picked corner. -PLOT's Window and PSOUT's Window take their corners the same way. A corner typed is a paper point, as AutoCAD 2021 stores it (checked in its console), and a point typed relative to a typed corner (`100,100` then `@300,0`) is the typed one whatever the viewport's twist. -PLOT of another space than the one worked in (Layout1 worked in, the layout answered Model) takes its window corners as the picks of that space, not through Layout1's viewport. PNGOUT, JPGOUT and BMPOUT with objects picked through the viewport draw them in model space through the canvas's view of the viewport.
 
-Without the detailed configuration it asks the layout, a page setup's name (`Enter a page setup name <>:`; Enter takes none), the device and the file. Where nothing is
+Without the detailed configuration it asks the layout, a page setup's name (`Enter a page setup name <>:`; Enter takes none), the device and the file. Saving changes (`Save changes to page setup [Yes/No]? <N>`) records the chosen named page setup in the layout's `PlotSettingsName` (group 1), while pressing Enter at `Enter a page setup name`, saving from detailed `-PLOT`, or running `-PAGESETUP` clears group 1. Where nothing is
 chosen yet, as AutoCAD 2021 writes it, the brackets are empty: so are those of `Enter plot style table name or [?] (enter . for none) <>:`
 while the layout has no plot style table, and of `Enter view name <>:` (both also in -PAGESETUP, which asks no page setup name, and the
-first in -EXPORT's detailed Pdf). Paper units (`Enter paper units [Inches/Millimeters] <...>`) default to and persist the layout's `PlotPaperUnits` (group 72). `-PAGESETUP` offers and accepts `None` (`none_device`) when no plotter is configured, while `-PLOT` refuses `None` with `Can not use None device for plotting.`. In a layout the
+first in -EXPORT's detailed Pdf). Entering `.` at `Enter plot style table name` clears both `CurrentStyleSheet` (group 7) and `PlotPlotStyles` (group 70 bit 32). When no plotter is configured (`none_device`), both `-PAGESETUP` and `-PLOT` offer `<None>` as the device default; only `None` (never `none_device`) is accepted, `-PAGESETUP` uses AutoCAD 2021's 46 `none_device` media sizes (`Letter (8.50 x 11.00 Inches)` default, 6.35 mm margins for Letter/Legal, 6.35/19.05 mm for ANSI/ARCH, 7.5/20.0 mm for ISO/700mm, and 6 pixel sizes that skip `Enter paper units`), while `-PLOT` refuses `None` (typed or by Enter) with `Can not use None device for plotting.`. Paper units (`Enter paper units [Inches/Millimeters] <...>`) default from `$MEASUREMENT` (`Inches` when 0, `Millimeters` when 1), persist `PlotPaperUnits` (group 72), and keep the plot scale ratio unchanged when switching between millimetres and inches (only offsets convert by 25.4); orientation defaults from the previous `PlotRotation` against the chosen sheet's natural aspect. `Enter plot scale` accepts ratios (`1=20`, `1:20`), single numbers (`2`, `0.5`), fractions (`1/2`, `1/2=1`) and architectural feet-and-inches (`1/8"=1'`, `1/8"=1'-0"`), maps both metric and all 14 imperial standard scales to `StdScaleType` (group 75) and `StdScale` (group 147), and formats standard defaults with `:` or architectural notation (`<1:2>`, `<1/8"=1'>`) while custom scales use `=` (`<1=3>`). Saving with `Fit` or `Center` writes the computed fit scale (`142`/`143`/`147`, or `1/1` for `Layout` + `Fit`) and centred offset (`46`/`47`) to `AcDbPlotSettings`. On Model, selecting `Visual styles` asks `Enter an option [Wireframe/Hidden/Realistic/Conceptual/Shaded/shade with Edges/shades of Grey/SKetchy/X-ray/Other] <...>:`, and in `-PLOT` both `Visual styles` and `Rendered` offer `Save changes to page setup? Or set shade plot quality? [Yes/No/Quality] <N>:` (writing `ShadePlotResLevel` group 77, `ShadePlotCustomDpi` group 78 in 100..300, and group 333 referencing the matching `VISUALSTYLE` in `ACAD_VISUALSTYLE`, creating the dictionary when absent and adding a missing style with AutoCAD 2021's values for that style; a style the drawing already holds is kept). In a layout the
 area offers Layout in place of Limits, and the last prompts are Scale lineweights, Plot paper space first and Hide
 paperspace objects; all three (as well as Model's shade plot setting) are saved to `AcDbPlotSettings` (group 70 flags 512 and 8, and group 76) and offered as defaults on the next run, though in a 2D plot the visual output is unchanged. View is always offered, as AutoCAD's
-console offers it, and asks `Enter view name <>:` (the view the page setup names stands in the brackets): a name the drawing has not, or none, says `<x> not found.` or `No view specified.  You must enter a view name.` and asks again; letters of either case find a view. A layout, paper size, plot style table or page setup that is not there says `<x> not found.` (a device that is not there says which devices the presenter plots with), a scale that is not a ratio `<x> not a valid scale.` and an offset that is not a pair `<x> not a valid offset.`, each with the question again, as AutoCAD 2021 words them; `?` at the layout, device, paper size and plot style table questions lists them under `Layout(s) in drawing:`, `Available plot devices.`, `Available media sizes.` and `Available plot style tables.`. The plot area Layout offers no Center for the offset (`Enter plot offset (x,y) <0.00,0.00>:`, and Center typed is `<Center> not a valid offset.`). The file is written by the window, which holds the PDF writer.
+console offers it, and asks `Enter view name <>:` (the view the page setup names stands in the brackets): a name the drawing has not, or none, says `<x> not found.` or `No view specified.  You must enter a view name.` and asks again; letters of either case find a view. A layout, output device, paper size, plot style table or page setup that is not there says `<x> not found.`, a scale that is not valid `<x> not a valid scale.` and an offset that is not a pair `<x> not a valid offset.`, each with the question again; `Save changes to page setup` and `Proceed with plot` refuse invalid answers with `Yes or No, please.`; `?` at the layout, device, paper size and plot style table questions lists them under `Layout(s) in drawing:` (sorted alphabetically), `Available plot devices.`, `Available media sizes.` and `Available plot style tables.`. The plot area Layout offers no Center for the offset (`Enter plot offset (x,y) <0.00,0.00>:`, and Center typed is `<Center> not a valid offset.`). `Enter file name` in `-PLOT` and `PLOT` (`FILEDIA=0`) accepts paths with spaces in scripts and resolves relative paths against the drawing's folder. The file is written by the window, which holds the PDF writer.
 
 -PAGESETUP, which AutoCAD 2021 has as well, asks the same questions from the output device to the last of the page's (the shade plot setting in Model, Hide paperspace objects in a layout), in detail, for the current layout (the Model tab or the layout shown, even with a viewport worked through), and keeps the answers in it, as one undo step, as the Page Setup Manager would: no layout, file, saving or proceeding is asked, and nothing is plotted. Both -PAGESETUP and detailed -PLOT keep `<Window>` as the default when a space is saved as Window with an empty `(0, 0)` to `(0, 0)` window and cancel without saving or plotting if `(0, 0)` and `(0, 0)` are given; -PLOT refuses to plot any empty or zero-area window (including from a saved layout or named page setup in Model or a layout) with `Invalid Window` and plots nothing, matching AutoCAD 2021.
 
@@ -314,11 +323,7 @@ PREVIEW and the preview's Plot print too when the page setup names an installed 
 lists the printers after OpenCAD2D PDF, PNG and JPG (a name with spaces, `Microsoft Print to PDF`, is typed as it is). The
 prompt offers the printer the page setup names where the computer has it. A printer's sheets are its own: `Enter paper size or
 [?]` lists them by the names the driver gives (`A4`, `A3`, `Letter`), takes one by name, and starts on the sheet of the size
-the plot was on (ISO A3 on its side, 420 by 297, becomes the printer's A3 upright, still on its side). No file is asked:
-"Write the plot to a file [Yes/No] <No>:" answers Yes with "Plot to file is not supported for this printer." and asks again,
-since a printer's driver writes no file of ours. After Proceed, the effective plotting area is written and then "Plot sent to
-Office printer." or "The plot was not printed:" and the printer's reason; one copy is printed, -PLOT having no prompt for
-copies.
+the plot was on (ISO A3 on its side, 420 by 297, becomes the printer's A3 upright, still on its side). `Write the plot to a file [Yes/No] <N>:` refuses invalid answers with `Yes or No, please.`; answering `Yes` writes `"Plot to file is not supported for this printer."` and asks again without writing a file, while `No` (or Enter) sends one copy to the printer after Proceed, writing the effective plotting area and `"Plot sent to Office printer."` or `"The plot was not printed:"` and the printer's reason.
 
 Checked on this computer's "Microsoft Print to PDF" up to the print queue, not to the PDF it makes: that printer's port
 opens a Save Print Output As dialog, which WPF's print queue gives no way to answer beforehand, so no test of the repository
@@ -402,6 +407,18 @@ which their names are taken.
 
 A page setup that names a printer of Windows (group 2) is chosen in the Plot dialog when the computer has the printer; AutoCAD's
 `DWG To PDF.pc3` and a printer this computer lacks are read as OpenCAD2D PDF.
+
+## PSETUPIN and -PSETUPIN
+
+`PSETUPIN` and `-PSETUPIN` import user-defined named page setups (`ACAD_PLOTSETTINGS`) from another DWG, DWT or DXF drawing,
+reusing `CadPlotSettings.ImportPageSetups`. With `FILEDIA` 0 or with no window handler, `PSETUPIN` runs `-PSETUPIN` on the
+command line: `Enter file name:` (spaces allowed; blank repeats with `Filename cannot be blank`; missing file defaults to
+`.dwg`, prints `"<name>": Can't find file.` and exits), then `Enter user defined page setup(s) to import or [?]:` (`?` prints
+`User defined page setup(s) in drawing:` and lists every setup; comma-separated wildcards such as `*` or `ISO A4*` match
+case-insensitively; unmatched names print `The specified page setup(s) were not found in <file>.` and re-prompt). For each
+matching setup whose name already exists in the drawing, `-PSETUPIN` asks
+`Page setup "<name>" already exists. Redefine it? [Yes/No] <N>:` (bad keywords print `Yes or No, please.`): `Yes` replaces the
+existing setup in place as one undo step and `No` (or Enter) keeps it.
 
 ## Plotting to an image
 
@@ -736,15 +753,18 @@ ViewFile=FALSE
 that drawing. `Type` is AutoCAD's `SheetType`: 0 single-sheet DWF, 1 multi-sheet DWF, 2 the plotter named in the page setup,
 3 single-sheet DWFx, 4 multi-sheet DWFx, 5 single-sheet PDF, 6 multi-sheet PDF (the values read from
 AutoCAD 2021's own `Autodesk.AutoCAD.PlottingServices.SheetType`). `DWF` is the multi-sheet file, `OUT` the output folder,
-`NoOfCopies` the copies and `ViewFile` Open in viewer when done. A relative `DWG`, `DWF` or `OUT` path is taken from the list's folder; a quoted path
+`NoOfCopies` the copies, `ViewFile` Open in viewer when done, and `PlotStampOn` (`TRUE`/`FALSE`) whether sheets carry the
+plot stamp (`CadPublishList.Load` turns the list's `PlotStamp` on from the session's stamp when `TRUE` and clears it to null
+when `FALSE`). A relative `DWG`, `DWF` or `OUT` path is taken from the list's folder; a quoted path
 is unquoted; a sheet of a drawing that is not there stays in the list with its status. The other sections of a list AutoCAD wrote
 (`[PdfOptions]`, `[AutoCAD Block Data]`, `[MRU Local]` …) are kept and written back as they were. A sheet list that is no INI
 file (it has no `[DWF6Version]`) is told `Error reading list file.`
 
-`-PUBLISH` asks `Enter name of sheet list <C:\Plans\plan-level2.dsd>:`, the drawing's name beside the drawing, loads the
-file and publishes it at once, with no dialog: `Could not locate sheet list file.` where it is not there, `Error reading list
-file.`, and `There were no plottable sheets in the current operation.` where no sheet of it can be published, the words of
-AutoCAD 2021's own string table. With no window, or CMDDIA 0, PUBLISH asks the same question. The classes are
+`-PUBLISH` asks `Enter name of sheet list <>:` (accepting paths with spaces, defaulting to `.dsd`, and remembering the last
+located sheet list in the session as `<path>`). An empty answer on `<>` or a missing file writes `Could not locate sheet list
+file.` and repeats the prompt; once found, it loads the file and publishes it at once, with no dialog (`Error reading list
+file.`, and `There were no plottable sheets in the current operation.` where no sheet can be published, the words of
+AutoCAD 2021's own string table). With no window, or CMDDIA 0, PUBLISH asks the same question. The classes are
 [`CadPublishList`](xref:OpenCAD2D.CadPublishList) (the sheets, the options, `Load`, `Save`, `Plan`),
 [`CadPublishOptions`](xref:OpenCAD2D.CadPublishOptions) and
 [`CadDsdFile`](xref:OpenCAD2D.CadDsdFile); the window's `CadPublisher` carries the plan out.
@@ -759,7 +779,7 @@ until Enter:
 
 ```text
 Command: -PLOTSTAMP
-Enter an option [On/OFF/Fields/User Fields/Log file/LOCation/Text Properties/UNits]: Fields
+Enter an option [On/OFF/Fields/User Fields/Log file/LOCation/Text Properties/UNits] : Fields
 Stamp drawing name? [Yes/No] <Yes>:
 Stamp layout name? [Yes/No] <No>:
 Stamp date and time? [Yes/No] <Yes>:
@@ -769,12 +789,15 @@ Stamp paper size? [Yes/No] <No>:
 Stamp plot scale? [Yes/No] <No>:
 ```
 
-User Fields asks `Enter user field 1:` and field 2, a full stop clearing one. Log file asks `Write plot stamp to log file?
-[Yes/No] <Yes>:` and `Enter log file path <plot.log>:`. LOCation asks `Enter location [TL/TR/BL/BR] <BL>:`, `Enter stamp
-orientation [Horizontal/Vertical] <Horizontal>:`, `Stamp upside-down? [Yes/No] <No>:`, `Specify plot stamp offset
-<0.1000,0.1000>:` and `Specify offset relative to [paper Border/printable Area] <printable Area>:`. Text Properties asks the
-font (`Segoe UI`), the height (`0.2000`) and `Place plot stamp on single line? [Yes/No] <No>:`. UNits asks `Enter measurement
-units [Inches/Millimeters/Pixels] <Inches>:`; the offset and the height are in those units, a pixel being 1/96 inch.
+User Fields asks `Enter user field 1 <>:` and `Enter user field 2 <>:` (showing the current value in `<...>` when set), a full
+stop clearing one. Log file asks `Write plot stamp to log file? [Yes/No] <Yes>:` and `Enter log file path <my plot log.log>:`.
+LOCation asks `Enter location [TL/TR/BL/BR] <BL>:`, `Enter stamp orientation [Horizontal/Vertical] <Horizontal>:`, `Stamp
+upside-down? [Yes/No] <No>:`, `Specify plot stamp offset <0.1000,0.1000>:` and `Specify offset relative to [paper
+Border/printable Area] <printable Area>:`. Text Properties asks the font (`Times New Roman`), the height (`0.2000`; `0` or
+negative prints `Value must be positive and nonzero.` and re-prompts) and `Place plot stamp on single line? [Yes/No] <No>:`.
+UNits asks `Enter measurement units [Inches/Millimeters/Pixels] <Inches>:`; the offset and the height are in those units, a
+pixel being 1/96 inch. Typing an invalid keyword at any option or Yes/No prompt, or a non-pair offset at `Specify plot stamp
+offset`, exits `-PLOTSTAMP` silently as AutoCAD 2021 does.
 
 While the stamp is on, PLOT, -PLOT, EXPORTPDF and -EXPORT give the PDF they write a copy of it
 ([`CadPlotSettings.PlotStamp`](xref:OpenCAD2D.CadPlotSettings)), and OpenCAD2D PDF draws it as text using font fallback for

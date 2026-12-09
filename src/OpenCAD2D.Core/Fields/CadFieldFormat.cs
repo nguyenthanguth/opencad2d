@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using GeometryHelper.Dxf;
 using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
@@ -22,7 +23,7 @@ namespace OpenCAD2D
 
         private CadFieldFormat() { }
 
-        /// <summary>The units of a number: 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional.</summary>
+        /// <summary>The units of a number: 1 scientific, 2 decimal, 3 engineering, 4 architectural, 5 fractional, 6 current drawing units.</summary>
         internal int Units { get; private set; } = 2;
 
         /// <summary>The precision; -1 where the format gives none.</summary>
@@ -44,7 +45,7 @@ namespace OpenCAD2D
         /// <summary>The zeros left out: 1 feet, 2 inches, 4 leading, 8 trailing (as AutoCAD's %zs / DIMZIN).</summary>
         internal int Zeros { get; private set; }
 
-        /// <summary>The units of an angle: 0 degrees, 1 degrees minutes seconds, 2 grads, 3 radians, 4 surveyor's.</summary>
+        /// <summary>The units of an angle: 0 degrees, 1 degrees minutes seconds, 2 grads, 3 radians, 4 surveyor's, 5 current drawing angle units.</summary>
         internal int AngleUnits { get; private set; }
 
         /// <summary>The case of words: 0 as they are, 1 upper, 2 lower, 3 first capital, 4 each word capital.</summary>
@@ -62,8 +63,17 @@ namespace OpenCAD2D
         /// <summary>Whether the format sets how a number is written (<c>%lu</c>, <c>%pr</c>, <c>%au</c>, <c>%ct</c>, <c>%ps</c>, <c>%ds</c>, <c>%th</c> or <c>%zs</c>).</summary>
         internal bool IsNumeric { get; private set; }
 
-        /// <summary>Whether the format sets the angle units.</summary>
+        /// <summary>Whether the format sets linear units (<c>%lu</c>).</summary>
+        internal bool HasLinearUnits { get; private set; }
+
+        /// <summary>Whether the format sets the angle units (<c>%au</c>).</summary>
         internal bool HasAngleUnits { get; private set; }
+
+        /// <summary>Whether the format sets a point coordinate mask (<c>%pt</c>).</summary>
+        internal bool HasPointMask { get; private set; }
+
+        /// <summary>Whether the format sets a conversion factor (<c>%ct</c>).</summary>
+        internal bool HasFactor { get; private set; }
 
         /// <summary>Reads a format; an empty one gives the defaults.</summary>
         /// <param name="format">The text after <c>\f</c>, without its quotes.</param>
@@ -135,7 +145,8 @@ namespace OpenCAD2D
             switch (key)
             {
                 case "lu":
-                    Units = value >= 1 && value <= 5 ? value : 2;
+                    Units = value >= 1 && value <= 6 ? value : 2;
+                    HasLinearUnits = true;
                     IsNumeric = true;
                     break;
                 case "pr":
@@ -164,6 +175,7 @@ namespace OpenCAD2D
                     )
                     {
                         Factor = factor;
+                        HasFactor = true;
                     }
 
                     break;
@@ -185,7 +197,7 @@ namespace OpenCAD2D
                 case "au":
                     IsNumeric = true;
                     HasAngleUnits = true;
-                    AngleUnits = value >= 0 && value <= 4 ? value : 0;
+                    AngleUnits = value >= 0 && value <= 5 ? value : 0;
                     break;
                 case "tc":
                     Case = value >= 1 && value <= 4 ? value : 0;
@@ -195,6 +207,7 @@ namespace OpenCAD2D
                     break;
                 case "pt":
                     PointMask = value >= 1 && value <= 7 ? value : 7;
+                    HasPointMask = true;
                     break;
                 case "bl":
                     BooleanFormat = value >= 0 ? value : 0;
@@ -237,27 +250,40 @@ namespace OpenCAD2D
         /// <param name="value">The value; an angle in radians.</param>
         /// <param name="isAngle">Whether the value is an angle.</param>
         /// <returns>The words.</returns>
-        internal string Number(double value, bool isAngle)
+        internal string Number(double value, bool isAngle) => Number(value, isAngle, null);
+
+        /// <summary>
+        /// Writes a number as the format says, resolving <c>%lu6</c>, <c>%au5</c> and an omitted <c>%pr</c> against the
+        /// drawing's <c>LUNITS</c>, <c>LUPREC</c>, <c>AUNITS</c> and <c>AUPREC</c>.
+        /// </summary>
+        /// <param name="value">The value; an angle in radians.</param>
+        /// <param name="isAngle">Whether the value is an angle.</param>
+        /// <param name="database">The drawing whose unit settings apply; null for AutoCAD defaults.</param>
+        /// <returns>The words.</returns>
+        internal string Number(double value, bool isAngle, DxfDatabase database)
         {
             double scaled = value * Factor;
             string body;
 
             if (HasAngleUnits)
             {
-                body = Angle(scaled);
+                int angleUnits = AngleUnits == 5 ? (database?.Aunits ?? 0) : AngleUnits;
+                int precision = Precision < 0 ? (database?.Auprec ?? 0) : Precision;
+                body = Angle(scaled, angleUnits, precision);
             }
-            else
+            else if (HasLinearUnits)
             {
-                int precision = Precision < 0 ? 4 : Precision;
+                int units = Units == 6 ? (database?.Lunits ?? 2) : Units;
+                int precision = Precision < 0 ? (database?.Luprec ?? 4) : Precision;
 
-                switch (Units)
+                switch (units)
                 {
                     case 1:
                         body = Scientific(scaled, precision);
                         break;
                     case 3:
                     case 4:
-                        body = Feet(scaled, precision, Units == 4);
+                        body = Feet(scaled, precision, units == 4);
                         break;
                     case 5:
                         body = Fraction(scaled, precision);
@@ -267,8 +293,27 @@ namespace OpenCAD2D
                         break;
                 }
             }
+            else
+            {
+                // AutoCAD 2021: without %lu or %au, real values default to 6 decimal places (even when %pr is given alone).
+                body = Decimals(scaled, 6);
+            }
 
             return Prefix + body + Suffix;
+        }
+
+        /// <summary>
+        /// Writes a whole number as the format says: honors <c>%lu</c>, <c>%au</c> and <c>%ct</c>; when only prefix, suffix or
+        /// thousands are set, keeps zero decimal places as AutoCAD 2021 writes <c>42</c> with <c>%ps[A=,B]</c> as <c>A=42B</c>.
+        /// </summary>
+        internal string WholeNumber(double value, DxfDatabase database)
+        {
+            if (HasLinearUnits || HasAngleUnits || HasFactor)
+            {
+                return Number(value, false, database);
+            }
+
+            return Prefix + Decimals(value, 0) + Suffix;
         }
 
         /// <summary>A number with its places, its zeros left out as <see cref="Zeros"/> says and its separators.</summary>
@@ -296,7 +341,10 @@ namespace OpenCAD2D
                 places = places.TrimEnd('0');
             }
 
-            if (Thousands != '\0')
+            // AutoCAD 2021 suppresses the thousands separator when it matches the decimal separator (e.g. %th1%ds44 -> 1234567,89).
+            char thousands = Thousands != '\0' && Thousands != Decimal ? Thousands : '\0';
+
+            if (thousands != '\0')
             {
                 var grouped = new StringBuilder();
 
@@ -304,7 +352,7 @@ namespace OpenCAD2D
                 {
                     if (i > 0 && (whole.Length - i) % 3 == 0)
                     {
-                        grouped.Append(Thousands);
+                        grouped.Append(thousands);
                     }
 
                     grouped.Append(whole[i]);
@@ -320,7 +368,7 @@ namespace OpenCAD2D
 
             bool negative =
                 value < 0.0
-                && (whole.Trim('0', Thousands == '\0' ? '0' : Thousands).Length > 0 || places.Trim('0').Length > 0);
+                && (whole.Trim('0', thousands == '\0' ? '0' : thousands).Length > 0 || places.Trim('0').Length > 0);
             return (negative ? "-" : string.Empty) + whole + (places.Length > 0 ? Decimal + places : string.Empty);
         }
 
@@ -457,13 +505,12 @@ namespace OpenCAD2D
             return a == 0 ? 1 : a;
         }
 
-        /// <summary>An angle in radians in the units of <see cref="AngleUnits"/>: 0.9273 rad at two places is 53.13, 53d8', 59.03g, 0.93r or N 36d52' E.</summary>
-        private string Angle(double radians)
+        /// <summary>An angle in radians in the given units and precision: 0.9273 rad at two places is 53.13, 53d8', 59.03g, 0.93r or N 36d52' E.</summary>
+        private string Angle(double radians, int angleUnits, int precision)
         {
-            int precision = Precision < 0 ? 4 : Precision;
             double degrees = radians * 180.0 / Math.PI;
 
-            switch (AngleUnits)
+            switch (angleUnits)
             {
                 case 1:
                     return Dms(degrees, precision, false);

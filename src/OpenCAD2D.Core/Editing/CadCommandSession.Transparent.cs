@@ -7,20 +7,21 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// PAN, ZOOM, CAL, SETVAR, the settings ORTHO, POLAR, OSNAP, GRID and SNAP, DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT,
-    /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS,
+    /// UNITS, STYLE, DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS,
     /// TEXTSCR, SCRIPT, HELP and the name of any system variable run inside another command, as AutoCAD 2021
     /// runs 'PAN and 'ZOOM: typed with an apostrophe at any prompt
     /// but one for text, they ask their own prompts after "&gt;&gt;", and once they end the command they interrupted writes
     /// "Resuming LINE command." and asks its prompt again, the objects "Select objects:" gathered still gathered. One nests
     /// in the other, 'ZOOM in a transparent PAN, as AutoCAD's does; 'ZOOM at ZOOM's own prompt is refused with ZOOM's words.
     /// A transparent CAL ends by typing its value at the prompt the command interrupted waits at, a point as 11,21,0 or a
-    /// distance as 7 (<see cref="CadCommandContext.TransparentResult"/>), as AutoCAD 2021 does.
+    /// distance as 7 (<see cref="CadCommandContext.TransparentResult"/>), and a transparent FILTER joins its filtered handles
+    /// to an interrupted "Select objects:" prompt (<see cref="CadCommandContext.TransparentSelection"/>), as AutoCAD 2021 does.
     /// </summary>
     public sealed partial class CadCommandSession
     {
         // The commands that run inside another, as AutoCAD's transparent PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR,
         // OSNAP, GRID and SNAP, the inquiries DIST and ID, the settings LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE, DIMSTYLE,
-        // PTYPE, BASE, MATCHPROP, QUICKCALC, DSETTINGS, INPUTSEARCHOPTIONS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command
+        // PTYPE, BASE, MATCHPROP, FILTER, QUICKCALC, DSETTINGS, INPUTSEARCHOPTIONS, TEXTSCR, SCRIPT and HELP, whose lines go to the prompt of the command
         // it ran inside; a system variable's name is transparent too (see TryTransparent).
         private static readonly string[] Transparents =
         {
@@ -52,6 +53,7 @@ namespace OpenCAD2D
             "PTYPE",
             "BASE",
             "MATCHPROP",
+            "FILTER",
             "QUICKCALC",
             "TOOLPALETTES",
             "TOOLPALETTESCLOSE",
@@ -145,7 +147,13 @@ namespace OpenCAD2D
             {
                 command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
             }
-            else if (command != null && Array.IndexOf(Transparents, command.Name) < 0)
+            else if (
+                command != null
+                && (
+                    Array.IndexOf(Transparents, command.Name) < 0
+                    || (command.Name == "FILTER" && IsCommandActive("FILTER"))
+                )
+            )
             {
                 Write(CannotInvokeTransparently);
                 return false;
@@ -221,6 +229,28 @@ namespace OpenCAD2D
             return Array.IndexOf(Transparents, command.Name) >= 0;
         }
 
+        /// <summary>Gets whether the named command is currently running or suspended on the transparent stack.</summary>
+        private bool IsCommandActive(string name)
+        {
+            if (Current != null && string.Equals(Current.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            foreach (Suspended frame in _suspended)
+            {
+                if (
+                    frame.Command != null
+                    && string.Equals(frame.Command.Name, name, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>The name of PAN or ZOOM typed with an apostrophe at the Command prompt without it, ZOOM for 'ZOOM; null for any other text.</summary>
         private string WithoutApostrophe(string name)
         {
@@ -247,6 +277,8 @@ namespace OpenCAD2D
             // L1's decision 9 says; the command it interrupted does not end with it, nor does it say it is resuming.
             object lispValue = outer.ForLisp ? _lispValue : null;
             string result = outer.Nested || outer.ForLisp ? null : _context?.TransparentResult;
+            IReadOnlyList<string> transparentSelection =
+                outer.Nested || outer.ForLisp ? null : _context?.TransparentSelection;
             _lispValue = null;
 
             if (outer.Nested)
@@ -312,6 +344,16 @@ namespace OpenCAD2D
             else if (result != null)
             {
                 Feed(result);
+            }
+            else if (
+                transparentSelection != null
+                && transparentSelection.Count > 0
+                && Prompt != null
+                && Prompt.Kind == CadPromptKind.Selection
+                && _option == null
+            )
+            {
+                GatherWhole(new List<string>(transparentSelection), expandGroups: false);
             }
         }
 

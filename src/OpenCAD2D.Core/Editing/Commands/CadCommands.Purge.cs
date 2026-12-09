@@ -312,14 +312,21 @@ namespace OpenCAD2D
             string kind,
             string pattern,
             bool includeAnonymousBlocks = true
+        ) => Unused(c.Database, kind, pattern, includeAnonymousBlocks);
+
+        /// <summary>The objects of a kind nothing uses in <paramref name="db"/> whose names match a pattern, in ordinal order of their names, those AutoCAD keeps left out.</summary>
+        private static List<KeyValuePair<string, DxfDBObject>> Unused(
+            DxfDatabase db,
+            string kind,
+            string pattern,
+            bool includeAnonymousBlocks = true
         )
         {
             if (kind == "Regapps")
             {
-                return UnusedRegApps(c.Database, pattern);
+                return UnusedRegApps(db, pattern);
             }
 
-            DxfDatabase db = c.Database;
             var candidates = new List<KeyValuePair<string, DxfDBObject>>();
 
             // A group is used by nothing; it is purged for holding nothing.
@@ -414,11 +421,14 @@ namespace OpenCAD2D
                     Dictionary(db.PlotStyleNameDictionary, null);
                     break;
                 case "Groups":
-                    foreach (DxfGroup group in c.Document.Groups())
+                    if (db.GroupDictionary != null)
                     {
-                        if (group.NumEntities == 0)
+                        foreach (DxfDBDictionaryEntry entry in db.GroupDictionary)
                         {
-                            candidates.Add(new KeyValuePair<string, DxfDBObject>(group.Name, group));
+                            if (entry.Value is DxfGroup group && !group.IsErased && group.NumEntities == 0)
+                            {
+                                candidates.Add(new KeyValuePair<string, DxfDBObject>(group.Name, group));
+                            }
                         }
                     }
 
@@ -473,6 +483,40 @@ namespace OpenCAD2D
                 }
             );
             return unused;
+        }
+
+        /// <summary>
+        /// Purges unreferenced named symbols, empty groups, mline/table/multileader/plot styles and registered
+        /// applications from <paramref name="db"/> in nested passes while keeping unused dimension styles, matching
+        /// AutoCAD 2021's <c>-WBLOCK *</c>.
+        /// </summary>
+        private static void PurgeAllUnusedSymbols(DxfDatabase db)
+        {
+            while (true)
+            {
+                bool erasedAny = false;
+
+                foreach (string[] kind in PurgeKinds)
+                {
+                    if (kind[0] == "Dimstyles")
+                    {
+                        continue;
+                    }
+
+                    List<KeyValuePair<string, DxfDBObject>> unused = Unused(db, kind[0], "*");
+
+                    foreach (KeyValuePair<string, DxfDBObject> item in unused)
+                    {
+                        EraseNamed(db, kind[0], item.Key);
+                        erasedAny = true;
+                    }
+                }
+
+                if (!erasedAny)
+                {
+                    break;
+                }
+            }
         }
 
         /// <summary>Erases a named object of a kind, found again by its name in the drawing as it stands.</summary>

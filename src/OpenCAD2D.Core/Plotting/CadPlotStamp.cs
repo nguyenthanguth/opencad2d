@@ -54,11 +54,11 @@ namespace OpenCAD2D
         /// <summary>The offset from the corner AutoCAD starts with, along each axis, in <see cref="Units"/>: 0.1.</summary>
         public const double StartOffset = 0.1;
 
-        /// <summary>The font AutoCAD starts with: Segoe UI.</summary>
-        public const string StartFont = "Segoe UI";
+        /// <summary>The font AutoCAD starts with: Times New Roman.</summary>
+        public const string StartFont = "Times New Roman";
 
-        /// <summary>The log file AutoCAD starts with: plot.log.</summary>
-        public const string StartLogFile = "plot.log";
+        /// <summary>The log file AutoCAD starts with: my plot log.log.</summary>
+        public const string StartLogFile = "my plot log.log";
 
         /// <summary>Gets or sets whether plots are stamped; off to start with.</summary>
         public bool On { get; set; }

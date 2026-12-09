@@ -418,7 +418,7 @@ namespace OpenCAD2D.UnitTest
             document.CurrentSpace = document.Spaces[1];
             DxfLayout layout = document.CurrentSpace.Layout;
 
-            // (a) Choosing Inches in -PAGESETUP writes PlotPaperUnits = Inches and offers <Inches> next time.
+            // (a) Choosing Inches in -PAGESETUP writes PlotPaperUnits = Inches; default paper units follows $MEASUREMENT.
             Run(session, "-PAGESETUP", "OpenCAD2D PDF", Enter, "I");
             while (session.IsRunning)
             {
@@ -428,7 +428,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfPlotPaperUnit.Inches, layout.PlotPaperUnits);
 
             Run(session, "-PAGESETUP", Enter, Enter);
-            Assert.Equal("Enter paper units [Inches/Millimeters] <Inches>:", session.PromptText);
+            Assert.Equal("Enter paper units [Inches/Millimeters] <Millimeters>:", session.PromptText);
             Run(session, Esc);
 
             // (b) -PAGESETUP accepts None (none_device) and offers <None> next time; -PLOT refuses None.

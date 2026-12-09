@@ -322,20 +322,52 @@ namespace OpenCAD2D
             double turn = text.Rotation;
             var along = new GeoVector3(Math.Cos(turn), Math.Sin(turn), 0.0);
             var up = new GeoVector3(-Math.Sin(turn), Math.Cos(turn), 0.0);
+            bool vertical = document.IsVerticalShxText(text);
 
             if (AcrossUpright(along, mirror, tolerance))
             {
-                return GeoTransform3.Mirror(new GeoPlane3(Middle(document, text, along), along));
+                return GeoTransform3.Mirror(new GeoPlane3(Middle(document, text, along, vertical), along));
             }
 
             // Across the middle of the ink of its words, where the display's fonts read their letters, as AutoCAD 2021 turns it
             // over (mirror-insert GHMI1): "Q1" of arial.ttf 1.5 high, whose Q reaches below the baseline, about a line 0.705 above
             // it, not 0.75; else across the middle of its height. Measured from the text's baseline, which for aligned texts lies
             // offset from AlignmentPoint rather than Position. Middle justification (TextMid with TextBase) places AlignmentPoint
-            // directly at the middle of the ink box rather than Height / 2.
+            // directly at the middle of the ink box rather than Height / 2. Vertical SHX styles ignore VerticalMode and justify
+            // along local Y (HorizontalMode 0 top, 1/4 middle, 2 bottom).
             GeoPoint3 center;
 
-            if (
+            if (vertical)
+            {
+                DxfTextHorizontalMode mode = text.HorizontalMode;
+
+                if (!document.TextInkHeight(text, out double bottom, out double top))
+                {
+                    bottom = -text.Height;
+                    top = 0.0;
+                }
+
+                bool unrealigned =
+                    !text.IsDefaultAlignment
+                    && mode != DxfTextHorizontalMode.TextAlign
+                    && mode != DxfTextHorizontalMode.TextFit
+                    && text.Position.IsEqualTo(GeoPoint3.Origin, tolerance)
+                    && !text.AlignmentPoint.IsEqualTo(GeoPoint3.Origin, tolerance);
+
+                if (!unrealigned)
+                {
+                    center = text.Position.Add(up.Multiply((bottom + top) / 2.0));
+                }
+                else
+                {
+                    GeoPoint3 anchor = text.AlignmentPoint;
+                    center =
+                        mode == DxfTextHorizontalMode.TextCenter || mode == DxfTextHorizontalMode.TextMid ? anchor
+                        : mode == DxfTextHorizontalMode.TextRight ? anchor.Add(up.Multiply((top - bottom) / 2.0))
+                        : anchor.Add(up.Multiply((bottom + top) / 2.0));
+                }
+            }
+            else if (
                 text.HorizontalMode == DxfTextHorizontalMode.TextMid
                 && text.VerticalMode == DxfTextVerticalMode.TextBase
             )
@@ -396,9 +428,23 @@ namespace OpenCAD2D
         /// to 6.667, mirrored across x = 100 starts at 193.333. Where the letters are not read, the middle of the words as the
         /// display measures them about the point it places them by.
         /// </summary>
-        private static GeoPoint3 Middle(CadDocument document, DxfDBText text, GeoVector3 along)
+        private static GeoPoint3 Middle(CadDocument document, DxfDBText text, GeoVector3 along, bool vertical)
         {
             DxfTextHorizontalMode mode = text.HorizontalMode;
+
+            if (vertical)
+            {
+                // AutoCAD 2021 keeps a vertical SHX text's column axis at its point across an upright flip, never shifting
+                // by horizontal ink asymmetry (romans.shx "1" at x=20 mirrored across x=40 stays at x=60).
+                return
+                    text.IsDefaultAlignment
+                    || (
+                        (mode == DxfTextHorizontalMode.TextAlign || mode == DxfTextHorizontalMode.TextFit)
+                        && text.VerticalMode == DxfTextVerticalMode.TextBase
+                    )
+                    ? text.Position
+                    : text.AlignmentPoint;
+            }
 
             if (
                 (mode == DxfTextHorizontalMode.TextAlign || mode == DxfTextHorizontalMode.TextFit)

@@ -18,6 +18,7 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("MLINE", Mline));
             registry.Add(new CadCommand("MLEDIT", MlineEditDialog));
+            registry.Add(new CadCommand("-MLEDIT", MlineEdit));
             registry.Add(new CadCommand("MLSTYLE", MlineStyleDialog));
 
             // How new multilines stand on the points picked, their scale and their style.
@@ -180,18 +181,31 @@ namespace OpenCAD2D
                     points.Count >= 3 ? new[] { "Close", "Undo" }
                     : points.Count == 2 ? new[] { "Undo" }
                     : null;
-                yield return CadPrompt
+                CadPrompt next = CadPrompt
                     .ForPoint("Specify next point", points[points.Count - 1], keywords)
+                    .Refusing("2D point or option keyword required.")
                     .Previewing(
                         CadPreview.Making(c, input =>
                             MlinePreview(c, style, just, scale, placed, input.Point, elevation)
                         )
                     );
 
+                if (points.Count == 1)
+                {
+                    // AutoCAD 2021 accepts _U / U / Undo silently at "Specify next point:" and keeps the start point.
+                    next = next.Hiding("Undo");
+                }
+
+                yield return next;
+
                 if (c.Input.Is("Undo"))
                 {
-                    points.RemoveAt(points.Count - 1);
-                    c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
+                    if (points.Count > 1)
+                    {
+                        points.RemoveAt(points.Count - 1);
+                        c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
+                    }
+
                     continue;
                 }
 

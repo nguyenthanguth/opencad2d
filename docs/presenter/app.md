@@ -340,7 +340,7 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   not written yet: RASTERVARIABLES 1." (`CadDocument.LeftOutOfDwg` holds it). Saved as a DXF of the drawing's own version,
   nothing is left out.
 - A DWG is attached by XATTACH, -XREF and the External References palette, and inserted by INSERT, -INSERT and the Blocks
-  palette's Other drawing, as a DXF is; WBLOCK writes a DWG where the file named ends in .dwg.
+  palette's Other drawing, as a DXF is; WBLOCK defaults to DWG (or writes a DXF where the file named ends in .dxf).
 - Autosave keeps its one copy of a DWG as a DXF file beside it (or a DWG, with Autosave format DWG), the DWG's extension kept
   in its name: `plan.dwg.autosave.dxf` for `plan.dwg`, where `plan.dxf` beside it has `plan.autosave.dxf`.
 - A new drawing (NEW, QNEW, Ctrl+N) is named Drawing1.dwg, then Drawing2.dwg, as AutoCAD names its own, so that Save As and
@@ -527,7 +527,7 @@ nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requi
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets
 "** That command may not be invoked transparently **", the text then going to the prompt; Esc ends the command interrupted
-too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT and HELP
+too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER (`FI`), QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT and HELP
 run inside a command the same way (`'DIST` asks `>>Specify first point:`, `'ID` `>>Specify point:`; a transparent ID, like
 a transparent DIST, leaves the point the command is drawn from where it was), and the name of any system variable with an
 apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. 'COLOR, 'LINETYPE and 'LWEIGHT run their command-line forms while a command waits, as AutoCAD's console does ('COLOR, 'LINETYPE and 'LWEIGHT run -COLOR, -LINETYPE and -LWEIGHT). Interactive 'LAYER and 'LAYERCLOSE open or close the modeless Layer Properties Manager palette without ending the running command (while in a script, AutoLISP, program call or with no window host, 'LAYER runs -LAYER's options `>>Enter an option [Set/New/ON/...]:`). 'UNITS opens the Drawing Units dialog over the running command when a window is attached (and runs -UNITS's typed prompts in a script, in AutoLISP, in a program call from Remote, MCP or tools, or with no dialog host). A fifth command

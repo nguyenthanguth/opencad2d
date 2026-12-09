@@ -388,7 +388,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Mledit_APickOnNothing_AsksAgainWithoutAWord_AndEnterBeforeAnEditIsRefused()
+        public void Mledit_APickOnNothing_AsksAgainWithoutAWord_AndEnterBeforeAnEditEndsTheCommand()
         {
             CadDocument document = Drawing(Ml(0, 0, 100, 0), Ml(50, -50, 50, 50));
             CadCommandSession session = Edit(document, "MLEDIT", "CC", P(-200, -200));
@@ -397,8 +397,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select first mline:", session.PromptText);
 
             Run(session, Enter);
-            Assert.Contains("2D point or option keyword required.", session.History);
-            Assert.Equal("Select first mline:", session.PromptText);
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain("2D point or option keyword required.", session.History);
         }
 
         [Fact]

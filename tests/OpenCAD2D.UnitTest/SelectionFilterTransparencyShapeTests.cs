@@ -232,7 +232,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(10 5.0 6.0 0.0)", rows[5]);
             Assert.Equal("(2 . \"WALLS\")", rows[6]);
             Assert.Equal("(-4 . \">=\")", rows[7]);
-            Assert.Equal("(440 . " + Alpha(128).ToString() + ")", rows[8]);
+            Assert.Equal("(440 . " + Alpha(127).ToString() + ")", rows[8]);
             Assert.Equal("(440 . " + ByBlock + ")", rows[9]);
             Assert.Equal("(440 . 0)", rows[10]);
 

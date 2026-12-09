@@ -49,7 +49,10 @@ namespace OpenCAD2D
             "Layer",
             "Linetype",
             "Linetype scale",
+            "Plot style",
             "Lineweight",
+            "Transparency",
+            "Hyperlink",
         };
 
         private static readonly HashSet<string> TextProperties = new HashSet<string>(StringComparer.Ordinal)
@@ -78,6 +81,10 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private readonly List<DxfEntity> _scope = new List<DxfEntity>();
         private readonly Func<DxfEntity, bool, List<CadPropertyRow>> _rows;
+        private readonly Dictionary<string, IReadOnlyList<string>> _properties = new Dictionary<
+            string,
+            IReadOnlyList<string>
+        >(StringComparer.Ordinal);
 
         /// <summary>Makes a Quick Select over the objects of a space, or of some of them.</summary>
         /// <param name="document">The document.</param>
@@ -89,12 +96,13 @@ namespace OpenCAD2D
             _document = document ?? throw new ArgumentNullException(nameof(document));
             Space = space ?? document.CurrentSpace;
             _rows = CadProperties.RowReader(document.Database);
+            HashSet<string> frozen = FrozenLayers(document, Space);
 
             if (current == null)
             {
                 foreach (DxfEntity entity in Space.Block)
                 {
-                    if (entity.Handle != null && !(entity is DxfViewport viewport && viewport.Number == 1))
+                    if (entity.Handle != null && IsSelectable(entity, frozen))
                     {
                         _scope.Add(entity);
                     }
@@ -119,12 +127,54 @@ namespace OpenCAD2D
                 {
                     DxfEntity entity = document.FindEntity(handle);
 
-                    if (entity != null && document.FindSpace(handle) == Space)
+                    if (entity != null && document.FindSpace(handle) == Space && IsSelectable(entity, frozen))
                     {
                         _scope.Add(entity);
                     }
                 }
             }
+        }
+
+        /// <summary>Layers frozen globally or frozen in the active viewport of the space.</summary>
+        private static HashSet<string> FrozenLayers(CadDocument document, CadSpace space)
+        {
+            var frozen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfLayerTableRecord layer in document.Database.LayerTable)
+            {
+                if (layer.IsFrozen)
+                {
+                    frozen.Add(layer.Name);
+                }
+            }
+
+            if (space == document.ModelSpace)
+            {
+                ISet<string> viewportFrozen = CadViewportSnap.FrozenIn(document.ActiveViewport);
+
+                if (viewportFrozen != null)
+                {
+                    frozen.UnionWith(viewportFrozen);
+                }
+            }
+
+            return frozen;
+        }
+
+        /// <summary>Whether an object is selectable by Quick Select: not paper viewport 1, not hidden (group 60), and not on a frozen or viewport-frozen layer.</summary>
+        private static bool IsSelectable(DxfEntity entity, HashSet<string> frozen)
+        {
+            if (entity is DxfViewport viewport && viewport.Number == 1)
+            {
+                return false;
+            }
+
+            if (!entity.Visible)
+            {
+                return false;
+            }
+
+            return frozen.Count == 0 || !frozen.Contains(entity.Layer ?? "0");
         }
 
         /// <summary>Gets the space the objects are of.</summary>
@@ -158,9 +208,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gets the properties of a type, as the Properties panel lists them for an object of it: Color, Layer, Linetype,
-        /// Linetype scale and Lineweight, then those of its kind (Start X to Angle for a line); the General ones alone for
-        /// <see cref="Multiple"/>.
+        /// Gets the properties of a type, as the Properties panel lists them across the distinct row shapes of that type in
+        /// scope (preserving Properties panel order); the General ones alone for <see cref="Multiple"/>.
         /// </summary>
         /// <param name="objectType">The type.</param>
         /// <returns>The labels; empty for a type no object in scope is of.</returns>
@@ -171,15 +220,149 @@ namespace OpenCAD2D
                 return _scope.Count > 0 ? GeneralLabels : Array.Empty<string>();
             }
 
+            if (objectType == null)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (_properties.TryGetValue(objectType, out IReadOnlyList<string> cached))
+            {
+                return cached;
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var labels = new List<string>();
+            HashSet<string> sampledShapes = null;
+
             foreach (DxfEntity entity in _scope)
             {
-                if (CadProperties.KindOf(entity) == objectType)
+                if (CadProperties.KindOf(entity) != objectType)
                 {
-                    return _rows(entity, true).ConvertAll(r => r.Label);
+                    continue;
+                }
+
+                string shape = ShapeKey(entity, out int maxShapes);
+
+                if (shape == null)
+                {
+                    MergeLabels(labels, seen, _rows(entity, true).ConvertAll(r => r.Label));
+                    break;
+                }
+
+                sampledShapes = sampledShapes ?? new HashSet<string>(StringComparer.Ordinal);
+
+                if (sampledShapes.Add(shape))
+                {
+                    MergeLabels(labels, seen, _rows(entity, true).ConvertAll(r => r.Label));
+
+                    if (maxShapes > 0 && sampledShapes.Count >= maxShapes)
+                    {
+                        break;
+                    }
                 }
             }
 
-            return Array.Empty<string>();
+            IReadOnlyList<string> result = labels.Count == 0 ? Array.Empty<string>() : labels;
+            _properties[objectType] = result;
+            return result;
+        }
+
+        /// <summary>
+        /// Distinct property-row shape signature of an entity within its <see cref="CadProperties.KindOf"/> kind: null when
+        /// every entity of the kind always has the same row labels (so sampling one entity suffices).
+        /// </summary>
+        private static string ShapeKey(DxfEntity entity, out int maxShapes)
+        {
+            maxShapes = 0;
+
+            switch (entity)
+            {
+                case DxfDBText _:
+                case DxfMText _:
+                case DxfDimension _:
+                case DxfTolerance _:
+                    maxShapes = 2;
+                    return entity.Annotative == DxfAnnotativeStates.True ? "A1" : "A0";
+                case DxfHatch hatch:
+                {
+                    maxShapes = 8;
+                    int pat =
+                        hatch.IsGradient ? 2
+                        : hatch.IsSolidFill ? 1
+                        : hatch.PatternType == DxfHatchPatternType.UserDefined ? 3
+                        : 0;
+                    int anno = hatch.Annotative == DxfAnnotativeStates.True ? 1 : 0;
+                    return "H"
+                        + pat.ToString(CultureInfo.InvariantCulture)
+                        + anno.ToString(CultureInfo.InvariantCulture);
+                }
+                case DxfMLeader mleader:
+                {
+                    maxShapes = 6;
+                    int ct = (int)mleader.ContentType;
+                    int dir =
+                        mleader.ContentType == DxfContentType.MTextContent ? (int)mleader.TextAttachmentDirection : 0;
+                    int anno = mleader.Annotative == DxfAnnotativeStates.True ? 1 : 0;
+                    return "M"
+                        + ct.ToString(CultureInfo.InvariantCulture)
+                        + dir.ToString(CultureInfo.InvariantCulture)
+                        + anno.ToString(CultureInfo.InvariantCulture);
+                }
+                case DxfBlockReference block:
+                {
+                    string name = block.Name ?? string.Empty;
+                    string anno = block.Annotative == DxfAnnotativeStates.True ? "1" : "0";
+
+                    if (block.AttributeCollection.Count == 0)
+                    {
+                        return "B:" + name + ":" + anno;
+                    }
+
+                    // Distinct inserts of the same block may carry different attribute tags; include their tag set.
+                    var tags = new List<string>(block.AttributeCollection.Count);
+
+                    foreach (DxfAttributeReference attr in block.AttributeCollection)
+                    {
+                        if (!attr.IsErased && !string.IsNullOrEmpty(attr.Tag))
+                        {
+                            tags.Add(attr.Tag);
+                        }
+                    }
+
+                    return "B:" + name + ":" + anno + ":" + string.Join("|", tags);
+                }
+                case DxfUnknownEntity unknown:
+                    maxShapes = 2;
+                    return unknown.DxfName == "REGION"
+                        ? (unknown.GetRegionShape() != null ? "R1" : "R0")
+                        : unknown.DxfName;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>Merges a sample entity's row labels into the union list while keeping Properties panel order.</summary>
+        private static void MergeLabels(List<string> merged, HashSet<string> seen, IReadOnlyList<string> sample)
+        {
+            int insertAt = 0;
+
+            foreach (string label in sample)
+            {
+                if (seen.Add(label))
+                {
+                    merged.Insert(insertAt, label);
+                    insertAt++;
+                }
+                else
+                {
+                    int existing = merged.IndexOf(label);
+
+                    if (existing >= insertAt)
+                    {
+                        insertAt = existing + 1;
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -301,6 +484,21 @@ namespace OpenCAD2D
             }
 
             return matched.Count.ToString(CultureInfo.InvariantCulture) + " item(s) selected.";
+        }
+
+        /// <summary>Applies a match and remembers the resulting selection as the session's Previous set.</summary>
+        internal string Apply(IReadOnlyList<string> matched, bool append, CadCommandSession session)
+        {
+            string line = Apply(matched, append);
+
+            if (session != null && _document.Selection.Count > 0)
+            {
+                var remembered = new List<string>(_document.Selection.Handles);
+                remembered.Sort(CompareHandles);
+                session.RememberSelection(remembered);
+            }
+
+            return line;
         }
 
         private IEnumerable<DxfEntity> OfType(string objectType)

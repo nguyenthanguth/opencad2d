@@ -181,7 +181,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             CadPdfWriter.Write(plot, document, document.ModelSpace, settings, DisplayBox.Empty);
             CadPdfWriter.Write(plot, document, document.ModelSpace, settings, DisplayBox.Empty);
 
-            string[] log = File.ReadAllLines(Path.Combine(_folder, "plot.log"));
+            string[] log = File.ReadAllLines(Path.Combine(_folder, "my plot log.log"));
             Assert.Equal(2, log.Length);
             Assert.Contains("plan-level2.dxf", log[0]);
             Assert.Contains(Environment.UserName, log[0]);
@@ -273,7 +273,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(File.Exists(pdf));
             Assert.Contains("Checked by AB", Pdf.Text(File.ReadAllBytes(pdf)));
             Assert.Contains("Plot written to " + pdf + ".", model.History);
-            Assert.True(File.Exists(Path.Combine(_folder, "plot.log")));
+            Assert.True(File.Exists(Path.Combine(_folder, "my plot log.log")));
 
             // The stamp is the window's, not one drawing's: a second drawing has it too.
             string other = Path.Combine(_folder, "other.dxf");

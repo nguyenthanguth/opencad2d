@@ -667,7 +667,7 @@ namespace OpenCAD2D.UnitTest
                 }
             };
 
-            EditingDrawings.Run(session, "-PLOT", "Y");
+            EditingDrawings.Run(session, "-PLOT", "Y", EditingDrawings.Enter, CadPlotSettings.PdfDevice);
 
             for (
                 int i = 0;

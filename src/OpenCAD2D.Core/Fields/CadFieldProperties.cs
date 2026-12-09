@@ -28,11 +28,22 @@ namespace OpenCAD2D
     /// <summary>A property of an object a field can read, by the name AutoCAD's ActiveX gives it.</summary>
     internal sealed class CadFieldProperty
     {
+        private readonly Func<DxfEntity, DxfDatabase, object> _readWithDatabase;
+
         internal CadFieldProperty(string name, CadFieldKind kind, Func<DxfEntity, object> read)
         {
             Name = name;
             Kind = kind;
             Read = read;
+            _readWithDatabase = (entity, _) => read(entity);
+        }
+
+        internal CadFieldProperty(string name, CadFieldKind kind, Func<DxfEntity, DxfDatabase, object> read)
+        {
+            Name = name;
+            Kind = kind;
+            Read = entity => read(entity, null);
+            _readWithDatabase = read;
         }
 
         /// <summary>Gets the name: Area, Layer, Radius.</summary>
@@ -43,6 +54,9 @@ namespace OpenCAD2D
 
         /// <summary>Reads the property of an object: a string, an int, a double, or a <see cref="GeoPoint3"/>.</summary>
         internal Func<DxfEntity, object> Read { get; }
+
+        /// <summary>Reads the property of an object using the owning drawing when needed (for example, named plot styles).</summary>
+        internal object ReadValue(DxfEntity entity, DxfDatabase database) => _readWithDatabase(entity, database);
     }
 
     /// <summary>
@@ -86,6 +100,8 @@ namespace OpenCAD2D
             P("LinetypeScale", CadFieldKind.Real, e => e.LinetypeScale),
             P("Lineweight", CadFieldKind.Whole, e => (int)e.LineWeight),
             P("ObjectName", CadFieldKind.Text, e => ObjectName(e)),
+            P("PlotStyleName", CadFieldKind.Text, (e, db) => PlotStyleName(e, db)),
+            P("Transparency", CadFieldKind.Text, e => CadProperties.TransparencyText(e.Transparency)),
         };
 
         private static readonly PropertySet CommonSet = new PropertySet();
@@ -115,8 +131,10 @@ namespace OpenCAD2D
             P("Area", CadFieldKind.Real, e => ((DxfArc)e).Area),
             P("Center", CadFieldKind.Point, e => ((DxfArc)e).Center),
             P("EndAngle", CadFieldKind.Angle, e => ((DxfArc)e).EndAngle),
+            P("EndPoint", CadFieldKind.Point, e => ((DxfArc)e).EndPoint),
             P("Radius", CadFieldKind.Real, e => ((DxfArc)e).Radius),
             P("StartAngle", CadFieldKind.Angle, e => ((DxfArc)e).StartAngle),
+            P("StartPoint", CadFieldKind.Point, e => ((DxfArc)e).StartPoint),
             P("TotalAngle", CadFieldKind.Angle, e => ((DxfArc)e).TotalAngle)
         );
 
@@ -146,11 +164,12 @@ namespace OpenCAD2D
         );
 
         private static readonly PropertySet MTextSet = new PropertySet(
+            P("Contents", CadFieldKind.Text, e => ((DxfMText)e).Contents ?? string.Empty),
             P("Height", CadFieldKind.Real, e => ((DxfMText)e).TextHeight),
             P("InsertionPoint", CadFieldKind.Point, e => ((DxfMText)e).Location),
             P("Rotation", CadFieldKind.Angle, e => ((DxfMText)e).Rotation),
             P("StyleName", CadFieldKind.Text, e => ((DxfMText)e).TextStyleName ?? string.Empty),
-            P("TextString", CadFieldKind.Text, e => ((DxfMText)e).Text ?? string.Empty),
+            P("TextString", CadFieldKind.Text, e => ((DxfMText)e).Contents ?? string.Empty),
             P("Width", CadFieldKind.Real, e => ((DxfMText)e).Width)
         );
 
@@ -182,6 +201,33 @@ namespace OpenCAD2D
             P("Perimeter", CadFieldKind.Real, e => ((DxfUnknownEntity)e).GetRegionShape().Perimeter)
         );
 
+        private static readonly PropertySet SplineSet = new PropertySet(
+            P("Area", CadFieldKind.Real, e => ((DxfSpline)e).Area),
+            P("Closed", CadFieldKind.Whole, e => ((DxfSpline)e).Closed ? 1 : 0),
+            P("Degree", CadFieldKind.Whole, e => ((DxfSpline)e).Degree),
+            P("FitTolerance", CadFieldKind.Real, e => ((DxfSpline)e).FitTolerance),
+            P("IsPeriodic", CadFieldKind.Whole, e => ((DxfSpline)e).IsPeriodic ? 1 : 0),
+            P("IsPlanar", CadFieldKind.Whole, e => ((DxfSpline)e).IsPlanar ? 1 : 0),
+            P("IsRational", CadFieldKind.Whole, e => ((DxfSpline)e).IsRational ? 1 : 0),
+            P("NumberOfControlPoints", CadFieldKind.Whole, e => ((DxfSpline)e).NumControlPoints),
+            P("NumberOfFitPoints", CadFieldKind.Whole, e => ((DxfSpline)e).NumFitPoints)
+        );
+
+        private static readonly PropertySet ViewportSet = new PropertySet(
+            P("Center", CadFieldKind.Point, e => ((DxfViewport)e).CenterPoint),
+            P("CustomScale", CadFieldKind.Real, e => ((DxfViewport)e).CustomScale),
+            P("DisplayLocked", CadFieldKind.Whole, e => ((DxfViewport)e).Locked ? 1 : 0),
+            P("GridOn", CadFieldKind.Whole, e => ((DxfViewport)e).GridOn ? 1 : 0),
+            P("Height", CadFieldKind.Real, e => ((DxfViewport)e).Height),
+            P("ShadePlot", CadFieldKind.Whole, e => (int)((DxfViewport)e).ShadePlot),
+            P("SnapOn", CadFieldKind.Whole, e => ((DxfViewport)e).SnapOn ? 1 : 0),
+            P("StandardScale", CadFieldKind.Whole, e => (int)((DxfViewport)e).StandardScale),
+            P("StandardScale2", CadFieldKind.Whole, e => (int)((DxfViewport)e).StandardScale),
+            P("TwistAngle", CadFieldKind.Angle, e => ((DxfViewport)e).TwistAngle),
+            P("ViewportOn", CadFieldKind.Whole, e => ((DxfViewport)e).On ? 1 : 0),
+            P("Width", CadFieldKind.Real, e => ((DxfViewport)e).Width)
+        );
+
         private static PropertySet SetFor(DxfEntity entity)
         {
             switch (entity)
@@ -206,6 +252,10 @@ namespace OpenCAD2D
                     return HatchSet;
                 case DxfDimension _:
                     return DimensionSet;
+                case DxfSpline _:
+                    return SplineSet;
+                case DxfViewport _:
+                    return ViewportSet;
                 case DxfUnknownEntity region when region.DxfName == "REGION":
                     return RegionSet;
                 default:
@@ -238,7 +288,10 @@ namespace OpenCAD2D
         private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, object> read) =>
             new CadFieldProperty(name, kind, read);
 
-        /// <summary>The colour as AutoCAD's field shows it: BYLAYER, BYBLOCK, the index, or the red, green and blue of a true colour.</summary>
+        private static CadFieldProperty P(string name, CadFieldKind kind, Func<DxfEntity, DxfDatabase, object> read) =>
+            new CadFieldProperty(name, kind, read);
+
+        /// <summary>The colour as AutoCAD's field shows it: BYLAYER, BYBLOCK, lowercase red..white for ACI 1..7, the index for 8..255, or the red, green and blue of a true colour.</summary>
         private static string ColorName(DxfColor color)
         {
             if (color == null || color.IsByLayer)
@@ -257,8 +310,13 @@ namespace OpenCAD2D
                     + color.Green.ToString(CultureInfo.InvariantCulture)
                     + ","
                     + color.Blue.ToString(CultureInfo.InvariantCulture)
-                : color.ColorIndex.ToString(CultureInfo.InvariantCulture);
+                : CadProperties.ColorText(color).ToLowerInvariant();
         }
+
+        private static string PlotStyleName(DxfEntity entity, DxfDatabase database) =>
+            database == null || database.PlotStyleMode
+                ? "ByColor"
+                : CadProperties.EntityPlotStyleText(database, entity);
 
         /// <summary>The name of the object's class as AutoCAD gives it: AcDbLine, AcDbPolyline, AcDbText.</summary>
         internal static string ObjectName(DxfEntity entity)
@@ -287,6 +345,10 @@ namespace OpenCAD2D
                     return "AcDbBlockReference";
                 case DxfHatch _:
                     return "AcDbHatch";
+                case DxfSpline _:
+                    return "AcDbSpline";
+                case DxfViewport _:
+                    return "AcDbViewport";
                 default:
                     string name = entity is DxfUnknownEntity unknown
                         ? unknown.DxfName

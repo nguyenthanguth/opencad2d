@@ -224,7 +224,7 @@ namespace OpenCAD2D.Lisp
             List<DxfItem> raw = file.TableItems(FileNameOf(table));
             var all = new List<DxfItem>(raw.Count);
             var allIndex = new Dictionary<string, int>(raw.Count, StringComparer.OrdinalIgnoreCase);
-            bool splitWalk = table == "LTYPE";
+            bool splitWalk = table == "LTYPE" || table == "VPORT";
             List<DxfItem> walk = splitWalk ? new List<DxfItem>(raw.Count) : all;
             Dictionary<string, int> walkIndex = splitWalk
                 ? new Dictionary<string, int>(raw.Count, StringComparer.OrdinalIgnoreCase)
@@ -263,8 +263,13 @@ namespace OpenCAD2D.Lisp
                 if (splitWalk)
                 {
                     if (
-                        string.Equals(name, "ByBlock", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                        (
+                            table == "LTYPE"
+                            && (
+                                string.Equals(name, "ByBlock", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(name, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                            )
+                        ) || (table == "VPORT" && string.Equals(name, "*Active", StringComparison.OrdinalIgnoreCase))
                     )
                     {
                         continue;
@@ -351,7 +356,31 @@ namespace OpenCAD2D.Lisp
             if (setNext)
             {
                 // The next record is the one after it in the walk of the table.
-                walk.Next[table] = snapshot.WalkIndex.TryGetValue(trimmed, out int walkAt) ? walkAt + 1 : 0;
+                if (snapshot.WalkIndex.TryGetValue(trimmed, out int walkAt))
+                {
+                    walk.Next[table] = walkAt + 1;
+                }
+                else if (table == "LTYPE")
+                {
+                    // AutoCAD 2021 (audit64 [tbls-ltype-bylayer-setnext]): ByLayer and ByBlock leave tblnext at the end (nil).
+                    walk.Next[table] = snapshot.Walk.Count;
+                }
+                else
+                {
+                    // AutoCAD 2021 (VPORT "*Active"): advance to the first walkable record following it in the table.
+                    int nextWalk = snapshot.Walk.Count;
+
+                    for (int i = at + 1; i < snapshot.All.Count; i++)
+                    {
+                        if (snapshot.WalkIndex.TryGetValue(NameOfRecord(snapshot.All[i]), out int found))
+                        {
+                            nextWalk = found;
+                            break;
+                        }
+                    }
+
+                    walk.Next[table] = nextWalk;
+                }
             }
 
             return RecordList(session.Document, table, snapshot.All[at]);
@@ -384,18 +413,10 @@ namespace OpenCAD2D.Lisp
 
         private static object TableObject(CadCommandSession session, object[] arguments, string table, string name)
         {
-            TableSnapshot snapshot = SnapshotOf(session.Document, table);
             string trimmed = name.Trim();
 
-            if (!snapshot.AllIndex.TryGetValue(trimmed, out int at))
-            {
-                return null;
-            }
-
-            List<DxfItem> records = snapshot.All;
-
             // A block gives the name of its BLOCK entity, whose entget is the list of the block's beginning (AutoCAD 2021, console,
-            // l2p pa), not that of its record.
+            // l2p pa), not that of its record; *Model_Space and *Paper_Space are reachable by tblobjname even though tblsearch hides them.
             if (table == "BLOCK")
             {
                 foreach (DxfFileBlock block in session.Document.Database.File.Blocks.Values)
@@ -404,7 +425,7 @@ namespace OpenCAD2D.Lisp
                         block.Head != null
                         && !block.Head.IsRemoved
                         && !string.IsNullOrEmpty(block.Head.Handle)
-                        && string.Equals(block.Name, NameOfRecord(records[at]), StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(block.Name, trimmed, StringComparison.OrdinalIgnoreCase)
                     )
                     {
                         return new LispEntityName(block.Head.Handle);
@@ -412,7 +433,14 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            return new LispEntityName(records[at].Handle);
+            TableSnapshot snapshot = SnapshotOf(session.Document, table);
+
+            if (!snapshot.AllIndex.TryGetValue(trimmed, out int at))
+            {
+                return null;
+            }
+
+            return new LispEntityName(snapshot.All[at].Handle);
         }
 
         #region Making a record
@@ -902,9 +930,21 @@ namespace OpenCAD2D.Lisp
                     AddMissing(pairs, 112, new[] { 0.0, 1.0, 0.0 });
                     AddMissing(pairs, 79, 0);
                     AddMissing(pairs, 146, 0.0);
+                    EnsureTable2DPoints(table, pairs);
                     break;
                 case "VPORT":
-                    pairs.AddRange(Kept(item, c => c < 100));
+                    // AutoCAD 2021 (audit64 [tbls-vport-act], [vport-vp1-tbls]): codes < 100 excluding 60, 61, 63, 65 and 79,
+                    // followed by (65 . 1) and the viewport's UCS (110, 111, 112, 79, 146); points 10..15 stay 2D.
+                    pairs.AddRange(Kept(item, c => c < 100 && c != 60 && c != 61 && c != 63 && c != 65 && c != 79));
+                    pairs.AddRange(Kept(item, c => c == 65));
+                    AddMissing(pairs, 65, 1);
+                    pairs.AddRange(Kept(item, c => c == 110 || c == 111 || c == 112 || c == 79 || c == 146));
+                    AddMissing(pairs, 110, new[] { 0.0, 0.0, 0.0 });
+                    AddMissing(pairs, 111, new[] { 1.0, 0.0, 0.0 });
+                    AddMissing(pairs, 112, new[] { 0.0, 1.0, 0.0 });
+                    AddMissing(pairs, 79, 0);
+                    AddMissing(pairs, 146, 0.0);
+                    EnsureTable2DPoints(table, pairs);
                     break;
                 case "LTYPE":
                     // AutoCAD 2021 (l2p pa): no group 74 where it is 0, as every dash of a plain linetype has it.
@@ -973,6 +1013,20 @@ namespace OpenCAD2D.Lisp
             pairs.Add(
                 LispEntityData.Pair(348, tail.TryGetValue(348, out object visual) ? visual : new LispEntityName("0"))
             );
+        }
+
+        /// <summary>Keeps VIEW (10) and VPORT (10..15) points 2D in <c>tblsearch</c>/<c>tblnext</c> even when a file stored a Z coordinate.</summary>
+        private static void EnsureTable2DPoints(string table, List<KeyValuePair<int, object>> pairs)
+        {
+            for (int i = 0; i < pairs.Count; i++)
+            {
+                KeyValuePair<int, object> pair = pairs[i];
+
+                if (LispEntityData.IsTable2DPoint(table, pair.Key) && pair.Value is double[] pt && pt.Length > 2)
+                {
+                    pairs[i] = LispEntityData.Pair(pair.Key, new[] { pt[0], pt[1] });
+                }
+            }
         }
 
         /// <summary>Puts a group last where the list has none of its code.</summary>

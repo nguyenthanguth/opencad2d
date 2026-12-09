@@ -736,6 +736,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.From(db, "big.dxf");
             var watch = Stopwatch.StartNew();
             var quick = new CadQuickSelect(document);
+            long ctor = watch.ElapsedMilliseconds;
+            watch.Restart();
+            IReadOnlyList<string> lineProps = quick.PropertiesOf("Line");
+            long propsLine = watch.ElapsedMilliseconds;
+            watch.Restart();
+            IReadOnlyList<string> textProps = quick.PropertiesOf("Text");
+            long propsText = watch.ElapsedMilliseconds;
+            watch.Restart();
             int walls = quick
                 .Match("Line", "Layer", CadQuickSelectOperator.EqualTo, "WALLS", true, Tolerance.Default)
                 .Count;
@@ -751,9 +759,23 @@ namespace OpenCAD2D.UnitTest
                 .Count;
             long find = watch.ElapsedMilliseconds;
             _output.WriteLine(
-                "QSELECT Layer = : " + layer + " ms, Length > : " + length + " ms, FIND: " + find + " ms"
+                "QSELECT ctor: "
+                    + ctor
+                    + " ms, PropertiesOf(Line): "
+                    + propsLine
+                    + " ms, PropertiesOf(Text): "
+                    + propsText
+                    + " ms, Layer = : "
+                    + layer
+                    + " ms, Length > : "
+                    + length
+                    + " ms, FIND: "
+                    + find
+                    + " ms"
             );
 
+            Assert.Equal(20, lineProps.Count);
+            Assert.NotEmpty(textProps);
             Assert.Equal(16667, walls);
             Assert.Equal(21428, longer);
             Assert.Equal(10, texts);

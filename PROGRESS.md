@@ -473,6 +473,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     1880 both runtimes; csharpier green. MERGED to main. Moved to int36: ml58b, ch59b, fq59d. Parked: hatch follow
     cost grows with drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a viewport on a
     layout's first visit (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
+  - (done, 2026-12-09) int36: Lib bump to GH 2aeb421e (ghint8: ghfu26-29), ch59b, fq59d, nit36, fd62a, pl63a, pl63b,
+    pl63c, le64a, le64c, ex61a, ex61b, ml58b, tx58a (+ review nits at merge; help-pages, Shortcuts descriptions and
+    python.md count mended after F3INT36A). F3INT36B: build; unit 21888/21889; wpf 4989/4992 (1 description length,
+    fixed, ShortcutDescriptionTests 3/3); plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880 both
+    runtimes; csharpier green. MERGED to main. GH main 2aeb421e. Next (int37): cs62b (lead fix), gp60i r2, ca65 r2,
+    ex61c r3, le64b r3, nit37, li66a-c (audit66).
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
