@@ -718,5 +718,104 @@ namespace OpenCAD2D.UnitTest
             Assert.NotNull(doc.FindEntity(lin));
             Assert.NotNull(doc.FindEntity(ali));
         }
+
+        [Fact]
+        public void TrimAndExtend_OnNegativeZRotatedAndAlignedObliqueDimensions_MatchAutoCad2021()
+        {
+            // AutoCAD 2021 (accoreconsole, MIRROR3D _XY -> Normal=(0,0,-1)):
+            // 1) Rotated (0,500)-(100,500), Rotation=30 deg (world line angle 150 deg), Oblique=225 deg (world ext -75 deg),
+            //    DimLinePoint=(118.660254, 430.358984):
+            //    - TRIM at x=40 near XLine2 -> 14=(40,500), 10=(47.6795, 471.340), 42=34.6410
+            //    - TRIM at x=40 near XLine1 -> 13=(40,500), 10 unchanged, 42=51.9615
+            //    - EXTEND to x=140 near XLine2 -> 14=(140,500), 10=(165.9808, 403.0385), 42=121.2436
+            //    - EXTEND to x=-40 near XLine1 -> 13=(-40,500), 10 unchanged, 42=121.2436
+            CadDocument doc = Blank();
+            Start(doc, "LINE", P(40, 450), P(40, 550), Enter);
+            string cut = All<DxfLine>(doc.ModelSpace).Last().Handle;
+            Start(doc, "LINE", P(140, 450), P(140, 550), Enter);
+            string extRight = All<DxfLine>(doc.ModelSpace).Last().Handle;
+            Start(doc, "LINE", P(-40, 450), P(-40, 550), Enter);
+            string extLeft = All<DxfLine>(doc.ModelSpace).Last().Handle;
+
+            Start(doc, "DIMLINEAR", P(0, 500), P(100, 500), "R", "150", P(50, 470));
+            DxfRotatedDimension rot = Assert.Single(All<DxfRotatedDimension>(doc.ModelSpace));
+            rot.Normal = new GeoVector3(0, 0, -1);
+            rot.Rotation = Math.PI / 6.0;
+            rot.Oblique = 225.0 * Math.PI / 180.0;
+            rot.DimLinePoint = new GeoPoint3(118.6602540378443, 430.3589838486225, 0.0);
+            Start(doc, "DIMOVERRIDE", "DIMEXE", "0.18", Enter, new[] { rot.Handle }, Enter);
+            string rotHandle = rot.Handle;
+
+            // Pick near XLine2 extension line (near (100, 500) -> (118.66, 430.36)).
+            Start(doc, "TRIM", "O", "S", "T", new[] { cut }, Enter, P(109.33, 465.18), Enter);
+            DxfRotatedDimension afterTrim2 = Entity<DxfRotatedDimension>(doc, rotHandle);
+            Assert.Equal(-1.0, afterTrim2.Normal.Z, 9);
+            Near(new GeoPoint3(0, 500, 0), afterTrim2.XLine1Point, 1E-4);
+            Near(new GeoPoint3(40, 500, 0), afterTrim2.XLine2Point, 1E-4);
+            Near(new GeoPoint3(47.679492, 471.339746, 0), afterTrim2.DimLinePoint, 1E-4);
+            Assert.Equal(34.641016, afterTrim2.Measurement, 4);
+
+            Assert.True(doc.Undo());
+
+            // Pick near XLine1 side (on dimension line near (10, 493)).
+            Start(doc, "TRIM", "O", "S", "T", new[] { cut }, Enter, P(10.0, 493.08), Enter);
+            DxfRotatedDimension afterTrim1 = Entity<DxfRotatedDimension>(doc, rotHandle);
+            Assert.Equal(-1.0, afterTrim1.Normal.Z, 9);
+            Near(new GeoPoint3(40, 500, 0), afterTrim1.XLine1Point, 1E-4);
+            Near(new GeoPoint3(100, 500, 0), afterTrim1.XLine2Point, 1E-4);
+            Near(new GeoPoint3(118.660254, 430.358984, 0), afterTrim1.DimLinePoint, 1E-4);
+            Assert.Equal(51.961524, afterTrim1.Measurement, 4);
+
+            Assert.True(doc.Undo());
+
+            // EXTEND near XLine2 to x=140.
+            Start(doc, "EXTEND", "O", "S", "B", new[] { extRight }, Enter, P(109.33, 465.18), Enter);
+            DxfRotatedDimension afterExt2 = Entity<DxfRotatedDimension>(doc, rotHandle);
+            Assert.Equal(-1.0, afterExt2.Normal.Z, 9);
+            Near(new GeoPoint3(0, 500, 0), afterExt2.XLine1Point, 1E-4);
+            Near(new GeoPoint3(140, 500, 0), afterExt2.XLine2Point, 1E-4);
+            Near(new GeoPoint3(165.980762, 403.038476, 0), afterExt2.DimLinePoint, 1E-4);
+            Assert.Equal(121.243557, afterExt2.Measurement, 4);
+
+            Assert.True(doc.Undo());
+
+            // EXTEND near XLine1 to x=-40.
+            Start(doc, "EXTEND", "O", "S", "B", new[] { extLeft }, Enter, P(10.0, 493.08), Enter);
+            DxfRotatedDimension afterExt1 = Entity<DxfRotatedDimension>(doc, rotHandle);
+            Assert.Equal(-1.0, afterExt1.Normal.Z, 9);
+            Near(new GeoPoint3(-40, 500, 0), afterExt1.XLine1Point, 1E-4);
+            Near(new GeoPoint3(100, 500, 0), afterExt1.XLine2Point, 1E-4);
+            Near(new GeoPoint3(118.660254, 430.358984, 0), afterExt1.DimLinePoint, 1E-4);
+            Assert.Equal(121.243557, afterExt1.Measurement, 4);
+
+            // 2) Aligned (0,1000)-(100,1000), Normal=(0,0,-1), Oblique=75 deg (world ext 105 deg), DimLinePoint=(91.961524, 1030):
+            //    - TRIM at x=40 near XLine2 -> 14=(40,1000), 10=(31.9615, 1030)
+            //    - EXTEND to x=140 near XLine2 -> 14=(140,1000), 10=(131.9615, 1030)
+            CadDocument docAli = Blank();
+            Start(docAli, "LINE", P(40, 950), P(40, 1050), Enter);
+            string cutAli = All<DxfLine>(docAli.ModelSpace).Last().Handle;
+            Start(docAli, "LINE", P(140, 950), P(140, 1050), Enter);
+            string extAli = All<DxfLine>(docAli.ModelSpace).Last().Handle;
+
+            Start(docAli, "DIMALIGNED", P(0, 1000), P(100, 1000), P(50, 1030));
+            DxfAlignedDimension ali = Assert.Single(All<DxfAlignedDimension>(docAli.ModelSpace));
+            ali.Normal = new GeoVector3(0, 0, -1);
+            ali.Oblique = 75.0 * Math.PI / 180.0;
+            ali.DimLinePoint = new GeoPoint3(91.96152422706632, 1030.0, 0.0);
+            Start(docAli, "DIMOVERRIDE", "DIMEXE", "0.18", Enter, new[] { ali.Handle }, Enter);
+            string aliHandle = ali.Handle;
+
+            Start(docAli, "TRIM", "O", "S", "T", new[] { cutAli }, Enter, P(85, 1030), Enter);
+            DxfAlignedDimension aliTrim = Entity<DxfAlignedDimension>(docAli, aliHandle);
+            Near(new GeoPoint3(40, 1000, 0), aliTrim.XLine2Point, 1E-4);
+            Near(new GeoPoint3(31.961524, 1030, 0), aliTrim.DimLinePoint, 1E-4);
+
+            Assert.True(docAli.Undo());
+
+            Start(docAli, "EXTEND", "O", "S", "B", new[] { extAli }, Enter, P(85, 1030), Enter);
+            DxfAlignedDimension aliExt = Entity<DxfAlignedDimension>(docAli, aliHandle);
+            Near(new GeoPoint3(140, 1000, 0), aliExt.XLine2Point, 1E-4);
+            Near(new GeoPoint3(131.961524, 1030, 0), aliExt.DimLinePoint, 1E-4);
+        }
     }
 }

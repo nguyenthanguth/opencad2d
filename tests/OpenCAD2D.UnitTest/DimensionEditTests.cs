@@ -289,6 +289,71 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, PictureLines(level).Count(l => Along(l, -Math.PI / 6.0)));
         }
 
+        [Fact]
+        public void DimEdit_Oblique_OnNegativeZAlignedAndRotatedDimensions_MatchesAutoCad2021()
+        {
+            // AutoCAD 2021 (accoreconsole, MIRROR3D _XY -> Normal=(0,0,-1), then DIMEDIT _O):
+            // AutoCAD rotates the UCS X-axis by the typed angle around the dimension's normal (-Z -> CW in world XY),
+            // so in World UCS extension lines draw at 180 - typed (mod 180) and group 52 stores LineAngle + typed
+            // (with perpendicular 90/270 or parallel 0/180 cleared to 0):
+            // - Horizontal 0 deg -Z (50=180): Oblique 60 -> 52=60 deg, ext lines at 120 deg.
+            // - Aligned 30 deg -Z: Oblique 60 -> 52=0 deg (perp), ext lines at 120 deg; Oblique 75 -> 52=105 deg, ext lines at 105 deg.
+            // - Rotated 150 deg world -Z (50=30): Oblique 60 -> 52=210 deg, ext lines at -60 (120) deg;
+            //   Oblique 75 -> 52=225 deg, ext lines at -75 (105) deg.
+            // - Under UCS Z 30, Rotated 150 deg world -Z (50=30): Oblique 45 -> 52=165 deg (150 + 45 - 30), ext lines at 165 deg.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 30));
+            DxfRotatedDimension horiz = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            horiz.Normal = new GeoVector3(0, 0, -1);
+            horiz.Rotation = Math.PI;
+
+            double x2 = 100.0 * Math.Cos(Math.PI / 6.0);
+            double y2 = 100.0 * Math.Sin(Math.PI / 6.0);
+            Run(session, "DIMALIGNED", P(0, 200), P(x2, 200.0 + y2), P(20, 280));
+            DxfAlignedDimension aligned = All<DxfAlignedDimension>(document.ModelSpace).Last();
+            aligned.Normal = new GeoVector3(0, 0, -1);
+
+            Run(session, "DIMLINEAR", P(0, 600), P(100, 600), "R", "150", P(50, 570));
+            DxfRotatedDimension rotated = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            rotated.Normal = new GeoVector3(0, 0, -1);
+            rotated.Rotation = Math.PI / 6.0;
+
+            Run(session, "DIMEDIT", "O", new[] { horiz.Handle, aligned.Handle, rotated.Handle }, Enter, "60");
+            horiz = Entity<DxfRotatedDimension>(document, horiz.Handle);
+            aligned = Entity<DxfAlignedDimension>(document, aligned.Handle);
+            rotated = Entity<DxfRotatedDimension>(document, rotated.Handle);
+
+            Assert.Equal(60.0, horiz.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, horiz.Explode().OfType<DxfLine>().Count(l => Along(l, 2.0 * Math.PI / 3.0)));
+
+            Assert.Equal(0.0, aligned.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, aligned.Explode().OfType<DxfLine>().Count(l => Along(l, 2.0 * Math.PI / 3.0)));
+
+            Assert.Equal(210.0, rotated.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, rotated.Explode().OfType<DxfLine>().Count(l => Along(l, -Math.PI / 3.0)));
+
+            Run(session, "DIMEDIT", "O", new[] { aligned.Handle, rotated.Handle }, Enter, "75");
+            aligned = Entity<DxfAlignedDimension>(document, aligned.Handle);
+            rotated = Entity<DxfRotatedDimension>(document, rotated.Handle);
+
+            Assert.Equal(105.0, aligned.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, aligned.Explode().OfType<DxfLine>().Count(l => Along(l, 105.0 * Math.PI / 180.0)));
+
+            Assert.Equal(225.0, rotated.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, rotated.Explode().OfType<DxfLine>().Count(l => Along(l, -75.0 * Math.PI / 180.0)));
+
+            Run(session, "UCS", "Z", "30");
+            Run(session, "DIMEDIT", "O", new[] { rotated.Handle }, Enter, "45");
+            Run(session, "UCS", "W");
+            rotated = Entity<DxfRotatedDimension>(document, rotated.Handle);
+
+            Assert.Equal(165.0, rotated.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, rotated.Explode().OfType<DxfLine>().Count(l => Along(l, 165.0 * Math.PI / 180.0)));
+            AssertReopens(document);
+        }
+
         private static bool Along(DxfLine line, double angle) =>
             Math.Abs(
                 Math.Sin(Math.Atan2(line.EndPoint.Y - line.StartPoint.Y, line.EndPoint.X - line.StartPoint.X) - angle)

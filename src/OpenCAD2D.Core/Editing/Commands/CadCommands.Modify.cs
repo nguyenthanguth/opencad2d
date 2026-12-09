@@ -3252,11 +3252,11 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Whether an entity is a plan linear/rotated or aligned dimension.</summary>
+        /// <summary>Whether an entity is a plan linear/rotated or aligned dimension (including mirrored -Z).</summary>
         private static bool IsPlanLinearDimension(DxfEntity entity) =>
             (entity is DxfRotatedDimension || entity is DxfAlignedDimension)
             && entity is DxfDimension dimension
-            && dimension.Normal.IsEqualTo(GeoVector3.ZAxis, Tolerance.Default);
+            && (dimension.HasFlatNormal || IsFlippedFlatNormal(dimension.Normal));
 
         /// <summary>Whether an entity is a plan linear/rotated, aligned, or ordinate dimension that EXTEND can extend.</summary>
         private static bool IsExtendableDimension(DxfEntity entity) =>
@@ -3688,7 +3688,7 @@ namespace OpenCAD2D
                 p1 = rotated.XLine1Point;
                 p2 = rotated.XLine2Point;
                 onLine = P2(rotated.DimLinePoint);
-                angle = rotated.Rotation;
+                angle = LineAngleOf(rotated);
                 return true;
             }
 
@@ -3697,7 +3697,7 @@ namespace OpenCAD2D
                 p1 = aligned.XLine1Point;
                 p2 = aligned.XLine2Point;
                 onLine = P2(aligned.DimLinePoint);
-                angle = Math.Atan2(p2.Y - p1.Y, p2.X - p1.X);
+                angle = LineAngleOf(aligned);
                 return true;
             }
 
