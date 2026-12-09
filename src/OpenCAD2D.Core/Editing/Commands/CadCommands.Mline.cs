@@ -183,6 +183,7 @@ namespace OpenCAD2D
                     : null;
                 CadPrompt next = CadPrompt
                     .ForPoint("Specify next point", points[points.Count - 1], keywords)
+                    .Refusing("2D point or option keyword required.")
                     .Previewing(
                         CadPreview.Making(c, input =>
                             MlinePreview(c, style, just, scale, placed, input.Point, elevation)

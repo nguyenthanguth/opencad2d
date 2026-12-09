@@ -73,11 +73,11 @@ namespace OpenCAD2D
                     if (c.Input.Is("Undo"))
                     {
                         MlineUndo(c, steps);
+                        tried = false;
 
                         if (steps.Count == 0)
                         {
                             c.Write("Command has been completely undone.");
-                            tried = false;
                         }
 
                         undone = true;

@@ -603,7 +603,7 @@ namespace OpenCAD2D
             {
                 kind = ArcLeaf;
             }
-            else if (item is DisplayFill2)
+            else if (item is DisplayFill2 fill && !fill.IsDisplayOnly)
             {
                 kind = FillLeaf;
             }

@@ -476,32 +476,46 @@ lines in the history, as AutoCAD writes them; the command line shows each on one
 MLINE (`ML`) writes `Current settings: Justification = Top, Scale = 20.00, Style = STANDARD` and asks `Specify start point or
 [Justification/Scale/STyle]:`; each option asks its question (`Enter justification type [Top/Zero/Bottom] <top>:`, `Enter
 mline scale <20.00>:`, `Enter mline style name or [?]:`, the question mark listing `Loaded mline styles:`) and comes back to
-the settings and the start. Then `Specify next point:` (accepting hidden `_U`/`U`/`Undo` silently while keeping the start point), with `[Undo]` from the second point and `[Close/Undo]` from the third,
-until Enter. The multiline is drawn under the cursor as the points so far and the cursor make it, and is made as the command
-ends, one undo step; a scale of nought or below is taken, as AutoCAD takes it. When `FILLMODE` is on and the multiline's `MLINESTYLE` has fill enabled (bit 1, `FillColor`), the display fills each segment between its outermost elements and any active outer round end caps behind the element lines. The settings are the drawing's `$CMLJUST`,
-`$CMLSCALE` and `$CMLSTYLE`, which CMLJUST, CMLSCALE and CMLSTYLE set. A drawing with no style STANDARD is given the one
-AutoCAD starts with by a finished MLINE or by an MLSTYLE edit, in the same undo step as the multiline or the edit (one Undo
-takes both back); Esc or Cancel before that leaves the drawing as it was, with no style and no undo step. The multiline is a `DxfUnknownEntity` written by
-[`DxfMlineBuilder`](xref:GeometryHelper.Dxf.DxfMlineBuilder) as AutoCAD writes it, so that MOVE, COPY, ROTATE, SCALE and
-MIRROR move it (its scale follows a scale, its elements stay on the same side of its line in a mirror).
+the settings and the start. Then `Specify next point:` (accepting hidden `_U`/`U`/`Undo` silently while keeping the
+start point, refusing invalid text with `2D point or option keyword required.`), with `[Undo]` from the second point
+and `[Close/Undo]` from the third, until Enter. The multiline is drawn under the cursor as the points so far and the
+cursor make it, and is made as the command ends, one undo step; a scale of nought or below is taken, as AutoCAD takes
+it. When `FILLMODE` is on and the multiline's `MLINESTYLE` has fill enabled (bit 1, `FillColor`), the display draws one
+seamless fill behind the element lines (including active outer round end caps); the fill is display-only and ignored by
+crossing selection and picking, as in AutoCAD 2021. The settings are the drawing's `$CMLJUST`, `$CMLSCALE` and
+`$CMLSTYLE`, which CMLJUST, CMLSCALE and CMLSTYLE set. A drawing with no style STANDARD is given the one AutoCAD starts
+with by a finished MLINE or by an MLSTYLE edit, in the same undo step as the multiline or the edit (one Undo takes both
+back); Esc or Cancel before that leaves the drawing as it was, with no style and no undo step. The multiline is a
+`DxfUnknownEntity` written by [`DxfMlineBuilder`](xref:GeometryHelper.Dxf.DxfMlineBuilder) as AutoCAD writes it, so that
+MOVE, COPY, ROTATE, SCALE and MIRROR move it (its scale follows a scale, its elements stay on the same side of its line
+in a mirror).
 
-`-MLEDIT` (and `MLEDIT` with no window) asks `Enter mline editing option [CC/OC/MC/CT/OT/MT/CJ/AV/DV/CS/CA/WA]:` on the command line (even when a window is attached, whereas `MLEDIT` in the window opens the Multiline Edit Tools dialog). The crosses and tees and the corner joint ask
-`Select first mline:` and `Select second mline:`, and again `Select first mline or [Undo]:` once a pair was tried; the others
-ask `Select mline:` (the cuts and the weld then `Select second point:`). A pick that is no multiline is `Please pick mlines
-only.`, two that do not meet `These multilines do not intersect.`, the second point of a cut on another multiline `Please pick
-the same mline.`; Undo takes back the last edit of the command, writing `Command has been completely undone.` and dropping `[Undo]` from the prompt once no edits remain; Enter ends the command (including before the first edit). The records are those AutoCAD 2021 left, the
-numbers read back from accoreconsole: for a style of three elements at 0.5, 0 and -0.5 at scale 1 through (0, 0)-(100, 0)
-crossed by (50, -50)-(50, 50), CC breaks all three elements of the first from 50 to 51 (the width of the second), OC also
-breaks the outer two of the second from 49 to 50, and MC breaks the outer two of each. CT, OT and MT trim or extend the first
-(picked on the part to keep) to the line of the second, its elements stopping 1 short of it at the second's near edge, the
-merged tee running the middle element on to the second's middle element (49.5); OT and MT also open the second's near element
-across the first's width; the end caps of the end moved are left off (flag 4 or 8). CJ moves both ends to where the lines meet
-and mitres the elements across the corner, matched by rank from the inside of the bend to the outside (including multilines with different element counts: outer elements pair from both sides inward and extra middle elements of the wider multiline meet the narrower one's central element): of (0, 0)-(80, 0) and
-(100, -50)-(100, 50) picked at (20, 0) and (100, -30), the first runs on to (100, 0) with its elements 1, 0.5 and 0 past it and
-the second stops at 49, 49.5 and the whole. AV puts a vertex on the line at the pick (`(50, 0.3)` gives `(50, 0)`), DV takes the
-nearest vertex out, CS cuts the element picked between two picks, CA every element, WA welds what is cut between two picks.
-A pick on nothing asks again without a word, and Enter at `Select first mline:` or `Select mline:` ends the command cleanly, as
-AutoCAD's console answers. CJ with a closed multiline, and a tee whose first (the stem) is closed, are `Invalid operation on a
+`-MLEDIT` (and `MLEDIT` with no window) asks `Enter mline editing option [CC/OC/MC/CT/OT/MT/CJ/AV/DV/CS/CA/WA]:` on the
+command line even when a window is attached, whereas `MLEDIT` in the window opens the Multiline Edit Tools dialog. The
+crosses, tees and corner joint ask `Select first mline:` and `Select second mline:`, and `Select first mline or [Undo]:`
+once a pair was tried; the others ask `Select mline:` (the cuts and the weld then `Select second point:`). A pick that
+is no multiline is `Please pick mlines only.`, two that do not meet `These multilines do not intersect.`, the second
+point of a cut on another multiline `Please pick the same mline.`; Undo takes back the last edit of the command and
+drops `[Undo]` from the prompt (as AutoCAD 2021 does even when earlier edits remain), writing `Command has been
+completely undone.` only when no edits remain; Enter ends the command (including before the first edit). The records are
+those AutoCAD 2021 left, the numbers read back from accoreconsole: for a style of three elements at 0.5, 0 and -0.5 at
+scale 1 through (0, 0)-(100, 0) crossed by (50, -50)-(50, 50), CC breaks all three elements of the first from 50 to 51
+(the width of the second), OC also breaks the outer two of the second from 49 to 50, and MC breaks the outer two of
+each. CT, OT and MT trim or extend the first (picked on the part to keep) to the line of the second, its elements
+stopping 1 short of it at the second's near edge, the merged tee running the middle element on to the second's middle
+element (49.5); OT and MT also open the second's near element across the first's width; the end caps of the end moved
+are left off (flag 4 or 8). CJ moves both ends to where the lines meet and mitres the elements across the corner,
+matched by rank from the inside of the bend to the outside: of (0, 0)-(80, 0) and (100, -50)-(100, 50) picked at
+(20, 0) and (100, -30), the first runs on to (100, 0) with its elements 1, 0.5 and 0 past it and the second stops at 49,
+49.5 and the whole. For differing element counts, outer elements pair from both sides inward and extra middle elements
+of the wider multiline meet the narrower one's central element, matching AutoCAD 2021 whenever the narrower multiline
+has up to 3 elements and on every wider multiline; this differs from AutoCAD 2021 when the narrower multiline has 4 or
+more elements, where OpenCAD2D connects inner elements without gaps (for P4 vs P5 left, P4's `-4` ends at x = 57 vs
+AutoCAD's 47; P4 vs P5 right, at 39 vs 47; P5 vs P6 left, P5's `-7` tail is 12 vs 2; P4 vs P6 left, P4's `-4` tail is
+12 vs 2). AV puts a vertex on the line at the pick (`(50, 0.3)` gives `(50, 0)`), DV takes the nearest vertex out, CS
+cuts the element picked between two picks, CA every element, WA welds what is cut between two picks. A pick on nothing
+asks again without a word, and Enter at `Select first mline:` or `Select mline:` ends the command cleanly, as AutoCAD's
+console answers. CJ with a closed multiline, and a tee whose first (the stem) is closed, are `Invalid operation on a
 closed multiline.`; CT onto a closed multiline trims the stem to its near element and leaves the closed one whole, and OT and
 MT do the same and open the near element across the stem (a stem (100, 100)-(100, -50) onto a square of 200 at scale 20 opens
 its first side from 80 to 100). A stem whose element would meet the closed multiline's element before its start or past its end,
@@ -700,7 +714,8 @@ insertion point for text/mtext/block/point) unless `Base` is specified. In `-OVE
 consecutive collinear segments within a polyline even when both `Combine partial overlap` and `Combine end-to-end` are `No`,
 while suppressing the overlap count line as AutoCAD 2021 does.
 
-In the window MLEDIT shows the Multiline Edit Tools dialog (`-MLEDIT` always prompts on the command line): the twelve tools as pictures in AutoCAD's rows of four (Closed
+In the window MLEDIT shows the Multiline Edit Tools dialog (`-MLEDIT` always prompts on the command line): the twelve
+tools as pictures in AutoCAD's rows of four (Closed
 Cross, Closed Tee, Corner Joint, Cut Single; Open Cross, Open Tee, Add Vertex, Cut All; Merged Cross, Merged Tee, Delete
 Vertex, Weld All). A tool clicked closes it and MLEDIT asks that tool's multilines as the typed option of its letters; Close
 ends the command. MLSTYLE shows the Multiline Style dialog: Current multiline style, the Styles, Set Current, New, Modify,

@@ -211,30 +211,28 @@ namespace OpenCAD2D.UnitTest
             DisplayList2 display = document.GetDisplay(document.ModelSpace);
 
             List<DisplayFill2> fills = display.Items.OfType<DisplayFill2>().ToList();
-            Assert.NotEmpty(fills);
+            DisplayFill2 fill = Assert.Single(fills);
 
-            int lastFillIndex = display.Items.Select((item, idx) => (item, idx)).Last(x => x.item is DisplayFill2).idx;
+            int fillIndex = display.Items.Select((item, idx) => (item, idx)).Single(x => x.item is DisplayFill2).idx;
             int firstLineIndex = display
                 .Items.Select((item, idx) => (item, idx))
                 .First(x => x.item is DisplayPolyline2 || x.item is DisplayArc2)
                 .idx;
-            Assert.True(lastFillIndex < firstLineIndex, "MLINE fill must draw behind its element lines.");
+            Assert.True(fillIndex < firstLineIndex, "MLINE fill must draw behind its element lines.");
             int lineCountWithFill = display.Items.OfType<DisplayPolyline2>().Count();
 
-            Assert.All(fills, fill =>
-            {
-                Assert.Equal(mline.Handle, fill.Handle);
-                Assert.Equal(3, fill.Style.ColorIndex);
-                Assert.Equal(0x00FF00, fill.Style.Rgb);
-                Assert.False(fill.IsMask);
-                Assert.True(fill.IsHatchFill);
-            });
+            Assert.Equal(mline.Handle, fill.Handle);
+            Assert.Equal(3, fill.Style.ColorIndex);
+            Assert.Equal(0x00FF00, fill.Style.Rgb);
+            Assert.False(fill.IsMask);
+            Assert.True(fill.IsHatchFill);
+            Assert.Single(fill.Rings);
 
-            // Points inside both segments and inside both round end caps are covered by the fill.
-            Assert.Contains(fills, f => f.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
-            Assert.Contains(fills, f => f.DistanceTo(100.0, 25.0) <= Tolerance.Default.EqualPoint);
-            Assert.Contains(fills, f => f.DistanceTo(-3.0, 0.0) <= Tolerance.Default.EqualPoint);
-            Assert.Contains(fills, f => f.DistanceTo(100.0, 53.0) <= Tolerance.Default.EqualPoint);
+            // Points inside both segments and inside both round end caps are covered by the single fill polygon.
+            Assert.True(fill.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
+            Assert.True(fill.DistanceTo(100.0, 25.0) <= Tolerance.Default.EqualPoint);
+            Assert.True(fill.DistanceTo(-3.0, 0.0) <= Tolerance.Default.EqualPoint);
+            Assert.True(fill.DistanceTo(100.0, 53.0) <= Tolerance.Default.EqualPoint);
 
             // FILLMODE = 0 hides the fill without adding extra outline polylines.
             Start(document, "FILLMODE", "0");
@@ -275,10 +273,11 @@ namespace OpenCAD2D.UnitTest
             );
 
             DisplayList2 closedDisplay = document.GetDisplay(document.ModelSpace);
-            List<DisplayFill2> closedFills = closedDisplay.Items.OfType<DisplayFill2>().ToList();
-            Assert.Equal(3, closedFills.Count);
-            Assert.All(closedFills, f => Assert.Equal(1, f.Style.ColorIndex));
-            Assert.Contains(closedFills, f => f.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
+            DisplayFill2 closedFill = Assert.Single(closedDisplay.Items.OfType<DisplayFill2>());
+            Assert.Equal(2, closedFill.Rings.Count);
+            Assert.Equal(1, closedFill.Style.ColorIndex);
+            Assert.True(closedFill.DistanceTo(50.0, 0.0) <= Tolerance.Default.EqualPoint);
+            Assert.False(closedFill.Contains(50.0, 25.0));
 
             // Zero-scale filled MLINE emits no degenerate fills.
             CadDocument zeroDoc = Blank();
@@ -298,6 +297,65 @@ namespace OpenCAD2D.UnitTest
             CadDocument plainDoc = Blank();
             Start(plainDoc, "MLINE", P(0, 0), P(100, 0), Enter);
             Assert.Empty(plainDoc.GetDisplay(plainDoc.ModelSpace).Items.OfType<DisplayFill2>());
+        }
+
+        [Fact]
+        public void FilledMline_CrossingAndPickInsideFill_DoesNotSelectMline_WhileHatchStillSelects()
+        {
+            // Measured in AutoCAD 2021 (rv-ml58b/pick.utf8.txt): FR filled style, scale 20, Zero, (0,0)-(100,0):
+            // (ssget "_C" '(49 -1) '(51 1)) returns nil for the filled MLINE, while a solid HATCH still selects.
+            CadDocument document = Blank();
+            document.Database.AddMlineStyle("Standard", new DxfMlineStyleSettings());
+            document.Database.AddMlineStyle(
+                "FR",
+                new DxfMlineStyleSettings
+                {
+                    Filled = true,
+                    FillColor = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 3),
+                }
+            );
+            Start(document, "CMLSTYLE", "FR", "CMLJUST", "1", "CMLSCALE", "20", "MLINE", P(0, 0), P(100, 0), Enter);
+
+            DxfUnknownEntity mline = Assert.Single(Mlines(document));
+            PickIndex pick = document.GetPickIndex(document.ModelSpace);
+
+            // Crossing box, single pick, CPolygon, and Fence entirely inside the fill do not select the MLINE.
+            Assert.Empty(pick.Crossing(new DisplayBox(49.0, -1.0, 51.0, 1.0)));
+            Assert.Empty(pick.Pick(50.0, 0.0, 1.0));
+            Assert.Empty(pick.CrossingPolygon(new[] { P(49, -1), P(51, -1), P(51, 1), P(49, 1) }));
+            Assert.Empty(pick.Fence(new[] { P(49, 0), P(51, 0) }));
+
+            // ERASE with a crossing window inside the fill finds 0 objects and leaves the MLINE intact.
+            CadCommandSession eraseInside = Start(document, "ERASE", "C", P(49, -1), P(51, 1), Enter);
+            Assert.DoesNotContain("1 found", eraseInside.History);
+            Assert.Single(Mlines(document));
+
+            // Picking or crossing an element line still selects the MLINE.
+            Assert.Equal(new[] { mline.Handle }, pick.Pick(50.0, 10.0, 0.5));
+            Assert.Equal(new[] { mline.Handle }, pick.Crossing(new DisplayBox(49.0, 9.0, 51.0, 11.0)));
+
+            // Control: a solid HATCH is still selectable by a crossing window inside its fill.
+            Start(
+                document,
+                "PLINE",
+                P(0, 50),
+                P(100, 50),
+                P(100, 70),
+                P(0, 70),
+                "C",
+                "-HATCH",
+                "P",
+                "S",
+                "S",
+                P(50, 50),
+                Enter,
+                Enter
+            );
+            DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
+            Assert.Contains(
+                hatch.Handle,
+                document.GetPickIndex(document.ModelSpace).Crossing(new DisplayBox(49.0, 59.0, 51.0, 61.0))
+            );
         }
 
         #endregion
@@ -419,6 +477,129 @@ namespace OpenCAD2D.UnitTest
             AssertTails(Mlines(document)[9], 0, new[] { 5.0 }, new[] { -5.0 }, new[] { -5.0 }, new[] { -5.0 });
         }
 
+        [Fact]
+        public void CornerJoint_NarrowerWithFourOrMoreElements_KnownDifferenceFromAutoCAD2021()
+        {
+            // Measured in AutoCAD 2021 (measure4.utf8.txt & measure5.utf8.txt): the wider multiline matches AutoCAD
+            // 2021 identically across all four cases, whereas on the narrower multiline when min(n, m) >= 4 OpenCAD2D
+            // connects every inner element cleanly to its partner without AutoCAD's floating gaps / overshoots:
+            // - P4vP5 left, P4 elem -4: AutoCAD stops at 47 (10mm gap to P5 -7 at x=57); OpenCAD2D extends +7 to x=57.
+            // - P4vP5 right, P4 elem -4: AutoCAD stops at 47 (8mm overshoot past P5 +11 at x=39); OpenCAD2D stops at 39.
+            // - P5vP6 left, P5 elem -7: AutoCAD extends +2 (10mm gap to P6 -12 at x=62); OpenCAD2D extends +12 to x=62.
+            // - P4vP6 left, P4 elem -4: AutoCAD extends +2 (10mm gap to P6 -12 at x=62); OpenCAD2D extends +12 to x=62.
+            CadDocument document = Blank();
+            AddStyle(document, "P4", 1.7, 0.6, -0.4, -1.3);
+            AddStyle(document, "P5", 2.3, 1.1, 0.3, -0.7, -1.9);
+            AddStyle(document, "P6", 2.9, 1.8, 0.8, -0.2, -1.2, -2.4);
+            CadCommandSession session = Start(document);
+
+            // P4vP5 left turn
+            DrawMline(session, "P4", 10.0, P(0, 0), P(100, 0));
+            DrawMline(session, "P5", 10.0, P(50, -40), P(50, 40));
+            Run(session, "-MLEDIT", "CJ", P(10, 6), P(47, 30), Enter);
+
+            AssertTails(Mlines(document)[0], 0, new[] { 0.0, 27.0 }, new[] { 0.0, 39.0 }, new[] { 0.0 }, new[] { 0.0 });
+            AssertTails(
+                Mlines(document)[0],
+                1,
+                Array.Empty<double>(),
+                Array.Empty<double>(),
+                new[] { 0.0, 7.0 },
+                new[] { 0.0, 19.0 }
+            );
+            AssertTails(
+                Mlines(document)[1],
+                0,
+                new[] { 17.0 },
+                new[] { 6.0 },
+                new[] { -4.0 },
+                new[] { -4.0 },
+                new[] { -13.0 }
+            );
+
+            // P4vP5 right turn
+            DrawMline(session, "P4", 10.0, P(0, 100), P(100, 100));
+            DrawMline(session, "P5", 10.0, P(50, 60), P(50, 140));
+            Run(session, "-MLEDIT", "CJ", P(10, 106), P(47, 70), Enter);
+
+            AssertTails(Mlines(document)[2], 0, new[] { 0.0 }, new[] { 0.0 }, new[] { 0.0, 39.0 }, new[] { 0.0, 27.0 });
+            AssertTails(
+                Mlines(document)[2],
+                1,
+                new[] { 0.0, 19.0 },
+                new[] { 0.0, 7.0 },
+                Array.Empty<double>(),
+                Array.Empty<double>()
+            );
+            AssertTails(
+                Mlines(document)[3],
+                0,
+                new[] { 0.0, 27.0 },
+                new[] { 0.0, 36.0 },
+                new[] { 0.0 },
+                new[] { 0.0 },
+                new[] { 0.0 }
+            );
+            AssertTails(
+                Mlines(document)[3],
+                1,
+                Array.Empty<double>(),
+                Array.Empty<double>(),
+                new[] { 0.0, 6.0 },
+                new[] { 0.0, 6.0 },
+                new[] { 0.0, 17.0 }
+            );
+
+            // P5vP6 left turn
+            DrawMline(session, "P5", 10.0, P(0, 200), P(100, 200));
+            DrawMline(session, "P6", 10.0, P(50, 160), P(50, 240));
+            Run(session, "-MLEDIT", "CJ", P(10, 203), P(52, 230), Enter);
+
+            AssertTails(
+                Mlines(document)[4],
+                1,
+                Array.Empty<double>(),
+                Array.Empty<double>(),
+                new[] { 0.0, 2.0 },
+                new[] { 0.0, 12.0 },
+                new[] { 0.0, 24.0 }
+            );
+            AssertTails(
+                Mlines(document)[5],
+                0,
+                new[] { 23.0 },
+                new[] { 11.0 },
+                new[] { 3.0 },
+                new[] { 3.0 },
+                new[] { -7.0 },
+                new[] { -19.0 }
+            );
+
+            // P4vP6 left turn
+            DrawMline(session, "P4", 10.0, P(0, 300), P(100, 300));
+            DrawMline(session, "P6", 10.0, P(50, 260), P(50, 340));
+            Run(session, "-MLEDIT", "CJ", P(10, 306), P(52, 330), Enter);
+
+            AssertTails(
+                Mlines(document)[6],
+                1,
+                Array.Empty<double>(),
+                Array.Empty<double>(),
+                new[] { 0.0, 12.0 },
+                new[] { 0.0, 24.0 }
+            );
+            AssertTails(
+                Mlines(document)[7],
+                0,
+                new[] { 17.0 },
+                new[] { 6.0 },
+                new[] { -4.0 },
+                new[] { -4.0 },
+                new[] { -4.0 },
+                new[] { -13.0 }
+            );
+        }
+
         #endregion
 
         #region M2: MLEDIT control flow (Enter before first edit & Undo completely undone)
@@ -457,19 +638,21 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.False(session.IsRunning);
 
-            // Two edits: first Undo keeps [Undo] without "completely undone", second Undo prints it and drops [Undo].
+            // Two edits: Undo takes back the second edit, keeps the first edit, does NOT print
+            // "Command has been completely undone.", and drops [Undo] from the prompt (AutoCAD 2021
+            // measure2.utf8.txt:965-1068 and measure.utf8.txt:1305-1313: a second U is refused).
             CadCommandSession multi = Start(document, "MLEDIT", "AV", P(25, 5), P(75, 5));
             Assert.Equal(4, Read(document, 0).Points.Count);
 
             Run(multi, "U");
             Assert.Equal(3, Read(document, 0).Points.Count);
             Assert.DoesNotContain("Command has been completely undone.", multi.History);
-            Assert.Equal("Select mline or [Undo]:", multi.PromptText);
+            Assert.Equal("Select mline:", multi.PromptText);
 
             Run(multi, "U");
-            Assert.Equal(2, Read(document, 0).Points.Count);
-            Assert.Equal("Command has been completely undone.", multi.History.Last());
+            Assert.Equal(3, Read(document, 0).Points.Count);
             Assert.Equal("Select mline:", multi.PromptText);
+
             Run(multi, Enter);
             Assert.False(multi.IsRunning);
 
@@ -523,11 +706,9 @@ namespace OpenCAD2D.UnitTest
             Start(document, "MLINE", P(0, 100), "_U", Enter);
             Assert.Equal(countBefore, Mlines(document).Count);
 
-            // Close at 1st point is still refused and stays on "Specify next point:".
+            // Close at 1st point is still refused with AutoCAD 2021's exact message and stays on "Specify next point:".
             CadCommandSession closeRefused = Start(document, "MLINE", P(0, 150), "_C");
-            Assert.Contains(closeRefused.History, line =>
-                line.Contains("Invalid point.") || line.Contains("2D point or option keyword required.")
-            );
+            Assert.Contains("2D point or option keyword required.", closeRefused.History);
             Assert.Equal("Specify next point:", closeRefused.PromptText);
             Run(closeRefused, Esc);
         }
