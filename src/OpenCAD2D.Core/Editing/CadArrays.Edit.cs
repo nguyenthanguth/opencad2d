@@ -69,7 +69,7 @@ namespace OpenCAD2D
             AddItems(block, source, items);
 
             var insert = new DxfBlockReference(
-                array.Kind == CadArrayKind.Path ? GeoPoint3.Origin : array.Origin,
+                array.Kind == CadArrayKind.Rectangular ? array.Origin : GeoPoint3.Origin,
                 block
             );
             look?.Invoke(insert);
@@ -89,7 +89,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Puts an INSERT of the source block in the block of items for each item, ByBlock in everything, the matrix of the item applied.</summary>
+        /// <summary>Puts an INSERT of the source block (or an item's replacement block) in the block of items for each non-erased item, ByBlock in everything, the matrix of the item applied.</summary>
         private static void AddItems(
             DxfBlockTableRecord block,
             DxfBlockTableRecord source,
@@ -98,7 +98,14 @@ namespace OpenCAD2D
         {
             foreach (CadArrayItem item in items)
             {
-                var one = new DxfBlockReference(GeoPoint3.Origin, source)
+                if (item.Erased)
+                {
+                    item.Handle = "0";
+                    continue;
+                }
+
+                DxfBlockTableRecord itemSource = item.ReplacementBlock ?? source;
+                var one = new DxfBlockReference(GeoPoint3.Origin, itemSource)
                 {
                     Color = DxfColor.ByBlock,
                     Linetype = "ByBlock",
@@ -113,9 +120,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gives the copy of an array's INSERT blocks of its own, as AutoCAD's COPY makes a new array of an array: a copy of the
-        /// source objects, a block of items, and for a rectangular or polar array the objects of the network too, so that the
-        /// copy is an associative array and a change of the one leaves the other as it is. A path array's copy keeps its picture
-        /// in blocks of its own and is no longer tied to the path.
+        /// source objects, a block of items, and the objects of the network too, so that the copy is an associative array and a
+        /// change of the one leaves the other as it is. A path array copied alone keeps its curve inline in <c>RowProfile</c>
+        /// without a dependency on the original path curve, matching AutoCAD 2021.
         /// </summary>
         /// <param name="s">The edit that makes the copy.</param>
         /// <param name="space">The space the copy is in.</param>
@@ -130,20 +137,32 @@ namespace OpenCAD2D
         {
             DxfDatabase database = s.Database;
             Record record = Find(database, original);
-            CadAssocArray array = record == null ? null : ReadArray(s.Document, record, out _);
+            List<CadArrayItem> items = null;
+            CadAssocArray array = record == null ? null : ReadArray(s.Document, record, out items);
 
             if (array == null)
             {
                 return;
             }
 
-            ReadArray(s.Document, record, out List<CadArrayItem> items);
-            var source = new DxfBlockTableRecord { Name = "*U", MadeFlags = 1 };
-            database.BlockTable.AddAnonymous(source);
+            DxfBlockTableRecord origSource = SourceBlock(database, record, original);
+            var source = CloneBlock(database, origSource);
+            var repClones = new Dictionary<DxfBlockTableRecord, DxfBlockTableRecord>();
 
-            foreach (DxfEntity entity in SourcesOf(original))
+            foreach (CadArrayItem item in items)
             {
-                source.AppendEntity(entity.Clone());
+                if (item.ReplacementBlock == null)
+                {
+                    continue;
+                }
+
+                if (!repClones.TryGetValue(item.ReplacementBlock, out DxfBlockTableRecord clonedRep))
+                {
+                    clonedRep = CloneBlock(database, item.ReplacementBlock);
+                    repClones[item.ReplacementBlock] = clonedRep;
+                }
+
+                item.ReplacementBlock = clonedRep;
             }
 
             var block = new DxfBlockTableRecord
@@ -156,10 +175,28 @@ namespace OpenCAD2D
             AddItems(block, source, items);
             copy.BlockTableRecord = block;
 
-            if (array.Kind != CadArrayKind.Path)
+            if (array.Kind == CadArrayKind.Path)
             {
-                WriteObjects(database, space, array, copy, source, block, items);
+                array.PathUnlinked = true;
             }
+
+            WriteObjects(database, space, array, copy, source, block, items);
+        }
+
+        private static DxfBlockTableRecord CloneBlock(DxfDatabase database, DxfBlockTableRecord from)
+        {
+            var made = new DxfBlockTableRecord { Name = "*U", MadeFlags = 1 };
+            database.BlockTable.AddAnonymous(made);
+
+            if (from != null)
+            {
+                foreach (DxfEntity entity in from.Where(e => !e.IsErased))
+                {
+                    made.AppendEntity(entity.Clone());
+                }
+            }
+
+            return made;
         }
 
         /// <summary>The associative array an INSERT of a handle is, read from the drawing; null where the entity is none.</summary>
@@ -179,7 +216,13 @@ namespace OpenCAD2D
         /// <param name="document">The drawing.</param>
         /// <param name="handle">The INSERT's handle.</param>
         /// <param name="change">Changes the parameters it is given.</param>
-        internal static CadEditResult Edit(CadDocument document, string handle, Action<CadAssocArray> change)
+        /// <param name="reset">When true (Reset Array), clears all per-item overrides.</param>
+        internal static CadEditResult Edit(
+            CadDocument document,
+            string handle,
+            Action<CadAssocArray> change,
+            bool reset = false
+        )
         {
             DxfEntity entity = document.FindEntity(handle);
             Record record = entity == null ? null : Find(document.Database, entity);
@@ -203,9 +246,26 @@ namespace OpenCAD2D
                 s =>
                 {
                     var now = (DxfBlockReference)s.Document.FindEntity(handle);
-                    Rebuild(s.Document, Find(s.Database, now), array, now, turn);
+                    Rebuild(s.Document, Find(s.Database, now), array, now, turn, reset);
                 }
             );
+        }
+
+        /// <summary>The block that holds the main source objects of an array, resolving the action's source-block dependency first so a replaced first item cannot shadow it.</summary>
+        internal static DxfBlockTableRecord SourceBlock(DxfDatabase database, Record record, DxfBlockReference insert)
+        {
+            if (database != null && !string.IsNullOrEmpty(record?.SourceBlockHandle))
+            {
+                foreach (DxfBlockTableRecord candidate in database.BlockTable)
+                {
+                    if (string.Equals(candidate.Handle, record.SourceBlockHandle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            return SourceBlock(insert);
         }
 
         /// <summary>The block that holds the source objects of an array: the block its item INSERTs name.</summary>
@@ -225,6 +285,13 @@ namespace OpenCAD2D
             }
 
             return null;
+        }
+
+        /// <summary>The source objects of an array, using the action's source-block dependency first when available.</summary>
+        internal static List<DxfEntity> SourcesOf(DxfDatabase database, Record record, DxfBlockReference insert)
+        {
+            DxfBlockTableRecord source = SourceBlock(database, record, insert);
+            return source == null ? new List<DxfEntity>() : source.Where(e => !e.IsErased).ToList();
         }
 
         /// <summary>The source objects of an array.</summary>
@@ -268,7 +335,7 @@ namespace OpenCAD2D
                     return null;
             }
 
-            Dictionary<string, double> values = ValuesOf(record.Action);
+            Dictionary<string, double> values = ValuesOf(record);
             double Number(string key, double fallback) => values.TryGetValue(key, out double v) ? v : fallback;
             array.Rows = (int)Math.Round(Number("Rows", 1.0));
             array.RowSpacing = Number("RowSpacing", 1.0);
@@ -285,13 +352,18 @@ namespace OpenCAD2D
                     array.RowAngle = ProfileAngle(record);
                     break;
                 case CadArrayKind.Polar:
+                    array.Origin = VertexParameterPoint(record, "Origin");
                     array.Items = (int)Math.Round(Number("Items", 1.0));
                     array.Between = Math.Abs(Number("ItemSpacing", 0.0));
                     array.Clockwise = Number("Direction", 1.0) < 0.5;
                     array.Rotate = Number("AlignItems", 1.0) > 0.5;
                     double radius = Number("Radius", 0.0);
                     double start = Number("StartAngle", 0.0);
-                    array.BasePoint = new GeoPoint3(radius * Math.Cos(start), radius * Math.Sin(start), 0.0);
+                    array.BasePoint = new GeoPoint3(
+                        array.Origin.X + radius * Math.Cos(start),
+                        array.Origin.Y + radius * Math.Sin(start),
+                        array.Origin.Z
+                    );
                     break;
                 default:
                     array.Items = (int)Math.Round(Number("Items", 1.0));
@@ -310,9 +382,23 @@ namespace OpenCAD2D
                     array.FillPath = !array.Divide && Number("FillPath", 0.0) > 0.5;
                     array.FromEnd = Number("PathDirection", 1.0) < 0.5;
 
-                    if (!(document.FindEntity(record.PathHandle) is DxfCurve path))
+                    DxfCurve path =
+                        record.PathHandle != null ? document.FindEntity(record.PathHandle) as DxfCurve : null;
+
+                    if (path != null)
                     {
-                        return null;
+                        array.PathUnlinked = false;
+                    }
+                    else
+                    {
+                        path = ReadEdgeCurve(record.ProfileEdge);
+
+                        if (path == null)
+                        {
+                            return null;
+                        }
+
+                        array.PathUnlinked = true;
                     }
 
                     array.Path = path;
@@ -331,7 +417,29 @@ namespace OpenCAD2D
                     break;
             }
 
-            // The items, with their handles and matrices as the body keeps them.
+            DxfBlockReference arrayInsert =
+                record.InsertHandle != null ? document.FindEntity(record.InsertHandle) as DxfBlockReference : null;
+            DxfBlockTableRecord mainSource = SourceBlock(document.Database, record, arrayInsert);
+            Dictionary<string, DxfBlockReference> itemInserts = null;
+
+            if (arrayInsert?.BlockTableRecord != null)
+            {
+                itemInserts = new Dictionary<string, DxfBlockReference>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (DxfEntity child in arrayInsert.BlockTableRecord)
+                {
+                    if (
+                        child is DxfBlockReference childRef
+                        && !childRef.IsErased
+                        && !string.IsNullOrEmpty(childRef.Handle)
+                    )
+                    {
+                        itemInserts[childRef.Handle] = childRef;
+                    }
+                }
+            }
+
+            // The items, with their handles, matrices and any per-item overrides as the body keeps them.
             for (int i = at + 5; i < groups.Count; i++)
             {
                 if (groups[i].TypeCode != 100 || groups[i].Value.Trim() != "AcDbAssocArrayItem")
@@ -344,43 +452,64 @@ namespace OpenCAD2D
                     break;
                 }
 
+                int flags = WholeAt(groups, i + 5);
                 var item = new CadArrayItem
                 {
                     Index = WholeAt(groups, i + 2),
                     Row = WholeAt(groups, i + 3),
                     Level = WholeAt(groups, i + 4),
+                    Erased = (flags & 1) != 0,
                 };
-                int flags = WholeAt(groups, i + 5);
-
-                if (flags != 8 && flags != 12)
-                {
-                    // An item AutoCAD changed by itself (erased, replaced or moved on its own) is kept in a way not read here.
-                    return null;
-                }
 
                 int k = i + 6;
                 var m = new double[4, 4];
                 m[0, 0] = m[1, 1] = m[2, 2] = m[3, 3] = 1.0;
 
-                if (flags == 8)
+                if ((flags & 4) != 0)
+                {
+                    for (int n = 0; n < 16 && k < groups.Count && groups[k].TypeCode == 40; n++)
+                    {
+                        m[n / 4, n % 4] = RealAt(groups, k++);
+                    }
+                }
+                else if (k + 2 < groups.Count && groups[k].TypeCode == 11)
                 {
                     m[0, 3] = RealAt(groups, k);
                     m[1, 3] = RealAt(groups, k + 1);
                     m[2, 3] = RealAt(groups, k + 2);
                     k += 3;
                 }
-                else
-                {
-                    for (int n = 0; n < 16; n++)
-                    {
-                        m[n / 4, n % 4] = RealAt(groups, k + n);
-                    }
-
-                    k += 16;
-                }
 
                 item.Matrix = new GeoTransform3(m);
-                item.Handle = k < groups.Count && groups[k].TypeCode == 330 ? groups[k].Value.Trim() : null;
+
+                if (k < groups.Count && groups[k].TypeCode == 330)
+                {
+                    item.Handle = groups[k++].Value.Trim();
+                }
+
+                if (k < groups.Count && groups[k].TypeCode == 330)
+                {
+                    string modHandle = groups[k++].Value.Trim();
+
+                    if (modHandle != "0")
+                    {
+                        item.ModifyBodyHandle = modHandle;
+                    }
+                }
+
+                if (
+                    !item.Erased
+                    && itemInserts != null
+                    && item.Handle != null
+                    && itemInserts.TryGetValue(item.Handle, out DxfBlockReference childRef)
+                    && childRef.BlockTableRecord != null
+                    && mainSource != null
+                    && !ReferenceEquals(childRef.BlockTableRecord, mainSource)
+                )
+                {
+                    item.ReplacementBlock = childRef.BlockTableRecord;
+                }
+
                 items.Add(item);
             }
 
@@ -399,21 +528,311 @@ namespace OpenCAD2D
                 ? v
                 : 0.0;
 
-        /// <summary>The values of an action by name: a whole number or a real, whichever its value group is.</summary>
-        private static Dictionary<string, double> ValuesOf(DxfItem action)
+        /// <summary>The values of an array action by name: from the R2013+ action or the R2010 <c>AcDbAssocParamBasedActionBody</c> section of the body.</summary>
+        private static Dictionary<string, double> ValuesOf(Record record)
         {
             var values = new Dictionary<string, double>(StringComparer.Ordinal);
-            IReadOnlyList<DxfTypedValue> groups = action.Groups;
+            ReadValuesInto(record.Action.Groups, record.Action.Groups.Count, values);
 
-            for (int i = 0; i + 3 < groups.Count; i++)
+            if (values.Count == 0 && record.Body != null)
+            {
+                int stop = CadCenterMarks.Start(record.Body.Groups, "AcDbAssocArrayActionBody");
+                ReadValuesInto(record.Body.Groups, stop > 0 ? stop : record.Body.Groups.Count, values);
+            }
+
+            return values;
+        }
+
+        private static void ReadValuesInto(
+            IReadOnlyList<DxfTypedValue> groups,
+            int limit,
+            Dictionary<string, double> values
+        )
+        {
+            for (int i = 0; i + 3 < limit; i++)
             {
                 if (groups[i].TypeCode == 1 && groups[i + 1].TypeCode == 90 && groups[i + 2].TypeCode == 90)
                 {
                     values[groups[i].Value] = RealAt(groups, i + 3);
                 }
             }
+        }
 
-            return values;
+        /// <summary>The 3D point held by a named <c>ACDBASSOCVERTEXACTIONPARAM</c> (such as <c>Origin</c>); <see cref="GeoPoint3.Origin"/> where absent.</summary>
+        private static GeoPoint3 VertexParameterPoint(Record record, string name)
+        {
+            foreach (DxfItem param in record.Parameters)
+            {
+                if (param.Type != "ACDBASSOCVERTEXACTIONPARAM")
+                {
+                    continue;
+                }
+
+                IReadOnlyList<DxfTypedValue> groups = param.Groups;
+                int at = CadCenterMarks.Start(groups, "AcDbAssocActionParam");
+
+                if (at < 0)
+                {
+                    continue;
+                }
+
+                string found = null;
+
+                for (int i = at; i < groups.Count && groups[i].TypeCode != 100; i++)
+                {
+                    if (groups[i].TypeCode == 1)
+                    {
+                        found = groups[i].Value.Trim();
+                        break;
+                    }
+                }
+
+                if (!string.Equals(found, name, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                int vAt = CadCenterMarks.Start(groups, "AcDbAssocVertexActionParam");
+
+                if (vAt < 0)
+                {
+                    continue;
+                }
+
+                for (int i = vAt; i + 2 < groups.Count; i++)
+                {
+                    if (groups[i].TypeCode == 10 && groups[i + 1].TypeCode == 20 && groups[i + 2].TypeCode == 30)
+                    {
+                        return new GeoPoint3(RealAt(groups, i), RealAt(groups, i + 1), RealAt(groups, i + 2));
+                    }
+                }
+            }
+
+            return GeoPoint3.Origin;
+        }
+
+        /// <summary>Reconstructs the inline path curve stored in an <c>ACDBASSOCEDGEACTIONPARAM</c> (the inverse of <c>Edge</c>).</summary>
+        private static DxfCurve ReadEdgeCurve(DxfItem profileEdge)
+        {
+            if (profileEdge == null)
+            {
+                return null;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = profileEdge.Groups;
+            int at = CadCenterMarks.Start(groups, "AcDbAssocEdgeActionParam");
+
+            // 90 0, 330, 290 1, then 90 kind.
+            int k = at + 3;
+
+            if (at < 0 || k >= groups.Count || groups[k].TypeCode != 90)
+            {
+                return null;
+            }
+
+            int kind = WholeAt(groups, k++);
+            return ReadEdgeKind(groups, kind, ref k);
+        }
+
+        private static GeoPoint3 ReadPoint10(IReadOnlyList<DxfTypedValue> groups, ref int k)
+        {
+            double x = RealAt(groups, k++);
+            double y = RealAt(groups, k++);
+            double z = RealAt(groups, k++);
+            return new GeoPoint3(x, y, z);
+        }
+
+        private static DxfCurve ReadEdgeKind(IReadOnlyList<DxfTypedValue> groups, int kind, ref int k)
+        {
+            switch (kind)
+            {
+                case 23:
+                {
+                    if (k + 5 >= groups.Count)
+                    {
+                        return null;
+                    }
+
+                    GeoPoint3 start = ReadPoint10(groups, ref k);
+                    GeoPoint3 delta = ReadPoint10(groups, ref k);
+                    return new DxfLine(start, new GeoPoint3(start.X + delta.X, start.Y + delta.Y, start.Z + delta.Z));
+                }
+                case 11:
+                {
+                    if (k + 12 >= groups.Count)
+                    {
+                        return null;
+                    }
+
+                    GeoPoint3 center = ReadPoint10(groups, ref k);
+                    GeoPoint3 normalPt = ReadPoint10(groups, ref k);
+                    GeoPoint3 axisPt = ReadPoint10(groups, ref k);
+                    double radius = RealAt(groups, k++);
+                    double startAngle = RealAt(groups, k++);
+                    double endAngle = RealAt(groups, k++);
+                    k++; // trailing 40 = 0.0
+                    var normal = new GeoVector3(normalPt.X, normalPt.Y, normalPt.Z);
+                    double sweep = endAngle - startAngle;
+
+                    if (Math.Abs(sweep - 2.0 * Math.PI) <= 1E-9)
+                    {
+                        return new DxfCircle(center, normal, radius);
+                    }
+
+                    // Convert from the stored reference axis angle to standard OCS X-axis angle.
+                    GeoVector3 ocsAxis = CadCenterMarks.AxisOf(normal);
+                    double refOff = Math.Atan2(
+                        axisPt.X * (-ocsAxis.Y) + axisPt.Y * ocsAxis.X,
+                        axisPt.X * ocsAxis.X + axisPt.Y * ocsAxis.Y
+                    );
+                    return new DxfArc(center, normal, radius, startAngle + refOff, endAngle + refOff);
+                }
+                case 17:
+                {
+                    if (k + 13 >= groups.Count)
+                    {
+                        return null;
+                    }
+
+                    GeoPoint3 center = ReadPoint10(groups, ref k);
+                    GeoPoint3 majorUnit = ReadPoint10(groups, ref k);
+                    GeoPoint3 minorUnit = ReadPoint10(groups, ref k);
+                    double majorR = RealAt(groups, k++);
+                    double minorR = RealAt(groups, k++);
+                    double startParam = RealAt(groups, k++);
+                    double endParam = RealAt(groups, k++);
+                    k++; // trailing 40 = 0.0
+                    var majorVec = new GeoVector3(majorUnit.X, majorUnit.Y, majorUnit.Z);
+                    var minorVec = new GeoVector3(minorUnit.X, minorUnit.Y, minorUnit.Z);
+                    GeoVector3 normal = majorVec.CrossProduct(minorVec);
+                    double nLen = normal.Length;
+                    normal = nLen > 1E-12 ? normal.Divide(nLen) : GeoVector3.ZAxis;
+                    double ratio = majorR > 1E-12 ? minorR / majorR : 1.0;
+                    return new DxfEllipse(center, normal, majorVec.Multiply(majorR), ratio, startParam, endParam);
+                }
+                case 42:
+                {
+                    if (k + 7 >= groups.Count)
+                    {
+                        return null;
+                    }
+
+                    k += 2; // 70, 70
+                    int degree = WholeAt(groups, k++);
+                    double knotTol = RealAt(groups, k++);
+                    int knotCount = WholeAt(groups, k++);
+                    k += 2; // capacity, grow
+                    var knots = new double[knotCount];
+
+                    for (int i = 0; i < knotCount && k < groups.Count; i++)
+                    {
+                        knots[i] = RealAt(groups, k++);
+                    }
+
+                    int weightCount = WholeAt(groups, k++);
+                    k += 2;
+                    var weights = new double[weightCount];
+
+                    for (int i = 0; i < weightCount && k < groups.Count; i++)
+                    {
+                        weights[i] = RealAt(groups, k++);
+                    }
+
+                    int ptCount = WholeAt(groups, k++);
+                    k += 2;
+                    var pts = new GeoPoint3[ptCount];
+
+                    for (int i = 0; i < ptCount && k + 2 < groups.Count; i++)
+                    {
+                        pts[i] = ReadPoint10(groups, ref k);
+                    }
+
+                    bool rational = weightCount == ptCount && weightCount > 0;
+                    bool closed = ptCount >= 2 && pts[0].DistanceTo(pts[ptCount - 1]) <= 1E-9;
+                    return new DxfSpline(degree, rational, closed, false, pts, knots, weights, 1E-10, knotTol);
+                }
+                case 47:
+                {
+                    if (k >= groups.Count)
+                    {
+                        return null;
+                    }
+
+                    int segments = WholeAt(groups, k++);
+
+                    if (segments <= 0)
+                    {
+                        return null;
+                    }
+
+                    var poly = new DxfPolyline();
+                    GeoPoint2 firstPt = default;
+                    GeoPoint2 lastPt = default;
+                    double z = 0.0;
+
+                    for (int s = 0; s < segments && k < groups.Count; s++)
+                    {
+                        int segKind = WholeAt(groups, k++);
+                        GeoPoint2 a;
+                        GeoPoint2 b;
+                        double bulge = 0.0;
+
+                        if (segKind == 23 && k + 5 < groups.Count)
+                        {
+                            GeoPoint3 p0 = ReadPoint10(groups, ref k);
+                            GeoPoint3 d = ReadPoint10(groups, ref k);
+                            z = p0.Z;
+                            a = new GeoPoint2(p0.X, p0.Y);
+                            b = new GeoPoint2(p0.X + d.X, p0.Y + d.Y);
+                        }
+                        else if (segKind == 11 && k + 12 < groups.Count)
+                        {
+                            GeoPoint3 center = ReadPoint10(groups, ref k);
+                            GeoPoint3 normalPt = ReadPoint10(groups, ref k);
+                            ReadPoint10(groups, ref k); // axis
+                            double r = RealAt(groups, k++);
+                            double a0 = RealAt(groups, k++);
+                            double a1 = RealAt(groups, k++);
+                            k++; // 0.0
+                            z = center.Z;
+                            bool ccw = normalPt.Z >= 0.0;
+                            double sweep = a1 - a0;
+                            double startAng = ccw ? a0 : -a0;
+                            double endAng = ccw ? a1 : -a1;
+                            a = new GeoPoint2(center.X + r * Math.Cos(startAng), center.Y + r * Math.Sin(startAng));
+                            b = new GeoPoint2(center.X + r * Math.Cos(endAng), center.Y + r * Math.Sin(endAng));
+                            bulge = Math.Tan((ccw ? sweep : -sweep) / 4.0);
+                        }
+                        else
+                        {
+                            return null;
+                        }
+
+                        if (s == 0)
+                        {
+                            firstPt = a;
+                        }
+
+                        poly.AddVertexAt(s, a, bulge, 0.0, 0.0);
+                        lastPt = b;
+                    }
+
+                    poly.Elevation = z;
+
+                    if (segments >= 2 && lastPt.DistanceTo(firstPt) <= 1E-9)
+                    {
+                        poly.Closed = true;
+                    }
+                    else
+                    {
+                        poly.AddVertexAt(segments, lastPt, 0.0, 0.0, 0.0);
+                    }
+
+                    return poly;
+                }
+                default:
+                    return null;
+            }
         }
 
         /// <summary>The angle of the row profile of a rectangular array: the way the line from the origin points; nought where it has none.</summary>
@@ -460,32 +879,17 @@ namespace OpenCAD2D
         internal static void Release(CadDocument document, Record record)
         {
             DxfFile file = document.Database.File;
+            DxfItem network = file.ObjectItem(file.OwnerOf(record.Action) ?? string.Empty);
+
+            foreach (DxfItem modAction in record.ModifyActions)
+            {
+                ReleaseAction(file, network, modAction);
+            }
 
             foreach (DxfItem dependency in record.Dependencies)
             {
-                if (dependency.IsRemoved)
-                {
-                    continue;
-                }
-
-                string target = ObjectOf(dependency);
-                int at = CadCenterMarks.Start(dependency.Groups, "AcDbAssocDependency");
-
-                if (at >= 0 && at + 10 < dependency.Groups.Count)
-                {
-                    string previous = dependency.Groups[at + 9].Value.Trim();
-                    string next = dependency.Groups[at + 10].Value.Trim();
-                    CadCenterMarks.Relink(file, previous, 10, next);
-                    CadCenterMarks.Relink(file, next, 9, previous);
-                }
-
-                if (target != null && file.ObjectItem(target) is DxfItem on && !on.IsRemoved)
-                {
-                    file.SetReactor(on, dependency.Handle, false);
-                }
+                ReleaseDependency(file, dependency);
             }
-
-            DxfItem network = file.ObjectItem(file.OwnerOf(record.Action) ?? string.Empty);
 
             if (network != null && !network.IsRemoved)
             {
@@ -515,6 +919,94 @@ namespace OpenCAD2D
             }
         }
 
+        private static void ReleaseAction(DxfFile file, DxfItem network, DxfItem action)
+        {
+            if (action == null || action.IsRemoved)
+            {
+                return;
+            }
+
+            var owned = new List<DxfItem>();
+
+            foreach (DxfTypedValue group in action.Groups)
+            {
+                if (group.TypeCode != 360)
+                {
+                    continue;
+                }
+
+                DxfItem child = file.ObjectItem(group.Value.Trim());
+
+                if (child == null || child.IsRemoved)
+                {
+                    continue;
+                }
+
+                owned.Add(child);
+
+                if (child.Type == ModifyBodyType)
+                {
+                    foreach (DxfTypedValue bg in child.Groups)
+                    {
+                        if (bg.TypeCode == 360 && file.ObjectItem(bg.Value.Trim()) is DxfItem bp && !bp.IsRemoved)
+                        {
+                            owned.Add(bp);
+                        }
+                    }
+                }
+            }
+
+            foreach (DxfItem child in owned)
+            {
+                if (child.Type == "ACDBASSOCDEPENDENCY")
+                {
+                    ReleaseDependency(file, child);
+                }
+            }
+
+            if (network != null && !network.IsRemoved)
+            {
+                CadCenterMarks.Unlist(file, network, action.Handle);
+            }
+
+            foreach (DxfItem child in owned)
+            {
+                if (!child.IsRemoved)
+                {
+                    file.RemoveRecord(child);
+                }
+            }
+
+            if (!action.IsRemoved)
+            {
+                file.RemoveRecord(action);
+            }
+        }
+
+        private static void ReleaseDependency(DxfFile file, DxfItem dependency)
+        {
+            if (dependency == null || dependency.IsRemoved)
+            {
+                return;
+            }
+
+            string target = ObjectOf(dependency);
+            int at = CadCenterMarks.Start(dependency.Groups, "AcDbAssocDependency");
+
+            if (at >= 0 && at + 10 < dependency.Groups.Count)
+            {
+                string previous = dependency.Groups[at + 9].Value.Trim();
+                string next = dependency.Groups[at + 10].Value.Trim();
+                CadCenterMarks.Relink(file, previous, 10, next);
+                CadCenterMarks.Relink(file, next, 9, previous);
+            }
+
+            if (target != null && file.ObjectItem(target) is DxfItem on && !on.IsRemoved)
+            {
+                file.SetReactor(on, dependency.Handle, false);
+            }
+        }
+
         /// <summary>
         /// Writes the array again after its parameters were changed: the sources turned where the way they are held changed
         /// (the path array's Align items or tangent), the block of items made again, and the objects of the network written
@@ -525,22 +1017,72 @@ namespace OpenCAD2D
         /// <param name="array">The array as it is to be.</param>
         /// <param name="insert">The INSERT.</param>
         /// <param name="turnBefore">The turn the sources were held by (<see cref="CadAssocArray.SourceTurn"/> of the old parameters).</param>
+        /// <param name="reset">When true (RESet), clears all per-item overrides and restores every item to the main source block.</param>
+        /// <param name="extraReplacements">Additional per-item replacement blocks keyed by <c>(Index, Row, Level)</c> to apply.</param>
         internal static Record Rebuild(
             CadDocument document,
             Record record,
             CadAssocArray array,
             DxfBlockReference insert,
-            double turnBefore
+            double turnBefore,
+            bool reset = false,
+            Dictionary<string, DxfBlockTableRecord> extraReplacements = null
         )
         {
             CheckSize(array);
             DxfDatabase database = document.Database;
             DxfBlockTableRecord block = insert.BlockTableRecord;
-            DxfBlockTableRecord source = SourceBlock(insert);
+            DxfBlockTableRecord source = SourceBlock(database, record, insert);
 
             if (block == null || source == null)
             {
                 return null;
+            }
+
+            Dictionary<string, DxfBlockTableRecord> keptReplacements = null;
+            HashSet<string> keptErased = null;
+
+            if (!reset)
+            {
+                ReadArray(document, record, out List<CadArrayItem> priorItems);
+
+                foreach (CadArrayItem prior in priorItems)
+                {
+                    string key = ItemKey(prior.Index, prior.Row, prior.Level);
+
+                    if (prior.Erased)
+                    {
+                        if (keptErased == null)
+                        {
+                            keptErased = new HashSet<string>(StringComparer.Ordinal);
+                        }
+
+                        keptErased.Add(key);
+                    }
+                    else if (prior.ReplacementBlock != null)
+                    {
+                        if (keptReplacements == null)
+                        {
+                            keptReplacements = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
+                        }
+
+                        keptReplacements[key] = prior.ReplacementBlock;
+                    }
+                }
+
+                if (extraReplacements != null)
+                {
+                    if (keptReplacements == null)
+                    {
+                        keptReplacements = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
+                    }
+
+                    foreach (KeyValuePair<string, DxfBlockTableRecord> pair in extraReplacements)
+                    {
+                        keptReplacements[pair.Key] = pair.Value;
+                        keptErased?.Remove(pair.Key);
+                    }
+                }
             }
 
             CadSpace space = document.FindSpace(insert.Handle) ?? document.ModelSpace;
@@ -568,13 +1110,38 @@ namespace OpenCAD2D
             }
 
             List<CadArrayItem> items = array.MakeItems();
+
+            if (!reset && (keptReplacements != null || keptErased != null))
+            {
+                foreach (CadArrayItem item in items)
+                {
+                    string key = ItemKey(item.Index, item.Row, item.Level);
+
+                    if (keptErased != null && keptErased.Contains(key))
+                    {
+                        item.Erased = true;
+                    }
+                    else if (keptReplacements != null && keptReplacements.TryGetValue(key, out DxfBlockTableRecord rep))
+                    {
+                        item.ReplacementBlock = rep;
+                    }
+                }
+            }
+
             AddItems(block, source, items);
             return WriteObjects(database, space, array, insert, source, block, items);
         }
 
+        internal static string ItemKey(int index, int row, int level) =>
+            index.ToString(CultureInfo.InvariantCulture)
+            + ":"
+            + row.ToString(CultureInfo.InvariantCulture)
+            + ":"
+            + level.ToString(CultureInfo.InvariantCulture);
+
         /// <summary>
-        /// The pieces an array explodes into: a copy of each source object for each item, in the order of the items, put where
-        /// the item stands in the drawing. A rectangular array of 3 columns and 2 rows of one circle gives six circles.
+        /// The pieces an array explodes into: a copy of each source object (or replacement object) for each non-erased item,
+        /// in the order of the items, put where the item stands in the drawing.
         /// </summary>
         internal static List<DxfEntity> Explode(CadDocument document, Record record, DxfBlockReference insert)
         {
@@ -586,11 +1153,22 @@ namespace OpenCAD2D
                 return pieces;
             }
 
-            List<DxfEntity> sources = SourcesOf(insert);
+            DxfBlockTableRecord mainSource = SourceBlock(document.Database, record, insert);
+            List<DxfEntity> defaultSources =
+                mainSource == null ? new List<DxfEntity>() : mainSource.Where(e => !e.IsErased).ToList();
             GeoTransform3 world = insert.BlockTransform;
 
             foreach (CadArrayItem item in items)
             {
+                if (item.Erased)
+                {
+                    continue;
+                }
+
+                List<DxfEntity> sources =
+                    item.ReplacementBlock != null
+                        ? item.ReplacementBlock.Where(e => !e.IsErased).ToList()
+                        : defaultSources;
                 GeoTransform3 move = world * item.Matrix;
 
                 foreach (DxfEntity entity in sources)
@@ -718,7 +1296,11 @@ namespace OpenCAD2D
 
                     if (array != null)
                     {
-                        if (!array.Divide && array.FillPath)
+                        if (array.Divide)
+                        {
+                            array.Spacing = CadPathArray.DivideSpacing(array.PathLength, array.PathClosed, array.Items);
+                        }
+                        else if (array.FillPath)
                         {
                             long other = (long)Math.Max(1, array.Rows) * Math.Max(1, array.Levels);
                             int fit = array.MostAlongPath(array.Spacing);

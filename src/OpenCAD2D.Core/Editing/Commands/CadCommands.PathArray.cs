@@ -56,6 +56,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PathArray(CadCommandContext c)
         {
+            c.Remember(ArrayTypeKey, 1.0);
             var associative = new Ref<bool> { Value = StartAssociative(c, "Path") };
             DxfCurve curve;
             double total;
@@ -64,6 +65,11 @@ namespace OpenCAD2D
             while (true)
             {
                 yield return CadPrompt.ForEntity("Select path curve");
+
+                if (c.Input.IsNone)
+                {
+                    continue;
+                }
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
@@ -161,6 +167,7 @@ namespace OpenCAD2D
                         if (array.Divide)
                         {
                             fillPath = false;
+                            array.Spacing = CadPathArray.DivideSpacing(total, closed, array.Items);
                         }
                         else
                         {
@@ -236,6 +243,7 @@ namespace OpenCAD2D
                         if (count.Value.HasValue)
                         {
                             array.Items = count.Value.Value;
+                            array.Spacing = CadPathArray.DivideSpacing(total, closed, array.Items);
                             fillPath = false;
                         }
 
@@ -364,14 +372,19 @@ namespace OpenCAD2D
                     yield return CadPrompt.ForKeyword(
                         "Maintain Z direction for all items in the array?",
                         new[] { "Yes", "No" },
-                        "Yes"
+                        maintainZ ? "Yes" : "No"
                     );
 
-                    maintainZ = !c.Input.Is("No");
-
-                    if (c.Input.Is("No"))
+                    if (c.Input.Kind == CadInputKind.Keyword)
                     {
-                        c.Write("A path in the plan carries no turn about its own direction: the items keep their Z.");
+                        maintainZ = c.Input.Is("Yes");
+
+                        if (!maintainZ)
+                        {
+                            c.Write(
+                                "A path in the plan carries no turn about its own direction: the items keep their Z."
+                            );
+                        }
                     }
 
                     continue;

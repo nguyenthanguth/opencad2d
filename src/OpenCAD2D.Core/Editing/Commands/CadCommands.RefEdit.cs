@@ -370,7 +370,7 @@ namespace OpenCAD2D
         {
             CadRefEdit edit = c.Document.RefEdit;
 
-            if (edit == null)
+            if (edit == null || edit.IsArraySource)
             {
                 c.Write(CadRefEdit.NotEditing);
                 yield break;

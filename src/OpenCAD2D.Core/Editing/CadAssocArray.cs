@@ -36,6 +36,15 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the handle of the INSERT in the array's block that draws the item.</summary>
         internal string Handle { get; set; }
 
+        /// <summary>Gets or sets whether this item was erased individually (flag bit 1).</summary>
+        internal bool Erased { get; set; }
+
+        /// <summary>Gets or sets the replacement source block when this item was replaced individually (flag bit 16); null for the main source block.</summary>
+        internal DxfBlockTableRecord ReplacementBlock { get; set; }
+
+        /// <summary>Gets or sets the handle of the <c>ACDBASSOCARRAYMODIFYACTIONBODY</c> owning this item's override, if any.</summary>
+        internal string ModifyBodyHandle { get; set; }
+
         /// <summary>Whether the matrix only moves: AutoCAD stores such an item as a vector, the others as a 4 by 4 matrix.</summary>
         internal bool IsTranslation =>
             Math.Abs(Matrix[0, 0] - 1.0) <= 1E-12
@@ -110,13 +119,18 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the distance between the items along the path, or the share of it for Divide.</summary>
         internal double Spacing { get; set; } = 1.0;
 
-        /// <summary>Gets the angle a polar array fills: a whole turn its items share, else as far as its last item.</summary>
+        /// <summary>Gets the angle a polar array fills: the step itself for a single item, a whole turn its items share, else as far as its last item.</summary>
         internal double Fill
         {
             get
             {
+                if (Items <= 1)
+                {
+                    return Between;
+                }
+
                 double whole = Between * Items;
-                return Math.Abs(whole - 2.0 * Math.PI) <= 1E-9 ? whole : Between * Math.Max(0, Items - 1);
+                return Math.Abs(whole - 2.0 * Math.PI) <= 1E-9 ? whole : Between * (Items - 1);
             }
         }
 
@@ -149,6 +163,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets whether the path is closed.</summary>
         internal bool PathClosed { get; set; }
+
+        /// <summary>Gets or sets whether a path array's curve is kept inline in <c>RowProfile</c> without a drawing-entity path dependency (as AutoCAD 2021 writes when copying a path array alone).</summary>
+        internal bool PathUnlinked { get; set; }
 
         /// <summary>The most items an array holds: AutoCAD 2021 refuses a larger one, which would also fill the drawing's memory with INSERTs.</summary>
         internal const int MostItems = 100000;
@@ -322,12 +339,12 @@ namespace OpenCAD2D
                 {
                     double px = Dx + ux * j * RowSpacing;
                     double py = Dy + uy * j * RowSpacing;
-                    double x = px * cos - py * sin;
-                    double y = px * sin + py * cos;
+                    double x = Origin.X + px * cos - py * sin;
+                    double y = Origin.Y + px * sin + py * cos;
 
                     for (int k = 0; k < Math.Max(1, Levels); k++)
                     {
-                        double z = j * RowElevation + k * LevelSpacing;
+                        double z = Origin.Z + j * RowElevation + k * LevelSpacing;
                         GeoTransform3 matrix = Rotate
                             ? new GeoTransform3(
                                 new[,]

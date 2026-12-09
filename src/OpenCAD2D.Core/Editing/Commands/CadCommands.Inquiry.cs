@@ -625,9 +625,14 @@ namespace OpenCAD2D
 
         private static void WriteListedEntity(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
         {
+            DxfBlockReference arrayRef = entity as DxfBlockReference;
+            CadArrays.Record arrayRecord = arrayRef == null ? null : CadArrays.Find(c.Database, arrayRef);
+            CadAssocArray assocArray = arrayRecord == null ? null : CadArrays.ReadArray(c.Document, arrayRecord, out _);
+            string kind = assocArray != null ? "ARRAY" : ListedKind(entity);
+
             foreach (
                 string headerLine in ListedHeader(
-                    ListedKind(entity),
+                    kind,
                     entity.Layer,
                     space,
                     entity.Color,
@@ -640,7 +645,10 @@ namespace OpenCAD2D
                 c.Write(headerLine);
             }
 
-            foreach (string line in Listed(c, entity, handle, space))
+            IEnumerable<string> body =
+                assocArray != null ? ListedArray(c, arrayRef, assocArray) : Listed(c, entity, handle, space);
+
+            foreach (string line in body)
             {
                 c.Write(line);
             }
@@ -1528,6 +1536,70 @@ namespace OpenCAD2D
                 case DxfFlowDirection.ByStyle:
                 default:
                     return "ByStyle";
+            }
+        }
+
+        /// <summary>Formats an associative array for LIST / DBLIST matching AutoCAD 2021's column layout for Rectangular, Polar and Path arrays.</summary>
+        private static IEnumerable<string> ListedArray(
+            CadCommandContext c,
+            DxfBlockReference reference,
+            CadAssocArray array
+        )
+        {
+            string ShortRow(string label, string value) => label.PadLeft(16) + ":  " + value.PadLeft(9);
+            string PointRow(string label, GeoPoint3 world) => label.PadLeft(16) + ":  " + At(c, world);
+            string PropRow(string label, string value) => label.PadLeft(25) + ":  " + value.PadLeft(9);
+            string Whole(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+            GeoTransform3 world = reference.BlockTransform;
+
+            switch (array.Kind)
+            {
+                case CadArrayKind.Rectangular:
+                    yield return ShortRow("Array type", "Rectangular");
+                    yield return PointRow("Base point", world.Transform(GeoPoint3.Origin));
+                    yield return PropRow("Number of columns", Whole(array.Columns));
+                    yield return PropRow("Column spacing", c.FormatLength(array.ColumnSpacing));
+                    yield return PropRow("Number of rows", Whole(array.Rows));
+                    yield return PropRow("Row spacing", c.FormatLength(array.RowSpacing));
+                    yield return PropRow("Row elevation increment", c.FormatLength(array.RowElevation));
+                    yield return PropRow("Number of levels", Whole(array.Levels));
+                    yield return PropRow("Level spacing", c.FormatLength(array.LevelSpacing));
+                    yield return PropRow("Included axis angle", c.FormatAngle(array.AxesAngle));
+                    yield break;
+
+                case CadArrayKind.Polar:
+                    yield return ShortRow("Array type", "Polar");
+                    yield return PointRow("Base point", world.Transform(array.BasePoint));
+                    yield return PointRow("Center point", world.Transform(array.Origin));
+                    yield return PropRow("Radius", c.FormatLength(array.Radius));
+                    yield return PropRow("Direction", array.Clockwise ? "CW" : "CCW");
+                    yield return PropRow("Number of items", Whole(array.Items));
+                    yield return PropRow("Angle between items", c.FormatAngle(array.Between));
+                    yield return PropRow("Fill angle", c.FormatAngle(Math.Abs(array.Fill)));
+                    yield return PropRow("Number of rows", Whole(array.Rows));
+                    yield return PropRow("Row spacing", c.FormatLength(array.RowSpacing));
+                    yield return PropRow("Row elevation increment", c.FormatLength(array.RowElevation));
+                    yield return PropRow("Number of levels", Whole(array.Levels));
+                    yield return PropRow("Level spacing", c.FormatLength(array.LevelSpacing));
+                    yield return PropRow("Rotate objects", array.Rotate ? "Yes" : "No");
+                    yield break;
+
+                default:
+                    yield return ShortRow("Array type", "Path");
+                    yield return ShortRow("Method", array.Divide ? "Divide" : "Measure");
+                    yield return PointRow("Base point", world.Transform(array.BasePoint));
+                    yield return PropRow("Number of items", Whole((int)array.AcrossItems));
+                    yield return PropRow("Item spacing", c.FormatLength(array.Spacing));
+                    yield return PropRow("Start offset", c.FormatLength(0.0));
+                    yield return PropRow("End offset", c.FormatLength(0.0));
+                    yield return PropRow("Number of rows", Whole(array.Rows));
+                    yield return PropRow("Row spacing", c.FormatLength(array.RowSpacing));
+                    yield return PropRow("Row elevation increment", c.FormatLength(array.RowElevation));
+                    yield return PropRow("Number of levels", Whole(array.Levels));
+                    yield return PropRow("Level spacing", c.FormatLength(array.LevelSpacing));
+                    yield return PropRow("Align items", array.Align ? "Yes" : "No");
+                    yield break;
             }
         }
 

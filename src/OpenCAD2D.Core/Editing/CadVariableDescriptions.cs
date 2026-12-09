@@ -432,6 +432,7 @@ namespace OpenCAD2D
             ["PARAMETERSSTATUS"] = "1 while the Parameters Manager is open, 0 when it is closed. Read only.",
             ["ARRAYASSOCIATIVITY"] =
                 "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",
+            ["ARRAYTYPE"] = "The default type offered by ARRAY: 0 Rectangular, 1 Path, 2 Polar.",
             ["DELOBJ"] =
                 "Whether REGION and SPLINE Object erase their defining source objects: 0 keeps them, non-zero (-3 to 3, default 3) erases them.",
             ["BINDTYPE"] =

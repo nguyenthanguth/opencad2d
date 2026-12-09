@@ -4,6 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Associative arrays in R2010 (`AC1024`) DXF drawings now read and write AutoCAD 2021's version-1 `AcDbAssocParamBasedActionBody` layout (`docs/presenter/editing.md`).
+- **FIXED.** Polar associative arrays now read and write the `Origin` vertex parameter so arrays created by AutoCAD 2021 keep their centre across `ARRAYEDIT`, `MOVE`, `Base point` and `LIST`, and CCW polar arrays write explicit `Direction = 1` (`docs/presenter/editing.md`).
+- **FIXED.** Added `ARRAYEDIT` `Source` with `ARRAYCLOSE`/`-ARRAYCLOSE`, single-item `ARRAYEDIT` `REPlace` (with `ACDBASSOCARRAYMODIFYACTIONBODY` flags `24`/`28` and `EXPLODE` support) and `RESet` override clearing (`docs/presenter/editing.md`).
+- **FIXED.** `ARRAYPOLAR` and `ARRAYEDIT` `Angle between` now preserve clockwise (`CW`) direction, and 1-item polar arrays preserve `FillAngle` in DXF and `LIST` (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` and `DBLIST` now format Rectangular, Polar and Path associative arrays as `ARRAY` matching AutoCAD 2021 instead of `BLOCK REFERENCE` (`docs/presenter/editing.md`).
+- **FIXED.** `COPY` on an associative Path array now keeps the copy associative with an inline `RowProfile` curve, and `ARRAYPATH` `Divide` updates `ItemSpacing` across `ARRAYPATH`, `ARRAYEDIT`, path edits and the Array tab (`docs/presenter/editing.md`).
+- **FIXED.** Registered `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar) for `ARRAY`'s default type, updated `ARRAYPATH` to re-prompt `Select path curve:` on Enter and remember its `Z direction` default, and aligned `-ARRAY` Polar's default base point, remembered `<R>`/`<P>` default and `ARRAYRECT`/`-ARRAY` prompt wording with AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `FILLET` and `CHAMFER` `Polyline` now report `N was/were parallel` for collinear vertices, and `CHAMFER` on two segments of one curve-fit polyline writes `Cannot chamfer polyline arc segments.` (`docs/presenter/editing.md`).
 - **CHANGED.** `CadUnits.Length` now formats lengths through `LispUnits.Rtos` (matching AutoCAD 2021 `rtos`, e.g. `0.125` at 2 places rounds half away from zero to `0.13`, and command defaults follow `UNITMODE`).
 - **NEW.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).

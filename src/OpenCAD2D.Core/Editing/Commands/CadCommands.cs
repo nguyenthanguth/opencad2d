@@ -168,6 +168,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ARRAYPOLAR", ArrayPolar, true));
             registry.Add(new CadCommand("ARRAYPATH", ArrayPathCommand, true));
             registry.Add(new CadCommand("ARRAYEDIT", ArrayEdit, true));
+            registry.Add(new CadCommand("ARRAYCLOSE", ArrayClose));
+            registry.Add(new CadCommand("-ARRAYCLOSE", ArrayCloseTyped));
             registry.Add(new CadCommand("-ARRAY", ArrayTyped, true));
             registry.Add(new CadCommand("OVERKILL", OverkillDialog, true));
             registry.Add(new CadCommand("-OVERKILL", OverkillTyped, true));

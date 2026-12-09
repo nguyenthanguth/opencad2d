@@ -112,6 +112,18 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The item spacing along a path in Divide mode as AutoCAD 2021 computes it: full path length for 1 item,
+        /// <c>length / items</c> on a closed path, and <c>length / (items - 1)</c> on an open path.
+        /// </summary>
+        internal static double DivideSpacing(double length, bool closed, int items)
+        {
+            int count = Math.Max(1, items);
+            return count < 2 ? length
+                : closed ? length / count
+                : length / (count - 1);
+        }
+
+        /// <summary>
         /// The distances of the items from where the array begins: a step of <see cref="Spacing"/> for Measure, with the items
         /// that fit; equal shares of the path for Divide, the last at the end of an open path, and a closed path shared by as
         /// many as there are items.
@@ -133,10 +145,7 @@ namespace OpenCAD2D
                 return distances;
             }
 
-            double share =
-                count < 2 ? 0.0
-                : Closed ? Length / count
-                : Length / (count - 1);
+            double share = count < 2 ? 0.0 : DivideSpacing(Length, Closed, count);
 
             for (int k = 0; k < count; k++)
             {

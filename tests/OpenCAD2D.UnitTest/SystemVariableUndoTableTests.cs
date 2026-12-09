@@ -43,6 +43,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "INSUNITSDEFSOURCE", "4", 4, true };
             yield return new object[] { "INSUNITSDEFTARGET", "4", 4, true };
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
+            yield return new object[] { "ARRAYTYPE", "2", 2, true };
             yield return new object[] { "EXPLMODE", "0", 0, true };
             yield return new object[] { "DELOBJ", "0", 0, true };
             yield return new object[] { "CMDECHO", "0", 0, true };
