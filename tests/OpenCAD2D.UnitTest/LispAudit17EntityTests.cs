@@ -576,7 +576,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(Blank());
             string error = Eval(session, "(entmake '((0 . \"LINE\") (10 0 0 0) (11 1 0 0) (-2 1 2)))");
 
-            Assert.Contains("(-2 1.0 2.0)", error);
+            Assert.Contains("(-2 1 2)", error);
             Assert.DoesNotContain("System.Double[]", error);
         }
 

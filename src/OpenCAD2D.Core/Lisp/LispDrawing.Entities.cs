@@ -1301,6 +1301,7 @@ namespace OpenCAD2D.Lisp
                     || IsRecordType(item.Type)
                     || item.Type == "BLOCK"
                     || item.Type == "ENDBLK"
+                    || item.Type == "SEQEND"
                     || (item.Wrapper != null && !(item.Wrapper is DxfEntity))
                     || !(DxfEntity.Of(item) is DxfEntity)
                 )
@@ -1554,7 +1555,7 @@ namespace OpenCAD2D.Lisp
                 return ModifyRecord(lisp, session, earlyItem, null, list);
             }
 
-            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> given))
+            if (!LispEntityData.ReadEntityList(list, out List<KeyValuePair<int, object>> given))
             {
                 return null;
             }
@@ -1605,7 +1606,11 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (!MatchesItemType(given, item.Type))
+            if (
+                !MatchesItemType(given, item.Type)
+                || !MatchesItemHandle(given, item.Type, item.Handle)
+                || given.Exists(p => p.Key == 999 || p.Key == -4 || p.Key == -5)
+            )
             {
                 return null;
             }
@@ -1640,16 +1645,24 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
+            if (item.Type == "ELLIPSE" && !NormalizeEllipseParameters(record, changes))
+            {
+                return null;
+            }
+
             DefaultRadius(lisp, item.Type, changes);
 
             LispEntityData.TurnMText(item.Type, record, changes);
             LispEntityData.Apply(item.Type, record, changes);
 
+            CadSpace targetSpace = owner == null && !inBlock ? TargetSpaceOf(document, handle, given) : null;
+            string movedHandle = null;
             string failure = null;
             session.OpenLispStep();
             session.HoldLispStep();
-            CadEditRecord plannedRecord = inBlock
-                ? new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify BLOCK")
+            CadEditRecord plannedRecord =
+                inBlock ? new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify BLOCK")
+                : targetSpace != null ? new CadEditRecord(CadEditRecordKind.Erased, handle)
                 : new CadEditRecord(CadEditRecordKind.Reshaped, owner?.Handle ?? handle);
             CadEditResult result = session.Apply("ENTMOD", new[] { plannedRecord }, s =>
             {
@@ -1718,9 +1731,57 @@ namespace OpenCAD2D.Lisp
                         EnsureLayer(s.Document, (string)change.Value);
                     }
                 }
+
+                if (targetSpace != null)
+                {
+                    DxfFile file = s.Database.File;
+                    string keptExtension = file.HoldsObjects ? file.ExtensionDictionaryOf(target.Item) : null;
+
+                    if (keptExtension != null)
+                    {
+                        file.SetExtensionDictionary(target.Item, null);
+                    }
+
+                    IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(
+                        new[] { target },
+                        targetSpace.Block
+                    );
+
+                    if (copies.Count == 0 || string.IsNullOrEmpty(copies[0].Handle) || copies[0].IsErased)
+                    {
+                        if (keptExtension != null)
+                        {
+                            file.SetExtensionDictionary(target.Item, keptExtension);
+                        }
+
+                        failure = "The entity could not be moved to the target space.";
+                        return;
+                    }
+
+                    DxfEntity copy = copies[0];
+                    s.Added(targetSpace, copy);
+
+                    if (keptExtension != null)
+                    {
+                        GiveExtensionBack(copy.Item, target.Handle, keptExtension);
+                    }
+
+                    movedHandle = copy.Handle;
+                    target.Erase();
+                }
             });
 
-            return result.Succeeded && failure == null ? list : null;
+            if (result.Succeeded && failure == null)
+            {
+                if (movedHandle != null)
+                {
+                    state.Rename(handle, movedHandle);
+                }
+
+                return list;
+            }
+
+            return null;
         }
 
         /// <summary>The attribute of a block reference with a handle, found through the reference; null where it is not there or is erased.</summary>
@@ -1786,16 +1847,145 @@ namespace OpenCAD2D.Lisp
             groups.Add(kept);
         }
 
-        /// <summary>Rejects negative DXF group codes other than -1 (entity name) and -3 (extended data) with <c>bad DXF group</c>.</summary>
+        /// <summary>Whether every top-level handle group (5, or 105 on DIMSTYLE) in <paramref name="given"/> matches <paramref name="handle"/> (ignoring case).</summary>
+        private static bool MatchesItemHandle(List<KeyValuePair<int, object>> given, string itemType, string handle)
+        {
+            int depth = 0;
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (pair.Key == 102)
+                {
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
+                    continue;
+                }
+
+                if (
+                    depth == 0
+                    && (pair.Key == 5 || (itemType == "DIMSTYLE" && pair.Key == 105))
+                    && !(pair.Value is string text && string.Equals(text, handle, StringComparison.OrdinalIgnoreCase))
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The space <c>entmod</c> moves an entity into when group 67 switches between Model (0) and Paper (1), or null
+        /// when the entity stays in its current space (AutoCAD 2021 ignores group 410 and non-0/1 values of group 67).
+        /// </summary>
+        private static CadSpace TargetSpaceOf(
+            CadDocument document,
+            string handle,
+            List<KeyValuePair<int, object>> given
+        )
+        {
+            int depth = 0;
+            int? spaceFlag = null;
+
+            foreach (KeyValuePair<int, object> pair in given)
+            {
+                if (pair.Key == 102)
+                {
+                    depth += LispEntityData.IsOpening(pair) ? 1 : -1;
+                    continue;
+                }
+
+                if (depth == 0 && pair.Key == 67 && pair.Value is int flag)
+                {
+                    spaceFlag = flag;
+                }
+            }
+
+            if (spaceFlag != 0 && spaceFlag != 1)
+            {
+                return null;
+            }
+
+            CadSpace current = document.FindSpace(handle);
+
+            if (current == null)
+            {
+                return null;
+            }
+
+            if (spaceFlag == 1 && current.IsModel)
+            {
+                return document.DefaultPaperSpace();
+            }
+
+            if (spaceFlag == 0 && !current.IsModel)
+            {
+                return document.ModelSpace;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Normalizes ELLIPSE end parameter 42 into [41, 41 + 2π] on <c>entmod</c> as AutoCAD 2021 does
+        /// (07-edge-cases.txt [ell-after], probe2.txt [r29-*]): rejects zero-span (|42 - 41| &lt; 1e-6),
+        /// shifts 42 &lt; 41 upward by whole multiples of 2π, and clamps 42 &gt; 41 + 2π to 41 + 2π.
+        /// </summary>
+        private static bool NormalizeEllipseParameters(
+            List<KeyValuePair<int, object>> record,
+            List<KeyValuePair<int, object>> changes
+        )
+        {
+            if (!Has(changes, 41) && !Has(changes, 42))
+            {
+                return true;
+            }
+
+            const double twoPi = 2.0 * Math.PI;
+            const double minSpan = 1e-6;
+            double start = RealGroupOf(changes, 41, RealGroupOf(record, 41, 0.0));
+            double end = RealGroupOf(changes, 42, RealGroupOf(record, 42, twoPi));
+
+            if (Math.Abs(end - start) < minSpan)
+            {
+                return false;
+            }
+
+            if (end < start)
+            {
+                double turns = Math.Ceiling((start - end) / twoPi);
+                end += turns * twoPi;
+            }
+            else if (end > start + twoPi)
+            {
+                end = start + twoPi;
+            }
+
+            changes.RemoveAll(p => p.Key == 42);
+            changes.Add(LispEntityData.Pair(42, end));
+            return true;
+        }
+
+        private static double RealGroupOf(List<KeyValuePair<int, object>> groups, int code, double fallback)
+        {
+            int at = groups.FindLastIndex(p => p.Key == code);
+            return at >= 0 && TryReal(groups[at].Value, out double value) ? value : fallback;
+        }
+
+        /// <summary>Rejects negative DXF group codes other than -1 (entity name), -2 (entity reference), -3 (extended data), -4 (operator) and -5 (persistent reactor) with <c>bad DXF group</c>.</summary>
         private static void RejectInvalidNegativeGroups(List<KeyValuePair<int, object>> given)
         {
             foreach (KeyValuePair<int, object> pair in given)
             {
-                if (pair.Key < 0 && pair.Key != -1 && pair.Key != -3)
+                if (
+                    pair.Key < 0
+                    && pair.Key != -1
+                    && pair.Key != -2
+                    && pair.Key != -3
+                    && pair.Key != -4
+                    && pair.Key != -5
+                )
                 {
-                    throw new LispException(
-                        "bad DXF group: " + LispInterpreter.Print(LispEntityData.ToItem(pair), true)
-                    );
+                    throw LispEntityData.BadGroup(LispEntityData.ToItem(pair));
                 }
             }
         }
@@ -2111,7 +2301,12 @@ namespace OpenCAD2D.Lisp
                 return madeObject;
             }
 
-            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> given))
+            if (!LispEntityData.ReadEntityList(list, out List<KeyValuePair<int, object>> given))
+            {
+                return null;
+            }
+
+            if (given.Exists(p => p.Key == 999))
             {
                 return null;
             }

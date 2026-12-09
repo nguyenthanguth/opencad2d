@@ -29,7 +29,7 @@ namespace OpenCAD2D.Lisp
                 return madeObject;
             }
 
-            if (!LispEntityData.TryRead(list, out List<KeyValuePair<int, object>> given))
+            if (!LispEntityData.ReadEntityList(list, out List<KeyValuePair<int, object>> given))
             {
                 return null;
             }
@@ -122,7 +122,7 @@ namespace OpenCAD2D.Lisp
             {
                 if (!(item.Car is LispCons group) || !(group.Car is int code))
                 {
-                    return true;
+                    throw LispEntityData.BadGroup(item.Car);
                 }
 
                 if (code == -3)
@@ -269,8 +269,7 @@ namespace OpenCAD2D.Lisp
             return null;
         }
 
-        private static LispException BadGroup(LispCons group) =>
-            new LispException("bad DXF group: " + LispInterpreter.Print(group, true));
+        private static LispException BadGroup(LispCons group) => LispEntityData.BadGroup(group);
 
         /// <summary>
         /// The groups of an XRECORD's data as a file holds them. null for a list that makes nothing (a second 100, a 0 or a 999);
@@ -426,12 +425,17 @@ namespace OpenCAD2D.Lisp
         /// none) and for each entry a 3 and a 350 or 360. null for a list that makes nothing: any other group, a name with no
         /// object after it, or an object with no name; <c>bad DXF group</c> for an object that is no name of an entity.
         /// </summary>
-        private static List<DictEntry> DictionaryGroups(List<LispCons> body, out List<KeyValuePair<int, string>> groups)
+        private static List<DictEntry> DictionaryGroups(
+            List<LispCons> body,
+            out List<KeyValuePair<int, string>> groups,
+            int defaultHard = 0,
+            int defaultClone = 1
+        )
         {
             groups = null;
             var entries = new List<DictEntry>();
-            int hard = 0;
-            int clone = 1;
+            int hard = defaultHard;
+            int clone = defaultClone;
             string name = null;
 
             foreach (LispCons group in body)
@@ -505,10 +509,12 @@ namespace OpenCAD2D.Lisp
                 new KeyValuePair<int, string>(281, clone.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             };
 
+            int entryCode = hard == 1 ? 360 : 350;
+
             foreach (DictEntry entry in entries)
             {
                 groups.Add(new KeyValuePair<int, string>(3, entry.Name));
-                groups.Add(new KeyValuePair<int, string>(entry.Code, entry.Handle));
+                groups.Add(new KeyValuePair<int, string>(entryCode, entry.Handle));
             }
 
             return entries;

@@ -266,13 +266,22 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(cons 2 \"A<B\")", "GHA")]
         [InlineData("(cons 2 \"\")", "GHA")]
         [InlineData("(cons 62 300)", "GHA")]
-        [InlineData("(cons 62 \"red\")", "GHA")]
         public void AChangeToALayerAutoCadRefuses_GivesNilAndLeavesTheDrawingAsItWas(string group, string layer)
         {
             CadCommandSession session = WithLayers();
             string before = session.Document.Database.ToText();
 
             Assert.Equal("nil", ModLayer(session, group, layer));
+            Assert.Equal(before, session.Document.Database.ToText());
+        }
+
+        [Fact]
+        public void AChangeToALayerWithWrongGroupValueType_RaisesBadDxfGroupAndLeavesTheDrawingAsItWas()
+        {
+            CadCommandSession session = WithLayers();
+            string before = session.Document.Database.ToText();
+
+            Assert.Equal("; error: bad DXF group: (62 . \"red\")", ModLayer(session, "(cons 62 \"red\")", "GHA"));
             Assert.Equal(before, session.Document.Database.ToText());
         }
 
@@ -390,7 +399,6 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("(cons 70 1)")]
-        [InlineData("(cons 41 \"wide\")")]
         [InlineData("(cons 41 -1.0)")]
         [InlineData("(cons 40 -2.5)")]
         public void AValueOfATextStyleAutoCadRefusesOrAStyleCannotHold_GivesNilAndLeavesTheDrawingAsItWas(string group)
@@ -399,6 +407,16 @@ namespace OpenCAD2D.UnitTest
             string before = session.Document.Database.ToText();
 
             Assert.Equal("nil", ModStyle(session, group));
+            Assert.Equal(before, session.Document.Database.ToText());
+        }
+
+        [Fact]
+        public void ATextStyleGivenWrongGroupValueType_RaisesBadDxfGroupAndLeavesTheDrawingAsItWas()
+        {
+            CadCommandSession session = Session(Blank());
+            string before = session.Document.Database.ToText();
+
+            Assert.Equal("; error: bad DXF group: (41 . \"wide\")", ModStyle(session, "(cons 41 \"wide\")"));
             Assert.Equal(before, session.Document.Database.ToText());
         }
 

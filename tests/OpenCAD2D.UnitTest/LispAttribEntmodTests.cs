@@ -213,7 +213,10 @@ namespace OpenCAD2D.UnitTest
 
             // ours (D332): as for every entity (D-entmod of L2)
             Assert.Equal("nil", Value(session, "(entmod (list (cons -1 att) '(0 . \"TEXT\") (cons 1 \"X\")))"));
-            Assert.Equal("nil", Value(session, "(entmod (list (cons -1 att) (cons 10 \"a\")))"));
+            Assert.Equal(
+                "; error: bad DXF group: (10 . \"a\")",
+                Value(session, "(entmod (list (cons -1 att) (cons 10 \"a\")))")
+            );
             Assert.Equal("\"OLD\"", Value(session, "(cdr (assoc 1 (entget att)))"));
         }
 
