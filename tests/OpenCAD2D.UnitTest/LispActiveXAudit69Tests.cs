@@ -347,5 +347,145 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 3: Table collections Add and writable table records
+
+        [Fact]
+        public void Row3_TableCollectionAdd_CreatesAndReturnsRecordsAcrossAllFiveTables()
+        {
+            CadCommandSession session = Scene(out _);
+
+            // Layers.Add: creates new layer and returns existing on duplicate name
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadLayer @>",
+                Value(session, "(setq l1 (vla-Add (vla-get-Layers doc) \"L1\"))")
+            );
+            Assert.Equal("\"L1\"", Value(session, "(vla-get-Name l1)"));
+            Assert.Equal("T", Value(session, "(equal l1 (vla-Add (vla-get-Layers doc) \"l1\"))"));
+
+            // Blocks.Add: takes InsertionPoint and Name
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadBlock @>",
+                Value(session, "(setq b1 (vla-Add (vla-get-Blocks doc) (vlax-3d-point 1 2 3) \"NEWBLK\"))")
+            );
+            Assert.Equal("\"NEWBLK\"", Value(session, "(vla-get-Name b1)"));
+            Assert.Equal("(1.0 2.0 3.0)", Value(session, "(vlax-get b1 'Origin)"));
+
+            // TextStyles.Add
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadTextStyle @>",
+                Value(session, "(setq ts1 (vla-Add (vla-get-TextStyles doc) \"STYLE1\"))")
+            );
+            Assert.Equal("\"STYLE1\"", Value(session, "(vla-get-Name ts1)"));
+            Assert.Equal("T", Value(session, "(equal ts1 (vla-Add (vla-get-TextStyles doc) \"STYLE1\"))"));
+
+            // Linetypes.Add
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadLineType @>",
+                Value(session, "(setq lt1 (vla-Add (vla-get-Linetypes doc) \"LT1\"))")
+            );
+            Assert.Equal("\"LT1\"", Value(session, "(vla-get-Name lt1)"));
+
+            // DimStyles.Add
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadDimStyle @>",
+                Value(session, "(setq ds1 (vla-Add (vla-get-DimStyles doc) \"DS1\"))")
+            );
+            Assert.Equal("\"DS1\"", Value(session, "(vla-get-Name ds1)"));
+
+            // Invalid names are refused
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-Add (vla-get-Layers doc) \"bad|name\")"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-Add (vla-get-DimStyles doc) \"bad$name\")"));
+        }
+
+        [Fact]
+        public void Row3_LayerProperties_AreWritableAndValidateRules()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq lay (vla-Add (vla-get-Layers doc) \"Walls\"))");
+
+            Assert.Equal("T", Value(session, "(vlax-property-available-p lay 'Color T)"));
+            Assert.Equal("T", Value(session, "(vlax-property-available-p lay 'LayerOn T)"));
+            Assert.Equal("T", Value(session, "(vlax-property-available-p lay 'Freeze T)"));
+            Assert.Equal("T", Value(session, "(vlax-property-available-p lay 'Lock T)"));
+            Assert.Equal("T", Value(session, "(vlax-property-available-p lay 'Plottable T)"));
+            Assert.Equal("T", Value(session, "(vlax-property-available-p lay 'Description T)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Color lay 1)"));
+            Assert.Equal("1", Value(session, "(vla-get-Color lay)"));
+
+            session.Feed("(setq tc (vla-get-TrueColor lay))");
+            session.Feed("(vla-SetRGB tc 10 20 30)");
+            Assert.Equal("nil", Value(session, "(vla-put-TrueColor lay tc)"));
+            Assert.Equal("194", Value(session, "(vla-get-ColorMethod (vla-get-TrueColor lay))"));
+            Assert.Equal("10", Value(session, "(vla-get-Red (vla-get-TrueColor lay))"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Lineweight lay 25)"));
+            Assert.Equal("25", Value(session, "(vla-get-Lineweight lay)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-LayerOn lay :vlax-false)"));
+            Assert.Equal(":vlax-false", Value(session, "(vla-get-LayerOn lay)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Freeze lay :vlax-true)"));
+            Assert.Equal(":vlax-true", Value(session, "(vla-get-Freeze lay)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Lock lay :vlax-true)"));
+            Assert.Equal(":vlax-true", Value(session, "(vla-get-Lock lay)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Plottable lay :vlax-false)"));
+            Assert.Equal(":vlax-false", Value(session, "(vla-get-Plottable lay)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Description lay \"Main walls\")"));
+            Assert.Equal("\"Main walls\"", Value(session, "(vla-get-Description lay)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-Name lay \"ExtWalls\")"));
+            Assert.Equal("\"ExtWalls\"", Value(session, "(vla-get-Name lay)"));
+
+            // Cannot freeze current layer "0" or rename layer "0"
+            session.Feed("(setq l0 (vla-Item (vla-get-Layers doc) \"0\"))");
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Freeze l0 :vlax-true)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Name l0 \"Renamed0\")"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Color lay 256)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Linetype lay \"NoSuchLT\")"));
+        }
+
+        [Fact]
+        public void Row3_TextStyleLinetypeDimStyleAndBlockProperties_AreWritable()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq st (vla-Add (vla-get-TextStyles doc) \"S1\"))");
+            session.Feed("(setq lt (vla-Add (vla-get-Linetypes doc) \"LT1\"))");
+            session.Feed("(setq ds (vla-Add (vla-get-DimStyles doc) \"DS1\"))");
+
+            // TextStyle RW properties (Name stays RO per AutoCAD COM)
+            Assert.Equal("nil", Value(session, "(vlax-property-available-p st 'Name T)"));
+            Assert.Equal("nil", Value(session, "(vla-put-FontFile st \"romans.shx\")"));
+            Assert.Equal("\"romans.shx\"", Value(session, "(vla-get-FontFile st)"));
+            Assert.Equal("nil", Value(session, "(vla-put-Height st 3.5)"));
+            Assert.Equal("3.5", Value(session, "(vla-get-Height st)"));
+            Assert.Equal("nil", Value(session, "(vla-put-Width st 0.8)"));
+            Assert.Equal("0.8", Value(session, "(vla-get-Width st)"));
+            Assert.Equal("nil", Value(session, "(vla-put-ObliqueAngle st 0.25)"));
+            Assert.Equal("0.25", Value(session, "(vla-get-ObliqueAngle st)"));
+
+            // Linetype Description & Name
+            Assert.Equal("nil", Value(session, "(vla-put-Description lt \"Custom dashes\")"));
+            Assert.Equal("\"Custom dashes\"", Value(session, "(vla-get-Description lt)"));
+            Assert.Equal("nil", Value(session, "(vla-put-Name lt \"LT1_REN\")"));
+            Assert.Equal("\"LT1_REN\"", Value(session, "(vla-get-Name lt)"));
+
+            // DimStyle Name
+            Assert.Equal("nil", Value(session, "(vla-put-Name ds \"DS1_REN\")"));
+            Assert.Equal("\"DS1_REN\"", Value(session, "(vla-get-Name ds)"));
+
+            // Block Origin & Name
+            Assert.Equal("nil", Value(session, "(vla-put-Origin blk (vlax-3d-point 5 6 7))"));
+            Assert.Equal("(5.0 6.0 7.0)", Value(session, "(vlax-get blk 'Origin)"));
+            Assert.Equal("nil", Value(session, "(vla-put-Name blk \"RENAMEDBLK\")"));
+            Assert.Equal("\"RENAMEDBLK\"", Value(session, "(vla-get-Name blk)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Name ms \"BadMS\")"));
+        }
+
+        #endregion
     }
 }
