@@ -13,6 +13,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** Associative dimensions now support `INS` (`Insertion`, `72 = 7` on `TEXT`/`MTEXT`/`ATTDEF`/`INSERT`) and `APP` (`ApparentIntersection`, `72 = 11`) snaps and follow edits to their source entities (`docs/presenter/editing.md`).
 - **NEW.** Registered legacy system variable `DIMASO` (`ON`/`OFF`), printing `DIMASO support will be discontinued, DIMASSOC has been set to 0.` (or `1.`) and syncing `DIMASSOC` accordingly (`docs/presenter/editing.md`).
 - **BREAKING.** Removed the non-AutoCAD `-DIMDISASSOCIATE` command; scripts and AutoLISP calling it now get `Unknown command`, as in AutoCAD 2021 — use `DIMDISASSOCIATE` instead (`docs/presenter/editing.md`).
+- **FIXED.** AutoLISP `getpoint` without a base point now accepts direct distance from `LASTPOINT` (including over ambiguous numeric `initget` prefixes such as `(initget "10 12")` with `1`) (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `(initget 129)` returns `""` on Enter across `get*`, and `(initget 128)` on `getpoint`/`getcorner` returns numeric text instead of direct distance (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `initget` keyword matching handles first-capital runs, short prefixes, ambiguity prompts, display-only `,` tails, bad comma abbreviations and mid-word `_` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `getint`, `getreal`, `getpoint`, `getcorner`, `getangle` and `getorient` re-prompt messages match AutoCAD 2021 with and without keywords or base points (`docs/presenter/lisp.md`).

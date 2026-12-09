@@ -287,6 +287,72 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Equal(2, PictureLines(level).Count(l => Along(l, -Math.PI / 6.0)));
+
+            // AutoCAD 2021 (accoreconsole, dz68 probe8 / probe6 [06]): typing a perpendicular (90) or parallel (0)
+            // angle on a level +Z linear dimension clears Oblique back to 0.
+            Run(session, "DIMEDIT", "O", new[] { level.Handle }, Enter, "90");
+            level = Entity<DxfRotatedDimension>(document, level.Handle);
+            Assert.Equal(0.0, level.Oblique, 9);
+            Assert.Equal(2, PictureLines(level).Count(l => Along(l, Math.PI / 2.0)));
+
+            Run(session, "DIMEDIT", "O", new[] { level.Handle }, Enter, "60");
+            Run(session, "DIMEDIT", "O", new[] { level.Handle }, Enter, "0");
+            level = Entity<DxfRotatedDimension>(document, level.Handle);
+            Assert.Equal(0.0, level.Oblique, 9);
+            Assert.Equal(2, PictureLines(level).Count(l => Along(l, Math.PI / 2.0)));
+        }
+
+        [Fact]
+        public void DimEdit_Oblique_OnNegativeZRotatedDimension_WithAngbaseAndAngdir_MatchesAutoCad2021()
+        {
+            // AutoCAD 2021 (accoreconsole, nit39 probe_dz2.dwg, MIRROR3D _XY -> Normal=(0,0,-1), then DIMEDIT _O):
+            // AutoCAD folds ANGBASE and ANGDIR into the typed angle before rotating around the -Z normal:
+            // - Level 0 deg -Z (50=180), ANGBASE=90, ANGDIR=0, Oblique 60 -> group 52 = 150 deg, ext lines at 30 deg WCS.
+            // - Rotated 150 deg -Z (50=30), ANGBASE=90, ANGDIR=0, Oblique 60 -> group 52 = 300 deg, ext lines at 30 deg WCS.
+            // - Rotated 150 deg -Z (50=30), ANGBASE=25, ANGDIR=1, Oblique 40 -> group 52 = 135 deg, ext lines at 15 deg WCS.
+            // - Rotated 150 deg -Z (50=30), UCS Z 17, ANGBASE=25, ANGDIR=0, Oblique 40 -> group 52 = 198 deg, ext lines at 132 deg WCS.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "DIMLINEAR", P(0, 0), P(100, 0), P(50, 30));
+            DxfRotatedDimension horiz = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            horiz.Normal = new GeoVector3(0, 0, -1);
+            horiz.Rotation = Math.PI;
+
+            Run(session, "DIMLINEAR", P(0, 800), P(100, 800), "R", "150", P(50, 770));
+            DxfRotatedDimension rotated = All<DxfRotatedDimension>(document.ModelSpace).Last();
+            rotated.Normal = new GeoVector3(0, 0, -1);
+            rotated.Rotation = Math.PI / 6.0;
+
+            document.Database.Angbase = Math.PI / 2.0;
+            document.Database.Angdir = false;
+            Run(session, "DIMEDIT", "O", new[] { horiz.Handle, rotated.Handle }, Enter, "60");
+            horiz = Entity<DxfRotatedDimension>(document, horiz.Handle);
+            rotated = Entity<DxfRotatedDimension>(document, rotated.Handle);
+
+            Assert.Equal(150.0, horiz.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, horiz.Explode().OfType<DxfLine>().Count(l => Along(l, Math.PI / 6.0)));
+            Assert.Equal(300.0, rotated.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, rotated.Explode().OfType<DxfLine>().Count(l => Along(l, Math.PI / 6.0)));
+
+            document.Database.Angbase = 25.0 * Math.PI / 180.0;
+            document.Database.Angdir = true;
+            Run(session, "DIMEDIT", "O", new[] { rotated.Handle }, Enter, "40");
+            rotated = Entity<DxfRotatedDimension>(document, rotated.Handle);
+
+            Assert.Equal(135.0, rotated.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, rotated.Explode().OfType<DxfLine>().Count(l => Along(l, 15.0 * Math.PI / 180.0)));
+
+            document.Database.Angbase = 25.0 * Math.PI / 180.0;
+            document.Database.Angdir = false;
+            Run(session, "UCS", "Z", "17");
+            Run(session, "DIMEDIT", "O", new[] { rotated.Handle }, Enter, "40");
+            Run(session, "UCS", "W");
+            rotated = Entity<DxfRotatedDimension>(document, rotated.Handle);
+
+            Assert.Equal(198.0, rotated.Oblique * 180.0 / Math.PI, 6);
+            Assert.Equal(2, rotated.Explode().OfType<DxfLine>().Count(l => Along(l, 132.0 * Math.PI / 180.0)));
+            AssertReopens(document);
         }
 
         [Fact]

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -241,6 +242,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(progn (initget \"10 12\") (getint \"I: \"))", "1", "1")]
         [InlineData("(progn (initget \"10 12\") (getreal \"R: \"))", "1", "1.0")]
         [InlineData("(progn (initget \"10 12\") (getpoint '(0 0) \"P: \"))", "1", "(1.0 0.0 0.0)")]
+        [InlineData("(progn (initget \"10 12\") (getpoint \"P: \"))", "1", "(1.0 0.0 0.0)")]
         public void Row7_NumericPrefixOfTwoNumericKeywords_TakesValueWithoutAmbiguityPrompt(
             string form,
             string typed,
@@ -273,6 +275,42 @@ namespace OpenCAD2D.UnitTest
             Assert.False(second.IsRunning);
             Assert.Equal("1.0", Lines(second).Last());
             Assert.DoesNotContain(second.History, l => l.Contains("Ambiguous response"));
+        }
+
+        [Fact]
+        public void Row7_GetpointWithoutBasePoint_TakesDirectDistanceFromLastPoint_AndHonoursBit128()
+        {
+            // AutoCAD 2021 (accoreconsole, rv66-acad/probe.txt AMB-GP and nit39/probe_gp3, probe_gp4):
+            // getpoint with no base point measures direct distance from LASTPOINT (leaving LASTPOINT unchanged),
+            // prefers direct distance over an ambiguous numeric initget prefix ("10 12" + "1"), keeps exact numeric
+            // keyword matches ("1 2 3" + "2"), and still treats "1" as text / ambiguity under initget bit 128.
+            CadCommandSession session = Session(Blank());
+            Run(session, "(setvar \"LASTPOINT\" '(10 20 0))");
+            Run(session, "(progn (initget \"10 12\") (getpoint \"P: \"))", "1");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal("(11.0 20.0 0.0)", Lines(session).Last());
+            Assert.DoesNotContain(session.History, l => l.Contains("Ambiguous response"));
+            Assert.Equal(new GeoPoint2(10.0, 20.0), session.LastPoint);
+
+            session.Cursor = new GeoPoint2(10.0, 25.0);
+            Run(session, "(getpoint \"P: \")", "5");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal("(10.0 25.0 0.0)", Lines(session).Last());
+            Assert.Equal(new GeoPoint2(10.0, 20.0), session.LastPoint);
+
+            CadCommandSession exact = Typed("(progn (initget \"1 2 3\") (getpoint \"P: \"))", "2");
+            Assert.False(exact.IsRunning);
+            Assert.Equal("\"2\"", Lines(exact).Last());
+
+            CadCommandSession bit128Plain = Typed("(progn (initget 128) (getpoint \"P: \"))", "1");
+            Assert.False(bit128Plain.IsRunning);
+            Assert.Equal("\"1\"", Lines(bit128Plain).Last());
+
+            CadCommandSession bit128Amb = Typed("(progn (initget 128 \"10 12\") (getpoint \"P: \"))", "1");
+            Assert.True(bit128Amb.IsRunning);
+            Assert.Equal("10 or 12? ", bit128Amb.PromptText);
         }
 
         #endregion
