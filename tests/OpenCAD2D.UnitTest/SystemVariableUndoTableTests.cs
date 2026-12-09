@@ -166,6 +166,19 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "CHAMMODE", "1", 1, true };
             // App-kept grip setting (Registry-saved in AutoCAD 2021; not undone by U).
             yield return new object[] { "GRIPBLOCK", "1", 1, false };
+            // Grips and CENTERMT (measured in AutoCAD 2021 accoreconsole: all undone by U with DBMOD=0).
+            yield return new object[] { "GRIPS", "0", 0, true };
+            yield return new object[] { "GRIPOBJLIMIT", "25", 25, true };
+            yield return new object[] { "GRIPSUBOBJMODE", "2", 2, true };
+            yield return new object[] { "GRIPMULTIFUNCTIONAL", "2", 2, true };
+            yield return new object[] { "GRIPSIZE", "10", 10, true };
+            yield return new object[] { "GRIPCOLOR", "3", 3, true };
+            yield return new object[] { "GRIPHOT", "1", 1, true };
+            yield return new object[] { "GRIPHOVER", "5", 5, true };
+            yield return new object[] { "GRIPCONTOUR", "7", 7, true };
+            yield return new object[] { "GRIPDYNCOLOR", "30", 30, true };
+            yield return new object[] { "GRIPTIPS", "0", 0, true };
+            yield return new object[] { "CENTERMT", "1", 1, true };
         }
 
         [Theory]

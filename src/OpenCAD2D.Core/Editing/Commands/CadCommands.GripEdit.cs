@@ -28,14 +28,13 @@ namespace OpenCAD2D
             IReadOnlyList<KeyValuePair<string, int>> hot
         )
         {
-            List<string> objects = GripObjects(c, hot);
             var origins = new List<GeoPoint2>();
 
             foreach (KeyValuePair<string, int> grip in hot)
             {
                 origins.Add(
                     CadGrips
-                        .ShownAt(c.Document, c.Document.FindEntity(grip.Key), c.Session.GripUnitsPerPixel)[grip.Value]
+                        .FindShown(c.Document, c.Document.FindEntity(grip.Key), grip.Value, c.Session.GripUnitsPerPixel)
                         .Point
                 );
             }
@@ -48,7 +47,7 @@ namespace OpenCAD2D
 
             // One custom grip dragged previews its dynamic block worked out at the cursor, as AutoCAD 2021 redraws it.
             CadGrip custom =
-                hot.Count == 1 ? CadGrips.Shown(c.Document, c.Document.FindEntity(hot[0].Key))[hot[0].Value] : null;
+                hot.Count == 1 ? CadGrips.FindShown(c.Document, c.Document.FindEntity(hot[0].Key), hot[0].Value) : null;
             CadPreview reshaped =
                 custom?.Custom == null || custom.Kind == CadGripKind.CustomFlip || custom.Kind == CadGripKind.CustomList
                     ? ViewportGrip(c, hot, origins, () => basePoint)
@@ -130,7 +129,7 @@ namespace OpenCAD2D
                             && GripApply(
                                 c,
                                 mode,
-                                objects,
+                                GripObjects(c, hot),
                                 hot,
                                 origins,
                                 basePoint,
@@ -159,8 +158,18 @@ namespace OpenCAD2D
                 first = false;
 
                 if (
-                    GripApply(c, mode, objects, hot, origins, basePoint, input.Number, input.Point, copy, placed)
-                    && !copy
+                    GripApply(
+                        c,
+                        mode,
+                        GripObjects(c, hot),
+                        hot,
+                        origins,
+                        basePoint,
+                        input.Number,
+                        input.Point,
+                        copy,
+                        placed
+                    ) && !copy
                 )
                 {
                     yield break;
@@ -187,7 +196,14 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<CadGrip> grips = CadGrips.Shown(c.Document, viewport);
-            CadGripKind kind = grips[hot[0].Value].Kind;
+            CadGrip found = CadGrips.FindByIndex(grips, hot[0].Value);
+
+            if (found == null)
+            {
+                return null;
+            }
+
+            CadGripKind kind = found.Kind;
             GeoPoint2 origin = origins[0];
 
             // Where the grip goes with the cursor at a point: from where it was by the way from the base point.
@@ -221,7 +237,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            GeoPoint2 kept = grips[(hot[0].Value + 2) % 4].Point;
+            GeoPoint2 kept = CadGrips.FindByIndex(grips, (hot[0].Value + 2) % 4).Point;
             return CadPreview.Reshaping(c, handle, (entity, point) =>
             {
                 GeoPoint2 to = Target(point);
@@ -439,7 +455,7 @@ namespace OpenCAD2D
         {
             if (objects.Count == 0)
             {
-                return false;
+                return true;
             }
 
             List<string> made = Transform(c, objects, transform, copy, how, value, each);

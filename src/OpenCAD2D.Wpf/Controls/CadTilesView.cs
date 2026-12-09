@@ -172,15 +172,23 @@ namespace OpenCAD2D.Wpf
         private DispatcherTimer _settle;
         private TimeSpan _lastPass;
         private int _gripSize = 5;
-        private int _gripRgb = 0x3D9BFF;
+        private int _gripRgb = GripShapes.DefaultGripRgb;
         private Brush _gripBrush = GripShapes.DefaultBrush;
         private int _customGripRgb = -1;
         private Brush _customGripBrush;
+        private int _hotGripRgb = GripShapes.DefaultHotRgb;
+        private Brush _hotGripBrush = GripShapes.HotBrush;
+        private int _hoverGripRgb = GripShapes.DefaultHoverRgb;
+        private Brush _hoverGripBrush = GripShapes.HoverBrush;
+        private int _contourGripRgb = GripShapes.DefaultContourRgb;
+        private Pen _contourGripPen = GripShapes.Contour;
         private Func<IReadOnlyList<KeyValuePair<string, int>>> _hotGrips;
         private int _gripsDrawn;
         private IReadOnlyCollection<string> _cachedSelected;
         private int _cachedSelectedCount = -1;
         private int _cachedSelectedVersion = -1;
+        private int _cachedGripLimit = -1;
+        private int _cachedGripsMode = -1;
         private IReadOnlyList<string> _cachedFirstHandles;
 
         /// <summary>Makes the tiled-viewport view.</summary>
@@ -351,9 +359,20 @@ namespace OpenCAD2D.Wpf
             unchecked
             {
                 int hash = Fingerprint(_options);
+                CadDocument doc = _model?.Document;
                 hash = hash * 31 + (GripsShown ? 1 : 0);
                 hash = hash * 31 + _gripSize;
                 hash = hash * 31 + (_options?.CustomGripColor ?? 0);
+                hash = hash * 31 + (_options?.GripHotColor ?? 0);
+                hash = hash * 31 + (_options?.GripHoverColor ?? 0);
+                hash = hash * 31 + (_options?.GripContourColor ?? 0);
+                hash = hash * 31 + (doc?.Grips ?? 2);
+                hash = hash * 31 + (doc?.GripObjLimit ?? 100);
+                hash = hash * 31 + (doc?.GripColor ?? 150);
+                hash = hash * 31 + (doc?.GripHot ?? 12);
+                hash = hash * 31 + (doc?.GripHover ?? 11);
+                hash = hash * 31 + (doc?.GripContour ?? 251);
+                hash = hash * 31 + (doc?.GripDynamicColor ?? 140);
                 hash = hash * 31 + (_model?.DrawingRevision ?? 0);
                 IReadOnlyList<KeyValuePair<string, int>> hot = HotGrips();
 
@@ -488,25 +507,30 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The grips of what is highlighted (the selection), as the canvas finds them for it: the first 100 entities in the order of their handles.</summary>
+        /// <summary>The grips of what is highlighted (the selection), honouring GRIPS, GRIPOBJLIMIT and locked layers as the canvas does.</summary>
         private List<KeyValuePair<string, CadGrip>> Grips(double unitsPerPixel) =>
             CadCanvas.ShownGrips(_model.Document, FirstSelectedHandles(), unitsPerPixel);
 
-        /// <summary>The first 100 selected handles, computed once per selection change rather than once per tile or render pass.</summary>
+        /// <summary>The selected handles eligible for grip display (empty when GRIPS is 0 or GRIPOBJLIMIT is exceeded), computed once per selection change.</summary>
         private IReadOnlyList<string> FirstSelectedHandles()
         {
             IReadOnlyCollection<string> selected = _options?.Selected;
+            CadDocument document = _model?.Document;
+            int gripsMode = document?.Grips ?? 2;
+            int limit = document?.GripObjLimit ?? 100;
 
-            if (selected == null || selected.Count == 0)
+            if (selected == null || selected.Count == 0 || gripsMode == 0 || (limit > 0 && selected.Count > limit))
             {
                 _cachedSelected = selected;
-                _cachedSelectedCount = 0;
+                _cachedSelectedCount = selected?.Count ?? 0;
                 _cachedSelectedVersion = -1;
+                _cachedGripLimit = limit;
+                _cachedGripsMode = gripsMode;
                 _cachedFirstHandles = Array.Empty<string>();
                 return _cachedFirstHandles;
             }
 
-            CadSelection selection = _model?.Document?.Selection;
+            CadSelection selection = document?.Selection;
             int version = selection != null && ReferenceEquals(selected, selection.Handles) ? selection.Version : -1;
 
             if (
@@ -514,6 +538,8 @@ namespace OpenCAD2D.Wpf
                 && ReferenceEquals(selected, _cachedSelected)
                 && selected.Count == _cachedSelectedCount
                 && version == _cachedSelectedVersion
+                && limit == _cachedGripLimit
+                && gripsMode == _cachedGripsMode
             )
             {
                 return _cachedFirstHandles;
@@ -522,7 +548,9 @@ namespace OpenCAD2D.Wpf
             _cachedSelected = selected;
             _cachedSelectedCount = selected.Count;
             _cachedSelectedVersion = version;
-            _cachedFirstHandles = CadCanvas.FirstHandles(selected);
+            _cachedGripLimit = limit;
+            _cachedGripsMode = gripsMode;
+            _cachedFirstHandles = CadCanvas.FirstHandles(selected, selected.Count);
             return _cachedFirstHandles;
         }
 
@@ -550,11 +578,31 @@ namespace OpenCAD2D.Wpf
                 view.ZoomToHeight(tile.Center.X, tile.Center.Y, tile.Height);
             }
 
-            Brush gripBrush = GripShapes.BrushOf(_options.GripColor, ref _gripRgb, ref _gripBrush);
+            CadDocument doc = _model?.Document;
+            Brush gripBrush = GripShapes.BrushOf(
+                GripShapes.ColorOf(doc?.GripColor ?? 150, 150, _options.GripColor),
+                ref _gripRgb,
+                ref _gripBrush
+            );
             Brush customGripBrush = GripShapes.BrushOf(
-                _options.CustomGripColor,
+                GripShapes.ColorOf(doc?.GripDynamicColor ?? 140, 140, _options.CustomGripColor),
                 ref _customGripRgb,
                 ref _customGripBrush
+            );
+            Brush hotBrush = GripShapes.BrushOf(
+                GripShapes.ColorOf(doc?.GripHot ?? 12, 12, _options.GripHotColor),
+                ref _hotGripRgb,
+                ref _hotGripBrush
+            );
+            Brush hoverBrush = GripShapes.BrushOf(
+                GripShapes.ColorOf(doc?.GripHover ?? 11, 11, _options.GripHoverColor),
+                ref _hoverGripRgb,
+                ref _hoverGripBrush
+            );
+            Pen contourPen = GripShapes.PenOf(
+                GripShapes.ColorOf(doc?.GripContour ?? 251, 251, _options.GripContourColor),
+                ref _contourGripRgb,
+                ref _contourGripPen
             );
             IReadOnlyList<KeyValuePair<string, int>> hotGrips = HotGrips();
             dc.PushClip(new RectangleGeometry(rect));
@@ -572,7 +620,10 @@ namespace OpenCAD2D.Wpf
                     gripBrush,
                     customGripBrush,
                     hot,
-                    hovered: false
+                    hovered: false,
+                    hotBrush,
+                    hoverBrush,
+                    contourPen
                 );
             }
 
