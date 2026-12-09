@@ -161,7 +161,24 @@ namespace OpenCAD2D
 
             if (clear)
             {
-                ChangeStyled(c, "Clear", (entity, database) => entity.SetFromStyle(), c.Selected);
+                ChangeStyled(
+                    c,
+                    "Clear",
+                    (entity, database) =>
+                    {
+                        if (entity is DxfDimension dimension)
+                        {
+                            bool cleared = false;
+                            CadDimAssociation.PreserveTransSpaceScale(dimension, () =>
+                                cleared = dimension.SetFromStyle()
+                            );
+                            return cleared;
+                        }
+
+                        return entity.SetFromStyle();
+                    },
+                    c.Selected
+                );
                 yield break;
             }
 

@@ -126,6 +126,63 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Picks a model-space entity seen through one of the layout's enterable viewports at a paper-space cursor position
+        /// (skipping layers frozen in that viewport), as AutoCAD 2021's dimension commands pick model arcs, circles, lines and
+        /// polylines from Paper Space for trans-spatial associativity.
+        /// </summary>
+        internal static bool PickThrough(
+            CadDocument document,
+            CadSpace space,
+            GeoPoint2 cursor,
+            double aperture,
+            out string handle,
+            out DxfViewport through
+        )
+        {
+            handle = null;
+            through = null;
+
+            if (space == null || space.IsModel || !(aperture > 0.0))
+            {
+                return false;
+            }
+
+            PickIndex model = null;
+
+            foreach (DxfViewport viewport in document.EnterableViewports)
+            {
+                if (
+                    !viewport.On
+                    || !(viewport.Height > 0.0)
+                    || !(viewport.ViewHeight > 0.0)
+                    || !Reaches(viewport, cursor, aperture)
+                )
+                {
+                    continue;
+                }
+
+                model = model ?? document.GetPickIndex(document.ModelSpace);
+                double scale = viewport.Height / viewport.ViewHeight;
+                ISet<string> hidden = FrozenIn(viewport);
+                GeoPoint2 at = CadViewports.ToModel(viewport, cursor);
+
+                foreach (string candidate in model.Pick(at.X, at.Y, aperture / scale))
+                {
+                    DxfEntity entity = document.FindEntity(candidate);
+
+                    if (entity != null && (hidden == null || !hidden.Contains(entity.Layer)))
+                    {
+                        handle = candidate;
+                        through = viewport;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// The cursor has rested at a point prompt of a layout, nothing of the sheet acquired: the snap point of model space a
         /// viewport shows under it is acquired for object snap tracking, as one of the sheet is, at the place the viewport shows
         /// it (the nearest where two viewports show one), the tracking lines running from it on the sheet. Only the points of

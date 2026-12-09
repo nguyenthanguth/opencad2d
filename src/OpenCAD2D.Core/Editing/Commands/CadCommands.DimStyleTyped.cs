@@ -203,9 +203,12 @@ namespace OpenCAD2D
                     switch (entity)
                     {
                         case DxfDimension dimension:
-                            dimension.DimensionStyleName = style ?? dimension.DimensionStyleName;
-                            dimension.SetFromStyle();
-                            dimension.SetDimstyleData(data);
+                            CadDimAssociation.PreserveTransSpaceScale(dimension, () =>
+                            {
+                                dimension.DimensionStyleName = style ?? dimension.DimensionStyleName;
+                                dimension.SetFromStyle();
+                                dimension.SetDimstyleData(data);
+                            });
                             break;
                         case DxfLeader leader:
                             leader.DimensionStyleName = style ?? leader.DimensionStyleName;

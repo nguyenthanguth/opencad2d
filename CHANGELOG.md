@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Stretching or grip-dragging one extension origin of an associative dimension off its object now drops only the moved tie (keeping remaining origins associated) and emits AutoCAD 2021's disassociation notices (`Dimension disassociated.`, `Dimension extension disassociated.`, or `<N> dimension extensions disassociated.`) across edit commands (`docs/presenter/editing.md`).
+
+- **FIXED.** Trans-spatial dimension associativity through Paper Space viewports now supports `DIMORDINATE` (tying point 0 to the viewport's model UCS origin), `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED` (scaling chord radii by the viewport scale on `DIMREGEN`), `DIMARC`, `DIMANGULAR` and `<select object>` picks (`docs/presenter/editing.md`).
+
+- **FIXED.** `-DIMSTYLE Apply`, `DIMUPDATE`, `DIMOVERRIDE Clear` and property edits (`CHPROP`) on trans-spatial associative dimensions now preserve their negative viewport `DIMLFAC` override and associativity even after viewport zoom/pan before `DIMREGEN` (`docs/presenter/editing.md`).
+
+- **FIXED.** `BREAK` splitting a line, arc or light polyline now transfers far-end associative dimension `StartPoint`/`Endpoint` references to the newly created piece (keeping the dimension span), and in-place `MIRROR` of an arc now swaps `StartPoint`/`Endpoint` references on tied dimensions so `DIMARC`, `DIMLINEAR` and `DIMANGULAR` do not flip (`docs/presenter/editing.md`).
+
 - **FIXED.** AutoLISP `(initget 129)` returns `""` on Enter across `get*`, and `(initget 128)` on `getpoint`/`getcorner` returns numeric text instead of direct distance (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `initget` keyword matching handles first-capital runs, short prefixes, ambiguity prompts, display-only `,` tails, bad comma abbreviations and mid-word `_` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `getint`, `getreal`, `getpoint`, `getcorner`, `getangle` and `getorient` re-prompt messages match AutoCAD 2021 with and without keywords or base points (`docs/presenter/lisp.md`).

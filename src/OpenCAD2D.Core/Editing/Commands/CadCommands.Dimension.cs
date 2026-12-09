@@ -166,6 +166,7 @@ namespace OpenCAD2D
             GeoPoint2 p2 = default;
             var tied = new DxfOsnapPointRef[2];
             DxfCircle pickedCircle = null;
+            DxfViewport selectedViewport = null;
 
             if (fromDim)
             {
@@ -206,7 +207,7 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForEntity("Select object to dimension");
+                        yield return CadPrompt.ForEntity("Select object to dimension").ThroughViewports();
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -214,10 +215,25 @@ namespace OpenCAD2D
                         }
 
                         DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
-                        GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+                        DxfViewport vp =
+                            c.Input.ViewportHandle != null
+                                ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                                : null;
+                        GeoPoint2? pickedAt = c.Input.IsPickedAt
+                            ? (vp != null ? CadViewports.ToModel(vp, c.Input.Point) : c.Input.Point)
+                            : (GeoPoint2?)null;
 
                         if (TryDimObject(c, picked, pickedAt, aligned, out p1, out p2, out tied, out pickedCircle))
                         {
+                            if (vp != null)
+                            {
+                                selectedViewport = vp;
+                                p1 = CadViewports.ToPaper(vp, p1);
+                                p2 = CadViewports.ToPaper(vp, p2);
+                                tied = CadDimAssociation.WithViewport(tied, vp);
+                                ApplyViewportScale(style, vp);
+                            }
+
                             break;
                         }
 
@@ -415,8 +431,19 @@ namespace OpenCAD2D
 
             if (pickedCircle != null)
             {
-                CircleOrigins(c, pickedCircle, placedAt, fixedAngle, out p1, out p2);
-                tied = CircleTies(c, pickedCircle, p1, p2);
+                if (selectedViewport != null)
+                {
+                    GeoPoint2 placedModel = CadViewports.ToModel(selectedViewport, placedAt);
+                    CircleOrigins(c, pickedCircle, placedModel, fixedAngle, out GeoPoint2 mp1, out GeoPoint2 mp2);
+                    p1 = CadViewports.ToPaper(selectedViewport, mp1);
+                    p2 = CadViewports.ToPaper(selectedViewport, mp2);
+                    tied = CadDimAssociation.WithViewport(CircleTies(c, pickedCircle, mp1, mp2), selectedViewport);
+                }
+                else
+                {
+                    CircleOrigins(c, pickedCircle, placedAt, fixedAngle, out p1, out p2);
+                    tied = CircleTies(c, pickedCircle, p1, p2);
+                }
             }
 
             if (IsExplodedDim(c) && !fromDim && !textGiven)
@@ -799,15 +826,32 @@ namespace OpenCAD2D
         /// <c>Object selected is not a circle or arc.</c> on any other entity. Reused by DIMRADIUS, DIMDIAMETER,
         /// DIMJOGGED and DIMCENTER.
         /// </summary>
+        /// <summary>Applies a viewport's trans-spatial linear scale (<c>-ViewHeight / Height</c>) to a local dimension style copy.</summary>
+        private static void ApplyViewportScale(DxfDimStyleTableRecord style, DxfViewport viewport)
+        {
+            double? factor = CadDimAssociation.TransSpaceDimlfac(viewport);
+
+            if (factor.HasValue)
+            {
+                style.Keep(DxfDimVariable.Named("Dimlfac"), factor.Value);
+            }
+        }
+
         private static IEnumerable<CadPrompt> PickArcOrCircle(
             CadCommandContext c,
             string missText,
-            Action<DxfEntity, GeoPoint3, double, GeoPoint2?> found
+            Action<DxfEntity, GeoPoint3, double, GeoPoint2?> found,
+            Action<DxfViewport> onViewport = null
         )
         {
             while (true)
             {
                 CadPrompt prompt = CadPrompt.ForEntity("Select arc or circle");
+
+                if (onViewport != null)
+                {
+                    prompt.ThroughViewports();
+                }
 
                 if (missText == null)
                 {
@@ -827,16 +871,25 @@ namespace OpenCAD2D
 
                 DxfEntity picked = c.Document.FindEntity(c.Input.Handles[0]);
                 GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
+                DxfViewport vp =
+                    onViewport != null && c.Input.ViewportHandle != null
+                        ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                        : null;
+                double scale = CadDimAssociation.ViewportScale(vp);
 
                 if (picked is DxfCircle circle && circle.Radius > c.Session.Tolerance.EqualPoint)
                 {
-                    found(picked, circle.Center, circle.Radius, pickedAt);
+                    GeoPoint3 center = vp != null ? P3(CadViewports.ToPaper(vp, P2(circle.Center))) : circle.Center;
+                    onViewport?.Invoke(vp);
+                    found(picked, center, circle.Radius * scale, pickedAt);
                     yield break;
                 }
 
                 if (picked is DxfArc arc && arc.Radius > c.Session.Tolerance.EqualPoint)
                 {
-                    found(picked, arc.Center, arc.Radius, pickedAt);
+                    GeoPoint3 center = vp != null ? P3(CadViewports.ToPaper(vp, P2(arc.Center))) : arc.Center;
+                    onViewport?.Invoke(vp);
+                    found(picked, center, arc.Radius * scale, pickedAt);
                     yield break;
                 }
 
@@ -858,17 +911,25 @@ namespace OpenCAD2D
             style.Keep(DxfDimVariable.Named("Dimupt"), true);
 
             DxfEntity picked = null;
+            DxfViewport throughVp = null;
             GeoPoint2? pickedAt = null;
             GeoPoint2 center = default;
             double radius = 0.0;
 
-            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, at) =>
-                {
-                    picked = entity;
-                    center = new GeoPoint2(origin.X, origin.Y);
-                    radius = r;
-                    pickedAt = at;
-                }))
+            foreach (
+                CadPrompt prompt in PickArcOrCircle(
+                    c,
+                    null,
+                    (entity, origin, r, at) =>
+                    {
+                        picked = entity;
+                        center = new GeoPoint2(origin.X, origin.Y);
+                        radius = r;
+                        pickedAt = at;
+                    },
+                    vp => throughVp = vp
+                )
+            )
             {
                 yield return prompt;
             }
@@ -877,6 +938,8 @@ namespace OpenCAD2D
             {
                 yield break;
             }
+
+            ApplyViewportScale(style, throughVp);
 
             double measured = diameter ? 2.0 * radius : radius;
             string text = null;
@@ -940,7 +1003,7 @@ namespace OpenCAD2D
             CadDimAssociation.Tie(
                 c,
                 MakeRadial(c, style, center, radius, diameter, c.Input.Point, text, textAngle, pickedAt),
-                CadDimAssociation.CenterOf(picked)
+                CadDimAssociation.WithViewport(CadDimAssociation.CenterOf(picked), throughVp)
             );
         }
 
@@ -1138,6 +1201,9 @@ namespace OpenCAD2D
             DxfLine first = null;
             DxfArc tiedArc = null;
             DxfLine second = null;
+            DxfLine firstGeom = null;
+            DxfLine secondGeom = null;
+            DxfViewport throughVp = null;
 
             // The two rays the angle lies between, and the stretch of each its object covers, as distances from the vertex.
             var rays = new GeoVector2[2];
@@ -1155,7 +1221,9 @@ namespace OpenCAD2D
 
             while (picked == null)
             {
-                yield return CadPrompt.ForEntity("Select arc, circle, line, or", null, "specify vertex");
+                yield return CadPrompt
+                    .ForEntity("Select arc, circle, line, or", null, "specify vertex")
+                    .ThroughViewports();
 
                 if (c.Input.Kind == CadInputKind.Selection)
                 {
@@ -1164,6 +1232,10 @@ namespace OpenCAD2D
                     if (IsAngularObject(candidate))
                     {
                         picked = candidate;
+                        throughVp =
+                            c.Input.ViewportHandle != null
+                                ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                                : null;
                         break;
                     }
 
@@ -1184,18 +1256,31 @@ namespace OpenCAD2D
 
                 if (picked is DxfArc arc)
                 {
-                    vertex = new GeoPoint2(arc.Center.X, arc.Center.Y);
-                    points[0] = new GeoPoint2(arc.StartPoint.X, arc.StartPoint.Y);
-                    points[1] = new GeoPoint2(arc.EndPoint.X, arc.EndPoint.Y);
+                    vertex =
+                        throughVp != null
+                            ? CadViewports.ToPaper(throughVp, P2(arc.Center))
+                            : new GeoPoint2(arc.Center.X, arc.Center.Y);
+                    points[0] =
+                        throughVp != null
+                            ? CadViewports.ToPaper(throughVp, P2(arc.StartPoint))
+                            : new GeoPoint2(arc.StartPoint.X, arc.StartPoint.Y);
+                    points[1] =
+                        throughVp != null
+                            ? CadViewports.ToPaper(throughVp, P2(arc.EndPoint))
+                            : new GeoPoint2(arc.EndPoint.X, arc.EndPoint.Y);
                     tiedArc = arc;
                 }
                 else if (picked is DxfCircle circle)
                 {
                     // The angle of a circle runs from the point it was picked at, about its center, to a second point, each
                     // brought onto the circle, as AutoCAD 2021 makes it.
-                    vertex = new GeoPoint2(circle.Center.X, circle.Center.Y);
+                    double scale = CadDimAssociation.ViewportScale(throughVp);
+                    vertex =
+                        throughVp != null
+                            ? CadViewports.ToPaper(throughVp, P2(circle.Center))
+                            : new GeoPoint2(circle.Center.X, circle.Center.Y);
                     GeoPoint2 pickedAt = c.Input.IsPickedAt ? c.Input.Point : vertex;
-                    points[0] = OnCircle(vertex, circle.Radius, pickedAt);
+                    points[0] = OnCircle(vertex, circle.Radius * scale, pickedAt);
                     yield return CadPrompt.ForPoint("Specify second angle endpoint", vertex);
 
                     if (!c.Input.IsPoint)
@@ -1203,18 +1288,36 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    points[1] = OnCircle(vertex, circle.Radius, c.Input.Point);
-                    snapped = CadDimAssociation.CircleAngle(c.Document, circle, points[0], points[1], c.Input.Snap);
+                    points[1] = OnCircle(vertex, circle.Radius * scale, c.Input.Point);
+
+                    if (throughVp != null)
+                    {
+                        snapped = CadDimAssociation.WithViewport(
+                            CadDimAssociation.CircleAngle(
+                                c.Document,
+                                circle,
+                                CadViewports.ToModel(throughVp, points[0]),
+                                CadViewports.ToModel(throughVp, points[1]),
+                                null
+                            ),
+                            throughVp
+                        );
+                    }
+                    else
+                    {
+                        snapped = CadDimAssociation.CircleAngle(c.Document, circle, points[0], points[1], c.Input.Snap);
+                    }
                 }
                 else
                 {
                     var line = (DxfLine)picked;
                     first = line;
                     DxfLine other = secondGiven;
+                    DxfViewport secondVp = throughVp;
 
                     while (other == null)
                     {
-                        yield return CadPrompt.ForEntity("Select second line");
+                        yield return CadPrompt.ForEntity("Select second line").ThroughViewports();
 
                         if (c.Input.Kind != CadInputKind.Selection)
                         {
@@ -1230,23 +1333,54 @@ namespace OpenCAD2D
                         {
                             c.Write("Object selected is not a line.");
                         }
+                        else if (other != null)
+                        {
+                            secondVp =
+                                c.Input.ViewportHandle != null
+                                    ? c.Document.FindEntity(c.Input.ViewportHandle) as DxfViewport
+                                    : null;
+                        }
                     }
 
                     // The line selected second is the dimension's first (groups 13 and 14), as AutoCAD 2021 writes it whichever
                     // way the lines run, whichever was drawn first and wherever the arc goes.
                     first = other;
                     second = line;
+                    DxfLine PaperLine(DxfLine src, DxfViewport vp) =>
+                        vp == null
+                            ? src
+                            : new DxfLine(
+                                P3(CadViewports.ToPaper(vp, P2(src.StartPoint))),
+                                P3(CadViewports.ToPaper(vp, P2(src.EndPoint)))
+                            );
+                    firstGeom = PaperLine(first, secondVp);
+                    secondGeom = PaperLine(second, throughVp);
 
                     if (
-                        !TryAlong(first, c.Session.Tolerance.EqualPoint, out _)
-                        || !TryAlong(second, c.Session.Tolerance.EqualPoint, out _)
+                        throughVp == null
+                        || secondVp == null
+                        || !string.Equals(throughVp.Handle, secondVp.Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        if (throughVp != null || secondVp != null)
+                        {
+                            // Mixed viewports or mixed paper/model: leave untied.
+                            first = null;
+                            second = null;
+                            throughVp = null;
+                        }
+                    }
+
+                    if (
+                        !TryAlong(firstGeom, c.Session.Tolerance.EqualPoint, out _)
+                        || !TryAlong(secondGeom, c.Session.Tolerance.EqualPoint, out _)
                     )
                     {
                         c.Write("Zero length line.");
                         yield break;
                     }
 
-                    if (ReferenceEquals(first, second) || !Meet(first, second, c.Session.Tolerance, out vertex))
+                    if (ReferenceEquals(other, line) || !Meet(firstGeom, secondGeom, c.Session.Tolerance, out vertex))
                     {
                         c.Write("Lines are parallel.");
                         yield break;
@@ -1328,7 +1462,7 @@ namespace OpenCAD2D
                 // Two points along one ray measure nothing wherever the arc is put, its point on the ray as far out as the point
                 // given, as AutoCAD 2021 makes it: of (100, 0) and (200, 0) about (0, 0) put at (-150, 20), (151.328, 0).
                 bool oneRay =
-                    first == null
+                    firstGeom == null
                     && tiedArc == null
                     && OneRay(a1, Math.Atan2(points[1].Y - vertex.Y, points[1].X - vertex.X))
                     && (points[0] - vertex).Length > c.Session.Tolerance.EqualPoint
@@ -1340,8 +1474,8 @@ namespace OpenCAD2D
                 }
 
                 AngularSector(
-                    first,
-                    second,
+                    firstGeom,
+                    secondGeom,
                     vertex,
                     points,
                     sectorPoint,
@@ -1367,13 +1501,13 @@ namespace OpenCAD2D
                 GeoPoint2 arc =
                     vertex + new GeoVector2(Math.Cos(from + sweep / 3.0), Math.Sin(from + sweep / 3.0)) * radius;
                 made =
-                    first != null
+                    firstGeom != null
                         ? (DxfDimension)
                             new DxfLineAngularDimension2(
-                                first.StartPoint,
-                                first.EndPoint,
-                                second.StartPoint,
-                                second.EndPoint,
+                                firstGeom.StartPoint,
+                                firstGeom.EndPoint,
+                                secondGeom.StartPoint,
+                                secondGeom.EndPoint,
                                 P3(arc),
                                 typed ?? string.Empty,
                                 null
@@ -1592,8 +1726,9 @@ namespace OpenCAD2D
             CadDimAssociation.Tie(
                 c,
                 handle,
-                tiedArc != null ? CadDimAssociation.ArcEnds(tiedArc)
-                    : first != null ? CadDimAssociation.TwoLines(first, second)
+                tiedArc != null ? CadDimAssociation.WithViewport(CadDimAssociation.ArcEnds(tiedArc), throughVp)
+                    : first != null
+                        ? CadDimAssociation.WithViewport(CadDimAssociation.TwoLines(first, second), throughVp)
                     : snapped
             );
         }
