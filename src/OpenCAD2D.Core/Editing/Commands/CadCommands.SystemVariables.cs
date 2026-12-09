@@ -470,6 +470,92 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
 
+            // Plot style mode of the current drawing ($PSTYLEMODE: 1 color-dependent CTB, 0 named STB), read only.
+            registry.AddVariable(
+                CadSystemVariable
+                    .ReadOnly(
+                        "PSTYLEMODE",
+                        CadVariableKind.Integer,
+                        s => s.Document.Database.PlotStyleMode ? "1" : "0",
+                        s => new[] { s.Document.Database.PlotStyleMode ? 1.0 : 0.0 }
+                    )
+                    .KeptIn(CadVariableStorage.Drawing)
+            );
+
+            // Plot and publish settings matching AutoCAD 2021 defaults, ranges and storage (App registry vs Drawing).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PSTYLEPOLICY",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "pstylepolicy", 1.0),
+                        (c, v) => c.Remember("pstylepolicy", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PLOTOFFSET",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "plotoffset", 0.0),
+                        (c, v) => c.Remember("plotoffset", v),
+                        normalizeShortFromLisp: true
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PLOTROTMODE",
+                        true,
+                        0,
+                        2,
+                        s =>
+                            ReadDrawingIntVariable(
+                                s.Document.Database,
+                                "PLOTROTMODE",
+                                2,
+                                (int)Kept(s, "plotrotmode", 2.0),
+                                0,
+                                2
+                            ),
+                        (c, v) =>
+                            WriteDrawingIntVariable(c.Database, "PLOTROTMODE", v, n => c.Remember("plotrotmode", n)),
+                        "PLOTROTMODE"
+                    )
+                    .StoredInDictionary()
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "BACKGROUNDPLOT",
+                        false,
+                        0,
+                        3,
+                        s => (int)Kept(s, "backgroundplot", 2.0),
+                        (c, v) => c.Remember("backgroundplot", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "PUBLISHALLSHEETS",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "publishallsheets", 1.0),
+                        (c, v) => c.Remember("publishallsheets", v),
+                        normalizeShortFromLisp: true
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
             // Whether the Page Setup Manager is shown when a layout is made (1) or not (0), the box at the foot of the manager.
             registry.AddVariable(
                 CadSystemVariable

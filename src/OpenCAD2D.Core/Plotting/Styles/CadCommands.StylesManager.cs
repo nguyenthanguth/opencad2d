@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -24,11 +27,16 @@ namespace OpenCAD2D
     }
 
     /// <summary>
-    /// STYLESMANAGER, AutoCAD's Plot Styles folder: the window shows the tables of the document's plot style folder to edit,
-    /// make and delete (<see cref="CadStylesManagerRequest"/>). With no window, or no folder, the command line names the tables.
+    /// STYLESMANAGER, AutoCAD's Plot Styles folder, and the plot-style conversion commands CONVERTCTB and CONVERTPSTYLES.
     /// </summary>
     internal static partial class CadCommands
     {
+        internal static void AddPlotStyleCommandsTo(CadCommandRegistry registry)
+        {
+            registry.Add(new CadCommand("CONVERTCTB", ConvertCtb));
+            registry.Add(new CadCommand("CONVERTPSTYLES", ConvertPstyles));
+        }
+
         private static IEnumerable<CadPrompt> StylesManager(CadCommandContext c) =>
             !string.IsNullOrWhiteSpace(c.Document.PlotStyleFolder)
             && c.Session.Request(
@@ -58,6 +66,559 @@ namespace OpenCAD2D
             }
 
             yield break;
+        }
+
+        /// <summary>
+        /// CONVERTCTB: converts a colour-dependent plot style table (.ctb) into a named plot style table (.stb) carrying an
+        /// <c>aci_table</c> colour-mapping table for <c>CONVERTPSTYLES</c>.
+        /// </summary>
+        private static IEnumerable<CadPrompt> ConvertCtb(CadCommandContext c)
+        {
+            yield return CadPrompt.ForString("Enter plot style table to convert").AllowingSpaces();
+
+            if (c.Input.Kind != CadInputKind.Text)
+            {
+                yield break;
+            }
+
+            string typed = c.Input.Text.Trim().Trim('"');
+
+            if (typed.Length == 0)
+            {
+                yield break;
+            }
+
+            if (
+                !TryLoadPlotStyleTable(
+                    c,
+                    typed,
+                    CadPlotStyleSheet.ColorDependentExtension,
+                    out CadPlotStyleSheet source,
+                    out string resolvedPath,
+                    out string error
+                )
+            )
+            {
+                c.Write(error);
+                yield break;
+            }
+
+            if (source.IsNamed)
+            {
+                string fileName = Path.GetFileName(resolvedPath ?? source.FileName);
+                c.Write("\"" + fileName + "\" is not a color-dependent plot style table (.ctb).");
+                yield break;
+            }
+
+            string defaultDir = DefaultPlotStyleDirectory(c, resolvedPath);
+            string baseName =
+                Path.GetFileNameWithoutExtension(resolvedPath ?? source.FileName) + CadPlotStyleSheet.NamedExtension;
+            string offered = string.IsNullOrEmpty(defaultDir) ? baseName : Path.Combine(defaultDir, baseName);
+
+            yield return CadPrompt.ForString("Save converted plot style table as", offered).AllowingSpaces();
+
+            if (c.Input.Kind != CadInputKind.Text && !c.Input.IsNone)
+            {
+                yield break;
+            }
+
+            string rawOut =
+                c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
+                    ? c.Input.Text.Trim().Trim('"')
+                    : offered;
+
+            string outPath;
+
+            try
+            {
+                if (string.IsNullOrEmpty(Path.GetExtension(rawOut)))
+                {
+                    rawOut += CadPlotStyleSheet.NamedExtension;
+                }
+
+                if (
+                    !string.Equals(
+                        Path.GetExtension(rawOut),
+                        CadPlotStyleSheet.NamedExtension,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    c.Write("A named plot style table must use the .stb extension.");
+                    yield break;
+                }
+
+                outPath =
+                    Path.IsPathRooted(rawOut) || string.IsNullOrEmpty(defaultDir)
+                        ? Path.GetFullPath(rawOut)
+                        : Path.GetFullPath(Path.Combine(defaultDir, rawOut));
+                CadPlotStyleSheet converted = source.ConvertToNamed();
+                converted.Save(outPath);
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                c.Write(exception.Message);
+                yield break;
+            }
+
+            c.Write("The plot style table \"" + Path.GetFileName(outPath) + "\" has been created.");
+        }
+
+        /// <summary>
+        /// CONVERTPSTYLES: converts the current drawing between colour-dependent (<c>$PSTYLEMODE = 1</c>) and named
+        /// (<c>$PSTYLEMODE = 0</c>) plot style modes, matching AutoCAD 2021.
+        /// </summary>
+        private static IEnumerable<CadPrompt> ConvertPstyles(CadCommandContext c)
+        {
+            if (
+                string.CompareOrdinal(c.Database.Version ?? "AC1032", "AC1015") < 0
+                || c.Database.PlotStyleNameDictionary == null
+            )
+            {
+                c.Write("CONVERTPSTYLES requires a drawing of R2000 (AC1015) or later.");
+                yield break;
+            }
+
+            // Named plot style mode (STB) -> Color Dependent mode (CTB): converts directly without asking for a file.
+            if (!c.Database.PlotStyleMode)
+            {
+                CadEditResult stbToCtb = c.Apply(
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "$PSTYLEMODE", "0", "1") },
+                    s => ConvertNamedToColorDependent(s.Database)
+                );
+
+                if (stbToCtb.Succeeded)
+                {
+                    c.Write("Drawing converted from Named plot style mode to Color Dependent mode.");
+                }
+                else if (!string.IsNullOrEmpty(stbToCtb.Message))
+                {
+                    c.Write(stbToCtb.Message);
+                }
+
+                yield break;
+            }
+
+            // Color Dependent mode (CTB) -> Named plot style mode (STB): requires a colour-mapped .stb file.
+            yield return CadPrompt.ForString("Enter file name").AllowingSpaces();
+
+            if (c.Input.Kind != CadInputKind.Text)
+            {
+                yield break;
+            }
+
+            string typed = c.Input.Text.Trim().Trim('"');
+
+            if (typed.Length == 0)
+            {
+                yield break;
+            }
+
+            if (
+                !TryLoadPlotStyleTable(
+                    c,
+                    typed,
+                    CadPlotStyleSheet.NamedExtension,
+                    out CadPlotStyleSheet sheet,
+                    out string resolvedPath,
+                    out string error
+                )
+            )
+            {
+                c.Write(error);
+                yield break;
+            }
+
+            string fileName = Path.GetFileName(resolvedPath ?? sheet.FileName);
+
+            if (!sheet.IsNamed)
+            {
+                c.Write("\"" + fileName + "\" is not a named plot style table (.stb).");
+                yield break;
+            }
+
+            if (!sheet.HasColorMapping)
+            {
+                c.Write(fileName + " does not contain a color mapping table and cannot be used to convert drawings.");
+                yield break;
+            }
+
+            CadEditResult ctbToStb = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "$PSTYLEMODE", "1", "0") },
+                s => ConvertColorDependentToNamed(s.Database, sheet, fileName)
+            );
+
+            if (ctbToStb.Succeeded)
+            {
+                c.Write("Drawing converted from Color Dependent mode to Named plot style mode.");
+            }
+            else if (!string.IsNullOrEmpty(ctbToStb.Message))
+            {
+                c.Write(ctbToStb.Message);
+            }
+        }
+
+        private static void ConvertNamedToColorDependent(DxfDatabase db)
+        {
+            DxfDBDictionary dict = db.PlotStyleNameDictionary;
+            string normalName = CadLayerEditor.FindPlotStyle(db, CadPlotStyleSheet.NormalName);
+
+            // Clear viewport layer plot style overrides while still in STB mode.
+            foreach (DxfViewport viewport in AllPaperViewports(db))
+            {
+                foreach (DxfLayerTableRecord layer in db.LayerTable)
+                {
+                    if (!layer.IsErased && !layer.IsDependent)
+                    {
+                        layer.GetViewportOverrides(viewport).RemovePlotStyleOverride();
+                    }
+                }
+            }
+
+            // Reset every layer's group 390 to Normal before switching $PSTYLEMODE to 1.
+            if (normalName != null)
+            {
+                foreach (DxfLayerTableRecord layer in db.LayerTable)
+                {
+                    if (
+                        !layer.IsErased
+                        && !layer.IsDependent
+                        && !string.Equals(layer.PlotStyleName, normalName, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        layer.PlotStyleName = normalName;
+                    }
+                }
+            }
+
+            // Clear entity plot style groups (380 and 390) across all non-xref block definitions.
+            foreach (DxfEntity entity in AllOwnedEntities(db))
+            {
+                CadPropertyEditor.WritePlotStyle(entity, null, null);
+            }
+
+            // Remove non-Normal plot style placeholders from ACAD_PLOTSTYLENAME.
+            if (dict != null)
+            {
+                string[] extras = dict.Select(e => e.Key)
+                    .Where(k => !string.Equals(k, CadPlotStyleSheet.NormalName, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+
+                foreach (string key in extras)
+                {
+                    dict.Remove(key);
+                }
+            }
+
+            // Detach .stb plot style tables from all layouts and named page setups.
+            foreach (DxfPlotSettings plotSettings in AllPlotSettings(db))
+            {
+                if (
+                    !string.IsNullOrEmpty(plotSettings.CurrentStyleSheet)
+                    && plotSettings.CurrentStyleSheet.EndsWith(
+                        CadPlotStyleSheet.NamedExtension,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                {
+                    plotSettings.CurrentStyleSheet = string.Empty;
+                }
+            }
+
+            db.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "1"));
+        }
+
+        private static void ConvertColorDependentToNamed(DxfDatabase db, CadPlotStyleSheet sheet, string stbFileName)
+        {
+            db.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+
+            DxfDBDictionary dict = db.PlotStyleNameDictionary;
+            string normalName = EnsurePlotStylePlaceholder(
+                db,
+                dict,
+                CadPlotStyleSheet.NormalName,
+                out string normalHandle
+            );
+
+            // Register all styles from the mapped .stb in ACAD_PLOTSTYLENAME so CHPROP, LAYER and Properties see them.
+            foreach (CadPlotStyle style in sheet.Styles)
+            {
+                string displayName = StyleDisplayName(style, style.Name);
+                EnsurePlotStylePlaceholder(db, dict, displayName, out _);
+            }
+
+            // Resolve each ACI colour (1..255) once to its canonical dictionary name and placeholder handle.
+            var aciNames = new string[CadPlotStyleSheet.ColorCount + 1];
+            var aciHandles = new string[CadPlotStyleSheet.ColorCount + 1];
+
+            for (int aci = 1; aci <= CadPlotStyleSheet.ColorCount; aci++)
+            {
+                string raw = sheet.MappedStyleForColorIndex(aci);
+                CadPlotStyle style = sheet.StyleNamed(raw);
+                string displayName = StyleDisplayName(style, raw);
+                aciNames[aci] = EnsurePlotStylePlaceholder(db, dict, displayName, out string handle);
+                aciHandles[aci] = handle;
+            }
+
+            // Map every non-xref layer by its ACI colour (true-colour layers map to Normal).
+            foreach (DxfLayerTableRecord layer in db.LayerTable)
+            {
+                if (layer.IsErased || layer.IsDependent)
+                {
+                    continue;
+                }
+
+                string target = layer.TrueColor.HasValue ? normalName : aciNames[layer.ColorIndex];
+                layer.PlotStyleName = target;
+            }
+
+            // Map every entity in Model, layouts and user blocks: ByLayer stays ByLayer, ByBlock becomes ByBlock,
+            // explicit ACI takes its mapped style handle, and true-colour entities take Normal.
+            foreach (DxfEntity entity in AllOwnedEntities(db))
+            {
+                DxfColor color = entity.Color;
+
+                if (color.IsByLayer)
+                {
+                    CadPropertyEditor.WritePlotStyle(entity, null, null);
+                }
+                else if (color.IsByBlock)
+                {
+                    CadPropertyEditor.WritePlotStyle(entity, "1", null);
+                }
+                else if (color.IsByAci && color.ColorIndex >= 1 && color.ColorIndex <= CadPlotStyleSheet.ColorCount)
+                {
+                    CadPropertyEditor.WritePlotStyle(entity, null, aciHandles[color.ColorIndex]);
+                }
+                else
+                {
+                    CadPropertyEditor.WritePlotStyle(entity, null, normalHandle);
+                }
+            }
+
+            // Attach the converted .stb stylesheet to all layouts and named page setups.
+            foreach (DxfPlotSettings plotSettings in AllPlotSettings(db))
+            {
+                plotSettings.CurrentStyleSheet = stbFileName;
+            }
+        }
+
+        private static string StyleDisplayName(CadPlotStyle style, string fallback)
+        {
+            if (style != null && !string.IsNullOrWhiteSpace(style.LocalizedName))
+            {
+                return style.LocalizedName.Trim();
+            }
+
+            if (style != null && !string.IsNullOrWhiteSpace(style.Name))
+            {
+                return style.Name.Trim();
+            }
+
+            return string.IsNullOrWhiteSpace(fallback) ? CadPlotStyleSheet.NormalName : fallback.Trim();
+        }
+
+        private static string EnsurePlotStylePlaceholder(
+            DxfDatabase db,
+            DxfDBDictionary dict,
+            string wanted,
+            out string handle
+        )
+        {
+            string existing = CadLayerEditor.FindPlotStyle(db, wanted);
+
+            if (existing != null)
+            {
+                handle = dict.GetAt(existing)?.Handle;
+                return existing;
+            }
+
+            DxfItem made = dict.Add(wanted, "ACDBPLACEHOLDER", _ => { });
+            handle = made.Handle;
+            return wanted;
+        }
+
+        private static IEnumerable<DxfEntity> AllOwnedEntities(DxfDatabase db)
+        {
+            foreach (DxfBlockTableRecord block in db.BlockTable)
+            {
+                if (block.IsErased || block.IsFromExternalReference || block.IsFromOverlayReference)
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in block)
+                {
+                    if (!entity.IsErased)
+                    {
+                        yield return entity;
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<DxfViewport> AllPaperViewports(DxfDatabase db)
+        {
+            foreach (DxfBlockTableRecord block in db.BlockTable)
+            {
+                if (
+                    block.IsErased
+                    || block.IsFromExternalReference
+                    || block.IsFromOverlayReference
+                    || !block.IsLayout
+                    || string.Equals(block.Name, DxfBlockTableRecord.ModelSpace, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                foreach (DxfEntity entity in block)
+                {
+                    if (!entity.IsErased && entity is DxfViewport viewport)
+                    {
+                        yield return viewport;
+                    }
+                }
+            }
+        }
+
+        private static IEnumerable<DxfPlotSettings> AllPlotSettings(DxfDatabase db)
+        {
+            if (db.LayoutDictionary != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in db.LayoutDictionary)
+                {
+                    if (entry.Value is DxfLayout layout && !layout.IsErased)
+                    {
+                        yield return layout;
+                    }
+                }
+            }
+
+            if (db.PlotSettingsDictionary != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in db.PlotSettingsDictionary)
+                {
+                    if (entry.Value is DxfPlotSettings settings && !settings.IsErased)
+                    {
+                        yield return settings;
+                    }
+                }
+            }
+        }
+
+        private static string DefaultPlotStyleDirectory(CadCommandContext c, string resolvedPath)
+        {
+            if (!string.IsNullOrEmpty(resolvedPath))
+            {
+                return Path.GetDirectoryName(Path.GetFullPath(resolvedPath));
+            }
+
+            if (!string.IsNullOrWhiteSpace(c.Document.PlotStyleFolder))
+            {
+                return c.Document.PlotStyleFolder;
+            }
+
+            if (c.Document.HasFile && !string.IsNullOrEmpty(c.Document.FileName))
+            {
+                return Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName));
+            }
+
+            return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        }
+
+        private static bool TryLoadPlotStyleTable(
+            CadCommandContext c,
+            string typed,
+            string defaultExtension,
+            out CadPlotStyleSheet sheet,
+            out string resolvedPath,
+            out string error
+        )
+        {
+            sheet = null;
+            resolvedPath = null;
+            error = null;
+
+            try
+            {
+                string withExt = string.IsNullOrEmpty(Path.GetExtension(typed)) ? typed + defaultExtension : typed;
+                var candidates = new List<string>();
+
+                if (Path.IsPathRooted(typed))
+                {
+                    candidates.Add(typed);
+
+                    if (!string.Equals(withExt, typed, StringComparison.Ordinal))
+                    {
+                        candidates.Add(withExt);
+                    }
+                }
+                else
+                {
+                    if (!string.IsNullOrWhiteSpace(c.Document.PlotStyleFolder))
+                    {
+                        candidates.Add(Path.Combine(c.Document.PlotStyleFolder, typed));
+                        candidates.Add(Path.Combine(c.Document.PlotStyleFolder, withExt));
+                    }
+
+                    if (c.Document.HasFile && !string.IsNullOrEmpty(c.Document.FileName))
+                    {
+                        string docDir = Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName));
+
+                        if (!string.IsNullOrEmpty(docDir))
+                        {
+                            candidates.Add(Path.Combine(docDir, typed));
+                            candidates.Add(Path.Combine(docDir, withExt));
+                        }
+                    }
+
+                    candidates.Add(Path.GetFullPath(typed));
+                    candidates.Add(Path.GetFullPath(withExt));
+                }
+
+                foreach (string candidate in candidates)
+                {
+                    if (File.Exists(candidate))
+                    {
+                        resolvedPath = Path.GetFullPath(candidate);
+                        sheet = CadPlotStyleSheet.Load(resolvedPath);
+                        return true;
+                    }
+                }
+
+                if (!Path.IsPathRooted(typed))
+                {
+                    CadPlotStyleSheet builtIn = CadPlotStyleFolder.Load(c.Document.PlotStyleFolder, withExt);
+
+                    if (builtIn != null)
+                    {
+                        sheet = builtIn;
+                        return true;
+                    }
+                }
+            }
+            catch (Exception exception)
+                when (exception is InvalidDataException
+                    || exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is PathTooLongException
+                )
+            {
+                error = exception.Message;
+                return false;
+            }
+
+            error = "\"" + typed + "\": Can't find file.";
+            return false;
         }
     }
 }
