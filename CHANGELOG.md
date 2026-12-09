@@ -26,7 +26,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `-PLOT` and `-PAGESETUP` keep the plot scale ratio unchanged when switching paper units between `Millimeters` and `Inches` (`docs/presenter/plot.md`).
 - **FIXED.** `-PLOT` (`Detailed=No`) writes the chosen named page setup to `LAYOUT` group `1`; empty setup, detailed `-PLOT` and `-PAGESETUP` clear it (`docs/presenter/plot.md`).
 - **FIXED.** `-PLOT` and `-PAGESETUP` accept single-number, fractional and architectural (`1/8"=1'`) scales, map all 14 imperial `DxfStdScaleType` values, and format standard defaults with `:` or architectural notation (`docs/presenter/plot.md`).
-- **FIXED.** `-PLOT` and `-PAGESETUP` on `Model` prompt for Visual Styles, offer `-PLOT`'s `Quality`/DPI (`100`–`300`) prompts, and persist groups `77`, `78` and `333` (creating `ACAD_VISUALSTYLE` when absent) (`docs/presenter/plot.md`).
+- **FIXED.** `-PLOT` and `-PAGESETUP` on `Model` prompt for Visual Styles, offer `-PLOT`'s `Quality`/DPI (`100`–`300`) prompts, and persist groups `77`, `78` and `333` (adding a missing style with AutoCAD 2021's values and keeping one the drawing holds) (`docs/presenter/plot.md`).
 - **FIXED.** Entering `.` at `Enter plot style table name` in `-PLOT` and `-PAGESETUP` clears both `CurrentStyleSheet` (group `7`) and `PlotPlotStyles` (group `70` bit `32`) (`docs/presenter/plot.md`).
 - **FIXED.** `Enter file name` in `-PLOT` and `PLOT` (`FILEDIA=0`) accepts spaces in scripts and resolves relative paths against the drawing folder (`docs/presenter/plot.md`).
 - **FIXED.** Saving `-PLOT` or `-PAGESETUP` with `Fit` or `Center` writes computed fit scale (`142`/`143`/`147`) and centred `PlotOrigin` (`46`/`47`) to `AcDbPlotSettings` (`docs/presenter/plot.md`).
