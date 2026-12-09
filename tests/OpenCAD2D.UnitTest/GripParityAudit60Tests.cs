@@ -332,7 +332,26 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.GripDrag(dim.Handle, 1, P(150, 0)).Succeeded);
             DxfRotatedDimension updated = Entity<DxfRotatedDimension>(document, dim.Handle);
+            Assert.Equal(0.0, updated.Normal.X, 9);
+            Assert.Equal(0.0, updated.Normal.Y, 9);
+            Assert.Equal(-1.0, updated.Normal.Z, 9);
             Assert.Equal(150.0, updated.Measurement, 6);
+
+            IReadOnlyList<CadGrip> afterGrips = CadGrips.Of(updated);
+            Assert.Equal(5, afterGrips.Count);
+            Near(P(0, 0), afterGrips[0].Point);
+            Near(P(150, 0), afterGrips[1].Point);
+            Near(P(0, -30), afterGrips[2].Point);
+            Near(P(150, -30), afterGrips[3].Point);
+            Assert.InRange(afterGrips[4].Point.X, 70.0, 80.0);
+            Assert.InRange(afterGrips[4].Point.Y, -35.0, -25.0);
+
+            // Dragging the text grip also preserves Normal = (0, 0, -1) and places text in world space.
+            Assert.True(document.GripDrag(dim.Handle, 4, P(75, -45)).Succeeded);
+            DxfRotatedDimension afterText = Entity<DxfRotatedDimension>(document, dim.Handle);
+            Assert.Equal(-1.0, afterText.Normal.Z, 9);
+            Near(new GeoPoint3(75, -45, 0), afterText.TextPosition, 1E-6);
+            Near(P(75, -45), CadGrips.Of(afterText)[4].Point, 1E-6);
             AssertReopens(document);
         }
 
@@ -403,6 +422,22 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(12, 0, 0), rad.ChordPoint, 1E-6);
             Assert.Equal(10.0, rad.Measurement, 6);
             AssertReopens(document);
+
+            // AutoCAD 2021 (gp60a-probe RAD_B -> RAD_AC): off-axis drag of center (120,60)->(125,65) with text at (135,60)
+            // aims the chord along (125,65)->(135,60) and keeps radius 10 -> 15=(133.944 60.5279 0.0).
+            CadDocument offAxisDoc = Blank();
+            CadCommandSession offAxisSession = Session(offAxisDoc);
+            Run(offAxisSession, "C", P(120, 60), "10");
+            Run(offAxisSession, "DRA", P(130, 60), P(135, 60));
+            DxfRadialDimension offRad = Assert.Single(All<DxfRadialDimension>(offAxisDoc.ModelSpace));
+            offRad.TextPosition = new GeoPoint3(135, 60, 0);
+
+            Assert.True(offAxisDoc.GripDrag(offRad.Handle, 1, P(125, 65)).Succeeded);
+            offRad = Entity<DxfRadialDimension>(offAxisDoc, offRad.Handle);
+            Near(new GeoPoint3(125, 65, 0), offRad.Center);
+            Near(new GeoPoint3(133.94427191, 60.527864045, 0), offRad.ChordPoint, 1E-5);
+            Assert.Equal(10.0, offRad.Measurement, 6);
+            AssertReopens(offAxisDoc);
         }
 
         [Fact]

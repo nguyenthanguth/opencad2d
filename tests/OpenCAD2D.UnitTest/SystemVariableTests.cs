@@ -399,6 +399,7 @@ namespace OpenCAD2D.UnitTest
                     "GFCLRSTATE",
                     "GFNAME",
                     "GFSHIFT",
+                    "GRIPBLOCK",
                     "HIGHLIGHT",
                     "HPANG",
                     "HPANNOTATIVE",

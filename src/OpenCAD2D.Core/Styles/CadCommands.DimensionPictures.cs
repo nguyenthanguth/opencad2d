@@ -59,12 +59,28 @@ namespace OpenCAD2D
                 old.Erase();
             }
 
+            Recorded(dimension, picture);
+
+            if (dimension.Normal.Z < 0.0)
+            {
+                PlacePictureInOcs(dimension.Normal, picture);
+            }
+
             Fill(block, picture);
 
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
-            Recorded(dimension, picture);
             return true;
+        }
+
+        private static void PlacePictureInOcs(GeoVector3 normal, List<DxfEntity> picture)
+        {
+            GeoTransform3 toOcs = DxfDimension.Frame(normal, true);
+
+            foreach (DxfEntity entity in picture)
+            {
+                entity.TransformBy(toOcs);
+            }
         }
 
         /// <summary>
@@ -305,7 +321,7 @@ namespace OpenCAD2D
                         P2(rotated.XLine1Point),
                         P2(rotated.XLine2Point),
                         P2(rotated.DimLinePoint),
-                        rotated.Rotation
+                        rotated.Normal.Z < 0.0 ? Math.PI - rotated.Rotation : rotated.Rotation
                     );
                 case DxfAlignedDimension aligned:
                     GeoPoint2 a = P2(aligned.XLine1Point);
@@ -404,6 +420,11 @@ namespace OpenCAD2D
             var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
             double measured = Math.Abs((p2 - p1).X * along.X + (p2 - p1).Y * along.Y);
             double oblique = ObliqueOf(dimension);
+
+            if (dimension.Normal.Z < 0.0)
+            {
+                oblique = -oblique;
+            }
 
             if (!IsFiniteNumber(oblique))
             {

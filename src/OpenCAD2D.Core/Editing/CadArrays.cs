@@ -87,7 +87,7 @@ namespace OpenCAD2D
         /// The array an INSERT is, read from the drawing's network: its record where the INSERT carries a dependency of an
         /// action whose body is an array's and that names the INSERT; null for any other entity.
         /// </summary>
-        internal static Record Find(DxfDatabase database, DxfEntity entity)
+        internal static Record Find(DxfDatabase database, DxfEntity entity, bool collectModifyActions = true)
         {
             if (!(entity is DxfBlockReference) || !database.File.HoldsObjects)
             {
@@ -112,7 +112,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                Record record = Read(file, action);
+                Record record = Read(file, action, collectModifyActions);
 
                 if (
                     record != null
@@ -127,7 +127,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>An action read; null where its body is not an array's or it has no dependency on an INSERT.</summary>
-        private static Record Read(DxfFile file, DxfItem action)
+        private static Record Read(DxfFile file, DxfItem action, bool collectModifyActions = true)
         {
             var record = new Record { Action = action };
             CollectOwned(file, action, record);
@@ -140,38 +140,41 @@ namespace OpenCAD2D
             // R2010 (AC1024) stores action parameters under AcDbAssocParamBasedActionBody on the body instead of the action.
             if (record.Parameters.Count == 0)
             {
-                CollectOwned(file, record.Body, record);
+                CollectOwned(file, record.Body, record, stopAtSubclass: "AcDbAssocArrayActionBody");
             }
 
-            // Collect any ACDBASSOCARRAYMODIFYACTIONBODY actions referenced by overridden items.
-            var seenModify = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (DxfTypedValue group in record.Body.Groups)
+            if (collectModifyActions)
             {
-                if (group.TypeCode != 330)
+                // Collect any ACDBASSOCARRAYMODIFYACTIONBODY actions referenced by overridden items.
+                var seenModify = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (DxfTypedValue group in record.Body.Groups)
                 {
-                    continue;
-                }
+                    if (group.TypeCode != 330)
+                    {
+                        continue;
+                    }
 
-                string h = group.Value.Trim();
+                    string h = group.Value.Trim();
 
-                if (h == "0" || !seenModify.Add(h))
-                {
-                    continue;
-                }
+                    if (h == "0" || !seenModify.Add(h))
+                    {
+                        continue;
+                    }
 
-                DxfItem modBody = file.ObjectItem(h);
+                    DxfItem modBody = file.ObjectItem(h);
 
-                if (modBody == null || modBody.IsRemoved || modBody.Type != ModifyBodyType)
-                {
-                    continue;
-                }
+                    if (modBody == null || modBody.IsRemoved || modBody.Type != ModifyBodyType)
+                    {
+                        continue;
+                    }
 
-                DxfItem modAction = file.ObjectItem(file.OwnerOf(modBody) ?? string.Empty);
+                    DxfItem modAction = file.ObjectItem(file.OwnerOf(modBody) ?? string.Empty);
 
-                if (modAction != null && !modAction.IsRemoved && modAction.Type == "ACDBASSOCACTION")
-                {
-                    record.ModifyActions.Add(modAction);
+                    if (modAction != null && !modAction.IsRemoved && modAction.Type == "ACDBASSOCACTION")
+                    {
+                        record.ModifyActions.Add(modAction);
+                    }
                 }
             }
 
@@ -211,10 +214,15 @@ namespace OpenCAD2D
             return record.InsertHandle == null ? null : record;
         }
 
-        private static void CollectOwned(DxfFile file, DxfItem owner, Record record)
+        private static void CollectOwned(DxfFile file, DxfItem owner, Record record, string stopAtSubclass = null)
         {
             foreach (DxfTypedValue group in owner.Groups)
             {
+                if (stopAtSubclass != null && group.TypeCode == 100 && group.Value.Trim() == stopAtSubclass)
+                {
+                    break;
+                }
+
                 if (group.TypeCode != 360)
                 {
                     continue;

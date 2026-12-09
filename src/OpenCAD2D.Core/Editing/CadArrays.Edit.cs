@@ -300,7 +300,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            Record record = Find(database, insert);
+            Record record = Find(database, insert, collectModifyActions: false);
 
             if (record == null)
             {
@@ -370,8 +370,15 @@ namespace OpenCAD2D
         /// <summary>
         /// The array an INSERT is, read back from a database: its kind, parameters and items as the action and its body hold
         /// them. Null where the INSERT is no array, or its parameters are not ones this reads (a kind it does not know).
+        /// When <paramref name="readItems"/> is false, rectangular and polar arrays skip reading individual item records
+        /// (O(1) parameter read) and path arrays read only the handful of items needed to place path parameter grips.
         /// </summary>
-        internal static CadAssocArray ReadArray(DxfDatabase database, Record record, out List<CadArrayItem> items)
+        internal static CadAssocArray ReadArray(
+            DxfDatabase database,
+            Record record,
+            out List<CadArrayItem> items,
+            bool readItems = true
+        )
         {
             items = new List<CadArrayItem>();
             DxfFile file = database.File;
@@ -488,31 +495,50 @@ namespace OpenCAD2D
                     break;
             }
 
-            DxfBlockReference arrayInsert =
-                record.InsertHandle != null
-                && database.TryGetObject(record.InsertHandle, out DxfDBObject foundInsert)
-                && foundInsert is DxfBlockReference foundRef
-                && !foundRef.IsErased
-                    ? foundRef
-                    : null;
-            DxfBlockTableRecord mainSource = SourceBlock(database, record, arrayInsert);
-            Dictionary<string, DxfBlockReference> itemInserts = null;
-
-            if (arrayInsert?.BlockTableRecord != null)
+            if (!readItems && array.Kind != CadArrayKind.Path)
             {
-                itemInserts = new Dictionary<string, DxfBlockReference>(StringComparer.OrdinalIgnoreCase);
+                return array;
+            }
 
-                foreach (DxfEntity child in arrayInsert.BlockTableRecord)
+            DxfBlockTableRecord mainSource = null;
+            Dictionary<string, DxfBlockReference> itemInserts = null;
+            int neededPathGripItems = 0;
+
+            if (readItems)
+            {
+                DxfBlockReference arrayInsert =
+                    record.InsertHandle != null
+                    && database.TryGetObject(record.InsertHandle, out DxfDBObject foundInsert)
+                    && foundInsert is DxfBlockReference foundRef
+                    && !foundRef.IsErased
+                        ? foundRef
+                        : null;
+                mainSource = SourceBlock(database, record, arrayInsert);
+
+                if (arrayInsert?.BlockTableRecord != null)
                 {
-                    if (
-                        child is DxfBlockReference childRef
-                        && !childRef.IsErased
-                        && !string.IsNullOrEmpty(childRef.Handle)
-                    )
+                    itemInserts = new Dictionary<string, DxfBlockReference>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (DxfEntity child in arrayInsert.BlockTableRecord)
                     {
-                        itemInserts[childRef.Handle] = childRef;
+                        if (
+                            child is DxfBlockReference childRef
+                            && !childRef.IsErased
+                            && !string.IsNullOrEmpty(childRef.Handle)
+                        )
+                        {
+                            itemInserts[childRef.Handle] = childRef;
+                        }
                     }
                 }
+            }
+            else
+            {
+                neededPathGripItems =
+                    1
+                    + (!array.Divide && array.Items > 1 ? 1 : 0)
+                    + (array.Rows > 1 ? 1 : 0)
+                    + (array.Rows > 2 ? 1 : 0);
             }
 
             // The items, with their handles, matrices and any per-item overrides as the body keeps them.
@@ -528,10 +554,25 @@ namespace OpenCAD2D
                     break;
                 }
 
+                int index = WholeAt(groups, i + 2);
+                int row = WholeAt(groups, i + 3);
+                int level = WholeAt(groups, i + 4);
+
+                if (
+                    !readItems
+                    && !(
+                        level == 0
+                        && ((index == 0 && (row == 0 || row == 1 || row == array.Rows - 1)) || (index == 1 && row == 0))
+                    )
+                )
+                {
+                    continue;
+                }
+
                 int flags = WholeAt(groups, i + 5);
                 const int KnownItemFlags = 1 | 4 | 8 | 16;
 
-                if ((flags & 8) == 0 || (flags & ~KnownItemFlags) != 0)
+                if (readItems && ((flags & 8) == 0 || (flags & ~KnownItemFlags) != 0))
                 {
                     // An item AutoCAD changed in a way not read here (such as bit 2, an item moved or transformed on its own): refuse rather than silently dropping the override.
                     return null;
@@ -539,9 +580,9 @@ namespace OpenCAD2D
 
                 var item = new CadArrayItem
                 {
-                    Index = WholeAt(groups, i + 2),
-                    Row = WholeAt(groups, i + 3),
-                    Level = WholeAt(groups, i + 4),
+                    Index = index,
+                    Row = row,
+                    Level = level,
                     Erased = (flags & 1) != 0,
                 };
 
@@ -595,6 +636,11 @@ namespace OpenCAD2D
                 }
 
                 items.Add(item);
+
+                if (!readItems && items.Count >= neededPathGripItems)
+                {
+                    break;
+                }
             }
 
             return array;

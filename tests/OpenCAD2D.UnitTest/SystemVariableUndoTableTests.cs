@@ -162,6 +162,8 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "LAYOUTREGENCTL", "0", 0, true };
             yield return new object[] { "TRIMMODE", "0", 0, true };
             yield return new object[] { "CHAMMODE", "1", 1, true };
+            // App-kept grip setting (Registry-saved in AutoCAD 2021; not undone by U).
+            yield return new object[] { "GRIPBLOCK", "1", 1, false };
         }
 
         [Theory]

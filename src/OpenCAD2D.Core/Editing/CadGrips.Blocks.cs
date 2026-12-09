@@ -304,7 +304,7 @@ namespace OpenCAD2D
 
             DxfDatabase database = insert.Item?.File?.Database;
 
-            if (database != null && CadArrays.Find(database, insert) != null)
+            if (database != null && CadArrays.Find(database, insert, collectModifyActions: false) != null)
             {
                 return;
             }
@@ -321,7 +321,14 @@ namespace OpenCAD2D
                 visited.Add(definition.Name);
             }
 
-            CollectBlockSubEntityGrips(definition, insert.BlockTransform, unitsPerPixel, 0, visited, grips);
+            var grid = new GripPointGrid(Tolerance.Default.EqualPoint);
+
+            for (int i = 0; i < grips.Count; i++)
+            {
+                grid.AddIfDistinct(grips[i].Point);
+            }
+
+            CollectBlockSubEntityGrips(definition, insert.BlockTransform, unitsPerPixel, 0, visited, grid, grips);
         }
 
         private static void CollectBlockSubEntityGrips(
@@ -330,6 +337,7 @@ namespace OpenCAD2D
             double unitsPerPixel,
             int depth,
             HashSet<string> visited,
+            GripPointGrid grid,
             List<CadGrip> grips
         )
         {
@@ -340,7 +348,6 @@ namespace OpenCAD2D
 
             double scale = TransformScale2d(toWorld);
             double childUpp = scale > 1E-12 ? unitsPerPixel / scale : unitsPerPixel;
-            double tol = Tolerance.Default.EqualPoint;
 
             foreach (DxfEntity child in definition)
             {
@@ -367,6 +374,7 @@ namespace OpenCAD2D
                             unitsPerPixel,
                             depth + 1,
                             visited,
+                            grid,
                             grips
                         );
 
@@ -387,7 +395,7 @@ namespace OpenCAD2D
                     GeoPoint3 worldPt = toWorld.Transform(new GeoPoint3(cg.Point.X, cg.Point.Y, 0.0));
                     var pt = new GeoPoint2(worldPt.X, worldPt.Y);
 
-                    if (HasGripNear(grips, pt, tol))
+                    if (!grid.AddIfDistinct(pt))
                     {
                         continue;
                     }
@@ -410,17 +418,93 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool HasGripNear(List<CadGrip> grips, GeoPoint2 point, double tol)
+        private sealed class GripPointGrid
         {
-            for (int i = 0; i < grips.Count; i++)
+            private readonly double _tolerance;
+            private readonly double _inverseCell;
+            private readonly Dictionary<CellKey, List<GeoPoint2>> _cells = new Dictionary<CellKey, List<GeoPoint2>>();
+
+            public GripPointGrid(double tolerance)
             {
-                if ((grips[i].Point - point).Length <= tol)
-                {
-                    return true;
-                }
+                _tolerance = tolerance;
+                _inverseCell = tolerance > 0.0 ? 0.5 / tolerance : 0.5E9;
             }
 
-            return false;
+            public bool AddIfDistinct(GeoPoint2 point)
+            {
+                long cx = CellOf(point.X);
+                long cy = CellOf(point.Y);
+
+                for (long dx = -1; dx <= 1; dx++)
+                {
+                    for (long dy = -1; dy <= 1; dy++)
+                    {
+                        if (_cells.TryGetValue(new CellKey(cx + dx, cy + dy), out List<GeoPoint2> bucket))
+                        {
+                            for (int i = 0; i < bucket.Count; i++)
+                            {
+                                if ((bucket[i] - point).Length <= _tolerance)
+                                {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                var key = new CellKey(cx, cy);
+
+                if (!_cells.TryGetValue(key, out List<GeoPoint2> cell))
+                {
+                    cell = new List<GeoPoint2>(1);
+                    _cells[key] = cell;
+                }
+
+                cell.Add(point);
+                return true;
+            }
+
+            private long CellOf(double value)
+            {
+                const double MaxCell = 1E15;
+                double scaled = Math.Floor(value * _inverseCell);
+
+                if (double.IsNaN(scaled) || scaled <= -MaxCell)
+                {
+                    return (long)-MaxCell;
+                }
+
+                if (scaled >= MaxCell)
+                {
+                    return (long)MaxCell;
+                }
+
+                return (long)scaled;
+            }
+
+            private readonly struct CellKey : IEquatable<CellKey>
+            {
+                private readonly long _x;
+                private readonly long _y;
+
+                public CellKey(long x, long y)
+                {
+                    _x = x;
+                    _y = y;
+                }
+
+                public bool Equals(CellKey other) => _x == other._x && _y == other._y;
+
+                public override bool Equals(object obj) => obj is CellKey other && Equals(other);
+
+                public override int GetHashCode()
+                {
+                    unchecked
+                    {
+                        return (_x.GetHashCode() * 397) ^ _y.GetHashCode();
+                    }
+                }
+            }
         }
 
         private static double TransformScale2d(GeoTransform3 transform)
@@ -431,33 +515,35 @@ namespace OpenCAD2D
             return Math.Sqrt(area);
         }
 
-        /// <summary>
-        /// Emits parameter grips for an associative array (<c>ARRAYRECT</c>, <c>ARRAYPOLAR</c>, <c>ARRAYPATH</c>),
-        /// leaving the base point (<see cref="CadGripKind.Insertion"/>) intact.
-        /// </summary>
-        private static void AssociativeArrayGrips(DxfBlockReference insert, List<CadGrip> grips)
+        /// <summary>Reads an associative array's parameters once for grip computation without scanning all item records.</summary>
+        private static CadAssocArray TryReadAssociativeArrayForGrips(
+            DxfBlockReference insert,
+            out List<CadArrayItem> items
+        )
         {
+            items = null;
             DxfDatabase database = insert.Item?.File?.Database;
 
             if (database == null || !CadArrays.Holds(database))
             {
-                return;
+                return null;
             }
 
-            CadArrays.Record record = CadArrays.Find(database, insert);
+            CadArrays.Record record = CadArrays.Find(database, insert, collectModifyActions: false);
+            return record == null ? null : CadArrays.ReadArray(database, record, out items, readItems: false);
+        }
 
-            if (record == null)
-            {
-                return;
-            }
-
-            CadAssocArray array = CadArrays.ReadArray(database, record, out List<CadArrayItem> items);
-
-            if (array == null)
-            {
-                return;
-            }
-
+        /// <summary>
+        /// Emits parameter grips for an associative array (<c>ARRAYRECT</c>, <c>ARRAYPOLAR</c>, <c>ARRAYPATH</c>),
+        /// leaving the base point (<see cref="CadGripKind.Insertion"/>) intact.
+        /// </summary>
+        private static void AssociativeArrayGrips(
+            DxfBlockReference insert,
+            CadAssocArray array,
+            List<CadArrayItem> items,
+            List<CadGrip> grips
+        )
+        {
             GeoTransform3 toWorld = insert.BlockTransform;
             double least = Tolerance.Default.EqualPoint;
 

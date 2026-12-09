@@ -433,7 +433,14 @@ namespace OpenCAD2D
 
                     // AutoCAD 2021 leaves the insertion grip out where a custom grip stands on it: a point parameter at the
                     // block's origin or the base grip of a polar parameter at it gave one grip there, not two (plugin GhDy3a).
-                    GeoPoint3 insertion = CadArrays.InsertionPointOf(insert);
+                    CadAssocArray assocArray = TryReadAssociativeArrayForGrips(
+                        insert,
+                        out List<CadArrayItem> assocItems
+                    );
+                    GeoPoint3 insertion =
+                        assocArray != null && assocArray.Kind == CadArrayKind.Polar
+                            ? insert.BlockTransform.Transform(assocArray.Origin)
+                            : insert.Position;
 
                     if (
                         !grips.Exists(g =>
@@ -448,7 +455,10 @@ namespace OpenCAD2D
                     ClipGrips(insert, (kind, at, way) => grips.Add(new CadGrip(grips.Count, kind, at, way)));
 
                     // Associative array parameter grips (rectangular, polar and path arrays).
-                    AssociativeArrayGrips(insert, grips);
+                    if (assocArray != null)
+                    {
+                        AssociativeArrayGrips(insert, assocArray, assocItems, grips);
+                    }
 
                     // Visible, position-unlocked attributes carry their own grips even when GRIPBLOCK = 0.
                     BlockAttributeGrips(insert, grips);

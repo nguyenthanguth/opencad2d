@@ -176,12 +176,6 @@ namespace OpenCAD2D
 
                 var changed = (DxfDimension)s.Document.FindEntity(handle);
                 CadCommands.OwnPicture(s.Database, changed);
-
-                if (changed.Normal.Z < 0.0)
-                {
-                    CadCommands.UprightMirroredDimension(changed);
-                }
-
                 MoveDimensionPoint(changed, gripIndex, to);
 
                 if (!CadCommands.Redraw(changed))

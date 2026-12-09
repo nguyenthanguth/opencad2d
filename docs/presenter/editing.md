@@ -4866,6 +4866,8 @@ The grips of the xline and the ray stand 60 pixels from the base point as the ca
 where a caller has no view, as `CadGrips.Of(entity)` gives them), since the line has no end to put them at; zooming moves
 them, and where grips are under the cursor together the nearest is the one it is on. The grips of the multileader are those AutoCAD 2021 shows (the arrowhead, intermediate leader vertices, the landing's two ends, the words);
 the order of the grips is the presenter's, and their hover menus are described in the hover-menu section below.
+For associative arrays (`ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH`), the grip positions and visibility are OpenCAD2D's own
+parameter-grip layout and were not measured against AutoCAD 2021's GUI.
 
 The plate's line has `End 0 (0, 0)`, `End 1 (100, 0)` and `Middle 2 (50, 0)`; dragging grip 1 to (120, 0) leaves its end at
 (120, 0, 0). A dimension's grips are AutoCAD 2021's, and dragging one rewrites its points of definition and draws its

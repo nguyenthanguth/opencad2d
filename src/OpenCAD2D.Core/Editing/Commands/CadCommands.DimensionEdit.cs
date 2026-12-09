@@ -993,15 +993,21 @@ namespace OpenCAD2D
             switch (dimension)
             {
                 case DxfRotatedDimension rotated when withLine:
-                    rotated.DimLinePoint = P3(
-                        LineUnder(P2(rotated.XLine2Point), rotated.Rotation, ObliqueOf(rotated), at)
-                    );
+                {
+                    bool below = rotated.Normal.Z < 0.0;
+                    double rotation = below ? Math.PI - rotated.Rotation : rotated.Rotation;
+                    double oblique = below ? -ObliqueOf(rotated) : ObliqueOf(rotated);
+                    rotated.DimLinePoint = P3(LineUnder(P2(rotated.XLine2Point), rotation, oblique, at));
                     break;
+                }
                 case DxfAlignedDimension aligned when withLine:
+                {
                     GeoPoint2 a = P2(aligned.XLine1Point);
                     GeoPoint2 b = P2(aligned.XLine2Point);
-                    aligned.DimLinePoint = P3(LineUnder(b, Math.Atan2(b.Y - a.Y, b.X - a.X), ObliqueOf(aligned), at));
+                    double oblique = aligned.Normal.Z < 0.0 ? -ObliqueOf(aligned) : ObliqueOf(aligned);
+                    aligned.DimLinePoint = P3(LineUnder(b, Math.Atan2(b.Y - a.Y, b.X - a.X), oblique, at));
                     break;
+                }
                 case DxfPoint3AngularDimension three when withLine:
                     at = OnArcUnder(dimension, data, P2(three.CenterPoint), at);
                     three.ArcPoint = P3(ArcUnder(P2(three.CenterPoint), P2(three.ArcPoint), at, 0.0));
