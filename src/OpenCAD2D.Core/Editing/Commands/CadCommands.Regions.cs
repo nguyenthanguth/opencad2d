@@ -344,7 +344,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Expands spline-fitted or curve-fitted heavy 2D polylines into their drawn <see cref="DxfLine"/> and <see cref="DxfArc"/>
         /// segments so <see cref="DxfRegionShape.Create"/> accepts them (its converter rejects spline-fitted heavy polylines).
-        /// Remove when Lib carries ghfu24's AcisBody check.
+        /// Remove when Lib carries ghfu24's AcisInput reading fit and spline heavy polylines through Model().
         /// </summary>
         private static List<DxfCurve> ExpandForRegion(List<DxfCurve> loop)
         {
@@ -608,24 +608,44 @@ namespace OpenCAD2D
             new GeoPlane3(planeOrigin, planeNormal).GetAxes(out GeoVector3 uAxis, out GeoVector3 vAxis);
             var starts = new GeoPoint3[curves.Count];
             var ends = new GeoPoint3[curves.Count];
+            var lengths = new double[curves.Count];
+            double minLength = double.PositiveInfinity;
 
             for (int i = 0; i < curves.Count; i++)
             {
                 starts[i] = curves[i].StartPoint;
                 ends[i] = curves[i].EndPoint;
+                double len = curves[i].GetDistanceAtParameter(curves[i].EndParam);
+                lengths[i] = len;
+
+                if (len > 1E-12 && len < minLength)
+                {
+                    minLength = len;
+                }
             }
+
+            double commonStep = double.IsInfinity(minLength) ? 1E-3 : Math.Max(minLength * 1E-3, tolerance.EqualPoint);
 
             double PlaneAngle(GeoVector3 vec) => Math.Atan2(vec.DotProduct(vAxis), vec.DotProduct(uAxis));
 
-            GeoVector3 StepVector(DxfCurve curve, bool reversed)
+            GeoVector3 StepVector(int index, bool reversed)
             {
+                DxfCurve curve = curves[index];
+                GeoPoint3 anchor = reversed ? curve.EndPoint : curve.StartPoint;
+                double len = lengths[index];
+
+                if (len > 1E-12)
+                {
+                    double d = Math.Min(commonStep, len * 0.25);
+                    GeoPoint3 probe = curve.GetPointAtDist(reversed ? len - d : d);
+                    return probe - anchor;
+                }
+
                 double t0 = curve.StartParam;
                 double t1 = curve.EndParam;
                 double span = t1 - t0;
                 double dt = Math.Sign(span) * Math.Min(Math.Abs(span) * 1E-3, 1E-2);
-                GeoPoint3 anchor = reversed ? curve.EndPoint : curve.StartPoint;
-                GeoPoint3 probe = curve.GetPointAtParameter(reversed ? t1 - dt : t0 + dt);
-                return probe - anchor;
+                return curve.GetPointAtParameter(reversed ? t1 - dt : t0 + dt) - anchor;
             }
 
             double OutgoingAngle(int index, bool reversed)
@@ -636,19 +656,48 @@ namespace OpenCAD2D
 
                 if (tangent.Length <= 1E-12)
                 {
-                    tangent = StepVector(curve, reversed);
+                    tangent = StepVector(index, reversed);
                 }
 
                 return PlaneAngle(tangent);
             }
 
-            double StepAngle(int index, bool reversed) => PlaneAngle(StepVector(curves[index], reversed));
+            double SignedCurvature(int index, bool reversed)
+            {
+                DxfCurve curve = curves[index];
+
+                if (curve is DxfLine)
+                {
+                    return 0.0;
+                }
+
+                double t = reversed ? curve.EndParam : curve.StartParam;
+                GeoVector3 first = curve.GetFirstDerivative(t);
+                GeoVector3 second = curve.GetSecondDerivative(t);
+                GeoVector3 tangent = reversed ? -first : first;
+                double tu = tangent.DotProduct(uAxis);
+                double tv = tangent.DotProduct(vAxis);
+                double speedSq = tu * tu + tv * tv;
+
+                if (speedSq <= 1E-24)
+                {
+                    return 0.0;
+                }
+
+                double au = second.DotProduct(uAxis);
+                double av = second.DotProduct(vAxis);
+                double curvature = (tu * av - tv * au) / (speedSq * Math.Sqrt(speedSq));
+                return double.IsNaN(curvature) || double.IsInfinity(curvature) ? 0.0 : curvature;
+            }
+
+            double StepAngle(int index, bool reversed) => PlaneAngle(StepVector(index, reversed));
 
             foreach (
                 List<(int Index, bool Reversed)> chain in CadBoundaryFinder.PlanarFaceLoops(
                     starts,
                     ends,
                     OutgoingAngle,
+                    SignedCurvature,
                     StepAngle,
                     tolerance
                 )

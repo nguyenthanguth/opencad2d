@@ -1742,6 +1742,7 @@ namespace OpenCAD2D
             IReadOnlyList<GeoPoint3> starts,
             IReadOnlyList<GeoPoint3> ends,
             Func<int, bool, double> outgoingAngle,
+            Func<int, bool, double> signedCurvature,
             Func<int, bool, double> stepAngle,
             Tolerance tolerance
         )
@@ -1788,10 +1789,14 @@ namespace OpenCAD2D
                 return delta;
             }
 
+            static double Sanitize(double value) => double.IsNaN(value) || double.IsInfinity(value) ? 0.0 : value;
+
             double angTol = Math.Max(tolerance.EqualVector, 1E-9);
+            double curvTol = Math.Max(tolerance.EqualVector * 1E-4, 1E-9);
             int halfCount = count * 2;
             var outgoing = new List<int>[nodeCount];
             var angles = new double[halfCount];
+            var curvatures = new double[halfCount];
             var steps = new double[halfCount];
 
             for (int e = 0; e < count; e++)
@@ -1803,10 +1808,12 @@ namespace OpenCAD2D
 
                 int fwd = e * 2;
                 int rev = fwd + 1;
-                angles[fwd] = WrapSigned(outgoingAngle(e, false));
-                steps[fwd] = WrapSigned(stepAngle(e, false));
-                angles[rev] = WrapSigned(outgoingAngle(e, true));
-                steps[rev] = WrapSigned(stepAngle(e, true));
+                angles[fwd] = WrapSigned(Sanitize(outgoingAngle(e, false)));
+                curvatures[fwd] = Sanitize(signedCurvature(e, false));
+                steps[fwd] = WrapSigned(Sanitize(stepAngle(e, false)));
+                angles[rev] = WrapSigned(Sanitize(outgoingAngle(e, true)));
+                curvatures[rev] = Sanitize(signedCurvature(e, true));
+                steps[rev] = WrapSigned(Sanitize(stepAngle(e, true)));
                 (outgoing[startNode[e]] ?? (outgoing[startNode[e]] = new List<int>(4))).Add(fwd);
                 (outgoing[endNode[e]] ?? (outgoing[endNode[e]] = new List<int>(4))).Add(rev);
             }
@@ -1831,7 +1838,8 @@ namespace OpenCAD2D
                 );
 
                 // Group outgoing half-edges whose tangent angles agree within angTol (including across the +-pi wrap),
-                // then order each tangent group by its step angle relative to the shared tangent.
+                // then order each tangent group by signed curvature first and fall back to each edge's own relative
+                // step angle only when curvatures agree within curvTol.
                 if (list.Count > 1)
                 {
                     var groups = new List<List<int>>();
@@ -1863,20 +1871,57 @@ namespace OpenCAD2D
 
                     foreach (List<int> group in groups)
                     {
-                        if (group.Count > 1)
+                        if (group.Count == 1)
                         {
-                            double sharedTangent = angles[group[0]];
-                            group.Sort(
-                                (a, b) =>
-                                {
-                                    int cmp = WrapSigned(steps[a] - sharedTangent)
-                                        .CompareTo(WrapSigned(steps[b] - sharedTangent));
-                                    return cmp != 0 ? cmp : a.CompareTo(b);
-                                }
-                            );
+                            list.Add(group[0]);
+                            continue;
                         }
 
-                        list.AddRange(group);
+                        group.Sort(
+                            (a, b) =>
+                            {
+                                int cmp = curvatures[a].CompareTo(curvatures[b]);
+                                return cmp != 0 ? cmp : a.CompareTo(b);
+                            }
+                        );
+
+                        var subGroups = new List<List<int>>();
+
+                        for (int k = 0; k < group.Count; k++)
+                        {
+                            int h = group[k];
+
+                            if (subGroups.Count > 0)
+                            {
+                                double anchor = curvatures[subGroups[subGroups.Count - 1][0]];
+                                double scale = Math.Max(1.0, Math.Max(Math.Abs(anchor), Math.Abs(curvatures[h])));
+
+                                if (curvatures[h] - anchor <= curvTol * scale)
+                                {
+                                    subGroups[subGroups.Count - 1].Add(h);
+                                    continue;
+                                }
+                            }
+
+                            subGroups.Add(new List<int> { h });
+                        }
+
+                        foreach (List<int> subGroup in subGroups)
+                        {
+                            if (subGroup.Count > 1)
+                            {
+                                subGroup.Sort(
+                                    (a, b) =>
+                                    {
+                                        int cmp = WrapSigned(steps[a] - angles[a])
+                                            .CompareTo(WrapSigned(steps[b] - angles[b]));
+                                        return cmp != 0 ? cmp : a.CompareTo(b);
+                                    }
+                                );
+                            }
+
+                            list.AddRange(subGroup);
+                        }
                     }
                 }
 

@@ -297,6 +297,148 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { 17.865, 50.0, 67.865 }, areas);
         }
 
+        [Theory]
+        [InlineData(0.0, false)]
+        [InlineData(2.0, false)]
+        [InlineData(0.0, true)]
+        [InlineData(2.0, true)]
+        public void Region_TangentArcsOfDifferentRadiiAtDegreeThreeVertex_CreatesThreeRegions(
+            double angle,
+            bool mirrorYz
+        )
+        {
+            // Reviewer probe Case 1: two arcs tangent to +X at origin (r=5 sweep 90 deg, r=10 sweep 180 deg) + 2 lines.
+            var db = new DxfDatabase("AC1032");
+            DxfCurve[] curves =
+            {
+                new DxfArc(new GeoPoint3(0, 5, 0), 5.0, -Math.PI / 2.0, 0.0),
+                new DxfArc(new GeoPoint3(0, 10, 0), 10.0, -Math.PI / 2.0, Math.PI / 2.0),
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 20, 0)),
+                new DxfLine(new GeoPoint3(5, 5, 0), new GeoPoint3(0, 20, 0)),
+            };
+
+            GeoTransform3 mirror = GeoTransform3.Mirror(new GeoPlane3(GeoPoint3.Origin, GeoVector3.XAxis));
+            GeoTransform3 rot = GeoTransform3.RotationZ(angle);
+
+            foreach (DxfCurve curve in curves)
+            {
+                if (mirrorYz)
+                {
+                    curve.TransformBy(mirror);
+                }
+
+                if (angle != 0.0)
+                {
+                    curve.TransformBy(rot);
+                }
+
+                db.ModelSpace.AppendEntity(curve);
+            }
+
+            CadDocument doc = CadDocument.From(db, "tangent-arcs.dxf");
+            CadCommandSession session = Start(doc, "REGION", curves.Select(c => c.Handle).ToArray(), Enter);
+
+            Assert.Contains("3 loops extracted.", session.History);
+            Assert.Contains("3 Regions created.", session.History);
+            double[] areas = Regions(doc).Select(r => Math.Round(r.GetRegionShape().Area, 3)).OrderBy(a => a).ToArray();
+            Assert.Equal(new[] { 57.135, 99.945, 157.080 }, areas);
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.7)]
+        [InlineData(2.0)]
+        [InlineData(4.0)]
+        public void Region_TangentArcsCaseTwoAtDegreeThreeVertex_CreatesThreeRegions(double angle)
+        {
+            // Reviewer probe Case 2: r=5 sweep 180 deg, r=10 sweep 270 deg + 2 lines -> 3 regions (39.270, 196.350, 235.619).
+            var db = new DxfDatabase("AC1032");
+            DxfCurve[] curves =
+            {
+                new DxfArc(new GeoPoint3(0, 5, 0), 5.0, -Math.PI / 2.0, Math.PI / 2.0),
+                new DxfArc(new GeoPoint3(0, 10, 0), 10.0, -Math.PI / 2.0, Math.PI),
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, 10, 0)),
+                new DxfLine(new GeoPoint3(-10, 10, 0), new GeoPoint3(0, 10, 0)),
+            };
+
+            GeoTransform3 rot = GeoTransform3.RotationZ(angle);
+
+            foreach (DxfCurve curve in curves)
+            {
+                if (angle != 0.0)
+                {
+                    curve.TransformBy(rot);
+                }
+
+                db.ModelSpace.AppendEntity(curve);
+            }
+
+            CadDocument doc = CadDocument.From(db, "tangent-arcs-2.dxf");
+            CadCommandSession session = Start(doc, "REGION", curves.Select(c => c.Handle).ToArray(), Enter);
+
+            Assert.Contains("3 loops extracted.", session.History);
+            Assert.Contains("3 Regions created.", session.History);
+            double[] areas = Regions(doc).Select(r => Math.Round(r.GetRegionShape().Area, 3)).OrderBy(a => a).ToArray();
+            Assert.Equal(new[] { 39.270, 196.350, 235.619 }, areas);
+        }
+
+        [Fact]
+        public void PlanarFaceLoops_EqualCurvatureWithTangentNoise_OrdersByEachEdgesOwnRelativeStep()
+        {
+            // Two parallel edges between (0,0) and (10,0) with equal curvature (0) and tangent angles within angTol (5E-6 <= 1E-5):
+            // e0 leaves (0,0) at angle 0 bending left (+1E-6); e1 leaves at +5E-6 bending right (-1E-6 from its own tangent).
+            // Measuring against the group's sharedTangent (0) would put e0 before e1 and produce 0 loops; measuring each
+            // edge against its own tangent puts e1 before e0 and extracts all 3 simple cycles ({e0,e1}, {e0,e2,e3}, {e1,e2,e3}).
+            GeoPoint3[] starts =
+            {
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(10, 0, 0),
+            };
+            GeoPoint3[] ends =
+            {
+                new GeoPoint3(10, 0, 0),
+                new GeoPoint3(10, 0, 0),
+                new GeoPoint3(0, 10, 0),
+                new GeoPoint3(0, 10, 0),
+            };
+
+            double OutgoingAngle(int i, bool rev) =>
+                (i, rev) switch
+                {
+                    (0, false) => 0.0,
+                    (0, true) => Math.PI,
+                    (1, false) => 5E-6,
+                    (1, true) => Math.PI,
+                    (2, false) => Math.PI / 2.0,
+                    (2, true) => -Math.PI / 2.0,
+                    (3, false) => 3.0 * Math.PI / 4.0,
+                    _ => -Math.PI / 4.0,
+                };
+
+            double StepAngle(int i, bool rev) =>
+                (i, rev) switch
+                {
+                    (0, false) => 1E-6,
+                    (0, true) => Math.PI - 1E-6,
+                    (1, false) => 4E-6,
+                    (1, true) => Math.PI + 1E-6,
+                    _ => OutgoingAngle(i, rev),
+                };
+
+            List<List<(int Index, bool Reversed)>> loops = CadBoundaryFinder.PlanarFaceLoops(
+                starts,
+                ends,
+                OutgoingAngle,
+                (_, _) => 0.0,
+                StepAngle,
+                Tolerance.Default
+            );
+
+            Assert.Equal(3, loops.Count);
+        }
+
         [Fact]
         public void Region_HeavyPolyline2dFitAndSpline_ClosedAndOpenWithLine_CreatesRegions()
         {
@@ -710,21 +852,32 @@ namespace OpenCAD2D.UnitTest
                 l.StartsWith("Moments of inertia:", StringComparison.Ordinal)
             );
 
-            // Analytical 3D bounding box on a tilted circular region (radius 100 tilted 45 deg about diagonal axis (1,1,0)).
+            // Analytical 3D bounding box on a tilted circular region (radius 100 at (30,40), tilted 45 deg about (1,1,0));
+            // the old 720-sample box missed X/Y extremes by 7.3E-4 (visible at LUPREC 4).
             var dbDisc = new DxfDatabase("AC1032");
             DxfRegionShape discShape = DxfRegionShape.Create(
-                new DxfCurve[] { new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 100.0) },
+                new DxfCurve[] { new DxfCircle(new GeoPoint3(30, 40, 0), GeoVector3.ZAxis, 100.0) },
                 null,
                 Tolerance.Default
             );
             DxfUnknownEntity disc = DxfUnknownEntity.CreateRegion(discShape, dbDisc);
-            disc.TransformBy(GeoTransform3.RotationAxis(GeoPoint3.Origin, new GeoVector3(1, 1, 0), Math.PI / 4.0));
+            GeoTransform3 tilt = GeoTransform3.RotationAxis(GeoPoint3.Origin, new GeoVector3(1, 1, 0), Math.PI / 4.0);
+            disc.TransformBy(tilt);
             dbDisc.ModelSpace.AppendEntity(disc);
-            CadMassProperties mpDisc = CadMassProperties.Of(new[] { disc.GetRegionShape() }, Tolerance.Default);
-            double expectedZ = 100.0 * Math.Sin(Math.PI / 4.0);
+            DxfRegionShape tiltedDisc = disc.GetRegionShape();
+            CadMassProperties mpDisc = CadMassProperties.Of(new[] { tiltedDisc }, Tolerance.Default);
+            GeoPoint3 c = tilt.Transform(new GeoPoint3(30, 40, 0));
+            GeoVector3 n = tiltedDisc.Normal / tiltedDisc.Normal.Length;
+            double rx = 100.0 * Math.Sqrt(1.0 - n.X * n.X);
+            double ry = 100.0 * Math.Sqrt(1.0 - n.Y * n.Y);
+            double rz = 100.0 * Math.Sqrt(1.0 - n.Z * n.Z);
             Assert.False(mpDisc.IsOnXyPlane);
-            Assert.Equal(-expectedZ, mpDisc.BoxMin3.Z, 9);
-            Assert.Equal(expectedZ, mpDisc.BoxMax3.Z, 9);
+            Assert.Equal(c.X - rx, mpDisc.BoxMin3.X, 6);
+            Assert.Equal(c.X + rx, mpDisc.BoxMax3.X, 6);
+            Assert.Equal(c.Y - ry, mpDisc.BoxMin3.Y, 6);
+            Assert.Equal(c.Y + ry, mpDisc.BoxMax3.Y, 6);
+            Assert.Equal(c.Z - rz, mpDisc.BoxMin3.Z, 6);
+            Assert.Equal(c.Z + rz, mpDisc.BoxMax3.Z, 6);
         }
     }
 }
