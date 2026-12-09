@@ -253,7 +253,7 @@ namespace OpenCAD2D.Wpf
                         _include,
                         _session?.Tolerance ?? Tolerance.Default
                     );
-            string line = _quick.Apply(matched, _append);
+            string line = _quick.Apply(matched, _append, _session);
             _session?.Write(line);
             return line;
         }
@@ -534,6 +534,18 @@ namespace OpenCAD2D.Wpf
 
             int at = Results.IndexOf(_current);
             CadFindResult found = _current.Result;
+
+            if (!found.CanReplace)
+            {
+                if (Results.Count > 1)
+                {
+                    Current = Results[(at + 1) % Results.Count];
+                    Zoom();
+                }
+
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
             string key = Key(found);
             _cursors.TryGetValue(key, out int from);
             CadEditResult result = CadFind.Replace(
@@ -543,10 +555,11 @@ namespace OpenCAD2D.Wpf
                 _replaceWith,
                 Options,
                 from,
-                out int next
+                out int next,
+                out int replaced
             );
 
-            if (result.Succeeded)
+            if (result.Succeeded && replaced > 0)
             {
                 _cursors[key] = next;
             }
@@ -555,21 +568,21 @@ namespace OpenCAD2D.Wpf
 
             if (Results.Count > 0)
             {
-                Current = Results[Math.Min(Math.Max(at, 0), Results.Count - 1)];
+                int target = replaced == 0 && result.Succeeded && Results.Count > 1 ? (at + 1) % Results.Count : at;
+                Current = Results[Math.Min(Math.Max(target, 0), Results.Count - 1)];
             }
 
             return result;
         }
 
-        /// <summary>Replace All: the text replaced in every result, saying how many on the command line; where there is none, nothing is done and no undo step is made.</summary>
+        /// <summary>Replace All: the text replaced in every replaceable result, saying how many on the command line; where there is none, nothing is done and no undo step is made.</summary>
         /// <returns>What came of it.</returns>
         public CadEditResult ReplaceAll()
         {
             _cursors.Clear();
             Search();
-            int matches = Results.Sum(r => r.Result.Count);
 
-            if (matches == 0)
+            if (Results.Count == 0)
             {
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
@@ -579,12 +592,13 @@ namespace OpenCAD2D.Wpf
                 Results.Select(r => r.Result).ToList(),
                 _findWhat,
                 _replaceWith,
-                Options
+                Options,
+                out int replaced
             );
 
-            if (result.Succeeded)
+            if (result.Succeeded && replaced > 0)
             {
-                _session?.Write(matches.ToString(CultureInfo.InvariantCulture) + " match(es) replaced.");
+                _session?.Write(replaced.ToString(CultureInfo.InvariantCulture) + " match(es) replaced.");
             }
 
             Search();
@@ -640,13 +654,15 @@ namespace OpenCAD2D.Wpf
             _searched = _findWhat;
         }
 
-        /// <summary>Which text a result is of: its object and, in a table, its cell.</summary>
+        /// <summary>Which text a result is of: its object and, in a table or multi-field object, its cell or part.</summary>
         private static string Key(CadFindResult result) =>
             result.Target
             + "|"
             + result.Row.ToString(CultureInfo.InvariantCulture)
             + "|"
-            + result.Column.ToString(CultureInfo.InvariantCulture);
+            + result.Column.ToString(CultureInfo.InvariantCulture)
+            + "|"
+            + result.Part;
 
         /// <summary>The result with only the matches Replace has not passed counted; null where none is left.</summary>
         private CadFindResult Left(CadFindResult result)
@@ -671,7 +687,9 @@ namespace OpenCAD2D.Wpf
                     result.Target,
                     result.Row,
                     result.Column,
-                    count
+                    count,
+                    result.Part,
+                    result.CanReplace
                 );
         }
 

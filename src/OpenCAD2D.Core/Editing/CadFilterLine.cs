@@ -571,23 +571,22 @@ namespace OpenCAD2D
 
         internal static int TransparencyRankOf(DxfTransparency transparency) =>
             transparency.IsByBlock ? TransparencyByBlock
-            : transparency.IsByAlpha
-                ? (int)Math.Round((255 - transparency.Alpha) * 100.0 / 255.0, MidpointRounding.AwayFromZero)
+            : transparency.IsByAlpha ? CadLayerEditor.TransparencyPercent(transparency)
             : TransparencyByLayer;
 
         /// <summary>The transparency as group 440 holds it: 0 for ByLayer, 0x01000000 for ByBlock, 0x02000000 and the alpha otherwise.</summary>
         internal int TransparencyValue =>
             _numbers[0] == TransparencyByLayer ? 0
             : _numbers[0] == TransparencyByBlock ? 0x01000000
-            : 0x02000000 | (int)Math.Round(255.0 * (100.0 - _numbers[0]) / 100.0, MidpointRounding.AwayFromZero);
+            : 0x02000000 | CadLayerEditor.TransparencyFromPercent((int)_numbers[0]).Alpha;
 
         /// <summary>The words of a transparency as group 440 holds it: ByLayer, ByBlock, or the per cent the alpha comes to.</summary>
         internal static string TransparencyFromValue(int value) =>
             (value & 0x03000000) == 0x01000000 ? "ByBlock"
             : (value & 0x03000000) == 0x02000000
-                ? ((int)Math.Round((255 - (value & 0xFF)) * 100.0 / 255.0, MidpointRounding.AwayFromZero)).ToString(
-                    CultureInfo.InvariantCulture
-                )
+                ? CadLayerEditor
+                    .TransparencyPercent(new DxfTransparency((byte)(value & 0xFF)))
+                    .ToString(CultureInfo.InvariantCulture)
             : "ByLayer";
 
         internal static bool TryFind(string name, out CadFilterProperty property)

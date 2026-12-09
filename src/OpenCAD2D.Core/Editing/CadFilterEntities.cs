@@ -171,9 +171,9 @@ namespace OpenCAD2D
                     text = (entity as DxfDimension)?.DimensionStyleName;
                     return text != null;
                 case CadFilterProperty.Elevation:
-                    return entity is DxfPolyline lw ? Set(lw.Elevation, out numbers)
-                        : entity is DxfPolyline2d old ? Set(old.Elevation, out numbers)
-                        : entity is DxfHatch hatch && Set(hatch.Elevation, out numbers);
+                    return entity is DxfPolyline lw
+                        ? Set(lw.Elevation, out numbers)
+                        : entity is DxfPolyline2d old && Set(old.Elevation, out numbers);
                 case CadFilterProperty.HatchPatternName:
                     text = (entity as DxfHatch)?.PatternName;
                     return text != null;
@@ -208,12 +208,8 @@ namespace OpenCAD2D
                         ? Set(rotated.Rotation, out numbers)
                         : entity is DxfMText mrotated && Set(mrotated.Rotation, out numbers);
                 case CadFilterProperty.Thickness:
-                    return entity is DxfLine line ? Set(line.Thickness, out numbers)
-                        : entity is DxfCircle disc ? Set(disc.Thickness, out numbers)
-                        : entity is DxfArc curve ? Set(curve.Thickness, out numbers)
-                        : entity is DxfDBText word ? Set(word.Thickness, out numbers)
-                        : entity is DxfDBPoint dot ? Set(dot.Thickness, out numbers)
-                        : entity is DxfPolyline poly && Set(poly.Thickness, out numbers);
+                    return CadPropertyEditor.TryGetThickness(entity, out double thickness)
+                        && Set(thickness, out numbers);
                 case CadFilterProperty.ViewportCenter:
                     return entity is DxfViewport viewport && Set(viewport.CenterPoint, out numbers);
                 case CadFilterProperty.MultilineStyle:
@@ -281,9 +277,16 @@ namespace OpenCAD2D
                 : entity is DxfDBText text ? text.Normal
                 : entity is DxfMText mtext ? mtext.Normal
                 : entity is DxfPolyline poly ? poly.Normal
+                : entity is DxfPolyline2d poly2d ? poly2d.Normal
                 : entity is DxfDBPoint point ? point.Normal
                 : entity is DxfBlockReference block ? block.Normal
                 : entity is DxfHatch hatch ? hatch.Normal
+                : entity is DxfEllipse ellipse ? ellipse.Normal
+                : entity is DxfSolid solid ? solid.Normal
+                : entity is DxfDimension dimension ? dimension.Normal
+                : entity is DxfLeader leader ? leader.Normal
+                : entity is DxfTolerance tolerance ? tolerance.Normal
+                : entity is DxfSpline spline ? SplineNormal(spline)
                 : (GeoVector3?)null;
 
             if (normal == null)
@@ -294,6 +297,19 @@ namespace OpenCAD2D
 
             numbers = new[] { normal.Value.X, normal.Value.Y, normal.Value.Z };
             return true;
+        }
+
+        private static GeoVector3? SplineNormal(DxfSpline spline)
+        {
+            GeoVector3 preferred = spline.Ecs.Transform(GeoVector3.ZAxis);
+            IReadOnlyList<GeoPoint3> points = spline.ControlPoints.Count > 0 ? spline.ControlPoints : spline.FitPoints;
+
+            if (DxfCurveTools.TryPlane(points, preferred, out GeoVector3 normal))
+            {
+                return normal;
+            }
+
+            return spline.IsPlanar ? preferred : (GeoVector3?)null;
         }
 
         private static bool Set(GeoPoint3 point, out double[] numbers)

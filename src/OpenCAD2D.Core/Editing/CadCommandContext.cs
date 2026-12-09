@@ -97,6 +97,12 @@ namespace OpenCAD2D
         internal string TransparentResult { get; set; }
 
         /// <summary>
+        /// The object handles a transparent command (such as 'FILTER) returns to join the interrupted command's
+        /// "Select objects:" prompt when it ends; null for none.
+        /// </summary>
+        internal IReadOnlyList<string> TransparentSelection { get; set; }
+
+        /// <summary>
         /// Asks "Select objects:" until Enter, unless objects were selected before the command started, which are taken
         /// instead; the result is <see cref="Selected"/>, those on a locked layer left out with "1 was on a locked layer." The
         /// body yields what this yields: <c>foreach (CadPrompt p in c.SelectObjects()) yield return p;</c>.
