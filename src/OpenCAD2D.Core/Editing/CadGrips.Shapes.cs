@@ -199,48 +199,6 @@ namespace OpenCAD2D
             string went
         )
         {
-            if (
-                !TryPlanEllipseDrag(
-                    ellipse,
-                    gripIndex,
-                    to,
-                    out GeoVector3 newMajor,
-                    out double ratio,
-                    out double startAngle,
-                    out double endAngle,
-                    out string refusal
-                )
-            )
-            {
-                return CadEditResult.Refuse(refusal);
-            }
-
-            GeoPoint3 c = ellipse.Center;
-            GeoVector3 normal = ellipse.Normal;
-            return Reshape(document, handle, property, was, went, () =>
-            {
-                ((DxfEllipse)document.FindEntity(handle)).Set(c, normal, newMajor, ratio, startAngle, endAngle);
-                return true;
-            });
-        }
-
-        private static bool TryPlanEllipseDrag(
-            DxfEllipse ellipse,
-            int gripIndex,
-            GeoPoint2 to,
-            out GeoVector3 newMajor,
-            out double ratio,
-            out double startAngle,
-            out double endAngle,
-            out string refusal
-        )
-        {
-            newMajor = default;
-            ratio = 0.0;
-            startAngle = 0.0;
-            endAngle = 0.0;
-            refusal = null;
-
             GeoPoint3 c = ellipse.Center;
             GeoVector3 normal = ellipse.Normal;
             GeoVector3 major = ellipse.MajorAxis;
@@ -252,8 +210,7 @@ namespace OpenCAD2D
 
             if (!(r > least) || !Guard.IsFinite(r))
             {
-                refusal = "An ellipse needs axes above nought.";
-                return false;
+                return CadEditResult.Refuse("An ellipse needs axes above nought.");
             }
 
             if (gripIndex >= 5)
@@ -267,15 +224,15 @@ namespace OpenCAD2D
 
                 if (Math.Abs(Normalize(end - start)) <= 1E-9 || Math.Abs(Normalize(end - start) - Turn) <= 1E-9)
                 {
-                    refusal = "The two ends of an elliptical arc cannot be at one angle.";
-                    return false;
+                    return CadEditResult.Refuse("The two ends of an elliptical arc cannot be at one angle.");
                 }
 
-                newMajor = major;
-                ratio = ellipse.RadiusRatio;
-                startAngle = start;
-                endAngle = end;
-                return true;
+                return Reshape(document, handle, property, was, went, () =>
+                {
+                    var e = (DxfEllipse)document.FindEntity(handle);
+                    e.Set(c, normal, major, e.RadiusRatio, start, end);
+                    return true;
+                });
             }
 
             // The dragged axis keeps its way and takes the distance of the point from the centre as its length, as a quadrant
@@ -287,8 +244,7 @@ namespace OpenCAD2D
 
             if (acrossRadius <= least || alongRadius <= least)
             {
-                refusal = "An ellipse needs axes above nought.";
-                return false;
+                return CadEditResult.Refuse("An ellipse needs axes above nought.");
             }
 
             // The longer axis is the major one: where the minor one is stretched past it, the two change places, a quarter turn.
@@ -296,12 +252,12 @@ namespace OpenCAD2D
             GeoVector3 majorWay = swapped ? normal.CrossProduct(along) : along;
             double longer = swapped ? acrossRadius : alongRadius;
             double shorter = swapped ? alongRadius : acrossRadius;
-            ratio = shorter / longer;
+            double ratio = shorter / longer;
             double startParam = ellipse.StartParam;
             double endParam = ellipse.EndParam;
             bool whole = ellipse.Closed;
             double shift = swapped ? -Math.PI / 2.0 : 0.0;
-            newMajor = majorWay.Multiply(longer);
+            GeoVector3 newMajor = majorWay.Multiply(longer);
 
             if (
                 !Guard.IsFinite(ratio)
@@ -310,14 +266,24 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(newMajor.Z)
             )
             {
-                refusal = "An ellipse needs finite axes.";
-                return false;
+                return CadEditResult.Refuse("An ellipse needs finite axes.");
             }
 
-            // The ends of an arc keep their eccentric angles (turned with the axes where those change places).
-            startAngle = whole ? 0.0 : AngleOfParameter(startParam + shift, ratio);
-            endAngle = whole ? Turn : AngleOfParameter(endParam + shift, ratio);
-            return true;
+            return Reshape(document, handle, property, was, went, () =>
+            {
+                var e = (DxfEllipse)document.FindEntity(handle);
+
+                // The ends of an arc keep their eccentric angles (turned with the axes where those change places).
+                e.Set(
+                    c,
+                    normal,
+                    newMajor,
+                    ratio,
+                    whole ? 0.0 : AngleOfParameter(startParam + shift, ratio),
+                    whole ? Turn : AngleOfParameter(endParam + shift, ratio)
+                );
+                return true;
+            });
         }
 
         /// <summary>The angle from the major axis of the point of an ellipse at a parameter, from nought up to 2 pi.</summary>

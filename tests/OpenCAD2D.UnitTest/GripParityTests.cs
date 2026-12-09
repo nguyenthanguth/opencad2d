@@ -125,6 +125,32 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(20, 5, 0), line.EndPoint);
         }
 
+        [Fact]
+        public void H3_MTextTwoCornerGripsHot_MovesBothCornersInOrder()
+        {
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 100, 0),
+                Attachment = DxfAttachmentPoint.TopLeft,
+                TextHeight = 2.5,
+                Width = 40.0,
+                Height = 20.0,
+                Contents = "Sample MText",
+            };
+            CadDocument doc = SingleEntity(mtext, out string h);
+            doc.Selection.Set(new[] { h });
+
+            // TopLeft MText grips: 0=TL (0,100), 1=TR (40,100), 2=BL (0,80), 3=BR (40,80).
+            // Stretch grips 1 and 2 together by (+10, -5): TR goes to (50, 95) and BL goes to (10, 75),
+            // so Location moves to (10, 95) with Width 40 and Height 20 (both corners moved, not only grip 1).
+            Run(GripEdit(doc, Grip(h, 1), Grip(h, 2)), P(50, 95));
+
+            var moved = Entity<DxfMText>(doc, h);
+            Near(new GeoPoint3(10, 95, 0), moved.Location, 1E-6);
+            Assert.Equal(40.0, moved.Width, 6);
+            Assert.Equal(20.0, moved.Height, 6);
+        }
+
         // --- H4: Viewport grips when Display Locked ---
 
         [Fact]
@@ -241,6 +267,56 @@ namespace OpenCAD2D.UnitTest
             Run(sBoth, Esc);
         }
 
+        [Fact]
+        public void M3_StretchPreviewMatchesCommittedResult_ForLineArcWithBothEndsAndEllipse()
+        {
+            // 1. LINE stretched at grip 1
+            CadDocument lineDoc = SingleEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)),
+                out string hLine
+            );
+            lineDoc.Selection.Set(new[] { hLine });
+            CadCommandSession sLine = GripEdit(lineDoc, Grip(hLine, 1));
+            List<string> linePreview = PreviewTests.Shapes(sLine.Prompt.Preview.Items(P(120, 35)));
+            Assert.NotEmpty(linePreview);
+            Run(sLine, P(120, 35));
+            List<string> lineCommitted = PreviewTests.Shapes(lineDoc.GetDisplay(lineDoc.ModelSpace).Items);
+            Assert.Equal(lineCommitted, linePreview);
+
+            // 2. ARC with BOTH ends (0 and 1) hot stretched together
+            CadDocument arcDoc = SingleEntity(
+                new DxfArc(new GeoPoint3(0, 0, 0), 10.0, 0.0, Math.PI / 2.0),
+                out string hArc
+            );
+            arcDoc.Selection.Set(new[] { hArc });
+            CadCommandSession sArc = GripEdit(arcDoc, Grip(hArc, 0), Grip(hArc, 1));
+            List<string> arcPreview = PreviewTests.Shapes(sArc.Prompt.Preview.Items(P(20, 0)));
+            Assert.NotEmpty(arcPreview);
+            Run(sArc, P(20, 0));
+            List<string> arcCommitted = PreviewTests.Shapes(arcDoc.GetDisplay(arcDoc.ModelSpace).Items);
+            Assert.Equal(arcCommitted, arcPreview);
+
+            // 3. ELLIPSE stretched at its major axis quadrant grip (grip 1)
+            CadDocument ellDoc = SingleEntity(
+                new DxfEllipse(
+                    new GeoPoint3(0, 0, 0),
+                    new GeoVector3(0, 0, 1),
+                    new GeoVector3(20, 0, 0),
+                    0.5,
+                    0.0,
+                    2.0 * Math.PI
+                ),
+                out string hEll
+            );
+            ellDoc.Selection.Set(new[] { hEll });
+            CadCommandSession sEll = GripEdit(ellDoc, Grip(hEll, 1));
+            List<string> ellPreview = PreviewTests.Shapes(sEll.Prompt.Preview.Items(P(35, 0)));
+            Assert.NotEmpty(ellPreview);
+            Run(sEll, P(35, 0));
+            List<string> ellCommitted = PreviewTests.Shapes(ellDoc.GetDisplay(ellDoc.ModelSpace).Items);
+            Assert.Equal(ellCommitted, ellPreview);
+        }
+
         // --- M4: Undo of Base point / Copy and clean BackTo ---
 
         [Fact]
@@ -301,9 +377,9 @@ namespace OpenCAD2D.UnitTest
         // --- L4: Grip-menu prompt options and hidden mode keywords ---
 
         [Fact]
-        public void L4_ConvertToArcAndHatchMenuPrompts_OfferOptionsAndAcceptHiddenModeKeywords()
+        public void L4_ConvertToArcAndHatchMenuPrompts_KeepPlainTextAndAcceptHiddenOptionsAndModeKeywords()
         {
-            // Convert to Arc: shows [Base point/Copy/Undo/eXit] and accepts MO to switch to ** MOVE **.
+            // Convert to Arc: keeps AutoCAD 2021's plain prompt text and accepts Base point, Copy, Undo, eXit and MO as hidden keywords.
             CadDocument rect = CadDocument.From(
                 TestDrawings.Drawing(
                     null,
@@ -317,19 +393,27 @@ namespace OpenCAD2D.UnitTest
             rect.Selection.Set(new[] { "R1" });
 
             Assert.True(sRect.StartGripAction("R1", 4, CadGripAction.ConvertToArc));
-            Assert.Equal("Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:", sRect.PromptText);
+            Assert.Equal("Specify midpoint of arc segment:", sRect.PromptText);
+            Run(sRect, "B", P(0, 0));
+            Near(P(0, 0), sRect.Prompt.BasePoint.Value);
+            Run(sRect, "U");
+            Near(P(50, 0), sRect.Prompt.BasePoint.Value);
+            Run(sRect, "C");
+            Assert.Equal("** CONVERT TO ARC (multiple) **", sRect.History.Last());
+            Run(sRect, "U");
+            Assert.Equal("** CONVERT TO ARC **", sRect.History.Last());
             Run(sRect, "MO");
             Assert.Equal("** MOVE **", sRect.History.Last());
             Run(sRect, "X");
             Assert.False(sRect.IsRunning);
 
-            // Convert to Arc with eXit directly.
+            // Convert to Arc with hidden eXit directly.
             Assert.True(sRect.StartGripAction("R1", 4, CadGripAction.ConvertToArc));
             Run(sRect, "X");
             Assert.False(sRect.IsRunning);
             Assert.False(rect.CanUndo);
 
-            // Hatch Scale, Hatch Angle, Origin Point: show [Base point/Copy/Undo/eXit] and accept eXit / MO.
+            // Hatch Scale, Hatch Angle, Origin Point: keep AutoCAD 2021's plain prompt text and accept hidden options / MO.
             var db = new DxfDatabase("AC1027");
             GeoPoint3[] corners =
             {
@@ -357,18 +441,25 @@ namespace OpenCAD2D.UnitTest
             hDoc.Selection.Set(new[] { hHandle });
 
             Assert.True(sHatch.StartGripAction(hHandle, 0, CadGripAction.HatchScale));
-            Assert.Equal("Specify hatch scale or [Base point/Copy/Undo/eXit]:", sHatch.PromptText);
-            Run(sHatch, "X");
+            Assert.Equal("Specify hatch scale:", sHatch.PromptText);
+            Run(sHatch, "B", P(0, 0));
+            Near(P(0, 0), sHatch.Prompt.BasePoint.Value);
+            Run(sHatch, "U");
+            Near(P(50, 30), sHatch.Prompt.BasePoint.Value);
+            Run(sHatch, "C", "4");
+            Assert.Equal(2, hDoc.ModelSpace.Block.OfType<DxfHatch>().Count(h => !h.IsErased));
+            Run(sHatch, "U", "X");
             Assert.False(sHatch.IsRunning);
+            Assert.Single(hDoc.ModelSpace.Block.OfType<DxfHatch>(), h => !h.IsErased);
 
             Assert.True(sHatch.StartGripAction(hHandle, 0, CadGripAction.HatchAngle));
-            Assert.Equal("Specify hatch angle or [Base point/Copy/Undo/eXit]:", sHatch.PromptText);
+            Assert.Equal("Specify hatch angle:", sHatch.PromptText);
             Run(sHatch, "MO");
             Assert.Equal("** MOVE **", sHatch.History.Last());
             Run(sHatch, "X");
 
             Assert.True(sHatch.StartGripAction(hHandle, 0, CadGripAction.HatchOrigin));
-            Assert.Equal("Specify origin point or [Base point/Copy/Undo/eXit]:", sHatch.PromptText);
+            Assert.Equal("Specify origin point:", sHatch.PromptText);
             Run(sHatch, "X");
             Assert.False(sHatch.IsRunning);
         }

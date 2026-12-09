@@ -38,8 +38,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Runs GRIP_STRETCH / GRIP_MOVE / GRIP_ROTATE / GRIP_SCALE / GRIP_MIRROR from the command line: without active hot
-        /// grips, AutoCAD 2021 exits quietly with no prompt and no undo step.
+        /// Runs GRIP_STRETCH / GRIP_MOVE / GRIP_ROTATE / GRIP_SCALE / GRIP_MIRROR from the command line: does nothing and
+        /// exits quietly with no prompt and no undo step (AutoCAD 2021 was measured only without hot grips).
         /// </summary>
         private static IEnumerable<CadPrompt> GripModeCommand(CadCommandContext c)
         {
@@ -301,7 +301,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Builds the live STRETCH preview for all hot grips: every unlocked entity with hot grips is reshaped at the cursor
-        /// using <see cref="CadGrips.StretchPreview"/>; a single clipped viewport dragged by its centre moves with its boundary.
+        /// through <see cref="CadPreview.Stretching"/> (<see cref="CadGrips.DragMany"/>); a single clipped viewport dragged
+        /// by its centre moves with its boundary.
         /// </summary>
         private static CadPreview GripStretchPreview(
             CadCommandContext c,
@@ -329,7 +330,6 @@ namespace OpenCAD2D
 
             List<KeyValuePair<string, List<int>>> grouped = GroupHotGrips(hot);
             var handles = new List<string>(grouped.Count);
-            var originalGrips = new Dictionary<string, IReadOnlyList<CadGrip>>(StringComparer.OrdinalIgnoreCase);
             var hotIndices = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < grouped.Count; i++)
@@ -351,7 +351,6 @@ namespace OpenCAD2D
                 }
 
                 handles.Add(handle);
-                originalGrips[handle] = entityGrips;
                 hotIndices[handle] = entityIndices;
             }
 
@@ -360,16 +359,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return CadPreview.ReshapingMany(c, handles, (clone, handle, previewDb, point) =>
-                CadGrips.StretchPreview(
-                    clone,
-                    originalGrips[handle],
-                    hotIndices[handle],
-                    point - basePoint(),
-                    c.Document,
-                    previewDb
-                )
-            );
+            return CadPreview.Stretching(c, handles, hotIndices, basePoint, unitsPerPixel);
         }
 
         /// <summary>

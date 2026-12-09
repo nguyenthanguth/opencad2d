@@ -43,30 +43,6 @@ namespace OpenCAD2D
         )
         {
             var frame = (DxfOle2Frame)document.FindEntity(handle);
-
-            if (!TryPlanOleResize(frame, grips, index, to, out DxfRectangle3d resized, out string refusal))
-            {
-                return CadEditResult.Refuse(refusal);
-            }
-
-            return Reshape(document, handle, property, was, went, () =>
-            {
-                ((DxfOle2Frame)document.FindEntity(handle)).Position3d = resized;
-                return true;
-            });
-        }
-
-        private static bool TryPlanOleResize(
-            DxfOle2Frame frame,
-            IReadOnlyList<CadGrip> grips,
-            int index,
-            GeoPoint2 to,
-            out DxfRectangle3d resized,
-            out string refusal
-        )
-        {
-            resized = default;
-            refusal = null;
             GeoPoint2 kept = grips[(index + 2) % 4].Point;
             GeoPoint2 grip = grips[index].Point;
             double width = Math.Abs(grip.X - kept.X);
@@ -75,8 +51,7 @@ namespace OpenCAD2D
 
             if (!(width > least) || !(height > least))
             {
-                refusal = "An OLE object needs a width and a height above nought.";
-                return false;
+                return CadEditResult.Refuse("An OLE object needs a width and a height above nought.");
             }
 
             double across = Math.Abs(to.X - kept.X) / width;
@@ -95,8 +70,7 @@ namespace OpenCAD2D
                 || !Guard.IsFinite(up * height)
             )
             {
-                refusal = "An OLE object needs a width and a height above nought.";
-                return false;
+                return CadEditResult.Refuse("An OLE object needs a width and a height above nought.");
             }
 
             double x = kept.X + (grip.X >= kept.X ? 1.0 : -1.0) * across * width;
@@ -104,8 +78,7 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(x) || !Guard.IsFinite(y))
             {
-                refusal = "An OLE object needs a finite width and height.";
-                return false;
+                return CadEditResult.Refuse("An OLE object needs a finite width and height.");
             }
 
             double left = Math.Min(kept.X, x);
@@ -113,13 +86,17 @@ namespace OpenCAD2D
             double bottom = Math.Min(kept.Y, y);
             double top = Math.Max(kept.Y, y);
             double z = frame.Position3d.UpperLeft.Z;
-            resized = new DxfRectangle3d(
+            var resized = new DxfRectangle3d(
                 new GeoPoint3(left, top, z),
                 new GeoPoint3(right, top, z),
                 new GeoPoint3(left, bottom, z),
                 new GeoPoint3(right, bottom, z)
             );
-            return true;
+            return Reshape(document, handle, property, was, went, () =>
+            {
+                ((DxfOle2Frame)document.FindEntity(handle)).Position3d = resized;
+                return true;
+            });
         }
     }
 }

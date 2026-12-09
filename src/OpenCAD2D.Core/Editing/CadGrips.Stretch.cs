@@ -8,16 +8,19 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// Simultaneous stretching of one or more hot grips on a single entity (<see cref="DragMany"/>) and live deformation
-    /// preview (<see cref="StretchPreview"/>), matching AutoCAD 2021's <c>MoveGripPointsAt(indices, offset)</c>.
+    /// Simultaneous stretching of multiple hot grips on a single entity (<see cref="DragMany"/>): entities with interacting
+    /// grips (circle, arc, line, polyline, viewport, spline, hatch boundary, solid, leader, wipeout, multiline, dimension,
+    /// multileader, clip boundary, elliptical arc ends) compute the combined edit from the original grip positions; other
+    /// multi-grip combinations drag each hot grip in order through <see cref="Drag"/>.
     /// </summary>
     public static partial class CadGrips
     {
         /// <summary>
-        /// Drags one or more hot grips of an entity simultaneously by <paramref name="offset"/>, as AutoCAD 2021's
-        /// <c>MoveGripPointsAt</c> does: a circle with centre and quadrant hot translates and keeps its radius regardless of
-        /// selection order, a polyline with vertex and segment-middle hot moves each affected vertex once, and an arc with
-        /// multiple hot grips computes <c>ArcThrough</c> once from its original grip positions.
+        /// Drags one or more hot grips of an entity by <paramref name="offset"/> in one undo step: a circle with centre and
+        /// quadrant hot translates and keeps its radius regardless of selection order, a polyline or hatch boundary with
+        /// vertex and segment-middle hot moves each affected vertex once, and an arc with multiple hot grips computes
+        /// <c>ArcThrough</c> once from its original grip positions. Unmodelled multi-grip combinations drag every hot grip
+        /// in order so no hot grip is dropped.
         /// </summary>
         internal static CadEditResult DragMany(
             CadDocument document,
@@ -137,10 +140,6 @@ namespace OpenCAD2D
                 case DxfLine _:
                     // Two or more grips on a line (both ends, or middle + an end) translate the whole line once.
                     return Move(document, handle, property, shift, CadCommands.Values(shift.X, shift.Y));
-
-                case DxfCircle _:
-                    // Center was handled above; multiple quadrants alone change radius by the primary hot grip.
-                    return Drag(document, handle, primary, to);
 
                 case DxfArc arc:
                     if (hotSet.Contains(0) && hotSet.Contains(1) && hotSet.Contains(2))
@@ -445,581 +444,88 @@ namespace OpenCAD2D
                     });
                 }
 
-                case DxfEllipse ellipse:
-                    if (hotSet.Contains(5) && hotSet.Contains(6) && unique.Count == 2)
+                case DxfEllipse ellipse when hotSet.Contains(5) && hotSet.Contains(6) && unique.Count == 2:
+                {
+                    // Both ends of an elliptical arc hot: compute both new angles simultaneously.
+                    GeoPoint3 c = ellipse.Center;
+                    GeoVector3 major = ellipse.MajorAxis;
+                    GeoVector3 majorDir = major.Divide(major.Length);
+                    GeoVector3 minorDir = ellipse.Normal.CrossProduct(majorDir);
+                    GeoPoint2 pStart = grips[5].Point + offset;
+                    GeoPoint2 pEnd = grips[6].Point + offset;
+                    var dStart = new GeoVector3(pStart.X - c.X, pStart.Y - c.Y, 0.0);
+                    var dEnd = new GeoVector3(pEnd.X - c.X, pEnd.Y - c.Y, 0.0);
+                    double least = Tolerance.Default.EqualPoint;
+
+                    if (dStart.Length <= least || dEnd.Length <= least)
                     {
-                        // Both ends of an elliptical arc hot: compute both new angles simultaneously.
-                        GeoPoint3 c = ellipse.Center;
-                        GeoVector3 major = ellipse.MajorAxis;
-                        GeoVector3 majorDir = major.Divide(major.Length);
-                        GeoVector3 minorDir = ellipse.Normal.CrossProduct(majorDir);
-                        GeoPoint2 pStart = grips[5].Point + offset;
-                        GeoPoint2 pEnd = grips[6].Point + offset;
-                        var dStart = new GeoVector3(pStart.X - c.X, pStart.Y - c.Y, 0.0);
-                        var dEnd = new GeoVector3(pEnd.X - c.X, pEnd.Y - c.Y, 0.0);
-                        double least = Tolerance.Default.EqualPoint;
-
-                        if (dStart.Length <= least || dEnd.Length <= least)
-                        {
-                            return CadEditResult.Refuse("An ellipse needs axes above nought.");
-                        }
-
-                        double aStart = Normalize(Math.Atan2(dStart.DotProduct(minorDir), dStart.DotProduct(majorDir)));
-                        double aEnd = Normalize(Math.Atan2(dEnd.DotProduct(minorDir), dEnd.DotProduct(majorDir)));
-
-                        if (
-                            Math.Abs(Normalize(aEnd - aStart)) <= 1E-9
-                            || Math.Abs(Normalize(aEnd - aStart) - Turn) <= 1E-9
-                        )
-                        {
-                            return CadEditResult.Refuse("The two ends of an elliptical arc cannot be at one angle.");
-                        }
-
-                        return Reshape(document, handle, property, was, went, () =>
-                        {
-                            var e = (DxfEllipse)document.FindEntity(handle);
-                            e.Set(c, ellipse.Normal, major, e.RadiusRatio, aStart, aEnd);
-                            return true;
-                        });
+                        return CadEditResult.Refuse("An ellipse needs axes above nought.");
                     }
 
-                    return Drag(document, handle, primary, to);
+                    double aStart = Normalize(Math.Atan2(dStart.DotProduct(minorDir), dStart.DotProduct(majorDir)));
+                    double aEnd = Normalize(Math.Atan2(dEnd.DotProduct(minorDir), dEnd.DotProduct(majorDir)));
+
+                    if (Math.Abs(Normalize(aEnd - aStart)) <= 1E-9 || Math.Abs(Normalize(aEnd - aStart) - Turn) <= 1E-9)
+                    {
+                        return CadEditResult.Refuse("The two ends of an elliptical arc cannot be at one angle.");
+                    }
+
+                    return Reshape(document, handle, property, was, went, () =>
+                    {
+                        var e = (DxfEllipse)document.FindEntity(handle);
+                        e.Set(c, ellipse.Normal, major, e.RadiusRatio, aStart, aEnd);
+                        return true;
+                    });
+                }
 
                 case DxfOle2Frame _
                     when (hotSet.Contains(0) && hotSet.Contains(2)) || (hotSet.Contains(1) && hotSet.Contains(3)):
                     return Move(document, handle, property, shift, CadCommands.Values(shift.X, shift.Y));
 
                 default:
-                    return Drag(document, handle, primary, to);
+                    // Other multi-grip combinations (e.g. MTEXT corners/columns, table grips, custom block grips,
+                    // ellipse/circle quadrants without centre) drag every hot grip in order so no grip is dropped.
+                    return DragEachInOrder(document, handle, grips, unique, offset);
             }
         }
 
-        /// <summary>
-        /// Applies a live STRETCH deformation of one or more hot grips on a cloned <paramref name="entity"/> inside
-        /// <paramref name="previewDatabase"/> for cursor preview, reusing the exact geometry logic of <see cref="Drag"/> and
-        /// <see cref="DragMany"/>.
-        /// </summary>
-        internal static bool StretchPreview(
-            DxfEntity entity,
-            IReadOnlyList<CadGrip> grips,
-            IReadOnlyList<int> gripIndices,
-            GeoVector2 offset,
+        /// <summary>Drags each hot grip in order by <paramref name="offset"/> from its original position, in one undo group.</summary>
+        private static CadEditResult DragEachInOrder(
             CadDocument document,
-            DxfDatabase previewDatabase
+            string handle,
+            IReadOnlyList<CadGrip> originalGrips,
+            IReadOnlyList<int> unique,
+            GeoVector2 offset
         )
         {
-            if (entity == null || grips == null || gripIndices == null || gripIndices.Count == 0)
+            document.BeginGroup("GRIP");
+
+            try
             {
-                return false;
-            }
+                CadEditResult last = null;
+                bool any = false;
 
-            if (!Guard.IsFinite(offset.X) || !Guard.IsFinite(offset.Y))
-            {
-                return false;
-            }
-
-            if (Math.Abs(offset.X) <= 1E-12 && Math.Abs(offset.Y) <= 1E-12)
-            {
-                return false;
-            }
-
-            var unique = new List<int>(gripIndices.Count);
-
-            for (int i = 0; i < gripIndices.Count; i++)
-            {
-                int idx = gripIndices[i];
-
-                if (idx >= 0 && idx < grips.Count && !unique.Contains(idx))
+                for (int i = 0; i < unique.Count; i++)
                 {
-                    unique.Add(idx);
-                }
-            }
+                    int idx = unique[i];
+                    CadEditResult result = Drag(document, handle, idx, originalGrips[idx].Point + offset);
 
-            if (unique.Count == 0)
-            {
-                return false;
-            }
-
-            int primary = unique[0];
-            CadGrip first = grips[primary];
-            GeoPoint2 to = first.Point + offset;
-            var shift = new GeoVector3(offset.X, offset.Y, 0.0);
-            var hotSet = new HashSet<int>(unique);
-
-            if (
-                first.Kind == CadGripKind.ClipFlip
-                || first.Kind == CadGripKind.CustomFlip
-                || first.Kind == CadGripKind.CustomList
-            )
-            {
-                return false;
-            }
-
-            // Dynamic block custom grip (single hot grip).
-            if (unique.Count == 1 && first.Custom != null && entity is DxfBlockReference dynBlock)
-            {
-                Action<DxfBlockReference> write = CadDynamicBlocks.Plan(dynBlock, first, to, out _);
-                write?.Invoke(dynBlock);
-                return write != null;
-            }
-
-            // Viewport: center, opposite corners or all corners move; corner(s) resize with FitFrame.
-            if (entity is DxfViewport viewport)
-            {
-                bool translates =
-                    hotSet.Any(i => grips[i].Kind == CadGripKind.Center)
-                    || (hotSet.Contains(0) && hotSet.Contains(2))
-                    || (hotSet.Contains(1) && hotSet.Contains(3));
-
-                if (translates)
-                {
-                    viewport.CenterPoint = new GeoPoint3(
-                        viewport.CenterPoint.X + offset.X,
-                        viewport.CenterPoint.Y + offset.Y,
-                        viewport.CenterPoint.Z
-                    );
-                    return true;
-                }
-
-                if (
-                    !TryPlanViewportCorners(
-                        viewport,
-                        hotSet,
-                        offset,
-                        out double x0,
-                        out double y0,
-                        out double x1,
-                        out double y1,
-                        out _
-                    )
-                )
-                {
-                    return false;
-                }
-
-                viewport.FitFrame(x0, y0, x1, y1);
-                return true;
-            }
-
-            // Center or Insertion grip hot translates the whole entity (except MLeader handled below).
-            if (
-                !(entity is DxfMLeader)
-                && hotSet.Any(i => grips[i].Kind == CadGripKind.Center || grips[i].Kind == CadGripKind.Insertion)
-            )
-            {
-                entity.TransformBy(GeoTransform3.Translation(shift));
-                return true;
-            }
-
-            switch (entity)
-            {
-                case DxfLine line:
-                    if (unique.Count > 1 || first.Kind == CadGripKind.Middle)
+                    if (result.Succeeded)
                     {
-                        line.TransformBy(GeoTransform3.Translation(shift));
-                        return true;
+                        any = true;
+                        last = result;
                     }
-
-                    return Set(line, primary == 0, to);
-
-                case DxfCircle circle:
-                {
-                    double radius = (to - new GeoPoint2(circle.Center.X, circle.Center.Y)).Length;
-
-                    if (!(radius > Tolerance.Default.EqualPoint) || !Guard.IsFinite(radius))
+                    else if (!any)
                     {
-                        return false;
-                    }
-
-                    circle.Radius = radius;
-                    return true;
-                }
-
-                case DxfArc arc:
-                    if (hotSet.Contains(0) && hotSet.Contains(1) && hotSet.Contains(2))
-                    {
-                        arc.TransformBy(GeoTransform3.Translation(shift));
-                        return true;
-                    }
-
-                    if (
-                        !TryPlanArcStretch(
-                            arc,
-                            grips,
-                            hotSet,
-                            offset,
-                            out GeoPoint2 worldCenter,
-                            out double arcRadius,
-                            out double fromAngle,
-                            out double tillAngle,
-                            out _
-                        )
-                    )
-                    {
-                        return false;
-                    }
-
-                    arc.Center = new GeoPoint3(worldCenter.X, worldCenter.Y, arc.Center.Z);
-                    arc.Radius = arcRadius;
-                    arc.StartAngle = fromAngle;
-                    arc.EndAngle = tillAngle;
-                    return true;
-
-                case DxfPolyline polyline:
-                    if (CadCommands.RevCloudHasFewGrips(document, polyline))
-                    {
-                        return CadCommands.RevCloudRegrow(polyline, primary, to, true);
-                    }
-
-                    if (
-                        !TryPlanPolylineStretch(
-                            polyline.NumberOfVertices,
-                            polyline.Normal.Z < 0.0,
-                            polyline.GetPoint2dAt,
-                            polyline.GetBulgeAt,
-                            grips,
-                            unique,
-                            offset,
-                            out GeoPoint2[] newPts,
-                            out Dictionary<int, double> newBulges,
-                            out _
-                        )
-                    )
-                    {
-                        return false;
-                    }
-
-                    ApplyPolylinePlan(polyline, newPts, newBulges);
-                    return true;
-
-                case DxfPolyline2d heavy:
-                    if (heavy.PolyType != DxfPoly2dType.SimplePoly)
-                    {
-                        bool below = heavy.Normal.Z < 0.0;
-                        GeoVector2 shifted = Own(grips[0].Point + offset, below) - Own(grips[0].Point, below);
-                        DxfPoly2dType type = heavy.PolyType;
-                        heavy.Straighten();
-                        List<DxfVertex2d> verts = VerticesOf(heavy);
-
-                        foreach (int idx in unique)
-                        {
-                            MoveTo(verts[idx], At(verts[idx]) + shifted);
-                        }
-
-                        if (type == DxfPoly2dType.FitCurvePoly)
-                        {
-                            heavy.CurveFit();
-                        }
-                        else
-                        {
-                            heavy.SplineFit();
-                        }
-
-                        return true;
-                    }
-
-                    List<DxfVertex2d> heavyVerts = VerticesOf(heavy);
-
-                    if (
-                        !TryPlanPolylineStretch(
-                            heavyVerts.Count,
-                            heavy.Normal.Z < 0.0,
-                            i => At(heavyVerts[i]),
-                            i => heavyVerts[i].Bulge,
-                            grips,
-                            unique,
-                            offset,
-                            out GeoPoint2[] heavyPts,
-                            out Dictionary<int, double> heavyBulges,
-                            out _
-                        )
-                    )
-                    {
-                        return false;
-                    }
-
-                    ApplyPolyline2dPlan(heavy, heavyPts, heavyBulges);
-                    return true;
-
-                case DxfSpline _:
-                    return ApplySplineMany(entity, unique, offset);
-
-                case DxfHatch hatch:
-                    if (
-                        !TryPlanHatchBoundaryMany(
-                            hatch,
-                            grips,
-                            unique,
-                            offset,
-                            out List<KeyValuePair<int, DxfHatchLoop>> replacedLoops,
-                            out _
-                        )
-                    )
-                    {
-                        return false;
-                    }
-
-                    foreach (KeyValuePair<int, DxfHatchLoop> pair in replacedLoops)
-                    {
-                        hatch.RemoveLoopAt(pair.Key);
-                        hatch.InsertLoopAt(pair.Key, pair.Value);
-                    }
-
-                    return true;
-
-                case DxfDimension dimension:
-                    if (unique.Count == grips.Count)
-                    {
-                        dimension.TransformBy(GeoTransform3.Translation(shift));
-                        return true;
-                    }
-
-                    if (unique.Count == 1 && !Measures(dimension, primary, to, Tolerance.Default.EqualPoint))
-                    {
-                        return false;
-                    }
-
-                    CadCommands.OwnPicture(previewDatabase, dimension);
-
-                    foreach (int idx in unique)
-                    {
-                        MoveDimensionPoint(dimension, idx, grips[idx].Point + offset);
-                    }
-
-                    return CadCommands.Redraw(dimension);
-
-                case DxfMText mtext:
-                    if (first.Kind == CadGripKind.Corner)
-                    {
-                        if (
-                            !TryPlanMTextResize(
-                                mtext,
-                                primary - (grips.Count - 4),
-                                to,
-                                out double w,
-                                out double h,
-                                out bool high,
-                                out GeoPoint2 moved,
-                                out _
-                            )
-                        )
-                        {
-                            return false;
-                        }
-
-                        mtext.Width = w;
-
-                        if (high)
-                        {
-                            mtext.Height = h;
-                        }
-
-                        mtext.Location = new GeoPoint3(moved.X, moved.Y, mtext.Location.Z);
-                        return true;
-                    }
-
-                    if (
-                        first.Kind == CadGripKind.MTextColumnWidth
-                        || first.Kind == CadGripKind.MTextHeight
-                        || first.Kind == CadGripKind.MTextSize
-                        || first.Kind == CadGripKind.MTextGutter
-                        || first.Kind == CadGripKind.MTextColumnHeight
-                    )
-                    {
-                        if (!TryPlanMTextColumns(mtext, grips, primary, to, out CadMTextFrame frame, out _))
-                        {
-                            return false;
-                        }
-
-                        frame.ApplyTo(mtext);
-                        return true;
-                    }
-
-                    return false;
-
-                case DxfEllipse ellipse:
-                    if (hotSet.Contains(5) && hotSet.Contains(6) && unique.Count == 2)
-                    {
-                        GeoPoint3 c = ellipse.Center;
-                        GeoVector3 major = ellipse.MajorAxis;
-                        GeoVector3 majorDir = major.Divide(major.Length);
-                        GeoVector3 minorDir = ellipse.Normal.CrossProduct(majorDir);
-                        GeoPoint2 pStart = grips[5].Point + offset;
-                        GeoPoint2 pEnd = grips[6].Point + offset;
-                        var dStart = new GeoVector3(pStart.X - c.X, pStart.Y - c.Y, 0.0);
-                        var dEnd = new GeoVector3(pEnd.X - c.X, pEnd.Y - c.Y, 0.0);
-
-                        if (
-                            dStart.Length <= Tolerance.Default.EqualPoint
-                            || dEnd.Length <= Tolerance.Default.EqualPoint
-                        )
-                        {
-                            return false;
-                        }
-
-                        double aStart = Normalize(Math.Atan2(dStart.DotProduct(minorDir), dStart.DotProduct(majorDir)));
-                        double aEnd = Normalize(Math.Atan2(dEnd.DotProduct(minorDir), dEnd.DotProduct(majorDir)));
-
-                        if (
-                            Math.Abs(Normalize(aEnd - aStart)) <= 1E-9
-                            || Math.Abs(Normalize(aEnd - aStart) - Turn) <= 1E-9
-                        )
-                        {
-                            return false;
-                        }
-
-                        ellipse.Set(c, ellipse.Normal, major, ellipse.RadiusRatio, aStart, aEnd);
-                        return true;
-                    }
-
-                    if (
-                        !TryPlanEllipseDrag(
-                            ellipse,
-                            primary,
-                            to,
-                            out GeoVector3 newMajor,
-                            out double ratio,
-                            out double startAngle,
-                            out double endAngle,
-                            out _
-                        )
-                    )
-                    {
-                        return false;
-                    }
-
-                    ellipse.Set(ellipse.Center, ellipse.Normal, newMajor, ratio, startAngle, endAngle);
-                    return true;
-
-                case DxfXline xline:
-                {
-                    double sign = primary == 2 ? -1.0 : 1.0;
-                    var way = new GeoVector3(sign * (to.X - xline.BasePoint.X), sign * (to.Y - xline.BasePoint.Y), 0.0);
-
-                    if (
-                        !Guard.IsFinite(way.X)
-                        || !Guard.IsFinite(way.Y)
-                        || !(way.Length > Tolerance.Default.EqualPoint)
-                    )
-                    {
-                        return false;
-                    }
-
-                    xline.UnitDir = way;
-                    return true;
-                }
-
-                case DxfRay ray:
-                {
-                    var way = new GeoVector3(to.X - ray.BasePoint.X, to.Y - ray.BasePoint.Y, 0.0);
-
-                    if (
-                        !Guard.IsFinite(way.X)
-                        || !Guard.IsFinite(way.Y)
-                        || !(way.Length > Tolerance.Default.EqualPoint)
-                    )
-                    {
-                        return false;
-                    }
-
-                    ray.UnitDir = way;
-                    return true;
-                }
-
-                case DxfSolid solid:
-                    ApplySolidMany(solid, unique, offset, SolidCorners(solid) == 3);
-                    return true;
-
-                case DxfLeader leader:
-                    ApplyLeaderMany(leader, unique, offset);
-                    return true;
-
-                case DxfWipeout wipeout:
-                    if (!TryPlanWipeoutMany(wipeout, unique, offset, out List<GeoPoint2> pixels, out _))
-                    {
-                        return false;
-                    }
-
-                    wipeout.SetClipBoundary(DxfClipBoundaryType.Poly, pixels);
-                    return true;
-
-                case DxfUnknownEntity mline when CadMlineEdit.IsMline(mline):
-                {
-                    var builder = new DxfMlineBuilder(mline);
-
-                    foreach (int idx in unique)
-                    {
-                        GeoPoint3 at = builder.Points[idx];
-                        builder.MoveVertexAt(idx, new GeoPoint3(at.X + offset.X, at.Y + offset.Y, at.Z));
-                    }
-
-                    try
-                    {
-                        builder.Rebuild(mline);
-                        return true;
-                    }
-                    catch (ArgumentException)
-                    {
-                        return false;
+                        last = result;
                     }
                 }
 
-                case DxfMLeader mleader:
-                {
-                    List<MLeaderGrip> list = MLeaderGripList(mleader);
-
-                    if (unique.Count == list.Count)
-                    {
-                        mleader.TransformBy(GeoTransform3.Translation(shift));
-                        return true;
-                    }
-
-                    bool movesContent = unique.Any(i =>
-                        i < list.Count
-                        && (list[i].Role == MLeaderRole.Content || list[i].Role == MLeaderRole.LandingEnd)
-                    );
-                    ApplyMLeaderMany(mleader, list, unique, offset, movesContent);
-                    return true;
-                }
-
-                case DxfBlockReference insert when unique.All(i => grips[i].Kind == CadGripKind.ClipVertex):
-                {
-                    int firstClip = grips.First(g => g.Kind == CadGripKind.ClipVertex).Index;
-                    var verts = new List<int>(unique.Count);
-
-                    foreach (int idx in unique)
-                    {
-                        verts.Add(idx - firstClip);
-                    }
-
-                    if (!TryPlanClipVertices(insert, verts, offset, out List<GeoPoint2> boundary, out _))
-                    {
-                        return false;
-                    }
-
-                    ClipShape shape = ReadClip(insert);
-                    DxfSpatialFilter filter = insert.SpatialFilter;
-                    filter.SetPoints(shape.IsInverted ? Keyhole(insert, filter, boundary) : boundary);
-                    return true;
-                }
-
-                case DxfOle2Frame frame:
-                    if ((hotSet.Contains(0) && hotSet.Contains(2)) || (hotSet.Contains(1) && hotSet.Contains(3)))
-                    {
-                        frame.TransformBy(GeoTransform3.Translation(shift));
-                        return true;
-                    }
-
-                    if (!TryPlanOleResize(frame, grips, primary, to, out DxfRectangle3d resized, out _))
-                    {
-                        return false;
-                    }
-
-                    frame.Position3d = resized;
-                    return true;
-
-                default:
-                    return false;
+                return last ?? CadEditResult.Refuse("The grip cannot be dragged.");
+            }
+            finally
+            {
+                document.EndGroup();
             }
         }
 

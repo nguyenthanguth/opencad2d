@@ -5361,13 +5361,20 @@ A click on a grip makes it hot and starts AutoCAD 2021's grip modes
 `** STRETCH **` and asks `Specify stretch point or [Base point/Copy/Undo/eXit]:`, the hot grip the base point. Enter or Space
 goes on to `** MOVE **` (`Specify move point`), `** ROTATE **` (`Specify rotation angle`, with Reference), `** SCALE **`
 (`Specify scale factor`, with Reference) and `** MIRROR **` (`Specify second point`), and back to STRETCH; STRETCH, MOVE,
-ROTATE, SCALE and MIRROR typed, or ST, MO, RO, SC and MI, go to that mode; the command table also registers `GRIP_STRETCH`, `GRIP_MOVE`, `GRIP_ROTATE`, `GRIP_SCALE` and `GRIP_MIRROR` (returning `_GRIP_*` from `getcname` and exiting quietly without active hot grips). STRETCH stretches all hot grips of each entity simultaneously (for example, a circle's centre and quadrant keep its radius regardless of Shift+click order, a polyline's vertex and segment midpoint move each affected vertex once, and an arc with both ends hot computes its 3-point arc once from its original grips) and previews the deformed shapes live at the cursor; the other modes
-take the objects selected, drawn as a ghost as MOVE draws them. Base point gives another base, Copy leaves the originals
-and asks again until eXit, Enter or Esc (`** MOVE (multiple) **`), Undo reverses Base point, Copy and placed copies cleanly via group rollback without leaving an empty undo step or dirtying `DBMOD`, and a first point picked
-with Ctrl held turns Copy on. Shift+click makes several grips hot, and they stretch together: a line's two ends move it
-whole, and a circle's centre and a quadrant move it keeping its radius. A grip pressed and let go elsewhere is stretched
-there, as before. The whole grip edit is one undo step, named GRIP, and Enter after it runs the command run last. Of two
-lines from (0, 0), the grip at (0, 0) and MO to (10, 20) moves both; RO 90 then turns them a quarter turn about (10, 20).
+ROTATE, SCALE and MIRROR typed, or ST, MO, RO, SC and MI, go to that mode; the command table also registers
+`GRIP_STRETCH`, `GRIP_MOVE`, `GRIP_ROTATE`, `GRIP_SCALE` and `GRIP_MIRROR` (returning `_GRIP_*` from `getcname`;
+invoked on the command line they do nothing — measured in AutoCAD 2021 only without hot grips). STRETCH stretches all
+hot grips of each entity in one step (a circle's centre and quadrant keep its radius regardless of Shift+click order,
+a polyline's vertex and segment midpoint move each affected vertex once, and an arc with both ends hot computes its
+3-point arc once from its original grips) and previews the deformed shapes live at the cursor through the same drag
+code; the other modes take the objects selected, drawn as a ghost as MOVE draws them. Base point gives another base,
+Copy leaves the originals and asks again until eXit, Enter or Esc (`** MOVE (multiple) **`), Undo reverses Base point,
+Copy and placed copies cleanly via group rollback without leaving an empty undo step or dirtying `DBMOD`, and a first
+point picked with Ctrl held turns Copy on. Shift+click makes several grips hot, and they stretch together: a line's two
+ends move it whole, and a circle's centre and a quadrant move it keeping its radius. A grip pressed and let go
+elsewhere is stretched there, as before. The whole grip edit is one undo step, named GRIP, and Enter after it runs the
+command run last. Of two lines from (0, 0), the grip at (0, 0) and MO to (10, 20) moves both; RO 90 then turns them a
+quarter turn about (10, 20).
 
 ### Hover menus
 
@@ -5433,15 +5440,19 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   segments with line": the segment that now joins its neighbours is straight, whether the segment either side of the vertex
   was an arc or not. It is grey on a polyline of two vertices, and a closed polyline of three keeps two. A spline's
   fit point or control vertex goes out at once the same way.
-- Convert to Arc says `** CONVERT TO ARC **` and asks `Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:` (also accepting hidden `STretch`/`MOve`/`ROtate`/`SCale`/`MIrror` mode keywords), the polyline drawn bent through the
-  cursor; a chord of 100 with the point 20 off its middle gets a bulge of 0.4 (the sagitta over half the chord), above
-  nought where the point is to the right of the way the segment runs. A point on the line of the segment is refused.
+- Convert to Arc says `** CONVERT TO ARC **` and asks `Specify midpoint of arc segment:`, accepting `Base point`, `Copy`,
+  `Undo`, `eXit` and the mode words (`STretch`/`MOve`/`ROtate`/`SCale`/`MIrror`) as hidden keywords without brackets,
+  the polyline drawn bent through the cursor; a chord of 100 with the point 20 off its middle gets a bulge of 0.4 (the
+  sagitta over half the chord), above nought where the point is to the right of the way the segment runs. A point on the
+  line of the segment is refused.
 - Convert to Line asks nothing, as in AutoCAD 2021: choosing it makes the arc segment straight at once, the bulge 0 and
   the vertices where they were (one undo step), and the polyline stays selected. (Convert to Arc, Add Vertex and Stretch
   do ask for a point.)
 - Lengthen says `** LENGTHEN **` and asks `Specify end point or [Base point/Copy/Undo/eXit]:` (`Specify end point of arc` for an arc),
   the entity drawn with the end at the cursor. A line's end goes to where the point falls along the line's own way, the other
-  end and the way kept: a line from (0, 0) to (100, 0) lengthened at its end by (150, 40) runs to (150, 0), and dragging past the kept end flips the line direction; only a point landing on the kept end (zero length) is refused. An arc's end goes round the arc to the angle the point has from the centre,
+  end and the way kept: a line from (0, 0) to (100, 0) lengthened at its end by (150, 40) runs to (150, 0), and dragging
+  past the kept end flips the line direction; only a point landing on the kept end (zero length) is refused. An arc's
+  end goes round the arc to the angle the point has from the centre,
   the radius and the other end kept: an arc of radius 20 from 0 to 90 degrees lengthened at its end by a point at (-10, 30)
   from its centre ends at 108.4 degrees; the other end, or the centre, is refused. Base point takes the point as far from the
   base as the grip is from where it stands. With Copy on (the header then says `** LENGTHEN (multiple) **`) each point makes a
@@ -5466,9 +5477,13 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   bends the arc through the point (the arc of bulge 0.5 from (100, 0) to (100, 60) dragged to (122, 35) has its middle at
   (122.4, 30), as AutoCAD gives it), a quadrant sets the radius to the point's distance from the centre; the loop stays a loop of
   a polyline or of edges. A hatch that follows an object, a loop with an ellipse, a spline or an open polyline among its
-  edges, and a hatch not seen from above have no boundary grips. Stretch moves the hatch; Hatch Scale says `** HATCH SCALE **` and asks `Specify hatch scale or [Base point/Copy/Undo/eXit]:`
-  (a number, or a point whose distance from the grip is the scale), Hatch Angle `** HATCH ANGLE **` and `Specify hatch angle or [Base point/Copy/Undo/eXit]:`
-  (an angle, or a point whose direction from the grip is the angle), Origin Point `** ORIGIN POINT **` and `Specify origin point or [Base point/Copy/Undo/eXit]:`, which lays the pattern from the point as HATCHSETORIGIN does (each also accepting hidden `STretch`/`MOve`/`ROtate`/`SCale`/`MIrror` mode keywords). Scale and angle keep the origin. A solid fill or a
+  edges, and a hatch not seen from above have no boundary grips. Stretch moves the hatch; Hatch Scale says
+  `** HATCH SCALE **` and asks `Specify hatch scale:` (a number, or a point whose distance from the base is the scale),
+  Hatch Angle `** HATCH ANGLE **` and `Specify hatch angle:` (an angle, or a point whose direction from the base is the
+  angle), Origin Point `** ORIGIN POINT **` and `Specify origin point:`, which lays the pattern from the point as
+  HATCHSETORIGIN does. Each accepts `Base point`, `Copy`, `Undo`, `eXit` and the mode words
+  (`STretch`/`MOve`/`ROtate`/`SCale`/`MIrror`) as hidden keywords without brackets (the hatch `Base point`/`Copy`/`Undo`
+  behaviour is not measured against AutoCAD). Scale and angle keep the origin. A solid fill or a
   gradient has Stretch alone, so no menu; a pattern made by the user has no scale or origin. How AutoCAD turns the cursor into
   a scale or an angle is not in its strings: this is the presenter's reading, not checked in the GUI.
 
@@ -5505,7 +5520,7 @@ first point, each tap of Ctrl (pressed and let go with no other key and no mouse
 2021's help says of a multi-functional grip: the command line names the option and asks its own question, the grip stays hot, and nothing
 is written to the drawing until a point is given. A vertex of a polyline cycles Stretch (`** STRETCH **`), Add Vertex
 (`** ADD VERTEX **`), Remove Vertex (`** REMOVE VERTEX **`, `Pick to remove vertex:`) and Stretch again; the middle of a
-straight segment Stretch, Add Vertex, Convert to Arc (`** CONVERT TO ARC **`, `Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:`), and that of an
+straight segment Stretch, Add Vertex, Convert to Arc (`** CONVERT TO ARC **`, `Specify midpoint of arc segment:`), and that of an
 arc segment Stretch, Add Vertex, Convert to Line (`** CONVERT TO LINE **`, `Pick to convert to line segment:`). The other
 grips with a menu cycle their own items the same way (a line's end Stretch and Lengthen, a spline's point its fit point or
 vertex words), and a grey item is skipped: a polyline of two vertices cycles Stretch and Add Vertex. Remove Vertex and Convert to Line

@@ -339,12 +339,27 @@ namespace OpenCAD2D
             internal GeoPoint2 BasePoint { get; }
         }
 
+        // Hidden keywords accepted on plain grip-menu prompts (Convert to Arc, Hatch Scale/Angle/Origin): the grip mode
+        // words plus Base point, Copy, Undo and eXit, matching AutoCAD 2021's hidden keyword list without adding brackets.
+        private static readonly string[] GripMenuHiddenWords =
+        {
+            "STretch",
+            "MOve",
+            "ROtate",
+            "SCale",
+            "MIrror",
+            "Base point",
+            "Copy",
+            "Undo",
+            "eXit",
+        };
+
         /// <summary>
-        /// The three items of a hatch's menu that ask for a value, with the command line text AutoCAD 2021 gives two of them:
-        /// "** HATCH SCALE **" and "Specify hatch scale:" (a number, or a point whose distance from the hatch's grip is the
-        /// scale), "** HATCH ANGLE **" and "Specify hatch angle:" (an angle, or a point whose direction from the grip is the
-        /// angle), "** ORIGIN POINT **" and "Specify origin point:". The hatch is previewed with the cursor; Enter or Esc
-        /// leaves it as it was.
+        /// The three items of a hatch's menu that ask for a value, with AutoCAD 2021's plain prompt text:
+        /// "** HATCH SCALE **" and "Specify hatch scale:" (a number, or a point whose distance from the base is the scale),
+        /// "** HATCH ANGLE **" and "Specify hatch angle:" (an angle, or a point whose direction from the base is the angle),
+        /// "** ORIGIN POINT **" and "Specify origin point:". Hidden mode keywords plus Base point, Copy, Undo and eXit are
+        /// accepted without brackets (hatch Base point/Copy/Undo behaviour is not measured against AutoCAD).
         /// </summary>
         private static IEnumerable<CadPrompt> GripHatch(
             CadCommandContext c,
@@ -371,7 +386,6 @@ namespace OpenCAD2D
                 scale ? "** HATCH SCALE **"
                 : angle ? "** HATCH ANGLE **"
                 : "** ORIGIN POINT **";
-            string[] keywords = { "Base point", "Copy", "Undo", "eXit" };
             var undoStack = new List<GripUndoStep>();
             bool copy = false;
             c.Write(header);
@@ -379,10 +393,10 @@ namespace OpenCAD2D
             while (true)
             {
                 CadPrompt asked =
-                    scale ? CadPrompt.ForDistance("Specify hatch scale", basePoint, keywords)
-                    : angle ? CadPrompt.ForAngle("Specify hatch angle", basePoint, keywords)
-                    : CadPrompt.ForPoint("Specify origin point", basePoint, keywords);
-                yield return asked.Hiding(GripModeWords).Previewing(preview);
+                    scale ? CadPrompt.ForDistance("Specify hatch scale", basePoint)
+                    : angle ? CadPrompt.ForAngle("Specify hatch angle", basePoint)
+                    : CadPrompt.ForPoint("Specify origin point", basePoint);
+                yield return asked.Hiding(GripMenuHiddenWords).Previewing(preview);
                 CadInput input = c.Input;
 
                 if (input.IsNone)
@@ -569,21 +583,24 @@ namespace OpenCAD2D
             GeoPoint2 origin,
             Func<DxfEntity, GeoPoint2, bool> preview,
             Func<string, GeoPoint2, CadEditResult> apply,
-            bool copying
+            bool copying,
+            bool showKeywords = true
         )
         {
             GeoPoint2 basePoint = origin;
             CadPreview shown = CadPreview.Reshaping(c, handle, (e, point) => preview(e, origin + (point - basePoint)));
-            string[] keywords = copying
-                ? new[] { "Base point", "Copy", "Undo", "eXit" }
+            string[] visible =
+                !showKeywords ? null
+                : copying ? new[] { "Base point", "Copy", "Undo", "eXit" }
                 : new[] { "Base point", "eXit" };
+            string[] hidden = showKeywords ? GripModeWords : GripMenuHiddenWords;
             var undoStack = new List<GripUndoStep>();
             bool copy = false;
             c.Write(header);
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(message, basePoint, keywords).Hiding(GripModeWords).Previewing(shown);
+                yield return CadPrompt.ForPoint(message, basePoint, visible).Hiding(hidden).Previewing(shown);
                 CadInput input = c.Input;
 
                 if (input.IsNone)
@@ -727,9 +744,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// "** CONVERT TO ARC **" and "Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:", the polyline
-        /// previewed bent through the cursor, reusing <see cref="GripAskPoint"/> for Base point, Copy, Undo, eXit and hidden
-        /// grip-mode switching.
+        /// "** CONVERT TO ARC **" and "Specify midpoint of arc segment:" (AutoCAD 2021's plain prompt text with Base point,
+        /// Copy, Undo, eXit and the grip-mode words accepted as hidden keywords), the polyline previewed bent through the
+        /// cursor, reusing <see cref="GripAskPoint"/>.
         /// </summary>
         private static IEnumerable<CadPrompt> GripConvertToArc(CadCommandContext c, string handle, int gripIndex)
         {
@@ -745,7 +762,8 @@ namespace OpenCAD2D
                 grip.Point,
                 (entity, target) => CadGrips.BendIntoAt(entity, segment, target),
                 (edited, target) => CadGrips.ConvertToArc(c.Document, edited, gripIndex, target),
-                true
+                true,
+                showKeywords: false
             );
         }
 

@@ -170,7 +170,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.StartGripAction(handle, 0, CadGripAction.HatchScale));
 
             Assert.Equal("** HATCH SCALE **", session.History.Last());
-            Assert.Equal("Specify hatch scale or [Base point/Copy/Undo/eXit]:", session.PromptText);
+            Assert.Equal("Specify hatch scale:", session.PromptText);
             Assert.NotNull(session.Prompt.Preview);
 
             // 5 along from the grip (50, 30) is a scale of 5.
@@ -191,7 +191,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(session.StartGripAction(handle, 0, CadGripAction.HatchAngle));
             Assert.Equal("** HATCH ANGLE **", session.History.Last());
-            Assert.Equal("Specify hatch angle or [Base point/Copy/Undo/eXit]:", session.PromptText);
+            Assert.Equal("Specify hatch angle:", session.PromptText);
             Run(session, P(50, 80));
 
             Assert.False(session.IsRunning);
@@ -212,7 +212,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(session.StartGripAction(handle, 0, CadGripAction.HatchOrigin));
             Assert.Equal("** ORIGIN POINT **", session.History.Last());
-            Assert.Equal("Specify origin point or [Base point/Copy/Undo/eXit]:", session.PromptText);
+            Assert.Equal("Specify origin point:", session.PromptText);
             Run(session, Esc);
             Assert.False(session.IsRunning);
             Assert.Equal(0.0, OnlyHatch(document).GetPatternDefinitionAt(0).BaseX, 6);

@@ -4,13 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Multi-grip `STRETCH` now applies all hot grips on each entity simultaneously (`CadGrips.DragMany`), preserving circle radius regardless of Shift+click order, moving shared polyline/hatch vertices once, and computing multi-end arc stretches once from the original grips (`docs/presenter/editing.md`).
+- **FIXED.** Multi-grip `STRETCH` now applies interacting hot grips on each entity simultaneously (`CadGrips.DragMany`), preserving circle radius regardless of Shift+click order, moving shared polyline/hatch vertices once, computing multi-end arc stretches once from the original grips, and dragging all hot grips in order on other entity types (`docs/presenter/editing.md`).
 - **FIXED.** Display Locked paper-space `VIEWPORT` grips can now resize the frame (keeping view scale and lock) and move its centre, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Grip-menu `Lengthen` on a `LINE` now allows dragging past the kept endpoint to reverse direction, refusing only zero-length results (`docs/presenter/editing.md`).
-- **FIXED.** Grip `STRETCH` mode now shows live deformed previews for all stretched entities (`CadPreview.ReshapingMany` / `CadGrips.StretchPreview`), including multi-grip and multi-entity edits (`docs/presenter/editing.md`).
+- **FIXED.** Grip `STRETCH` mode now shows live deformed previews for all stretched entities by running `CadGrips.DragMany` on clones (`CadPreview.Stretching`), keeping preview and committed results on one code path (`docs/presenter/editing.md`).
 - **FIXED.** `Undo` inside grip editing now reverses `Base point` and `Copy` toggles and rolls back placed copies via `CadDocument.BackTo` without dirtying `DBMOD` or leaving an empty `GRIP` undo step (`docs/presenter/editing.md`).
-- **FIXED.** Registered the `GRIP_STRETCH`, `GRIP_MOVE`, `GRIP_ROTATE`, `GRIP_SCALE` and `GRIP_MIRROR` command names (`getcname` returns `_GRIP_*`) (`docs/presenter/editing.md`).
-- **FIXED.** Grip-menu prompts (`Convert to Arc`, `Hatch Scale`, `Hatch Angle`, `Origin Point`) now offer `[Base point/Copy/Undo/eXit]` and accept hidden `STretch`/`MOve`/`ROtate`/`SCale`/`MIrror` grip-mode keywords (also added to `Add Vertex`, `Lengthen` and `Radius`) (`docs/presenter/editing.md`).
+- **FIXED.** Registered the `GRIP_STRETCH`, `GRIP_MOVE`, `GRIP_ROTATE`, `GRIP_SCALE` and `GRIP_MIRROR` command names (`getcname` returns `_GRIP_*`; the commands do nothing when run on the command line, measured only without hot grips) (`docs/presenter/editing.md`).
+- **FIXED.** Plain grip-menu prompts (`Convert to Arc`, `Hatch Scale`, `Hatch Angle`, `Origin Point`) now keep AutoCAD 2021's visible prompt text without brackets while accepting `Base point`/`Copy`/`Undo`/`eXit` and hidden `STretch`/`MOve`/`ROtate`/`SCale`/`MIrror` grip-mode keywords (also added to `Add Vertex`, `Lengthen` and `Radius`; hatch `Base point`/`Copy`/`Undo` is not measured against AutoCAD) (`docs/presenter/editing.md`).
 
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).

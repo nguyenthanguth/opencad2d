@@ -338,26 +338,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// A preview of one entity as an edit at the cursor would leave it; see <see cref="ReshapingMany"/>.
+        /// A preview of an entity of the drawing as an edit at the cursor would leave it: a copy of it, with its block and
+        /// layer, in a drawing of its own, made anew from the drawing at each point, the edit made on the copy and the copy
+        /// drawn by that drawing's layers and styles; nothing where the edit says false. The last point's drawing is kept,
+        /// so that a canvas drawn again with the cursor still makes no copy.
         /// </summary>
-        internal static CadPreview Reshaping(
-            CadCommandContext c,
-            string handle,
-            Func<DxfEntity, GeoPoint2, bool> edit
-        ) => ReshapingMany(c, new[] { handle }, (entity, _, __, point) => edit(entity, point));
-
-        /// <summary>
-        /// A preview of one or more entities of the drawing as an edit at the cursor would leave them: a copy of each non-viewport
-        /// entity, with its block, layer and styles, in a scratch drawing made anew at each cursor point, mutated by
-        /// <paramref name="edit"/> and drawn together by that drawing's layers and styles; viewports are cloned and drawn showing
-        /// the drawing's model space. Nothing is drawn for entities where <paramref name="edit"/> returns false. The last point's
-        /// display items are cached so that redrawing with the cursor still makes no copy.
-        /// </summary>
-        internal static CadPreview ReshapingMany(
-            CadCommandContext c,
-            IReadOnlyList<string> handles,
-            Func<DxfEntity, string, DxfDatabase, GeoPoint2, bool> edit
-        )
+        internal static CadPreview Reshaping(CadCommandContext c, string handle, Func<DxfEntity, GeoPoint2, bool> edit)
         {
             GeoPoint2? last = null;
             IReadOnlyList<DisplayItem2> drawn = NoItems;
@@ -374,7 +360,82 @@ namespace OpenCAD2D
                     last = input.Point;
                     drawn = NoItems;
                     CadDocument document = c.Document;
-                    List<KeyValuePair<string, DxfEntity>> viewports = null;
+                    DxfEntity entity = document.FindEntity(handle);
+
+                    if (entity == null)
+                    {
+                        return drawn;
+                    }
+
+                    if (entity is DxfViewport)
+                    {
+                        var shown = (DxfEntity)entity.Clone();
+
+                        if (edit(shown, input.Point))
+                        {
+                            var own = new DisplayBuilder(document.Database, document);
+                            own.UseModel(document.GetDisplay(document.ModelSpace));
+                            drawn = own.BuildLoose(new[] { shown });
+                        }
+
+                        return drawn;
+                    }
+
+                    var copy = new DxfDatabase(document.Database.Version);
+                    document.Database.WblockCloneObjects(new[] { entity }, copy.ModelSpace);
+                    DxfEntity made = null;
+
+                    foreach (DxfEntity e in copy.ModelSpace)
+                    {
+                        made = e;
+                    }
+
+                    if (made != null && edit(made, input.Point))
+                    {
+                        drawn = new DisplayBuilder(copy, document).BuildLoose(new[] { made });
+                    }
+
+                    return drawn;
+                },
+            };
+        }
+
+        /// <summary>
+        /// A preview of one or more entities stretched by hot grips, running <see cref="CadGrips.DragMany"/> directly on
+        /// clones inside a scratch <see cref="CadDocument"/> so preview and committed result share one code path. Returns
+        /// nothing at zero displacement so an unmoved click leaves the hot grip square unblended.
+        /// </summary>
+        internal static CadPreview Stretching(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            IReadOnlyDictionary<string, List<int>> hotIndices,
+            Func<GeoPoint2> basePoint,
+            double unitsPerPixel
+        )
+        {
+            GeoPoint2? last = null;
+            IReadOnlyList<DisplayItem2> drawn = NoItems;
+            return new CadPreview(c.Session, null, null, null, true)
+            {
+                _forget = () => last = null,
+                _drawn = input =>
+                {
+                    if (last.HasValue && last.Value.IsEqualTo(input.Point, Exactly))
+                    {
+                        return drawn;
+                    }
+
+                    last = input.Point;
+                    drawn = NoItems;
+                    GeoVector2 offset = input.Point - basePoint();
+
+                    if (Math.Abs(offset.X) <= 1E-12 && Math.Abs(offset.Y) <= 1E-12)
+                    {
+                        return drawn;
+                    }
+
+                    CadDocument document = c.Document;
+                    List<KeyValuePair<string, DxfViewport>> viewports = null;
                     List<KeyValuePair<string, DxfEntity>> others = null;
 
                     for (int i = 0; i < handles.Count; i++)
@@ -387,14 +448,14 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        if (entity is DxfViewport)
+                        if (entity is DxfViewport vp)
                         {
                             if (viewports == null)
                             {
-                                viewports = new List<KeyValuePair<string, DxfEntity>>();
+                                viewports = new List<KeyValuePair<string, DxfViewport>>();
                             }
 
-                            viewports.Add(new KeyValuePair<string, DxfEntity>(handle, entity));
+                            viewports.Add(new KeyValuePair<string, DxfViewport>(handle, vp));
                         }
                         else
                         {
@@ -412,71 +473,149 @@ namespace OpenCAD2D
                     if (others != null)
                     {
                         var copy = new DxfDatabase(document.Database.Version);
-                        var mutated = new List<DxfEntity>(others.Count);
-                        DxfEntity previousLast = null;
+                        var sourceEntities = new DxfEntity[others.Count];
 
                         for (int i = 0; i < others.Count; i++)
                         {
-                            document.Database.WblockCloneObjects(new[] { others[i].Value }, copy.ModelSpace);
-                            DxfEntity made = null;
-
-                            foreach (DxfEntity e in copy.ModelSpace)
-                            {
-                                made = e;
-                            }
-
-                            if (made != null && !ReferenceEquals(made, previousLast))
-                            {
-                                previousLast = made;
-
-                                if (edit(made, others[i].Key, copy, input.Point))
-                                {
-                                    mutated.Add(made);
-                                }
-                            }
+                            sourceEntities[i] = others[i].Value;
                         }
 
-                        if (mutated.Count > 0)
-                        {
-                            IReadOnlyList<DisplayItem2> built = new DisplayBuilder(copy, document).BuildLoose(mutated);
+                        // Batch-clone in one O(N) pass so model space is walked once rather than per entity.
+                        document.Database.WblockCloneObjects(sourceEntities, copy.ModelSpace);
+                        var cloned = new List<DxfEntity>(others.Count);
 
-                            if (viewports == null)
+                        foreach (DxfEntity e in copy.ModelSpace)
+                        {
+                            cloned.Add(e);
+                        }
+
+                        if (cloned.Count == others.Count)
+                        {
+                            CadDocument scratch = CadDocument.From(copy, document.FileName);
+                            scratch.RevCloudGrips = document.RevCloudGrips;
+                            scratch.BeginGroup("PREVIEW");
+                            var mutated = new List<DxfEntity>(others.Count);
+
+                            for (int i = 0; i < others.Count; i++)
                             {
-                                drawn = built;
-                                return drawn;
+                                string cloneHandle = cloned[i].Handle;
+                                CadEditResult res = CadGrips.DragMany(
+                                    scratch,
+                                    cloneHandle,
+                                    hotIndices[others[i].Key],
+                                    offset,
+                                    unitsPerPixel
+                                );
+
+                                if (res.Succeeded)
+                                {
+                                    DxfEntity stretched = scratch.FindEntity(cloneHandle);
+
+                                    if (stretched != null)
+                                    {
+                                        mutated.Add(stretched);
+                                    }
+                                }
                             }
 
-                            combined = new List<DisplayItem2>(built);
+                            if (mutated.Count > 0)
+                            {
+                                IReadOnlyList<DisplayItem2> built = new DisplayBuilder(copy, document).BuildLoose(
+                                    mutated
+                                );
+
+                                if (viewports == null)
+                                {
+                                    drawn = built;
+                                    return drawn;
+                                }
+
+                                combined = new List<DisplayItem2>(built);
+                            }
                         }
                     }
 
                     if (viewports != null)
                     {
-                        var clonedViewports = new List<DxfEntity>(viewports.Count);
+                        var vpDb = new DxfDatabase(document.Database.Version);
+                        DxfBlockTableRecord vpSpace = vpDb.PaperSpace ?? vpDb.ModelSpace;
+                        var clonedPairs = new List<KeyValuePair<string, DxfViewport>>(viewports.Count);
 
                         for (int i = 0; i < viewports.Count; i++)
                         {
-                            var shown = (DxfEntity)viewports[i].Value.Clone();
+                            DxfViewport source = viewports[i].Value;
 
-                            if (edit(shown, viewports[i].Key, document.Database, input.Point))
+                            if (source.NonRectClipEntity != null)
                             {
-                                clonedViewports.Add(shown);
+                                document.Database.WblockCloneObjects(
+                                    new DxfEntity[] { source, source.NonRectClipEntity },
+                                    vpSpace
+                                );
+                                DxfViewport clonedVp = null;
+
+                                foreach (DxfEntity e in vpSpace)
+                                {
+                                    if (e is DxfViewport v)
+                                    {
+                                        clonedVp = v;
+                                    }
+                                }
+
+                                if (clonedVp != null)
+                                {
+                                    clonedPairs.Add(new KeyValuePair<string, DxfViewport>(viewports[i].Key, clonedVp));
+                                }
+                            }
+                            else
+                            {
+                                var clone = (DxfViewport)source.Clone();
+                                vpSpace.AppendEntity(clone);
+                                clonedPairs.Add(new KeyValuePair<string, DxfViewport>(viewports[i].Key, clone));
                             }
                         }
 
-                        if (clonedViewports.Count > 0)
+                        if (clonedPairs.Count > 0)
                         {
-                            var own = new DisplayBuilder(document.Database, document);
-                            own.UseModel(document.GetDisplay(document.ModelSpace));
-                            IReadOnlyList<DisplayItem2> vpItems = own.BuildLoose(clonedViewports);
+                            CadDocument vpScratch = CadDocument.From(vpDb, document.FileName);
+                            vpScratch.BeginGroup("PREVIEW");
+                            var mutatedVps = new List<DxfEntity>(clonedPairs.Count);
 
-                            if (combined == null)
+                            for (int i = 0; i < clonedPairs.Count; i++)
                             {
-                                drawn = vpItems;
-                                return drawn;
+                                string cloneHandle = clonedPairs[i].Value.Handle;
+                                CadEditResult res = CadGrips.DragMany(
+                                    vpScratch,
+                                    cloneHandle,
+                                    hotIndices[clonedPairs[i].Key],
+                                    offset,
+                                    unitsPerPixel
+                                );
+
+                                if (res.Succeeded)
+                                {
+                                    DxfEntity stretched = vpScratch.FindEntity(cloneHandle);
+
+                                    if (stretched != null)
+                                    {
+                                        mutatedVps.Add(stretched);
+                                    }
+                                }
                             }
 
-                            combined.AddRange(vpItems);
+                            if (mutatedVps.Count > 0)
+                            {
+                                var own = new DisplayBuilder(document.Database, document);
+                                own.UseModel(document.GetDisplay(document.ModelSpace));
+                                IReadOnlyList<DisplayItem2> vpItems = own.BuildLoose(mutatedVps);
+
+                                if (combined == null)
+                                {
+                                    drawn = vpItems;
+                                    return drawn;
+                                }
+
+                                combined.AddRange(vpItems);
+                            }
                         }
                     }
 
