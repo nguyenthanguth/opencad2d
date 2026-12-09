@@ -313,9 +313,9 @@ The presenter opens a DWG of AutoCAD 2000 to 2018 as it opens a DXF, read by the
   <Yes>:`), and a decimal precision under 16 rounds floating-point values (leaving only extrusion normals, CIRCLE/ARC
   radii, ELLIPSE major axis/ratio/parameters, RAY/XLINE directions, IMAGE/WIPEOUT U/V vectors, VIEWPORT UCS and
   elevation, and SPLINE, HATCH and MLINE doubles below group 1000 except thickness, linetype scale and MLINE scale 40
-  unrounded, including the HATCH elevation point 10/20/30 which AutoCAD 2021 formats as rounded; other entity kinds
-  including MULTILEADER are rounded as measured in AutoCAD 2021, and unmeasured proxy/vertical kinds such as MPOLYGON
-  are rounded by OpenCAD2D's default rule, while `$DWGCODEPAGE` bytes are preserved on R12/2000/2004), remembers the
+  unrounded, including the HATCH elevation point 10/20/30 which AutoCAD 2021 formats as rounded; MULTILEADER is
+  rounded as AutoCAD 2021 rounds it, and kinds not measured in AutoCAD 2021, such as MPOLYGON, use OpenCAD2D's
+  default rounding, while `$DWGCODEPAGE` bytes are preserved on R12/2000/2004), remembers the
   setting, and writes `Warning:  You have specified a lower precision for the DXF file, which may result in loss of
   drawing accuracy.`. Then "Save
   drawing as &lt;Drawing1.dwg&gt;:" for the file, appending the chosen format's extension whenever the typed name does
