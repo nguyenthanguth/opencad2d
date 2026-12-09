@@ -211,7 +211,7 @@ namespace OpenCAD2D.UnitTest
             session.Tolerance = Tolerance.Default;
 
             Assert.True(session.StartGripAction(handle, 0, CadGripAction.HatchOrigin));
-            Assert.Equal("** ORIGIN POINT **", session.History.Last());
+            Assert.Equal("** HATCH ORIGIN **", session.History.Last());
             Assert.Equal("Specify origin point:", session.PromptText);
             Run(session, Esc);
             Assert.False(session.IsRunning);

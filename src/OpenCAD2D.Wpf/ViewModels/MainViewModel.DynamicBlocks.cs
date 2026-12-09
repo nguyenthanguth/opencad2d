@@ -29,9 +29,11 @@ namespace OpenCAD2D.Wpf
             CadDocument document = _current.Document;
 
             // The arrow of a clip boundary turns the clip inside out at once, one undo step.
-            if (document.FindEntity(handle) is DxfBlockReference clipped)
+            DxfEntity clipped = document.FindEntity(handle);
+
+            if (clipped is DxfBlockReference || clipped is DxfRasterImage || clipped is DxfPdfUnderlay)
             {
-                IReadOnlyList<CadGrip> grips = CadGrips.Of(clipped);
+                IReadOnlyList<CadGrip> grips = CadGrips.Shown(document, clipped);
 
                 if (gripIndex >= 0 && gripIndex < grips.Count && grips[gripIndex].Kind == CadGripKind.ClipFlip)
                 {

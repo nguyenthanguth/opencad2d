@@ -330,6 +330,8 @@ namespace OpenCAD2D
         /// </summary>
         internal double GripUnitsPerPixel { get; set; }
 
+        internal int GripSize { get; set; } = 5;
+
         /// <summary>Gets or sets the tolerance of the commands' checks, as whether two points given are one; <see cref="GeometryHelper.Tolerance.Default"/> until set.</summary>
         public Tolerance Tolerance { get; set; } = Tolerance.Default;
 
@@ -664,12 +666,14 @@ namespace OpenCAD2D
             {
                 DxfEntity entity = Document.FindEntity(grip.Key);
 
-                if (
-                    entity != null
-                    && grip.Value >= 0
-                    && grip.Value < CadGrips.ShownAt(Document, entity, GripUnitsPerPixel).Count
-                    && !hot.Contains(grip)
-                )
+                if (entity == null || grip.Value < 0 || hot.Contains(grip))
+                {
+                    continue;
+                }
+
+                CadGrip found = CadGrips.FindShown(Document, entity, grip.Value, GripUnitsPerPixel, GripSize);
+
+                if (found != null && found.Kind != CadGripKind.SplineMethod)
                 {
                     hot.Add(grip);
                 }

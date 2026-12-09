@@ -1037,6 +1037,14 @@ namespace OpenCAD2D
         public bool RevCloudGrips { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets AutoCAD's GRIPBLOCK: whether selecting a block reference assigns grips to objects within its block
+        /// definition (true, GRIPBLOCK 1) or only to its insertion point, unlocked attributes and clip boundary (false, the
+        /// default, GRIPBLOCK 0; see <see cref="CadGrips.Shown"/>). Dragging any sub-entity grip moves the whole block
+        /// reference. AutoCAD keeps it in the registry; here it lasts as long as the document is open.
+        /// </summary>
+        public bool GripBlock { get; set; }
+
+        /// <summary>
         /// Gets or sets which OLE objects are shown and plotted, as AutoCAD's OLEHIDE: 0, the default, those of both spaces, 1
         /// those of paper space only, 2 those of model space only, 3 none. AutoCAD keeps it in the registry; here it lasts as
         /// long as the document is open. A display list already made keeps its objects until <see cref="Regen"/>.

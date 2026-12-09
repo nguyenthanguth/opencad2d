@@ -9,10 +9,10 @@ namespace OpenCAD2D
     public static partial class CadGrips
     {
         /// <summary>
-        /// The corner grips of an OLE frame, as AutoCAD 2021 gives them: its lower left, upper left, upper right and lower right
-        /// corners in turn; none for a frame of no width or height.
+        /// The grips of an OLE frame, as AutoCAD 2021 gives them: its lower left, upper left, upper right and lower right
+        /// corners in turn, then its centre move grip; none for a frame of no width or height.
         /// </summary>
-        private static void OleGrips(DxfOle2Frame frame, Action<double, double> add)
+        private static void OleGrips(DxfOle2Frame frame, Action<CadGripKind, double, double> add)
         {
             if (!(frame.WcsWidth > 0.0) || !(frame.WcsHeight > 0.0))
             {
@@ -20,10 +20,15 @@ namespace OpenCAD2D
             }
 
             DxfRectangle3d corners = frame.Position3d;
-            add(corners.LowerLeft.X, corners.LowerLeft.Y);
-            add(corners.UpperLeft.X, corners.UpperLeft.Y);
-            add(corners.UpperRight.X, corners.UpperRight.Y);
-            add(corners.LowerRight.X, corners.LowerRight.Y);
+            add(CadGripKind.Corner, corners.LowerLeft.X, corners.LowerLeft.Y);
+            add(CadGripKind.Corner, corners.UpperLeft.X, corners.UpperLeft.Y);
+            add(CadGripKind.Corner, corners.UpperRight.X, corners.UpperRight.Y);
+            add(CadGripKind.Corner, corners.LowerRight.X, corners.LowerRight.Y);
+            add(
+                CadGripKind.Center,
+                (corners.LowerLeft.X + corners.UpperRight.X) / 2.0,
+                (corners.LowerLeft.Y + corners.UpperRight.Y) / 2.0
+            );
         }
 
         /// <summary>

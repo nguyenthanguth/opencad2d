@@ -65,7 +65,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void LengthenTheStartOfALine_KeepsTheEnd_AndAPointBehindTheKeptEndIsRefused()
+        public void LengthenTheStartOfALine_KeepsTheEnd_PastTheKeptEndReverses_AndZeroLengthIsRefused()
         {
             CadDocument document = Plan();
 
@@ -74,10 +74,16 @@ namespace OpenCAD2D.UnitTest
             Near(P(-30, 0), P(line.StartPoint.X, line.StartPoint.Y));
             Near(P(100, 0), P(line.EndPoint.X, line.EndPoint.Y));
 
-            // The end at (100, 0) dragged to a point behind the start would turn the line round.
-            CadEditResult refused = CadGrips.Lengthen(document, "A1", 1, P(-40, 0));
+            // Dragging past the kept end flips the line direction, as AutoCAD 2021's LENGTHEN DYnamic does.
+            Assert.True(CadGrips.Lengthen(document, "A1", 1, P(-40, 0)).Succeeded);
+            line = Entity<DxfLine>(document, "A1");
+            Near(P(-30, 0), P(line.StartPoint.X, line.StartPoint.Y));
+            Near(P(-40, 0), P(line.EndPoint.X, line.EndPoint.Y));
+
+            // A point landing on the kept end leaves zero length and is refused.
+            CadEditResult refused = CadGrips.Lengthen(document, "A1", 1, P(-30, 0));
             Assert.False(refused.Succeeded);
-            Near(P(100, 0), P(Entity<DxfLine>(document, "A1").EndPoint.X, Entity<DxfLine>(document, "A1").EndPoint.Y));
+            Near(P(-40, 0), P(Entity<DxfLine>(document, "A1").EndPoint.X, Entity<DxfLine>(document, "A1").EndPoint.Y));
         }
 
         [Fact]
@@ -259,7 +265,7 @@ namespace OpenCAD2D.UnitTest
             session.Tolerance = Tolerance.Default;
 
             Assert.True(session.StartGripAction("A1", 1, CadGripAction.Lengthen));
-            Run(session, P(-50, 0));
+            Run(session, P(0, 0));
 
             Assert.True(session.IsRunning);
             Assert.Equal(

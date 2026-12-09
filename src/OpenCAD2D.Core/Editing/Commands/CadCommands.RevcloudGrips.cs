@@ -331,6 +331,114 @@ namespace OpenCAD2D
                 path = closed;
             }
 
+            return RevCloudRewrite(cloud, path, write);
+        }
+
+        /// <summary>Adds a corner to a polygonal revision cloud after the corner of <paramref name="gripIndex"/> and regrows its arcs.</summary>
+        internal static bool RevCloudAddCorner(DxfPolyline cloud, int gripIndex, GeoPoint2 point, bool write)
+        {
+            RevCloudShape shape = RevCloudShapeOf(cloud);
+
+            if (shape == null || shape.IsCircle || !point.IsValid)
+            {
+                return false;
+            }
+
+            int m = shape.Corners.Count;
+            int after = gripIndex / 2;
+
+            if (gripIndex < 0 || after >= m)
+            {
+                return false;
+            }
+
+            var corners = shape.Corners.ToList();
+            corners.Insert(after + 1, point);
+            var closed = new DxfPolyline();
+
+            for (int i = 0; i < corners.Count; i++)
+            {
+                closed.AddVertexAt(i, corners[i], 0.0, 0.0, 0.0);
+            }
+
+            closed.Closed = true;
+            return RevCloudRewrite(cloud, closed, write);
+        }
+
+        /// <summary>Removes a corner from a polygonal revision cloud and regrows its arcs.</summary>
+        internal static bool RevCloudRemoveCorner(DxfPolyline cloud, int gripIndex, bool write)
+        {
+            RevCloudShape shape = RevCloudShapeOf(cloud);
+
+            if (shape == null || shape.IsCircle || shape.Corners.Count <= 3 || gripIndex < 0 || gripIndex % 2 != 0)
+            {
+                return false;
+            }
+
+            int vertex = gripIndex / 2;
+
+            if (vertex >= shape.Corners.Count)
+            {
+                return false;
+            }
+
+            var corners = shape.Corners.ToList();
+            corners.RemoveAt(vertex);
+            var closed = new DxfPolyline();
+
+            for (int i = 0; i < corners.Count; i++)
+            {
+                closed.AddVertexAt(i, corners[i], 0.0, 0.0, 0.0);
+            }
+
+            closed.Closed = true;
+            return RevCloudRewrite(cloud, closed, write);
+        }
+
+        /// <summary>Converts one straight side of a polygonal revision cloud into an arc through <paramref name="midpoint"/> and regrows its arcs.</summary>
+        internal static bool RevCloudConvertToArc(DxfPolyline cloud, int gripIndex, GeoPoint2 midpoint, bool write)
+        {
+            RevCloudShape shape = RevCloudShapeOf(cloud);
+
+            if (shape == null || shape.IsCircle || !midpoint.IsValid || gripIndex < 0 || gripIndex % 2 == 0)
+            {
+                return false;
+            }
+
+            int m = shape.Corners.Count;
+            int segment = gripIndex / 2;
+
+            if (segment >= m)
+            {
+                return false;
+            }
+
+            if (
+                !CadGrips.BulgeThrough(
+                    shape.Corners[segment],
+                    midpoint,
+                    shape.Corners[(segment + 1) % m],
+                    out double bulge
+                )
+            )
+            {
+                return false;
+            }
+
+            var closed = new DxfPolyline();
+
+            for (int i = 0; i < m; i++)
+            {
+                closed.AddVertexAt(i, shape.Corners[i], i == segment ? bulge : 0.0, 0.0, 0.0);
+            }
+
+            closed.Closed = true;
+            return RevCloudRewrite(cloud, closed, write);
+        }
+
+        /// <summary>Regrows a revision cloud along <paramref name="path"/> keeping its arc spacing and style.</summary>
+        private static bool RevCloudRewrite(DxfPolyline cloud, DxfCurve path, bool write)
+        {
             int n = cloud.NumberOfVertices;
             double chords = 0.0;
 

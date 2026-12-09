@@ -167,7 +167,7 @@ namespace OpenCAD2D.Wpf
         /// <see cref="GripMultifunctional"/> off, or for a grip with no menu.
         /// </summary>
         /// <returns>Whether a menu is open.</returns>
-        internal bool OpenGripMenuNow()
+        internal bool OpenGripMenuNow(bool onClick = false)
         {
             CadView view = WorkView;
             CadDocument document = Document;
@@ -176,7 +176,7 @@ namespace OpenCAD2D.Wpf
                 _menu != null
                 || _hotGrip < 0
                 || _hotGrip >= _grips.Count
-                || (_gripMultifunctional & 2) == 0
+                || (!onClick && (_gripMultifunctional & 2) == 0)
                 || IsRunning
                 || _hot.Count > 1
                 || view == null
