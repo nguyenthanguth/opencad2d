@@ -382,7 +382,6 @@ namespace OpenCAD2D
         private readonly object _handleLock = new object();
         private Dictionary<string, DxfItem> _byHandle;
         private Dictionary<string, DxfBlockTableRecord> _blockByHandle;
-        private Dictionary<string, DxfEntity> _previewEntities;
         private bool _hasHatch;
 
         /// <summary>
@@ -1256,17 +1255,6 @@ namespace OpenCAD2D
             public void Report(double value) => _report(value);
         }
 
-        /// <summary>Overrides <see cref="FindEntity"/> for a handle on a scratch preview document so entities can be reset between cursor moves without re-cloning the database.</summary>
-        internal void SetPreviewEntity(string handle, DxfEntity entity)
-        {
-            if (_previewEntities == null)
-            {
-                _previewEntities = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
-            }
-
-            _previewEntities[handle] = entity;
-        }
-
         /// <summary>Gets the entity with a handle, or null.</summary>
         /// <param name="handle">The handle.</param>
         /// <returns>The entity.</returns>
@@ -1275,11 +1263,6 @@ namespace OpenCAD2D
             if (string.IsNullOrEmpty(handle))
             {
                 return null;
-            }
-
-            if (_previewEntities != null && _previewEntities.TryGetValue(handle, out DxfEntity previewEntity))
-            {
-                return previewEntity;
             }
 
             lock (_handleLock)

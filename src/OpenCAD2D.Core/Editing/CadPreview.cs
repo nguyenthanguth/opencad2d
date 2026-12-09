@@ -401,26 +401,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether an entity's <see cref="DxfEntity.Clone"/> is self-contained for stretch preview without owned blocks,
-        /// sub-entities or annotations in the scratch database.
-        /// </summary>
-        private static bool IsSelfContainedForPreview(DxfEntity entity) =>
-            entity is DxfLine
-            || entity is DxfCircle
-            || entity is DxfArc
-            || entity is DxfEllipse
-            || entity is DxfPolyline
-            || entity is DxfSpline
-            || entity is DxfSolid
-            || entity is DxfDBPoint
-            || entity is DxfXline
-            || entity is DxfRay
-            || entity is DxfDBText
-            || entity is DxfMText
-            || entity is DxfWipeout
-            || entity is DxfHatch;
-
-        /// <summary>
         /// A preview of one or more entities stretched by hot grips, running <see cref="CadGrips.DragMany"/> directly on
         /// clones inside a scratch <see cref="CadDocument"/> so preview and committed result share one code path. Returns
         /// nothing at zero displacement so an unmoved click leaves the hot grip square unblended.
@@ -435,28 +415,10 @@ namespace OpenCAD2D
         {
             GeoPoint2? last = null;
             IReadOnlyList<DisplayItem2> drawn = NoItems;
-            // Reused scratch state for self-contained entities so cursor moves do not rebuild DxfDatabase/WblockCloneObjects.
-            CadDocument cachedScratch = null;
-            DisplayBuilder cachedBuilder = null;
-            DxfEntity[] cachedOriginals = null;
-            string[] cachedCloneHandles = null;
-            List<int>[] cachedHotLists = null;
-            bool cachedReady = false;
-            bool cachedReusable = false;
 
             return new CadPreview(c.Session, null, null, null, true)
             {
-                _forget = () =>
-                {
-                    last = null;
-                    cachedReady = false;
-                    cachedReusable = false;
-                    cachedScratch = null;
-                    cachedBuilder = null;
-                    cachedOriginals = null;
-                    cachedCloneHandles = null;
-                    cachedHotLists = null;
-                },
+                _forget = () => last = null,
                 _drawn = input =>
                 {
                     if (last.HasValue && last.Value.IsEqualTo(input.Point, Exactly))
@@ -477,89 +439,46 @@ namespace OpenCAD2D
                     List<KeyValuePair<string, DxfViewport>> viewports = null;
                     List<KeyValuePair<string, DxfEntity>> others = null;
 
-                    if (!cachedReady || !cachedReusable)
+                    for (int i = 0; i < handles.Count; i++)
                     {
-                        for (int i = 0; i < handles.Count; i++)
+                        string handle = handles[i];
+                        DxfEntity entity = document.FindEntity(handle);
+
+                        if (entity == null)
                         {
-                            string handle = handles[i];
-                            DxfEntity entity = document.FindEntity(handle);
+                            continue;
+                        }
 
-                            if (entity == null)
+                        if (entity is DxfViewport vp)
+                        {
+                            if (viewports == null)
                             {
-                                continue;
+                                viewports = new List<KeyValuePair<string, DxfViewport>>();
                             }
 
-                            if (entity is DxfViewport vp)
+                            viewports.Add(new KeyValuePair<string, DxfViewport>(handle, vp));
+                        }
+                        else
+                        {
+                            if (others == null)
                             {
-                                if (viewports == null)
-                                {
-                                    viewports = new List<KeyValuePair<string, DxfViewport>>();
-                                }
-
-                                viewports.Add(new KeyValuePair<string, DxfViewport>(handle, vp));
+                                others = new List<KeyValuePair<string, DxfEntity>>();
                             }
-                            else
-                            {
-                                if (others == null)
-                                {
-                                    others = new List<KeyValuePair<string, DxfEntity>>();
-                                }
 
-                                others.Add(new KeyValuePair<string, DxfEntity>(handle, entity));
-                            }
+                            others.Add(new KeyValuePair<string, DxfEntity>(handle, entity));
                         }
                     }
 
                     List<DisplayItem2> combined = null;
 
-                    if (cachedReady && cachedReusable)
-                    {
-                        cachedScratch.RevCloudGrips = document.RevCloudGrips;
-                        cachedScratch.Grips = document.Grips;
-                        cachedScratch.GripBlock = document.GripBlock;
-                        var mutated = new List<DxfEntity>(cachedOriginals.Length);
-
-                        for (int i = 0; i < cachedOriginals.Length; i++)
-                        {
-                            string cloneHandle = cachedCloneHandles[i];
-                            var fresh = (DxfEntity)cachedOriginals[i].Clone();
-                            cachedScratch.SetPreviewEntity(cloneHandle, fresh);
-                            CadEditResult res = CadGrips.DragMany(
-                                cachedScratch,
-                                cloneHandle,
-                                cachedHotLists[i],
-                                offset,
-                                unitsPerPixel
-                            );
-
-                            if (res.Succeeded)
-                            {
-                                mutated.Add(fresh);
-                            }
-                        }
-
-                        if (mutated.Count > 0)
-                        {
-                            drawn = cachedBuilder.BuildLoose(mutated);
-                        }
-
-                        return drawn;
-                    }
-
                     if (others != null)
                     {
                         var copy = new DxfDatabase(document.Database.Version);
                         var sourceEntities = new DxfEntity[others.Count];
-                        bool allSelfContained = viewports == null;
 
                         for (int i = 0; i < others.Count; i++)
                         {
                             sourceEntities[i] = others[i].Value;
-
-                            if (allSelfContained && !IsSelfContainedForPreview(sourceEntities[i]))
-                            {
-                                allSelfContained = false;
-                            }
                         }
 
                         // Use the returned clone list in input order so entities that pull in annotations (such as LEADER
@@ -577,37 +496,11 @@ namespace OpenCAD2D
                             scratch.Grips = document.Grips;
                             scratch.GripBlock = document.GripBlock;
                             var builder = new DisplayBuilder(copy, document);
-
-                            if (allSelfContained)
-                            {
-                                cachedOriginals = new DxfEntity[others.Count];
-                                cachedCloneHandles = new string[others.Count];
-                                cachedHotLists = new List<int>[others.Count];
-
-                                for (int i = 0; i < others.Count; i++)
-                                {
-                                    cachedOriginals[i] = (DxfEntity)cloned[i].Clone();
-                                    cachedCloneHandles[i] = cloned[i].Handle;
-                                    cachedHotLists[i] = hotIndices[others[i].Key];
-                                }
-
-                                cachedScratch = scratch;
-                                cachedBuilder = builder;
-                                cachedReady = true;
-                                cachedReusable = true;
-                            }
-
                             var mutated = new List<DxfEntity>(others.Count);
 
                             for (int i = 0; i < others.Count; i++)
                             {
                                 string cloneHandle = cloned[i].Handle;
-
-                                if (allSelfContained)
-                                {
-                                    scratch.SetPreviewEntity(cloneHandle, cloned[i]);
-                                }
-
                                 CadEditResult res = CadGrips.DragMany(
                                     scratch,
                                     cloneHandle,

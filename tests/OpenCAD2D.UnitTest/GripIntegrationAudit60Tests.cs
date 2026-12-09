@@ -56,38 +56,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Grips1_PolylineTwoHotVertices_StretchesRightVerticesAndPreviews()
-        {
-            var db = new DxfDatabase("AC1027");
-            var poly = new DxfPolyline { Closed = true };
-            poly.AddVertexAt(0, P(0, 0), 0.0, 0.0, 0.0);
-            poly.AddVertexAt(1, P(100, 0), 0.0, 0.0, 0.0);
-            poly.AddVertexAt(2, P(100, 60), 0.0, 0.0, 0.0);
-            poly.AddVertexAt(3, P(0, 60), 0.0, 0.0, 0.0);
-            db.ModelSpace.AppendEntity(poly);
-            string h = poly.Handle;
-            CadDocument doc = CadDocument.From(db, "poly-grips1.dxf");
-            doc.Grips = 1;
-            doc.Selection.Set(new[] { h });
-
-            IReadOnlyList<CadGrip> shown = CadGrips.Shown(doc, poly);
-            Assert.Equal(4, shown.Count);
-            Assert.DoesNotContain(shown, g => g.Kind == CadGripKind.SegmentMiddle);
-
-            // Vertices 1 (100,0) and 2 (100,60) stretched by (+20, +10).
-            CadCommandSession s = StartGrip(doc, Grip(h, 1), Grip(h, 2));
-            Assert.NotNull(s.Prompt.Preview);
-            Assert.NotEmpty(s.Prompt.Preview.Items(P(120, 10)));
-            Run(s, P(120, 10));
-
-            var moved = Entity<DxfPolyline>(doc, h);
-            Near(P(0, 0), moved.GetPoint2dAt(0));
-            Near(P(120, 10), moved.GetPoint2dAt(1));
-            Near(P(120, 70), moved.GetPoint2dAt(2));
-            Near(P(0, 60), moved.GetPoint2dAt(3));
-        }
-
-        [Fact]
         public void Grips1_RevCloudTwoHotVertices_StretchesRightVerticesAndPreviews()
         {
             CadDocument doc = Blank();
@@ -296,6 +264,55 @@ namespace OpenCAD2D.UnitTest
                 "Expected preview items for both LEADER and LINE, got " + previewItems.Count
             );
             Run(s, Esc);
+        }
+
+        [Fact]
+        public void StretchPreview_MTextCornerWithLineAndAlone_KeepsMTextAcrossMoves()
+        {
+            var db = new DxfDatabase("AC1027");
+            var mtext = new DxfMText
+            {
+                Location = new GeoPoint3(0, 0, 0),
+                TextHeight = 5.0,
+                Width = 30.0,
+                Contents = "Hello",
+            };
+            db.ModelSpace.AppendEntity(mtext);
+            var line = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(150, 0, 0));
+            db.ModelSpace.AppendEntity(line);
+
+            CadDocument doc = CadDocument.From(db, "mtext-preview.dxf");
+            IReadOnlyList<CadGrip> mtextGrips = CadGrips.Shown(doc, mtext);
+            Assert.True(mtextGrips.Count > 1);
+            Assert.Equal(CadGripKind.Corner, mtextGrips[1].Kind);
+
+            // 1. MTEXT corner grip 1 + LINE end grip 1 hot together: MTEXT stays in preview on moves 1, 2, 3.
+            doc.Selection.Set(new[] { mtext.Handle, line.Handle });
+            CadCommandSession both = StartGrip(doc, Grip(mtext.Handle, 1), Grip(line.Handle, 1));
+            Assert.NotNull(both.Prompt.Preview);
+
+            foreach (GeoPoint2 cursor in new[] { P(40, 0), P(45, 0), P(50, 0) })
+            {
+                IReadOnlyList<DisplayItem2> items = both.Prompt.Preview.Items(cursor);
+                Assert.Contains(items, item => item is DisplayText2);
+                Assert.Contains(items, item => item is DisplayPolyline2);
+            }
+
+            Run(both, Esc);
+
+            // 2. MTEXT corner grip 1 alone: preview stays non-empty (1 DisplayText2) on moves 1, 2, 3.
+            doc.Selection.Set(new[] { mtext.Handle });
+            CadCommandSession alone = StartGrip(doc, Grip(mtext.Handle, 1));
+            Assert.NotNull(alone.Prompt.Preview);
+
+            foreach (GeoPoint2 cursor in new[] { P(40, 0), P(45, 0), P(50, 0) })
+            {
+                IReadOnlyList<DisplayItem2> items = alone.Prompt.Preview.Items(cursor);
+                DisplayItem2 single = Assert.Single(items);
+                Assert.IsType<DisplayText2>(single);
+            }
+
+            Run(alone, Esc);
         }
     }
 

@@ -100,7 +100,11 @@ namespace OpenCAD2D
         internal const string DryRunRefusal =
             "Saving, exporting, or plotting to a file is not allowed during a dry run.";
 
-        /// <summary>When true, <see cref="ApplyEdit"/> runs the edit directly on this scratch preview document without undo snapshots, association followers or change events.</summary>
+        /// <summary>
+        /// When true, <see cref="ApplyEdit"/> runs the edit directly on this scratch preview document, skipping failed-group
+        /// refusal, <c>CheckPlanned</c> (the edit gate and the REFEDIT working set), owner hand-over, undo snapshots,
+        /// association followers, and change events.
+        /// </summary>
         internal bool IsPreviewScratch { get; set; }
 
         /// <summary>Gets whether the drawing is inside a dry run, during which every save, export, and plot to a file is refused.</summary>
