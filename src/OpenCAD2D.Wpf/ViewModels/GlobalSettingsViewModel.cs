@@ -982,7 +982,7 @@ namespace OpenCAD2D.Wpf
             ["TIME"] = "Show the times of the drawing and its timer",
             ["STYLESMANAGER"] = "Plot style tables: edit, make and delete",
             ["CONVERTCTB"] = "Convert a colour-dependent plot style table to a named one",
-            ["CONVERTPSTYLES"] = "Switch the drawing between colour-dependent and named plot styles",
+            ["CONVERTPSTYLES"] = "Switch between colour-dependent and named plot styles",
             ["SUBTRACT"] = "Take regions away from regions",
             ["TABLE"] = "Insert a table",
             ["TABLEDIT"] = "Edit a table cell",
