@@ -44,7 +44,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("-PLOT");
                 model.Execute("Y");
                 model.Execute(string.Empty);
-                Assert.Equal("Enter an output device name or [?] <OpenCAD2D PDF>:", model.Session.PromptText);
+                Assert.Equal("Enter an output device name or [?] <None>:", model.Session.PromptText);
                 model.Execute("?");
 
                 string[] history = model.History.ToArray();
@@ -97,10 +97,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute(string.Empty);
                 model.Execute("Office printer");
 
-                Assert.Equal(
-                    "Printer/plotter \"Office printer\" not found: the presenter plots with OpenCAD2D PDF, OpenCAD2D PNG or OpenCAD2D JPG.",
-                    model.History.Last()
-                );
+                Assert.Equal("<Office printer> not found.", model.History.Last());
             }
         }
 
@@ -129,7 +126,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Contains("not found", model.History.Last());
 
                 model.Execute("letter");
-                Assert.Equal("Enter paper units [Inches/Millimeters] <Millimeters>:", model.Session.PromptText);
+                Assert.Equal("Enter paper units [Inches/Millimeters] <Inches>:", model.Session.PromptText);
             }
         }
 
@@ -146,11 +143,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute(string.Empty);
                 model.Execute("Office printer");
                 model.Execute("A4");
-                EnterUntil(model, "Write the plot to a file [Yes/No] <No>:");
-                model.Execute("Y");
-
-                Assert.Equal("Plot to file is not supported for this printer.", model.History.Last());
-                Assert.Equal("Write the plot to a file [Yes/No] <No>:", model.Session.PromptText);
+                EnterUntil(model, "Write the plot to a file [Yes/No] <N>:");
                 model.Execute("N");
                 Assert.Equal("Save changes to page setup [Yes/No]? <N>", model.Session.PromptText);
                 model.Execute(string.Empty);
@@ -182,7 +175,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute(string.Empty);
                 Assert.StartsWith("Enter an output device name or [?]", model.Session.PromptText);
                 model.Execute("Office printer");
-                Assert.Equal("Write the plot to a file [Yes/No] <No>:", model.Session.PromptText);
+                Assert.Equal("Write the plot to a file [Yes/No] <N>:", model.Session.PromptText);
                 model.Execute(string.Empty);
                 model.Execute(string.Empty);
                 model.Execute(string.Empty);

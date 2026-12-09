@@ -30,7 +30,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("<nolayout> not found.", session.History.Last());
             Assert.Equal("Enter a layout name or [?] <Model>:", session.PromptText);
 
-            Run(session, Enter, Enter, "nosuchpaper");
+            Run(session, Enter, CadPlotSettings.PdfDevice, "nosuchpaper");
             Assert.Equal("<nosuchpaper> not found.", session.History.Last());
             Run(session, Enter, Enter, Enter, Enter, "Extents", "0=5");
             Assert.Equal("<0=5> not a valid scale.", session.History.Last());
@@ -50,7 +50,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Available plot devices.", session.History);
             Assert.Contains("  \"OpenCAD2D PDF\"", session.History);
 
-            Run(session, Enter, "?");
+            Run(session, CadPlotSettings.PdfDevice, "?");
             Assert.Contains("Available media sizes.", session.History);
             Assert.Contains(session.History, line => line.StartsWith("  \"ISO A3 (", System.StringComparison.Ordinal));
         }
@@ -62,7 +62,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Detailed(
                 document,
                 Enter,
-                Enter,
+                CadPlotSettings.PdfDevice,
                 Enter,
                 Enter,
                 Enter,
@@ -88,10 +88,22 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-PLOT", Enter, Enter);
             Assert.Equal("Enter a page setup name <>:", session.PromptText);
 
-            session = Detailed(document, Enter, Enter, Enter, Enter, Enter, Enter, "View");
+            session = Detailed(document, Enter, CadPlotSettings.PdfDevice, Enter, Enter, Enter, Enter, "View");
             Assert.Equal("Enter view name <>:", session.PromptText);
 
-            session = Detailed(document, Enter, Enter, Enter, Enter, Enter, Enter, "Extents", "Fit", "Center", "Y");
+            session = Detailed(
+                document,
+                Enter,
+                CadPlotSettings.PdfDevice,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                "Extents",
+                "Fit",
+                "Center",
+                "Y"
+            );
             Assert.Equal("Enter plot style table name or [?] (enter . for none) <>:", session.PromptText);
 
             var settings = new CadPlotSettings { StyleSheet = "Site plots.ctb" };
@@ -121,7 +133,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Detailed(
                 document,
                 Enter,
-                Enter,
+                CadPlotSettings.PdfDevice,
                 Enter,
                 Enter,
                 Enter,
@@ -146,7 +158,19 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = PlotTests.Plan();
             CadCommandSession session = Session(document);
-            Run(session, "-PLOT", "Y", "Layout1", Enter, Enter, Enter, Enter, Enter, "Layout", "Fit");
+            Run(
+                session,
+                "-PLOT",
+                "Y",
+                "Layout1",
+                CadPlotSettings.PdfDevice,
+                Enter,
+                Enter,
+                Enter,
+                Enter,
+                "Layout",
+                "Fit"
+            );
 
             Assert.Equal("Enter plot offset (x,y) <0.00,0.00>:", session.PromptText);
             Run(session, "Center");
@@ -174,7 +198,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter an output device name or [?] <None>:", session.PromptText);
             Run(session, Enter);
             Assert.StartsWith("Enter paper size or [?] <", session.PromptText);
-            Run(session, a4, Enter, "Portrait", "Yes", "Extents", "1=20", "5,6", "No");
+            Run(session, a4, "M", "Portrait", "Yes", "Extents", "1=20", "5,6", "No");
             Assert.StartsWith("Enter plot style table name or [?] (enter . for none)", session.PromptText);
             Run(session, Enter, "No");
             Assert.StartsWith("Enter shade plot setting", session.PromptText);
@@ -337,7 +361,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-PLOT", "No");
             Assert.Equal("Enter a layout name or [?] <" + document.Spaces[1].Name + ">:", session.PromptText);
-            Run(session, Enter);
+            Run(session, Enter, Enter, CadPlotSettings.PdfDevice);
 
             for (int i = 0; i < 40 && session.IsRunning && job == null; i++)
             {

@@ -230,7 +230,7 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal("ISO A3", CadPlotSettings.Read(document, space).Paper.Name);
 
                 // -PLOT Detailed=Yes behaves the same way.
-                Run(session, "-PLOT", "Y", space.Name, Enter, "ISO A2", Enter, "L", "N");
+                Run(session, "-PLOT", "Y", space.Name, CadPlotSettings.PdfDevice, "ISO A2", Enter, "L", "N");
                 Assert.Equal(expectedAreaPrompt, session.PromptText);
                 Run(session, Enter, Enter, Enter);
                 Assert.False(session.IsRunning);
@@ -262,7 +262,7 @@ namespace OpenCAD2D.UnitTest
                 "-PLOT",
                 "Y",
                 "Model",
-                Enter,
+                CadPlotSettings.PdfDevice,
                 "ISO A3",
                 Enter,
                 "L",
@@ -290,7 +290,7 @@ namespace OpenCAD2D.UnitTest
                 "-PLOT",
                 "Y",
                 "Model",
-                Enter,
+                CadPlotSettings.PdfDevice,
                 "ISO A3",
                 Enter,
                 "L",
@@ -319,7 +319,7 @@ namespace OpenCAD2D.UnitTest
                 "-PLOT",
                 "Y",
                 layout.Name,
-                Enter,
+                CadPlotSettings.PdfDevice,
                 "ISO A3",
                 Enter,
                 "L",
@@ -349,7 +349,7 @@ namespace OpenCAD2D.UnitTest
                 "-PLOT",
                 "Y",
                 layout.Name,
-                Enter,
+                CadPlotSettings.PdfDevice,
                 "ISO A3",
                 Enter,
                 "L",
