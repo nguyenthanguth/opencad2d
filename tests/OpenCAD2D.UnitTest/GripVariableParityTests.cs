@@ -10,11 +10,11 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// Audit60 rows H1 and H8 in Core: all 12 GRIP* system variables and CENTERMT registered in OpenCAD2D.Core with
-    /// AutoCAD 2021 ranges, defaults, App storage, undo without modifying the drawing, GRIPS 0/1/2 filtering, and
-    /// locked-layer entities showing no grips and never hanging GRIP edit.
+    /// Audit60 rows H1 and H8 in Core: 11 GRIP* system variables (GRIPBLOCK belongs to gp60a) and CENTERMT registered in
+    /// OpenCAD2D.Core with AutoCAD 2021 ranges, defaults, App storage, undo without modifying the drawing, GRIPS 0/1/2
+    /// filtering with one consistent index space, and locked-layer entities showing no grips and never hanging GRIP edit.
     /// </summary>
-    public sealed class GripParityTests
+    public sealed class GripVariableParityTests
     {
         private static CadCommandSession StartSession(CadDocument document = null)
         {
@@ -31,7 +31,6 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [InlineData("GRIPS", 2, 0, 2, -1, 3, 1, "Requires an integer between 0 and 2.")]
-        [InlineData("GRIPBLOCK", 0, 0, 1, -1, 2, 1, "Requires 0 or 1 only.")]
         [InlineData("GRIPOBJLIMIT", 100, 0, 32767, -1, 32768, 25, "Requires an integer between 0 and 32767.")]
         [InlineData("GRIPSUBOBJMODE", 1, 0, 3, -1, 4, 2, "Requires an integer between 0 and 3.")]
         [InlineData("GRIPMULTIFUNCTIONAL", 3, 0, 3, -1, 4, 2, "Requires an integer between 0 and 3.")]
@@ -132,6 +131,84 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void H1_RevCloudWithGripsOne_UsesConsistentIndicesAcrossShownStartGripEditMoveRotateAndDrag()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = StartSession(document);
+            Run(session, "REVCLOUDARCVARIANCE", "0", "REVCLOUDAPPROXARCLEN", "10", "REVCLOUD", P(0, 0), P(60, 40));
+            Run(session, "REVCLOUDGRIPS", "1", "GRIPS", "1");
+
+            DxfPolyline cloud = All<DxfPolyline>(document.ModelSpace).Last();
+            string handle = cloud.Handle;
+            IReadOnlyList<CadGrip> shown = CadGrips.Shown(document, cloud);
+            Assert.Equal(4, shown.Count);
+            Assert.All(shown, g => Assert.Equal(CadGripKind.Vertex, g.Kind));
+            Near(P(0, 0), shown[0].Point, 1E-6);
+            Near(P(0, 40), shown[1].Point, 1E-6);
+            Near(P(60, 40), shown[2].Point, 1E-6);
+            Near(P(60, 0), shown[3].Point, 1E-6);
+
+            // Every corner's shown index starts a grip edit with that exact corner as its base point.
+            foreach (CadGrip corner in shown)
+            {
+                Assert.True(
+                    session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, corner.Index) }),
+                    "StartGripEdit refused corner grip " + corner.Index + " at " + corner.Point
+                );
+                Assert.True(session.Prompt.BasePoint.HasValue);
+                Near(corner.Point, session.Prompt.BasePoint.Value, 1E-6);
+                Run(session, Esc);
+            }
+
+            // Hidden segment midpoint indices cannot start a grip edit or drag.
+            Assert.False(session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, 1) }));
+            Assert.True(document.GripDrag(handle, 1, P(10, 20)).Refused);
+
+            // MOVE from corner (0, 40) to (10, 40) shifts the cloud by (+10, 0), not from (60, 40).
+            CadGrip topLeft = shown[1];
+            document.Selection.Set(new[] { handle });
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, topLeft.Index) }));
+            Run(session, Enter, P(10, 40));
+            Assert.False(session.IsRunning);
+            IReadOnlyList<CadGrip> afterMove = CadGrips.Shown(document, document.FindEntity(handle));
+            Near(P(10, 0), afterMove[0].Point, 1E-6);
+            Near(P(10, 40), afterMove[1].Point, 1E-6);
+            Near(P(70, 40), afterMove[2].Point, 1E-6);
+            Near(P(70, 0), afterMove[3].Point, 1E-6);
+
+            // Undo MOVE, then ROTATE 90 degrees about corner (0, 40): (0, 40) stays fixed and (0, 0) goes to (40, 40).
+            Run(session, "U");
+            document.Selection.Set(new[] { handle });
+            Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(handle, topLeft.Index) }));
+            Run(session, "RO", "90");
+            Assert.False(session.IsRunning);
+            IReadOnlyList<CadGrip> afterRotate = CadGrips.Shown(document, document.FindEntity(handle));
+            Near(P(40, 40), afterRotate[0].Point, 1E-5);
+            Near(P(0, 40), afterRotate[1].Point, 1E-5);
+
+            // Undo ROTATE, then GripDrag on corner (60, 40) using its shown Index matches the exact result at GRIPS = 2.
+            Run(session, "U");
+            CadGrip topRight = CadGrips.Shown(document, document.FindEntity(handle))[2];
+            Assert.Equal(4, topRight.Index);
+            Assert.True(document.GripDrag(handle, topRight.Index, P(80, 50)).Succeeded);
+            var drawnAtGripsOne = (DxfPolyline)document.FindEntity(handle);
+            List<GeoPoint2> verticesAtOne = Enumerable
+                .Range(0, drawnAtGripsOne.NumberOfVertices)
+                .Select(drawnAtGripsOne.GetPoint2dAt)
+                .ToList();
+
+            Run(session, "U", "GRIPS", "2");
+            Assert.True(document.GripDrag(handle, 4, P(80, 50)).Succeeded);
+            var drawnAtGripsTwo = (DxfPolyline)document.FindEntity(handle);
+            Assert.Equal(verticesAtOne.Count, drawnAtGripsTwo.NumberOfVertices);
+
+            for (int i = 0; i < verticesAtOne.Count; i++)
+            {
+                Near(verticesAtOne[i], drawnAtGripsTwo.GetPoint2dAt(i), 1E-9);
+            }
+        }
+
+        [Fact]
         public void H8_LockedLayerObject_ShowsNoGrips_AndCannotStartOrHangGripEdit()
         {
             var database = new DxfDatabase("AC1027");
@@ -143,7 +220,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = StartSession(document);
             document.Selection.Set(new[] { lockedLine.Handle });
 
-            // AutoCAD 2021: an object on a locked layer displays no grips and cannot start a grip edit.
+            // Objects on a locked layer display no grips and cannot start a grip edit.
             Assert.Empty(CadGrips.Shown(document, lockedLine));
             Assert.False(session.StartGripEdit(new[] { new KeyValuePair<string, int>(lockedLine.Handle, 0) }));
             Assert.False(session.IsRunning);

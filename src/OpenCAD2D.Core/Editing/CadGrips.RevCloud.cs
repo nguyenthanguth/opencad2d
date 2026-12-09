@@ -17,10 +17,12 @@ namespace OpenCAD2D
         /// (100, 0), (160, 0), (160, 40), (130, 60), (100, 40) has ten, (130, 60) among them, a corner the arcs cut off. A cloud
         /// round a circle has five, its centre and its quadrants to the right, left, above and below. Dragging one draws the
         /// cloud again along the new shape (see <see cref="Drag"/>); the grips of its vertices come back with REVCLOUDGRIPS 0.
+        /// Returns empty when GRIPS is 0 or the entity lies on a locked layer; when GRIPS is 1, <see cref="CadGripKind.SegmentMiddle"/>
+        /// grips are omitted while each remaining grip keeps its original <see cref="CadGrip.Index"/>.
         /// </summary>
         /// <param name="document">The document the entity is in.</param>
         /// <param name="entity">The entity.</param>
-        /// <returns>The grips in the order of their indices; empty for an entity with none.</returns>
+        /// <returns>The grips in ascending <see cref="CadGrip.Index"/> order; empty for an entity with none, when GRIPS is 0, or on a locked layer.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document or the entity is null.</exception>
         public static IReadOnlyList<CadGrip> Shown(CadDocument document, DxfEntity entity)
         {
@@ -91,6 +93,38 @@ namespace OpenCAD2D
 
             return grips;
         }
+
+        /// <summary>Finds the grip with <see cref="CadGrip.Index"/> equal to <paramref name="gripIndex"/> in a grip list; null if absent.</summary>
+        internal static CadGrip FindByIndex(IReadOnlyList<CadGrip> grips, int gripIndex)
+        {
+            if (grips == null || gripIndex < 0)
+            {
+                return null;
+            }
+
+            if (gripIndex < grips.Count && grips[gripIndex].Index == gripIndex)
+            {
+                return grips[gripIndex];
+            }
+
+            for (int i = 0; i < grips.Count; i++)
+            {
+                if (grips[i].Index == gripIndex)
+                {
+                    return grips[i];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Finds the shown grip of <paramref name="entity"/> carrying <paramref name="gripIndex"/>; null if hidden or absent.</summary>
+        internal static CadGrip FindShown(
+            CadDocument document,
+            DxfEntity entity,
+            int gripIndex,
+            double unitsPerPixel = 0.0
+        ) => FindByIndex(ShownAt(document, entity, unitsPerPixel), gripIndex);
 
         /// <summary>A grip of a cloud with few grips dragged: the cloud drawn again along its shape as the grip changes it.</summary>
         private static CadEditResult DragRevCloud(

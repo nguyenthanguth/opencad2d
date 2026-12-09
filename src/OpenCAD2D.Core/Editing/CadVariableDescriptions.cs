@@ -191,7 +191,6 @@ namespace OpenCAD2D
             ["APERTURE"] = "The size of the box the object snap looks for a point in, in pixels, 1 to 50.",
             ["GRIPS"] =
                 "Whether grips are shown on selected objects: 0 hides grips, 1 shows grips, 2 also shows polyline segment midpoint grips.",
-            ["GRIPBLOCK"] = "0 assigns a grip only to a block's insertion point, 1 to objects within the block.",
             ["GRIPOBJLIMIT"] =
                 "Suppresses all grips when more than this many objects are selected, 0 to 32767. 0 always shows grips.",
             ["GRIPSUBOBJMODE"] = "Whether grips become hot when subobjects are selected, as a sum of bits, 0 to 3.",

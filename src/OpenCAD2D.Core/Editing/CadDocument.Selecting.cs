@@ -45,9 +45,6 @@ namespace OpenCAD2D
         /// <summary>Gets or sets GRIPS (0..2, default 2): 0 hides grips, 1 shows grips without polyline segment midpoints, 2 shows all.</summary>
         internal int Grips { get; set; } = 2;
 
-        /// <summary>Gets or sets GRIPBLOCK (0..1, default 0): 0 assigns grips only to block insertion points, 1 to objects inside blocks.</summary>
-        internal int GripBlock { get; set; }
-
         /// <summary>Gets or sets GRIPOBJLIMIT (0..32767, default 100): suppresses all grips when selection count exceeds this; 0 always shows grips.</summary>
         internal int GripObjLimit { get; set; } = 100;
 

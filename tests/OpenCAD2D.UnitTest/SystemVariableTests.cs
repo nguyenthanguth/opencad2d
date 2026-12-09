@@ -400,7 +400,6 @@ namespace OpenCAD2D.UnitTest
                     "GFCLRSTATE",
                     "GFNAME",
                     "GFSHIFT",
-                    "GRIPBLOCK",
                     "GRIPCOLOR",
                     "GRIPCONTOUR",
                     "GRIPDYNCOLOR",

@@ -658,8 +658,7 @@ namespace OpenCAD2D
 
                 if (
                     entity != null
-                    && grip.Value >= 0
-                    && grip.Value < CadGrips.ShownAt(Document, entity, GripUnitsPerPixel).Count
+                    && CadGrips.FindShown(Document, entity, grip.Value, GripUnitsPerPixel) != null
                     && !hot.Contains(grip)
                 )
                 {

@@ -164,7 +164,6 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "CHAMMODE", "1", 1, true };
             // Grips and CENTERMT (measured in AutoCAD 2021 accoreconsole: all undone by U with DBMOD=0).
             yield return new object[] { "GRIPS", "0", 0, true };
-            yield return new object[] { "GRIPBLOCK", "1", 1, true };
             yield return new object[] { "GRIPOBJLIMIT", "25", 25, true };
             yield return new object[] { "GRIPSUBOBJMODE", "2", 2, true };
             yield return new object[] { "GRIPMULTIFUNCTIONAL", "2", 2, true };

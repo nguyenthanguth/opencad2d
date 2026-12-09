@@ -252,7 +252,6 @@ namespace OpenCAD2D.Wpf
             "DYNCONSTRAINTMODE",
             "FIELDDISPLAY",
             "FILEDIA",
-            "GRIPBLOCK",
             "GRIPCOLOR",
             "GRIPCONTOUR",
             "GRIPHOT",

@@ -269,7 +269,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>How long the cursor rests on a point before it is acquired for tracking, Extension or Parallel: half a second.</summary>
         private const int RestMilliseconds = 500;
         private const double GripHoverDelay = 400.0;
-        private const int GripLimit = 100;
 
         /// <summary>The most entities highlighted during live selection-box preview, kept first by ordinal handle.</summary>
         internal const int PreviewLimit = 2000;
@@ -6490,7 +6489,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static IReadOnlyList<string> FirstHandles(
             IReadOnlyCollection<string> handles,
-            int limit = GripLimit,
+            int limit = 100,
             IComparer<string> comparer = null
         ) => FirstHandles(handles, limit, comparer, null);
 

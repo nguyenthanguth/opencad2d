@@ -34,7 +34,7 @@ namespace OpenCAD2D
             {
                 origins.Add(
                     CadGrips
-                        .ShownAt(c.Document, c.Document.FindEntity(grip.Key), c.Session.GripUnitsPerPixel)[grip.Value]
+                        .FindShown(c.Document, c.Document.FindEntity(grip.Key), grip.Value, c.Session.GripUnitsPerPixel)
                         .Point
                 );
             }
@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
             // One custom grip dragged previews its dynamic block worked out at the cursor, as AutoCAD 2021 redraws it.
             CadGrip custom =
-                hot.Count == 1 ? CadGrips.Shown(c.Document, c.Document.FindEntity(hot[0].Key))[hot[0].Value] : null;
+                hot.Count == 1 ? CadGrips.FindShown(c.Document, c.Document.FindEntity(hot[0].Key), hot[0].Value) : null;
             CadPreview reshaped =
                 custom?.Custom == null || custom.Kind == CadGripKind.CustomFlip || custom.Kind == CadGripKind.CustomList
                     ? ViewportGrip(c, hot, origins, () => basePoint)
@@ -196,7 +196,14 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<CadGrip> grips = CadGrips.Shown(c.Document, viewport);
-            CadGripKind kind = grips[hot[0].Value].Kind;
+            CadGrip found = CadGrips.FindByIndex(grips, hot[0].Value);
+
+            if (found == null)
+            {
+                return null;
+            }
+
+            CadGripKind kind = found.Kind;
             GeoPoint2 origin = origins[0];
 
             // Where the grip goes with the cursor at a point: from where it was by the way from the base point.
@@ -230,7 +237,7 @@ namespace OpenCAD2D
                 return null;
             }
 
-            GeoPoint2 kept = grips[(hot[0].Value + 2) % 4].Point;
+            GeoPoint2 kept = CadGrips.FindByIndex(grips, (hot[0].Value + 2) % 4).Point;
             return CadPreview.Reshaping(c, handle, (entity, point) =>
             {
                 GeoPoint2 to = Target(point);

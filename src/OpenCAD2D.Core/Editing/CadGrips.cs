@@ -571,7 +571,7 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="handle">The handle of the entity.</param>
-        /// <param name="gripIndex">The index of the grip, as <see cref="Shown"/> gives it.</param>
+        /// <param name="gripIndex">The <see cref="CadGrip.Index"/> of a grip from <see cref="Shown"/> (which may be non-contiguous when GRIPS is 1).</param>
         /// <param name="to">The point it is dragged to, in drawing units.</param>
         /// <returns>What came of it: refused for an entity on a locked layer, a grip it has not, or a shape that cannot be (an
         /// arc through three points in a line, a circle of no radius, a chord point dragged to its centre); failed, the
@@ -607,13 +607,12 @@ namespace OpenCAD2D
             }
 
             IReadOnlyList<CadGrip> grips = Shown(document, entity);
+            CadGrip grip = FindByIndex(grips, gripIndex);
 
-            if (gripIndex < 0 || gripIndex >= grips.Count)
+            if (grip == null)
             {
                 return CadEditResult.Refuse("The " + CadDocument.KindName(entity) + " has no grip " + gripIndex + ".");
             }
-
-            CadGrip grip = grips[gripIndex];
 
             if (CadMlineEdit.IsMline(entity))
             {
