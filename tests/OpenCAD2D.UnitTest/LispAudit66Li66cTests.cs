@@ -234,6 +234,47 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\"LIne\"", Lines(onGlobal).Last());
         }
 
+        [Theory]
+        [InlineData("(progn (initget \"10 12\") (getdist \"D: \"))", "1", "1.0")]
+        [InlineData("(progn (initget \"10 12\") (getangle \"A: \"))", "1", "0.0174533")]
+        [InlineData("(progn (initget \"10 12\") (getorient \"O: \"))", "1", "0.0174533")]
+        [InlineData("(progn (initget \"10 12\") (getint \"I: \"))", "1", "1")]
+        [InlineData("(progn (initget \"10 12\") (getreal \"R: \"))", "1", "1.0")]
+        [InlineData("(progn (initget \"10 12\") (getpoint '(0 0) \"P: \"))", "1", "(1.0 0.0 0.0)")]
+        public void Row7_NumericPrefixOfTwoNumericKeywords_TakesValueWithoutAmbiguityPrompt(
+            string form,
+            string typed,
+            string expected
+        )
+        {
+            // AutoCAD 2021 (accoreconsole, .claude/tmp/rv66-acad/probe.txt): with (initget "10 12"), typing "1" returns
+            // the numeric value / direct distance rather than opening "Ambiguous response, please clarify...".
+            CadCommandSession session = Typed(form, typed);
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(expected, Lines(session).Last());
+            Assert.DoesNotContain(session.History, l => l.Contains("Ambiguous response"));
+        }
+
+        [Fact]
+        public void Row7_NumericPrefixOfTwoNumericKeywords_StillClarifiesOnGetkword_AndTakesDirectDistanceAtSecondPoint()
+        {
+            CadCommandSession kword = Typed("(progn (initget \"10 12\") (getkword \"K: \"))", "1");
+
+            Assert.True(kword.IsRunning);
+            Assert.Equal("Ambiguous response, please clarify...", Lines(kword).Last());
+            Assert.Equal("10 or 12? ", kword.PromptText);
+            Run(kword, "12");
+            Assert.False(kword.IsRunning);
+            Assert.Equal("\"12\"", Lines(kword).Last());
+
+            CadCommandSession second = Typed("(progn (initget \"10 12\") (getdist \"D: \"))", "0,0", "1");
+
+            Assert.False(second.IsRunning);
+            Assert.Equal("1.0", Lines(second).Last());
+            Assert.DoesNotContain(second.History, l => l.Contains("Ambiguous response"));
+        }
+
         #endregion
 
         #region Row 11: re-prompt wording of getint, getreal, getpoint, getcorner, getangle, getorient

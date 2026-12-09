@@ -326,9 +326,9 @@ namespace OpenCAD2D.Wpf
             }
         );
 
-        // The dashed rubber band requested by AutoLISP (initget 32), shorter amber dashes 4 on 4 off so it stands out from RubberPen.
+        // The dashed rubber band requested by AutoLISP (initget 32), reusing RubberPen's colour with shorter 4 on 4 off dashes.
         private static readonly Pen DashedRubberPen = Frozen(
-            new Pen(Solid(0xD39E1A), 1.0)
+            new Pen(RubberPen.Brush, 1.0)
             {
                 DashStyle = new DashStyle(new[] { 4.0, 4.0 }, 0.0),
                 DashCap = PenLineCap.Flat,

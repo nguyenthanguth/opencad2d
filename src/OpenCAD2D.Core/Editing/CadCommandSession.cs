@@ -1122,15 +1122,7 @@ namespace OpenCAD2D
                     );
                 }
 
-                if (
-                    ambiguous != null
-                    && !(
-                        ReferenceEquals(Prompt, _lispAskPrompt)
-                        && _lispAsk != null
-                        && (_lispAsk.Kind == LispAskKind.Integer || _lispAsk.Kind == LispAskKind.Real)
-                        && TryLispNumber(_lispAsk, typed, out _)
-                    )
-                )
+                if (ambiguous != null && !IsValueOverAmbiguousKeyword(typed))
                 {
                     return StartClarify(ambiguous, echo);
                 }
@@ -2589,6 +2581,42 @@ namespace OpenCAD2D
         /// <summary>Gets whether TEXTEVAL is non-zero (evaluating Lisp expressions typed at string prompts).</summary>
         private bool IsTextEvalEnabled =>
             Remembered.TryGetValue(CadCommands.TextEvalKey, out double textEval) && textEval != 0.0;
+
+        /// <summary>
+        /// Whether <paramref name="typed"/> parses directly as a value for the active prompt so an ambiguous prefix of
+        /// numeric <c>initget</c> keywords (such as <c>(initget "10 12")</c> with <c>1</c>) takes the value instead of
+        /// opening <c>"Ambiguous response, please clarify..."</c>.
+        /// </summary>
+        private bool IsValueOverAmbiguousKeyword(string typed)
+        {
+            if (
+                ReferenceEquals(Prompt, _lispAskPrompt)
+                && _lispAsk != null
+                && (_lispAsk.Kind == LispAskKind.Integer || _lispAsk.Kind == LispAskKind.Real)
+            )
+            {
+                return TryLispNumber(_lispAsk, typed, out _);
+            }
+
+            switch (Prompt.Kind)
+            {
+                case CadPromptKind.Distance:
+                    return TryLength(typed, out _);
+                case CadPromptKind.Angle:
+                    return TryAngle(typed, Prompt, out _);
+                case CadPromptKind.Point:
+                    GeoPoint2? measured = Prompt.BasePoint ?? (Prompt.FromLastPoint ? LastPoint : (GeoPoint2?)null);
+                    return TryPoint(typed, out _)
+                        || (
+                            !_lispFeeding
+                            && !(ReferenceEquals(Prompt, _lispAskPrompt) && Prompt.AcceptsText)
+                            && measured != null
+                            && TryLength(typed, out _)
+                        );
+                default:
+                    return false;
+            }
+        }
 
         /// <summary>Enters AutoCAD 2021's ambiguous-keyword clarification prompt ("A or B? ").</summary>
         private bool StartClarify(IReadOnlyList<string> candidates, string echo)
