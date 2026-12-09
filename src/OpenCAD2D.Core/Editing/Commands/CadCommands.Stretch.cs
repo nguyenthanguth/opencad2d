@@ -669,9 +669,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>Moves held fit points (atomically refitting) or control points of a spline.</summary>
-        private static void StretchSpline(DxfSpline spline, bool[] held, GeoVector2 by)
+        private static void StretchSpline(DxfSpline spline, bool[] held, GeoVector3 by)
         {
-            var step = new GeoVector3(by.X, by.Y, 0.0);
+            GeoVector3 step = by;
 
             if (spline.HasFitData)
             {
