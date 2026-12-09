@@ -125,22 +125,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     long allocated = AllocatedBytes(() => findGrips.Invoke(canvas, null));
                     var actualList = (IList)gripsField.GetValue(canvas);
                     Assert.NotNull(actualList);
+                    // AutoCAD 2021 GRIPOBJLIMIT (default 100): 100 000 selected > 100 suppresses all grips in O(1).
                     Assert.Equal(expected.Count, actualList.Count);
+                    Assert.Empty(actualList);
 
-                    PropertyInfo handleProp = actualList[0].GetType().GetProperty("Handle");
-                    PropertyInfo gripProp = actualList[0].GetType().GetProperty("Grip");
-
-                    for (int i = 0; i < expected.Count; i++)
-                    {
-                        string gotHandle = (string)handleProp.GetValue(actualList[i]);
-                        var gotGrip = (CadGrip)gripProp.GetValue(actualList[i]);
-                        Assert.Equal(expected[i].Key, gotHandle);
-                        Assert.Equal(expected[i].Value.Point.X, gotGrip.Point.X, 12);
-                        Assert.Equal(expected[i].Value.Point.Y, gotGrip.Point.Y, 12);
-                        Assert.Equal(expected[i].Value.Kind, gotGrip.Kind);
-                    }
-
-                    // Copying and sorting 100 000 handles takes ~950 KB; keeping only the first 100 stays well under 256 KB.
+                    // Copying and sorting 100 000 handles takes ~950 KB; suppressing over GRIPOBJLIMIT stays well under 256 KB.
                     Assert.True(
                         allocated < 256 * 1024,
                         "FindGrips allocated "
@@ -190,17 +179,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 );
 
                 Assert.NotNull(actual);
+                // AutoCAD 2021 GRIPOBJLIMIT (default 100): 100 000 selected > 100 suppresses all grips in O(1).
                 Assert.Equal(expected.Count, actual.Count);
+                Assert.Empty(actual);
 
-                for (int i = 0; i < expected.Count; i++)
-                {
-                    Assert.Equal(expected[i].Key, actual[i].Key);
-                    Assert.Equal(expected[i].Value.Point.X, actual[i].Value.Point.X, 12);
-                    Assert.Equal(expected[i].Value.Point.Y, actual[i].Value.Point.Y, 12);
-                    Assert.Equal(expected[i].Value.Kind, actual[i].Value.Kind);
-                }
-
-                // Copying and sorting 100 000 handles takes ~950 KB; reusing FirstHandles stays well under 256 KB.
+                // Copying and sorting 100 000 handles takes ~950 KB; suppressing over GRIPOBJLIMIT stays well under 256 KB.
                 Assert.True(
                     allocated < 256 * 1024,
                     "CadTilesView.Grips allocated "

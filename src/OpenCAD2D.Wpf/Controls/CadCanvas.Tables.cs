@@ -544,13 +544,13 @@ namespace OpenCAD2D.Wpf
                     Point a = range[k],
                         b = range[(k + 1) % 4];
                     dc.DrawRectangle(
-                        k == _cellGripHot ? GripShapes.HoverBrush : CellBrush,
+                        k == _cellGripHot ? HoverGripBrush : CellBrush,
                         null,
                         new Rect((a.X + b.X) / 2.0 - half, (a.Y + b.Y) / 2.0 - half, GripSquare, GripSquare)
                     );
                 }
 
-                DrawDiamond(dc, range[2], _cellGripHot == 4 ? GripShapes.HoverBrush : CellBrush);
+                DrawDiamond(dc, range[2], _cellGripHot == 4 ? HoverGripBrush : CellBrush);
             }
 
             if (TableIndicator)
@@ -743,16 +743,12 @@ namespace OpenCAD2D.Wpf
 
                 if (drag.Kind == CadTableDragKind.Autofill)
                 {
-                    DrawDiamond(dc, at, GripShapes.HotBrush);
+                    DrawDiamond(dc, at, HotGripBrush);
                 }
                 else
                 {
                     double half = GripSquare / 2.0;
-                    dc.DrawRectangle(
-                        GripShapes.HotBrush,
-                        null,
-                        new Rect(at.X - half, at.Y - half, GripSquare, GripSquare)
-                    );
+                    dc.DrawRectangle(HotGripBrush, null, new Rect(at.X - half, at.Y - half, GripSquare, GripSquare));
                 }
             }
 

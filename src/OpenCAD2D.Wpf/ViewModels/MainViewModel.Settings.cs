@@ -240,6 +240,7 @@ namespace OpenCAD2D.Wpf
             "AUTOSNAP",
             "BLIPMODE",
             "CCONSTRAINTFORM",
+            "CENTERMT",
             "CMDDIA",
             "CONSTRAINTBARDISPLAY",
             "CONSTRAINTBARMODE",
@@ -251,6 +252,15 @@ namespace OpenCAD2D.Wpf
             "DYNCONSTRAINTMODE",
             "FIELDDISPLAY",
             "FILEDIA",
+            "GRIPBLOCK",
+            "GRIPCOLOR",
+            "GRIPCONTOUR",
+            "GRIPHOT",
+            "GRIPHOVER",
+            "GRIPOBJLIMIT",
+            "GRIPS",
+            "GRIPSUBOBJMODE",
+            "GRIPTIPS",
             "HPASSOC",
             "HPDLGMODE",
             "HPGAPTOL",
@@ -297,6 +307,9 @@ namespace OpenCAD2D.Wpf
         {
             session.Remembered["lwunits"] = _settings.LineweightsInInches ? 0.0 : 1.0;
             session.Document.DefaultLineWeight = _settings.DefaultLineweight / 100.0;
+            session.Document.GripSize = _settings.GripSize;
+            session.Document.GripMultifunctional = _settings.GripMultifunctional;
+            session.Document.GripDynamicColor = _settings.GripDynamicColor;
 
             foreach (string name in PersistedAppVariables)
             {

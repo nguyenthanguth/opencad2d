@@ -189,10 +189,23 @@ namespace OpenCAD2D
             ["PICKSTYLE"] =
                 "1 selects a whole group when one of its members is picked, 2 selects the hatch with its boundary, 3 both.",
             ["APERTURE"] = "The size of the box the object snap looks for a point in, in pixels, 1 to 50.",
+            ["GRIPS"] =
+                "Whether grips are shown on selected objects: 0 hides grips, 1 shows grips, 2 also shows polyline segment midpoint grips.",
+            ["GRIPBLOCK"] = "0 assigns a grip only to a block's insertion point, 1 to objects within the block.",
+            ["GRIPOBJLIMIT"] =
+                "Suppresses all grips when more than this many objects are selected, 0 to 32767. 0 always shows grips.",
+            ["GRIPSUBOBJMODE"] = "Whether grips become hot when subobjects are selected, as a sum of bits, 0 to 3.",
             ["GRIPSIZE"] = "The size of a grip, the small square on a selected object, in pixels.",
             ["GRIPMULTIFUNCTIONAL"] =
                 "How a multi-functional grip shows its options, as a sum: 2 a menu when the cursor rests on it, 1 Ctrl to cycle. 3 is both.",
+            ["GRIPCOLOR"] = "The colour index of unselected grips, 1 to 255.",
+            ["GRIPHOT"] = "The colour index of selected (hot) grips, 1 to 255.",
+            ["GRIPHOVER"] = "The colour index of a grip under the cursor, 1 to 255.",
+            ["GRIPCONTOUR"] = "The colour index of the outline drawn round a plain grip, 1 to 255.",
             ["GRIPDYNCOLOR"] = "The colour index of a dynamic block's custom grips, 1 to 255.",
+            ["GRIPTIPS"] = "1 shows grip tips when the cursor hovers over dynamic block or custom grips, 0 hides them.",
+            ["CENTERMT"] =
+                "Controls how grips stretch horizontally centred MTEXT: 0 moves the centre and keeps the opposite edge, 1 keeps the centre and stretches both sides.",
             ["SELECTIONCYCLING"] =
                 "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTIONPREVIEW"] =

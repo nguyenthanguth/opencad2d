@@ -28,7 +28,6 @@ namespace OpenCAD2D
             IReadOnlyList<KeyValuePair<string, int>> hot
         )
         {
-            List<string> objects = GripObjects(c, hot);
             var origins = new List<GeoPoint2>();
 
             foreach (KeyValuePair<string, int> grip in hot)
@@ -130,7 +129,7 @@ namespace OpenCAD2D
                             && GripApply(
                                 c,
                                 mode,
-                                objects,
+                                GripObjects(c, hot),
                                 hot,
                                 origins,
                                 basePoint,
@@ -159,8 +158,18 @@ namespace OpenCAD2D
                 first = false;
 
                 if (
-                    GripApply(c, mode, objects, hot, origins, basePoint, input.Number, input.Point, copy, placed)
-                    && !copy
+                    GripApply(
+                        c,
+                        mode,
+                        GripObjects(c, hot),
+                        hot,
+                        origins,
+                        basePoint,
+                        input.Number,
+                        input.Point,
+                        copy,
+                        placed
+                    ) && !copy
                 )
                 {
                     yield break;
@@ -439,7 +448,7 @@ namespace OpenCAD2D
         {
             if (objects.Count == 0)
             {
-                return false;
+                return true;
             }
 
             List<string> made = Transform(c, objects, transform, copy, how, value, each);

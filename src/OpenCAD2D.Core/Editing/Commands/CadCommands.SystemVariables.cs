@@ -346,6 +346,108 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
 
+            // Grips and MTEXT grip stretching, kept by the app as AutoCAD 2021 keeps them in the registry (DBMOD=0).
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPS", false, 0, 2, s => s.Document.Grips, (c, v) => c.Document.Grips = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPBLOCK", false, 0, 1, s => s.Document.GripBlock, (c, v) => c.Document.GripBlock = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPOBJLIMIT",
+                        false,
+                        0,
+                        32767,
+                        s => s.Document.GripObjLimit,
+                        (c, v) => c.Document.GripObjLimit = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPSUBOBJMODE",
+                        false,
+                        0,
+                        3,
+                        s => s.Document.GripSubobjMode,
+                        (c, v) => c.Document.GripSubobjMode = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPMULTIFUNCTIONAL",
+                        false,
+                        0,
+                        3,
+                        s => s.Document.GripMultifunctional,
+                        (c, v) => c.Document.GripMultifunctional = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPSIZE", false, 1, 255, s => s.Document.GripSize, (c, v) => c.Document.GripSize = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPCOLOR", false, 1, 255, s => s.Document.GripColor, (c, v) => c.Document.GripColor = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPHOT", false, 1, 255, s => s.Document.GripHot, (c, v) => c.Document.GripHot = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPHOVER", false, 1, 255, s => s.Document.GripHover, (c, v) => c.Document.GripHover = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPCONTOUR",
+                        false,
+                        1,
+                        255,
+                        s => s.Document.GripContour,
+                        (c, v) => c.Document.GripContour = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "GRIPDYNCOLOR",
+                        false,
+                        1,
+                        255,
+                        s => s.Document.GripDynamicColor,
+                        (c, v) => c.Document.GripDynamicColor = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("GRIPTIPS", false, 0, 1, s => s.Document.GripTips, (c, v) => c.Document.GripTips = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole("CENTERMT", false, 0, 1, s => s.Document.CenterMText, (c, v) => c.Document.CenterMText = v)
+                    .KeptIn(CadVariableStorage.App)
+            );
+
             // Whether INSERT asks the values of a block's attributes (1) or gives each its default (0).
             registry.AddVariable(
                 CadSystemVariable

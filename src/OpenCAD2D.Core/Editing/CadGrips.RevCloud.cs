@@ -50,8 +50,46 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            return (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null)
+            // AutoCAD 2021: GRIPS = 0 hides all grips, and objects on locked layers show no grips.
+            if (document.Grips == 0 || CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            {
+                return Array.Empty<CadGrip>();
+            }
+
+            IReadOnlyList<CadGrip> grips = (document.RevCloudGrips ? CadCommands.RevCloudFewGrips(entity) : null)
                 ?? OfAt(entity, unitsPerPixel);
+
+            // AutoCAD 2021: GRIPS = 1 hides additional polyline segment midpoint grips while keeping vertex indices intact.
+            if (document.Grips == 1 && grips.Count > 0)
+            {
+                bool hasMidpoint = false;
+
+                for (int i = 0; i < grips.Count; i++)
+                {
+                    if (grips[i].Kind == CadGripKind.SegmentMiddle)
+                    {
+                        hasMidpoint = true;
+                        break;
+                    }
+                }
+
+                if (hasMidpoint)
+                {
+                    var filtered = new List<CadGrip>(grips.Count);
+
+                    for (int i = 0; i < grips.Count; i++)
+                    {
+                        if (grips[i].Kind != CadGripKind.SegmentMiddle)
+                        {
+                            filtered.Add(grips[i]);
+                        }
+                    }
+
+                    return filtered;
+                }
+            }
+
+            return grips;
         }
 
         /// <summary>A grip of a cloud with few grips dragged: the cloud drawn again along its shape as the grip changes it.</summary>

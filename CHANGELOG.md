@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Registered all 12 `GRIP*` system variables (`GRIPS`, `GRIPBLOCK`, `GRIPOBJLIMIT`, `GRIPSUBOBJMODE`, `GRIPMULTIFUNCTIONAL`, `GRIPSIZE`, `GRIPCOLOR`, `GRIPHOT`, `GRIPHOVER`, `GRIPCONTOUR`, `GRIPDYNCOLOR`, `GRIPTIPS`) and `CENTERMT` in `OpenCAD2D.Core` with AutoCAD 2021 defaults, bounds, app-level persistence and lightweight undo (`DBMOD = 0`), and honoured `GRIPS` (`0` hides grips, `1` hides polyline segment midpoints), `GRIPCOLOR`/`GRIPHOT`/`GRIPHOVER`/`GRIPCONTOUR` colours and `GRIPTIPS` on the canvas and model tiles (`docs/presenter/editing.md`).
+
+- **FIXED.** `GRIPOBJLIMIT` (0–32767, default 100) now suppresses all grips when selection count exceeds the limit and displays grips for all selected objects when set to `0`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** Objects on locked layers no longer display grips or start grip edits, and grip transforms (`MOVE`/`ROTATE`/`SCALE`/`MIRROR`) exit cleanly instead of looping when no unlocked objects remain (`docs/presenter/editing.md`).
+
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
