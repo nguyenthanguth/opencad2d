@@ -552,7 +552,8 @@ namespace OpenCAD2D.UnitTest
             AssertPointNear(P(199.5, 99.5), polyClamped[1]);
             AssertPointNear(P(99.5, -0.5), polyClamped[2]);
 
-            // Select polyline extending outside image clips polygon to [-0.5, width-0.5] x [-0.5, height-0.5] (probe4:236-243)
+            // Select polyline extending outside image clips polygon to [-0.5, width-0.5] x [-0.5, height-0.5]
+            // in AutoCAD 2021's exact vertex order (probe4:236-243, im57a-acad/probe1:104-111).
             var outPl = new DxfPolyline { Closed = true };
             outPl.AddVertexAt(0, P(-20, 40), 0, 0, 0);
             outPl.AddVertexAt(1, P(120, 40), 0, 0, 0);
@@ -562,11 +563,152 @@ namespace OpenCAD2D.UnitTest
             Run(session, "IMAGECLIP", new[] { ic1.Handle }, "N", "Y", "S", new[] { outPl.Handle });
             Assert.False(session.IsRunning);
             IReadOnlyList<GeoPoint2> spolyClipped = ic1.GetClipBoundary();
-            Assert.Equal(7, spolyClipped.Count);
-            Assert.True(
-                spolyClipped.All(p =>
-                    p.X >= -0.5 - 1E-6 && p.X <= 199.5 + 1E-6 && p.Y >= -0.5 - 1E-6 && p.Y <= 99.5 + 1E-6
-                )
+            GeoPoint2[] expectedTriangle =
+            {
+                P(-0.5, 516.5 / 7.0),
+                P(-0.5, 99.5),
+                P(199.5, 99.5),
+                P(199.5, 516.5 / 7.0),
+                P(134.5, -0.5),
+                P(64.5, -0.5),
+                P(-0.5, 516.5 / 7.0),
+            };
+            Assert.Equal(expectedTriangle.Length, spolyClipped.Count);
+
+            for (int i = 0; i < expectedTriangle.Length; i++)
+            {
+                AssertPointNear(expectedTriangle[i], spolyClipped[i]);
+            }
+        }
+
+        [Fact]
+        public void ImageClip_SelectPolyline_MatchesAutoCadVertexOrderAcrossShapesAndWindings()
+        {
+            string png = RedPng("clip_order.png", 200, 100);
+            CadDocument document = MetricHost();
+            CadCommandSession session = Session(document);
+            Run(session, "-IMAGE", "A", "ord=" + png, "0,0", "100", "0");
+            DxfRasterImage image = Assert.Single(All<DxfRasterImage>(document.ModelSpace));
+
+            void AssertClipOrder(bool hasOldBoundary, GeoPoint2[] worldVertices, GeoPoint2[] expectedPixels)
+            {
+                var pl = new DxfPolyline { Closed = true };
+
+                for (int i = 0; i < worldVertices.Length; i++)
+                {
+                    pl.AddVertexAt(i, worldVertices[i], 0, 0, 0);
+                }
+
+                document.Database.ModelSpace.AppendEntity(pl);
+                document.Regen();
+
+                if (hasOldBoundary)
+                {
+                    Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "Y", "S", new[] { pl.Handle });
+                }
+                else
+                {
+                    Run(session, "IMAGECLIP", new[] { image.Handle }, "N", "S", new[] { pl.Handle });
+                }
+
+                Assert.False(session.IsRunning);
+                IReadOnlyList<GeoPoint2> actual = image.GetClipBoundary();
+                Assert.Equal(expectedPixels.Length, actual.Count);
+
+                for (int i = 0; i < expectedPixels.Length; i++)
+                {
+                    AssertPointNear(expectedPixels[i], actual[i]);
+                }
+            }
+
+            // Clockwise triangle partly outside (im57a-acad/probe1:161-167): preserves CW winding and starts at (-0.5, 99.5).
+            AssertClipOrder(
+                false,
+                new[] { P(-20, -10), P(50, 70), P(120, -10) },
+                new[]
+                {
+                    P(-0.5, 99.5),
+                    P(-0.5, 516.5 / 7.0),
+                    P(64.5, -0.5),
+                    P(134.5, -0.5),
+                    P(199.5, 516.5 / 7.0),
+                    P(199.5, 99.5),
+                    P(-0.5, 99.5),
+                }
+            );
+
+            // Square partly outside on right and top, starting inside (im57a-acad/probe1:331-335): keeps start vertex first.
+            AssertClipOrder(
+                true,
+                new[] { P(50, 20), P(120, 20), P(120, 70), P(50, 70) },
+                new[] { P(99.5, 59.5), P(199.5, 59.5), P(199.5, -0.5), P(99.5, -0.5), P(99.5, 59.5) }
+            );
+
+            // Same square reversed (CW), starting inside (im57a-acad/probe1:387-391): preserves CW winding and start vertex.
+            AssertClipOrder(
+                true,
+                new[] { P(50, 20), P(50, 70), P(120, 70), P(120, 20) },
+                new[] { P(99.5, 59.5), P(99.5, -0.5), P(199.5, -0.5), P(199.5, 59.5), P(99.5, 59.5) }
+            );
+
+            // Square partly outside on left and bottom, starting outside (im57a-acad/probe1:443-447).
+            AssertClipOrder(
+                true,
+                new[] { P(-20, -10), P(50, -10), P(50, 30), P(-20, 30) },
+                new[] { P(-0.5, 99.5), P(99.5, 99.5), P(99.5, 39.5), P(-0.5, 39.5), P(-0.5, 99.5) }
+            );
+
+            // Square crossing only bottom edge with v0,v1 outside and v2,v3 inside (im57a-acad/probe1b:194-198).
+            AssertClipOrder(
+                true,
+                new[] { P(20, -10), P(80, -10), P(80, 30), P(20, 30) },
+                new[] { P(39.5, 99.5), P(159.5, 99.5), P(159.5, 39.5), P(39.5, 39.5), P(39.5, 99.5) }
+            );
+
+            // Polyline wholly inside, starting at a non-extreme vertex, CCW then CW (im57a-acad/probe1b:298-303, 352-357).
+            AssertClipOrder(
+                true,
+                new[] { P(60, 25), P(80, 10), P(80, 40), P(20, 40), P(20, 10) },
+                new[] { P(119.5, 49.5), P(159.5, 79.5), P(159.5, 19.5), P(39.5, 19.5), P(39.5, 79.5), P(119.5, 49.5) }
+            );
+            AssertClipOrder(
+                true,
+                new[] { P(60, 25), P(20, 10), P(20, 40), P(80, 40), P(80, 10) },
+                new[] { P(119.5, 49.5), P(39.5, 79.5), P(39.5, 19.5), P(159.5, 19.5), P(159.5, 79.5), P(119.5, 49.5) }
+            );
+
+            // Diamond crossing all four image edges, CCW then CW (im57a-acad/probe1b:458-466, 513-521).
+            AssertClipOrder(
+                true,
+                new[] { P(-10, 20), P(50, -10), P(110, 20), P(50, 60) },
+                new[]
+                {
+                    P(-0.5, 277.0 / 6.0),
+                    P(-0.5, 69.5),
+                    P(59.5, 99.5),
+                    P(139.5, 99.5),
+                    P(199.5, 69.5),
+                    P(199.5, 277.0 / 6.0),
+                    P(129.5, -0.5),
+                    P(69.5, -0.5),
+                    P(-0.5, 277.0 / 6.0),
+                }
+            );
+            AssertClipOrder(
+                true,
+                new[] { P(-10, 20), P(50, 60), P(110, 20), P(50, -10) },
+                new[]
+                {
+                    P(-0.5, 69.5),
+                    P(-0.5, 277.0 / 6.0),
+                    P(69.5, -0.5),
+                    P(129.5, -0.5),
+                    P(199.5, 277.0 / 6.0),
+                    P(199.5, 69.5),
+                    P(139.5, 99.5),
+                    P(59.5, 99.5),
+                    P(-0.5, 69.5),
+                }
             );
         }
 

@@ -2957,21 +2957,23 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Clamps a pixel coordinate to an image's pixel boundary [-0.5, width - 0.5] x [-0.5, height - 0.5].</summary>
-        private static GeoPoint2 ClampPixel(GeoPoint2 pixel, double width, double height)
+        /// <summary>Clamps a 2D point to the axis-aligned rectangle [minX, maxX] x [minY, maxY].</summary>
+        internal static GeoPoint2 ClampPointToRect(GeoPoint2 point, double minX, double minY, double maxX, double maxY)
         {
-            double maxX = Math.Max(-0.5, width - 0.5);
-            double maxY = Math.Max(-0.5, height - 0.5);
             double x =
-                pixel.X < -0.5 ? -0.5
-                : pixel.X > maxX ? maxX
-                : pixel.X;
+                point.X < minX ? minX
+                : point.X > maxX ? maxX
+                : point.X;
             double y =
-                pixel.Y < -0.5 ? -0.5
-                : pixel.Y > maxY ? maxY
-                : pixel.Y;
+                point.Y < minY ? minY
+                : point.Y > maxY ? maxY
+                : point.Y;
             return new GeoPoint2(x, y);
         }
+
+        /// <summary>Clamps a pixel coordinate to an image's pixel boundary [-0.5, width - 0.5] x [-0.5, height - 0.5].</summary>
+        private static GeoPoint2 ClampPixel(GeoPoint2 pixel, double width, double height) =>
+            ClampPointToRect(pixel, -0.5, -0.5, Math.Max(-0.5, width - 0.5), Math.Max(-0.5, height - 0.5));
 
         /// <summary>Clips a polygon in image pixel coordinates to [-0.5, width - 0.5] x [-0.5, height - 0.5] via Sutherland-Hodgman.</summary>
         private static List<GeoPoint2> ClipPolygonToImage(
@@ -3027,6 +3029,15 @@ namespace OpenCAD2D
                 return output;
             }
 
+            GeoPoint2 last = input[input.Count - 1];
+            GeoPoint2 first = input[0];
+
+            // Keep first when inside; when last -> first exits, emit that exit first so the vertex start matches AutoCAD 2021.
+            if (inside(last) && !inside(first))
+            {
+                output.Add(intersect(last, first));
+            }
+
             for (int i = 0; i < input.Count; i++)
             {
                 GeoPoint2 curr = input[i];
@@ -3039,7 +3050,7 @@ namespace OpenCAD2D
                     output.Add(curr);
                 }
 
-                if (currIn != nextIn)
+                if (currIn != nextIn && !(i == input.Count - 1 && currIn && !nextIn))
                 {
                     output.Add(intersect(curr, next));
                 }

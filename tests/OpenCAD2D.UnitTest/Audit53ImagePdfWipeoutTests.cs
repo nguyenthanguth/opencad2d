@@ -244,6 +244,127 @@ namespace OpenCAD2D.UnitTest
             AssertPointNear(new GeoPoint2(2.0, 1.0), trimmed[1], trimTol);
             AssertPointNear(new GeoPoint2(2.0, pageH), trimmed[2], trimTol);
             AssertPointNear(new GeoPoint2(pageH, pageH), trimmed[3], trimTol);
+
+            // 5. Select polyline crossing multiple page edges matches AutoCAD 2021 vertex order (im57a-acad/probe2a:344-349).
+            var multiEdge = new DxfPolyline { Closed = true };
+            multiEdge.AddVertexAt(0, new GeoPoint2(-0.5, -0.5), 0.0, 0.0, 0.0);
+            multiEdge.AddVertexAt(1, new GeoPoint2(3.5, -0.5), 0.0, 0.0, 0.0);
+            multiEdge.AddVertexAt(2, new GeoPoint2(1.4, 2.0), 0.0, 0.0, 0.0);
+            document.ApplyEdit("Add multi-edge triangle", null, s => s.Append(document.ModelSpace, multiEdge));
+
+            Run(session, "PDFCLIP", new[] { underlay.Handle }, "N", "Y", "S", new[] { multiEdge.Handle });
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> multiClipped = All<DxfPdfUnderlay>(document.ModelSpace).Single().GetClipBoundary();
+            double pageW = 200.0 / 72.0;
+            GeoPoint2[] expectedMulti =
+            {
+                new GeoPoint2(0.0, 3.0 / 19.0),
+                new GeoPoint2(0.0, 0.0),
+                new GeoPoint2(pageW, 0.0),
+                new GeoPoint2(pageW, -0.5 + (3.5 - pageW) / 2.1 * 2.5),
+                new GeoPoint2(3.5 - (pageH + 0.5) / 2.5 * 2.1, pageH),
+                new GeoPoint2(1.4 - (2.0 - pageH) / 2.5 * 1.9, pageH),
+            };
+            Assert.Equal(expectedMulti.Length, multiClipped.Count);
+
+            for (int i = 0; i < expectedMulti.Length; i++)
+            {
+                AssertPointNear(expectedMulti[i], multiClipped[i], trimTol);
+            }
+        }
+
+        [Fact]
+        public void PdfClip_RectangularAndPolygonal_ClampCornersToPageAndRejectEmptyClamped()
+        {
+            CadDocument document = MetricHost();
+            CadCommandSession session = Session(document);
+            string pdf = SamplePdf();
+            DxfPdfUnderlay p1 = AttachPdf(document, session, pdf, "0,0", "1", "0");
+            DxfPdfUnderlay p2 = AttachPdf(document, session, pdf, "20,0", "1", "30");
+
+            double pageW = 200.0 / 72.0;
+            double pageH = 100.0 / 72.0;
+            var tol = new Tolerance(1E-5, 1E-5);
+
+            // 1. Rectangular with one corner outside clamps to [0, pageW] x [0, pageH] (im57a-acad/probe2a:110-111).
+            Run(session, "PDFCLIP", new[] { p1.Handle }, "N", "R", "1.0,0.5", "4.0,2.0");
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> rect1 = ((DxfPdfUnderlay)document.FindEntity(p1.Handle)).GetClipBoundary();
+            Assert.Equal(2, rect1.Count);
+            AssertPointNear(new GeoPoint2(1.0, pageH), rect1[0], tol);
+            AssertPointNear(new GeoPoint2(pageW, 0.5), rect1[1], tol);
+
+            // 2. Rectangular with both corners outside spanning the page clamps to the whole page (probe2a:139-140).
+            Run(session, "PDFCLIP", new[] { p1.Handle }, "N", "Y", "R", "-1.0,-1.0", "4.0,2.0");
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> rectSpan = ((DxfPdfUnderlay)document.FindEntity(p1.Handle)).GetClipBoundary();
+            Assert.Equal(2, rectSpan.Count);
+            AssertPointNear(new GeoPoint2(0.0, pageH), rectSpan[0], tol);
+            AssertPointNear(new GeoPoint2(pageW, 0.0), rectSpan[1], tol);
+
+            // 3. Rectangular on 30-deg rotated underlay clamps in page space (im57a-acad/probe2c:107-108).
+            Run(session, "PDFCLIP", new[] { p2.Handle }, "N", "R", "20.5,0.5", "24.0,3.0");
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> rectRot = ((DxfPdfUnderlay)document.FindEntity(p2.Handle)).GetClipBoundary();
+            Assert.Equal(2, rectRot.Count);
+            AssertPointNear(new GeoPoint2(0.683012702, 0.598076211), rectRot[0], tol);
+            AssertPointNear(new GeoPoint2(pageW, 0.183012702), rectRot[1], tol);
+
+            // 4. Polygonal with corners outside clamps each vertex individually to [0, pageW] x [0, pageH] (probe2a:228-230).
+            Run(session, "PDFCLIP", new[] { p1.Handle }, "N", "Y", "P", "1.0,0.5", "4.0,0.5", "2.0,2.5", Enter);
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> polyTri = ((DxfPdfUnderlay)document.FindEntity(p1.Handle)).GetClipBoundary();
+            Assert.Equal(3, polyTri.Count);
+            AssertPointNear(new GeoPoint2(1.0, 0.5), polyTri[0], tol);
+            AssertPointNear(new GeoPoint2(pageW, 0.5), polyTri[1], tol);
+            AssertPointNear(new GeoPoint2(2.0, pageH), polyTri[2], tol);
+
+            // 5. Polygonal with all vertices outside clamps each vertex individually (probe2c:172-174).
+            Run(session, "PDFCLIP", new[] { p1.Handle }, "N", "Y", "P", "-0.5,-0.5", "3.5,-0.5", "1.4,2.0", Enter);
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> polyAllOut = ((DxfPdfUnderlay)document.FindEntity(p1.Handle)).GetClipBoundary();
+            Assert.Equal(3, polyAllOut.Count);
+            AssertPointNear(new GeoPoint2(0.0, 0.0), polyAllOut[0], tol);
+            AssertPointNear(new GeoPoint2(pageW, 0.0), polyAllOut[1], tol);
+            AssertPointNear(new GeoPoint2(1.4, pageH), polyAllOut[2], tol);
+
+            // 6. Polygonal on 30-deg rotated underlay clamps in page space (probe2c:140-142).
+            Run(session, "PDFCLIP", new[] { p2.Handle }, "N", "Y", "P", "20.5,0.5", "24.0,0.5", "22.0,3.0", Enter);
+            Assert.False(session.IsRunning);
+            IReadOnlyList<GeoPoint2> polyRot = ((DxfPdfUnderlay)document.FindEntity(p2.Handle)).GetClipBoundary();
+            Assert.Equal(3, polyRot.Count);
+            AssertPointNear(new GeoPoint2(0.683012702, 0.183012702), polyRot[0], tol);
+            AssertPointNear(new GeoPoint2(pageW, 0.0), polyRot[1], tol);
+            AssertPointNear(new GeoPoint2(pageW, pageH), polyRot[2], tol);
+
+            // 7. Rectangular wholly outside the page clamps to zero size -> "Invalid clipping boundary." and ends (probe2b:53).
+            int beforeRectOut = session.History.Count;
+            Run(session, "PDFCLIP", new[] { p1.Handle }, "N", "Y", "R", "5.0,5.0", "7.0,7.0");
+            Assert.False(session.IsRunning);
+            Assert.Contains("Invalid clipping boundary.", session.History.Skip(beforeRectOut));
+
+            // 8. Polygonal wholly outside or zero-area after clamping -> "Invalid clipping boundary." and ends (probe2b:88, probe2c:261).
+            int beforePolyOut = session.History.Count;
+            Run(
+                session,
+                "PDFCLIP",
+                new[] { p1.Handle },
+                "N",
+                "Y",
+                "P",
+                "5.0,5.0",
+                "7.0,5.0",
+                "7.0,7.0",
+                "5.0,7.0",
+                Enter
+            );
+            Assert.False(session.IsRunning);
+            Assert.Contains("Invalid clipping boundary.", session.History.Skip(beforePolyOut));
+
+            int beforePolyZero = session.History.Count;
+            Run(session, "PDFCLIP", new[] { p1.Handle }, "N", "Y", "P", "0.5,-1.0", "2.0,-1.0", "2.0,0.0", Enter);
+            Assert.False(session.IsRunning);
+            Assert.Contains("Invalid clipping boundary.", session.History.Skip(beforePolyZero));
         }
 
         [Fact]

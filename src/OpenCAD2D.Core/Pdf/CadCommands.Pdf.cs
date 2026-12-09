@@ -742,7 +742,7 @@ namespace OpenCAD2D
 
             bool inverted = false;
             List<GeoPoint2> corners = null;
-            List<GeoPoint2> trimmedPageCorners = null;
+            List<GeoPoint2> pageCorners = null;
             bool rectangle = true;
 
             while (corners == null)
@@ -886,27 +886,9 @@ namespace OpenCAD2D
                     if (!PdfSelfIntersects(candidate, pointTol))
                     {
                         var targetUnderlay = (DxfPdfUnderlay)c.Document.FindEntity(handle);
-                        GeoTransform3 pageTransform = null;
 
-                        try
+                        if (TryWorldToPdfPage(targetUnderlay, candidate, pickTol, out List<GeoPoint2> inPage))
                         {
-                            pageTransform = targetUnderlay.Transform.Inverse(pickTol);
-                        }
-                        catch (InvalidOperationException)
-                        {
-                            pageTransform = null;
-                        }
-
-                        if (pageTransform != null)
-                        {
-                            var inPage = new List<GeoPoint2>(candidate.Count);
-
-                            foreach (GeoPoint2 corner in candidate)
-                            {
-                                GeoPoint3 pt = pageTransform.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
-                                inPage.Add(new GeoPoint2(pt.X, pt.Y));
-                            }
-
                             PdfPage pdfPage = CadPdfCache.PageOf(
                                 c.Document,
                                 null,
@@ -933,7 +915,11 @@ namespace OpenCAD2D
                                     continue;
                                 }
 
-                                trimmedPageCorners = clipped;
+                                pageCorners = clipped;
+                            }
+                            else
+                            {
+                                pageCorners = inPage;
                             }
                         }
                     }
@@ -945,32 +931,37 @@ namespace OpenCAD2D
             }
 
             Tolerance tolerance = c.Session.Tolerance;
-            List<GeoPoint2> pageCorners;
 
-            if (trimmedPageCorners != null)
+            if (pageCorners == null)
             {
-                pageCorners = trimmedPageCorners;
-            }
-            else
-            {
-                GeoTransform3 toPage;
+                var underlayEntity = (DxfPdfUnderlay)c.Document.FindEntity(handle);
 
-                try
-                {
-                    toPage = ((DxfPdfUnderlay)c.Document.FindEntity(handle)).Transform.Inverse(tolerance);
-                }
-                catch (InvalidOperationException)
+                if (!TryWorldToPdfPage(underlayEntity, corners, tolerance, out pageCorners))
                 {
                     c.Write("Invalid clipping boundary.");
                     yield break;
                 }
 
-                pageCorners = new List<GeoPoint2>(corners.Count);
+                // Rectangular and Polygonal clamp each picked vertex to the PDF page rectangle [0, width] x [0, height],
+                // matching AutoCAD 2021 (Select polyline already polygon-clipped above).
+                PdfPage pdfPage = CadPdfCache.PageOf(c.Document, null, underlayEntity.Definition, out _, out _, out _);
 
-                foreach (GeoPoint2 corner in corners)
+                if (
+                    pdfPage != null
+                    && pdfPage.WidthInches > tolerance.EqualPoint
+                    && pdfPage.HeightInches > tolerance.EqualPoint
+                )
                 {
-                    GeoPoint3 page = toPage.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
-                    pageCorners.Add(new GeoPoint2(page.X, page.Y));
+                    for (int i = 0; i < pageCorners.Count; i++)
+                    {
+                        pageCorners[i] = ClampPointToRect(
+                            pageCorners[i],
+                            0.0,
+                            0.0,
+                            pdfPage.WidthInches,
+                            pdfPage.HeightInches
+                        );
+                    }
                 }
             }
 
@@ -993,7 +984,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (corners.Count < 3 || Math.Abs(Area(corners)) <= tolerance.EqualPoint)
+                if (pageCorners.Count < 3 || Math.Abs(Area(pageCorners)) <= tolerance.EqualPoint)
                 {
                     c.Write("Invalid clipping boundary.");
                     yield break;
@@ -1021,6 +1012,37 @@ namespace OpenCAD2D
                     underlay.IsClipInverted = invert;
                 }
             );
+        }
+
+        /// <summary>Converts world 2D points into a PDF underlay's page coordinates, returning false if its transform is singular.</summary>
+        private static bool TryWorldToPdfPage(
+            DxfPdfUnderlay underlay,
+            IReadOnlyList<GeoPoint2> worldPoints,
+            Tolerance tolerance,
+            out List<GeoPoint2> pagePoints
+        )
+        {
+            GeoTransform3 toPage;
+
+            try
+            {
+                toPage = underlay.Transform.Inverse(tolerance);
+            }
+            catch (InvalidOperationException)
+            {
+                pagePoints = null;
+                return false;
+            }
+
+            pagePoints = new List<GeoPoint2>(worldPoints.Count);
+
+            foreach (GeoPoint2 corner in worldPoints)
+            {
+                GeoPoint3 page = toPage.Transform(new GeoPoint3(corner.X, corner.Y, 0.0));
+                pagePoints.Add(new GeoPoint2(page.X, page.Y));
+            }
+
+            return true;
         }
 
         /// <summary>

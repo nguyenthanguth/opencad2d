@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `IMAGECLIP` and `PDFCLIP` `Select polyline` now store clipped polygon vertices starting at AutoCAD 2021's start vertex while preserving the polyline's winding direction (`docs/presenter/editing.md`).
+- **FIXED.** `PDFCLIP` `Rectangular` and `Polygonal` now clamp picked corners in page coordinates to the PDF page rectangle `[0, width] x [0, height]`, rejecting boundaries that collapse to zero size or zero area with `Invalid clipping boundary.` (`docs/presenter/editing.md`).
 - **FIXED.** `FRAME` now reads and writes `WIPEOUTFRAME` alongside `IMAGEFRAME`, `PDFFRAME` and `XCLIPFRAME` (returning `3` when any of the four differ and restoring all four on `UNDO`/`REDO`, `docs/presenter/editing.md`).
 - **FIXED.** `PDFCLIP` now stores two page-aligned corners for `Rectangular` on rotated underlays, accepts open, arc-segmented and heavy 2D polylines in `Select polyline` trimmed to the PDF page bounds, re-prompts on non-PDF picks at `Select PDF to clip:`, defaults to `<New boundary>`, and clears `IsClipped` (`280 = 10`) on `Delete` (`docs/presenter/editing.md`).
 - **FIXED.** `-PDFADJUST` and `PDFADJUST` now default to `<Fade>` / `<25>` / `<75>` / `<No>`, remember the last chosen option and values across runs, and re-prompt invalid or out-of-range Fade/Contrast values with `Requires an integer between 0 and 100.` (`docs/presenter/editing.md`).
