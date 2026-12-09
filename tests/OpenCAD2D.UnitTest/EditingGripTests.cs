@@ -235,7 +235,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AViewportsMiddleDraggedMovesItsFrame_AndALockedViewportIsRefused()
+        public void AViewportsMiddleDraggedMovesItsFrame_AndALockedViewportStillDragsKeepingItsScale()
         {
             CadDocument document = WithViewport(out string handle);
 
@@ -243,10 +243,16 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(300, 200, 0), Entity<DxfViewport>(document, handle).CenterPoint);
             Assert.Equal(200, Entity<DxfViewport>(document, handle).Width, 9);
 
-            Entity<DxfViewport>(document, handle).Locked = true;
-            CadEditResult refused = document.GripDrag(handle, 0, P(0, 0));
-            Assert.True(refused.Refused);
-            Assert.Equal("The viewport is locked.", refused.Message);
+            // AutoCAD 2021 lets a Display Locked viewport be resized and moved by its grips, keeping scale and lock.
+            DxfViewport locked = Entity<DxfViewport>(document, handle);
+            locked.Locked = true;
+            double scale = locked.Height / locked.ViewHeight;
+            Assert.True(document.GripDrag(handle, 0, P(150, 100)).Succeeded);
+            locked = Entity<DxfViewport>(document, handle);
+            Assert.True(locked.Locked);
+            Assert.Equal(250, locked.Width, 9);
+            Assert.Equal(150, locked.Height, 9);
+            Assert.Equal(scale, locked.Height / locked.ViewHeight, 9);
         }
 
         [Fact]

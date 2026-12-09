@@ -494,7 +494,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     CanvasMouseTests.Click(canvas, new Point(box.X + 40, box.Y + 3 + 44 + 11));
 
-                    Assert.Equal("Specify midpoint of arc segment:", model.Prompt);
+                    Assert.Equal("Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:", model.Prompt);
                     canvas.Cancel();
                     Assert.False(model.Session.IsRunning);
                     DxfPolyline polyline = (DxfPolyline)

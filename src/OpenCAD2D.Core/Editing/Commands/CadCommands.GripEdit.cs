@@ -18,14 +18,81 @@ namespace OpenCAD2D
         // The modes typed at a grip prompt, STRETCH or ST and the others, taken but not shown, in the order of GripModes.
         private static readonly string[] GripModeWords = { "STretch", "MOve", "ROtate", "SCale", "MIrror" };
 
+        // The five grip-mode command names AutoCAD 2021 registers in its command table (getcname returns _GRIP_*).
+        private static readonly string[] GripCommandNames =
+        {
+            "GRIP_STRETCH",
+            "GRIP_MOVE",
+            "GRIP_ROTATE",
+            "GRIP_SCALE",
+            "GRIP_MIRROR",
+        };
+
+        /// <summary>Registers GRIP_STRETCH, GRIP_MOVE, GRIP_ROTATE, GRIP_SCALE and GRIP_MIRROR as AutoCAD 2021 does.</summary>
+        internal static void AddGripModeCommandsTo(CadCommandRegistry registry)
+        {
+            foreach (string name in GripCommandNames)
+            {
+                registry.Add(new CadCommand(name, GripModeCommand));
+            }
+        }
+
         /// <summary>
-        /// A grip edit: "** STRETCH **" and "Specify stretch point or [Base point/Copy/Undo/eXit]:" first, the base point the
-        /// first hot grip's. A point given makes the mode's edit and ends the grip edit, or with Copy on leaves the originals,
-        /// asks again and ends at eXit, Enter or Esc. Every edit of it is one undo step.
+        /// Runs GRIP_STRETCH / GRIP_MOVE / GRIP_ROTATE / GRIP_SCALE / GRIP_MIRROR from the command line: without active hot
+        /// grips, AutoCAD 2021 exits quietly with no prompt and no undo step.
+        /// </summary>
+        private static IEnumerable<CadPrompt> GripModeCommand(CadCommandContext c)
+        {
+            yield break;
+        }
+
+        private enum GripUndoKind
+        {
+            Placed,
+            BasePoint,
+            Copy,
+        }
+
+        /// <summary>One reversible action inside a grip edit or grip-menu loop, for clean Undo without leaving empty steps.</summary>
+        private readonly struct GripUndoStep
+        {
+            internal GripUndoStep(
+                GripUndoKind kind,
+                CadGroupMark mark,
+                GeoPoint2 previousBase,
+                bool previousCopy,
+                bool previousFirst
+            )
+            {
+                Kind = kind;
+                Mark = mark;
+                PreviousBase = previousBase;
+                PreviousCopy = previousCopy;
+                PreviousFirst = previousFirst;
+            }
+
+            internal GripUndoKind Kind { get; }
+
+            internal CadGroupMark Mark { get; }
+
+            internal GeoPoint2 PreviousBase { get; }
+
+            internal bool PreviousCopy { get; }
+
+            internal bool PreviousFirst { get; }
+        }
+
+        /// <summary>
+        /// A grip edit: "** STRETCH **" (or another mode when entered from a grip-menu prompt) and
+        /// "Specify stretch point or [Base point/Copy/Undo/eXit]:" first, the base point the first hot grip's. A point given
+        /// makes the mode's edit and ends the grip edit, or with Copy on leaves the originals, asks again and ends at eXit,
+        /// Enter or Esc. Every edit of it is one undo step; Undo inside the loop reverses placed copies cleanly via
+        /// <see cref="CadDocument.BackTo"/> as well as Base point and Copy changes.
         /// </summary>
         internal static IEnumerable<CadPrompt> GripEdit(
             CadCommandContext c,
-            IReadOnlyList<KeyValuePair<string, int>> hot
+            IReadOnlyList<KeyValuePair<string, int>> hot,
+            int initialMode = 0
         )
         {
             List<string> objects = GripObjects(c, hot);
@@ -41,28 +108,13 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 basePoint = origins[0];
-            var placed = new List<List<string>>();
-            int mode = 0;
+            var undoStack = new List<GripUndoStep>();
+            int placedCount = 0;
+            int mode = initialMode >= 0 && initialMode < GripModes.Length ? initialMode : 0;
             bool copy = false;
             bool first = true;
 
-            // One custom grip dragged previews its dynamic block worked out at the cursor, as AutoCAD 2021 redraws it.
-            CadGrip custom =
-                hot.Count == 1 ? CadGrips.Shown(c.Document, c.Document.FindEntity(hot[0].Key))[hot[0].Value] : null;
-            CadPreview reshaped =
-                custom?.Custom == null || custom.Kind == CadGripKind.CustomFlip || custom.Kind == CadGripKind.CustomList
-                    ? ViewportGrip(c, hot, origins, () => basePoint)
-                    : CadPreview.Reshaping(c, hot[0].Key, (entity, point) =>
-                    {
-                        Action<DxfBlockReference> write = CadDynamicBlocks.Plan(
-                            (DxfBlockReference)entity,
-                            custom,
-                            origins[0] + (point - basePoint),
-                            out _
-                        );
-                        write?.Invoke((DxfBlockReference)entity);
-                        return write != null;
-                    });
+            CadPreview reshaped = GripStretchPreview(c, hot, () => basePoint);
 
             while (true)
             {
@@ -74,7 +126,7 @@ namespace OpenCAD2D
                 if (input.IsNone)
                 {
                     // Enter or Space goes on to the next mode, after MIRROR back to STRETCH; once copies are made it ends.
-                    if (placed.Count > 0)
+                    if (placedCount > 0)
                     {
                         yield break;
                     }
@@ -97,14 +149,36 @@ namespace OpenCAD2D
                     }
                     else if (input.Is("Copy"))
                     {
-                        copy = true;
+                        if (!copy)
+                        {
+                            undoStack.Add(new GripUndoStep(GripUndoKind.Copy, null, basePoint, false, first));
+                            copy = true;
+                        }
                     }
                     else if (input.Is("Undo"))
                     {
-                        if (placed.Count > 0)
+                        if (undoStack.Count > 0)
                         {
-                            EraseAll(c, placed[placed.Count - 1]);
-                            placed.RemoveAt(placed.Count - 1);
+                            GripUndoStep last = undoStack[undoStack.Count - 1];
+                            undoStack.RemoveAt(undoStack.Count - 1);
+
+                            switch (last.Kind)
+                            {
+                                case GripUndoKind.BasePoint:
+                                    basePoint = last.PreviousBase;
+                                    reshaped?.Forget();
+                                    break;
+                                case GripUndoKind.Copy:
+                                    copy = last.PreviousCopy;
+                                    break;
+                                case GripUndoKind.Placed:
+                                    c.Document.BackTo(last.Mark);
+                                    placedCount--;
+                                    copy = last.PreviousCopy;
+                                    first = last.PreviousFirst;
+                                    reshaped?.Forget();
+                                    break;
+                            }
                         }
                     }
                     else if (input.Is("Base point"))
@@ -113,7 +187,9 @@ namespace OpenCAD2D
 
                         if (c.Input.IsPoint)
                         {
+                            undoStack.Add(new GripUndoStep(GripUndoKind.BasePoint, null, basePoint, copy, first));
                             basePoint = c.Input.Point;
+                            reshaped?.Forget();
                         }
                     }
                     else if (input.Is("Reference"))
@@ -125,24 +201,30 @@ namespace OpenCAD2D
                             yield return prompt;
                         }
 
-                        if (
-                            amount.Value.HasValue
-                            && GripApply(
-                                c,
-                                mode,
-                                objects,
-                                hot,
-                                origins,
-                                basePoint,
-                                amount.Value.Value,
-                                default,
-                                copy,
-                                placed
-                            )
-                            && !copy
-                        )
+                        if (amount.Value.HasValue)
                         {
-                            yield break;
+                            CadGroupMark mark = null;
+
+                            if (copy)
+                            {
+                                c.OpenUndoStep();
+                                mark = c.Document.MarkGroup();
+                            }
+
+                            if (GripApply(c, mode, objects, hot, basePoint, amount.Value.Value, default, copy))
+                            {
+                                if (!copy)
+                                {
+                                    yield break;
+                                }
+
+                                undoStack.Add(new GripUndoStep(GripUndoKind.Placed, mark, basePoint, copy, first));
+                                placedCount++;
+                            }
+                            else if (mark != null)
+                            {
+                                c.Document.BackTo(mark);
+                            }
                         }
                     }
 
@@ -155,91 +237,201 @@ namespace OpenCAD2D
                 }
 
                 // Ctrl held as the first point is picked turns Copy on, as AutoCAD's.
-                copy |= first && input.Control;
-                first = false;
-
-                if (
-                    GripApply(c, mode, objects, hot, origins, basePoint, input.Number, input.Point, copy, placed)
-                    && !copy
-                )
+                if (first && input.Control && !copy)
                 {
-                    yield break;
+                    undoStack.Add(new GripUndoStep(GripUndoKind.Copy, null, basePoint, false, first));
+                    copy = true;
+                }
+
+                bool previousFirst = first;
+                first = false;
+                CadGroupMark placedMark = null;
+
+                if (copy)
+                {
+                    c.OpenUndoStep();
+                    placedMark = c.Document.MarkGroup();
+                }
+
+                if (GripApply(c, mode, objects, hot, basePoint, input.Number, input.Point, copy))
+                {
+                    if (!copy)
+                    {
+                        yield break;
+                    }
+
+                    undoStack.Add(new GripUndoStep(GripUndoKind.Placed, placedMark, basePoint, copy, previousFirst));
+                    placedCount++;
+                }
+                else if (placedMark != null)
+                {
+                    c.Document.BackTo(placedMark);
                 }
             }
         }
 
         /// <summary>
-        /// What STRETCH of the one grip of a viewport previews with the cursor at a point: the viewport as the grip dragged there
-        /// would leave it, a corner resizing the frame with the model standing still on the sheet and the middle moving it with
-        /// the model (as <c>CadGrips.GripDrag</c> does); a viewport clipped by an entity moves with its boundary. Null for any
-        /// other grip.
+        /// Groups hot grips by entity handle in order of first appearance, preserving per-entity grip index order.
         /// </summary>
-        private static CadPreview ViewportGrip(
+        private static List<KeyValuePair<string, List<int>>> GroupHotGrips(IReadOnlyList<KeyValuePair<string, int>> hot)
+        {
+            var groups = new List<KeyValuePair<string, List<int>>>();
+            var byHandle = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < hot.Count; i++)
+            {
+                string handle = hot[i].Key;
+                int index = hot[i].Value;
+
+                if (!byHandle.TryGetValue(handle, out List<int> list))
+                {
+                    list = new List<int>();
+                    byHandle[handle] = list;
+                    groups.Add(new KeyValuePair<string, List<int>>(handle, list));
+                }
+
+                if (!list.Contains(index))
+                {
+                    list.Add(index);
+                }
+            }
+
+            return groups;
+        }
+
+        /// <summary>
+        /// Builds the live STRETCH preview for all hot grips: every unlocked entity with hot grips is reshaped at the cursor
+        /// using <see cref="CadGrips.StretchPreview"/>; a single clipped viewport dragged by its centre moves with its boundary.
+        /// </summary>
+        private static CadPreview GripStretchPreview(
             CadCommandContext c,
             IReadOnlyList<KeyValuePair<string, int>> hot,
-            IReadOnlyList<GeoPoint2> origins,
             Func<GeoPoint2> basePoint
         )
         {
-            if (hot.Count != 1 || !(c.Document.FindEntity(hot[0].Key) is DxfViewport viewport))
+            double unitsPerPixel = c.Session.GripUnitsPerPixel;
+
+            // Fast path: a single clipped viewport moved by its centre drags its clip boundary along with it.
+            if (hot.Count == 1 && c.Document.FindEntity(hot[0].Key) is DxfViewport clipped)
             {
-                return null;
-            }
+                IReadOnlyList<CadGrip> vpGrips = CadGrips.ShownAt(c.Document, clipped, unitsPerPixel);
 
-            IReadOnlyList<CadGrip> grips = CadGrips.Shown(c.Document, viewport);
-            CadGripKind kind = grips[hot[0].Value].Kind;
-            GeoPoint2 origin = origins[0];
-
-            // Where the grip goes with the cursor at a point: from where it was by the way from the base point.
-            GeoPoint2 Target(GeoPoint2 point) => origin + (point - basePoint());
-
-            string handle = hot[0].Key;
-
-            if (kind == CadGripKind.Center && viewport.NonRectClipEntity is DxfEntity boundary)
-            {
-                return CadPreview.MovingOne(
-                    c,
-                    new[] { handle, boundary.Handle },
-                    input => Affine2.Translation(input.Point.X - basePoint().X, input.Point.Y - basePoint().Y),
-                    true
-                );
-            }
-
-            if (kind == CadGripKind.Center)
-            {
-                return CadPreview.Reshaping(c, handle, (entity, point) =>
+                if (vpGrips[hot[0].Value].Kind == CadGripKind.Center && clipped.NonRectClipEntity is DxfEntity boundary)
                 {
-                    var v = (DxfViewport)entity;
-                    GeoPoint2 to = Target(point);
-                    v.CenterPoint = new GeoPoint3(to.X, to.Y, v.CenterPoint.Z);
-                    return true;
-                });
+                    return CadPreview.MovingOne(
+                        c,
+                        new[] { hot[0].Key, boundary.Handle },
+                        input => Affine2.Translation(input.Point.X - basePoint().X, input.Point.Y - basePoint().Y),
+                        true
+                    );
+                }
             }
 
-            if (kind != CadGripKind.Corner)
+            List<KeyValuePair<string, List<int>>> grouped = GroupHotGrips(hot);
+            var handles = new List<string>(grouped.Count);
+            var originalGrips = new Dictionary<string, IReadOnlyList<CadGrip>>(StringComparer.OrdinalIgnoreCase);
+            var hotIndices = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = 0; i < grouped.Count; i++)
+            {
+                string handle = grouped[i].Key;
+                DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity == null || CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                {
+                    continue;
+                }
+
+                IReadOnlyList<CadGrip> entityGrips = CadGrips.ShownAt(c.Document, entity, unitsPerPixel);
+                List<int> entityIndices = grouped[i].Value;
+
+                if (!CanStretchPreview(entity, entityGrips, entityIndices))
+                {
+                    continue;
+                }
+
+                handles.Add(handle);
+                originalGrips[handle] = entityGrips;
+                hotIndices[handle] = entityIndices;
+            }
+
+            if (handles.Count == 0)
             {
                 return null;
             }
 
-            GeoPoint2 kept = grips[(hot[0].Value + 2) % 4].Point;
-            return CadPreview.Reshaping(c, handle, (entity, point) =>
-            {
-                GeoPoint2 to = Target(point);
-                double least = Tolerance.Default.EqualPoint;
+            return CadPreview.ReshapingMany(c, handles, (clone, handle, previewDb, point) =>
+                CadGrips.StretchPreview(
+                    clone,
+                    originalGrips[handle],
+                    hotIndices[handle],
+                    point - basePoint(),
+                    c.Document,
+                    previewDb
+                )
+            );
+        }
 
-                if (Math.Abs(to.X - kept.X) <= least || Math.Abs(to.Y - kept.Y) <= least)
+        /// <summary>
+        /// Whether an entity's hot grips support live STRETCH preview: click-only grips (flip/list arrows), multiple custom
+        /// grips on a dynamic block, and table resize grips (handled by CadTableDrag) return false.
+        /// </summary>
+        private static bool CanStretchPreview(
+            DxfEntity entity,
+            IReadOnlyList<CadGrip> grips,
+            IReadOnlyList<int> indices
+        )
+        {
+            if (indices.Count == 0)
+            {
+                return false;
+            }
+
+            bool anyCustom = false;
+            bool anyInsertion = false;
+
+            for (int i = 0; i < indices.Count; i++)
+            {
+                int idx = indices[i];
+
+                if (idx < 0 || idx >= grips.Count)
                 {
                     return false;
                 }
 
-                ((DxfViewport)entity).FitFrame(
-                    Math.Min(kept.X, to.X),
-                    Math.Min(kept.Y, to.Y),
-                    Math.Max(kept.X, to.X),
-                    Math.Max(kept.Y, to.Y)
-                );
-                return true;
-            });
+                CadGrip g = grips[idx];
+
+                if (
+                    g.Kind == CadGripKind.CustomFlip
+                    || g.Kind == CadGripKind.CustomList
+                    || g.Kind == CadGripKind.ClipFlip
+                )
+                {
+                    return false;
+                }
+
+                if (g.Custom != null)
+                {
+                    anyCustom = true;
+                }
+
+                if (g.Kind == CadGripKind.Insertion)
+                {
+                    anyInsertion = true;
+                }
+            }
+
+            if (anyCustom && indices.Count > 1)
+            {
+                return false;
+            }
+
+            if (entity is DxfTable && !anyInsertion)
+            {
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>The prompt of a mode: a point for STRETCH, MOVE and MIRROR, an angle for ROTATE, a factor for SCALE, each from the base point.</summary>
@@ -339,9 +531,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Makes a mode's edit: STRETCH moves each hot grip by the way from the base point to the point, MOVE moves the objects
-        /// so, ROTATE turns them by the angle about the base point, SCALE scales them by the factor from it, MIRROR mirrors them
-        /// across the line from it to the point; with Copy on, copies are made and the originals stay.
+        /// Makes a mode's edit: STRETCH moves each entity's hot grips simultaneously by the way from the base point to the
+        /// point, MOVE moves the objects so, ROTATE turns them by the angle about the base point, SCALE scales them by the
+        /// factor from it, MIRROR mirrors them across the line from it to the point; with Copy on, copies are made and the
+        /// originals stay.
         /// </summary>
         /// <returns>Whether an edit was made.</returns>
         private static bool GripApply(
@@ -349,12 +542,10 @@ namespace OpenCAD2D
             int mode,
             IReadOnlyList<string> objects,
             IReadOnlyList<KeyValuePair<string, int>> hot,
-            IReadOnlyList<GeoPoint2> origins,
             GeoPoint2 basePoint,
             double number,
             GeoPoint2 point,
-            bool copy,
-            List<List<string>> placed
+            bool copy
         )
         {
             GeoVector2 way = point - basePoint;
@@ -362,14 +553,13 @@ namespace OpenCAD2D
             switch (mode)
             {
                 case 0:
-                    return GripStretch(c, hot, origins, way, copy, placed);
+                    return GripStretch(c, hot, way, copy);
                 case 1:
                     return GripTransform(
                         c,
                         objects,
                         GeoTransform3.Translation(new GeoVector3(way.X, way.Y, 0.0)),
                         copy,
-                        placed,
                         "Move",
                         Values(way.X, way.Y)
                     );
@@ -379,7 +569,6 @@ namespace OpenCAD2D
                         objects,
                         CadEdits.Rotation(basePoint, number),
                         copy,
-                        placed,
                         "Rotate",
                         Values(basePoint.X, basePoint.Y, number)
                     );
@@ -395,7 +584,6 @@ namespace OpenCAD2D
                         objects,
                         GeoTransform3.Scaling(P3(basePoint), number),
                         copy,
-                        placed,
                         "Scale",
                         Values(basePoint.X, basePoint.Y, number)
                     );
@@ -417,7 +605,6 @@ namespace OpenCAD2D
                         objects,
                         mirror,
                         copy,
-                        placed,
                         "Mirror",
                         Values(basePoint.X, basePoint.Y, point.X, point.Y),
                         MirrorReadable(c.Session, mirror)
@@ -425,13 +612,12 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Moves, turns, scales or mirrors the objects, or copies of them, keeping the copies for Undo.</summary>
+        /// <summary>Moves, turns, scales or mirrors the objects, or copies of them.</summary>
         private static bool GripTransform(
             CadCommandContext c,
             IReadOnlyList<string> objects,
             GeoTransform3 transform,
             bool copy,
-            List<List<string>> placed,
             string how,
             string value,
             Func<DxfEntity, ReadableMirror> each = null
@@ -442,60 +628,47 @@ namespace OpenCAD2D
                 return false;
             }
 
-            List<string> made = Transform(c, objects, transform, copy, how, value, each);
-
-            if (copy)
-            {
-                placed.Add(made);
-            }
-
+            Transform(c, objects, transform, copy, how, value, each);
             return true;
         }
 
         /// <summary>
-        /// STRETCH: each hot grip dragged by the way, from where it was when the edit started, as the grips of one object move
-        /// together; with Copy on, each object of a hot grip copied first and the copy's grip dragged.
+        /// STRETCH: each entity's hot grips stretched simultaneously by <paramref name="way"/> via
+        /// <see cref="CadGrips.DragMany"/>; with Copy on, each entity is copied once first and the copy is stretched.
         /// </summary>
         private static bool GripStretch(
             CadCommandContext c,
             IReadOnlyList<KeyValuePair<string, int>> hot,
-            IReadOnlyList<GeoPoint2> origins,
             GeoVector2 way,
-            bool copy,
-            List<List<string>> placed
+            bool copy
         )
         {
             c.OpenUndoStep();
-            var copies = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var made = new List<string>();
-            var moved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            List<KeyValuePair<string, List<int>>> grouped = GroupHotGrips(hot);
+            var unused = new List<string>();
             bool any = false;
 
-            for (int i = 0; i < hot.Count; i++)
+            for (int i = 0; i < grouped.Count; i++)
             {
-                KeyValuePair<string, int> grip = hot[i];
-                string handle = grip.Key;
+                string sourceHandle = grouped[i].Key;
+                List<int> indices = grouped[i].Value;
+                string handle = sourceHandle;
 
                 if (copy)
                 {
-                    if (!copies.TryGetValue(grip.Key, out handle))
+                    List<string> copied = Transform(
+                        c,
+                        new[] { sourceHandle },
+                        GeoTransform3.Translation(new GeoVector3(0.0, 0.0, 0.0)),
+                        true
+                    );
+
+                    if (copied.Count == 0)
                     {
-                        List<string> copied = Transform(
-                            c,
-                            new[] { grip.Key },
-                            GeoTransform3.Translation(new GeoVector3(0.0, 0.0, 0.0)),
-                            true
-                        );
-
-                        if (copied.Count == 0)
-                        {
-                            continue;
-                        }
-
-                        handle = copied[0];
-                        copies[grip.Key] = handle;
-                        made.Add(handle);
+                        continue;
                     }
+
+                    handle = copied[0];
                 }
 
                 if (c.Document.FindEntity(handle) == null)
@@ -503,36 +676,26 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                // Each grip goes from where it was as the edit started: a circle's centre and quadrant both hot move the circle
-                // and keep its radius, as AutoCAD's.
-                CadEditResult result = c.Document.GripDrag(handle, grip.Value, origins[i] + way);
+                CadEditResult result = CadGrips.DragMany(c.Document, handle, indices, way, c.Session.GripUnitsPerPixel);
 
                 if (!result.Succeeded)
                 {
                     c.Write(result.Message);
+
+                    if (copy)
+                    {
+                        unused.Add(handle);
+                    }
                 }
                 else
                 {
-                    moved.Add(handle);
                     any = true;
                 }
             }
 
-            if (copy)
+            if (copy && any && unused.Count > 0)
             {
-                List<string> unused = made.FindAll(h => !moved.Contains(h));
-
-                if (unused.Count > 0)
-                {
-                    EraseAll(c, unused);
-                }
-
-                List<string> kept = made.FindAll(moved.Contains);
-
-                if (kept.Count > 0)
-                {
-                    placed.Add(kept);
-                }
+                EraseAll(c, unused);
             }
 
             return any;

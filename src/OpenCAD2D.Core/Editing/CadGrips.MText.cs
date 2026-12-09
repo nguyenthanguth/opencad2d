@@ -88,9 +88,34 @@ namespace OpenCAD2D
             GeoPoint2 to
         )
         {
+            if (!TryPlanMTextColumns(text, grips, gripIndex, to, out CadMTextFrame result, out string refusal))
+            {
+                return CadEditResult.Refuse(refusal);
+            }
+
+            return Reshape(document, handle, property, was, went, () =>
+            {
+                result.ApplyTo((DxfMText)document.FindEntity(handle));
+                return true;
+            });
+        }
+
+        private static bool TryPlanMTextColumns(
+            DxfMText text,
+            IReadOnlyList<CadGrip> grips,
+            int gripIndex,
+            GeoPoint2 to,
+            out CadMTextFrame result,
+            out string refusal
+        )
+        {
+            result = default;
+            refusal = null;
+
             if (!MTextColumns.TryRead(text, out MTextColumns columns))
             {
-                return CadEditResult.Refuse("The grip cannot be dragged.");
+                refusal = "The grip cannot be dragged.";
+                return false;
             }
 
             CadGrip grip = grips[gripIndex];
@@ -100,7 +125,8 @@ namespace OpenCAD2D
 
             if (!Guard.IsFinite(across) || !Guard.IsFinite(down))
             {
-                return CadEditResult.Refuse("The grip point is not finite.");
+                refusal = "The grip point is not finite.";
+                return false;
             }
 
             double least = text.TextHeight;
@@ -166,18 +192,14 @@ namespace OpenCAD2D
                 }
             }
 
-            CadMTextFrame result = frame;
-
-            if (!Guard.IsFinite(result.ColumnWidth) || !Guard.IsFinite(result.Gutter) || !Guard.IsFinite(result.Height))
+            if (!Guard.IsFinite(frame.ColumnWidth) || !Guard.IsFinite(frame.Gutter) || !Guard.IsFinite(frame.Height))
             {
-                return CadEditResult.Refuse("The MTEXT column size is not finite.");
+                refusal = "The MTEXT column size is not finite.";
+                return false;
             }
 
-            return Reshape(document, handle, property, was, went, () =>
-            {
-                result.ApplyTo((DxfMText)document.FindEntity(handle));
-                return true;
-            });
+            result = frame;
+            return true;
         }
 
         /// <summary>
@@ -336,9 +358,58 @@ namespace OpenCAD2D
             GeoPoint2 to
         )
         {
+            if (
+                !TryPlanMTextResize(
+                    text,
+                    corner,
+                    to,
+                    out double width,
+                    out double height,
+                    out bool high,
+                    out GeoPoint2 moved,
+                    out string refusal
+                )
+            )
+            {
+                return CadEditResult.Refuse(refusal);
+            }
+
+            return Reshape(document, handle, property, was, went, () =>
+            {
+                var m = (DxfMText)document.FindEntity(handle);
+                m.Width = width;
+
+                if (high)
+                {
+                    m.Height = height;
+                }
+
+                m.Location = new GeoPoint3(moved.X, moved.Y, m.Location.Z);
+                return true;
+            });
+        }
+
+        private static bool TryPlanMTextResize(
+            DxfMText text,
+            int corner,
+            GeoPoint2 to,
+            out double width,
+            out double height,
+            out bool high,
+            out GeoPoint2 moved,
+            out string refusal
+        )
+        {
+            width = 0.0;
+            height = 0.0;
+            high = false;
+            moved = default;
+            refusal = null;
+
             if (!CadMTextEdit.TryGetGripBox(text, out double left, out double bottom, out double right, out double top))
             {
-                return CadEditResult.Refuse("The grip cannot be dragged.");
+                refusal = "The grip cannot be dragged.";
+                return false;
             }
 
             CadMTextEdit.Axes(text, out GeoVector2 along, out GeoVector2 up);
@@ -357,16 +428,17 @@ namespace OpenCAD2D
                 right = x;
             }
 
-            double width = right - left;
+            width = right - left;
 
             if (!(width > Tolerance.Default.EqualPoint) || !Guard.IsFinite(width))
             {
-                return CadEditResult.Refuse("An MTEXT needs a box of some width.");
+                refusal = "An MTEXT needs a box of some width.";
+                return false;
             }
 
             // A file before R2007 holds no height of the box: the box keeps its top and bottom there.
-            bool high = text.Item.File.Supports(1021);
-            double height = top - bottom;
+            high = text.Item.File.Supports(1021);
+            height = top - bottom;
 
             if (high)
             {
@@ -387,25 +459,15 @@ namespace OpenCAD2D
 
             double atX = left + (column * width / 2.0);
             double atY = top - (row * height / 2.0);
-            GeoPoint2 moved = location + (along * atX) + (up * atY);
+            moved = location + (along * atX) + (up * atY);
 
             if (!Guard.IsFinite(height) || !Guard.IsFinite(moved.X) || !Guard.IsFinite(moved.Y))
             {
-                return CadEditResult.Refuse("An MTEXT needs a finite box.");
+                refusal = "An MTEXT needs a finite box.";
+                return false;
             }
-            return Reshape(document, handle, property, was, went, () =>
-            {
-                var m = (DxfMText)document.FindEntity(handle);
-                m.Width = width;
 
-                if (high)
-                {
-                    m.Height = height;
-                }
-
-                m.Location = new GeoPoint3(moved.X, moved.Y, m.Location.Z);
-                return true;
-            });
+            return true;
         }
     }
 }

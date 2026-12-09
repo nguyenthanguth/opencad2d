@@ -79,7 +79,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(session.CycleGripOption());
             Assert.Equal("** CONVERT TO ARC **", session.History.Last());
-            Assert.Equal("Specify midpoint of arc segment:", session.PromptText);
+            Assert.Equal("Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:", session.PromptText);
 
             Assert.True(session.CycleGripOption());
             Assert.Equal("** STRETCH **", session.History.Last());

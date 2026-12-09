@@ -169,7 +169,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Assert.Equal("Specify new vertex point or [Base point/Copy/Undo/eXit]:", model.Prompt);
 
                     Assert.True(Tap(canvas));
-                    Assert.Equal("Specify midpoint of arc segment:", model.Prompt);
+                    Assert.Equal("Specify midpoint of arc segment or [Base point/Copy/Undo/eXit]:", model.Prompt);
                     Assert.Contains("** CONVERT TO ARC **", model.History);
 
                     CanvasMouseTests.Click(canvas, At(canvas, 50, 20));

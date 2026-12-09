@@ -601,11 +601,6 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The object is on a locked layer.");
             }
 
-            if (entity is DxfViewport locked && locked.Locked)
-            {
-                return CadEditResult.Refuse("The viewport is locked.");
-            }
-
             IReadOnlyList<CadGrip> grips = Shown(document, entity);
 
             if (gripIndex < 0 || gripIndex >= grips.Count)

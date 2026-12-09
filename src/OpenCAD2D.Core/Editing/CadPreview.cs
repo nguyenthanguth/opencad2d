@@ -338,14 +338,26 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// A preview of an entity of the drawing as an edit at the cursor would leave it: a copy of it, with its block and
-        /// layer, in a drawing of its own, made anew from the drawing at each point, the edit made on the copy and the copy
-        /// drawn by that drawing's layers and styles; nothing where the edit says false. A dynamic block's grip dragged so
-        /// shows the block worked out at the cursor, as AutoCAD 2021 redraws it while the grip moves; a viewport's corner grip the
-        /// frame resized, with the model it shows standing still on the sheet. The last point's
-        /// drawing is kept, so that a canvas drawn again with the cursor still makes no copy.
+        /// A preview of one entity as an edit at the cursor would leave it; see <see cref="ReshapingMany"/>.
         /// </summary>
-        internal static CadPreview Reshaping(CadCommandContext c, string handle, Func<DxfEntity, GeoPoint2, bool> edit)
+        internal static CadPreview Reshaping(
+            CadCommandContext c,
+            string handle,
+            Func<DxfEntity, GeoPoint2, bool> edit
+        ) => ReshapingMany(c, new[] { handle }, (entity, _, __, point) => edit(entity, point));
+
+        /// <summary>
+        /// A preview of one or more entities of the drawing as an edit at the cursor would leave them: a copy of each non-viewport
+        /// entity, with its block, layer and styles, in a scratch drawing made anew at each cursor point, mutated by
+        /// <paramref name="edit"/> and drawn together by that drawing's layers and styles; viewports are cloned and drawn showing
+        /// the drawing's model space. Nothing is drawn for entities where <paramref name="edit"/> returns false. The last point's
+        /// display items are cached so that redrawing with the cursor still makes no copy.
+        /// </summary>
+        internal static CadPreview ReshapingMany(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            Func<DxfEntity, string, DxfDatabase, GeoPoint2, bool> edit
+        )
         {
             GeoPoint2? last = null;
             IReadOnlyList<DisplayItem2> drawn = NoItems;
@@ -362,40 +374,115 @@ namespace OpenCAD2D
                     last = input.Point;
                     drawn = NoItems;
                     CadDocument document = c.Document;
-                    DxfEntity entity = document.FindEntity(handle);
+                    List<KeyValuePair<string, DxfEntity>> viewports = null;
+                    List<KeyValuePair<string, DxfEntity>> others = null;
 
-                    if (entity == null)
+                    for (int i = 0; i < handles.Count; i++)
                     {
-                        return drawn;
+                        string handle = handles[i];
+                        DxfEntity entity = document.FindEntity(handle);
+
+                        if (entity == null)
+                        {
+                            continue;
+                        }
+
+                        if (entity is DxfViewport)
+                        {
+                            if (viewports == null)
+                            {
+                                viewports = new List<KeyValuePair<string, DxfEntity>>();
+                            }
+
+                            viewports.Add(new KeyValuePair<string, DxfEntity>(handle, entity));
+                        }
+                        else
+                        {
+                            if (others == null)
+                            {
+                                others = new List<KeyValuePair<string, DxfEntity>>();
+                            }
+
+                            others.Add(new KeyValuePair<string, DxfEntity>(handle, entity));
+                        }
                     }
 
-                    if (entity is DxfViewport)
-                    {
-                        // A viewport edited in a clone of itself and drawn by the drawing's layers, showing the drawing's model space.
-                        var shown = (DxfEntity)entity.Clone();
+                    List<DisplayItem2> combined = null;
 
-                        if (edit(shown, input.Point))
+                    if (others != null)
+                    {
+                        var copy = new DxfDatabase(document.Database.Version);
+                        var mutated = new List<DxfEntity>(others.Count);
+                        DxfEntity previousLast = null;
+
+                        for (int i = 0; i < others.Count; i++)
+                        {
+                            document.Database.WblockCloneObjects(new[] { others[i].Value }, copy.ModelSpace);
+                            DxfEntity made = null;
+
+                            foreach (DxfEntity e in copy.ModelSpace)
+                            {
+                                made = e;
+                            }
+
+                            if (made != null && !ReferenceEquals(made, previousLast))
+                            {
+                                previousLast = made;
+
+                                if (edit(made, others[i].Key, copy, input.Point))
+                                {
+                                    mutated.Add(made);
+                                }
+                            }
+                        }
+
+                        if (mutated.Count > 0)
+                        {
+                            IReadOnlyList<DisplayItem2> built = new DisplayBuilder(copy, document).BuildLoose(mutated);
+
+                            if (viewports == null)
+                            {
+                                drawn = built;
+                                return drawn;
+                            }
+
+                            combined = new List<DisplayItem2>(built);
+                        }
+                    }
+
+                    if (viewports != null)
+                    {
+                        var clonedViewports = new List<DxfEntity>(viewports.Count);
+
+                        for (int i = 0; i < viewports.Count; i++)
+                        {
+                            var shown = (DxfEntity)viewports[i].Value.Clone();
+
+                            if (edit(shown, viewports[i].Key, document.Database, input.Point))
+                            {
+                                clonedViewports.Add(shown);
+                            }
+                        }
+
+                        if (clonedViewports.Count > 0)
                         {
                             var own = new DisplayBuilder(document.Database, document);
                             own.UseModel(document.GetDisplay(document.ModelSpace));
-                            drawn = own.BuildLoose(new[] { shown });
+                            IReadOnlyList<DisplayItem2> vpItems = own.BuildLoose(clonedViewports);
+
+                            if (combined == null)
+                            {
+                                drawn = vpItems;
+                                return drawn;
+                            }
+
+                            combined.AddRange(vpItems);
                         }
-
-                        return drawn;
                     }
 
-                    var copy = new DxfDatabase(document.Database.Version);
-                    document.Database.WblockCloneObjects(new[] { entity }, copy.ModelSpace);
-                    DxfEntity made = null;
-
-                    foreach (DxfEntity e in copy.ModelSpace)
+                    if (combined != null)
                     {
-                        made = e;
-                    }
-
-                    if (made != null && edit(made, input.Point))
-                    {
-                        drawn = new DisplayBuilder(copy, document).BuildLoose(new[] { made });
+                        drawn = combined;
                     }
 
                     return drawn;
