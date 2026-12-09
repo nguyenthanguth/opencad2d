@@ -2407,20 +2407,25 @@ namespace OpenCAD2D
         /// Answers a prompt for a point, a distance or an angle with a point: a distance or an angle measured from the prompt's
         /// base point, or with none the first of two points (<see cref="StartSecondPoint"/>). With no echo the history is left as it is, as for the point a modifier (FROM, M2P) gives.
         /// </summary>
-        private bool AnswerPoint(GeoPoint2 point, string echo, bool control = false)
+        private bool AnswerPoint(GeoPoint2 point, string echo, bool control = false, double? typedZ = null)
         {
             switch (Prompt.Kind)
             {
                 case CadPromptKind.Point:
                     return Answer(
-                        new CadInput(CadInputKind.Point, point, 0.0, null, null) { Control = control, Snap = _snapFed },
+                        new CadInput(CadInputKind.Point, point, 0.0, null, null)
+                        {
+                            Control = control,
+                            Snap = _snapFed,
+                            TypedZ = typedZ,
+                        },
                         echo,
                         point
                     );
                 case CadPromptKind.Distance:
                     double pickedZ = CadCommands.PointElevation(
                         this,
-                        new CadInput(CadInputKind.Point, point, 0.0, null, null) { Snap = _snapFed }
+                        new CadInput(CadInputKind.Point, point, 0.0, null, null) { Snap = _snapFed, TypedZ = typedZ }
                     );
 
                     if (Prompt.BasePoint == null)

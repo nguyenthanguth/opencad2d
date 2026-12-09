@@ -499,6 +499,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     (r 15): AutoCAD moves group 10 from 60 to 120 deg and 11 to (+37.6, -0.18) from the centre, OpenCAD2D keeps 10 at
     60 deg; (b) FROM then a direct distance at <Offset> loses Z (LINE 10,20,7, FROM 0,0,3, 5: AutoCAD Z 1.04406,
     OpenCAD2D 0). Gemini weekly quota spent (G3 resets 2026-12-16); new packages wait for it.
+  - (done, 2026-12-09) int40: fz41 (FROM offsets keep Z as AutoCAD 2021: a direct distance from the base point, and
+    typed @x,y / @x,y,z / x,y,z / @d<a offsets; parked item (b) of int39) (+ review nits at merge: polar offset test).
+    F3INT40A: build; unit 22448/22449; wpf 4998/5000; plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880
+    both runtimes; csharpier green. MERGED to main. Left: DIMARC text fit (int39 item (a)). Gemini weekly quota spent.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against
