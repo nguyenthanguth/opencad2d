@@ -347,7 +347,8 @@ namespace OpenCAD2D
                             c,
                             null,
                             picked,
-                            pick => TryKeyPointOnArray(c, live, array, pick),
+                            (GeoPoint2 pick, out bool hitNonSourceItem) =>
+                                TryKeyPointOnArray(c, live, pick, out hitNonSourceItem),
                             handle
                         )
                     )
@@ -699,32 +700,35 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Resolves an ARRAYEDIT Key point pick on any item of the associative array to the corresponding nearest
-        /// constraint point on the first (source) item, reusing <see cref="TryHitArrayItem"/> and <see cref="TryEntityKeyPoint"/>.
+        /// Resolves an ARRAYEDIT Key point pick on any unreplaced, non-erased item of the associative array to the
+        /// corresponding nearest constraint point on the first (source) item, reusing <see cref="CadArrays.ReadArray"/>,
+        /// <see cref="TryHitArrayItem"/> and <see cref="TryEntityKeyPoint"/>. Picks on a replaced item's visible
+        /// geometry set <paramref name="hitNonSourceItem"/> so the caller refuses them as AutoCAD 2021 does.
         /// </summary>
         private static GeoPoint2? TryKeyPointOnArray(
             CadCommandContext c,
             DxfBlockReference insert,
-            CadAssocArray array,
-            GeoPoint2 pick
+            GeoPoint2 pick,
+            out bool hitNonSourceItem
         )
         {
-            if (insert == null)
+            hitNonSourceItem = false;
+            CadArrays.Record record = insert == null ? null : CadArrays.Find(c.Database, insert);
+
+            if (record == null || CadArrays.ReadArray(c.Document, record, out List<CadArrayItem> items) == null)
             {
                 return null;
             }
-
-            List<CadArrayItem> items = array.MakeItems();
 
             if (
                 !TryHitArrayItem(
                     c,
                     insert,
-                    CadArrays.Find(c.Database, insert),
+                    record,
                     items,
                     pick,
                     includeExtentsFallback: false,
-                    out _,
+                    out CadArrayItem hitItem,
                     out DxfEntity hitSource,
                     out GeoPoint2 hitLocalPick,
                     (item, source, localPick) => TryEntityKeyPoint(c, source, localPick, out _)
@@ -734,13 +738,21 @@ namespace OpenCAD2D
                 return null;
             }
 
+            if (hitItem.ReplacementBlock != null)
+            {
+                hitNonSourceItem = true;
+                return null;
+            }
+
             if (!TryEntityKeyPoint(c, hitSource, hitLocalPick, out GeoPoint2 localHit))
             {
                 return null;
             }
 
+            CadArrayItem firstItem = items.FirstOrDefault(it => it.Index == 0 && it.Row == 0 && it.Level == 0)
+                ?? (items.Count > 0 ? items[0] : null);
             GeoTransform3 firstWorld =
-                insert.BlockTransform * (items.Count > 0 ? items[0].Matrix : GeoTransform3.Identity);
+                insert.BlockTransform * (firstItem != null ? firstItem.Matrix : GeoTransform3.Identity);
             return P2(firstWorld.Transform(P3(localHit)));
         }
 

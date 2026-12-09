@@ -830,5 +830,174 @@ namespace OpenCAD2D.UnitTest
             Start(document, "ARRAYEDIT", new[] { arrHandle }, "RES", "X");
             Assert.False(document.Database.BlockTable.Has(repBlockName));
         }
+
+        [Fact]
+        public void Nit35_ArrayEditKeyPoint_IgnoresErasedItemAndAcceptsUnreplacedItem()
+        {
+            CadDocument document = WithLine(0, 0, 10, 0, out string line);
+            Start(document, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COU", "3", "1", "S", "20", "10", "X");
+
+            // Mark item (1, 0, 0) erased (flags = 9, handle = 0) and erase its child INSERT from the outer *U block.
+            string[] raw = document.Database.ToText().Replace("\r\n", "\n").Split('\n');
+            int seenItems = 0;
+            string erasedChildHandle = null;
+
+            for (int i = 0; i + 15 < raw.Length; i += 2)
+            {
+                if (raw[i].Trim() == "100" && raw[i + 1].Trim() == "AcDbAssocArrayItem")
+                {
+                    seenItems++;
+
+                    if (seenItems == 2)
+                    {
+                        Assert.Equal("90", raw[i + 10].Trim());
+                        Assert.Equal("8", raw[i + 11].Trim());
+                        raw[i + 11] = "9";
+
+                        for (int j = i + 12; j + 1 < raw.Length; j += 2)
+                        {
+                            if (raw[j].Trim() == "330")
+                            {
+                                erasedChildHandle = raw[j + 1].Trim();
+                                raw[j + 1] = "0";
+                                break;
+                            }
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            Assert.False(string.IsNullOrEmpty(erasedChildHandle));
+            DxfDatabase patchedDb = DxfDatabase.Parse(string.Join("\n", raw));
+
+            foreach (DxfBlockTableRecord block in patchedDb.BlockTable)
+            {
+                foreach (DxfEntity entity in block.ToList())
+                {
+                    if (string.Equals(entity.Handle, erasedChildHandle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        entity.Erase();
+                    }
+                }
+            }
+
+            CadDocument reopened = CadDocument.From(patchedDb, "erased-item.dxf");
+            DxfBlockReference insert = TheArray(reopened);
+            CadArrays.Record record = CadArrays.Find(reopened.Database, insert);
+            Assert.NotNull(CadArrays.ReadArray(reopened, record, out List<CadArrayItem> items));
+            Assert.True(items[1].Erased);
+
+            // Picking where erased item 1 used to be ((20, 0) and (25, 0)) gives no key point.
+            CadCommandSession session = Start(reopened, "ARRAYEDIT", new[] { insert.Handle }, "B", "K");
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+
+            int before = session.History.Count;
+            Run(session, P(20, 0));
+            Assert.Contains("No valid constraint point found.", session.History.Skip(before));
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+
+            before = session.History.Count;
+            Run(session, P(25, 0));
+            Assert.Contains("No valid constraint point found.", session.History.Skip(before));
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+            Near(5.0, insert.Position.X);
+
+            // Picking unreplaced item 2's right endpoint (50, 0) still resolves to item 0's right endpoint (10, 0).
+            Run(session, P(50, 0), "X");
+            Assert.False(session.IsRunning);
+            Near(10.0, insert.Position.X);
+            Near(0.0, insert.Position.Y);
+        }
+
+        [Fact]
+        public void Nit35_ArrayEditKeyPoint_RefusesReplacedItemVisibleGeometryAndOldLocation()
+        {
+            CadDocument document = WithLine(0, 0, 10, 0, out string line);
+            Start(document, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COU", "3", "1", "S", "20", "10", "X");
+            DxfBlockReference insert = TheArray(document);
+            string arrHandle = insert.Handle;
+
+            // Replace item 1 ((20, 0)-(30, 0), base (25, 0)) with vertical line (25, 0)-(25, 6).
+            Start(document, "LINE", P(-30, 0), P(-30, 6), Enter);
+            DxfLine repLine = All<DxfLine>(document.ModelSpace).Single();
+            Start(
+                document,
+                "ARRAYEDIT",
+                new[] { arrHandle },
+                "REP",
+                new[] { repLine.Handle },
+                Enter,
+                P(-30, 0),
+                P(25, 0),
+                Enter,
+                "X"
+            );
+
+            CadCommandSession session = Start(document, "ARRAYEDIT", new[] { arrHandle }, "B", "K");
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+
+            // Picking where item 1's old source line used to be ((20, 0)) finds no constraint point and stays in Key point.
+            int before = session.History.Count;
+            Run(session, P(20, 0));
+            Assert.Contains("No valid constraint point found.", session.History.Skip(before));
+            Assert.Equal("Specify a key point on a source object as the base point:", session.PromptText);
+
+            // Picking replaced item 1's visible top endpoint ((25, 6)) is refused as non-source and returns to Base point prompt.
+            before = session.History.Count;
+            Run(session, P(25, 6));
+            Assert.Contains(
+                "A key point on the source object of the array must be specified.",
+                session.History.Skip(before)
+            );
+            Assert.Equal("Specify base point or [Key point] :", session.PromptText);
+
+            // Picking replaced item 1's visible bottom endpoint ((25, 0), overlapping old midpoint) is also refused as non-source.
+            Run(session, "K");
+            before = session.History.Count;
+            Run(session, P(25, 0));
+            Assert.Contains(
+                "A key point on the source object of the array must be specified.",
+                session.History.Skip(before)
+            );
+            Assert.Equal("Specify base point or [Key point] :", session.PromptText);
+
+            // Retrying Key point on unreplaced item 2's right endpoint (50, 0) succeeds and rebases to (10, 0).
+            Run(session, "K", P(50, 0), "X");
+            Assert.False(session.IsRunning);
+            Near(10.0, insert.Position.X);
+            Near(0.0, insert.Position.Y);
+
+            // Even if item 0 itself is replaced, picking replaced item 0 is refused while unreplaced item 2 still rebases to item 0's frame.
+            Start(document, "LINE", P(-40, 0), P(-40, 6), Enter);
+            DxfLine repLine0 = All<DxfLine>(document.ModelSpace).Single();
+            Start(
+                document,
+                "ARRAYEDIT",
+                new[] { arrHandle },
+                "REP",
+                new[] { repLine0.Handle },
+                Enter,
+                P(-40, 0),
+                P(5, 0),
+                Enter,
+                "X"
+            );
+
+            CadCommandSession session2 = Start(document, "ARRAYEDIT", new[] { arrHandle }, "B", "K");
+            before = session2.History.Count;
+            Run(session2, P(10, 6));
+            Assert.Contains(
+                "A key point on the source object of the array must be specified.",
+                session2.History.Skip(before)
+            );
+            Assert.Equal("Specify base point or [Key point] :", session2.PromptText);
+
+            Run(session2, "K", P(40, 0), "X");
+            Assert.False(session2.IsRunning);
+            Near(0.0, insert.Position.X);
+            Near(0.0, insert.Position.Y);
+        }
     }
 }

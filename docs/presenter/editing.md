@@ -3668,9 +3668,10 @@ the first, and refusing negative or sub-1 expressions with the zero-parameter me
 item counts). 3 columns 20 apart edited to 5 columns 40 apart have their columns at 0, 40, 80, 120 and 160; 6 items of
 a polar array edited to 8 filling 120 degrees are
 17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
-`Key point`, the nearest constraint point on the source objects, refusing picks on another object with
-`A key point on the source object of the array must be specified.` and picks on nothing with
-`No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
+`Key point`, the nearest constraint point on an unreplaced, non-erased item's source objects, refusing picks on another
+object or on a replaced item's visible geometry with `A key point on the source object of the array must be specified.`
+— returning to `Specify base point or [Key point] :` for a replaced item — and picks on nothing or an erased item's
+former position with `No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
 and the circle in `*U1` to (-40, -40) for the point (50, 50); a polar array's radius and start angle become the point's;
 a path array's source objects are held from the point, which the first item then puts on the path). REPlace asks `Select replacement objects:`, `Select base point
 of replacement objects or [Key Point] <centroid>:` and `Select an item in the array to replace or [Source objects]:`: picking individual array items replaces those items with a dedicated block recorded via `ACDBASSOCARRAYMODIFYACTIONBODY` (flags `24`/`28`), while `Source objects` puts the replacement in every unreplaced item, held from the array's base point as the sources were, with the replacement objects taken
