@@ -114,15 +114,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnObjectNotAnnotative_IsNotOfferedToObjectScale()
+        public void AnObjectNotAnnotative_StillPromptsObjectScale_AndUpdatesZeroObjects()
         {
             CadDocument document = Scaled();
             var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
             document.Database.ModelSpace.AppendEntity(line);
             CadCommandSession session = Start(document, "-OBJECTSCALE", new[] { line.Handle }, Enter);
 
+            Assert.True(session.IsRunning);
+            Assert.Equal("Enter an option [Add/Delete/?] <Add>:", session.PromptText);
+            Run(session, "A", "1:50", Enter);
             Assert.False(session.IsRunning);
-            Assert.Contains("No annotative objects found.", session.History);
+            Assert.Contains("0 objects updated to support annotation scale <1:50>.", session.History);
         }
 
         [Fact]

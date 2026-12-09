@@ -150,6 +150,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("OBJECTSCALE", ObjectScaleDialog, true));
             registry.Add(new CadCommand("AIOBJECTSCALEADD", AnnotationScaleAdd, true));
             registry.Add(new CadCommand("AIOBJECTSCALEREMOVE", AnnotationScaleRemove, true));
+            registry.Add(new CadCommand("ANNORESET", AnnoReset, true));
+            registry.Add(new CadCommand("ANNOUPDATE", AnnoUpdate, true));
             registry.Add(new CadCommand("MEASUREGEOM", MeasureGeom));
             registry.Add(new CadCommand("UNITS", Units));
             registry.Add(new CadCommand("-UNITS", UnitsTyped));
