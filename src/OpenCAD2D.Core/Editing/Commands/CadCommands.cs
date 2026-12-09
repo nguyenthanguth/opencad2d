@@ -42,6 +42,18 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("EXPLODE", Explode, true));
             registry.Add(new CadCommand("XPLODE", XPlode, true));
             registry.Add(new CadCommand("MATCHPROP", MatchProperties, true));
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "MATCHMODE",
+                        false,
+                        0,
+                        CadPropertyMatcher.AllMode,
+                        s => MatchMode(s),
+                        (c, v) => c.Remember(MatchModeKey, v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
             registry.Add(new CadCommand("LAYER", Layer));
             registry.Add(new CadCommand("-LAYER", LayerTyped));
             registry.Add(new CadCommand("LAYERCLOSE", LayerClose));
@@ -168,6 +180,8 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("ARRAYPOLAR", ArrayPolar, true));
             registry.Add(new CadCommand("ARRAYPATH", ArrayPathCommand, true));
             registry.Add(new CadCommand("ARRAYEDIT", ArrayEdit, true));
+            registry.Add(new CadCommand("ARRAYCLOSE", ArrayClose));
+            registry.Add(new CadCommand("-ARRAYCLOSE", ArrayCloseTyped));
             registry.Add(new CadCommand("-ARRAY", ArrayTyped, true));
             registry.Add(new CadCommand("OVERKILL", OverkillDialog, true));
             registry.Add(new CadCommand("-OVERKILL", OverkillTyped, true));

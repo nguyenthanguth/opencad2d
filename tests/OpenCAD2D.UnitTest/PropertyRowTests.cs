@@ -458,7 +458,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select destination object(s) or [Settings]:", session.PromptText);
             Run(session, "S");
             Assert.Equal(1, asked);
-            Assert.Equal("Current active settings: Layer", session.History.Last());
+            // Material, Shadow display and Center object have no CadMatchProperties flag: they stay as MATCHMODE has them.
+            Assert.Equal("Current active settings:  Layer Material Center object", session.History.Last());
             Run(session, new[] { "A2" }, Enter);
 
             Assert.Equal("Steel", Entity<DxfLine>(document, "A2").Layer);
@@ -700,7 +701,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void MatchPropCopiesAViewportsScaleLockAndFrozenLayers()
+        public void MatchPropCopiesAViewportsScaleAndFrozenLayers_WithoutCopyingLock()
         {
             CadDocument document = LayoutTests.TwoViewports();
             CadSpace plan = document.Spaces.Single(s => s.Name == "Plan");
@@ -718,7 +719,7 @@ namespace OpenCAD2D.UnitTest
             var target = Entity<DxfViewport>(document, handles[0]);
             var source = Entity<DxfViewport>(document, handles[1]);
             Assert.Equal(source.CustomScale, target.CustomScale, 12);
-            Assert.True(target.Locked);
+            Assert.False(target.Locked);
             Assert.Equal(new[] { "Notes" }, target.GetFrozenLayers().Select(l => l.Name).ToArray());
         }
     }

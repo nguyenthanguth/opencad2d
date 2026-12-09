@@ -632,6 +632,17 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            if (
+                _current.Document.RefEdit != null
+                && _current.Document.RefEdit.IsArraySource
+                && string.Equals(words[0], "REFCLOSE", StringComparison.OrdinalIgnoreCase)
+                && words.Length >= 2
+            )
+            {
+                bool discard = words[1].StartsWith("D", StringComparison.OrdinalIgnoreCase);
+                words = new[] { "-ARRAYCLOSE", discard ? "No" : "Yes" };
+            }
+
             if (_current.Session.IsRunning)
             {
                 _current.Session.Escape();

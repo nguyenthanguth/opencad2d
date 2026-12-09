@@ -2223,30 +2223,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Maps drawing $INSUNITS to the unit stored in RASTERVARIABLES group 72, as AutoCAD 2021 maps it.</summary>
-        internal static DxfUnit RasterUnitFromInsunits(DxfUnits units)
-        {
-            switch (units)
-            {
-                case DxfUnits.Millimeters:
-                    return DxfUnit.Millimeter;
-                case DxfUnits.Centimeters:
-                    return DxfUnit.Centimeter;
-                case DxfUnits.Meters:
-                    return DxfUnit.Meter;
-                case DxfUnits.Kilometers:
-                    return DxfUnit.Kilometer;
-                case DxfUnits.Inches:
-                    return DxfUnit.Inch;
-                case DxfUnits.Feet:
-                    return DxfUnit.Foot;
-                case DxfUnits.Yards:
-                    return DxfUnit.Yard;
-                case DxfUnits.Miles:
-                    return DxfUnit.Mile;
-                default:
-                    return DxfUnit.None;
-            }
-        }
+        internal static DxfUnit RasterUnitFromInsunits(DxfUnits units) => (DxfUnit)DxfRasterVariables.UnitNumber(units);
 
         /// <summary>Maps RASTERVARIABLES group 72 back to drawing $INSUNITS.</summary>
         private static DxfUnits InsunitsFromRasterUnit(DxfUnit unit)
@@ -2871,6 +2848,38 @@ namespace OpenCAD2D
                         pixelOpen.Add(new GeoPoint2(px.X, px.Y));
                     }
 
+                    double maxPixelX = Math.Max(-0.5, imgWidth - 0.5);
+                    double maxPixelY = Math.Max(-0.5, imgHeight - 0.5);
+
+                    if (IsBoundaryEntirelyOutsideRect(pixelOpen, -0.5, -0.5, maxPixelX, maxPixelY, 1E-9))
+                    {
+                        c.Write("New clip boundary entirely outside image extents.");
+                        c.Write("Old boundary restored.");
+                        continue;
+                    }
+
+                    if (
+                        IsAxisAlignedRectangleInsideImage(
+                            worldOpen,
+                            pixelOpen,
+                            maxPixelX,
+                            maxPixelY,
+                            tolerance.EqualPoint
+                        )
+                    )
+                    {
+                        pixelBoundary = new List<GeoPoint2>
+                        {
+                            pixelOpen[0],
+                            pixelOpen[1],
+                            pixelOpen[2],
+                            pixelOpen[3],
+                            pixelOpen[0],
+                        };
+                        type = DxfClipBoundaryType.Rectangle;
+                        break;
+                    }
+
                     List<GeoPoint2> clipped = ClipPolygonToImage(pixelOpen, imgWidth, imgHeight);
 
                     if (clipped.Count < 3)
@@ -2950,28 +2959,38 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Clamps a pixel coordinate to an image's pixel boundary [-0.5, width - 0.5] x [-0.5, height - 0.5].</summary>
-        private static GeoPoint2 ClampPixel(GeoPoint2 pixel, double width, double height)
+        /// <summary>Clamps a 2D point to the axis-aligned rectangle [minX, maxX] x [minY, maxY].</summary>
+        private static GeoPoint2 ClampPointToRect(GeoPoint2 point, double minX, double minY, double maxX, double maxY)
         {
-            double maxX = Math.Max(-0.5, width - 0.5);
-            double maxY = Math.Max(-0.5, height - 0.5);
             double x =
-                pixel.X < -0.5 ? -0.5
-                : pixel.X > maxX ? maxX
-                : pixel.X;
+                point.X < minX ? minX
+                : point.X > maxX ? maxX
+                : point.X;
             double y =
-                pixel.Y < -0.5 ? -0.5
-                : pixel.Y > maxY ? maxY
-                : pixel.Y;
+                point.Y < minY ? minY
+                : point.Y > maxY ? maxY
+                : point.Y;
             return new GeoPoint2(x, y);
         }
+
+        /// <summary>Clamps a pixel coordinate to an image's pixel boundary [-0.5, width - 0.5] x [-0.5, height - 0.5].</summary>
+        private static GeoPoint2 ClampPixel(GeoPoint2 pixel, double width, double height) =>
+            ClampPointToRect(pixel, -0.5, -0.5, Math.Max(-0.5, width - 0.5), Math.Max(-0.5, height - 0.5));
 
         /// <summary>Clips a polygon in image pixel coordinates to [-0.5, width - 0.5] x [-0.5, height - 0.5] via Sutherland-Hodgman.</summary>
         private static List<GeoPoint2> ClipPolygonToImage(
             IReadOnlyList<GeoPoint2> polygon,
             double width,
             double height
-        ) => ClipPolygonToRect(polygon, -0.5, -0.5, Math.Max(-0.5, width - 0.5), Math.Max(-0.5, height - 0.5));
+        ) =>
+            ClipPolygonToRect(
+                polygon,
+                -0.5,
+                -0.5,
+                Math.Max(-0.5, width - 0.5),
+                Math.Max(-0.5, height - 0.5),
+                yAxisInverted: true
+            );
 
         /// <summary>Clips a polygon to the axis-aligned rectangle [minX, maxX] x [minY, maxY] via Sutherland-Hodgman (used by IMAGECLIP and PDFCLIP Select polyline).</summary>
         internal static List<GeoPoint2> ClipPolygonToRect(
@@ -2980,7 +2999,8 @@ namespace OpenCAD2D
             double minY,
             double maxX,
             double maxY,
-            double pointTolerance = 1E-9
+            double pointTolerance = 1E-9,
+            bool yAxisInverted = false
         )
         {
             var current = new List<GeoPoint2>(polygon);
@@ -3004,7 +3024,163 @@ namespace OpenCAD2D
                 cleaned.RemoveAt(cleaned.Count - 1);
             }
 
+            // When the input closing edge (last -> first) lies wholly outside one side and crosses the other axis
+            // from below its minimum to above its maximum in the underlay's increasing axis direction, AutoCAD 2021
+            // starts the clipped boundary one vertex earlier (at our last vertex).
+            if (cleaned.Count >= 3 && polygon.Count >= 2)
+            {
+                GeoPoint2 last = polygon[polygon.Count - 1];
+                GeoPoint2 first = polygon[0];
+                bool outsideY =
+                    (last.Y < minY - pointTolerance && first.Y < minY - pointTolerance)
+                    || (last.Y > maxY + pointTolerance && first.Y > maxY + pointTolerance);
+                bool crossesXIncreasing = last.X < minX - pointTolerance && first.X > maxX + pointTolerance;
+                bool outsideX =
+                    (last.X < minX - pointTolerance && first.X < minX - pointTolerance)
+                    || (last.X > maxX + pointTolerance && first.X > maxX + pointTolerance);
+                bool crossesYIncreasing = yAxisInverted
+                    ? last.Y > maxY + pointTolerance && first.Y < minY - pointTolerance
+                    : last.Y < minY - pointTolerance && first.Y > maxY + pointTolerance;
+
+                if ((outsideY && crossesXIncreasing) || (outsideX && crossesYIncreasing))
+                {
+                    GeoPoint2 tail = cleaned[cleaned.Count - 1];
+                    cleaned.RemoveAt(cleaned.Count - 1);
+                    cleaned.Insert(0, tail);
+                }
+            }
+
             return cleaned;
+        }
+
+        private static bool IsAxisAlignedRectangleInsideImage(
+            IReadOnlyList<GeoPoint2> worldOpen,
+            IReadOnlyList<GeoPoint2> pixelOpen,
+            double maxPixelX,
+            double maxPixelY,
+            double worldTol
+        )
+        {
+            if (worldOpen.Count != 4 || pixelOpen.Count != 4)
+            {
+                return false;
+            }
+
+            const double pixelTol = 1E-6;
+
+            for (int i = 0; i < 4; i++)
+            {
+                GeoPoint2 p = pixelOpen[i];
+
+                if (
+                    p.X <= -0.5 + pixelTol
+                    || p.X >= maxPixelX - pixelTol
+                    || p.Y <= -0.5 + pixelTol
+                    || p.Y >= maxPixelY - pixelTol
+                )
+                {
+                    return false;
+                }
+            }
+
+            return IsAxisAlignedRectangle(worldOpen, worldTol) && IsAxisAlignedRectangle(pixelOpen, pixelTol);
+        }
+
+        private static bool IsAxisAlignedRectangle(IReadOnlyList<GeoPoint2> pts, double tol)
+        {
+            GeoPoint2 p0 = pts[0];
+            GeoPoint2 p1 = pts[1];
+            GeoPoint2 p2 = pts[2];
+            GeoPoint2 p3 = pts[3];
+
+            if (Math.Abs(p2.X - p0.X) <= tol || Math.Abs(p2.Y - p0.Y) <= tol)
+            {
+                return false;
+            }
+
+            bool horizFirst =
+                Math.Abs(p0.Y - p1.Y) <= tol
+                && Math.Abs(p1.X - p2.X) <= tol
+                && Math.Abs(p2.Y - p3.Y) <= tol
+                && Math.Abs(p3.X - p0.X) <= tol;
+            bool vertFirst =
+                Math.Abs(p0.X - p1.X) <= tol
+                && Math.Abs(p1.Y - p2.Y) <= tol
+                && Math.Abs(p2.X - p3.X) <= tol
+                && Math.Abs(p3.Y - p0.Y) <= tol;
+            return horizFirst || vertFirst;
+        }
+
+        private static bool IsBoundaryEntirelyOutsideRect(
+            IReadOnlyList<GeoPoint2> polygon,
+            double minX,
+            double minY,
+            double maxX,
+            double maxY,
+            double tol
+        )
+        {
+            double x0 = minX - tol;
+            double y0 = minY - tol;
+            double x1 = maxX + tol;
+            double y1 = maxY + tol;
+
+            for (int i = 0; i < polygon.Count; i++)
+            {
+                if (SegmentIntersectsRect(polygon[i], polygon[(i + 1) % polygon.Count], x0, y0, x1, y1))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool SegmentIntersectsRect(
+            GeoPoint2 a,
+            GeoPoint2 b,
+            double minX,
+            double minY,
+            double maxX,
+            double maxY
+        )
+        {
+            double t0 = 0.0;
+            double t1 = 1.0;
+
+            return ClipSlab(b.X - a.X, a.X, minX, maxX, ref t0, ref t1)
+                && ClipSlab(b.Y - a.Y, a.Y, minY, maxY, ref t0, ref t1);
+        }
+
+        private static bool ClipSlab(double delta, double start, double min, double max, ref double t0, ref double t1)
+        {
+            if (Math.Abs(delta) <= 1E-15)
+            {
+                return start >= min && start <= max;
+            }
+
+            double inv = 1.0 / delta;
+            double enter = (min - start) * inv;
+            double exit = (max - start) * inv;
+
+            if (enter > exit)
+            {
+                double swap = enter;
+                enter = exit;
+                exit = swap;
+            }
+
+            if (enter > t0)
+            {
+                t0 = enter;
+            }
+
+            if (exit < t1)
+            {
+                t1 = exit;
+            }
+
+            return t0 <= t1;
         }
 
         private static List<GeoPoint2> ClipHalfPlane(
@@ -3020,6 +3196,15 @@ namespace OpenCAD2D
                 return output;
             }
 
+            GeoPoint2 last = input[input.Count - 1];
+            GeoPoint2 first = input[0];
+
+            // Keep first when inside; when last -> first exits, emit that exit first so the vertex start matches AutoCAD 2021.
+            if (inside(last) && !inside(first))
+            {
+                output.Add(intersect(last, first));
+            }
+
             for (int i = 0; i < input.Count; i++)
             {
                 GeoPoint2 curr = input[i];
@@ -3032,7 +3217,7 @@ namespace OpenCAD2D
                     output.Add(curr);
                 }
 
-                if (currIn != nextIn)
+                if (currIn != nextIn && !(i == input.Count - 1 && currIn && !nextIn))
                 {
                     output.Add(intersect(curr, next));
                 }

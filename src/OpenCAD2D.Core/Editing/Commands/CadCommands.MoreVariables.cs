@@ -271,6 +271,7 @@ namespace OpenCAD2D
             registry.AddVariable(
                 KeptWhole("ARRAYASSOCIATIVITY", 0, 1, ArrayAssociativityKey, 1).KeptIn(CadVariableStorage.App)
             );
+            registry.AddVariable(KeptWhole("ARRAYTYPE", 0, 2, ArrayTypeKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("EXPLMODE", 0, 1, "explmode", 1));
             registry.AddVariable(KeptWhole("DELOBJ", -3, 3, DelobjKey, 3).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OFFSETGAPTYPE", 0, 2, OffsetGapTypeKey, 0).KeptIn(CadVariableStorage.App));
@@ -1016,7 +1017,7 @@ namespace OpenCAD2D
             ReadDrawingIntVariable(session.Document.Database, "PELLIPSE", 0, (int)Kept(session, PellipseKey, 0.0), 0, 1)
             != 0;
 
-        /// <summary>Gets whether REGION and SPLINE Object erase their defining source objects (DELOBJ != 0).</summary>
+        /// <summary>Gets whether REGION, SPLINE Object and REVCLOUD Object erase their defining source objects (DELOBJ != 0).</summary>
         private static bool EraseDefiningObjects(CadCommandSession session) => (int)Kept(session, DelobjKey, 3.0) != 0;
 
         /// <summary>Keeps the area and the perimeter, or length, AREA found, for AREA and PERIMETER to give.</summary>

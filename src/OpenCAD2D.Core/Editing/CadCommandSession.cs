@@ -360,11 +360,19 @@ namespace OpenCAD2D
         public CadOverkillSettings Overkill { get; set; } = new CadOverkillSettings();
 
         /// <summary>
-        /// Gets or sets the properties MATCHPROP copies, as the check boxes of its Property Settings dialog: every one until
-        /// changed, as in AutoCAD. With Layer alone left checked, MATCHPROP moves the objects to the source's layer and keeps
-        /// their colour.
+        /// Gets or sets the properties MATCHPROP copies, synchronised with AutoCAD's MATCHMODE system variable (default
+        /// 262143): every one until changed, as in AutoCAD. With Layer alone left checked, MATCHPROP moves the objects to the
+        /// source's layer and keeps their colour.
         /// </summary>
-        public CadMatchProperties MatchProperties { get; set; } = CadMatchProperties.All;
+        public CadMatchProperties MatchProperties
+        {
+            get => CadPropertyMatcher.FromMode(CadCommands.MatchMode(this));
+            // Keep the MATCHMODE bits the flags do not model (Material, Shadow display, Center object).
+            set =>
+                Remembered[CadCommands.MatchModeKey] =
+                    (CadCommands.MatchMode(this) & ~CadPropertyMatcher.ToMode(CadMatchProperties.All))
+                    | CadPropertyMatcher.ToMode(value);
+        }
 
         /// <summary>
         /// Gets what the Block Attribute Manager of BATTMAN keeps from one run to the next, as its Settings dialog sets it:
@@ -1885,7 +1893,12 @@ namespace OpenCAD2D
             return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
-        internal CadEditResult Apply(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
+        internal CadEditResult Apply(
+            string name,
+            IReadOnlyList<CadEditRecord> planned,
+            Action<CadEditScope> apply,
+            bool deferNotices = false
+        )
         {
             EnsureGroup(name);
 
@@ -1911,7 +1924,7 @@ namespace OpenCAD2D
                 LastRefusal = result.Message;
                 Write(result.Message);
             }
-            else if (result.Notices != null)
+            else if (!deferNotices && result.Notices != null)
             {
                 foreach (string notice in result.Notices)
                 {

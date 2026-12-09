@@ -197,6 +197,8 @@ namespace OpenCAD2D
                 "0 and negative off (negative keeps the list-box choice), 1 cycles through overlapping objects with Shift+Space, 2 also shows the selection list box.",
             ["SELECTIONPREVIEW"] =
                 "When objects highlight under the cursor or a selection box, as a sum: 1 when no command is active, 2 when a command asks for objects, 3 both, 0 off.",
+            ["MATCHMODE"] =
+                "The properties copied by MATCHPROP, as a sum of bits from 0 to 262143 (default 262143, all on).",
             ["SELECTSIMILARMODE"] =
                 "The properties an object must share to be selected by SELECTSIMILAR, as a sum of bits.",
             ["SETBYLAYERMODE"] =
@@ -244,6 +246,8 @@ namespace OpenCAD2D
             ["PLINEGEN"] = "1 runs the linetype along the whole polyline, 0 restarts it at each vertex.",
             ["PELLIPSE"] =
                 "0 makes ELLIPSE draw a true ellipse (and offers Arc); 1 draws a closed 16-vertex heavy 2D polyline of circular arcs.",
+            ["PLINECONVERTMODE"] =
+                "How PEDIT and SPLINEDIT convert a spline to a polyline: 0 linear segments, 1 arc segments.",
             ["PLINETYPE"] =
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",
@@ -440,6 +444,7 @@ namespace OpenCAD2D
             ["PARAMETERSSTATUS"] = "1 while the Parameters Manager is open, 0 when it is closed. Read only.",
             ["ARRAYASSOCIATIVITY"] =
                 "1 makes a new array one object that can be edited as a whole, 0 breaks it into single objects.",
+            ["ARRAYTYPE"] = "The default type offered by ARRAY: 0 Rectangular, 1 Path, 2 Polar.",
             ["DELOBJ"] =
                 "Whether REGION and SPLINE Object erase their defining source objects: 0 keeps them, non-zero (-3 to 3, default 3) erases them.",
             ["BINDTYPE"] =

@@ -42,13 +42,18 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Previous") || c.Input.Kind == CadInputKind.Selection)
                 {
-                    List<string> held = c.Input.Is("Previous")
+                    bool fromPrevious = c.Input.Is("Previous");
+                    List<string> held = fromPrevious
                         ? GroupsFromPrevious(c, out bool onePicked)
                         : GroupsToUngroup(c, c.Input.Handles, out onePicked);
 
                     if (held.Count == 0)
                     {
-                        c.Write("Object is not a member of a group.");
+                        if (!fromPrevious)
+                        {
+                            c.Write("Object is not a member of a group.");
+                        }
+
                         continue;
                     }
 
@@ -95,8 +100,7 @@ namespace OpenCAD2D
 
             if (c.Input.Is("REName"))
             {
-                bool anonymous = target.IsAnonymous || target.Name.StartsWith("*", System.StringComparison.Ordinal);
-                rest = RenameKnownGroup(c, name, null, defaultName: anonymous ? null : name);
+                rest = RenameKnownGroup(c, name, null, defaultName: IsUnnamed(target) ? null : name);
             }
             else
             {

@@ -24,7 +24,7 @@ namespace OpenCAD2D.Wpf
         {
             _model = model ?? throw new ArgumentNullException(nameof(model));
             Handle = handle ?? throw new ArgumentNullException(nameof(handle));
-            ResetCommand = new DelegateCommand(_ => Apply(a => { }));
+            ResetCommand = new DelegateCommand(_ => Apply(a => { }, reset: true));
             BasePointCommand = new DelegateCommand(_ => _model.StartCommand("ARRAYEDIT"));
             Refresh();
         }
@@ -79,6 +79,11 @@ namespace OpenCAD2D.Wpf
                     {
                         a.Items = count;
                         a.FillPath = false;
+
+                        if (a.Divide)
+                        {
+                            a.Spacing = CadPathArray.DivideSpacing(a.PathLength, a.PathClosed, a.Items);
+                        }
                     }
                 });
         }
@@ -226,6 +231,12 @@ namespace OpenCAD2D.Wpf
                 {
                     a.Divide = value;
                     a.Items = a.MostAlongPath(a.Spacing);
+
+                    if (a.Divide)
+                    {
+                        a.FillPath = false;
+                        a.Spacing = CadPathArray.DivideSpacing(a.PathLength, a.PathClosed, a.Items);
+                    }
                 });
         }
 
@@ -249,7 +260,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Changes the parameters and writes the array again, one undo step; a refusal is said on the command line.</summary>
-        private void Apply(Action<CadAssocArray> change)
+        private void Apply(Action<CadAssocArray> change, bool reset = false)
         {
             CadDocument document = _model.Document;
 
@@ -258,7 +269,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            CadEditResult result = CadArrays.Edit(document, Handle, change);
+            CadEditResult result = CadArrays.Edit(document, Handle, change, reset);
 
             if (!result.Succeeded)
             {

@@ -332,6 +332,8 @@ namespace OpenCAD2D
             string handle = null;
             List<GeoPoint2> points = null;
 
+            bool erase = EraseDefiningObjects(c.Session);
+
             while (handle == null)
             {
                 yield return CadPrompt.ForEntity("Select object");
@@ -349,7 +351,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (CadLayerEditor.IsLocked(c.Database, entity.Layer))
+                if (erase && CadLayerEditor.IsLocked(c.Database, entity.Layer))
                 {
                     c.Write("Object on locked layer.");
                     continue;
@@ -379,13 +381,20 @@ namespace OpenCAD2D
             bool reverse = c.Input.Is("Yes");
             CadSpace space = c.Document.FindSpace(handle);
             double elevation = curve.StartPoint.Z;
-            CadEditResult result = c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Erased, handle) }, s =>
+            IReadOnlyList<CadEditRecord> records = erase
+                ? new[] { new CadEditRecord(CadEditRecordKind.Erased, handle) }
+                : null;
+            CadEditResult result = c.Apply(records, s =>
             {
                 DxfEntity own = s.Document.FindEntity(handle);
-                DxfPolyline made = RevCloudPolyline(points, curve.Closed, cloud, reverse);
-                made.SetPropertiesFrom(own);
+                DxfPolyline made = Current(c, RevCloudPolyline(points, curve.Closed, cloud, reverse));
+
+                if (erase)
+                {
+                    own.Erase();
+                }
+
                 made.Elevation = elevation;
-                own.Erase();
                 s.Append(space, made);
             });
 

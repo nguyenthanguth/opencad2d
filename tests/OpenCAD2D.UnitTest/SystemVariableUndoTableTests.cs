@@ -43,6 +43,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "INSUNITSDEFSOURCE", "4", 4, true };
             yield return new object[] { "INSUNITSDEFTARGET", "4", 4, true };
             yield return new object[] { "ARRAYASSOCIATIVITY", "0", 0, true };
+            yield return new object[] { "ARRAYTYPE", "2", 2, true };
             yield return new object[] { "EXPLMODE", "0", 0, true };
             yield return new object[] { "DELOBJ", "0", 0, true };
             yield return new object[] { "CMDECHO", "0", 0, true };
@@ -103,6 +104,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "XFADECTL", "50", 50, true };
             yield return new object[] { "LAYLOCKFADECTL", "70", 70, true };
             yield return new object[] { "SELECTSIMILARMODE", "0", 0, true };
+            yield return new object[] { "MATCHMODE", "2", 2, true };
             yield return new object[] { "SSLOCATE", "0", 0, true };
             yield return new object[] { "SSMAUTOOPEN", "0", 0, true };
             yield return new object[] { "SSMPOLLTIME", "30", 30, true };
@@ -135,6 +137,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "PLOTTRANSPARENCYOVERRIDE", "2", 2, true };
             yield return new object[] { "SHOWPAGESETUPFORNEWLAYOUTS", "1", 1, true };
             yield return new object[] { "PEDITACCEPT", "1", 1, true };
+            yield return new object[] { "PLINECONVERTMODE", "1", 1, true };
             yield return new object[] { "PLINETYPE", "0", 0, true };
             yield return new object[] { "DIMCONTINUEMODE", "0", 0, true };
             yield return new object[] { "SPLMETHOD", "1", 1, true };

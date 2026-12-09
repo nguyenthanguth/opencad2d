@@ -483,7 +483,18 @@ namespace OpenCAD2D
         /// chain names no reference, or the block is an external reference, anonymous (a dynamic block's, a dimension's), an array
         /// or has no object to edit.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the chain is null.</exception>
-        public CadEditResult OpenRefEdit(IReadOnlyList<string> chain, IReadOnlyList<string> objects)
+        public CadEditResult OpenRefEdit(IReadOnlyList<string> chain, IReadOnlyList<string> objects) =>
+            OpenRefEditCore(chain, objects, arraySource: false);
+
+        /// <summary>Opens in-place source editing for an associative array item (ARRAYEDIT Source), reusing the REFEDIT working-set machinery.</summary>
+        internal CadEditResult OpenArraySourceEdit(IReadOnlyList<string> chain) =>
+            OpenRefEditCore(chain, null, arraySource: true);
+
+        private CadEditResult OpenRefEditCore(
+            IReadOnlyList<string> chain,
+            IReadOnlyList<string> objects,
+            bool arraySource
+        )
         {
             if (chain == null)
             {
@@ -497,7 +508,7 @@ namespace OpenCAD2D
 
             if (_refEdit != null)
             {
-                return CadEditResult.Refuse(_refEdit.NotAllowedFor("REFEDIT"));
+                return CadEditResult.Refuse(_refEdit.NotAllowedFor(arraySource ? "ARRAYEDIT" : "REFEDIT"));
             }
 
             if (_groupDepth > 0)
@@ -536,7 +547,7 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse(notEditable);
             }
 
-            if (levels.Exists(l => l.Insert.BlockTableRecord.IsAnonymous))
+            if (!arraySource && levels.Exists(l => l.Insert.BlockTableRecord.IsAnonymous))
             {
                 return CadEditResult.Refuse(
                     block.Name.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
@@ -587,12 +598,13 @@ namespace OpenCAD2D
                 RefEditLocksObjects,
                 RefEditAttributeDefinitions,
                 unique,
-                last.IsExternal
+                last.IsExternal,
+                arraySource
             );
             var pairs = new List<RefEditPair>();
             int skipped = 0;
             CadEditResult result = ApplyEdit(
-                "REFEDIT",
+                arraySource ? "ARRAYEDIT" : "REFEDIT",
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", null, block.Name) },
                 s =>
                 {
@@ -983,11 +995,16 @@ namespace OpenCAD2D
         /// <returns>What came of it: refused where no edit is open or a command's group of edits is, or where the file of an
         /// external reference cannot be written (<c>** Failed to Saveback Xref file **</c>); failed, the session still
         /// open, where an object cannot be put back through the reference's placing or the file cannot be written.</returns>
-        public CadEditResult CloseRefEdit(bool save)
+        public CadEditResult CloseRefEdit(bool save) => CloseRefEditCore(save, arraySource: false);
+
+        /// <summary>Closes an active array source edit (ARRAYCLOSE / -ARRAYCLOSE), saving or discarding the working set back into the array's source block.</summary>
+        internal CadEditResult CloseArraySourceEdit(bool save) => CloseRefEditCore(save, arraySource: true);
+
+        private CadEditResult CloseRefEditCore(bool save, bool arraySource)
         {
-            if (_refEdit == null)
+            if (_refEdit == null || _refEdit.IsArraySource != arraySource)
             {
-                return CadEditResult.Refuse(CadRefEdit.NotEditing);
+                return CadEditResult.Refuse(arraySource ? CadRefEdit.NotEditingArraySource : CadRefEdit.NotEditing);
             }
 
             if (_groupDepth > 0)
@@ -1011,8 +1028,10 @@ namespace OpenCAD2D
             }
 
             List<string> notes = null;
+            string closeName = arraySource ? "ARRAYCLOSE" : "REFCLOSE";
+            string mergeName = arraySource ? "ARRAYEDIT" : "REFEDIT";
             CadEditResult result = ApplyEdit(
-                "REFCLOSE",
+                closeName,
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", name, null) },
                 s => notes = WriteBack(s.Database, header, save)
             );
@@ -1023,7 +1042,7 @@ namespace OpenCAD2D
             }
 
             var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name);
-            Merge(edit.Start, "REFEDIT", redrawn);
+            Merge(edit.Start, mergeName, redrawn);
 
             if (toFile || edit.Resumed)
             {
@@ -1035,8 +1054,10 @@ namespace OpenCAD2D
             RefEditNotes = (IReadOnlyList<string>)notes ?? Array.Empty<string>();
             _refEdit = null;
             Selection.Clear();
-            Announce(CadChangeKind.Edit, "REFCLOSE", new[] { redrawn });
-            GeometryHelperLog.Info("CadDocument: REFCLOSE closed " + name + (save ? ", saved." : ", discarded."));
+            Announce(CadChangeKind.Edit, closeName, new[] { redrawn });
+            GeometryHelperLog.Info(
+                "CadDocument: " + closeName + " closed " + name + (save ? ", saved." : ", discarded.")
+            );
             RefEditChanged?.Invoke(this, EventArgs.Empty);
             return result;
         }
@@ -1072,8 +1093,15 @@ namespace OpenCAD2D
                 }
             }
 
+            var seenHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
             foreach (RefEditPair pair in ReadRefEditPairs(database, out _))
             {
+                if (pair.Host != null)
+                {
+                    seenHosts.Add(pair.Host);
+                }
+
                 DxfEntity host = FindEntity(pair.Host);
                 DxfEntity original = null;
 
@@ -1098,6 +1126,40 @@ namespace OpenCAD2D
                 else if (pair.Original != RefEditPair.None && host != null)
                 {
                     host.Erase();
+                }
+            }
+
+            if (header.ArraySource)
+            {
+                CadSpace hostSpace = FindSpace(header.Chain[0]);
+
+                if (hostSpace != null)
+                {
+                    foreach (DxfEntity added in hostSpace.Block.Where(e => !e.IsErased).ToList())
+                    {
+                        if (
+                            added.Handle == null
+                            || seenHosts.Contains(added.Handle)
+                            || string.Equals(added.Handle, header.Chain[0], StringComparison.OrdinalIgnoreCase)
+                            || !ulong.TryParse(
+                                added.Handle,
+                                NumberStyles.HexNumber,
+                                CultureInfo.InvariantCulture,
+                                out ulong made
+                            )
+                            || made < header.FirstNewHandle
+                        )
+                        {
+                            continue;
+                        }
+
+                        if (save)
+                        {
+                            block.AppendEntity(added.GetTransformedCopy(inverse));
+                        }
+
+                        added.Erase();
+                    }
                 }
             }
 
@@ -2050,7 +2112,8 @@ namespace OpenCAD2D
                 flags.IndexOf('L') >= 0,
                 flags.IndexOf('A') >= 0,
                 flags.IndexOf('U') >= 0,
-                flags.IndexOf('X') >= 0
+                flags.IndexOf('X') >= 0,
+                flags.IndexOf('S') >= 0
             );
         }
 
@@ -2091,6 +2154,7 @@ namespace OpenCAD2D
                         + (header.AttributeDefinitions ? "A" : string.Empty)
                         + (header.UniqueNames ? "U" : string.Empty)
                         + (header.External ? "X" : string.Empty)
+                        + (header.ArraySource ? "S" : string.Empty)
                         + "-"
                 ),
             };
@@ -2136,7 +2200,8 @@ namespace OpenCAD2D
             bool locks,
             bool attributeDefinitions,
             bool uniqueNames,
-            bool external
+            bool external,
+            bool arraySource = false
         )
         {
             Name = name;
@@ -2146,6 +2211,7 @@ namespace OpenCAD2D
             AttributeDefinitions = attributeDefinitions;
             UniqueNames = uniqueNames;
             External = external;
+            ArraySource = arraySource;
         }
 
         internal string Name { get; }
@@ -2161,6 +2227,8 @@ namespace OpenCAD2D
         internal bool UniqueNames { get; }
 
         internal bool External { get; }
+
+        internal bool ArraySource { get; }
     }
 
     /// <summary>One reference the Reference Edit dialog lists: its block's name and the chain of references that reach it.</summary>
@@ -2207,6 +2275,9 @@ namespace OpenCAD2D
         /// <summary>What REFSET and REFCLOSE say where no reference is being edited, in AutoCAD 2021's words.</summary>
         public const string NotEditing =
             "** Command not allowed unless a reference is checked out with REFEDIT command **";
+
+        internal const string NotEditingArraySource =
+            "** Command not allowed unless an associative array is checked out in source editing state **";
 
         internal const string NotAValidReference = "Object is not a valid reference";
         internal const string NoObjects = "** At least one object must be selected to edit a reference **";
@@ -2283,6 +2354,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the reference edited is an external reference, whose file REFCLOSE Save writes.</summary>
         public bool IsExternalReference => Header.External;
+
+        /// <summary>Whether this in-place edit was opened via ARRAYEDIT Source and must be closed with ARRAYCLOSE / -ARRAYCLOSE.</summary>
+        internal bool IsArraySource => Header.ArraySource;
 
         /// <summary>
         /// Gets what AutoCAD 2021 says when the edit opened on an external reference whose drawing is of an older release than the

@@ -1435,8 +1435,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A POINT as PDMODE draws it, other than the dot of 0: nothing for 1, a plus for 2, a cross for 3, a tick up from the
-        /// point for 4, with a circle (32), a square (64) or both (96) about it, each the size PDSIZE gives (see
-        /// <see cref="PointSize"/>) and turned back by the point's <see cref="DxfDBPoint.EcsRotation"/>, which AutoCAD measures
+        /// point for 4, with a circle (32), a square (64) or both (96) about it, sized from <see cref="PointSize"/> as AutoCAD
+        /// 2021 sizes them (plus and cross arms of length <c>arm</c>, circle radius, square half-side and tick height of
+        /// <c>arm / 2</c>) and turned back by the point's <see cref="DxfDBPoint.EcsRotation"/>, which AutoCAD measures
         /// clockwise. A mode of 5 to 31 is drawn as its dot.
         /// </summary>
         private void AddPoint(
@@ -1456,7 +1457,9 @@ namespace OpenCAD2D
                 m = Affine2.Identity;
             }
             int shape = _pdmode & 31;
-            double half = PointSize(m) / 2.0;
+            double arm = PointSize(m);
+            double half = arm / 2.0;
+            double diag = arm / Math.Sqrt(2.0);
             double turn = -point.EcsRotation;
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
@@ -1483,12 +1486,12 @@ namespace OpenCAD2D
                 case 1:
                     break;
                 case 2:
-                    Line(-half, 0.0, half, 0.0);
-                    Line(0.0, -half, 0.0, half);
+                    Line(-arm, 0.0, arm, 0.0);
+                    Line(0.0, -arm, 0.0, arm);
                     break;
                 case 3:
-                    Line(-half, -half, half, half);
-                    Line(-half, half, half, -half);
+                    Line(-diag, -diag, diag, diag);
+                    Line(-diag, diag, diag, -diag);
                     break;
                 case 4:
                     Line(0.0, 0.0, 0.0, half);
@@ -1515,10 +1518,12 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The size of a point's symbol in the units of the frame it is drawn in, as PDSIZE gives it: above nought in drawing
-        /// units; below nought that percentage of the height of the view; nought five per cent of it, as AutoCAD sizes them at a
-        /// regeneration. The view is <see cref="CadDocument.PointViewHeight"/> where it is set, else the height of the drawing's
-        /// extents, else of its limits: a symbol of a relative size is of one size on the sheet whatever block it is in.
+        /// The arm length of a point's symbol in the units of the frame it is drawn in, as AutoCAD 2021 derives it from PDSIZE:
+        /// above nought, PDSIZE in drawing units (plus and cross arms of PDSIZE, circle diameter and square side of PDSIZE, tick
+        /// of PDSIZE / 2); below nought, half that percentage of the view height so the plus spans |PDSIZE|% of the view and the
+        /// circle and square span half that; nought, 5% of the view height on the same scale. The view is
+        /// <see cref="CadDocument.PointViewHeight"/> where it is set, else the height of the drawing's extents, else of its
+        /// limits: a symbol of a relative size is of one size on the sheet whatever block it is in.
         /// </summary>
         private double PointSize(Affine2 m)
         {
@@ -1529,7 +1534,7 @@ namespace OpenCAD2D
 
             double percent = _pdsize < 0.0 ? -_pdsize : 5.0;
             double scale = m.Scale > 0.0 ? m.Scale : 1.0;
-            return _pointViewHeight * percent / 100.0 / scale;
+            return _pointViewHeight * percent / 200.0 / scale;
         }
 
         /// <summary>The height of the view relative point sizes are taken from: the document's, else the drawing's extents, else its limits, else 1.</summary>

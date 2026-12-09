@@ -410,11 +410,11 @@ next -ATTDEF of the session while `Multiple line` resets to `N` on every call, a
 `Enter an option [Left/Center/Right/Align/Middle/Fit/TL/TC/TR/ML/MC/MR/BL/BC/BR]:` and asks the point of the choice with no options
 left (`Specify middle point of text:`), Style asks `Enter style name or [?] <Standard>:` and shows the style line again, and the
 height is `Specify height <2.5000>:` (non-positive values print `Value must be positive and nonzero.` and ask again). Constant asks `Enter attribute value:` where the others ask the prompt and the default.
-When `Multiple lines` is enabled on an R2018 (`AC1032`) drawing, -ATTDEF loops `Next line or <done>:` after a non-empty first line (joining lines with `\P`), then asks `Specify location of multiline attribute:` and `Specify opposite corner or [Height/Justify/Line spacing/Rotation/Style/Width]:` (where `Style` resets height to the style's fixed height or `TEXTSIZE` and resets line spacing to At least / 1x) to embed an MTEXT definition; on drawings older than R2018 (including new R2013 template drawings), choosing `Multiple lines` refuses immediately at the mode prompt with GeometryHelper's message (`A DXF older than R2018 (AC1032) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF came with it.`) and stays on the mode prompt (this is OpenCAD2D's own limit pending GeometryHelper support for pre-R2018 multiline attributes, not AutoCAD 2021's). `-INSERT` prompts multiline attributes by printing `<prompt> - default value:` with each line indented four spaces, `<prompt> <accept default>:` (or `<prompt>:` when empty) and `Next line or <done>:`.
+When `Multiple lines` is enabled on an R2000 (`AC1015`) or later drawing (including new R2013 template drawings), -ATTDEF loops `Next line or <done>:` after a non-empty first line (joining lines with `\P`), then asks `Specify location of multiline attribute:` and `Specify opposite corner or [Height/Justify/Line spacing/Rotation/Style/Width]:` (where `Style` resets height to the style's fixed height or `TEXTSIZE` and resets line spacing to At least / 1x) to embed an MTEXT definition; on drawings older than R2000 (R12/R14), choosing `Multiple lines` refuses immediately at the mode prompt with GeometryHelper's message (`A DXF older than R2000 (AC1015) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF needs R2000 (AC1015) or later.`) and stays on the mode prompt. `-INSERT` prompts multiline attributes by printing `<prompt> - default value:` with each line indented four spaces, `<prompt> <accept default>:` (or `<prompt>:` when empty) and `Next line or <done>:`.
 Annotative is shown, toggled and kept as annotative text is kept: the definition is annotative at the current annotation scale.
 -BLOCK asks the base point as `Specify insertion base point or [Annotative/mOde]:`. Annotative asks `Create annotative block [Yes/No] <Y>:` (setting uniform scaling `281 = 1` when `Yes`) and, whatever the answer, `Orient relative to sheet in paper space viewports [Yes/No] <N>:`, then the base point
 again; mOde asks `Choose mode for selected object conversion [Convert to block/Retain/Delete] <Delete>:` and the base point
-again, Retain keeping the objects, Convert to block putting a reference where they were and Delete, the default, erasing them. `-WBLOCK` `<define new drawing>` asks `Specify insertion base point or [mOde]:` with the same conversion modes (`Delete` at the start of each command, remembering the choice while the command runs). BLOCK, -BLOCK, WBLOCK and -WBLOCK keep `INSUNITS = 0` (Unitless) rather than substituting millimetres. In
+again, Retain keeping the objects, Convert to block putting a reference where they were and Delete, the default, erasing them. `-WBLOCK` `<define new drawing>` asks `Specify insertion base point or [mOde]:` with the same conversion modes (`Delete` at the start of each command, remembering the choice while the command runs). BLOCK, -BLOCK, WBLOCK and -WBLOCK keep `INSUNITS = 0` (Unitless) rather than substituting millimetres, and WBLOCK / -WBLOCK set the target drawing's `$INSUNITS` before cloning objects so `RASTERVARIABLES` group 72 matches the written units (for example 5 for inches). In
 a block holds its base point as AutoCAD 2021 stores it (checked in its console): the block's own base point is (0, 0, 0) and its objects
 are moved by minus the point chosen, so -BLOCK at 105,50 of a line from (105, 50) to (115, 50) and a circle of radius 5 about (110, 60)
 stores the line from (0, 0) to (10, 0) and the circle about (5, 10), and the reference that Convert to block leaves, like one inserted
@@ -847,7 +847,7 @@ next (after a triangle, the third corner twice), until Enter; the whole command 
 
 -BOUNDARY asks `Specify internal point or [Advanced options]:` and makes the area round each point and its islands as closed
 polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
-Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), island detection off makes the outer loop alone, Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
+Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), Island detection reads and writes `HPISLANDDETECTIONMODE` (refusing invalid input with `Yes or No, please.`; off makes the outer loop alone), Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
 every object shown, or Existing set. New closes the dialog, asks `Select objects:` and shows it again with Existing set
@@ -862,11 +862,10 @@ in the drawing does not stop it. With the object type Region (`HPBOUND` 0), -BOU
 spline still refuses (ACIS spline surfaces are not written).
 
 REGION asks `Select objects:` and makes a region of every closed loop the objects make: a circle, a whole ellipse and a closed
-polyline each alone, and lines, arcs, elliptical arcs and open polylines (the old heavy 2D POLYLINE too) whose ends meet two and two (four LINEs round a
-rectangle are one loop). When every open edge in the selection is a line on one 3D line, it writes `All open edges cannot be colinear.` before the loop count. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
-rectangle, two circles, four lines and a polyline of bulges), erases the source curves of extracted loops when `DELOBJ` is non-zero (default `3`; `DELOBJ = 0` retains them), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
-circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). Lines that meet three at
-a point, a loop out of one plane and a closed spline make none (the spline is said). The data is written for the
+polyline (lightweight or heavy 2D, including curve-fitted and spline-fitted) each alone, and coplanar lines, arcs, elliptical arcs and open polylines (including curve-fitted and spline-fitted heavy 2D `POLYLINE`) that close simple planar faces after pruning degree-1 dangling tails (four LINEs round a
+rectangle are one loop; a square with a corner dangling tail makes one region and keeps the tail; seven LINEs forming two adjacent 10 by 10 squares make three regions of areas 100, 100 and 200; eight LINEs forming two corner-sharing squares make two). When every open edge in the selection is a line on one 3D line, it writes `All open edges cannot be colinear.` before the loop count; when open edges are not coplanar, it writes `Open objects must be coplanar.` (omitting `N loop(s) extracted.`) while still building regions from any closed objects selected alongside them. Self-intersecting or degenerate loops are rejected with `N loop(s) rejected.` and AutoCAD 2021's reason lines (`Self intersections`, `Vertex with degree greater than two`, or `Unable to cover wire`) without deleting their source curves. It says `5 loops extracted.` and `5 Regions created.` as AutoCAD 2021 does of eight objects (a
+rectangle, two circles, four lines and a polyline of bulges), erases the source curves of created regions when `DELOBJ` is non-zero (default `3`; `DELOBJ = 0` retains them), and makes the regions as one undo step on the current layer (selecting nothing exits quietly); a
+circle inside a rectangle is a region of its own, not a hole (SUBTRACT makes one). A closed spline makes none (the spline is said). The data is written for the
 drawing's version, SAT text up to R2010 and SAB in the data store of the file from R2013
 ([regions](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/entities.md#regions)); a region is drawn by the curves of its loops, listed by LIST (`Area:`, `Perimeter:`
 and the bounding box, as AutoCAD lists one), measured by AREA and MEASUREGEOM (`Area = 1121.4602, Trimmed area = 0.0000 , Perimeter = 171.4159`; `AREA Object` writes `Selected object does not have an area` and keeps asking `Select objects:` on lines, arcs, rays or xlines, and Add/Subtract mode prints `Total area = ...` again on Enter after measuring at least one area),
@@ -888,8 +887,8 @@ still an arc; two far apart give one region of two faces, which EXPLODE breaks i
 are passed over, and of regions in several planes those of the plane most of them share are combined and the others left as they are; fewer than two say `At least 2 solids, surfaces, or coplanar regions
 must be selected.`, and nothing chosen ends it with no word. SUBTRACT (`SU`) writes `Select solids, surfaces, and regions to
 subtract from ..`, asks `Select objects:`, writes `Select solids, surfaces, and regions to subtract ..` and asks again: the second
-choice is taken from the union of the first (the box less the circle of radius 10 on its edge has area 1 042.92, less a circle
-of radius 5 inside it, a face with a hole of 1 121.46); a choice that holds no region says `No solids, surfaces, or regions
+choice is taken from the union of the first, excluding any region already chosen in the first set (the box less the circle of radius 10 on its edge has area 1 042.92, less a circle
+of radius 5 inside it, a face with a hole of 1 121.46); a choice that holds no remaining region says `No solids, surfaces, or regions
 selected.`, and fewer than two coplanar in all `At least two solids, surfaces, or coplanar regions must be selected.` INTERSECT
 (`IN`) keeps what every region chosen covers (two circles of radius 10 ten apart, a lens of 122.84). Where nothing is left
 the three say `Null region created - deleted` and erase them all. Each is one undo step, and the answer keeps arcs and ellipses
@@ -1072,40 +1071,35 @@ boundary now too, as AutoCAD 2021's does: a square of four lines hatched by HATC
 hatch whose loops no object makes (draW boundary) stays on top. GRADIENT sets the type to a gradient and asks `Pick internal point or [Select objects/remove Boundaries]:`, as AutoCAD 2021 does; HATCHTOBACK sends every hatch of the current space behind the other objects (`1 hatch object(s)
 sent to back.`, or `No hatch objects found.`).
 
-SPLINEDIT asks `Select spline:` and `Enter an option [Fit data/Close/Join/Move vertex/Refine/rEverse/convert to
-Polyline/Undo/eXit] <eXit>:`: Fit data only for a spline of fit points, Open in place of Close once it is closed, and Join
-only while it is open (the prompts and the splines were read from AutoCAD 2021 and met to 1E-5). Close makes a spline of fit
+SPLINEDIT asks `Select spline:` and `Enter an option [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:` (Open in place of Close and without Join once closed, offering Fit data on both fit and CV splines, matching AutoCAD 2021). Close makes a spline of fit
 points the periodic cubic AutoCAD makes through them and its first point again (the spline through (0, 0), (10, 10), (20, 0),
-(30, 10) and (40, 0) gets the 8 control points AutoCAD wrote for it), and Open the open cubic through the points again; a
+(30, 10) and (40, 0) gets the 8 control points AutoCAD wrote for it), and Open (both top-level and under Fit data) purges fit data and drops the closing span by splitting at the last interior knot; a
 spline of control points is closed as AutoCAD closes one, its control points taken as the points of one period with uniform
 knots a step apart (the cubic of 7 control points gets AutoCAD's periodic form of 10 control points and the knots 0, 0, 0, 0, 1
 to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, whatever knots it had
-(its curve is then the uniform one of those points). Move vertex marks the first control vertex and asks `Specify new location
-or [Next/Previous/Select point/eXit] <N>:`: a point moves the marked vertex, which stays marked, and a spline of fit points
-loses its fit data. rEverse says `Spline has been reversed.`; convert to Polyline asks `Specify a precision <10>:` and replaces
-the spline by a polyline of lines (53 vertices for the spline above at 10) and ends the command.
+(its curve is then the uniform one of those points). Reverse (`R`) says `Spline has been reversed.`; convert to Polyline (`P`) asks `Specify a precision <10>:` (re-prompting on values outside `0..99`, sharing the remembered precision with `PEDIT`, honouring `PLINECONVERTMODE` for arcs vs lines and `PLINETYPE = 0` for heavy 2D `POLYLINE`) and replaces the spline, ending the command.
 
 Fit data asks `Enter a fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit] <eXit>:` (Open for Close
 once it is closed). Add asks `Specify existing fit point on spline <exit>:` and then `Specify new fit point to add <exit>:`
 for each point, put in after the one before it; at the first point it asks `Specify new point or [After/Before] <exit>:`, a
-point typed going before it. Delete takes out the fit point picked down to two points on an open spline or three distinct points on a closed one (at the minimum it writes `Cannot delete beyond this.` and returns to the fit data menu), Add ignores a point coincident with its neighbour, Move is Move vertex on the fit points (collapsing a point moved onto its neighbour, or writing `Cannot reduce to a point.` at the minimum), and each change
+point typed going before it. Delete takes out the fit point picked down to two points on an open spline or three distinct points on a closed one (at the minimum it writes `Cannot delete beyond this.` and returns to the fit data menu), Add ignores a point coincident with its neighbour, Move moves the marked fit point (`Specify new location or [Next/Previous/Select point/eXit] <N>:`, collapsing a point moved onto its neighbour or writing `Cannot reduce to a point.` at the minimum), and each change
 fits the cubic through the points anew, as AutoCAD does; a pick that is no fit point says `Not a fit point.`. Kink asks
 `Specify a point on the spline <exit>:` and puts a knot in at the nearest point of the curve until it stands three times (a
 knot the spline has already counts), the curve kept and a corner allowed there: at the fit point (20, 0) of the spline above
 the knots 28.28 stand three times and the fourth 1E-8 past, as AutoCAD wrote them. Purge takes the fit data out and goes
 back to the top menu. Tangents asks `Specify start tangent or [System default]:` and `Specify end tangent or [System
 default]:`, a point each: the start tangent runs from the point to the first fit point and the end from the last fit point to
-the point, and System default at the end takes both away. toLerance asks `Enter fit tolerance <1.0000E-10>:` and writes it;
+the point, and System default at the end takes both away. toLerance asks `Enter fit tolerance <1.0000E-10>:` (re-prompting with `Value must be positive.` on negative values; fresh `SPLINE` fit curves default to `1.0000E-10`, matching `LIST`) and writes it;
 AutoCAD fits a curve that passes near the points, through the points moved by up to the tolerance (0.5 for the five points above
 moves the three inner ones up by 0.5); the presenter keeps the curve through the points. Join asks `Select
 any open curves to join to source:` and takes what meets an end of the spline, as JOIN does (a line, an arc, a polyline, a
 spline), saying `1 object joined to source` and, for the curves it could not take, `, 1 object discarded from the operation`;
-the fit data go with it. Refine asks `Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] <eXit>:`: Add
+the fit data go with it. Edit vertex (`E`) asks `Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] <eXit>:`: Add
 (`Specify a point on the spline <exit>:`) puts a knot in at the nearest point, the curve kept and a control point more,
-Delete (`Specify control vertex to delete:`, `Not a control vertex.` for a pick that is none) takes a control point out,
-Elevate order (`Enter new order <4>:`) raises the degree to one less than the order, Move is Move vertex, and Weight says
+Delete (`Specify control vertex to delete:`, `Not a control vertex.` for a pick that is none) takes a control point out (lowering the degree by 1 when `NumControlPoints == Degree + 1` down to degree 1 / 2 vertices, writing `Cannot delete beyond this.` at the minimum),
+Elevate order (`Enter new order <4>:`) raises the degree to one less than the order, Move moves the marked control vertex (`Specify new location or [Next/Previous/Select point/eXit] <N>:`), and Weight says
 `Spline is not rational. Will make it so.` for a spline that is not and asks `Enter new weight (current = 1.0000) or
-[Next/Previous/Select point/eXit] <N>:` of each control vertex in turn. The fit data go with the first change of Refine, not
+[Next/Previous/Select point/eXit] <N>:` of each control vertex in turn (refusing `<= 0` with `Value must be positive and nonzero.`). The fit data go with the first change of Edit vertex, not
 before. Elevate order goes to order 26 as AutoCAD's does (degree 25): the library raises a spline with its control points as AutoCAD's
 (`DxfSpline.ElevateDegree`) and draws it, a spline of degree 25 being a `GeoSpline3` like any other.
 **SPLINE and BLEND.**
@@ -2174,10 +2168,9 @@ for a cubic of two spans of knots 0, 1, 2, 1.0385 for the zig-zag through (0, 0)
 the library, which takes M at the knot, halves a little more. What AutoCAD takes M at there is not found: not a point of a
 grid of the parameter or of the length, not a second difference of the polyline, and not one point beside the knot (the
 distance differs from spline to spline).
-Both are kept by the session, PEDITACCEPT 0 and PLINETYPE 2 until set. Edit vertex marks the vertex with a cross,
+Both are kept by the session, PEDITACCEPT 0, PLINECONVERTMODE 0 (0 lines, 1 arcs when converting splines in PEDIT and SPLINEDIT) and PLINETYPE 2 until set. Edit vertex marks the vertex with a cross,
 the first one the view shows (`No visible vertices` where it shows none); Next and Previous stop at the ends, Insert puts a
-vertex after the marked one as wide as its segment ends and marks it, Break between two vertices of a closed polyline
-leaves two open ones, and Straighten at one vertex straightens the segment that leaves it. Multiple joins within a fuzz
+vertex after the marked one as wide as its segment ends and marks it, Width re-prompts immediately with `Value must be positive.` on negative starting or ending widths, Tangent on a `LWPOLYLINE` keeps vertex tangents during the PEDIT session and applies them on Fit (leaving the polyline a `LWPOLYLINE` if exited without Fit), Break splits at two vertices or at a single interior vertex (`0 < a < N - 1`, leaving two open pieces on both open and closed polylines; `v0` and `vLast` write `*Invalid*`), and Straighten at one vertex straightens the segment that leaves it. Spline leaves 2-vertex open or closed polylines unchanged. Multiple returns to `Select polyline or [Multiple]:` when no editable polylines remain (answering `No` on lines/arcs/splines, pressing Enter on an empty selection, or after `No valid objects selected.` on unsupported entities), and joins within a fuzz
 distance by Extend, Add or Both: the lines (0, 0) to (100, 0), (103, 0) to (103, 50) and (100, 50) to (0, 52) joined at 4
 by Both are one polyline through (103, 0) and (103, 49.94), "2 segments added to polyline". Extend runs an arc at an end
 round its circle, on or back, to where the other end segment meets it, of two crossings the one nearer the two ends
@@ -2203,7 +2196,9 @@ it what they do alone, Width and Ltype gen ask their questions and leave it as i
 fuzz distance and adds no segment to it (`0 segments added to polyline`).
 
 REVCLOUD draws a cloud round a rectangle (Rectangular, the type it starts with), a polygon (Polygonal), the cursor's path
-(Freehand), or an object picked, which it replaces (Object: a line, arc, circle, ellipse, polyline or spline). The cloud is
+(Freehand), or an object picked (Object: a line, arc, circle, ellipse, polyline or spline), placing the new cloud on the
+current layer with current properties, erasing the source object when `DELOBJ` is non-zero (and refusing objects on locked
+layers with `Object on locked layer.`) or keeping the source object when `DELOBJ` is 0 (allowing locked-layer sources). The cloud is
 a LWPOLYLINE of arcs of 110 degrees (bulge 0.52056705) bulging out, their vertices an arc length apart along the path, the
 corners not kept; a last arc shorter than half an arc length is taken into the one before. A circle of radius 20 at an arc
 length of 5 is the 25 vertices AutoCAD 2021 makes, to 8 places, and the outline 60 by 40 at 7 is 29, from (0, 0) to
@@ -2794,7 +2789,7 @@ and MASSPROP writes fixed decimals to LUPREC places with `in`, `sq in` and `sq i
 Architectural units. LIST writes AutoCAD 2021's header (`Layout:` in Paper space, `Color:` and `Linetype:` when either is
 not BYLAYER, and `Visual Style:` for viewports) and format for 2D/3D LINE (with `In Current UCS, Length =` and `3D Length`
 when Delta Z is non-zero), CIRCLE, ARC, LWPOLYLINE (constant or per-vertex widths and bulge arc details), heavy 2D POLYLINE
-(with VERTEX and END SEQUENCE), SPLINE, ELLIPSE, TEXT, MTEXT (keeping raw formatting codes in `Contents:` with `Line spacing`, `Attachment` and `Flow direction`), BLOCK REFERENCE (with InsUnits, conversion, scaling/exploding
+(with `Open spline`/`Closed spline`, all `VERTEX` records labelled `(Spline control point)`, `(Inserted by spline fitting)` or `(Inserted by curve fitting)`, accurate bulge arc details, `Curve direction:` for user tangents, and `END SEQUENCE`), SPLINE, ELLIPSE, TEXT, MTEXT (keeping raw formatting codes in `Contents:` with `Line spacing`, `Attachment` and `Flow direction`), BLOCK REFERENCE (with InsUnits, conversion, scaling/exploding
 flags, ATTRIBUTE records and END SEQUENCE), VIEWPORT, RAY, XLINE, REGION, HATCH and DIMENSION: an elliptical arc from 30 to 120 degrees "Start Angle: 60" and "End Angle: 330" with ANGBASE 90 and ANGDIR 1,
 the obliquing and text angles of a dimension as directions (30 reads 60), and the rotation of a rotated dimension as an
 amount turned, by ANGDIR alone (30 reads 330 clockwise, whatever ANGBASE is), using AutoCAD 2021's `1E-6` rad angle
@@ -2926,12 +2921,12 @@ not write the records again from the file when it opens a drawing of VISRETAIN 0
 "Cannot set CLAYER to that value." (the layer box, the Layer manager, CLAYER), "Invalid layer name." (-LAYER Set) and
 `"grid|X" is an invalid layer name.` (-LAYER New). -LAYER Make asks `Enter name for new layer (becomes the current layer) <0>:` and makes the layer where the drawing has none, as a routine's `(command "layer" "m" "T1" "c" "3" "" "")` types it; Color asks `New color [Truecolor/COlorbook] :` (a space before the colon, as AutoCAD 2021 writes it) (a number 1 to 255 or a name from red to white, else `A color number or standard color name is required.` or `Invalid color number.` and the question again), then `Enter name list of layer(s) for color 3 (green) <T1>:`; Ltype asks `Enter loaded linetype name or [?] <Continuous>:`, loads one the presenter's own set has (HIDDEN, CENTER and the rest of OpenCAD2D.lin, whose names AutoCAD users type have AutoCAD's dash lengths: HIDDEN is `6.35, -3.175` in a metric drawing and `0.25, -0.125` in one whose MEASUREMENT is 0) and asks `Enter name list of layer(s) for linetype "HIDDEN" <T1>:`, one no set has being `Linetype "zzz" not found.  Use LINETYPE command to load it.`; Set asks `Enter layer name to make current or <select object>:` and Enter picks an object whose layer it takes; a name that is not valid at Set, Make or Rename (it holds a back quote, `*`, `?` or another character a layer name cannot) is `Invalid layer name.` and the same prompt again, and a valid name the drawing lacks is `Cannot find layer "nosuch".` and the prompt again. A name list (Freeze, Thaw, ON, OFF, LOck, Unlock, Color, Ltype, LWeight, TRansparency, Plot, PStyle and Description; not New, Make, Set or Rename, which take one name as typed) is a list of `wcmatch` patterns in any case, `*`, `?`, `#`, `@`, `.`, `~` and `[...]`, with a back quote before a character that makes it itself: `-LAYER Thaw *` thaws every layer and `Unlock *` unlocks them all, and a layer named `Pl#1.b@[2]~` is ``Pl`#1`.b`@`[2]`~`` in a list, as AutoCAD reads it (typed as it is, `Pl#1.b@[2]~` is a pattern that matches nothing). A name that matches no layer is passed over, and `No matching layer names found.` is said once where none of them matches; the layer a prompt offers, the current one, is taken by its name as it is. Freeze, OFF, LOck and Unlock offer `<select objects>` (`Enter name list of layer(s) to freeze or <select objects>:`): Enter there asks `Select objects:` and takes the layers of the objects selected, each by its name; Thaw and ON do not. OFF of the current layer, by name or by its objects, first asks `Really want layer "0" (the CURRENT layer) off? <N>`, and N or Enter leaves it on. Description accepts Enter for an empty description and, when any listed layer already has a description, asks `Replace existing description(s)? [Yes/No] <N>:` (No or Enter leaves every listed layer unchanged, Yes replaces or clears them). Rename asks `Enter old layer name:` and `Enter new layer name:`, each asked again for a name that is not valid or an old name the drawing lacks, LWeight `Enter lineweight (0.0mm - 2.11mm):` and `Enter name list of layers(s) for lineweight 0.30mm <T1>:`, with the "(s)" as AutoCAD spells it. The list offers all of AutoCAD 2021's words: `?` asks `Enter layer name(s) to list <*>:` and prints the matching layers in alphabetical order with AutoCAD 2021's five columns (`Layer name`, `State`, `Color`, `Linetype`, `Lineweight`) followed by `Current layer: "..."` (or `No matching layer names found.`), while MATerial, rEconcile and Xref say they are not available here (the Layer manager reconciles the layers). -STYLE asks as AutoCAD 2021's console words it: `Enter name of text style or [?] <Standard>:`, `New style.` or `Existing style.` (`Existing style. Full font name = Arial` for a style with a TrueType font), `Specify font name or font filename (for SHX) <txt>:` (the same words for a TrueType default), `Specify height of text or [Annotative] <0.0000>:`, `Specify width factor <1.0000>:`, `Specify obliquing angle <0>:`, the two Yes/No questions for backwards and upside down and, for an SHX font, `Vertical? [Yes/No] <No>:` (Annotative is described below). IMAGEATTACH
 and -IMAGE Attach place a picture of any of AutoCAD 2021's raster types at its size (refusing zero or negative scale factors with `Value must be positive and nonzero.` and asking again): BMP, DIB, RLE, GIF, JPEG, PCX, PNG,
-TGA and TIFF (see Raster types below). `-IMAGE Attach` remembers the last attached image definition as `<last>` (cleared when detached), accepts an existing definition name to place another instance, re-prompts on missing, unsupported (`Invalid or unsupported image file.`) or colliding names (`*Invalid*`), initializes `RASTERVARIABLES` group 72 from `$INSUNITS` on first attach (kept equal to `$INSUNITS` on open, `SETVAR`, `UNITS` and after `-INSERT` brings in an image definition), and offers `[Unit]` (`MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless`) at the scale prompt when the image has resolution, setting `$INSUNITS` (and group 72 with it) immediately (kept even if cancelled at the scale prompt) and recalculating the base size. `IMAGEATTACH`, `-IMAGE Attach`, the Attach Image dialog and Properties `Scale` all size raster images from `$INSUNITS`. 40 by 30 pixels saved at 3 779 pixels a metre are
+TGA and TIFF (see Raster types below). `-IMAGE Attach` remembers the last attached image definition as `<last>` (cleared when detached), accepts an existing definition name to place another instance, re-prompts on missing, unsupported (`Invalid or unsupported image file.`) or colliding names (`*Invalid*`), initializes `RASTERVARIABLES` group 72 from `$INSUNITS` on first attach (mapping AutoCAD 2021 raster units including microinches, mils and angstroms through parsecs, except that INSUNITS 22 to 24 write 0 where AutoCAD writes 68, 110 and 109; kept equal to `$INSUNITS` on open, `SETVAR`, `UNITS` and after `-INSERT` brings in an image definition), and offers `[Unit]` (`MM/Centimeter/Meter/Kilometer/Inch/Foot/Yard/MILe/Unitless`) at the scale prompt when the image has resolution, setting `$INSUNITS` (and group 72 with it) immediately (kept even if cancelled at the scale prompt) and recalculating the base size. `IMAGEATTACH`, `-IMAGE Attach`, the Attach Image dialog and Properties `Scale` all size raster images from `$INSUNITS`. 40 by 30 pixels saved at 3 779 pixels a metre are
 10.584811 by 7.938608 mm, one of no resolution or in a unitless drawing (INSUNITS 0) one unit wide; the IMAGEDEF
 records the file's pixel size in millimetres (groups 11 and 21) and resolution unit (group 281: 5 for inch-based JPEG,
 TIFF and PCX headers, 2 for metric JPEG, TIFF, PNG and BMP/DIB/RLE headers, 0 with `1/width` pixel size when no
 resolution is given), surviving DXF and DWG save and reopen so Properties `Scale` reads `1.0000` after a 1:1 attach (including after `[Unit]`). The picture is drawn by its pixels, decoded once off the
-window's thread, clipped by IMAGECLIP (Rectangular, Polygonal, Select polyline, Invert clip; `Select image to clip:` and `Select polyline:` re-prompt on non-matching picks, `Select polyline` accepts open, arc-segment and heavy 2D polylines and clips them to the image bounds, `Rectangular` and `Polygonal` clamp pixel vertices to the image bounds, `Polygonal` allows self-intersecting boundaries, and `Delete` / Remove Clipping writes group 280 = 0 while leaving group 290 as AutoCAD 2021 does, with display and `IMAGECLIP New` treating group 280 = 0 as unclipped so deleted inverted clips show the whole image and do not ask `Delete old boundary?`), its frame shown by
+window's thread, clipped by IMAGECLIP (Rectangular, Polygonal, Select polyline, Invert clip; `Select image to clip:` and `Select polyline:` re-prompt on non-matching picks, `Select polyline` accepts open, arc-segment and heavy 2D polylines, stores an axis-aligned rectangle wholly inside the image as a 2-point rectangular clip, clips partly outside polylines to the image bounds in AutoCAD 2021's vertex order and winding, and refuses polylines whose boundary lies entirely outside the image extents with `New clip boundary entirely outside image extents.` and `Old boundary restored.` while keeping the old boundary, `Rectangular` and `Polygonal` clamp pixel vertices to the image bounds, `Polygonal` allows self-intersecting boundaries, and `Delete` / Remove Clipping writes group 280 = 0 while leaving group 290 as AutoCAD 2021 does, with display and `IMAGECLIP New` treating group 280 = 0 as unclipped so deleted inverted clips show the whole image and do not ask `Delete old boundary?`), its frame shown by
 IMAGEFRAME 1 or 2 (2 kept as frames shown and not plotted, 70 of 3, as AutoCAD 2021 writes it, the frame left out of a plot; a drawing with no image yet given its RASTERVARIABLES when IMAGEFRAME is first changed, 72 the unit of the drawing, 1 for millimetres), its transparent pixels showing what is under it with TRANSPARENCY ON; one not found is its frame with
 its file's name. A drawing of 100 000 entities shown as a reference is read and drawn in 0.90 s, where opening it alone
 takes 0.87 s (.NET Framework 4.8). AutoCAD 2021 reads no DXF as an external reference ("Unable to load"): it keeps the
@@ -3008,7 +3003,7 @@ them grey, and "Adjust colors for background" (on for a new underlay) turns the 
 black, its hue kept, so that a page of black on white shows white on black. Inside a block reference, dashed strokes scale their dash lengths and phase by the block transform's overall scale (`√|det|`, the geometric mean of its X and Y scales under non-uniform scaling — for example, a `(4, 9)` block scales dashes by `6`), text drawn with a font the PDF does not embed in a mirrored block or flipped underlay (`Normal = (0, 0, -1)`) draws mirrored backwards along its baseline rather than upside down, and `PDFCLIP` or internal PDF clip paths (`W`/`W*`) compose within any outer `XCLIP` boundary on the enclosing block. PDFADJUST and -PDFADJUST ask `Select PDF underlay:`, `Enter PDF underlay option
 [Fade/Contrast/Monochrome] <Fade>:`, `Enter fade value (0-100) <25>:`, `Enter contrast value (0-100) <75>:` or `Monochrome? [Yes/No] <No>:`, remembering the last option and value across runs; an out-of-range or non-integer Fade/Contrast prints `Requires an integer between 0 and 100.` and asks again, and underlays on locked layers are skipped (`1 was on a locked layer.`). PDFCLIP asks `Select PDF to clip:` (printing `Object selected was not a PDF underlay.` and asking again on a non-PDF pick), `Enter PDF clipping option [ON/OFF/Delete/New boundary] <New boundary>:`, then `Specify clipping boundary or select invert
 option: [Select polyline/Polygonal/Rectangular/Invert clip] <Rectangular>:` with `Outside mode - Objects outside boundary will be hidden.` or `Inside mode ...` and `Delete
-old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; an underlay on a locked layer is refused (`The object is on a locked layer.`) and asked again, `Rectangular` transforms the two picked corners into page coordinates and stores a two-corner page-aligned boundary even on a rotated underlay, `Select polyline` accepts open or closed lightweight and heavy 2D polylines (taking their vertices even when segments carry arc bulges) and trims the boundary to the PDF page rectangle `[0, width] x [0, height]` (asking again with `Invalid clipping boundary.` if nothing lies inside the page), `Delete` clears the boundary and the clip flag (group 280 = 10), the
+old boundary? [Yes/No] <Yes>:`, as IMAGECLIP; an underlay on a locked layer is refused (`The object is on a locked layer.`) and asked again, `Rectangular` transforms the two picked corners into page coordinates, clamps them to the PDF page rectangle `[0, width] x [0, height]` and stores a two-corner page-aligned boundary even on a rotated underlay, `Polygonal` clamps each picked vertex in page coordinates to `[0, width] x [0, height]` (refusing boundaries that collapse to zero area with `Invalid clipping boundary.`), `Select polyline` accepts open or closed lightweight and heavy 2D polylines (taking their vertices even when segments carry arc bulges) and trims the boundary to `[0, width] x [0, height]` in AutoCAD 2021's vertex order and winding (asking again with `Invalid clipping boundary.` if nothing lies inside the page), `Delete` clears the boundary and the clip flag (group 280 = 10), the
 frame follows it, a polygon that crosses itself is refused (`Self-intersecting clip boundaries are not acceptable.`), and a zero-area boundary, a 2-vertex polyline or an underlay with a degenerate (non-invertible) transform is refused (`Invalid clipping boundary.`, asking again for a polyline on an invalid pick; at `Select polyline:`, a miss pick prints `Nothing Selected.` and asks again, a non-polyline prints `Selected object is not a polyline.` and asks again, and Enter ends the command). PDFLAYERS asks `Select PDF underlay:` (refusing one on a locked layer with `The object is on a locked layer.` and asking again) and
 shows the PDF Layers dialog, the layers of the PDF (the optional content groups, in the PDF's own order) each On or Off, with All on and All off; with no window the
 layers are listed and asked by name (`Enter layer name to switch or [All ON/All OFf] <done>:`, keeping spaces so `All off` and layer names such as `Layer 1` work as typed). A layer switched off leaves its lines out of the drawing. PDFFRAME (0 none, 1 shown and plotted, 2 shown and not plotted; 1 for a new document) draws the
@@ -3294,10 +3289,10 @@ default shown, and Enter takes the factor used last (1 at first).
 
 DIVIDE and MEASURE put points, or a block with Block (refusing empty Enter and layout or anonymous block names such as `*Model_Space`
 with `Invalid block name.` and asking again; turned along the curve unless `Align block with object? [Yes/No]
-<Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does (and refuse unsupported objects such as rays or xlines with `Cannot divide that object.*Invalid*` / `Cannot measure that object.*Invalid*`):
-DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve one at its start too, so a circle
+<Y>:` is answered No), at equal lengths along a line, arc, circle, ellipse, polyline or spline, as AutoCAD 2021 does (refusing objects on locked layers with `The object is on a locked layer.` / `*Invalid*` before checking entity type, refusing unsupported objects such as rays, xlines, texts or points with `Cannot divide that object.*Invalid*` / `Cannot measure that object.*Invalid*`, and re-prompting with the required integer/distance refusal message on empty Enter at segment count or length prompts):
+DIVIDE asks for 2 to 32767 segments and puts one between each, and on a closed curve (polylines follow their `Closed` flag so an open polyline whose last vertex coincides with its first stays open and gets `N - 1` points, while splines with coincident endpoints stay closed even when parsed without the closed flag) one at its start too, so a circle
 of 50 about (400, 0) divided in 4 has points at (450, 0), (400, 50), (350, 0) and (400, -50); MEASURE steps the length
-given from the end nearest the pick (including the final endpoint when the step divides the curve length evenly), a closed curve from its start, says `Object isn't that long.` for a length past
+given from the end nearest the pick along the curve's arc length (including the final endpoint when the step divides the curve length evenly), a closed curve from its start, says `Object isn't that long.` for a length past
 the curve and `Object is too long.` when the curve would require more than 32 767 segments: a line from (0, 0) to (100, 0) measured by 30 from its far end has points at 70, 40 and 10, and a line of length 20 measured by 5 has 4 points at 5, 10, 15 and 20. Both DIVIDE and MEASURE place the newly created points or block references into the `Previous` selection set (`ssget "_P"`). DIMCENTER draws
 the centre mark of DIMCEN on a circle or an arc as lines of the current layer, colour, linetype and lineweight (AutoCAD
 2021 gave its lines those of the drawing, and none of DIMCLRD, DIMLTYPE or DIMLWD): a cross DIMCEN long each way, and below
@@ -3367,15 +3362,23 @@ line, circle, arc, text, block or point given the level, a polyline its elevatio
 is refused, `Cannot find layer "X".` asking again, `Linetype "X" not found.  Use LINETYPE command to load it.` going back to
 the property), ltScale (nought is `Value must be nonzero.`, a negative one is taken as its size), LWeight (`0.33` rounds to
 0.35 mm with a word), Thickness and TRansparency (0 to 90 or ByLayer or ByBlock, `Requires an integer between 0 and 90.`).
-Each prompt offers the value the run gave last, else the drawing's current one, and Enter takes it. Material and Annotative
-are asked and change nothing: the presenter holds no materials and CHANGE leaves annotation to Properties. One undo step.
+Each prompt offers the value the run gave last, else the drawing's current one, and Enter takes it. Material is asked and
+changes nothing (the presenter holds no materials). Annotative asks `Make Annotative? [Yes/No] <No>:` (or `<Yes>` when any
+selected object is already annotative) and sets or clears annotative state (scale contexts, `AcadAnnotative` flag `1` or
+`0`, `DSTYLE` `DIMSCALE` `1.0` when turning a dimension off, and `EnableAnnotationScale` on multileaders) on TEXT, MTEXT,
+ATTDEF, HATCH, DIMENSION and MLEADER without showing AutoCAD's modal warning box on `No`. `LEADER` and `TOLERANCE` print
+`Annotative LEADER/TOLERANCE are not supported yet.` without changing (their Properties `Annotative` row stays read-only),
+while other non-annotative kinds (such as LINE and INSERT) are skipped silently as AutoCAD 2021 does. One undo step.
 
 **CHPROP, REVERSE, SETBYLAYER, CHSPACE, BURST, TXTEXP and XLINE Offset.** CHPROP asks `Select objects:` and then `Enter
 property to change [Color/LAyer/LType/ltScale/LWeight/Thickness/TRansparency/Material/Annotative]:` until Enter, as
 AutoCAD 2021 does: the questions of CHANGE's Properties option less Elev, asked and applied by the same code, so a line
 given colour 1 by one is the line the other gives. In a drawing of named plot styles (`$PSTYLEMODE` 0) both offer
-`PLotstyle` before Annotative, `Enter new plot style name or [?] <ByLayer>:`, which names an entry of the drawing's plot
-styles (`?` lists them) or ByLayer, which takes the object's own out.
+`PLotstyle` before Annotative, `Enter Plot Style or [?] <ByLayer>:` (offering `<ByBlock>`, the shared style name or
+`<varies>`): `?` prints `Plot Styles:`, `-----------------` and one style per line starting with `ByLayer` and `ByBlock`;
+`ByBlock` writes DXF group `380 = 1` without `390`, `ByLayer` clears both, a named entry writes its group `390` handle
+without `380` (matching AutoCAD 2021), and an unknown name prints `Unknown plot style.` and asks again. `ByBlock` plot
+styles are kept in DXF and not yet in DWG.
 
 REVERSE asks `Select line, polyline, spline or helix to reverse direction:` and `Select objects:`, passes over what is not
 one of the four kinds without a word, and ends with `Object direction has been reversed.` once. A line runs from its end
@@ -3541,12 +3544,15 @@ capitals, as `mOde` and `eXit`, is taken by those letters and the capitals toget
 
 SELECTSIMILAR (no alias) asks `Select objects or [SEttings]:` until Enter, or takes the objects selected before it, selects every object of the space shown that is like one of them (and updates the Previous selection set `_P`), by the properties
 SELECTSIMILARMODE names. Its bits are 1 Color, 2 Layer, 4 Linetype, 8 Linetype scale, 16 Lineweight, 32 Plot style, 64
-Object style (the text, dimension, multileader or table style) and 128 Name (the block of an insert, the pattern of a
+Object style (the text, dimension, multileader, table or multiline style) and 128 Name (the block of an insert, the pattern of a
 hatch); the default is 130, Layer and Name, and 0 matches the kind alone. A colour is compared as the object holds it, so
 an object BYLAYER is not like one of the layer's own colour, as in AutoCAD. Objects on a layer that is off or frozen, or
 hidden, are left out. In a drawing of lines A1 and A2 on layer Steel and A8 on layer Locked, picking A1 selects A1 and A2
 under 130 and all three under 0. `SEttings` shows the Select Similar Settings dialog, eight check boxes that set
-SELECTSIMILARMODE; with no window the command says so. Plot style is ticked and kept but `SELECTSIMILAR` does not compare plot style, so every object counts as alike on that bit. ADDSELECTED asks `Select object:` (an object selected alone before it is
+SELECTSIMILARMODE; with no window the command says so. On named-plot-style drawings (`$PSTYLEMODE` 0), bit 32 compares each
+object's plot style (`ByLayer`, `ByBlock` or named entry, from groups 380 and 390); on color-dependent drawings every
+object is `ByColor`. Unknown DXF entities are keyed by their DXF type name (`MLINE`, `SHAPE`, etc.) so distinct unknown
+kinds do not match each other even under mode 0. ADDSELECTED asks `Select object:` (an object selected alone before it is
 taken), echoes the command that draws an object of that kind (`_.circle`) and runs it with the layer, colour, linetype,
 linetype scale and lineweight of the object picked as the drawing's own, which come back when it ends or Esc ends it. It
 draws LINE, CIRCLE, ARC, ELLIPSE, PLINE, POINT, XLINE, RAY, SOLID, HATCH, SPLINE (where the drawing has the command),
@@ -3589,15 +3595,16 @@ spacings and the origin and X axis of every item, and AUDIT found 0 errors in ea
 
 ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
 the start, 0 or 1, kept in Global settings as `GlobalSettings.ArrayAssociativity` / `support.arrayAssociativity` across
-open drawings and restarts, undone by U as in AutoCAD 2021): at 1 they write
+open drawings and restarts, undone by U as in AutoCAD 2021) and update `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar, default `0`, session-scoped), which `ARRAY` uses as its default `<Rectangular>`/`<Path>`/`<Polar>` prompt: at 1 they write
 `Type = ...  Associative = Yes`, offer `Create associative array [Yes/No] <Yes>:` at `ASsociative` and make one associative
 array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No>:` and make separate objects. Answering
 `ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays
 and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows, or
 100 columns by 1 001 rows in ARRAYEDIT) are
 refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
-AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects;
-it rejects rectangular or polar requests that would create more than `100 000` copies with AutoCAD's four-line `MaxArray`
+AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and `ARRAYTYPE`, remembers its own
+last type (`<R>` or `<P>`), and always makes separate objects; for Polar arrays with `Rotate = No` and no `Base` point it uses the last selected object's reference point (line start, circle/arc/ellipse centre, polyline first vertex, text/block/point position, spline start), prompts `Specify the base point of objects:` (re-asking with `Invalid point.` on Enter) then `Specify center point of array:` after `Base`, omits the trailing colon on `Enter the number of columns (|||) <1>`,
+rejects rectangular or polar requests that would create more than `100 000` copies with AutoCAD's four-line `MaxArray`
 message (`Request rejected.` / `This would create approximately N objects,` / `exceeding the limit of 100000 objects imposed` /
 `by the MaxArray setting.`), asks `Angle between items (+=ccw, -=cw):` when a polar array has an item count and a fill angle
 of `0`, refuses Enter (`Requires valid numeric angle or second point.`) or a non-positive step after `ANGDIR`
@@ -3608,12 +3615,14 @@ objects selected are taken into it: model space holds one INSERT of an anonymous
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second
 at (0, 30) and the last at (40, 90), and the circle in `*U1` at (0, 0). The base point is the middle of the box of the objects (the
-INSERT of a rectangular array stands on it, a polar array's on its centre, a path array's at the origin of the drawing);
+INSERT of a rectangular array stands on it, while polar and path arrays place the INSERT at the drawing origin with a polar array's centre kept in its `Origin` vertex parameter, and a polar array's insertion grip and `INS` snap stand at that centre);
 the Base point option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH (`Specify base point or [Key point] <centroid>:`) names
 another, and `Key point` picks the nearest constraint point (end, middle or centre) on one of the source objects
 (`Specify a key point on a source object as the base point:`, refusing picks on another object with
 `A key point on the source object of the array must be specified.` and picks on nothing with
-`No valid constraint point found.`). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR, ARRAYPATH
+`No valid constraint point found.`). `ARRAYRECT` `Spacing` `Unit cell` prompts `Specify first corner point of unit cell:` and
+`Specify opposite corner:`, and `ARRAYPATH` re-prompts `Select path curve:` on Enter, remembers its `Z direction` default (`<Yes>`/`<No>`),
+and updates `ItemSpacing` in `Divide` mode (`length / (items - 1)` on open paths, `length / items` on closed paths, and `length` for 1 item). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR, ARRAYPATH
 and ARRAYEDIT offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt `[Expresson]` by AutoCAD 2021 at row elevation
 in all four commands, with `Expression` typed in full also accepted, and offering the current numeric row elevation as
 default on re-entry) asks `Enter expression<default>:` (or `Enter expression:` for column spacing in ARRAYRECT and
@@ -3621,12 +3630,11 @@ ARRAYEDIT) and evaluates arithmetic expressions and drawing parameters, refusing
 disallowed zero and negative values with AutoCAD 2021's messages. Under `ANGDIR 1`, `ARRAYPOLAR` and `ARRAYEDIT` `Angle between`
 refuse a positive typed angle (such as `30`, which turns clockwise) with `Value must be positive and nonzero.` and accept a
 negative typed angle (such as `-30`, placing items counter-clockwise), while `Fill angle` accepts both signs and `EXpression`
-angles stay counter-clockwise, matching AutoCAD 2021. The parameters live in the drawing's associative network, in an
-`ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
+angles stay counter-clockwise, matching AutoCAD 2021; entering `Angle between` on a clockwise polar array preserves its CW direction, and a 1-item polar array keeps its fill angle in `FillAngle` and `LIST`. The parameters live in the drawing's associative network, in an
+`ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (using R2013+ version 2 on `AC1027`+ and R2010 version 1 with `AcDbAssocParamBasedActionBody` on `AC1024`, reading both layouts; the parameters' class, each item's index, flags, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
-`LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
-`AlignItems` where they are not the defaults; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
-`PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a path array, the path curve, and
+`LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius`, `StartAngle`, explicit `Direction` (`1` CCW / `0` CW) and `AlignItems` when non-default for a polar one; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
+`PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a linked path array, the path curve, and
 the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle,
 an ellipse, a spline or a chain of lines and arcs for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
 no line, arc, circle, ellipse, planar polyline or valid spline says so and makes separate objects; so does a
@@ -3634,16 +3642,15 @@ drawing older than R2010, which holds no associations (`Associative arrays need 
 separate objects.`). Levels and the elevation between rows, which the separate copies leave out, are built in an associative
 array: two levels 7 apart and rows 4 higher put the item (0, 1, 1) of a rectangular array 25 along at (0, 25, 11).
 
-An associative array AutoCAD wrote is read back: kind, parameters, items and their matrices (the arrays of 34 DXF files of AutoCAD 2021's own
+An associative array AutoCAD wrote is read back (both R2010 `AC1024` and R2013+/R2018 layouts, including arrays with individually replaced or erased items): kind, parameters, items and their matrices (the arrays of 34 DXF files of AutoCAD 2021's own
 rectangular, polar and path arrays, with the row axis angle, clockwise and unrotated polar arrays with rows and levels, a path
 from its end, Divide, Align items off, the Vector and Normal tangents, and circle, arc and polyline paths, were read, and the
-items made again from the parameters were equal to AutoCAD's to a millionth). EXPLODE of an array breaks it into the source objects
-of each item, put where the item stands, and takes the objects out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
-the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a path array moved on its own is made plain,
+items made again from the parameters were equal to AutoCAD's to a millionth). `LIST` and `DBLIST` report associative arrays as `ARRAY` with AutoCAD 2021's Rectangular, Polar and Path property tables rather than `BLOCK REFERENCE`. EXPLODE of an array breaks it into the source (or per-item replacement) objects
+of each non-erased item, put where the item stands, and takes the objects (including any `ACDBASSOCARRAYMODIFYACTIONBODY` actions) out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
+the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a linked path array moved on its own is made plain,
 as its items stand on the path, and one turned, scaled or mirrored together with its path too, while one moved together with its
-path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it (growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an array
-of its own, with blocks of its own, so that a change of the one leaves the other (a copy of a path array keeps its picture but is
-no longer tied to the path).
+path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
+of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`).
 
 ARRAYEDIT asks `Select array:` (objects on locked layers say `1 was on a locked layer.`, any other non-array object says `Object selected is not an associative array.` and `1 was filtered out`,
 and it asks again), then offers the options of the array's kind until eXit or Enter, each change made at once (one undo step, the
@@ -3666,15 +3673,14 @@ the first, and refusing negative or sub-1 expressions with the zero-parameter me
 item counts). 3 columns 20 apart edited to 5 columns 40 apart have their columns at 0, 40, 80, 120 and 160; 6 items of
 a polar array edited to 8 filling 120 degrees are
 17.142857 apart. Base point (`Specify base point or [Key point] :`) re-anchors the array on the point (or with
-`Key point`, the nearest constraint point on the source objects, refusing picks on another object with
-`A key point on the source object of the array must be specified.` and picks on nothing with
-`No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
+`Key point`, the nearest constraint point on an unreplaced, non-erased item's source objects, refusing picks on another
+object or on a replaced item's visible geometry with `A key point on the source object of the array must be specified.`
+— returning to `Specify base point or [Key point] :` for a replaced item — and picks on nothing or an erased item's
+former position with `No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
 and the circle in `*U1` to (-40, -40) for the point (50, 50); a polar array's radius and start angle become the point's;
 a path array's source objects are held from the point, which the first item then puts on the path). REPlace asks `Select replacement objects:`, `Select base point
-of replacement objects or [Key Point] <centroid>:` and `Select an item in the array to replace or [Source objects]:`: Source
-objects puts the replacement in every item, held from the array's base point as the sources were, the replacement objects taken
-into the array. RESet makes the items again from the parameters. Source (editing the source objects in place, with ARRAYCLOSE),
-the replacement or erasure of a single item and the grips of an array are not built.
+of replacement objects or [Key Point] <centroid>:` and `Select an item in the array to replace or [Source objects]:`: picking individual array items replaces those items with a dedicated block recorded via `ACDBASSOCARRAYMODIFYACTIONBODY` (flags `24`/`28`), while `Source objects` puts the replacement in every unreplaced item, held from the array's base point as the sources were, with the replacement objects taken
+into the array. `RESet` restores all items to the main source block, clears per-item overrides and purges unreferenced replacement anonymous blocks. `Source` asks `Select item in array:`, checks out that item's source block into the drawing for in-place editing (`Enter ARRAYCLOSE to exit array editing state.`), and `ARRAYCLOSE` (saving immediately), `-ARRAYCLOSE` (`Save changes to array [Yes/No] <Yes>:`), or the Edit Reference panel's Save/Discard buttons write or discard the edits back into the source block (`Regenerating model.`). Multi-grip editing of an array is not built.
 
 Selecting one associative array shows the contextual Array tab (green, as the Table Cell tab is): Type, Columns (Items), Rows,
 Levels and Properties, with the count, the distance between and the total of each, the elevation between rows, Base Point (it
@@ -3806,31 +3812,50 @@ and the incrementing elevation) lie to the left of the way the path runs, turned
 items in the array? [Yes/No] <Yes>:`; a path in the plane turns no item about its own direction, so the answer changes
 nothing. ASsociative toggles associativity and updates `ARRAYASSOCIATIVITY` (see above); the grips of an array are not built.
 
-OVERKILL asks for the objects and then shows the Delete Duplicate Objects dialog, -OVERKILL asks the same on the command
-line: `Current settings: Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes, Combine
-end-to-end=Yes` and `Enter an option to change [Done/Ignore/tOlerance/optimize Plines/combine parTial overlap/combine
-Endtoend/Associativity] <done>:`, each option asking its question (`Specify tolerance for object comparison precision
-<0.000001>:`, where a negative number writes `The tolerance value must be numeric and non-negative.` and asks again, `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`) and showing the settings again.
-The settings stay with the session ([`CadCommandSession.Overkill`](xref:OpenCAD2D.CadCommandSession.Overkill))
-from one run to the next. The run writes `1 duplicate(s) deleted` and, where overlaps or ends that meet are combined, `2
-overlapping object(s) or segment(s) deleted`. Two lines, arcs, circles or points of the same place and properties are
-duplicates, and the later in the drawing stays (a line drawn from the other end is the same line); two polylines of the same
-vertices, as drawn or reversed, are duplicates too. On one straight line or one circle, a line or arc within another is
-deleted, those that overlap in part or meet end to end become one, the later of them stretched over the whole (lines from 0
-to 100, 50 to 150 and 200 to 250 and 250 to 300 become 0 to 150 and 200 to 300, and arcs of 300 to 40 degrees and 20 to 100
-one of 300 to 100); arcs that make a whole circle become a circle, and a circle holds the arcs of its own circle. A segment
-of a polyline takes part like a line: one deleted or combined with another is cut out of its polyline, which then is two
-(a polyline that doubles back on itself from (100, 0) to (50, 0) loses that segment and is two), and where a line lies on a
-segment the line goes and the polyline stays whole; two polylines overlapping on a segment lose it and a line of the whole
-takes its place. Repeated vertices go and consecutive collinear segments of a polyline join up in place
-((0, 0), (100, 0), (100, 0), (200, 0) becomes (0, 0), (200, 0)). The tolerance is the distance within which two points are
-one, and is half of it in each direction: of two parallel lines of one length 0.04 apart a tolerance of 0.1 deletes one and
-0.05 apart it does not. Ignore leaves the colour, layer, linetype, linetype scale, lineweight, thickness, transparency,
-plot style or material out of the comparison (`All` all of them), and the later object keeps its own. With partial overlaps
-off only exact duplicates go; with Optimize off polylines are compared whole; Break polylines off keeps a polyline whole
-(repeated vertices still go). The dialog has the same settings as boxes (the tolerance, the nine properties and the six
-options) and OK runs the command with them. Polyline arc segments are not compared by their parts, and associative objects
-are kept whatever the setting.
+OVERKILL asks for the objects and then shows the Delete Duplicate Objects dialog, -OVERKILL asks the same on the
+command line: `Current settings: Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes,
+Combine end-to-end=Yes` and `Enter an option to change [Done/Ignore/tOlerance/optimize Plines/combine parTial
+overlap/combine Endtoend/Associativity] <done>:`, each option asking its question (`Specify tolerance for object
+comparison precision <0.000001>:`, where a negative number writes `The tolerance value must be numeric and
+non-negative.` and non-numeric input writes `Requires numeric value.` followed by `The tolerance value must be numeric
+and non-negative.` before asking again; `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`,
+where `segment wiDth` asks `Ignore segment widths [Yes/No] <No>:`) and showing the settings again. The settings stay
+with the session ([`CadCommandSession.Overkill`](xref:OpenCAD2D.CadCommandSession.Overkill)) from one run to the next.
+The run writes `1 duplicate(s) deleted` and, where overlaps or ends that meet are combined, `2 overlapping object(s) or
+segment(s) deleted`. Exact duplicate deletion covers lines, arcs, circles, points, lightweight and heavy 2D polylines,
+3D polylines, `TEXT`, `ATTDEF`, `MTEXT`, `ELLIPSE`, `SPLINE` (including reversed), `INSERT` (matching attributes),
+`SOLID`, `3DFACE`, `TRACE`, `MLINE`, dimensions, `LEADER`, `MLEADER`, `HATCH` and `TOLERANCE` (while `RAY` and `XLINE`
+are left untouched, matching AutoCAD 2021), keeping the later object in drawing order (or the associative one when one
+of a duplicate pair is associative). On one straight line or one circle, a line or arc within another is deleted, those
+that overlap in part or meet end to end become one, the later of them stretched over the whole (lines from 0 to 100, 50
+to 150 and 200 to 250 and 250 to 300 become 0 to 150 and 200 to 300, and arcs of 300 to 40 degrees and 20 to 100 one of
+300 to 100); arcs that make a whole circle become a circle, and a circle holds the arcs of its own circle. Straight and
+bulged arc segments of lightweight and simple heavy 2D polylines take part like lines and arcs: one deleted or combined
+with another is cut out of its polyline, which then is two (a polyline that doubles back on itself from (100, 0) to
+(50, 0) or along a bulged arc loses that segment and is two), and where a line or arc lies on a segment the loose
+object goes and the polyline stays whole; two polylines overlapping on a straight or arc segment lose it and a line or
+arc of the whole takes its place. Repeated vertices go and consecutive same-direction collinear or co-circular segments
+of a polyline join up in place (`(0, 0), (100, 0), (100, 0), (200, 0)` becomes `(0, 0), (200, 0)`, and two 90° arcs of
+bulge `0.414214` join into one 180° arc of bulge `1.0`). On a closed polyline circle made of four 90° arcs, OpenCAD2D
+deliberately departs from AutoCAD 2021 to avoid losing geometry: AutoCAD 2021 writes `3 overlapping object(s) or
+segment(s) deleted` and leaves an open 2-vertex 270° arc (`70=0`, dropping a quarter of the circle), whereas OpenCAD2D
+writes `2 overlapping object(s) or segment(s) deleted` and keeps the closed 2-vertex circle (270° + 90°,
+`Closed = true`). The tolerance is the distance within which two points are one, and is half of it in each direction:
+of two parallel lines of one length 0.04 apart a tolerance of 0.1 deletes one and 0.05 apart it does not. Non-position
+scalar properties (such as `TEXT` width factor, `MTEXT` height/width/line spacing, spline weights, `MLINE`/`MLEADER`/
+`HATCH` scales, and `INSERT` scale factors when the `INSERT` has attributes or the block is empty or contains `TEXT`,
+`MTEXT`, `ATTDEF`, nested `INSERT`s, dimensions, `MLEADER`, `TOLERANCE` or `POINT`) are compared with a tight relative epsilon rather than the position tolerance, while `ELLIPSE` axes, `TEXT`
+height and rendered length (when width factors match), and non-text `INSERT` extents are compared in millimetres
+against half the tolerance. Ignore leaves the colour, layer, linetype, linetype scale, lineweight, thickness,
+transparency, plot style or material out of the comparison (`All` all of them), and the later object keeps its own.
+With partial overlaps off only exact duplicates go; with Optimize off polylines are compared whole; Break polylines off
+keeps a polyline whole (repeated vertices still go). When `Associativity` (`Maintain associative objects`) is Yes (the
+default), associative dimensions, associative hatches, associative arrays, center marks/lines and objects tied to them
+(or to viewport clips) are never deleted or altered, while plain duplicates of them still go; when No, they participate
+in combining and deduplication (preferring to keep the associative entity where one of a pair is plain), writing
+`Dimension disassociated.` (or `Dimension extension disassociated.` when one extension tie stays) and `Hatch boundary
+associativity removed.` after the counts when associativity is broken. The dialog has the same settings as boxes (the
+tolerance, the nine properties and the six options) and OK runs the command with them.
 
 ### Drawing properties, hyperlinks, GROUPEDIT, ATTREDEF and MEASUREGEOM Quick
 
@@ -3870,8 +3895,8 @@ a file not there says `Hyperlink destination cannot be found.`. A relative path 
 folder where that is empty. The Edit shortcut menu of such an object has Hyperlink: Open "text", Copy Hyperlink and Edit Hyperlink…. (The
 hyperlink cursor and HYPERLINKOPTIONS, which turn the tooltip and menu off, are not built, and Add to Favorites is left out.)
 
-**GROUPEDIT** asks `Select group or [Name]:` (an object of the group, Name and the group by name, or hidden `Previous`, refusing other text with `Expects a point or Previous`; an object in no group is told `Object is not a member of a group.` and asked again), then `Enter an option [Add objects/Remove objects/REName]:` and exits after that option finishes. Add keeps `PICKSTYLE` bit 1 group expansion, counts existing group members as duplicates immediately (`N found (M duplicate)`), and reports the updated member count from the second pick onward (`, K total`); Remove picks objects individually, filtering non-members (`1 found, unable to remove` / `Nothing selected.`) and reporting remaining members from the second pick onward (`, K total`); REName asks `Enter a new name for group or [?] <current>:` (or `Enter a new name for group or [?] :` for anonymous `*A` groups) and refuses existing names with `Group <name> already exists.` (while `-GROUP` `REName` exits silently on existing names, `-GROUP` `Create` offers `Redefine it? <N>` on existing names and creates silently, `-GROUP` `Order` refuses fewer than 2 members with `Less than 2 members, nothing to order.`, supports `Reverse order`, and cancels without reordering when Enter is pressed at `Enter number of objects to reorder (1 - N):`, `-GROUP` `?` and `?` at any group-name prompt ask `Enter group name(s) to list <*>:`, listing only named groups with `Selectable` and `Description:` columns in runtime-independent lowercase-folded ordinal order with an ordinal tie-break, `-GROUP` `Selectable` asks `This group is selectable, do you want to change it [Yes/No]? <Y>`, `-GROUP` `Explode` is silent, `GROUP` prints `Unnamed group has been created.` for unnamed groups, `Nothing selected, no group created.` on empty selection, and asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the same objects, and `UNGROUP` reports `Group <name> exploded.` or `Group exploded.` for unnamed groups; group names hold 1 to 31 characters—letters, digits, `$`, `-` and `_`—enforced by both `-GROUP` and the `GROUP` dialog). Copying every member of a selectable group together (via `COPY`, `MIRROR`, `ROTATE` Copy or `SCALE` Copy) creates a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description preserving member order. An object in more than one group asks `Object is a member of more than one group [Accept/Next] <Accept>` (with no trailing colon) as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
-offered newest first (the group made last first, whatever the names, as AutoCAD 2021 offers them; UNGROUP of a selection made before the command goes through its objects newest first), round again; the one reached is edited. At UNGROUP's `Select group or [Name]:`, picking a non-member writes `Object is not a member of a group.` and loops (refusing invalid text with `Expects a point or ALL/Previous`), the hidden option `Previous` (`_P`/`P`) ungroups the first grouped object from the previous selection, and the hidden option `All` (`A`, `All`, `_ALL`) reports any objects on locked layers (`N was/were on a locked layer.` followed by `The object is on a locked layer.` per locked object), gathers the selectable unlocked groups in the current space (skipping empty, unselectable, locked-layer-only and other-space groups), writes `No groups found.` when none are found, and otherwise asks `Explode N groups? [Yes/No] <N>:` (default `No` keeps them; `Yes` explodes all `N` in one undo step and writes `N groups exploded.`). Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
+**GROUPEDIT** asks `Select group or [Name]:` (an object of the group, Name and the group by name, or hidden `Previous`, which inspects only the first object of the previous selection and writes `No previous selection set.` when empty or `Object is not a member of a group.` when that object is in no group, refusing other text with `Expects a point or Previous`; an object in no group is told `Object is not a member of a group.` and asked again), then `Enter an option [Add objects/Remove objects/REName]:` and exits after that option finishes. Add keeps `PICKSTYLE` bit 1 group expansion, counts existing group members as duplicates immediately (`N found (M duplicate)`), and reports the updated member count from the second pick onward (`, K total`); Remove picks objects individually, filtering non-members (`1 found, unable to remove` / `Nothing selected.`) and reporting remaining members from the second pick onward (`, K total`); REName asks `Enter a new name for group or [?] <current>:` (or `Enter a new name for group or [?] :` for anonymous `*A` groups) and refuses existing names with `Group <name> already exists.` (while `-GROUP` `REName` exits silently on existing names, `-GROUP` `Create` offers `Redefine it? <N>` on existing names and creates silently, `-GROUP` `Order` refuses fewer than 2 members with `Less than 2 members, nothing to order.`, supports `Reverse order`, and cancels without reordering when Enter is pressed at `Enter number of objects to reorder (1 - N):`, `-GROUP` `?` and `?` at any group-name prompt ask `Enter group name(s) to list <*>:`, listing only named groups with `Selectable` and `Description:` columns in runtime-independent lowercase-folded ordinal order with an ordinal tie-break, `-GROUP` `Selectable` asks `This group is selectable, do you want to change it [Yes/No]? <Y>`, `-GROUP` `Explode` is silent, `GROUP` prints `Unnamed group has been created.` for unnamed groups, `Nothing selected, no group created.` on empty selection, and asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the same objects, and `UNGROUP` reports `Group <name> exploded.` or `Group exploded.` for unnamed groups; group names hold 1 to 31 characters—letters, digits, `$`, `-` and `_`—enforced by both `-GROUP` and the `GROUP` dialog). Copying every member of a selectable group together (via `COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) creates a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description preserving member order. An object in more than one group asks `Object is a member of more than one group [Accept/Next] <Accept>` (with no trailing colon) as UNGROUP does (checked in AutoCAD 2021's console: with the line in A and B, Accept went on with A, Next with B), the groups
+offered newest first (the group made last first, whatever the names, as AutoCAD 2021 offers them; UNGROUP of a selection made before the command goes through its objects newest first), round again; the one reached is edited. At UNGROUP's `Select group or [Name]:`, picking a non-member writes `Object is not a member of a group.` and loops (refusing invalid text with `Expects a point or ALL/Previous`), the hidden option `Previous` (`_P`/`P`) inspects only the first object of the previous selection (writing `No previous selection set.` when empty or `Object is not a member of a group.` and looping when that first object is not in a group), and the hidden option `All` (`A`, `All`, `_ALL`) reports any objects on locked layers (`N was/were on a locked layer.` followed by `The object is on a locked layer.` per locked object), gathers the selectable unlocked groups in the current space (skipping empty, unselectable, locked-layer-only and other-space groups), writes `No groups found.` when none are found, and otherwise asks `Explode N groups? [Yes/No] <N>:` (default `No` keeps them; `Yes` explodes all `N` in one undo step and writes `N groups exploded.`). Each edit is one undo step named GROUPEDIT. The Home tab's Group Edit button and the Group submenu's Add
 to Group and Remove from Group of the Edit shortcut menu start it (the last two with the option ready).
 
 **ATTREDEF**, the Express Tools command, as AutoCAD 2021's own ATTREDEF.LSP does it (run in its console to check): `Enter name of the block
@@ -3963,11 +3988,11 @@ tolerance (`SKTOLERANCE`, 0.5 by default) is kept for the session and passed as 
 if a spline cannot be fitted through the recorded points, SKETCH writes `*Invalid* The spline cannot be made through those points.`
 and leaves no entity for that stroke. The command's strokes are one undo step.
 
-**MASSPROP** asks `Select objects:` and writes AutoCAD's report for the regions selected together, flat on the XY plane: the area and
-perimeter (holes taken away from the area, added to the perimeter), the bounding box, the centroid, the moments of inertia and the
+**MASSPROP** asks `Select objects:` and writes AutoCAD's report for the selected regions coplanar with the first selected region, ignoring regions on other planes with `N region(s) ignored.`. For regions flat on the XY plane (`Z = 0`), it writes the area and
+perimeter (holes taken away from the area, added to the perimeter), the 2D bounding box, the 2D centroid, the moments of inertia and the
 product of inertia about the origin (AutoCAD's product is the integral of x times y with its sign changed: -6 250 000.0000 for a rectangle
 100 by 50 from the origin), the radii of gyration, and the principal moments I and J about the centroid with the directions of their axes
-(I along the axis between -45 and 45 degrees, J a quarter turn after it). A rectangle 100 by 50 gives area 5 000, perimeter 300, moments
+(I along the axis between -45 and 45 degrees, J a quarter turn after it); for coplanar regions on any other plane (`Z != 0` or tilted), it writes area, perimeter, 3D bounding box (`X`, `Y`, `Z`) and 3D centroid (`X`, `Y`, `Z`) without 2D moments, matching AutoCAD 2021. A rectangle 100 by 50 gives area 5 000, perimeter 300, moments
 4 166 666.6667 and 16 666 666.6667, I 1 041 666.6667 along [1.0000 0.0000] and J 4 166 666.6667 along [0.0000 1.0000]. The integrals
 are taken round the boundary by Gauss-Legendre quadrature in pieces of 30 degrees, so a disc is exact to about 1E-12. `Nothing selected.`
 and `No solids or regions selected.` are AutoCAD's words. Then `Write analysis to a file? [Yes/No] <N>:`; Yes asks `Enter file name
@@ -3984,10 +4009,9 @@ opposite corner INSERT takes for its scale, are measured along the UCS axes. EXP
 
 `BREAKATPOINT` (and `BREAK` with `@` at the second point) splits a closed `LWPOLYLINE` or 2D heavy `POLYLINE` at the break point and its
 start vertex into two open polylines (leaving it unchanged quietly at vertex 0, and refusing a closed periodic `SPLINE` with
-`Cannot break a closed, periodic curve at only one point.`). `JOIN` prompts `Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:`
-when concentric coplanar circular arcs cover 360 degrees (`N arcs joined and converted to circle` on Yes, untouched on No), writes nothing when a
-source object is picked alone and Enter is pressed at the second prompt, reports `0 objects joined, N object(s) discarded from the operation` when
-nothing joins, and reports `N elliptical arcs joined into 1 arc` when joining elliptical arcs.
+`Cannot break a closed, periodic curve at only one point.`). `JOIN` supports both multi-object selection and single-source mode after picking one object + Enter: unsupported sources re-prompt `Line, open polyline, arc, elliptical arc, or open spline expected.  Select a supported object:`, `ARC` and open `ELLIPSE` prompt `Select arcs / elliptical arcs to join to source or [cLose]:` (`cLose` converts an arc to a circle with `Arc converted to a circle.` or closes an ellipse while preserving its start parameter with `Ellipse successfully closed.`), `LINE` prompts `Select lines to join to source:` (collinear only), polylines prompt `Select objects to join to source:` (`N segments added to polyline`), and splines prompt `Select any open curves to join to source:`. `JOIN` prompts `Combined arc segments form a circle.  Convert to circle? [Yes/No] <Yes>:`
+when concentric coplanar circular arcs cover 360 degrees (`N arcs joined and converted to circle` on Yes, untouched on No), exits quietly when Enter ends the single-source prompt with nothing selected, combines joined and discarded counts on one line (`..., N object(s) discarded from the operation`), reports `0 objects joined, N object(s) discarded from the operation` when
+nothing joins in multi-object mode, and reports `N elliptical arcs joined into 1 arc` when joining elliptical arcs.
 
 **DIMINSPECT** picks the dimensions (`Select dimensions:`; those selected before are taken) and shows the Inspection Dimension dialog (the
 window's `DimInspectWindow`; with none listening it says to use -DIMINSPECT): Shape (Round, Angular, None), Label and Inspection rate, OK
@@ -4542,7 +4566,7 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE (re-prompts on non-positive or non-numeric input), PSLTSCALE (stored per layout in bit 1 of `AcDbLayout` group 70, falling back to `$PSLTSCALE` on R12; scales model-space linetypes inside layout viewports to paper units when 1 and leaves them in model units when 0 on screen and PDF; AutoLISP `setvar` coerces whole numbers outside 0..1 to 0 while command-line prompts require 0 or 1), MSLTSCALE (scales model-space linetypes by `1 / CANNOSCALEVALUE` when 1 without affecting paper space or viewports, redrawing on change; AutoLISP `setvar` coerces whole numbers outside 0..1 to 0 while command-line prompts require 0 or 1), MAXACTVP, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE, FILLETRAD, CHAMFERA, CHAMFERB, CHAMFERC, CHAMFERD, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX (read-only in a layout: read the layout's limits and refuse writes with AutoCAD's paper-margins message) | one undo step |
 | the drawing's named objects dictionary (`ACAD_IMAGE_VARS`, `ACAD_WIPEOUT_VARS`; refused on R12 DXF) | IMAGEFRAME, WIPEOUTFRAME | one undo step |
-| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), INSUNITSDEFSOURCE (0 to 24, default 1 inches), INSUNITSDEFTARGET (0 to 24, default 1 inches), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, ATTMULTI, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, TRIMMODE, CHAMMODE, OLEHIDE, OLEQUALITY, LISPINIT, TEXTFILL (0 or 1, default 1; OpenCAD2D keeps the value but does not act on it), TEXTEVAL (0 or 1, default 0; 1 evaluates `(` or `!` input as AutoLISP at command-line text prompts such as `-TEXT` and `-MTEXT`), TSPACEFAC (0.25 to 4.0, default 1.0, synced with `-MTEXT` Line spacing), TSPACETYPE (1 At least or 2 Exactly, default 1, synced with `-MTEXT` Line spacing), MTEXTCOLUMN (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), MTEXTFIXED (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), TEXTEDITMODE (0 Multiple or 1 Single, default 0, synced with `TEXTEDIT` Mode) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
+| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), INSUNITSDEFSOURCE (0 to 24, default 1 inches), INSUNITSDEFTARGET (0 to 24, default 1 inches), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PICKFIRST, PICKADD, ATTREQ, ATTDIA, ATTMULTI, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINECONVERTMODE, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, TRIMMODE, CHAMMODE, OLEHIDE, OLEQUALITY, LISPINIT, TEXTFILL (0 or 1, default 1; OpenCAD2D keeps the value but does not act on it), TEXTEVAL (0 or 1, default 0; 1 evaluates `(` or `!` input as AutoLISP at command-line text prompts such as `-TEXT` and `-MTEXT`), TSPACEFAC (0.25 to 4.0, default 1.0, synced with `-MTEXT` Line spacing), TSPACETYPE (1 At least or 2 Exactly, default 1, synced with `-MTEXT` Line spacing), MTEXTCOLUMN (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), MTEXTFIXED (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), TEXTEDITMODE (0 Multiple or 1 Single, default 0, synced with `TEXTEDIT` Mode) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
 | the window: the status bar, the snaps and Global settings | OSMODE, POLARANG (angle in radians in AutoLISP), POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
@@ -5647,18 +5671,13 @@ the dynamic block's name, not that of the anonymous block the INSERT places.
 
 ## MATCHPROP
 
-MATCHPROP (MA) takes a single pre-selected object as its source object (or asks for the source object), says the settings it copies
-("Current active settings: Color Layer Ltype Ltscale Lineweight Transparency Thickness Dim Text Hatch Polyline Viewport Table
-Multileader", adding `PlotStyle` only in named-plot-style drawings where `PSTYLEMODE` is 0) and asks "Select destination object(s)
-or [Settings]:", applying each pick immediately so `Settings` can be changed between destination picks while keeping the whole run as
-one undo step. Settings shows the Property Settings dialog, whose check boxes are
+MATCHPROP (MA, PAINTER) takes a single pre-selected object as its source object (or writes `Only one entity can be selected as source object.` when two or more objects are pre-selected and asks `Select source object:`), prints the active settings from the `MATCHMODE` system variable (default `262143`, `0x3FFFF`, kept in app settings) with two spaces after the colon (`Current active settings:  Color Layer Ltype Ltscale Lineweight Transparency Thickness PlotStyle Dim Text Hatch Polyline Viewport Table Material Multileader Center object`, listing `PlotStyle` on CTB drawings too as AutoCAD 2021 does), and asks `Select destination object(s) or [Settings]:`, applying each pick immediately so `Settings` can be changed between destination picks while keeping the whole run as one undo step. Each destination object on a locked layer is skipped with `Destination object on a locked layer. Cannot be updated.`. Settings shows the Property Settings dialog, whose check boxes stay synchronised with `MATCHMODE` and
 [`CadCommandSession.MatchProperties`](xref:OpenCAD2D.CadCommandSession.MatchProperties), every one until
-changed: with Layer alone checked, a red line matched to a line on Steel goes to Steel and stays red. The special
-properties are copied between objects of one kind: a dimension's style and its overrides (drawn again), a text's or an
-MTEXT's text style and height (and a text's oblique angle and width factor onto a text), a hatch's pattern, angle and scale
-or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a polyline's linetype generation and its width where the source has one width all along, a
-viewport's scale, display lock and frozen layers, a table's table style and a multileader's style. Material, Shadow display
-and Center object are greyed; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
+changed: with Layer alone checked (`MATCHMODE = 2`), a red line matched to a line on Steel goes to Steel and stays red. The special
+properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects), a hatch's pattern, angle and scale
+or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a lightweight or heavy 2D polyline's linetype generation, thickness and constant width (written to the header and every `VERTEX` on heavy 2D polylines, leaving target widths unchanged when the source has varying widths), a
+viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. Material, Shadow display
+and Center object are greyed in the dialog; Plot style is copied (groups 380 and 390, including `ByLayer`, `ByBlock` and named entries) in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
 `'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP
 form typed at a prompt) saves and restores any selection the outer command had gathered and its selection undo steps (and an AutoLISP form that returns a selection set or entity name at `"Select objects:"`, such as `(ssget)`, adds those objects to the restored gathering, as AutoCAD 2021 does; at a prompt that takes one object, such as OFFSET's `Select object to offset`, it takes the last object of the set), and `'ZOOM`

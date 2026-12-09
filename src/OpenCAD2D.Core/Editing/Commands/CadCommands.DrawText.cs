@@ -692,13 +692,37 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Sets <c>$TEXTSTYLE</c> to <paramref name="set"/> (the table's own spelling) when it is not already current by
+        /// ordinal comparison against <see cref="CadTextStyleEditor.Current"/>, skipping the setter on headerless files
+        /// whose table spells Standard as <c>STANDARD</c>.
+        /// </summary>
+        private static void SetTextStyleTyped(CadCommandContext c, string set)
+        {
+            string old = CadTextStyleEditor.Current(c.Database);
+
+            if (!string.Equals(set, old, StringComparison.Ordinal))
+            {
+                c.Apply(
+                    new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
+                    s => s.Database.Textstyle = set
+                );
+            }
+        }
+
+        /// <summary>
         /// The Style option of TEXT and MTEXT: "Enter style name or [?]", a style of the drawing made current (TEXTSTYLE), ? listing
         /// them; an unknown name is reported and asked again, matching AutoCAD 2021 ("Invalid style name" for MTEXT, looping after
-        /// ? too; "Cannot find text style \"...\"." for TEXT).
+        /// ? too; "Cannot find text style \"...\"." for TEXT). When <paramref name="onChosen"/> is supplied, the chosen style is
+        /// passed back so MTEXT can apply <c>TEXTSTYLE</c> after <c>TEXTSIZE</c> on commit, as AutoCAD 2021 does.
         /// </summary>
-        private static IEnumerable<CadPrompt> AskTextStyle(CadCommandContext c, bool mtext = false)
+        private static IEnumerable<CadPrompt> AskTextStyle(
+            CadCommandContext c,
+            bool mtext = false,
+            string currentOverride = null,
+            Action<string> onChosen = null
+        )
         {
-            string current = TextStyle(c) ?? "Standard";
+            string current = currentOverride ?? TextStyle(c) ?? "Standard";
 
             while (true)
             {
@@ -729,13 +753,13 @@ namespace OpenCAD2D
 
                 string set = c.Database.TextStyleTable[typed].Name;
 
-                if (!string.Equals(set, TextStyle(c), StringComparison.Ordinal))
+                if (onChosen != null)
                 {
-                    string old = c.Database.Textstyle;
-                    c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, set) },
-                        s => s.Database.Textstyle = set
-                    );
+                    onChosen(set);
+                }
+                else
+                {
+                    SetTextStyleTyped(c, set);
                 }
 
                 yield break;
@@ -788,8 +812,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for corners.
-            style = TextStyle(c);
+            // Re-read the current text style in case a transparent 'STYLE renamed or switched it while waiting for corners,
+            // unless Style was picked explicitly inside MTEXT (applied after TEXTSIZE on commit, as AutoCAD 2021 does).
+            style = box.StyleChosen ? box.Style : TextStyle(c);
             record = StyleRecord(c, style);
             height = box.Height;
             double rotation = box.Rotation;
@@ -877,6 +902,11 @@ namespace OpenCAD2D
             }
 
             SetTextSizeTyped(c, height);
+
+            if (box.StyleChosen)
+            {
+                SetTextStyleTyped(c, style);
+            }
             string styleName = style;
             DxfLineSpacingStyle lineSpacing =
                 spacing == "Exactly" ? DxfLineSpacingStyle.Exactly : DxfLineSpacingStyle.AtLeast;
@@ -986,6 +1016,8 @@ namespace OpenCAD2D
             }
 
             public string Style { get; set; }
+
+            public bool StyleChosen { get; set; }
 
             public double Height { get; set; }
 
@@ -1192,12 +1224,16 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Style"))
                 {
-                    foreach (CadPrompt prompt in AskTextStyle(c, mtext: true))
+                    foreach (
+                        CadPrompt prompt in AskTextStyle(c, mtext: true, currentOverride: box.Style, onChosen: chosen =>
+                        {
+                            box.Style = chosen;
+                            box.StyleChosen = true;
+                        })
+                    )
                     {
                         yield return prompt;
                     }
-
-                    box.Style = TextStyle(c);
 
                     // AutoCAD 2021: choosing Style resets height to the style's fixed height (or TEXTSIZE when 0).
                     box.Height = AttributeHeight(c, box.Style);

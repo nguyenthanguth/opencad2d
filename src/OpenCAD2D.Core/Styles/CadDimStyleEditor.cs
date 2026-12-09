@@ -420,45 +420,114 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives one dimension the style of another and its overrides, as MATCHPROP's Dimension: the style's name, then each
-        /// variable and the text style where the two then differ, written as an override; the dimension drawn again, but where
-        /// another dimension draws with its picture.
+        /// Gives a dimension, leader or feature control frame the dimension style and DSTYLE overrides of another, as
+        /// MATCHPROP's Dimension does: the style's name, old overrides cleared, then every variable differing from the style
+        /// written as an override; a dimension target is redrawn unless another dimension shares its picture.
         /// </summary>
-        internal static void Match(DxfDatabase database, DxfDimension from, DxfDimension to)
+        internal static void Match(DxfDatabase database, DxfEntity from, DxfEntity to)
         {
-            if (!string.IsNullOrEmpty(from.DimensionStyleName) && database.DimStyleTable.Has(from.DimensionStyleName))
+            string styleName;
+            DxfDimStyleTableRecord data;
+
+            switch (from)
             {
-                to.DimensionStyleName = database.DimStyleTable[from.DimensionStyleName].Name;
+                case DxfDimension dim:
+                    styleName = dim.DimensionStyleName;
+                    data = dim.GetDimstyleData();
+                    break;
+                case DxfLeader leader:
+                    styleName = leader.DimensionStyleName;
+                    data = leader.GetDimstyleData();
+                    break;
+                case DxfTolerance tolerance:
+                    styleName = tolerance.DimensionStyleName;
+                    data = tolerance.GetDimstyleData();
+                    break;
+                default:
+                    return;
             }
 
-            var values = new Dictionary<string, object>(StringComparer.Ordinal);
+            string canonical =
+                !string.IsNullOrEmpty(styleName) && database.DimStyleTable.Has(styleName)
+                    ? database.DimStyleTable[styleName].Name
+                    : null;
 
-            foreach (PropertyInfo property in DimensionProperties.Value)
+            switch (to)
             {
-                try
+                case DxfDimension targetDim:
+                    if (canonical != null)
+                    {
+                        targetDim.DimensionStyleName = canonical;
+                    }
+
+                    targetDim.SetFromStyle();
+                    targetDim.SetDimstyleData(data);
+
+                    if (
+                        targetDim.DimBlock != null
+                        && !CadPropertyEditor.SharesPicture(database, targetDim, targetDim.DimBlock)
+                    )
+                    {
+                        CadCommands.Redraw(targetDim);
+                    }
+
+                    break;
+                case DxfLeader targetLeader:
+                    if (canonical != null)
+                    {
+                        targetLeader.DimensionStyleName = canonical;
+                    }
+
+                    targetLeader.SetFromStyle();
+                    targetLeader.SetDimstyleData(data);
+                    break;
+                case DxfTolerance targetTolerance:
+                    if (canonical != null)
+                    {
+                        targetTolerance.DimensionStyleName = canonical;
+                    }
+
+                    ClearToleranceOverrides(targetTolerance);
+                    targetTolerance.SetDimstyleData(data);
+                    break;
+            }
+        }
+
+        /// <summary>Removes the DSTYLE override list from a feature control frame's ACAD extended data, keeping any other entries.</summary>
+        private static void ClearToleranceOverrides(DxfTolerance tolerance)
+        {
+            IReadOnlyList<DxfTypedValue> acad = tolerance.GetXDataForApplication("ACAD");
+
+            if (acad == null || acad.Count <= 1)
+            {
+                return;
+            }
+
+            var data = new List<DxfTypedValue>(acad.Count - 1);
+
+            for (int i = 1; i < acad.Count; i++)
+            {
+                data.Add(acad[i]);
+            }
+
+            for (int i = 0; i + 1 < data.Count; i++)
+            {
+                if (
+                    data[i].TypeCode == 1000
+                    && string.Equals(data[i].Value.Trim(), "DSTYLE", StringComparison.OrdinalIgnoreCase)
+                    && data[i + 1].TypeCode == 1002
+                    && data[i + 1].Value.Trim() == "{"
+                )
                 {
-                    object value = Named(property.GetValue(from));
-                    values[property.Name] =
-                        value == null && property.PropertyType == typeof(DxfBlockTableRecord)
-                            ? CadArrowheads.ClosedFilled
-                            : value;
+                    int open = i + 1;
+                    int close = data.FindIndex(open + 1, g => g.TypeCode == 1002 && g.Value.Trim() == "}");
+                    close = close < 0 ? data.Count : close;
+                    data.RemoveRange(i, Math.Min(close + 1, data.Count) - i);
+                    var groups = new List<DxfTypedValue>(data.Count + 1) { new DxfTypedValue(1001, "ACAD") };
+                    groups.AddRange(data);
+                    tolerance.WriteXData(groups, false);
+                    return;
                 }
-                catch (TargetInvocationException)
-                {
-                    // A variable the file's version has not: left as it is.
-                }
-            }
-
-            SetAll(database, DimensionProperties.Value, to, values);
-
-            if (from.TextStyle != null && !ReferenceEquals(from.TextStyle, to.TextStyle))
-            {
-                to.TextStyle = from.TextStyle;
-            }
-
-            if (to.DimBlock != null && !CadPropertyEditor.SharesPicture(database, to, to.DimBlock))
-            {
-                CadCommands.Redraw(to);
             }
         }
 

@@ -84,7 +84,7 @@ namespace OpenCAD2D.UnitTest
             DxfSpline spline = Probe(document);
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle });
             Assert.Equal(
-                "Enter an option [Fit data/Close/Join/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
         }
@@ -96,7 +96,7 @@ namespace OpenCAD2D.UnitTest
             DxfSpline spline = Probe(document);
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "C");
             Assert.Equal(
-                "Enter an option [Fit data/Open/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Open/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
         }
@@ -109,12 +109,12 @@ namespace OpenCAD2D.UnitTest
             spline.PurgeFitData();
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle });
             Assert.Equal(
-                "Enter an option [Close/Join/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
             Run(session, "C");
             Assert.Equal(
-                "Enter an option [Open/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Open/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
         }
@@ -136,7 +136,7 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
             Run(session, "X");
-            Assert.StartsWith("Enter an option [Fit data/Open/", session.PromptText);
+            Assert.StartsWith("Enter an option [Open/Fit data/", session.PromptText);
         }
 
         #endregion
@@ -527,7 +527,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(spline.HasFitData);
             Assert.Equal(
-                "Enter an option [Close/Join/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
             Run(session, "U");
@@ -771,7 +771,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E");
             Assert.Equal(
                 "Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] <eXit>:",
                 session.PromptText
@@ -785,7 +785,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R", "A");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "A");
             Assert.Equal("Specify a point on the spline <exit>:", session.PromptText);
             Run(session, P(13.33333333333333, 6.7724867724867712));
 
@@ -838,7 +838,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
             GeoSpline3 before = spline.ToGeoSpline3();
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R", "E");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "E");
             Run(session, "27");
             Assert.Contains("Requires an integer between 4 and 26.", session.History);
             Assert.Equal("Enter new order <4>:", session.PromptText);
@@ -869,7 +869,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R", "E");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "E");
             Assert.Equal("Enter new order <4>:", session.PromptText);
             Run(session, "3");
             Assert.Contains("Requires an integer between 4 and 26.", session.History);
@@ -923,7 +923,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R", "W");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "W");
             Assert.Contains("Spline is not rational. Will make it so.", session.History);
             Assert.Equal(
                 "Enter new weight (current = 1.0000) or [Next/Previous/Select point/eXit] <N>:",
@@ -980,7 +980,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R", "D");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "D");
             Assert.Equal("Specify control vertex to delete:", session.PromptText);
             Run(session, P(5, 50));
             Assert.Contains("Not a control vertex.", session.History);
@@ -997,7 +997,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = Probe(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R", "M");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "M");
             Assert.Equal("Specify new location or [Next/Previous/Select point/eXit] <N>:", session.PromptText);
             Run(session, P(3, -3));
             Near(P3(3, -3), spline.GetControlPointAt(0));

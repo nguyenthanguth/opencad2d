@@ -81,6 +81,10 @@ namespace OpenCAD2D
             && string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") >= 0
             && database.File.WritesHandles;
 
+        /// <summary>Whether the drawing uses R2010 (AC1024) version-1 associative action layout (<c>AcDbAssocParamBasedActionBody</c>) rather than R2013+ version-2.</summary>
+        internal static bool IsR2010(DxfDatabase database) =>
+            string.CompareOrdinal(database?.Version ?? string.Empty, "AC1027") < 0;
+
         /// <summary>
         /// Writes an action tying an INSERT to the circles, arcs or lines it is drawn from, as AutoCAD 2021 writes one: the
         /// networks made where the drawing has none, the action listed in the space's network, its body, the dependencies and
@@ -339,10 +343,12 @@ namespace OpenCAD2D
             var wrapper = (DxfDBDictionary)root[NetworkKey];
             DxfItem top = wrapper.Contains(NetworkKey) ? wrapper[NetworkKey].Item : null;
 
+            bool r2010 = IsR2010(database);
+
             if (top == null || top.IsRemoved)
             {
                 var made = new Gs();
-                Network(made, "0", 0, 330, Array.Empty<string>());
+                Network(made, "0", 0, 330, Array.Empty<string>(), r2010);
                 top = wrapper.Add(NetworkKey, "ACDBASSOCNETWORK", made.Emit);
             }
 
@@ -368,23 +374,32 @@ namespace OpenCAD2D
             }
 
             var own = new Gs();
-            Network(own, top.Handle, ActionsOf(top).Count + 1, 360, Array.Empty<string>());
+            Network(own, top.Handle, ActionsOf(top).Count + 1, 360, Array.Empty<string>(), r2010);
             DxfItem network = held.Add(NetworkKey, "ACDBASSOCNETWORK", own.Emit);
             List(file, top, 330, network.Handle);
             return network;
         }
 
         /// <summary>The groups of a network that holds the objects given (360 for actions, 330 for the networks of the spaces), as AutoCAD 2021 writes one.</summary>
-        private static void Network(Gs g, string owner, int index, int code, IReadOnlyList<string> held)
+        private static void Network(
+            Gs g,
+            string owner,
+            int index,
+            int code,
+            IReadOnlyList<string> held,
+            bool r2010 = false
+        )
         {
             g.G(100, "AcDbAssocAction");
-            g.G(90, 2);
+            g.G(90, r2010 ? 1 : 2);
             g.G(90, 0);
             g.G(330, owner);
             g.G(360, "0");
             g.G(90, index);
 
-            for (int i = 0; i < 6; i++)
+            int trailing = r2010 ? 2 : 6;
+
+            for (int i = 0; i < trailing; i++)
             {
                 g.G(90, 0);
             }

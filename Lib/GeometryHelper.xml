@@ -48681,6 +48681,12 @@
             writer keeps as the preview of the DWG; null where the file has none.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgDrawing.CurrentTrueColor">
+            <summary>
+            The true-colour (or colour-book) value of <c>CECOLOR</c> to write into R2004+ DWG header <c>CMC</c>;
+            null where <c>CECOLOR</c> is an index colour.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dwg.DwgDrawing.Version">
             <summary>The version the file names, <c>$ACADVER</c>.</summary>
         </member>
@@ -52652,10 +52658,29 @@
             The bytes from <paramref name="length"/> on are not DXF.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,GeometryHelper.Dxf.DxfColor@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
+            <summary>
+            The DXF of the DWG in <paramref name="file"/> as <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(System.Byte[],System.Int32@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)"/>
+            makes it, also returning the true-colour <c>CECOLOR</c> and the handles of objects the file held whose types are not
+            decoded yet so that <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> treats dictionary pointers to them as live.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxfBuffer(GeometryHelper.Dwg.DwgContainer,System.Int32@,System.Collections.Generic.HashSet{System.UInt64}@,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
+            <summary>The DXF buffer and skipped-handle set for an already-read <see cref="T:GeometryHelper.Dwg.DwgContainer"/>.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.ToDxf(GeometryHelper.Dwg.DwgContainer,System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)">
             <summary>
             The DXF of the DWG whose parts <paramref name="container"/> holds, as
             <see cref="M:GeometryHelper.Dwg.DwgTranscoder.ToDxf(System.Byte[],System.Collections.Generic.IList{System.String},GeometryHelper.ProgressSteps,System.Threading.CancellationToken)"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.CurrentTrueColor">
+            <summary>The true-colour (or colour-book) value of <c>CECOLOR</c> from the DWG header; null where it is an index.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgTranscoder.SkippedHandles">
+            <summary>
+            The handles of objects present in the DWG whose types are not decoded yet (left out of the transcoded DXF);
+            null when every decoded object was written.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgTranscoder.NumberPaperSpaces">
@@ -52933,6 +52958,9 @@
         <member name="F:GeometryHelper.Dwg.DwgWriter.DefaultVersion">
             <summary>The version written where none is given: AC1032, AutoCAD 2018 and later.</summary>
         </member>
+        <member name="P:GeometryHelper.Dwg.DwgWriter.ConversionCount">
+            <summary>How many times <see cref="T:GeometryHelper.Dwg.DwgWriter"/> invoked <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/>; internal for tests.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgWriter.Write(GeometryHelper.Dxf.DxfDatabase,System.String,System.String)">
             <summary>
             Writes a drawing database as a DWG file at a path, replacing whatever is there.
@@ -53069,7 +53097,7 @@
             <summary>Whether a transformation that scales alike in every direction turns the space over (a mirror).</summary>
             <exception cref="T:System.NotSupportedException">Thrown when the transformation scales more one way than another, or shears.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.AcisBody.Create(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double)">
+        <member name="M:GeometryHelper.Dxf.AcisBody.Create(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Collections.Generic.IReadOnlyList{System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve}},System.Double,System.Boolean)">
             <summary>
             Makes the body of one face from the curves of an outer loop and of the holes in it, each a set of edges that join end
             to end in any order and direction. An outer loop is turned to run counter-clockwise about the normal of its plane,
@@ -53078,7 +53106,21 @@
             <param name="outer">The edges of the outer loop.</param>
             <param name="holes">The edges of each hole.</param>
             <param name="tolerance">The distance within which two ends meet and a point lies in the plane.</param>
-            <exception cref="T:System.ArgumentException">Thrown when a loop does not close, has no area, or does not lie in one plane.</exception>
+            <param name="checkSimple">Whether to reject self-intersecting loops; false only for faces already validated by <see cref="T:GeometryHelper.Dxf.AcisBoolean"/>.</param>
+            <exception cref="T:System.ArgumentException">Thrown when a loop does not close, has no area, intersects itself, or does not lie in one plane.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisBody.TryPlaneNormal(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},System.Double,GeometryHelper.Dxf.AcisVec@)">
+            <summary>
+            Finds the unit normal of a closed loop whose signed area vector vanished (such as a symmetric bowtie), so
+            coplanarity and self-intersection can still be distinguished from a collinear collapsed loop.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.AcisBody.CheckSimple(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.AcisCurve},GeometryHelper.Dxf.AcisVec,System.Double,System.String,System.String)">
+            <summary>
+            Refuses a planar closed loop whose edges cross, touch at a non-shared point, pinch at a non-adjacent vertex, or
+            overlap, reusing <see cref="M:GeometryHelper.Core.Intersection2.IsSimple(GeometryHelper.Geometry.GeoPolygon2,GeometryHelper.Tolerance)"/>,
+            <see cref="M:GeometryHelper.Geometry.GeoPolygonArc2.IsSimple(GeometryHelper.Tolerance)"/>, <see cref="T:GeometryHelper.Core.ArcChain2"/> and <see cref="T:GeometryHelper.Core.Ellipse2"/>.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.AcisBody.Turn(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.AcisCurve})">
             <summary>The area vector of a closed loop, counter-clockwise positive along the direction it points.</summary>
@@ -56581,17 +56623,24 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.FreeGroupName(GeometryHelper.Dxf.DxfDBDictionary,System.String)">
             <summary>A name for a group copied into a dictionary: its own where the dictionary has none of it, else the first of it and <c>_1</c>, <c>_2</c> and on it has not.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32)">
             <summary>
             The drawing's file as it is saved when it holds tables or table styles written in this session that AutoCAD 2021 would
-            have to build the round trip of when it reads the file: a copy of the file in which each such table has its
-            TABLECONTENT, TABLEGEOMETRY and extension dictionary (<see cref="T:GeometryHelper.Dxf.DxfTable"/>) and each such style, and the style a
-            table names, its map of cell styles (<see cref="T:GeometryHelper.Dxf.DxfTableStyle"/>). The drawing itself is not changed. Null where there
-            is nothing to make: no table or style written, a drawing before R2007, or every one written already has its own.
+            have to build the round trip of when it reads the file, or embedded multiline attributes downgraded for pre-R2018
+            (<c>AC1015</c> to <c>AC1027</c>) DXF: a copy of the file with those adjustments applied. The drawing itself is not
+            changed. Null (cached per <c>EditCount</c> and target version) where nothing needs to be adjusted; dictionary
+            entries and persistent reactors pointing at unread DWG handles are left out as the file is written.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ReassembleMTextAttributes">
+            <summary>
+            Reassembles multiline attributes stored via AutoCAD's <c>ACAD_MLATT</c> round-trip XRECORD (R2000 to R2013 DXF
+            and DWG) into the single inline embedded-MTEXT representation used in memory, erasing the split <c>_002</c>+
+            helper entities and cleaning up the round-trip XRECORDs, as AutoCAD 2021 does on opening.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Complete">
-            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed"/> describes it; null where there is nothing to make.</summary>
+            <summary>The copy of the file with the content of its tables and styles made, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Completed(System.Int32)"/> describes it; null where there is nothing to make.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.WrittenTables(System.Collections.Generic.List{System.String})">
             <summary>
@@ -56794,7 +56843,7 @@
             <exception cref="T:System.ArgumentException">Thrown when the version is none of those seven.</exception>
             <exception cref="T:System.NotSupportedException">Thrown when the drawing is of R12 to R14 and the version is not its own.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@)">
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Converted(System.String,System.Collections.Generic.IReadOnlyList{System.String}@,System.Byte[]@,System.Int32@,System.Boolean@)">
             <summary>
             The drawing in the version, as a file of its own; null where it is the drawing's own version, which is saved as it
             stands. Where the bytes the converter writes are the file as it is saved (they are, but for a drawing with a polyface
@@ -57809,6 +57858,19 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the colour set is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the colour set is a true colour or another the header does not hold.</exception>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.CurrentColor">
+            <summary>
+            Gets or sets the colour new entities are drawn in (<c>$CECOLOR</c>), including true colours and colour-book
+            colours from R2004 (AC1018) on: BYLAYER where the header gives none. DXF writes only group 62 (the nearest index
+            for a true colour), as AutoCAD 2021 does (AutoCAD refuses group 420 under <c>$CECOLOR</c> in DXF); the full RGB
+            and colour-book name stay in memory on the database and round-trip through R2004–R2018 DWG (<c>CMC CECOLOR</c>).
+            <see cref="P:GeometryHelper.Dxf.DxfDatabase.Cecolor"/> keeps the index-only API.
+            </summary>
+            <value>Set, BYLAYER, BYBLOCK, a colour of the index, or a true colour.</value>
+            <exception cref="T:System.ArgumentNullException">Thrown when the colour set is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the colour set is not BYLAYER, BYBLOCK, an index colour or a true colour.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when a true colour is set in a file older than R2004 (AC1018), which has no true colours.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Celweight">
             <summary>Gets or sets the lineweight new entities are drawn with (<c>$CELWEIGHT</c>): <see cref="F:GeometryHelper.Dxf.DxfLineWeight.ByLayer"/> where the header gives none.</summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the weight set is not one DXF writes.</exception>
@@ -57883,11 +57945,24 @@
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the size set is not a finite number.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Textsize">
-            <summary>Gets or sets the height new texts are given (<c>$TEXTSIZE</c>): 2.5 where the header gives none.</summary>
+            <summary>
+            Gets or sets the height new texts are given (<c>$TEXTSIZE</c>): 2.5 where the header gives none. Opening a file reads
+            <c>$TEXTSIZE</c> as written without changing it or group 42 (AutoCAD 2021 derives <c>TEXTSIZE</c> from the current
+            style's group 42 on open). Setting a positive height also updates the current text style's
+            <see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.PriorSize"/> (group 42), even when <c>$TEXTSIZE</c> already holds that value,
+            bringing an out-of-step pair into step while leaving in-step files byte-identical.
+            </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the height set is not a finite number above nought.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.SetTextsizeDirect(System.Double)">
+            <summary>Sets <c>$TEXTSIZE</c> without touching the current style's group 42, used when <see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.PriorSize"/> syncs the header.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Textstyle">
-            <summary>Gets or sets the style new texts are written in (<c>$TEXTSTYLE</c>), by name: <c>Standard</c> where the header gives none.</summary>
+            <summary>
+            Gets or sets the style new texts are written in (<c>$TEXTSTYLE</c>), by name: <c>Standard</c> where the header gives
+            none. Setting the current style stores the table's own spelling of the name and sets <c>$TEXTSIZE</c> from that
+            style's positive <see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.PriorSize"/> (group 42), matching AutoCAD 2021.
+            </summary>
             <exception cref="T:System.ArgumentNullException">Thrown when the name set is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the style set is not in the text style table.</exception>
         </member>
@@ -58005,7 +58080,8 @@
             references and every record one brought (a name with a | in it), the tables, the named object dictionary and the
             dictionaries it names; and an entity, owned by its block, is never one to purge. A layer, a linetype or a block that
             any pointer of the drawing names, a soft one too, as a 330 of an XRECORD's data, is kept, as its own <c>Erase</c>
-            refuses it.
+            refuses it, soft pointers in layer-state XRECORDs (<c>ACAD_LAYERSTATES</c>, view snapshots <c>ACAD_VIEWS_*</c> among
+            them) aside, which AutoCAD 2021 ignores when purging and leaves dangling in the state.
             </summary>
             <remarks>
             <para>
@@ -58596,9 +58672,9 @@
             two records have, or one missing, given a new one; an owner that names nothing pointed at the block, table or
             polyline the record stands in; an ENDBLK, a SEQEND and <c>$HANDSEED</c> written where missing. The file so written
             is then opened, and audited as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> audits it, fixing: layers, linetypes, text styles and dimension
-            styles the entities name and the tables lack are added; a broken entry of a dictionary is taken out. An
-            INSERT of a block not defined, an entity of a type unknown, a missing TABLES, BLOCKS or OBJECTS section are reported
-            and left as they are.
+            styles the entities name and the tables lack are added; a broken or dangling entry of a dictionary (including a
+            pointer to a handle no live record holds) is taken out. An INSERT of a block not defined, an entity of a type
+            unknown, a missing TABLES, BLOCKS or OBJECTS section are reported and left as they are.
             </para>
             <para>
             A drawing of R2018 of 12 INSERTs, a hatch, two polylines, a text, a dimension and three lines, cut off after the code
@@ -58630,19 +58706,23 @@
             <returns>What was found, each fixed or not.</returns>
             <remarks>
             <para>
-            Fixed where asked: a layer, linetype, text style or dimension style an entity names that its table lacks is added
+            Fixed where asked: a handle two records have or one missing is given a new one, an owner that names nothing is
+            pointed at the block, table or polyline the record stands in, and a <c>$HANDSEED</c> too low or missing is raised
+            above every handle; a layer, linetype, text style or dimension style an entity names that its table lacks is added
             with the defaults (a linetype drawn solid); a number of an entity's own record that is no number is given the number
             it begins with, or nought, and the count of a LWPOLYLINE's vertices or a HATCH's boundary paths set to their number;
-            an entity with a number that is not finite is erased; a broken entry of a dictionary (a name with no pointer, a
-            pointer with no name or one that is not a handle) is taken out. A drawing whose line 0 to 100 stands on the layer
-            WALLS, which its layer table does not list, gives one error, and fixed, the layer WALLS of colour 7 and the linetype
-            Continuous.
+            an entity with a number that is not finite is erased (counted in <see cref="P:GeometryHelper.Dxf.DxfRepairReport.ErasedCount"/>); a broken
+            or dangling entry of a dictionary (a name with no pointer, a pointer with no name, one that is not a handle, or one
+            pointing at a handle no live record holds — while treating unread DWG object types left out by
+            <see cref="T:GeometryHelper.Dwg.DwgReader"/> as live) is taken out. A drawing whose line 0 to 100 stands on the layer WALLS, which
+            its layer table does not list, gives one error, and fixed, the layer WALLS of colour 7 and the linetype Continuous.
             </para>
             <para>
-            Found and not fixed here: an INSERT of a block not defined and an entity of a type neither AutoCAD's own nor named in
-            the CLASSES section, both kept; and what the file itself would need written again, a handle two records have, an
-            owner that names nothing, a <c>$HANDSEED</c> too low, a number of a vertex or an attribute that is no number, which
-            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> fixes as it reads the saved drawing again.
+            Found and not fixed here: an INSERT of a block not defined, an entity of a type neither AutoCAD's own nor named in
+            the CLASSES section, and an orphan object whose owner names nothing with no container to point it at, all kept; and
+            what the file itself would need written again, such as sections out of order, missing ENDBLK/SEQEND records, or a
+            number of a vertex or an attribute that is no number, which <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> fixes
+            as it reads the saved drawing again.
             </para>
             </remarks>
         </member>
@@ -58661,6 +58741,9 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabase.MissingName">
             <summary>A name an entity gives that its table lacks: the kind, the name as first written, how many name it, and the first.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.CanAdd(GeometryHelper.Dxf.DxfDatabase.MissingName)">
+            <summary>Whether <see cref="M:GeometryHelper.Dxf.DxfDatabase.Add(GeometryHelper.Dxf.DxfDatabase.MissingName)"/> can add a missing table record without failing name or table validation.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Add(GeometryHelper.Dxf.DxfDatabase.MissingName)">
             <summary>Adds a record of a name to its table with the defaults; empty where it was added, else why not.</summary>
@@ -63848,7 +63931,7 @@
             <summary>
             Gets or sets how much the layer's entities by layer let show through them, as AutoCAD's <c>Transparency</c>, kept as
             AutoCAD keeps it: the 1071 of the layer's extended data of the application <c>AcCmTransparency</c>, 0x020000TT; solid,
-            the alpha 255, where it has none.
+            the alpha 255, where it has none or its 1071 is 0 (as AutoCAD 2021 writes when restoring a layer state).
             </summary>
             <value>
             Set, an alpha: the 50 per cent of AutoCAD's dialog, <c>new DxfTransparency(127)</c>, is written as
@@ -66070,8 +66153,9 @@
             IMAGEFRAME is first changed (<see cref="M:GeometryHelper.Dxf.DxfRasterVariables.GetRasterVariables(GeometryHelper.Dxf.DxfDatabase)"/>): <c>db.NamedObjectsDictionary.GetAt("ACAD_IMAGE_VARS")</c>.
             </summary>
             <remarks>
-            AutoCAD 2021 gives a drawing it opens with images frames shown (70 of 1), pictures shown finely (71 of 1) and no unit
-            (72 of 0). Each value is written as its number.
+            AutoCAD 2021 gives a drawing whose variables of images are first made frames shown (70 of 1), pictures shown finely
+            (71 of 1) and the unit of the drawing from <c>$INSUNITS</c> (72: 1 for millimetres, 5 for inches, 0 for undefined).
+            Each value is written as its number.
             </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRasterVariables.ImageFrame">
@@ -66104,10 +66188,11 @@
         <member name="M:GeometryHelper.Dxf.DxfRasterVariables.GetRasterVariables(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
             Gets the variables of images of a drawing, as AutoCAD's <c>RasterVariables.GetRasterVariables</c>: its entry
-            ACAD_IMAGE_VARS, made where it has none, as AutoCAD 2021 makes it when IMAGEFRAME is first changed in a drawing with
-            no image yet: frames shown (70 of 1), pictures shown finely (71 of 1), and the unit images are inserted in
-            (72) that of the drawing (<c>$INSUNITS</c>), as AutoCAD numbers it there: 1 for millimetres, 2 centimetres,
-            3 metres, 4 kilometres, 5 inches, 6 feet, 7 yards, 8 miles, 0 for none or another unit; the class
+            ACAD_IMAGE_VARS, made where it has none, as AutoCAD 2021 makes it when IMAGEFRAME is first changed or an image is
+            first attached or brought into a drawing with no variables yet: frames shown (70 of 1), pictures shown finely (71
+            of 1), and the unit images are inserted in (72) that of the drawing (<c>$INSUNITS</c>), as AutoCAD numbers it
+            there: 1 for millimetres, 2 centimetres, 3 metres, 4 kilometres, 5 inches, 6 feet, 7 yards, 8 miles, 9
+            microinches, 10 mils, 11 to 20 angstroms to parsecs, and 0 for none or US survey units; the class
             RASTERVARIABLES listed. A metric drawing of millimetres is given <c>70 1, 71 1, 72 1</c>.
             </summary>
             <param name="database">The drawing.</param>
@@ -66116,7 +66201,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the drawing has no named object dictionary, as one of R12.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRasterVariables.UnitNumber(GeometryHelper.Dxf.DxfUnits)">
-            <summary>The number RASTERVARIABLES gives a unit of the drawing in its 72, as AutoCAD 2021 writes it (1 for millimetres, 5 for inches).</summary>
+            <summary>
+            The number RASTERVARIABLES gives a unit of the drawing (<c>$INSUNITS</c>) in its 72, as AutoCAD 2021 writes
+            it: 1 for millimetres, 2 centimetres, 3 metres, 4 kilometres, 5 inches, 6 feet, 7 yards, 8 miles, 9
+            microinches, 10 mils, 11 to 20 angstroms to parsecs, 0 for undefined or US survey feet (21), and 0 also for
+            US survey inches, yards and miles (22 to 24, where AutoCAD 2021 writes out-of-range 68, 110 and 109).
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRasterVariables.ToString">
             <summary>Gives the variables as a line for debugging: their type, their handle and their three settings.</summary>
@@ -66151,9 +66241,42 @@
         <member name="P:GeometryHelper.Dxf.DxfRepair.IsFixed">
             <summary>Gets whether it was fixed: false for what is only reported, as an INSERT of a block the drawing does not define, and for everything <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> finds without fixing.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepair.Action">
+            <summary>Gets what was done about the finding: reported only, fixed in place, entity erased, or dictionary entry removed.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepair.IsFixable">
+            <summary>Gets whether the finding can be fixed by <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> with <c>fix: true</c> (or was fixed by <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/>); false for findings that are only reported, such as an INSERT of an undefined block or an orphan object with no known owner.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepair.ObjectType">
+            <summary>Gets the DXF type name of the record it was found in (such as <c>DICTIONARY</c>, <c>ACDBDICTIONARYWDFLT</c>, <c>LINE</c> or <c>POLYLINE</c>); null for whole-file, header or missing-table findings.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepair.EntryName">
+            <summary>Gets the dictionary entry name for a <see cref="F:GeometryHelper.Dxf.DxfRepairKind.BrokenDictionaryEntry"/> (such as <c>BAD_GRP</c>); null where there is no entry name or for other kinds.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepair.TargetHandle">
+            <summary>Gets the offending or assigned handle text associated with the finding (such as the missing handle <c>FACE</c> or <c>0</c> of a broken dictionary entry, the bad owner handle of <see cref="F:GeometryHelper.Dxf.DxfRepairKind.BadOwner"/>, the new handle given for <see cref="F:GeometryHelper.Dxf.DxfRepairKind.MissingHandle"/> or <see cref="F:GeometryHelper.Dxf.DxfRepairKind.DuplicateHandle"/>, or the low <c>$HANDSEED</c> text); null where none applies.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfRepair.ToString">
             <summary>Gives the message.</summary>
             <returns>The message.</returns>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfRepairAction">
+            <summary>
+            What <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> or <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> did about one
+            finding in a <see cref="T:GeometryHelper.Dxf.DxfRepair"/>.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairAction.Reported">
+            <summary>Reported only, leaving the drawing untouched (for <c>Audit(false)</c> or an error that cannot be fixed in place).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairAction.Fixed">
+            <summary>Repaired in place or added (a handle, owner, <c>$HANDSEED</c>, count, number, table record or section structure).</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairAction.Erased">
+            <summary>The entity or object was erased or left out (an entity holding a number that is not finite); counted in <see cref="P:GeometryHelper.Dxf.DxfRepairReport.ErasedCount"/>.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairAction.EntryRemoved">
+            <summary>A broken or dangling entry was removed from a dictionary, as AutoCAD's AUDIT prints <c>Delete Entry</c>.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfRepairKind">
             <summary>
@@ -66245,9 +66368,10 @@
         </member>
         <member name="F:GeometryHelper.Dxf.DxfRepairKind.BrokenDictionaryEntry">
             <summary>
-            An entry of a DICTIONARY that is broken, a name with no pointer after it, a pointer with no name before it, or a
-            pointer that is not a handle: left out. A pointer to an object the file does not hold is not broken: AutoCAD writes
-            those of objects it leaves out of a DXF.
+            An entry of a DICTIONARY (or ACDBDICTIONARYWDFLT) that is broken: a name with no pointer after it, a pointer with no
+            name before it, a pointer that is not a handle (not hexadecimal, or nought), or a pointer to a handle that no live
+            record holds (<c>ePermanentlyErased</c> in AutoCAD): left out. Handles of unread object types left out when opening a
+            DWG via <see cref="T:GeometryHelper.Dwg.DwgReader"/> are treated as live so their dictionary entries are kept.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfRepairKind.Unreadable">
@@ -66271,6 +66395,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRepairReport.FixedCount">
             <summary>Gets how many of them were fixed.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepairReport.ErasedCount">
+            <summary>Gets how many entities or objects were erased or left out, matching the count in AutoCAD's <c>Erased N objects</c> audit line.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRepairReport.Summary">
             <summary>
@@ -66361,15 +66488,31 @@
             still shows its corner 20 by 20 in from its lower left, in whatever place it is moved to.
             </para>
             <para>
-            A clip turned inside out (XCLIP Invert) is kept as AutoCAD keeps it: a polygon that goes round the outside of the block
-            and in along a slit to the boundary and round that, so that what the polygon holds is the part cut away.
+            A clip turned inside out (<see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.IsInverted"/>, XCLIP Invert) is persisted as AutoCAD 2021 persists it across every
+            DXF and DWG version from R2000 to R2018: groups 10 and 20 store the slit (keyhole) polygon wrapping the block's extents
+            (5% margin, slit width 4E-5) so readers without round-trip support still clip the outside, while the filter's extension
+            dictionary entry <c>ACAD_XREC_ROUNDTRIP</c> stores <c>102 = ACAD_INVERTEDCLIP_ROUNDTRIP</c> (the plain boundary exposed
+            by <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.InvertedBoundary"/>) and <c>102 = ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE</c> (matching the stored groups 10
+            and 20 within AutoCAD's 1E-10 point tolerance). Group 290 is never written to DXF or DWG files because AutoCAD 2021
+            discards DXF files containing 290 inside SPATIAL_FILTER (ErrorStatus=53), though a foreign 290 is read defensively.
             </para>
             </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.Points">
             <summary>
-            Gets the points of the boundary in the clip coordinate system (groups 10 and 20 of 70 of them): two for a rectangle,
-            its opposite corners, three or more for a polygon.
+            Gets the points of the boundary stored in the record (groups 10 and 20 of 70 of them) in the clip coordinate system:
+            two for a rectangle, its opposite corners, three or more for a polygon, or the slit (keyhole) polygon wrapping the
+            block's extents for an inverted clip. For the un-inverted plain boundary of an inverted clip, see
+            <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.InvertedBoundary"/>.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.InvertedBoundary">
+            <summary>
+            Gets the un-inverted (plain) boundary points in the clip coordinate system when <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.IsInverted"/> is true:
+            read from <c>ACAD_INVERTEDCLIP_ROUNDTRIP</c> in the filter's extension dictionary entry <c>ACAD_XREC_ROUNDTRIP</c>
+            when <c>ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE</c> matches <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.Points"/> within AutoCAD 2021's 1E-10 tolerance
+            (or <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.Points"/> itself for a foreign record carrying group 290 without a round-trip entry). Empty when
+            <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.IsInverted"/> is false.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.Normal">
@@ -66385,6 +66528,23 @@
             </summary>
             <value>Set, written into the record; a value it has changes nothing.</value>
             <exception cref="T:System.InvalidOperationException">Thrown when the filter is erased.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.IsInverted">
+            <summary>
+            Gets or sets whether the clip boundary hides the inside and shows the outside, as AutoCAD's XCLIP Invert sets it
+            (reported as group 290 by AutoLISP <c>entget</c> and persisted in DXF and DWG files via the slit polygon in groups
+            10 and 20 together with the extension dictionary entry <c>ACAD_XREC_ROUNDTRIP</c> holding
+            <c>ACAD_INVERTEDCLIP_ROUNDTRIP</c> and <c>ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE</c>). A slit-only polygon written
+            without <c>ACAD_XREC_ROUNDTRIP</c> (such as by an older writer) reads as false.
+            </summary>
+            <value>
+            Set true, writes the AutoCAD-compatible slit polygon (5% margin around the block's extents in clip coordinates, slit
+            width 4E-5) into groups 10 and 20 and writes <c>ACAD_XREC_ROUNDTRIP</c> in the filter's extension dictionary across
+            all R2000+ DXF and DWG versions without emitting group 290 into the record; set false, removes
+            <c>ACAD_XREC_ROUNDTRIP</c> (releasing the extension dictionary when empty) and restores the plain boundary points
+            from <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.InvertedBoundary"/> in groups 10 and 20. Setting the value the filter already has changes nothing.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the filter is in no file or is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfSpatialFilter.FrontClip">
             <summary>
@@ -66498,7 +66658,13 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.SetPoints(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2})">
-            <summary>Writes the points of the boundary, the rest of the filter as it is: how a vertex of the boundary is dragged.</summary>
+            <summary>
+            Writes the points of the boundary verbatim into groups 10 and 20, the rest of the filter as it is: how a vertex of
+            the boundary is dragged or flipped by a grip. On an inverted filter, a slit (keyhole) polygon keeps
+            <see cref="P:GeometryHelper.Dxf.DxfSpatialFilter.IsInverted"/> true and updates <c>ACAD_XREC_ROUNDTRIP</c> with its inner boundary and new compare points;
+            a non-slit polygon (such as flipping back to a plain 2-point rectangle) removes <c>ACAD_XREC_ROUNDTRIP</c> so the
+            filter becomes non-inverted.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.Erase">
             <summary>
@@ -66534,6 +66700,31 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.Read">
             <summary>The record read: the points, the normal and origin, the flags, the planes and the two matrices.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.TryReadRoundtrip(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2}@)">
+            <summary>
+            Reads AutoCAD's <c>ACAD_XREC_ROUNDTRIP</c> extension dictionary entry: true when <c>ACAD_INVERTEDCLIP_ROUNDTRIP</c>
+            holds at least two points and <c>ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE</c> matches the record's stored boundary points.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.BuildSlitPolygon(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2},GeometryHelper.Dxf.DxfSpatialFilter.State)">
+            <summary>
+            Builds AutoCAD 2021's slit (keyhole) polygon around the owning block's extents in clip coordinates (5% margin,
+            slit width 4E-5, expanding a 2-point rectangle to its 4 corners), falling back to the boundary's own extents
+            when the owning block has no measurable geometry.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.TryExtractSlitInner(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint2}@)">
+            <summary>
+            Detects AutoCAD's 7-vertex slit + axis-aligned outer box inside a keyhole polygon and extracts the inner boundary
+            polygon; false when the ring is not a keyhole polygon (such as a plain 2-point rectangle or un-inverted polygon).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.TryBlockClipExtents(GeometryHelper.Dxf.DxfSpatialFilter.State,GeometryHelper.Geometry.GeoPoint2@,GeometryHelper.Geometry.GeoPoint2@)">
+            <summary>
+            Walks the owner chain SPATIAL_FILTER -> ACAD_FILTER -> extension dictionary -> INSERT to measure the block's
+            extents in the filter's clip coordinate system.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpatialFilter.Write(GeometryHelper.Dxf.DxfSpatialFilter.State)">
             <summary>Writes a state into the record, after its subclass marker.</summary>
@@ -67386,7 +67577,21 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the style is erased.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.PriorSize">
-            <summary>Gets the height last used with the style (group 42), as AutoCAD's <c>PriorSize</c>: 2.5 for a style made in code.</summary>
+            <summary>
+            Gets or sets the height last used with the style (group 42), as AutoCAD's <c>PriorSize</c>. On a style not yet in a
+            table it reads the value set, else <see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.TextSize"/> when above nought, else 2.5 on a variable-height style; once
+            added to a table, an explicit value set before adding is kept, else a fixed-height style starts from
+            <see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.TextSize"/> and a variable-height style starts from <c>$TEXTSIZE</c>. A record read from a file with no
+            group 42 reads 0. Setting it on the drawing's current text style (<c>$TEXTSTYLE</c>) also updates <c>$TEXTSIZE</c>
+            (bringing an out-of-step pair into step), matching AutoCAD 2021.
+            </summary>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the height set is not a finite number above nought.</exception>
+            <exception cref="T:System.InvalidOperationException">
+            Thrown when the style is erased and the height set differs from its current value.
+            </exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfTextStyleTableRecord.SetPriorSizeDirect(System.Double)">
+            <summary>Sets group 42 without touching <c>$TEXTSIZE</c>, used when <see cref="P:GeometryHelper.Dxf.DxfDatabase.Textsize"/> syncs the current style.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.FlagBits">
             <summary>Gets or sets the flags of the style's text generation (group 71), as AutoCAD's <c>FlagBits</c>: 2 backwards, 4 upside down.</summary>
@@ -68249,6 +68454,88 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.ViewTwist">
             <summary>Gets the twist of the view about its direction (group 50), as AutoCAD's <c>ViewTwist</c>, in radians.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.IsUcsAssociated">
+            <summary>
+            Gets or sets whether a user coordinate system is associated with the view (group 72), as AutoCAD's
+            <c>IsUcsAssociatedToView</c>: true when the view stores a UCS origin, axes, orthographic type, elevation and optional
+            named UCS handle (R2000 and later); false otherwise.
+            </summary>
+            <value>
+            Set true, writes group 72 of 1 with the UCS groups (110, 111, 112, optional 345, 79, 146); set false, writes 72 of 0
+            and removes any stored UCS groups. Setting the value the view already has changes nothing.
+            </value>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.UcsOrigin">
+            <summary>
+            Gets or sets the origin of the view's associated user coordinate system (groups 110, 120, 130) in world coordinates;
+            the world origin where the record gives none.
+            </summary>
+            <value>Set, associates a UCS with the view when none is associated yet and writes groups 110, 120 and 130.</value>
+            <exception cref="T:System.ArgumentException">Thrown when a coordinate set is not a finite number.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.UcsXAxis">
+            <summary>
+            Gets or sets the X axis of the view's associated user coordinate system (groups 111, 121, 131) in world coordinates;
+            the world X axis where the record gives none.
+            </summary>
+            <value>Set, associates a UCS with the view when none is associated yet and writes groups 111, 121 and 131.</value>
+            <exception cref="T:System.ArgumentException">Thrown when the direction set is not of finite numbers or has no length.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.UcsYAxis">
+            <summary>
+            Gets or sets the Y axis of the view's associated user coordinate system (groups 112, 122, 132) in world coordinates;
+            the world Y axis where the record gives none.
+            </summary>
+            <value>Set, associates a UCS with the view when none is associated yet and writes groups 112, 122 and 132.</value>
+            <exception cref="T:System.ArgumentException">Thrown when the direction set is not of finite numbers or has no length.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.UcsOrthographicType">
+            <summary>
+            Gets or sets the orthographic type of the view's associated user coordinate system (group 79), as AutoCAD's
+            <c>UcsOrthographic</c>; <see cref="F:GeometryHelper.Dxf.DxfOrthographicView.NonOrthoView"/> where the record gives none.
+            </summary>
+            <value>Set, associates a UCS with the view when none is associated yet and writes group 79.</value>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the value is not a defined <see cref="T:GeometryHelper.Dxf.DxfOrthographicView"/>.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.Elevation">
+            <summary>
+            Gets or sets the elevation of the view's associated user coordinate system (group 146), as AutoCAD's
+            <c>Elevation</c>; nought where the record gives none.
+            </summary>
+            <value>Set, associates a UCS with the view when none is associated yet and writes group 146.</value>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the elevation set is not a finite number.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.UcsHandle">
+            <summary>
+            Gets or sets the hexadecimal handle of the named UCS table record associated with the view (group 345); null when
+            the view has no named UCS.
+            </summary>
+            <value>
+            Set to a hexadecimal handle, associates a UCS with the view when none is associated yet and writes group 345; set to
+            null, empty or <c>"0"</c>, removes group 345.
+            </value>
+            <exception cref="T:System.ArgumentException">Thrown when a non-empty value is not a valid non-zero hexadecimal handle.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.UcsName">
+            <summary>
+            Gets or sets the name of the named user coordinate system associated with the view (the UCS table record referenced
+            by group 345), as AutoCAD's <c>UcsName</c> gives its id; null when the view names none.
+            </summary>
+            <value>
+            Set to the name of a record in the drawing's <see cref="P:GeometryHelper.Dxf.DxfDatabase.UcsTable"/>, writes its handle in group 345 (and
+            associates a UCS when none is associated yet); set to null or empty, clears group 345. On a view made in code, the
+            name is resolved against the file's UCS table when added to <see cref="T:GeometryHelper.Dxf.DxfViewTable"/>.
+            </value>
+            <exception cref="T:System.ArgumentException">Thrown when the UCS table has no record of the given name.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the view is erased, or set on a file older than R2000 (AC1015).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfViewTableRecord.LayerState">
             <summary>
@@ -69511,8 +69798,10 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.Zeros(System.String,System.Boolean,System.Boolean)">
             <summary>
-            The noughts left out of a decimal written with a point, as ezdxf leaves them out: nought itself as 0 where either is
-            left out; the leading noughts, so that 0.50 is .50; the trailing ones and the point after them, so that 12.50 is 12.5.
+            The noughts left out of a decimal written with a point, as AutoCAD 2021 leaves them out: leading suppression alone on
+            a zero value with decimals leaves the decimal part (<c>0.0000</c> is <c>.0000</c>), while trailing suppression or no
+            decimal point leaves <c>0</c>; non-zero leading zeros are dropped (<c>0.50</c> is <c>.50</c>) and trailing zeros with
+            their point are dropped (<c>12.50</c> is <c>12.5</c>).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimFormat.HasValue(System.String)">
@@ -71398,6 +71687,12 @@
             the objects of each class it lists. Nothing where the class is not listed, has no count, or the file is older than R2004.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.CurrentTrueColor">
+            <summary>
+            The true-colour (or colour-book) value of <c>$CECOLOR</c> kept in memory and written to R2004+ DWG; DXF holds
+            only the nearest index in group 62 as AutoCAD 2021 does. Cleared whenever <c>$CECOLOR</c> is set via header or index.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Open(System.String)">
             <summary>
             Opens a DXF file from a path.
@@ -72302,14 +72597,16 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.ImageDefWritten">
             <summary>
             An IMAGEDEF written into the drawing, made in code or brought with a copy: its class listed and counted, and the
-            variables of images (ACAD_IMAGE_VARS) made where the drawing has none, as AutoCAD 2021 gives a drawing it opens with
-            images: frames shown (70 of 1), pictures finely (71 of 1), no unit (72 of 0), its class listed.
+            variables of images (ACAD_IMAGE_VARS) made where the drawing has none, as AutoCAD 2021 makes them for a drawing
+            with images: frames shown (70 of 1), pictures finely (71 of 1), the unit of the drawing from <c>$INSUNITS</c> (72),
+            its class listed.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.ImageVariables(System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.ImageVariables">
             <summary>
             The variables of images (ACAD_IMAGE_VARS) made where the drawing has none: frames shown (70 of 1), pictures finely
-            (71 of 1), the unit given (72), its class listed and counted. Nothing where the drawing has them or no dictionary.
+            (71 of 1), the unit of the drawing from <c>$INSUNITS</c> (72), its class listed and counted. Nothing where the
+            drawing already has them or has no named object dictionary.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WipeoutVariables">
@@ -73125,6 +73422,9 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.Database">
             <summary>The drawing the file is opened as; null for a file that holds entities not yet in one.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.HasHeader">
+            <summary>Whether the file has a HEADER section.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddLayer(System.String,System.Int32,System.Nullable{System.Int32},System.String,System.Int32,System.Int32,System.Boolean)">
             <summary>
             Adds a LAYER record of a layer made in code: its name, flags, colour (below nought where it is off), true colour,
@@ -73140,12 +73440,16 @@
             or text; null where the file has no linetype table.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.AddTextStyle(System.String,System.Int32,System.Double,System.Double,System.Double,System.String,System.String)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.AddTextStyle(System.String,System.Int32,System.Double,System.Double,System.Double,System.String,System.String,System.Nullable{System.Double})">
             <summary>
             Adds a STYLE record of a text style made in code, as AutoCAD writes one: its name, flags, fixed height, width, slant
-            in degrees, generation flags 0, the last height 2.5, its font's file and its big font's; null where the file has no
-            text style table.
+            in degrees, generation flags 0, the last height (group 42: <paramref name="priorSize"/> when positive, else
+            <paramref name="height"/> when positive, else <c>$TEXTSIZE</c> when positive, else 2.5), its font's file and its big
+            font's; null where the file has no text style table.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.DefaultPriorSize">
+            <summary>The default last height (group 42) of a variable-height STYLE: positive <c>$TEXTSIZE</c>, else 2.5.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AddBlock(System.String,GeometryHelper.Geometry.GeoPoint3,System.Int32,System.Boolean,System.Boolean,System.String,GeometryHelper.Dxf.DxfItem@,System.Int32,System.String)">
             <summary>
@@ -73923,6 +74227,13 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.IsHard(System.Int32)">
             <summary>A hard pointer or a hard owner: 340 to 349, 360 to 369, 390 to 399, 480 and 481, as the DXF reference names them.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LayerStateRecords">
+            <summary>
+            The handles of the XRECORDs in <c>ACAD_LAYERSTATES</c> (including <c>ACAD_VIEWS_*</c> view layer snapshots):
+            AutoCAD 2021 purges layers and linetypes whose handles appear as soft pointers (330/331) in a layer state and
+            leaves the pointers dangling in the XRECORD. Null where the drawing has no layer states.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.NamedTable(System.Boolean,System.String,System.Int32)">
             <summary>The table whose record a group names by name, as <see cref="M:GeometryHelper.Dxf.DxfFile.CountUses"/> counts them; null for a group that names none.</summary>
         </member>
@@ -73973,6 +74284,9 @@
             whole before it is kept, and the first made kept, so that threads reading a drawing copied from at once find one item
             for each object.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.RefreshObjectIndex">
+            <summary>Rebuilds <see cref="F:GeometryHelper.Dxf.DxfFile._objectItems"/> after an in-place audit changes object handles, keeping existing items and wrappers.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ObjectGone(System.UInt64,GeometryHelper.Dxf.DxfFile.Rec)">
             <summary>
@@ -74107,6 +74421,27 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.Thumbnail">
             <summary>The bytes of the THUMBNAILIMAGE section: its groups 310 one after another; null where the file has none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AcadMlattDictionaryHandles">
+            <summary>
+            The handles of the <c>DICTIONARY</c> records in the OBJECTS section that contain an <c>ACAD_MLATT</c> entry
+            (multiline attribute round-trip from R2000 to R2013); empty on drawings that hold none.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.HasEmbeddedMTextAttribute">
+            <summary>Whether any <c>ATTDEF</c> or <c>ATTRIB</c> in BLOCKS or ENTITIES currently carries an inline embedded MTEXT (group 101).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>Records handles of unread object types left out when transcoding a DWG so audit treats pointers to them as live.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.HasSkippedHandles">
+            <summary>Whether this file carries handles of unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedHandles">
+            <summary>The handles of unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>; null when none were skipped.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.HasTables">
+            <summary>Whether the file has a TABLES section in which table records can be added.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Recovered(System.Byte[],System.Int32,System.String)">
             <summary>A file read from bytes <see cref="T:GeometryHelper.Dxf.DxfRecovery"/> has repaired, said in the log as from where they came.</summary>
         </member>
@@ -74130,11 +74465,70 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.BrokenEntries">
             <summary>
             The entries of the dictionaries of the OBJECTS section that are broken: a name (3) with no pointer (350 or 360) after
-            it, a pointer with no name before it, or a pointer that is not a handle (not hexadecimal, or nought). For each, the
-            dictionary's item, the index of its first group and how many groups it is, as <see cref="M:GeometryHelper.Dxf.DxfFile.RemoveGroupAt(GeometryHelper.Dxf.DxfItem,System.Int32)"/> counts them,
-            the name and the pointer (either null where there is none). In the order of the file, and in each dictionary from its
-            last entry back, so that they are taken out in that order. A pointer to an object the file does not hold is not
-            broken: AutoCAD writes those of objects it leaves out of a DXF, as those of AutoCAD Architecture.
+            it, a pointer with no name before it, a pointer that is not a handle (not hexadecimal, or nought), or a pointer to a
+            handle that no live record of the file holds (excluding handles of unread DWG object types recorded by
+            <see cref="M:GeometryHelper.Dxf.DxfFile.SetSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})"/>, which exist in the source DWG). For each, the dictionary's item, the index of its
+            first group and how many groups it is, as <see cref="M:GeometryHelper.Dxf.DxfFile.RemoveGroupAt(GeometryHelper.Dxf.DxfItem,System.Int32)"/> counts them, the name and the pointer (either
+            null where there is none). In the order of the file, and in each dictionary from its last entry back, so that they
+            are taken out in that order.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.String,System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Saves the file to <paramref name="path"/> while streaming out paired dictionary entries (name 3 + pointer
+            350/360 in OBJECTS) and persistent reactor entries (330 in <c>{ACAD_REACTORS</c>, dropping the brace group when
+            emptied) that point at handles in <paramref name="skipped"/> held by no live record, without copying or
+            modifying the in-memory file. XData (including 1005 handles) is left verbatim.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.IO.Stream,System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Saves the file to <paramref name="stream"/> while omitting dictionary entries and persistent reactors pointing
+            at handles in <paramref name="skipped"/> held by no live record, as <see cref="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.String,System.Collections.Generic.HashSet{System.UInt64})"/>
+            describes it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ToTextWithoutSkipped(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Gets the decoded text of the file as <see cref="M:GeometryHelper.Dxf.DxfFile.SaveWithoutSkipped(System.IO.Stream,System.Collections.Generic.HashSet{System.UInt64})"/> writes it,
+            without modifying the in-memory file.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.AbsentSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            The non-zero handles in <paramref name="skipped"/> that no live record across TABLES, BLOCKS, ENTITIES or
+            OBJECTS holds; null when none remain. Walks records in place without materialising section lists.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EachSliceWithoutSkipped(System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Action{System.Byte[],System.Int32,System.Int32})">
+            <summary>
+            Walks the byte slices of the file from <paramref name="from"/> as <see cref="M:GeometryHelper.Dxf.DxfFile.EachSlice(System.Int32,System.Action{System.Byte[],System.Int32,System.Int32})"/> does, omitting
+            skipped dictionary entries (in OBJECTS) and skipped persistent reactors (<c>{ACAD_REACTORS</c>) as each
+            record is streamed, so untouched runs are emitted verbatim without copying the file.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CollectSkippedDrops(GeometryHelper.Dxf.DxfFile.Rec,System.Boolean,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.ByteRange}@)">
+            <summary>
+            Finds the exact byte ranges of pairs to omit from <paramref name="record"/>: paired dictionary entries
+            (name 3 + pointer 350/360) in OBJECTS and <c>330</c> reactor entries inside <c>{ACAD_REACTORS</c> (plus the
+            opening and closing 102 lines when emptied) pointing at handles in <paramref name="absent"/>. Stops at group
+            1001 so extended data (including 1005 handles) is never altered.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WalkDictionaryEntries(GeometryHelper.Dxf.DxfFile.Rec,System.String@,System.Action{System.Int32,System.Int32,System.String,System.String})">
+            <summary>
+            Walks the <c>AcDbDictionary</c> name (3) and pointer (350/360) entries of one dictionary record, giving each
+            entry's group indices (or -1 when half of a pair is missing), name text and trimmed pointer text, and the
+            record's own handle (group 5).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.LiveHandles(System.Boolean)">
+            <summary>The non-zero handles of every live record across TABLES, BLOCKS, ENTITIES and OBJECTS, optionally including handles of unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)">
+            <summary>
+            Applies the handle, owner and <c>$HANDSEED</c> repairs computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> directly to
+            this open file in place, updating cached items and handle indexes.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Inside(GeometryHelper.Dxf.DxfFile.Section)">
@@ -74558,11 +74952,17 @@
         <member name="M:GeometryHelper.Dxf.DxfFont.GlyphOf(System.Int32)">
             <summary>The letter of a number, read once; null where the font has none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFont.GlyphOf(System.Int32,System.Boolean)">
+            <summary>The letter of a number, laid out vertically where <paramref name="vertical"/> is true; null where the font does not lay letters out vertically or has none.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFont.Glyph">
             <summary>A letter as it is drawn: the pen's last x, and the points of its ink, in the font's units.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFont.Glyph.Advance">
             <summary>How far the letter moves the pen along x: its last x.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFont.Glyph.AdvanceY">
+            <summary>How far the letter moves the pen along y when laid out vertically: its last y (nought for horizontal).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFont.Glyph.Xs">
             <summary>The x of each point of the letter's ink.</summary>
@@ -74600,21 +75000,22 @@
             its typeface alone, or one not found, each of which the drawing's entities lay out as they did with no fonts, the log
             saying so once a file at Debug; a file found but not read as a font is said once at Warn. A style of an SHX font and a
             big font (<see cref="P:GeometryHelper.Dxf.DxfTextStyleTableRecord.BigFontFileName"/>) found in those folders is measured as AutoCAD 2021
-            draws it (check F3), each letter from one font or the other as <see cref="M:GeometryHelper.Dxf.DxfFonts.Text(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double)"/> says; one whose big font is not
+            draws it (check F3), each letter from one font or the other as <see cref="M:GeometryHelper.Dxf.DxfFonts.Text(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double,System.Boolean,System.Double)"/> says; one whose big font is not
             found or read only where every letter is its main font's; and a TrueType style's big font is not drawn at all.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.#ctor(System.String)">
             <summary>The fonts of the folders of a search path, separated by semicolons, those of no name passed over.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFonts.FontOf(GeometryHelper.Dxf.DxfTextStyleTableRecord,GeometryHelper.Dxf.DxfFonts.Big@)">
+        <member name="M:GeometryHelper.Dxf.DxfFonts.FontOf(GeometryHelper.Dxf.DxfTextStyleTableRecord,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean)">
             <summary>
             The font of a style, and the big font beside it, null where the style names none or its font is a TrueType font,
             whose big font AutoCAD 2021 does not draw (check F3); null where it is not measured: a font of shapes, one written
-            down the page, one not found or not read, a big font, and a TrueType font that is not the face AutoCAD 2021 draws
-            the style in (check F2): one of another typeface, bold or italic than the style's <see cref="T:GeometryHelper.Dxf.DxfFontDescriptor"/>
-            (arial.ttf for Arial bold, which AutoCAD draws in arialbd.ttf), or a collection of a style of no typeface, which
-            AutoCAD does not load.
+            down the page unless <paramref name="allowVertical"/> is true and the font is SHX (a TrueType style forced vertical
+            is left unmeasured; AutoCAD draws its letters horizontally and justifies by the vertical rule), one not found or not
+            read, a big font, and a TrueType font that is not the face AutoCAD 2021 draws the style in (check F2): one of
+            another typeface, bold or italic than the style's <see cref="T:GeometryHelper.Dxf.DxfFontDescriptor"/> (arial.ttf for Arial bold, which
+            AutoCAD draws in arialbd.ttf), or a collection of a style of no typeface, which AutoCAD does not load.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFonts.BigOf(System.String)">
@@ -74647,22 +75048,25 @@
             CFF outlines.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFonts.Text(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double)">
+        <member name="M:GeometryHelper.Dxf.DxfFonts.Text(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Double,System.Double,System.Boolean,System.Double)">
             <summary>
-            The letters of the words of a TEXT, ATTRIB or ATTDEF measured in a font, as AutoCAD 2021 lays them out: %%c, %%d and
-            %%p the diameter, degree and plus-minus signs (U+2205, U+00B0 and U+00B1 of a unifont, 129, 127 and 128 of a font of
-            shapes, and of a TrueType font U+00B0, U+00B1 and its U+2205, else its U+00D8), %%% a per cent sign, %%nnn the letter
-            of that number; a letter the font has not drawn as its question mark. Beside a big font that is read, each letter
-            from the font or the big font as <see cref="M:GeometryHelper.Dxf.DxfFonts.Pick(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{System.Int32},System.Int32,GeometryHelper.Dxf.DxfFont@,System.Int32@,System.Int32@)"/> says, a letter neither has drawn as the big font's question mark
-            where it has one and else the font's, and the first letter of the font after letters of the big font that puts its
-            pen down where it starts inked too where they began, as AutoCAD 2021 boxes it (check F3): txt and gbcbig "中A" 4
-            high from 0, not from 中's ink at 0.529, and " 中A" from 4. Null where a big font beside it that is not read would
-            draw a letter, a TrueType font has not one, and for words of %%u, %%o or %%k, whose lines AutoCAD 2021 boxes them by
-            (txt "%%u%%oA" 4 high centred on -1.4, not on the -1.333 of its letter), which are not measured; but those of %%u
-            and %%o of a TrueType font, which AutoCAD does not box them by (check F1a, Arial "%%u%%oA" centred as "A").
+            The letters of the words of a TEXT, ATTRIB or ATTDEF measured in a font, as AutoCAD 2021 lays them out:
+            %%c, %%d and %%p the diameter, degree and plus-minus signs (U+2205, U+00B0 and U+00B1 of a unifont, 129,
+            127 and 128 of a font of shapes, and of a TrueType font U+00B0, U+00B1 and its U+2205, else its U+00D8),
+            %%% a per cent sign, %%nnn (one to three digits) the letter of that number (code 0 skipped in an SHX font,
+            kept for TrueType), a trailing %% or an unknown %% prefix stripped (and the letter after it too beside a
+            big font), and a letter the font has not drawn as its question mark. Beside a big font that is read, each
+            letter from the font or the big font as <see cref="M:GeometryHelper.Dxf.DxfFonts.Pick(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{System.Int32},System.Int32,GeometryHelper.Dxf.DxfFont@,System.Int32@,System.Int32@)"/> says, a letter neither has drawn as the big
+            font's question mark where it has one and else the font's, and the first letter of the font after letters
+            of the big font that puts its pen down where it starts inked too where they began, as AutoCAD 2021 boxes
+            it (check F3): txt and gbcbig "中A" 4 high from 0, not from 中's ink at 0.529, and " 中A" from 4. Null where
+            a big font beside it that is not read would draw a letter, a TrueType font has not one, and for words of
+            %%u, %%o or %%k, whose lines AutoCAD 2021 boxes them by (txt "%%u%%oA" 4 high centred on -1.4, not on the
+            -1.333 of its letter), which are not measured; but those of %%u and %%o of a TrueType font, which AutoCAD
+            does not box them by (check F1a, Arial "%%u%%oA" centred as "A").
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFonts.Drawn(GeometryHelper.Dxf.DxfTextLine,GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{GeometryHelper.Dxf.DxfFonts.Letter},System.Double,System.Double,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFonts.Drawn(GeometryHelper.Dxf.DxfTextLine,GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{System.Int32},System.Collections.Generic.List{GeometryHelper.Dxf.DxfFonts.Letter},System.Double,System.Double,System.Boolean,System.Boolean)">
             <summary>
             Adds letters to a line, each drawn from a font or the big font beside it as <see cref="M:GeometryHelper.Dxf.DxfFonts.Pick(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Collections.Generic.List{System.Int32},System.Int32,GeometryHelper.Dxf.DxfFont@,System.Int32@,System.Int32@)"/> says, at a width
             factor and height, or as each letter of an MTEXT is drawn where they are given; false where one is not measured. A
@@ -75323,7 +75727,8 @@
             <summary>
             Arcs of the circle of an ARC, or elliptical arcs of the ellipse of an ELLIPSE, overlapping or with gaps between them,
             joined counter-clockwise from the source's start as AutoCAD's JOIN joins them: the source run on to the far end of
-            each, or back to its start where it reaches over the source's start; refused where they would make the whole curve.
+            each, or back to its start where it reaches over the source's start; an ARC is refused where they would make the whole
+            circle (which AutoCAD turns into a CIRCLE), while an ELLIPSE closes into a whole ELLIPSE keeping its start parameter.
             Several are taken in the order of their starts counter-clockwise from the source's end, the lower index first where
             two start at one angle, so that the result does not hang on the order they are given in.
             </summary>
@@ -75856,6 +76261,17 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfNurbs.End">
             <summary>The parameter at the end: the knot of index count of the control points.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfNurbs.ControlPoints">
+            <summary>The control points of the spline, in the world.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfNurbs.Area(GeometryHelper.Geometry.GeoVector3,GeometryHelper.Geometry.GeoVector3)">
+            <summary>
+            The area enclosed by the spline in the plane of the orthonormal axes <paramref name="u"/> and <paramref name="v"/>,
+            by Green's theorem over each knot span with the origin shifted to the first control point and an open spline closed by
+            the chord from its end to its start. Polynomial pieces of degree up to 20 are integrated exactly by the 20-point
+            Gauss-Legendre rule; rational or higher-degree spans are halved adaptively until they settle.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfNurbs.Length">
             <summary>The length of the whole spline.</summary>
@@ -76909,8 +77325,20 @@
         <member name="M:GeometryHelper.Dxf.DxfRecovery.IsEntity(System.String)">
             <summary>Whether a type is one of AutoCAD's own entities.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfRecovery.RecordEdit">
+            <summary>An in-place handle and/or owner edit computed for one record of a section during <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/>.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.Handles">
             <summary>The handles of the records as the file stands after the repairs, to tell whether a pointer names a record.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdits">
+            <summary>The in-place record handle/owner edits collected by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> when <c>fix</c> is true.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.NewHandseed">
+            <summary>The <c>$HANDSEED</c> target computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> when <c>fix</c> is true; 0 where unchanged.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.MaxHandle">
+            <summary>The greatest handle in the file after repairs.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.Bytes">
             <summary>The bytes to be read: the file's own where nothing was repaired.</summary>
@@ -76923,6 +77351,15 @@
             Reads a file tolerantly and adds what it found to the repairs, each fixed or only found; the bytes written again where
             anything was fixed. The numbers are looked at only where asked, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> looks at those of
             the entities itself.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Checks an already-open drawing's handles, owners and <c>$HANDSEED</c> for <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/>; when
+            <paramref name="fix"/> is true, records the in-place edits (<see cref="P:GeometryHelper.Dxf.DxfRecovery.RecordEdits"/> and <see cref="P:GeometryHelper.Dxf.DxfRecovery.NewHandseed"/>)
+            for <see cref="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)"/> to apply directly to the open file. Handles in
+            <paramref name="skippedHandles"/> (unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>) are treated as
+            live when checking record owners.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRecovery.Find(GeometryHelper.Dxf.DxfRecovery.Record,System.Int32,System.Boolean)">
@@ -77168,7 +77605,10 @@
         <member name="M:GeometryHelper.Dxf.DxfShxFont.GlyphOf(System.Int32)">
             <summary>The letter of a number, drawn once; null where the font has none.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfShxFont.Draw(System.Int32,GeometryHelper.Dxf.DxfShxFont.Pen)">
+        <member name="M:GeometryHelper.Dxf.DxfShxFont.GlyphOf(System.Int32,System.Boolean)">
+            <summary>The letter of a number, drawn once horizontally or vertically (applying opcode 14 commands); null where the font has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfShxFont.Draw(System.Int32,GeometryHelper.Dxf.DxfShxFont.Pen,System.Boolean)">
             <summary>Draws a shape where the pen stands, its pen put down first, as a letter and each shape within it start.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfShxFont.Arguments(System.Int32)">
@@ -77177,7 +77617,7 @@
         <member name="M:GeometryHelper.Dxf.DxfShxFont.Octant(System.Byte)">
             <summary>The octants of an arc, a byte of a sign and a size: its high bit clockwise, its low seven the first octant (high half) and their count.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfShxFont.Stretched(System.Int32,GeometryHelper.Dxf.DxfShxFont.Pen,System.Int32,System.Int32,System.Int32,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfShxFont.Stretched(System.Int32,GeometryHelper.Dxf.DxfShxFont.Pen,System.Int32,System.Int32,System.Int32,System.Int32,System.Boolean)">
             <summary>
             Draws a shape of an extended big font as AutoCAD 2021 draws <c>7 0 hi lo x y width height</c> (check F3): from the pen
             moved by the base point, its cell (the font's width by its height above) stretched to the box, then the pen put back
@@ -77588,7 +78028,10 @@
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextLine.Advance">
-            <summary>The pen's place after the last letter.</summary>
+            <summary>The pen's place along x after the last letter.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfTextLine.AdvanceY">
+            <summary>The pen's place along y after the last letter when laid out vertically (nought for horizontal).</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfTextLine.HasInk">
             <summary>Whether any letter leaves ink.</summary>
@@ -77653,7 +78096,7 @@
             <summary>Marks the line drawn beside a big font, which <see cref="M:GeometryHelper.Dxf.DxfTextLine.AlignmentBox(System.Double@,System.Double@,System.Double@,System.Double@)"/> boxes as AutoCAD 2021 boxes one (check F3).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTextLine.Dot(System.Double,System.Double)">
-            <summary>Takes a point, in the drawing's units along the line, into the box of the ink.</summary>
+            <summary>Takes a point, in the drawing's units along the line, into the box of the ink (slanting by <see cref="F:GeometryHelper.Dxf.DxfTextLine._slant"/> for vertical text).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTextLine.Words(System.Double,System.Double)">
             <summary>Takes a letter's ink, from its bottom to its top, into the ink of the words: a space's into that of the spaces since the last letter, which the next letter that is no space takes in.</summary>
@@ -78176,6 +78619,49 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Say(System.Collections.Generic.IList{System.String})">
             <summary>Tells what was left out and what was replaced, a sentence each, the kinds in order.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsMTextAttributeEntity(System.String)">
+            <summary>Whether <paramref name="entityType"/> is an attribute entity (<c>ATTDEF</c> or <c>ATTRIB</c>) that can hold an inline embedded MTEXT.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HasEmbeddedMTextAttribute``1(System.Collections.Generic.IEnumerable{``0},System.Func{``0,System.String},System.Func{``0,System.Int32,System.Boolean})">
+            <summary>
+            Whether any record in <paramref name="records"/> is an <c>ATTDEF</c> or <c>ATTRIB</c> carrying an inline
+            embedded MTEXT (group code 101). Used by <see cref="T:GeometryHelper.Dwg.DwgWriter"/>; <see cref="T:GeometryHelper.Dxf.DxfFile"/> scans its section
+            slots directly using <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.IsMTextAttributeEntity(System.String)"/> and <see cref="F:GeometryHelper.Dxf.DxfVersionConverter.EmbeddedMTextGroupCode"/> to avoid
+            allocating a record list on save.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.StripRoundTripHeight``1(System.Collections.Generic.IList{``0},System.Int32,System.Int32,System.Func{``0,System.Int32},System.Func{``0,System.String},System.Boolean@)">
+            <summary>
+            Removes every <c>102 ACAD_MATT_HEIGHT</c> marker (and its immediately following <c>140</c> value, if present)
+            from an <c>ACAD_XREC_ROUNDTRIP</c> XRECORD's data range [<paramref name="start"/>, <paramref name="end"/>),
+            returning whether any marker was removed and setting <paramref name="hasOtherData"/> to whether any other
+            data groups remain in that range. Shared by <see cref="T:GeometryHelper.Dxf.DxfDatabase"/> and <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ReassembleOneMTextAttribute(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Action{System.String},System.Action,System.Action,System.Action,System.Action{System.Int32,System.Int32,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue}})">
+            <summary>
+            Reassembles one <c>ACAD_MLATT</c> multiline attribute in canonical order: parses the XRECORD, erases each
+            split <c>_002</c>+ helper entity, removes <c>ACAD_MLATT</c>, strips <c>ACAD_MATT_HEIGHT</c> from
+            <c>ACAD_XREC_ROUNDTRIP</c>, releases the owner's extension dictionary when empty, and restores the inline
+            embedded MTEXT on the owner. Shared by <see cref="T:GeometryHelper.Dxf.DxfDatabase"/> and <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ParseAcadMlatt(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Int32@,System.Int32@,System.Collections.Generic.List{System.String}@,System.String@,System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue}@)">
+            <summary>
+            Parses an <c>ACAD_MLATT</c> XRECORD's groups as AutoCAD 2021 writes them for R2000 (AC1015) to R2013 (AC1027):
+            attribute type (4 for ATTDEF, 2 for ATTRIB), lock flag, count and soft-pointer handles (340) of the split helper
+            entities, original tag (2), literal <c>1 Embedded Object</c> marker, and the embedded MTEXT groups after it.
+            Shared by both <see cref="T:GeometryHelper.Dxf.DxfVersionConverter"/> and <see cref="T:GeometryHelper.Dxf.DxfDatabase"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MTextAttributes">
+            <summary>
+            Converts multiline attributes between AutoCAD 2018's inline embedded MTEXT (<c>101 Embedded Object</c>) and
+            AutoCAD 2008-2017's <c>ACAD_MLATT</c> round-trip representation (split single-line <c>_001</c>/<c>_002</c>/...
+            entities with <c>ACAD_MLATT</c> and <c>ACAD_XREC_ROUNDTRIP</c> in the first entity's extension dictionary), which
+            AutoCAD 2021 writes and reassembles across R2000 (AC1015) through R2013 (AC1027).
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MLeadersVersion">
             <summary>
             Gives each multileader and each multileader style of a drawing saved before R2010 the extended data of the application
@@ -78474,13 +78960,6 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FitCount(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Boolean)">
             <summary>Gives the groups of a spline edge the fit count the version writes, before its tangents (12, 13) or at its end; one with fit points as it is.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Columns(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>
-            Gives an MTEXT of R2018 in columns, whose columns are an embedded object after its text, the form of R2013 and
-            before: the columns' type, count, width, gutter and heights in its extended data of ACAD
-            (<c>ACAD_MTEXT_COLUMN_INFO_BEGIN</c>), the embedded object out. An MTEXT with no embedded object as it is.
-            </summary>
-        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.AppendAcadXData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
             <summary>Appends <paramref name="data"/> to the record's <c>ACAD</c> extended data application, creating one if absent.</summary>
         </member>
@@ -78505,7 +78984,10 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ColumnHeight(GeometryHelper.Dxf.DxfVersionConverter.Record)">
-            <summary>Gives an MTEXT going to R2007 or later the height of its column (46) AutoCAD writes after its width (41), a nought where it has none.</summary>
+            <summary>
+            Gives an MTEXT going to R2007 or later the height of its column (46) AutoCAD writes after its width (41): from its
+            <c>ACAD_MTEXT_DEFINED_HEIGHT</c> extended data when present (stripping that pre-R2007 block), else nought.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.BackgroundData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32)">
             <summary>
@@ -78963,6 +79445,85 @@
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.StyleVersion(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>Gives a table style the group 280 R2010 and later write first in it, after its subclass marker (the version of its data, nought), where it has none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplitColumns">
+            <summary>
+            Converts R2018 multi-column MTEXT entities (embedded object <c>101</c>) to the pre-R2018 form
+            (<c>ACAD_MTEXT_COLUMN_INFO_BEGIN</c>, single-column group <c>41</c>, optional sibling MTEXT entities linked by
+            <c>ACAD_MTEXT_COLUMNS_BEGIN</c>, and <c>ACAD_MTEXT_DEFINED_HEIGHT_BEGIN</c> plus <c>ACDB_RECOMPOSE_DATA</c>
+            below R2007), and preserves positive group <c>46</c> in <c>ACAD_MTEXT_DEFINED_HEIGHT_BEGIN</c> for any MTEXT
+            saved below R2007. Content splitting across columns counts paragraphs, not wrapped lines, so it is approximate;
+            AutoCAD reflows the text on open.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ColumnsDown(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Record},System.Collections.Generic.List{System.String})">
+            <summary>
+            Gives one MTEXT of R2018 in columns its pre-R2018 form and appends any overflow column siblings to
+            <paramref name="siblings"/>; for any MTEXT without an embedded object going below R2007, moves a positive
+            group <c>46</c> to <c>ACAD_MTEXT_DEFINED_HEIGHT</c> extended data before <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.Trim(GeometryHelper.Dxf.DxfVersionConverter.Record,System.String)"/> removes group
+            <c>46</c>. When <paramref name="recompose"/> is non-null, records the primary handle of every MTEXT that
+            carries <c>ACAD_MTEXT_COLUMN_INFO</c> for <c>ACDB_RECOMPOSE_DATA</c>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ListMTextsForRecompose(System.Collections.Generic.List{System.String})">
+            <summary>
+            Lists primary column MTEXT handles in the root dictionary's <c>ACDB_RECOMPOSE_DATA</c> XRECORD (group
+            <c>330</c>, ordered by <see cref="M:GeometryHelper.Dxf.DxfTable.CompareHandles(System.String,System.String)"/>), creating the XRECORD where absent, so AutoCAD
+            2021 recomposes columns when opening a pre-R2007 DXF.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MergeRecomposeHandles(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{System.String})">
+            <summary>Merges <paramref name="wanted"/> into an existing <c>ACDB_RECOMPOSE_DATA</c> XRECORD's <c>330</c> list.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplitColumnContents(System.String,System.Boolean,System.Boolean,System.Int32,System.Double,System.Collections.Generic.List{System.Double},System.Double,System.Double)">
+            <summary>
+            Splits an MTEXT's contents across columns so that concatenating the returned chunks reproduces
+            <paramref name="text"/> verbatim: explicit <c>\N</c> column breaks first, else paragraph (<c>\P</c>/<c>^J</c>)
+            overflow against each column's height. Paragraph counting does not measure line wrapping, so the split is
+            approximate and AutoCAD reflows the text on open.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplitOnExplicitColumnBreaks(System.String)">
+            <summary>Splits <paramref name="text"/> after each unescaped <c>\N</c>, keeping <c>\N</c> at the end of its chunk.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.SplitParagraphs(System.String)">
+            <summary>Splits <paramref name="text"/> after each unescaped <c>\P</c> or <c>^J</c> that is followed by more text.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ExtractSiblingTemplate(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Extracts a clean copy of the entity and MTEXT body groups (no XData and no header 102 blocks) for cloning sibling column MTEXTs.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MakeColumnSibling(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.String,System.String,GeometryHelper.Geometry.GeoVector3,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Creates one sibling column MTEXT record from <paramref name="templateGroups"/> at <paramref name="offset"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.BuildDefinedHeightXData(System.String)">
+            <summary>Builds the pre-R2007 <c>ACAD_MTEXT_DEFINED_HEIGHT_BEGIN</c>..END extended data block.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.HasAcadBlock(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.String)">
+            <summary>Whether the record's extended data already contains a <c>1000</c> marker with value <paramref name="marker"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TakeDefinedHeightXData(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>
+            Reads and removes <c>ACAD_MTEXT_DEFINED_HEIGHT_BEGIN</c>..END from <paramref name="groups"/> (dropping an
+            <c>ACAD</c> application left empty); returns the height string or null if absent.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.RemoveEmptyAcadApp(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group})">
+            <summary>Removes an <c>1001 ACAD</c> extended data header if no data groups remain under it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ColumnOffset(System.Int32,System.Int32,System.Int32,System.Boolean,System.Double,System.Double)">
+            <summary>
+            Computes the signed offset along the MTEXT direction for column <paramref name="columnIndex"/> (0-based) of
+            <paramref name="columnCount"/> columns relative to the R2018 anchor point.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.MTextDirection(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32)">
+            <summary>Unit direction vector of an MTEXT from its groups <c>11/21/31</c>, else angle <c>50</c> in its normal's plane, else world X.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.FormatReal(System.Double)">
+            <summary>Formats a real value in DXF style (exact round-trip digits via <see cref="M:GeometryHelper.Export.Numbers.Exact(System.Double)"/>, with <c>.0</c> on whole numbers).</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ShiftMTextLocation(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32,GeometryHelper.Geometry.GeoVector3)">
+            <summary>Translates an MTEXT's insertion point (<c>10/20/30</c>) by <paramref name="delta"/>, leaving unchanged axes untouched.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.JoinColumns">
             <summary>
             Joins the MTEXTs of the columns of an MTEXT that is in columns by the extended data of ACAD, the form of R2013 and
@@ -78971,6 +79532,9 @@
             as they stand (each column keeps the space it ended at: "One two " and "three four"), and out of the drawing
             (not told: AutoCAD makes them one text too). The list of handles goes with them.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ReadColumnInfoOffsetParams(System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Double@,System.Double@,System.Boolean@)">
+            <summary>Reads column width (<c>48</c>), gutter (<c>49</c>), and reversed flag (<c>78</c>) from <c>ACAD_MTEXT_COLUMN_INFO</c>.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.TextOf(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>The text of an MTEXT: its groups 3, each a piece of 250 characters, and its group 1, the last.</summary>
@@ -78983,11 +79547,22 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ColumnsUp(GeometryHelper.Dxf.DxfVersionConverter.Record)">
             <summary>
-            Gives an MTEXT of the extended data of R2013 and before its columns as the embedded object of R2018 (group 101 on, after
-            its text): the attachment (70), direction (10) and location (11) of the MTEXT, the width of all the columns (40, which
-            the MTEXT's own 41 is given too), the height it was defined at (41), the type (71), count (72), width (44), gutter (45),
-            whether the height is automatic (73) and the flow reversed (74), and a height (46) for each column the extended data
-            gives one. The extended data of the columns go. An MTEXT with none is as it is.
+            Gives an MTEXT of the extended data of R2013 and before its columns as the embedded object of R2018 (group
+            101 on, after its text): the attachment (70), direction (10) and location (11) of the MTEXT, the width of
+            all the columns (40 and 42, which the MTEXT's own 41 is given too), the height it was defined at (41), an
+            estimated actual height (43, counting paragraphs when no existing 43 is present; AutoCAD recomputes on
+            open), the type (71), count (72), width (44), gutter (45), whether the height is automatic (73) and the flow
+            reversed (74), and a height (46) for each column the extended data gives one. The extended data of the
+            columns go. An MTEXT with none is as it is.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ExistingActualHeight(GeometryHelper.Dxf.DxfVersionConverter.Record)">
+            <summary>Reads an MTEXT's existing actual height (group <c>43</c> in <c>AcDbMText</c>); nought where absent.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfVersionConverter.ComputeColumnsActualHeight(GeometryHelper.Dxf.DxfVersionConverter.Record,System.Collections.Generic.List{GeometryHelper.Dxf.DxfVersionConverter.Group},System.Int32,System.Int32)">
+            <summary>
+            Estimates the embedded actual height (group <c>43</c>) for an MTEXT upgraded to R2018: the tallest existing
+            group <c>43</c> across its columns if present, else the tallest paragraph-counted column content height.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.Whole(System.String,System.Int32)">
@@ -79893,7 +80468,7 @@
             says. Set false, the MTEXT
             taken out, the text keeping its first line, as an attribute of one line (71 of 1).
             </value>
-            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased, or set true in a file older than R2018 (AC1032).</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased, or set true in a file older than R2000 (AC1015).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfAttributeDefinition.MTextAttributeDefinition">
             <summary>
@@ -79910,7 +80485,7 @@
             one line.</value>
             <exception cref="T:System.ArgumentNullException">Thrown when null is set on a definition of several lines.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the MTEXT's text style is not in the file's text style table.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased, or set in a file older than R2018 (AC1032).</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the definition is erased, or set in a file older than R2000 (AC1015).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfAttributeDefinition.UpdateMTextAttributeDefinition">
             <summary>
@@ -80032,7 +80607,7 @@
             context too, as <see cref="P:GeometryHelper.Dxf.DxfAttributeReference.MTextAttribute"/> says; made of one, its contexts are left as they are, as AutoCAD 2021
             leaves them (check D35b).
             </value>
-            <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased, or set true in a file older than R2018 (AC1032).</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased, or set true in a file older than R2000 (AC1015).</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfAttributeReference.MTextAttribute">
             <summary>
@@ -80068,7 +80643,7 @@
             <exception cref="T:System.ArgumentNullException">Thrown when null is set on an attribute of several lines: set
             <see cref="P:GeometryHelper.Dxf.DxfAttributeReference.IsMTextAttribute"/> false to make it one of one line.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the MTEXT's text style is not in the file's text style table.</exception>
-            <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased, or set in a file older than R2018 (AC1032).</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the attribute is erased, or set in a file older than R2000 (AC1015).</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfAttributeReference.UpdateMTextAttribute">
             <summary>
@@ -80564,6 +81139,12 @@
             turn: of its first cell alone, or of every cell of a MINSERT.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.TryClipBounds(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Geometry.GeoPoint2@,GeometryHelper.Geometry.GeoPoint2@)">
+            <summary>
+            Computes the 2D bounds of the block's placed geometry in a clip coordinate system, reusing <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Box(GeometryHelper.Geometry.GeoTransform3,System.Boolean)"/>;
+            false when the block has no measurable geometry or the transformation cannot be applied.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeToOwnerSpace">
             <summary>
             Explodes the INSERT into the block it is in, as AutoCAD's <c>ExplodeToOwnerSpace</c>: the entities
@@ -80855,7 +81436,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.DropEmbeddedBefore(GeometryHelper.Dxf.DxfBlockTableRecord)">
-            <summary>A drawing older than R2018 has no MTEXT embedded in an ATTRIB: its text's part keeps the words of its group 1.</summary>
+            <summary>A drawing older than R2000 (AC1015) has no MTEXT embedded in an ATTRIB: its text's part keeps the words of its group 1.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfBlockReference.GroupOrder">
             <inheritdoc/>
@@ -82595,7 +83176,7 @@
             <summary>
             Refuses a text style the file of the block has not, unless the entity is a copy of another drawing that has it, which
             is copied with it; and leaves out the embedded MTEXT (101) of an attribute added to
-            a drawing older than R2018, which has no such object, its text's part keeping the words of its group 1.
+            a drawing older than R2000 (AC1015), which has no such object, its text's part keeping the words of its group 1.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDBText.WrittenTextStyle">
@@ -82629,7 +83210,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetText(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[])">
             <summary>Sets groups of the text's part in one writing of the record, as <see cref="M:GeometryHelper.Dxf.DxfDBText.SetText(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[])"/> does.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Rewrite(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[],System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Nullable{System.Int32})">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Rewrite(System.Collections.Generic.KeyValuePair{System.Int32,System.String}[],System.String,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Nullable{System.Int32},System.Nullable{System.Int32})">
             <summary>
             Writes the own part of an ATTRIB or ATTDEF anew in one writing: the groups given set in the part their code belongs
             to, and the lock of its position (the 280 after the tag) set where one is given; every other group kept as it was.
@@ -82668,7 +83249,10 @@
             of its embedded object, with the attribute's look; null for an attribute of one line.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.SetMText(GeometryHelper.Dxf.DxfMText,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.RestoreEmbeddedMText(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
+            <summary>Restores the embedded MTEXT read from an <c>ACAD_MLATT</c> round-trip record on opening.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBText.SetMText(GeometryHelper.Dxf.DxfMText,System.Boolean,System.Boolean,System.Nullable{System.Int32})">
             <summary>
             Makes the attribute of several lines, of an MTEXT, as AutoCAD's <c>MTextAttribute</c> setter and ezdxf's
             <c>set_mtext</c> do: the MTEXT's own groups embedded after a 101, those AutoCAD always writes put in where it lacks
@@ -82691,7 +83275,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.SetSeveral(System.Boolean)">
             <summary>
             Makes the attribute of several lines or of one, as AutoCAD's <c>IsMTextAttribute</c> setter does: of several, an MTEXT
-            made of its value where its text stands, as <see cref="M:GeometryHelper.Dxf.DxfDBText.SetMText(GeometryHelper.Dxf.DxfMText,System.Boolean)"/> embeds one; of one, its embedded MTEXT taken out,
+            made of its value where its text stands, as <see cref="M:GeometryHelper.Dxf.DxfDBText.SetMText(GeometryHelper.Dxf.DxfMText,System.Boolean,System.Boolean,System.Nullable{System.Int32})"/> embeds one; of one, its embedded MTEXT taken out,
             its text's part keeping the words of its group 1 (a definition the first line of its MTEXT's words), its 71 the type
             of one line. Nothing where it is as asked.
             </summary>
@@ -82711,7 +83295,7 @@
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.Several">
-            <summary>Refuses an attribute of several lines in a file older than R2018 (AC1032), which has no MTEXT embedded in one.</summary>
+            <summary>Refuses an attribute of several lines in a file older than R2000 (AC1015), which has no MTEXT or OBJECTS section to hold one.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.EmbeddedTail">
             <summary>The groups of the attribute's embedded MTEXT, after its 101; null where it has none.</summary>
@@ -82905,12 +83489,16 @@
             </summary>
             <exception cref="T:System.InvalidOperationException">Thrown, with no font, as <see cref="P:GeometryHelper.Dxf.DxfEntity.GeometricExtents"/> throws.</exception>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.ExtentsOf(GeometryHelper.Dxf.DxfTextLine)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.ExtentsOf(GeometryHelper.Dxf.DxfTextLine,System.Boolean)">
             <summary>
             The box the words <paramref name="line"/> holds fill as the text stands, as <see cref="P:GeometryHelper.Dxf.DxfDBText.GeometricExtents"/> gives it:
-            the box of their ink upright, its four corners slanted by <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/>, turned and placed at its
+            for horizontal text, the box of their ink upright with its four corners slanted by <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/>; for vertical
+            text, the box of their ink points already slanted by <see cref="P:GeometryHelper.Dxf.DxfDBText.Oblique"/>; turned and placed at its
             <see cref="P:GeometryHelper.Dxf.DxfDBText.Position"/>.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfDBText.DrawingFonts">
+            <summary>The font resolver of the drawing holding this text (or the drawing it was copied from).</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBText.TryArialExtents(GeometryHelper.Geometry.GeoAabb3@)">
             <summary>
@@ -82921,7 +83509,7 @@
             (<see cref="P:GeometryHelper.Dxf.DxfDBText.IsMeasured"/>).
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Words(System.Double,System.Double,GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Words(System.Double,System.Double,GeometryHelper.Dxf.DxfFont@,GeometryHelper.Dxf.DxfFonts.Big@,System.Boolean@)">
             <summary>
             The text's words measured in the SHX or TrueType font of its style at a height and width factor, where its drawing's
             <see cref="P:GeometryHelper.Dxf.DxfDatabase.FontSearchPath"/> finds it, a copy in no file measured in the drawing it was copied from; null
@@ -83012,7 +83600,7 @@
         <member name="M:GeometryHelper.Dxf.DxfDBText.Refit">
             <summary>The height of an aligned text, or the width factor of a fitted one, worked out anew after its first point is set, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out; nothing for a text of another justification, whose first point is its own.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Placed(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Double,GeometryHelper.Dxf.DxfTextLine)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Placed(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.String,System.Int32,System.Int32,System.Double,System.Double,System.Double,System.Double,System.Double,GeometryHelper.Dxf.DxfTextLine,System.Boolean)">
             <summary>
             Where a text's first point stands, in the system of its plane, for its words held by its second point as its modes
             say, turned by an angle in degrees, as <see cref="M:GeometryHelper.Dxf.DxfDBText.Realign"/> works it out; null for modes AutoCAD has no place for, for
@@ -83022,11 +83610,14 @@
             they are.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfDBText.Fit(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Int32,System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3)">
+        <member name="M:GeometryHelper.Dxf.DxfDBText.Fit(GeometryHelper.Dxf.DxfFont,GeometryHelper.Dxf.DxfFonts.Big,System.Int32,System.Double,System.Double,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,System.Boolean)">
             <summary>
             The height of an aligned text, or the width factor of a fitted one, its two points apart over the right of the box of
-            its words gives the one it has, as AutoCAD 2021 gives them (check F1a): "ABC" of txt.shx 4 high aligned on two points
-            30 apart is 11.25 high. Left as it is where its words have no box, or reach no way right, or its points are one.
+            its words (or over the downward reach <c>-bottom</c> for a vertical aligned text) gives the one it has, as AutoCAD 2021
+            gives them (check F1a): "ABC" of txt.shx 4 high aligned on two points 30 apart is 11.25 high. Left as it is where its
+            words have no box, or reach no way along its axis, or its points are one, or a vertical text is fitted (left as given;
+            AutoCAD 2021 multiplies group 41 by <c>(apart / -bottom)^2</c> on each fit: 2.25, 0.5625 and 9 for txt.shx "AB1" at
+            60, 30 and 120 apart).
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDefaultLightingType">
@@ -85361,7 +85952,8 @@
         <member name="M:GeometryHelper.Dxf.DxfEntity.SetDatabaseDefaults(GeometryHelper.Dxf.DxfDatabase)">
             <summary>
             Gives the entity the look a drawing gives new entities, as AutoCAD's <c>SetDatabaseDefaults</c>: the layer
-            (<c>$CLAYER</c>), colour (<c>$CECOLOR</c>), linetype (<c>$CELTYPE</c>) and, in a drawing of R2000 or later,
+            (<c>$CLAYER</c>), colour (<c>$CECOLOR</c>, including a true colour from <see cref="P:GeometryHelper.Dxf.DxfDatabase.CurrentColor"/> in R2004
+            or later), linetype (<c>$CELTYPE</c>) and, in a drawing of R2000 or later,
             linetype scale (<c>$CELTSCALE</c>) and lineweight (<c>$CELWEIGHT</c>) of its header and, in a drawing of R2004 or
             later, the transparency of <see cref="P:GeometryHelper.Dxf.DxfDatabase.Cetransparency"/>: a drawing whose CETRANSPARENCY is the alpha 100
             gives a line the alpha 100, and one whose CETRANSPARENCY is by layer leaves it by layer. An R2000 drawing has no
@@ -85592,8 +86184,9 @@
             them; 10 000 lines in any order are chained in time along their count. Lines join whatever their order. Arcs and
             elliptical arcs are taken in the order of their starts counter-clockwise from the entity's end, the lower index first
             at one angle, each run on from the entity as it stands then, so that their order does not change what they make: the
-            quarter from 0 to pi / 2 given the arcs from 3 pi / 2 to 7 pi / 4 and from 7 pi / 4 round to pi / 8, in either order,
-            runs to 7 pi / 4 and leaves out the second, which would make it whole.
+            circular quarter from 0 to pi / 2 given the arcs from 3 pi / 2 to 7 pi / 4 and from 7 pi / 4 round to pi / 8, in either
+            order, runs to 7 pi / 4 and leaves out the second, which would make it a whole circle, while co-elliptic arcs covering
+            a full turn close the ellipse into a whole ELLIPSE.
             </summary>
             <param name="otherEntities">The curves to join; one given twice is joined once.</param>
             <returns>The indices of the curves joined, in increasing order; none where none joins, and nothing is written then.</returns>
@@ -90689,12 +91282,15 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfMLeader.AddMadeLeader(GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoPoint3,GeometryHelper.Geometry.GeoVector3)">
             <summary>
-            Gives the words a leader as AutoCAD 2021's MLEADER writes one (probed in its console, check GHAQ): a leader whose
-            dogleg starts at <paramref name="landing"/> and runs along <paramref name="dogleg"/> as long as
-            <see cref="P:GeometryHelper.Dxf.DxfMLeader.DoglegLength"/> times the <see cref="P:GeometryHelper.Dxf.DxfMLeader.Scale"/>, its one line starting at <paramref name="arrow"/>; the base
-            of the content (10 of the context data) at the dogleg's end and the first point of the first line (110) at the arrow.
-            The words are not moved: they stand where the caller put them, past the dogleg and the gap. A landing at (150, 150, 0)
-            of a dogleg of 0.36 along +x is joined by a base at (150.36, 150, 0).
+            Gives the words a leader as AutoCAD 2021's MLEADER writes one (probed in its console, check GHAQ and CMLSNODOG):
+            when horizontal and doglegged (<see cref="P:GeometryHelper.Dxf.DxfMLeader.EnableDogleg"/> and not splined), the dogleg starts at
+            <paramref name="landing"/> and runs along <paramref name="dogleg"/> by <see cref="P:GeometryHelper.Dxf.DxfMLeader.DoglegLength"/> times
+            <see cref="P:GeometryHelper.Dxf.DxfMLeader.Scale"/> with the content base (context 10) at its end; when horizontal with no dogleg, the content base
+            stays at <paramref name="landing"/> and the leader's 10 is set back by the dogleg length so
+            <see cref="M:GeometryHelper.Dxf.DxfMLeader.GetLastVertex(System.Int32)"/> and <see cref="M:GeometryHelper.Dxf.DxfMLeader.Explode"/> end at <paramref name="landing"/>. Its one line starts at
+            <paramref name="arrow"/>, with context 110 at the arrow. The words are not moved: they stand where the caller put
+            them, past the dogleg and the gap. A landing at (150, 150, 0) of a dogleg of 0.36 along +x is joined by a base at
+            (150.36, 150, 0) when doglegged, or at (150, 150, 0) with leader 10 at (149.64, 150, 0) when not.
             </summary>
             <returns>The index of the line.</returns>
         </member>
@@ -91892,11 +92488,13 @@
             whatever its default (check D35b).
             </summary>
             <value>
-            Set, written as group 41. An MTEXT in columns before R2018 is left as it is, its 41 and its columns, as AutoCAD 2021
-            saves one: its 8D of two static columns 50 wide with a gutter of 10, of R2000 and of R2007, given the width 80, read
-            80 until it was saved, and was saved with 41 50 and its columns as they were, 110 wide when opened again (its 09-h);
-            the library, whose drawing is its file, reads it 110 wide straight away. Its columns are given their widths by
-            <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnWidth"/>, <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnGutterWidth"/> and <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnCount"/>.
+            Set, written as group 41. On an R2018 MTEXT in dynamic columns of auto height, setting <see cref="P:GeometryHelper.Dxf.DxfMText.Width"/> also
+            recounts <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnCount"/> from the total width, column width and gutter, keeping groups 40, 42 and 72 of
+            its embedded object in step. An MTEXT in columns before R2018 is left as it is, its 41 and its columns, as AutoCAD
+            2021 saves one: its 8D of two static columns 50 wide with a gutter of 10, of R2000 and of R2007, given the width
+            80, read 80 until it was saved, and was saved with 41 50 and its columns as they were, 110 wide when opened again
+            (its 09-h); the library, whose drawing is its file, reads it 110 wide straight away. Its columns are given their
+            widths by <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnWidth"/>, <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnGutterWidth"/> and <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnCount"/>.
             </value>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the width set is below nought or not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the MTEXT is erased.</exception>
@@ -92177,8 +92775,9 @@
         <member name="P:GeometryHelper.Dxf.DxfMText.ColumnCount">
             <summary>
             Gets or sets how many columns the MTEXT has (group 72 of its embedded object, 76 of its extended data), as AutoCAD's
-            <c>ColumnCount</c>: where the embedded object gives none, as for dynamic columns of auto height, worked out from the
-            width of all the columns (42) as ezdxf works it out; nought where the MTEXT has no columns.
+            <c>ColumnCount</c>: written as group 72 in R2018 (including dynamic columns of auto height, as AutoCAD 2021 writes
+            it), and where an older file's embedded object gives 0, worked out from the width of all the columns (42) as ezdxf
+            works it out; nought where the MTEXT has no columns.
             </summary>
             <value>Set, 1 or more, written as <see cref="P:GeometryHelper.Dxf.DxfMText.ColumnType"/> says, the MTEXT's <see cref="P:GeometryHelper.Dxf.DxfMText.Width"/> made to agree, as
             <see cref="M:GeometryHelper.Dxf.DxfMText.SetStaticColumns(System.Double,System.Double,System.Int32)"/> makes it; columns of their own heights given one of the MTEXT's <see cref="P:GeometryHelper.Dxf.DxfMText.Height"/> for
@@ -94890,9 +95489,11 @@
             (flag 16 of their group 70, each keeping its handle), clamped to the first and last vertex of an open polyline and
             running round a closed one, and the vertices of the curve added after the first of them (flag 8), where AutoCAD
             keeps them, a number of segments to each
-            span of the spline; flag 4 of the polyline's group 70 and group 75, 5 or 6. A negative number of segments gives as many,
-            each the arc through its ends and the spline's point between them, as AutoCAD's SPLINESEGS below nought fits arcs to
-            them. The widths run evenly from the first vertex's start width to the last's end width. A cubic on the frame (0, 0),
+            span of the spline; flag 4 of the polyline's group 70 and group 75, 5 or 6. A negative number of segments evaluates the
+            same spline vertices (flag 8) and curve-fits biarc pairs across them with <see cref="M:GeometryHelper.Dxf.DxfPolylineFit.Biarc(GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoVector2,GeometryHelper.Geometry.GeoPoint2,GeometryHelper.Geometry.GeoVector2,GeometryHelper.Geometry.GeoPoint2@,System.Double@,System.Double@)"/>, inserting
+            curve-fit joint vertices (flag 1) wherever a segment bends, as AutoCAD's SPLINESEGS below nought fits arcs to them. The
+            widths run along the curve by cumulative chord length from the first vertex's start width to the last's end width, split
+            across each biarc joint by arc length. A cubic on the frame (0, 0),
             (10, 10), (20, 0) is of degree 2 on its three points, one span drawn through (0, 0) and (20, 0) with (10, 5) at its
             middle, in 8 segments where SPLINESEGS is 8; on the frame (0, 0), (10, 10), (20, 0), (30, 10) it is a cubic of one
             span too. A fitted polyline is straightened first.
@@ -96666,7 +97267,7 @@
             <returns>The shape.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the outer curves or a curve is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when a curve is of a type that cannot bound a region (a spline, a ray, a
-            polyline of one vertex), a loop does not close, or the loops do not lie in one plane.</exception>
+            polyline of one vertex), a loop does not close, a loop intersects itself, or the loops do not lie in one plane.</exception>
             <example>
             A box 40 by 30 with a hole of radius 5: <c>DxfRegionShape.Create(new[] { box }, new[] { new[] { circle } },
             Tolerance.Default)</c> has area 1 121.46.
@@ -97379,6 +97980,15 @@
         <member name="P:GeometryHelper.Dxf.DxfSpline.EndParam">
             <summary>Gets the parameter at the end: the knot of index count of the control points, as AutoCAD's.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when the spline's data do not make a spline.</exception>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfSpline.Area">
+            <summary>
+            Gets the area the spline encloses in the plane it lies in, as AutoCAD's <c>vlax-curve-getArea</c> gives it: by
+            Green's theorem over its pieces with the origin shifted to its first control point, an open spline taken as closed
+            by the chord from its end to its start. It is the size of the signed sum, so the lobes of a spline that crosses
+            itself or its closing chord cancel (a figure eight gives about 0, where the <c>AREA</c> command adds them); nought
+            where the spline does not lie in one plane or its data do not make a spline.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfSpline.GetPointAtParameter(System.Double)">
             <summary>Gets the point at a parameter, a knot value, as AutoCAD's <c>GetPointAtParameter</c>.</summary>
@@ -106775,10 +107385,19 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Signs(System.String,System.Boolean)">
             <summary>
-            A text with its special characters read as AutoCAD reads them, from the left: %%c, %%d and %%p, of either case, the
-            diameter sign U+2205, the degree and the plus-minus signs; in a TEXT, %%% a per cent sign and %%nnn, three digits,
-            the character of that code, where an MTEXT keeps both as written, as AutoCAD 2021 reads and draws them; any other
-            %% is kept as written, with the letter after it.
+            A text with its special characters read as AutoCAD reads them, from the left: %%c, %%d and %%p, of either
+            case, the diameter sign U+2205, the degree and the plus-minus signs; in a TEXT, %%% a per cent sign and
+            %%nnn, one to three digits, the character of that code (any further digits kept after it), where an MTEXT
+            keeps both as written, as AutoCAD 2021 reads and draws them; any other %% is kept as written, with the
+            letter after it.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.TryReadControlCodeNumber(System.String,System.Int32,System.Int32@,System.Int32@)">
+            <summary>
+            Reads a decimal character code of one to three ASCII digits after <c>%%</c> starting at
+            <paramref name="index"/>, as AutoCAD 2021 reads a TEXT control code: <c>%%6</c> is 6, <c>%%65</c> is 65
+            (<c>A</c>), <c>%%065A</c> is 65 followed by <c>A</c>, and <c>%%1234</c> takes the first three digits
+            (123, <c>{</c>) leaving <c>4</c>.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Carets(System.String)">
@@ -107180,14 +107799,16 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfText.Value">
             <summary>
-            Gets the words: a TEXT's as written, an MTEXT's with its formatting taken out and its paragraphs (\P) a line feed
-            apart. In both, %%c, %%d and %%p (either case) are the diameter (∅, U+2205), degree and plus-minus signs; in a
-            TEXT %%% is a per cent sign and %%nnn the character of the code nnn, which an MTEXT keeps as written, as AutoCAD 2021
-            does; an MTEXT's <c>\~</c> is the space that does not break, U+00A0; a letter written as an escape,
-            <c>\U+00E9</c>, is the letter, and so is the text <c>\U+0041</c> written in the words, which reads as A, an MTEXT's escapes read before its formatting, as
-            AutoCAD 2021 reads them: <c>\\U+0110</c> is a backslash and Đ, <c>\U+005CP</c> a new line; a control character in
-            AutoCAD's caret form, ^J, ^M or ^I, is the character, and <c>^ </c> a caret. A TEXT is one line, so a line feed in its
-            words is a space; a carriage return is left out of either.
+            Gets the words: a TEXT's as written, an MTEXT's with its formatting taken out and its paragraphs (\P) a
+            line feed apart. In both, %%c, %%d and %%p (either case) are the diameter (∅, U+2205), degree and
+            plus-minus signs; in a TEXT %%% is a per cent sign and %%nnn (one to three digits) the character of the
+            code nnn, which an MTEXT keeps as written, as AutoCAD 2021 does (unknown <c>%%x</c> and a trailing
+            <c>%%</c> stay as written in <see cref="P:GeometryHelper.Dxf.DxfText.Value"/>, whereas font layout drops them); an MTEXT's <c>\~</c> is
+            the space that does not break, U+00A0; a letter written as an escape, <c>\U+00E9</c>, is the letter, and so
+            is the text <c>\U+0041</c> written in the words, which reads as A, an MTEXT's escapes read before its
+            formatting, as AutoCAD 2021 reads them: <c>\\U+0110</c> is a backslash and Đ, <c>\U+005CP</c> a new line;
+            a control character in AutoCAD's caret form, ^J, ^M or ^I, is the character, and <c>^ </c> a caret. A TEXT
+            is one line, so a line feed in its words is a space; a carriage return is left out of either.
             </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfText.IsMultiline">

@@ -348,7 +348,13 @@ namespace OpenCAD2D
                         return "Plot style is ByColor in a color-dependent drawing.";
                     }
 
-                    string error = ResolvePlotStyle(db, text, out string styleName, out string styleHandle);
+                    string error = ResolvePlotStyle(
+                        db,
+                        text,
+                        out string styleName,
+                        out string styleType,
+                        out string styleHandle
+                    );
 
                     if (error != null)
                     {
@@ -356,7 +362,7 @@ namespace OpenCAD2D
                     }
 
                     normal = styleName;
-                    write = e => e.Item.File.SetCommon(e.Item, 390, styleHandle);
+                    write = e => WritePlotStyle(e, styleType, styleHandle);
                     return null;
                 }
 
@@ -471,18 +477,11 @@ namespace OpenCAD2D
 
                 write = e =>
                 {
-                    if (!yes)
-                    {
-                        e.Annotative = DxfAnnotativeStates.False;
-                    }
-                    else if (e.Annotative != DxfAnnotativeStates.True)
-                    {
-                        string why = CadCommands.MakeAnnotative(db, e);
+                    string why = CadCommands.SetAnnotative(db, e, yes);
 
-                        if (why != null)
-                        {
-                            throw new InvalidOperationException(why);
-                        }
+                    if (why != null)
+                    {
+                        throw new InvalidOperationException(why);
                     }
                 };
                 return null;
@@ -1098,14 +1097,31 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Resolves a named plot style (or ByLayer) in a drawing's plot-style dictionary: null on success, else the refusal.</summary>
-        internal static string ResolvePlotStyle(DxfDatabase db, string text, out string name, out string handle)
+        /// <summary>
+        /// Resolves a plot style name (ByLayer, ByBlock or an entry in the drawing's plot-style dictionary) into its canonical
+        /// display name, DXF group 380 type and group 390 handle: null on success, else AutoCAD's refusal.
+        /// </summary>
+        internal static string ResolvePlotStyle(
+            DxfDatabase db,
+            string text,
+            out string name,
+            out string type,
+            out string handle
+        )
         {
             name = "ByLayer";
+            type = null;
             handle = null;
 
             if (string.Equals(text, "ByLayer", StringComparison.OrdinalIgnoreCase))
             {
+                return null;
+            }
+
+            if (string.Equals(text, "ByBlock", StringComparison.OrdinalIgnoreCase))
+            {
+                name = "ByBlock";
+                type = "1";
                 return null;
             }
 
@@ -1118,7 +1134,26 @@ namespace OpenCAD2D
                 return null;
             }
 
-            return "Plot style \"" + text + "\" not found.";
+            return "Unknown plot style.";
+        }
+
+        /// <summary>
+        /// Writes an entity's plot style groups (380 and 390), matching AutoCAD 2021: ByLayer clears both, ByBlock sets
+        /// 380 = 1 without 390, and a named plot style sets group 390 without 380.
+        /// </summary>
+        internal static void WritePlotStyle(DxfEntity entity, string type, string handle)
+        {
+            DxfFile file = entity.Item.File;
+
+            if (!string.Equals(type, file.CommonValueOf(entity.Item, 380)?.Trim(), StringComparison.Ordinal))
+            {
+                file.SetCommon(entity.Item, 380, type);
+            }
+
+            if (!string.Equals(handle, file.CommonValueOf(entity.Item, 390)?.Trim(), StringComparison.Ordinal))
+            {
+                file.SetCommon(entity.Item, 390, handle);
+            }
         }
 
         private static bool Number(string text, out double value) =>

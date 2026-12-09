@@ -38,11 +38,11 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(dialog.Tiles[0].IsSelected);
             Assert.Equal("PDMODE 34, plus, circle around", dialog.Tiles[7].Label);
 
-            // The plus and the cross as the display builder draws them, 16 across about (16, 16), y down.
-            Assert.Equal("M8,16 L24,16 M16,24 L16,8", dialog.Tiles[2].Symbol);
-            Assert.Equal("M8,24 L24,8 M8,8 L24,24", dialog.Tiles[3].Symbol);
-            Assert.Equal("M16,16 L16,8", dialog.Tiles[4].Symbol);
-            Assert.Equal("M24,16 A8,8 0 1 0 8,16 A8,8 0 1 0 24,16", dialog.Tiles[5].Symbol);
+            // The plus and the cross as the display builder draws them at PDSIZE 12 about (16, 16), y down.
+            Assert.Equal("M4,16 L28,16 M16,28 L16,4", dialog.Tiles[2].Symbol);
+            Assert.Equal("M7.515,24.485 L24.485,7.515 M7.515,7.515 L24.485,24.485", dialog.Tiles[3].Symbol);
+            Assert.Equal("M16,16 L16,10", dialog.Tiles[4].Symbol);
+            Assert.Equal("M22,16 A6,6 0 1 0 10,16 A6,6 0 1 0 22,16", dialog.Tiles[5].Symbol);
             Assert.Null(dialog.Tiles[1].Symbol);
             Assert.True(dialog.Tiles[0].HasDot);
             Assert.False(dialog.Tiles[1].HasDot);

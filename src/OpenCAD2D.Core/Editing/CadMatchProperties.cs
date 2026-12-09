@@ -39,19 +39,19 @@ namespace OpenCAD2D
         /// <summary>The thickness, of a line, circle, arc, point, text, polyline or 2D solid.</summary>
         Thickness = 64,
 
-        /// <summary>A dimension's style and its overrides of the style.</summary>
+        /// <summary>A dimension's, leader's or feature control frame's dimension style and its DSTYLE overrides.</summary>
         Dimension = 128,
 
-        /// <summary>A text's or an MTEXT's text style and height; a text's oblique angle and width factor from a text.</summary>
+        /// <summary>A text's, attribute definition's or MTEXT's style, height and rotation; a text's oblique, width factor and mirror flags; an MTEXT's width, attachment, line spacing and background mask.</summary>
         Text = 256,
 
         /// <summary>A hatch's pattern, its angle and its scale, or its spacing and whether it is double.</summary>
         Hatch = 512,
 
-        /// <summary>A polyline's width, where the source's is one along its whole length, and its linetype generation.</summary>
+        /// <summary>A lightweight or 2D polyline's width, where the source's is one along its whole length, and its linetype generation.</summary>
         Polyline = 1024,
 
-        /// <summary>A viewport's scale, whether its display is locked, and the layers frozen in it.</summary>
+        /// <summary>A viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock).</summary>
         Viewport = 2048,
 
         /// <summary>A table's table style.</summary>
@@ -85,39 +85,109 @@ namespace OpenCAD2D
     /// <summary>Copies the properties of one object onto another, as MATCHPROP does.</summary>
     internal static class CadPropertyMatcher
     {
-        /// <summary>The words of "Current active settings:", in AutoCAD's order.</summary>
-        private static readonly KeyValuePair<CadMatchProperties, string>[] Words =
+        /// <summary>The default and maximum value of AutoCAD 2021's MATCHMODE (bits 0..17, 0x3FFFF).</summary>
+        internal const int AllMode = 262143;
+
+        // AutoCAD 2021 MATCHMODE bit masks, measured via accoreconsole + acmatch.crx (audit59 04a).
+        private const int ModeColor = 1 << 0;
+        private const int ModeLayer = 1 << 1;
+        private const int ModeLinetype = 1 << 2;
+        private const int ModeThickness = 1 << 3;
+        private const int ModeLinetypeScale = 1 << 4;
+        private const int ModeText = 1 << 5;
+        private const int ModeDimension = 1 << 6;
+        private const int ModeHatch = 1 << 7;
+        private const int ModeLineweight = 1 << 8;
+        private const int ModePlotStyle = 1 << 9;
+        private const int ModePolyline = 1 << 10;
+        private const int ModeViewport = 1 << 11;
+        private const int ModeTable = 1 << 12;
+        private const int ModeMaterial = 1 << 13;
+        private const int ModeMultileader = 1 << 15;
+        private const int ModeTransparency = 1 << 16;
+        private const int ModeCenterObject = 1 << 17;
+
+        private static readonly KeyValuePair<int, CadMatchProperties>[] ModeFlags =
         {
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Color, "Color"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Layer, "Layer"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Linetype, "Ltype"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.LinetypeScale, "Ltscale"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Lineweight, "Lineweight"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Transparency, "Transparency"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Thickness, "Thickness"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.PlotStyle, "PlotStyle"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Dimension, "Dim"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Text, "Text"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Hatch, "Hatch"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Polyline, "Polyline"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Viewport, "Viewport"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Table, "Table"),
-            new KeyValuePair<CadMatchProperties, string>(CadMatchProperties.Multileader, "Multileader"),
+            new KeyValuePair<int, CadMatchProperties>(ModeColor, CadMatchProperties.Color),
+            new KeyValuePair<int, CadMatchProperties>(ModeLayer, CadMatchProperties.Layer),
+            new KeyValuePair<int, CadMatchProperties>(ModeLinetype, CadMatchProperties.Linetype),
+            new KeyValuePair<int, CadMatchProperties>(ModeThickness, CadMatchProperties.Thickness),
+            new KeyValuePair<int, CadMatchProperties>(ModeLinetypeScale, CadMatchProperties.LinetypeScale),
+            new KeyValuePair<int, CadMatchProperties>(ModeText, CadMatchProperties.Text),
+            new KeyValuePair<int, CadMatchProperties>(ModeDimension, CadMatchProperties.Dimension),
+            new KeyValuePair<int, CadMatchProperties>(ModeHatch, CadMatchProperties.Hatch),
+            new KeyValuePair<int, CadMatchProperties>(ModeLineweight, CadMatchProperties.Lineweight),
+            new KeyValuePair<int, CadMatchProperties>(ModePlotStyle, CadMatchProperties.PlotStyle),
+            new KeyValuePair<int, CadMatchProperties>(ModePolyline, CadMatchProperties.Polyline),
+            new KeyValuePair<int, CadMatchProperties>(ModeViewport, CadMatchProperties.Viewport),
+            new KeyValuePair<int, CadMatchProperties>(ModeTable, CadMatchProperties.Table),
+            new KeyValuePair<int, CadMatchProperties>(ModeMultileader, CadMatchProperties.Multileader),
+            new KeyValuePair<int, CadMatchProperties>(ModeTransparency, CadMatchProperties.Transparency),
         };
 
-        /// <summary>The settings as AutoCAD lists them: "Color Layer Ltype Ltscale ...", omitting PlotStyle on CTB drawings.</summary>
-        internal static string Describe(CadMatchProperties which, bool includePlotStyle = true)
+        /// <summary>The words of "Current active settings:", in AutoCAD 2021's exact order.</summary>
+        private static readonly KeyValuePair<int, string>[] ModeWords =
+        {
+            new KeyValuePair<int, string>(ModeColor, "Color"),
+            new KeyValuePair<int, string>(ModeLayer, "Layer"),
+            new KeyValuePair<int, string>(ModeLinetype, "Ltype"),
+            new KeyValuePair<int, string>(ModeLinetypeScale, "Ltscale"),
+            new KeyValuePair<int, string>(ModeLineweight, "Lineweight"),
+            new KeyValuePair<int, string>(ModeTransparency, "Transparency"),
+            new KeyValuePair<int, string>(ModeThickness, "Thickness"),
+            new KeyValuePair<int, string>(ModePlotStyle, "PlotStyle"),
+            new KeyValuePair<int, string>(ModeDimension, "Dim"),
+            new KeyValuePair<int, string>(ModeText, "Text"),
+            new KeyValuePair<int, string>(ModeHatch, "Hatch"),
+            new KeyValuePair<int, string>(ModePolyline, "Polyline"),
+            new KeyValuePair<int, string>(ModeViewport, "Viewport"),
+            new KeyValuePair<int, string>(ModeTable, "Table"),
+            new KeyValuePair<int, string>(ModeMaterial, "Material"),
+            new KeyValuePair<int, string>(ModeMultileader, "Multileader"),
+            new KeyValuePair<int, string>(ModeCenterObject, "Center object"),
+        };
+
+        /// <summary>Maps AutoCAD's MATCHMODE bitmask to <see cref="CadMatchProperties"/> flags.</summary>
+        internal static CadMatchProperties FromMode(int mode)
+        {
+            CadMatchProperties result = CadMatchProperties.None;
+
+            foreach (KeyValuePair<int, CadMatchProperties> pair in ModeFlags)
+            {
+                if ((mode & pair.Key) != 0)
+                {
+                    result |= pair.Value;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Maps <see cref="CadMatchProperties"/> flags to AutoCAD's MATCHMODE bitmask.</summary>
+        internal static int ToMode(CadMatchProperties which)
+        {
+            int mode = 0;
+
+            foreach (KeyValuePair<int, CadMatchProperties> pair in ModeFlags)
+            {
+                if ((which & pair.Value) != 0)
+                {
+                    mode |= pair.Key;
+                }
+            }
+
+            return mode;
+        }
+
+        /// <summary>The settings as AutoCAD 2021 lists them after "Current active settings:  ", listing PlotStyle on CTB drawings too.</summary>
+        internal static string Describe(int mode)
         {
             var words = new List<string>();
 
-            foreach (KeyValuePair<CadMatchProperties, string> word in Words)
+            foreach (KeyValuePair<int, string> word in ModeWords)
             {
-                if (word.Key == CadMatchProperties.PlotStyle && !includePlotStyle)
-                {
-                    continue;
-                }
-
-                if ((which & word.Key) != 0)
+                if ((mode & word.Key) != 0)
                 {
                     words.Add(word.Value);
                 }
@@ -125,6 +195,9 @@ namespace OpenCAD2D
 
             return string.Join(" ", words);
         }
+
+        /// <summary>Formats AutoCAD 2021's "Current active settings:  ..." line with two spaces after the colon.</summary>
+        internal static string ActiveSettingsLine(int mode) => "Current active settings:  " + Describe(mode);
 
         /// <summary>Copies the properties chosen from one object of a drawing onto another.</summary>
         internal static void Apply(DxfDatabase db, DxfEntity from, DxfEntity to, CadMatchProperties which)
@@ -176,13 +249,9 @@ namespace OpenCAD2D
                 PlotStyle(from, to);
             }
 
-            if (
-                (which & CadMatchProperties.Dimension) != 0
-                && from is DxfDimension dimension
-                && to is DxfDimension other
-            )
+            if ((which & CadMatchProperties.Dimension) != 0 && IsDimensionStyled(from) && IsDimensionStyled(to))
             {
-                CadDimStyleEditor.Match(db, dimension, other);
+                CadDimStyleEditor.Match(db, from, to);
             }
 
             if ((which & CadMatchProperties.Text) != 0)
@@ -195,19 +264,20 @@ namespace OpenCAD2D
                 Hatch(hatch, fill);
             }
 
-            if ((which & CadMatchProperties.Polyline) != 0 && from is DxfPolyline polyline && to is DxfPolyline line)
+            if ((which & CadMatchProperties.Polyline) != 0 && IsPolyline2d(from) && IsPolyline2d(to))
             {
-                Polyline(polyline, line);
+                Polyline(from, to);
             }
 
             if (
                 (which & CadMatchProperties.Viewport) != 0
                 && from is DxfViewport viewport
                 && to is DxfViewport view
-                && view.Number != 1
+                && view.Id != 1
             )
             {
-                view.Locked = viewport.Locked;
+                view.On = viewport.On;
+                CopyViewportShadePlot(db, viewport, view);
                 double scale = viewport.CustomScale;
 
                 if (viewport.Height > 0.0 && view.Height > 0.0 && scale > 0.0 && !double.IsInfinity(scale))
@@ -243,18 +313,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The plot style of one object given to another of the same drawing: the handle of its entry of the dictionary of plot
-        /// style names (group 390), taken out where the source has none (ByLayer).
+        /// The plot style of one object given to another of the same drawing, matching AutoCAD 2021: ByLayer clears groups
+        /// 380 and 390, ByBlock writes 380 = 1 without 390, dictionary default keeps 380 = 2 without 390, and a named entry
+        /// writes its group 390 handle without 380.
         /// </summary>
         private static void PlotStyle(DxfEntity from, DxfEntity to)
         {
-            DxfFile file = to.Item.File;
-            string value = from.Item.File.CommonValueOf(from.Item, 390)?.Trim();
+            DxfFile source = from.Item.File;
+            string type = source.CommonValueOf(from.Item, 380)?.Trim();
+            string handle = source.CommonValueOf(from.Item, 390)?.Trim();
 
-            if (!string.Equals(value, file.CommonValueOf(to.Item, 390)?.Trim(), StringComparison.Ordinal))
+            if (type == "0")
             {
-                file.SetCommon(to.Item, 390, value);
+                type = null;
+                handle = null;
             }
+            else if (type == "1")
+            {
+                handle = null;
+            }
+            else if (!string.IsNullOrEmpty(handle))
+            {
+                type = null;
+            }
+
+            CadPropertyEditor.WritePlotStyle(to, type, handle);
         }
 
         private static PropertyInfo Thickness(DxfEntity entity)
@@ -267,21 +350,60 @@ namespace OpenCAD2D
                 : null;
         }
 
-        /// <summary>The text style and height between texts and MTEXTs, the oblique angle and width factor from a text to a text.</summary>
+        private static bool IsDimensionStyled(DxfEntity entity) =>
+            entity is DxfDimension || entity is DxfLeader || entity is DxfTolerance;
+
+        private static bool IsPolyline2d(DxfEntity entity) => entity is DxfPolyline || entity is DxfPolyline2d;
+
+        private static void CopyViewportShadePlot(DxfDatabase db, DxfViewport from, DxfViewport to)
+        {
+            DxfShadePlotType shade = from.ShadePlot;
+
+            if (shade >= DxfShadePlotType.AsDisplayed && shade <= DxfShadePlotType.Rendered)
+            {
+                if (to.Item.File.Supports(1018))
+                {
+                    to.ShadePlot = shade;
+                }
+            }
+            else if (
+                (shade == DxfShadePlotType.VisualStyle || shade == DxfShadePlotType.RenderPreset)
+                && to.Item.File.Supports(1021)
+            )
+            {
+                string handle = from.Item.File.ValueOf(from.Item, 333)?.Trim();
+
+                if (!string.IsNullOrEmpty(handle) && db.TryGetObject(handle, out DxfDBObject shadeObject))
+                {
+                    to.SetShadePlot(shade, shadeObject);
+                }
+            }
+
+            to.HiddenLinesRemoved = from.HiddenLinesRemoved;
+        }
+
+        /// <summary>
+        /// Copies text properties between TEXT, ATTDEF and MTEXT as AutoCAD 2021 does: style, height and rotation across
+        /// all pairs; oblique, width factor and mirror flags (group 71) between TEXT/ATTDEF; width, attachment, line spacing
+        /// style/factor and background mask between MTEXTs.
+        /// </summary>
         private static void Text(DxfDatabase db, DxfEntity from, DxfEntity to)
         {
             string style;
             double height;
+            double rotation;
 
             switch (from)
             {
                 case DxfDBText text:
                     style = text.TextStyleName;
                     height = text.Height;
+                    rotation = text.Rotation;
                     break;
                 case DxfMText mtext:
                     style = mtext.TextStyleName;
                     height = mtext.TextHeight;
+                    rotation = mtext.Rotation;
                     break;
                 default:
                     return;
@@ -298,11 +420,14 @@ namespace OpenCAD2D
                     }
 
                     text.Height = height;
+                    text.Rotation = rotation;
 
                     if (from is DxfDBText source)
                     {
                         text.Oblique = source.Oblique;
                         text.WidthFactor = source.WidthFactor;
+                        text.IsMirroredInX = source.IsMirroredInX;
+                        text.IsMirroredInY = source.IsMirroredInY;
                     }
 
                     break;
@@ -313,6 +438,44 @@ namespace OpenCAD2D
                     }
 
                     mtext.TextHeight = height;
+                    mtext.Rotation = rotation;
+
+                    if (from is DxfMText sourceMText)
+                    {
+                        double width = sourceMText.Width;
+
+                        if (width >= 0.0 && !double.IsInfinity(width))
+                        {
+                            mtext.Width = width;
+                        }
+
+                        mtext.Attachment = sourceMText.Attachment;
+                        mtext.LineSpacingStyle = sourceMText.LineSpacingStyle;
+                        double spacing = sourceMText.LineSpacingFactor;
+
+                        if (spacing >= 0.25 && spacing <= 4.0)
+                        {
+                            mtext.LineSpacingFactor = spacing;
+                        }
+
+                        if (mtext.Item.File.Supports(1018))
+                        {
+                            CadMTextMask mask = CadMTextMask.Of(sourceMText);
+
+                            if (mask.FillColor != null && !mask.FillColor.IsByAci && !mask.FillColor.IsByColor)
+                            {
+                                mask = new CadMTextMask(
+                                    mask.UseMask,
+                                    mask.OffsetFactor,
+                                    mask.UseDrawingBackground,
+                                    null
+                                );
+                            }
+
+                            mask.ApplyTo(mtext);
+                        }
+                    }
+
                     break;
             }
         }
@@ -369,37 +532,100 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The linetype generation, and the width where the source has one width all along, as AutoCAD copies them.</summary>
-        private static void Polyline(DxfPolyline from, DxfPolyline to)
+        /// <summary>The linetype generation, and the width where the source has one width all along, across LWPOLYLINE and heavy 2D POLYLINE.</summary>
+        private static void Polyline(DxfEntity from, DxfEntity to)
         {
-            to.Plinegen = from.Plinegen;
+            bool plinegen = from is DxfPolyline lwFrom ? lwFrom.Plinegen : ((DxfPolyline2d)from).LinetypeGenerationOn;
 
-            if (from.NumberOfVertices == 0)
+            if (to is DxfPolyline lwTo)
+            {
+                lwTo.Plinegen = plinegen;
+            }
+            else if (to is DxfPolyline2d p2dTo)
+            {
+                p2dTo.LinetypeGenerationOn = plinegen;
+            }
+            else
             {
                 return;
             }
 
-            double width = from.GetStartWidthAt(0);
+            if (!TryGetConstantWidth(from, out double width))
+            {
+                return;
+            }
+
+            if (to is DxfPolyline targetLw)
+            {
+                for (int i = 0; i < targetLw.NumberOfVertices; i++)
+                {
+                    targetLw.SetStartWidthAt(i, width);
+                    targetLw.SetEndWidthAt(i, width);
+                }
+
+                targetLw.ConstantWidth = width;
+            }
+            else if (to is DxfPolyline2d targetP2d)
+            {
+                targetP2d.ConstantWidth = width;
+            }
+        }
+
+        private static bool TryGetConstantWidth(DxfEntity polyline, out double width)
+        {
             double tolerance = Tolerance.Default.EqualPoint;
 
-            for (int i = 0; i < from.NumberOfVertices; i++)
+            if (polyline is DxfPolyline lw)
             {
-                if (
-                    Math.Abs(from.GetStartWidthAt(i) - width) > tolerance
-                    || Math.Abs(from.GetEndWidthAt(i) - width) > tolerance
-                )
+                if (lw.NumberOfVertices == 0)
                 {
-                    return;
+                    width = 0.0;
+                    return false;
                 }
+
+                width = lw.GetStartWidthAt(0);
+
+                for (int i = 0; i < lw.NumberOfVertices; i++)
+                {
+                    if (
+                        Math.Abs(lw.GetStartWidthAt(i) - width) > tolerance
+                        || Math.Abs(lw.GetEndWidthAt(i) - width) > tolerance
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
             }
 
-            for (int i = 0; i < to.NumberOfVertices; i++)
+            if (polyline is DxfPolyline2d p2d)
             {
-                to.SetStartWidthAt(i, width);
-                to.SetEndWidthAt(i, width);
+                bool any = false;
+                width = 0.0;
+
+                foreach (DxfVertex2d vertex in p2d)
+                {
+                    if (!any)
+                    {
+                        width = vertex.StartWidth;
+                        any = true;
+                    }
+
+                    if (
+                        Math.Abs(vertex.StartWidth - width) > tolerance
+                        || Math.Abs(vertex.EndWidth - width) > tolerance
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                return any;
             }
 
-            to.ConstantWidth = width;
+            width = 0.0;
+            return false;
         }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -420,7 +421,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads a single-line TEXT percent escape starting at <paramref name="at"/>: <c>%%%</c> for a literal percent sign or
-        /// <c>%%n</c>/<c>%%nn</c>/<c>%%nnn</c> (1 to 3 ASCII digits) for a character code, as AutoCAD 2021 decodes TEXT.
+        /// <c>%%n</c>/<c>%%nn</c>/<c>%%nnn</c> (1 to 3 ASCII digits) through <c>DxfReader.TryReadControlCodeNumber</c>, as
+        /// AutoCAD 2021 decodes TEXT.
         /// </summary>
         internal static bool TryReadTextPercentCode(string text, int at, out char decoded, out int consumed)
         {
@@ -432,35 +434,16 @@ namespace OpenCAD2D
                 return false;
             }
 
-            char next = text[at + 2];
-
-            if (next == '%')
+            if (text[at + 2] == '%')
             {
                 decoded = '%';
                 consumed = 3;
                 return true;
             }
 
-            if (next >= '0' && next <= '9')
+            if (DxfReader.TryReadControlCodeNumber(text, at, out int code, out consumed))
             {
-                int code = next - '0';
-                int digits = 1;
-
-                while (digits < 3 && at + 2 + digits < text.Length)
-                {
-                    char digit = text[at + 2 + digits];
-
-                    if (digit < '0' || digit > '9')
-                    {
-                        break;
-                    }
-
-                    code = code * 10 + (digit - '0');
-                    digits++;
-                }
-
                 decoded = (char)code;
-                consumed = 2 + digits;
                 return true;
             }
 

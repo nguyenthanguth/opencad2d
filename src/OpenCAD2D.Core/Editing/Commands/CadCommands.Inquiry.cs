@@ -630,9 +630,14 @@ namespace OpenCAD2D
 
         private static void WriteListedEntity(CadCommandContext c, DxfEntity entity, string handle, CadSpace space)
         {
+            DxfBlockReference arrayRef = entity as DxfBlockReference;
+            CadArrays.Record arrayRecord = arrayRef == null ? null : CadArrays.Find(c.Database, arrayRef);
+            CadAssocArray assocArray = arrayRecord == null ? null : CadArrays.ReadArray(c.Document, arrayRecord, out _);
+            string kind = assocArray != null ? "ARRAY" : ListedKind(entity);
+
             foreach (
                 string headerLine in ListedHeader(
-                    ListedKind(entity),
+                    kind,
                     entity.Layer,
                     space,
                     entity.Color,
@@ -645,7 +650,10 @@ namespace OpenCAD2D
                 c.Write(headerLine);
             }
 
-            foreach (string line in Listed(c, entity, handle, space))
+            IEnumerable<string> body =
+                assocArray != null ? ListedArray(c, arrayRef, assocArray) : Listed(c, entity, handle, space);
+
+            foreach (string line in body)
             {
                 c.Write(line);
             }
@@ -972,7 +980,7 @@ namespace OpenCAD2D
                 GeoPoint3 pt = polyline.GetPoint3dAt(i);
                 yield return "          at point  " + At(c, pt);
 
-                if (!constantWidth)
+                if (!constantWidth && (polyline.Closed || i < count - 1))
                 {
                     yield return "    starting width " + c.FormatLength(polyline.GetStartWidthAt(i)).PadLeft(9);
                     yield return "      ending width " + c.FormatLength(polyline.GetEndWidthAt(i)).PadLeft(9);
@@ -1000,7 +1008,10 @@ namespace OpenCAD2D
         private static IEnumerable<string> ListedPolyline2d(CadCommandContext c, DxfPolyline2d poly2d, CadSpace space)
         {
             Tolerance tol = c.Session.Tolerance;
-            yield return poly2d.Closed ? "            Closed" : "              Open";
+            bool isSpline =
+                poly2d.PolyType == DxfPoly2dType.QuadSplinePoly || poly2d.PolyType == DxfPoly2dType.CubicSplinePoly;
+            yield return (poly2d.Closed ? "            Closed" : "              Open")
+                + (isSpline ? " spline" : string.Empty);
 
             if (
                 Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
@@ -1015,7 +1026,24 @@ namespace OpenCAD2D
             yield return (poly2d.Closed ? "         perimeter   " : "            length   ")
                 + c.FormatLength(poly2d.Length);
 
-            List<DxfVertex2d> vertices = CadProperties.VerticesOf(poly2d);
+            var vertices = new List<DxfVertex2d>();
+
+            foreach (DxfVertex2d v in poly2d)
+            {
+                vertices.Add(v);
+            }
+            var drawnIndexByRaw = new Dictionary<int, int>(vertices.Count);
+            var drawn = new List<DxfVertex2d>(vertices.Count);
+
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                if (!(isSpline && vertices[i].VertexType == DxfVertex2dType.SplineControlVertex))
+                {
+                    drawnIndexByRaw.Add(i, drawn.Count);
+                    drawn.Add(vertices[i]);
+                }
+            }
+
             bool anyWidth =
                 Math.Abs(poly2d.DefaultStartWidth) > tol.EqualPoint
                 || Math.Abs(poly2d.DefaultEndWidth) > tol.EqualPoint
@@ -1050,19 +1078,38 @@ namespace OpenCAD2D
                     yield return "      ending width " + c.FormatLength(vertex.EndWidth).PadLeft(9);
                 }
 
-                if (Math.Abs(vertex.Bulge) > tol.EqualVector)
+                if (vertex.VertexType == DxfVertex2dType.SplineControlVertex)
+                {
+                    yield return "                   (Spline control point)";
+                }
+                else if (vertex.VertexType == DxfVertex2dType.SplineFitVertex)
+                {
+                    yield return "                   (Inserted by spline fitting)";
+                }
+                else if (vertex.VertexType == DxfVertex2dType.CurveFitVertex)
+                {
+                    yield return "                   (Inserted by curve fitting)";
+                }
+
+                if (drawnIndexByRaw.TryGetValue(i, out int drawnIndex) && Math.Abs(vertex.Bulge) > tol.EqualVector)
                 {
                     yield return "             bulge " + c.FormatLength(vertex.Bulge).PadLeft(9);
 
-                    if (i + 1 < vertices.Count || poly2d.Closed)
+                    if (drawnIndex + 1 < drawn.Count || poly2d.Closed)
                     {
-                        GeoPoint3 next = vertices[(i + 1) % vertices.Count].Position;
+                        GeoPoint3 next = drawn[(drawnIndex + 1) % drawn.Count].Position;
 
                         foreach (string arcLine in ListedBulgeArc(c, vertex.Position, next, vertex.Bulge, false))
                         {
                             yield return arcLine;
                         }
                     }
+                }
+
+                if (vertex.TangentUsed)
+                {
+                    string tangentText = c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(vertex.Tangent)));
+                    yield return "  Curve direction: " + tangentText.PadLeft(6);
                 }
             }
 
@@ -1292,7 +1339,9 @@ namespace OpenCAD2D
 
                 yield return Labelled(
                     "Fit point tolerance",
-                    spline.FitTolerance.ToString("0.0000E+00", CultureInfo.InvariantCulture)
+                    spline.FitTolerance != 0.0 && Math.Abs(spline.FitTolerance) < 1E-4
+                        ? spline.FitTolerance.ToString("0.0000E-00", CultureInfo.InvariantCulture)
+                        : c.FormatLength(spline.FitTolerance).PadLeft(9)
                 );
 
                 if (spline.StartFitTangent.Length > tol.EqualVector)
@@ -1533,6 +1582,70 @@ namespace OpenCAD2D
                 case DxfFlowDirection.ByStyle:
                 default:
                     return "ByStyle";
+            }
+        }
+
+        /// <summary>Formats an associative array for LIST / DBLIST matching AutoCAD 2021's column layout for Rectangular, Polar and Path arrays.</summary>
+        private static IEnumerable<string> ListedArray(
+            CadCommandContext c,
+            DxfBlockReference reference,
+            CadAssocArray array
+        )
+        {
+            string ShortRow(string label, string value) => label.PadLeft(16) + ":  " + value.PadLeft(9);
+            string PointRow(string label, GeoPoint3 world) => label.PadLeft(16) + ":  " + At(c, world);
+            string PropRow(string label, string value) => label.PadLeft(25) + ":  " + value.PadLeft(9);
+            string Whole(int n) => n.ToString(CultureInfo.InvariantCulture);
+
+            GeoTransform3 world = reference.BlockTransform;
+
+            switch (array.Kind)
+            {
+                case CadArrayKind.Rectangular:
+                    yield return ShortRow("Array type", "Rectangular");
+                    yield return PointRow("Base point", world.Transform(GeoPoint3.Origin));
+                    yield return PropRow("Number of columns", Whole(array.Columns));
+                    yield return PropRow("Column spacing", c.FormatLength(array.ColumnSpacing));
+                    yield return PropRow("Number of rows", Whole(array.Rows));
+                    yield return PropRow("Row spacing", c.FormatLength(array.RowSpacing));
+                    yield return PropRow("Row elevation increment", c.FormatLength(array.RowElevation));
+                    yield return PropRow("Number of levels", Whole(array.Levels));
+                    yield return PropRow("Level spacing", c.FormatLength(array.LevelSpacing));
+                    yield return PropRow("Included axis angle", c.FormatAngle(array.AxesAngle));
+                    yield break;
+
+                case CadArrayKind.Polar:
+                    yield return ShortRow("Array type", "Polar");
+                    yield return PointRow("Base point", world.Transform(array.BasePoint));
+                    yield return PointRow("Center point", world.Transform(array.Origin));
+                    yield return PropRow("Radius", c.FormatLength(array.Radius));
+                    yield return PropRow("Direction", array.Clockwise ? "CW" : "CCW");
+                    yield return PropRow("Number of items", Whole(array.Items));
+                    yield return PropRow("Angle between items", c.FormatAngle(array.Between));
+                    yield return PropRow("Fill angle", c.FormatAngle(Math.Abs(array.Fill)));
+                    yield return PropRow("Number of rows", Whole(array.Rows));
+                    yield return PropRow("Row spacing", c.FormatLength(array.RowSpacing));
+                    yield return PropRow("Row elevation increment", c.FormatLength(array.RowElevation));
+                    yield return PropRow("Number of levels", Whole(array.Levels));
+                    yield return PropRow("Level spacing", c.FormatLength(array.LevelSpacing));
+                    yield return PropRow("Rotate objects", array.Rotate ? "Yes" : "No");
+                    yield break;
+
+                default:
+                    yield return ShortRow("Array type", "Path");
+                    yield return ShortRow("Method", array.Divide ? "Divide" : "Measure");
+                    yield return PointRow("Base point", world.Transform(array.BasePoint));
+                    yield return PropRow("Number of items", Whole((int)array.AcrossItems));
+                    yield return PropRow("Item spacing", c.FormatLength(array.Spacing));
+                    yield return PropRow("Start offset", c.FormatLength(0.0));
+                    yield return PropRow("End offset", c.FormatLength(0.0));
+                    yield return PropRow("Number of rows", Whole(array.Rows));
+                    yield return PropRow("Row spacing", c.FormatLength(array.RowSpacing));
+                    yield return PropRow("Row elevation increment", c.FormatLength(array.RowElevation));
+                    yield return PropRow("Number of levels", Whole(array.Levels));
+                    yield return PropRow("Level spacing", c.FormatLength(array.LevelSpacing));
+                    yield return PropRow("Align items", array.Align ? "Yes" : "No");
+                    yield break;
             }
         }
 

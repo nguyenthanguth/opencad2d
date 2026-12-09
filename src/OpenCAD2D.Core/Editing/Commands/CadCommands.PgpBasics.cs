@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -257,7 +258,16 @@ namespace OpenCAD2D
             }
 
             GeoPoint2? pickedAt = c.Input.IsPickedAt ? c.Input.Point : (GeoPoint2?)null;
-            var curve = c.Document.FindEntity(c.Input.Handles[0]) as DxfCurve;
+            DxfEntity entity = c.Document.FindEntity(c.Input.Handles[0]);
+
+            if (entity != null && CadLayerEditor.IsLocked(c.Database, entity.Layer))
+            {
+                c.Write("The object is on a locked layer.");
+                c.Write("*Invalid*");
+                yield break;
+            }
+
+            var curve = entity as DxfCurve;
             double total = curve == null || curve is DxfXline || curve is DxfRay ? 0.0 : CurveLength(curve);
 
             if (!(total > 0.0))
@@ -273,26 +283,27 @@ namespace OpenCAD2D
             while (true)
             {
                 string[] options = block == null ? new[] { "Block" } : null;
+                string refusal = measure
+                    ? (
+                        block == null
+                            ? "Requires numeric distance, two points, or option keyword."
+                            : "Requires numeric distance or two points."
+                    )
+                    : (
+                        block == null
+                            ? "Requires an integer between 2 and 32767, or option keyword."
+                            : "Requires an integer between 2 and 32767."
+                    );
 
                 if (measure)
                 {
                     yield return CadPrompt
                         .ForDistance("Specify length of segment", pickedAt, options)
-                        .Refusing(
-                            block == null
-                                ? "Requires numeric distance, two points, or option keyword."
-                                : "Requires numeric distance or two points."
-                        );
+                        .Refusing(refusal);
                 }
                 else
                 {
-                    yield return CadPrompt
-                        .ForInteger("Enter the number of segments", options)
-                        .Refusing(
-                            block == null
-                                ? "Requires an integer between 2 and 32767, or option keyword."
-                                : "Requires an integer between 2 and 32767."
-                        );
+                    yield return CadPrompt.ForInteger("Enter the number of segments", options).Refusing(refusal);
                 }
 
                 if (block == null && c.Input.Is("Block"))
@@ -331,6 +342,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (c.Input.Kind == CadInputKind.None)
+                {
+                    c.Write(refusal);
+                    continue;
+                }
+
                 if (c.Input.Kind != CadInputKind.Number)
                 {
                     yield break;
@@ -343,14 +360,12 @@ namespace OpenCAD2D
                     break;
                 }
 
-                c.Write(
-                    measure ? "Value must be positive and nonzero."
-                    : block == null ? "Requires an integer between 2 and 32767, or option keyword."
-                    : "Requires an integer between 2 and 32767."
-                );
+                c.Write(measure ? "Value must be positive and nonzero." : refusal);
             }
 
-            bool closed = curve.Closed || curve.StartPoint.DistanceTo(curve.EndPoint) <= 1E-10 * Math.Max(1.0, total);
+            bool closed =
+                curve.Closed
+                || (curve is DxfSpline && curve.StartPoint.DistanceTo(curve.EndPoint) <= 1E-10 * Math.Max(1.0, total));
             var distances = new List<double>();
 
             if (!measure)
@@ -374,12 +389,11 @@ namespace OpenCAD2D
             }
             else
             {
-                // An open curve is measured from the end nearest the pick, as AutoCAD's.
+                // An open curve is measured from the end nearest the pick along the curve, as AutoCAD 2021 does.
                 bool fromEnd =
                     !closed
                     && pickedAt.HasValue
-                    && Flat(curve.EndPoint).DistanceTo(pickedAt.Value)
-                        < Flat(curve.StartPoint).DistanceTo(pickedAt.Value);
+                    && CloserToEndAlongCurve(curve, pickedAt.Value, total, c.Session.Tolerance);
 
                 for (int k = 1; k * answer <= total + 1E-10 * total; k++)
                 {
@@ -449,6 +463,26 @@ namespace OpenCAD2D
                 when (e is InvalidOperationException || e is ArgumentException || e is NotSupportedException)
             {
                 return 0.0;
+            }
+        }
+
+        /// <summary>
+        /// Whether a pick on an open curve lies closer along the curve's arc length to its end than to its start,
+        /// breaking an exact midpoint tie toward the end as AutoCAD 2021's MEASURE does.
+        /// </summary>
+        private static bool CloserToEndAlongCurve(DxfCurve curve, GeoPoint2 picked, double total, Tolerance tolerance)
+        {
+            try
+            {
+                GeoPoint3 near = curve.GetClosestPointTo(P3(picked, curve.StartPoint.Z), false);
+                double along = curve.GetDistAtPoint(near);
+                return total - along <= along + tolerance.EqualPoint;
+            }
+            catch (Exception e)
+                when (e is InvalidOperationException || e is ArgumentException || e is NotSupportedException)
+            {
+                return Flat(curve.EndPoint).DistanceTo(picked)
+                    <= Flat(curve.StartPoint).DistanceTo(picked) + tolerance.EqualPoint;
             }
         }
 

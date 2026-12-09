@@ -500,6 +500,18 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
+                        "PLINECONVERTMODE",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "plineconvertmode", 0.0),
+                        (c, v) => c.Remember("plineconvertmode", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
                         "PLINETYPE",
                         false,
                         0,
@@ -1125,16 +1137,7 @@ namespace OpenCAD2D
                 return "Cannot find text style \"" + typed + "\".";
             }
 
-            string old = c.Database.Textstyle;
-
-            if (!string.Equals(old, name, StringComparison.Ordinal))
-            {
-                c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, name) },
-                    s => s.Database.Textstyle = name
-                );
-            }
-
+            SetTextStyleTyped(c, name);
             return null;
         }
 

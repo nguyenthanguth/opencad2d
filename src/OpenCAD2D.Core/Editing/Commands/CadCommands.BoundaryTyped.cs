@@ -90,7 +90,7 @@ namespace OpenCAD2D
                 bool region = IsBoundaryRegion(c);
 
                 List<CadBoundaryLoop> loops =
-                    c.Remembered(BoundaryIslandsKey, 1.0) != 0.0
+                    c.Remembered(HatchIslandsKey, 1.0) != 0.0
                         ? found.ToList()
                         : found.Where(l => l.Depth == 0).ToList();
 
@@ -240,8 +240,6 @@ namespace OpenCAD2D
             return new List<DxfCurve> { LoopPolyline(loop) };
         }
 
-        private const string BoundaryIslandsKey = "boundary.islands";
-
         /// <summary>The session key backing HPBOUND: 1 polyline (default), 0 region.</summary>
         internal const string BoundaryObjectTypeKey = "hpbound";
 
@@ -266,16 +264,9 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Island detection"))
                 {
-                    bool islands = c.Remembered(BoundaryIslandsKey, 1.0) != 0.0;
-                    yield return CadPrompt.ForKeyword(
-                        "Do you want island detection?",
-                        new[] { "Yes", "No" },
-                        islands ? "Y" : "N"
-                    );
-
-                    if (c.Input.Is("Yes") || c.Input.Is("No"))
+                    foreach (CadPrompt prompt in YesNoKept(c, "Do you want island detection?", HatchIslandsKey, 1.0))
                     {
-                        c.Remember(BoundaryIslandsKey, c.Input.Is("Yes") ? 1.0 : 0.0);
+                        yield return prompt;
                     }
                 }
                 else if (c.Input.Is("Object type"))

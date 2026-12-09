@@ -13,7 +13,8 @@ namespace OpenCAD2D
     /// array:", and "Object selected is not an associative array." for any other object), then the options of its kind are
     /// offered until eXit or Enter, each change made at once to the array's parameters and the items made again. A
     /// rectangular array of 3 columns 20 apart edited to 5 columns 40 apart has 5 columns at 0, 40, 80, 120 and 160.
-    /// Source (editing the source objects in place) and the edit of single items are not built.
+    /// Source (in-place source editing closed by ARRAYCLOSE/-ARRAYCLOSE), single-item REPlace (ACDBASSOCARRAYMODIFYACTIONBODY),
+    /// and RESet are also supported.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -114,6 +115,45 @@ namespace OpenCAD2D
             return true;
         }
 
+        /// <summary>ARRAYCLOSE: saves and exits an active ARRAYEDIT Source editing state, or reports AutoCAD 2021's refusal when none is active.</summary>
+        private static IEnumerable<CadPrompt> ArrayClose(CadCommandContext c) => ArrayCloseCore(c, ask: false);
+
+        /// <summary>-ARRAYCLOSE: prompts whether to save changes to array source objects and exits the active ARRAYEDIT Source editing state.</summary>
+        private static IEnumerable<CadPrompt> ArrayCloseTyped(CadCommandContext c) => ArrayCloseCore(c, ask: true);
+
+        private static IEnumerable<CadPrompt> ArrayCloseCore(CadCommandContext c, bool ask)
+        {
+            CadRefEdit edit = c.Document.RefEdit;
+
+            if (edit == null || !edit.IsArraySource)
+            {
+                c.Write(CadRefEdit.NotEditingArraySource);
+                yield break;
+            }
+
+            bool save = true;
+
+            if (ask)
+            {
+                yield return CadPrompt.ForKeyword("Save changes to array", new[] { "Yes", "No" }, "Yes");
+
+                if (c.Input.Kind == CadInputKind.Keyword)
+                {
+                    save = !c.Input.Is("No");
+                }
+            }
+
+            CadEditResult result = c.Document.CloseArraySourceEdit(save);
+
+            if (!result.Succeeded)
+            {
+                WriteLines(c, result.Message);
+                yield break;
+            }
+
+            c.Write("Regenerating model.");
+        }
+
         private static IEnumerable<CadPrompt> ArrayEdit(CadCommandContext c)
         {
             DxfBlockReference insert = null;
@@ -181,7 +221,7 @@ namespace OpenCAD2D
                 : ArrayEditPath;
 
             // Writes the array as it stands now over the drawing's: the items made again, the objects of the network written anew.
-            bool Commit(Action<DxfBlockReference> beforehand = null)
+            bool Commit(Action<DxfBlockReference> beforehand = null, bool reset = false)
             {
                 bool done = false;
                 c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "ARRAYEDIT") }, s =>
@@ -195,7 +235,7 @@ namespace OpenCAD2D
                     }
 
                     beforehand?.Invoke(now);
-                    record = CadArrays.Rebuild(s.Document, old, array, now, turnBefore);
+                    record = CadArrays.Rebuild(s.Document, old, array, now, turnBefore, reset);
                     turnBefore = array.SourceTurn();
                     done = true;
                 });
@@ -228,13 +268,53 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Source"))
                 {
-                    c.Write("Editing the source objects in place is not built: use REPlace and Source objects.");
+                    while (true)
+                    {
+                        yield return CadPrompt.ForEntity("Select item in array");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            break;
+                        }
+
+                        var live = c.Document.FindEntity(handle) as DxfBlockReference;
+                        CadArrays.Record liveRecord = live == null ? null : CadArrays.Find(c.Database, live);
+                        List<CadArrayItem> liveItems = null;
+                        CadAssocArray liveArray =
+                            liveRecord == null ? null : CadArrays.ReadArray(c.Document, liveRecord, out liveItems);
+                        CadArrayItem pickedItem =
+                            live != null
+                            && liveArray != null
+                            && c.Input.Handles.Count > 0
+                            && string.Equals(c.Input.Handles[0], handle, StringComparison.OrdinalIgnoreCase)
+                            && c.Input.IsPickedAt
+                                ? FindPickedArrayItem(c, live, liveRecord, liveItems, c.Input.Point)
+                                : null;
+
+                        if (pickedItem == null || string.IsNullOrEmpty(pickedItem.Handle))
+                        {
+                            c.Write("1 was filtered out");
+                            continue;
+                        }
+
+                        CadEditResult opened = c.Document.OpenArraySourceEdit(new[] { handle, pickedItem.Handle });
+
+                        if (!opened.Succeeded)
+                        {
+                            WriteLines(c, opened.Message);
+                            break;
+                        }
+
+                        c.Write("Enter ARRAYCLOSE to exit array editing state.");
+                        yield break;
+                    }
+
                     continue;
                 }
 
                 if (c.Input.Is("RESet"))
                 {
-                    Commit();
+                    Commit(reset: true);
                     continue;
                 }
 
@@ -267,7 +347,8 @@ namespace OpenCAD2D
                             c,
                             null,
                             picked,
-                            pick => TryKeyPointOnArray(c, live, array, pick),
+                            (GeoPoint2 pick, out bool hitNonSourceItem) =>
+                                TryKeyPointOnArray(c, live, pick, out hitNonSourceItem),
                             handle
                         )
                     )
@@ -278,7 +359,9 @@ namespace OpenCAD2D
                     if (picked.Value.HasValue)
                     {
                         GeoPoint3 at = P3(picked.Value.Value);
-                        Commit(now => RebaseArray(c.Database, now, array, at, turnBefore));
+                        Commit(now =>
+                            RebaseArray(c.Database, CadArrays.Find(c.Database, now), now, array, at, turnBefore)
+                        );
                     }
 
                     continue;
@@ -446,7 +529,6 @@ namespace OpenCAD2D
                     if (distance.Value.HasValue)
                     {
                         array.Between = Math.Abs(distance.Value.Value);
-                        array.Clockwise = distance.Value.Value < 0.0;
                         fillExpression.Value = null;
                         Commit();
                     }
@@ -515,6 +597,7 @@ namespace OpenCAD2D
                         if (array.Divide)
                         {
                             array.FillPath = false;
+                            array.Spacing = CadPathArray.DivideSpacing(array.PathLength, array.PathClosed, array.Items);
                         }
                         else
                         {
@@ -547,6 +630,7 @@ namespace OpenCAD2D
                         }
 
                         array.Items = count.Value ?? array.Items;
+                        array.Spacing = CadPathArray.DivideSpacing(array.PathLength, array.PathClosed, array.Items);
                         Commit();
                         continue;
                     }
@@ -616,65 +700,62 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Resolves an ARRAYEDIT Key point pick on any item of the associative array to the corresponding nearest
-        /// constraint point on the first (source) item, reusing <see cref="TryEntityKeyPoint"/>.
+        /// Resolves an ARRAYEDIT Key point pick on any unreplaced, non-erased item of the associative array to the
+        /// corresponding nearest constraint point on the first (source) item, reusing <see cref="CadArrays.ReadArray"/>,
+        /// <see cref="TryHitArrayItem"/> and <see cref="TryEntityKeyPoint"/>. Picks on a replaced item's visible
+        /// geometry set <paramref name="hitNonSourceItem"/> so the caller refuses them as AutoCAD 2021 does.
         /// </summary>
         private static GeoPoint2? TryKeyPointOnArray(
             CadCommandContext c,
             DxfBlockReference insert,
-            CadAssocArray array,
-            GeoPoint2 pick
+            GeoPoint2 pick,
+            out bool hitNonSourceItem
         )
         {
-            if (insert == null)
+            hitNonSourceItem = false;
+            CadArrays.Record record = insert == null ? null : CadArrays.Find(c.Database, insert);
+
+            if (record == null || CadArrays.ReadArray(c.Document, record, out List<CadArrayItem> items) == null)
             {
                 return null;
             }
 
-            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
-            List<DxfEntity> sources = CadArrays.SourcesOf(insert);
-
-            if (sources.Count == 0)
+            if (
+                !TryHitArrayItem(
+                    c,
+                    insert,
+                    record,
+                    items,
+                    pick,
+                    includeExtentsFallback: false,
+                    out CadArrayItem hitItem,
+                    out DxfEntity hitSource,
+                    out GeoPoint2 hitLocalPick,
+                    // Any hit on a replaced item counts, so it is refused below even when its entity has no key point.
+                    (item, source, localPick) =>
+                        item.ReplacementBlock != null || TryEntityKeyPoint(c, source, localPick, out _)
+                )
+            )
             {
                 return null;
             }
 
-            List<CadArrayItem> items = array.MakeItems();
-            GeoTransform3 blockWorld = insert.BlockTransform;
-            GeoTransform3 firstWorld = blockWorld * (items.Count > 0 ? items[0].Matrix : GeoTransform3.Identity);
-
-            foreach (CadArrayItem item in items)
+            if (hitItem.ReplacementBlock != null)
             {
-                GeoTransform3 itemWorld = blockWorld * item.Matrix;
-                GeoPoint2 localPick = P2(itemWorld.Inverse().Transform(P3(pick)));
-
-                foreach (DxfEntity source in sources)
-                {
-                    GeoPoint3 localNear;
-
-                    if (source is DxfCurve curve)
-                    {
-                        localNear = curve.GetClosestPointTo(P3(localPick), false);
-                    }
-                    else if (source is DxfDBPoint pt)
-                    {
-                        localNear = pt.Position;
-                    }
-                    else
-                    {
-                        continue;
-                    }
-
-                    double dist = P2(itemWorld.Transform(localNear)).DistanceTo(pick);
-
-                    if (dist <= aperture && TryEntityKeyPoint(c, source, localPick, out GeoPoint2 localHit))
-                    {
-                        return P2(firstWorld.Transform(P3(localHit)));
-                    }
-                }
+                hitNonSourceItem = true;
+                return null;
             }
 
-            return null;
+            if (!TryEntityKeyPoint(c, hitSource, hitLocalPick, out GeoPoint2 localHit))
+            {
+                return null;
+            }
+
+            CadArrayItem firstItem = items.FirstOrDefault(it => it.Index == 0 && it.Row == 0 && it.Level == 0)
+                ?? (items.Count > 0 ? items[0] : null);
+            GeoTransform3 firstWorld =
+                insert.BlockTransform * (firstItem != null ? firstItem.Matrix : GeoTransform3.Identity);
+            return P2(firstWorld.Transform(P3(localHit)));
         }
 
         /// <summary>
@@ -685,6 +766,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void RebaseArray(
             DxfDatabase database,
+            CadArrays.Record record,
             DxfBlockReference insert,
             CadAssocArray array,
             GeoPoint3 at,
@@ -693,7 +775,7 @@ namespace OpenCAD2D
         {
             GeoTransform3 world = insert.BlockTransform;
             GeoPoint3 local = array.Kind == CadArrayKind.Path ? at : world.Inverse().Transform(at);
-            List<DxfEntity> sources = CadArrays.SourcesOf(insert);
+            List<DxfEntity> sources = CadArrays.SourcesOf(database, record, insert);
 
             switch (array.Kind)
             {
@@ -743,9 +825,196 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The REPlace option: replacement objects picked, their base point, then "Source objects" puts them in the place of the
-        /// source objects of every item, held from the array's base point as the sources were; picking one item to replace
-        /// is not built.
+        /// Resolves a pick point on an associative array to the closest hit <see cref="CadArrayItem"/> (shared by
+        /// ARRAYEDIT Source and ARRAYEDIT REPlace single-item picking, reusing <see cref="TryHitArrayItem"/>).
+        /// </summary>
+        private static CadArrayItem FindPickedArrayItem(
+            CadCommandContext c,
+            DxfBlockReference insert,
+            CadArrays.Record record,
+            List<CadArrayItem> items,
+            GeoPoint2 pick
+        )
+        {
+            if (insert == null || items == null || items.Count == 0)
+            {
+                return null;
+            }
+
+            if (
+                TryHitArrayItem(
+                    c,
+                    insert,
+                    record,
+                    items,
+                    pick,
+                    includeExtentsFallback: true,
+                    out CadArrayItem hit,
+                    out _,
+                    out _
+                )
+            )
+            {
+                return hit;
+            }
+
+            // Fallback: pick nearest item origin within aperture for non-curve entities without extents.
+            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+            GeoTransform3 blockWorld = insert.BlockTransform;
+            CadArrayItem best = null;
+            double bestDist = double.PositiveInfinity;
+
+            foreach (CadArrayItem item in items)
+            {
+                if (item.Erased)
+                {
+                    continue;
+                }
+
+                GeoPoint2 itemOrigin = P2((blockWorld * item.Matrix).Transform(GeoPoint3.Origin));
+                double dist = itemOrigin.DistanceTo(pick);
+
+                if (dist <= aperture && dist < bestDist)
+                {
+                    bestDist = dist;
+                    best = item;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Shared item/source hit loop for ARRAYEDIT (Key point, Source and REPlace): walks every non-erased item,
+        /// transforms <paramref name="pick"/> into item-local space, and returns the closest hit within the session's
+        /// pick aperture that satisfies <paramref name="accept"/> (if given).
+        /// </summary>
+        private static bool TryHitArrayItem(
+            CadCommandContext c,
+            DxfBlockReference insert,
+            CadArrays.Record record,
+            IReadOnlyList<CadArrayItem> items,
+            GeoPoint2 pick,
+            bool includeExtentsFallback,
+            out CadArrayItem hitItem,
+            out DxfEntity hitSource,
+            out GeoPoint2 hitLocalPick,
+            Func<CadArrayItem, DxfEntity, GeoPoint2, bool> accept = null
+        )
+        {
+            hitItem = null;
+            hitSource = null;
+            hitLocalPick = default;
+
+            if (insert == null || items == null || items.Count == 0)
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord mainSource = CadArrays.SourceBlock(c.Database, record, insert);
+            List<DxfEntity> defaultSources =
+                mainSource == null ? new List<DxfEntity>() : mainSource.Where(e => !e.IsErased).ToList();
+            double aperture = Math.Max(c.Session.PickAperture, c.Session.Tolerance.EqualPoint);
+            GeoTransform3 blockWorld = insert.BlockTransform;
+            double bestDist = double.PositiveInfinity;
+
+            foreach (CadArrayItem item in items)
+            {
+                if (item.Erased)
+                {
+                    continue;
+                }
+
+                List<DxfEntity> sources =
+                    item.ReplacementBlock != null
+                        ? item.ReplacementBlock.Where(e => !e.IsErased).ToList()
+                        : defaultSources;
+
+                if (sources.Count == 0)
+                {
+                    continue;
+                }
+
+                GeoTransform3 itemWorld = blockWorld * item.Matrix;
+
+                if (!itemWorld.TryGetInverse(out GeoTransform3 inv))
+                {
+                    continue;
+                }
+
+                GeoPoint2 localPick = P2(inv.Transform(P3(pick)));
+
+                foreach (DxfEntity source in sources)
+                {
+                    double dist = DistanceToSourceEntity(source, itemWorld, localPick, pick, includeExtentsFallback);
+
+                    if (dist <= aperture && dist < bestDist && (accept == null || accept(item, source, localPick)))
+                    {
+                        bestDist = dist;
+                        hitItem = item;
+                        hitSource = source;
+                        hitLocalPick = localPick;
+                    }
+                }
+            }
+
+            return hitItem != null;
+        }
+
+        private static double DistanceToSourceEntity(
+            DxfEntity source,
+            GeoTransform3 itemWorld,
+            GeoPoint2 localPick,
+            GeoPoint2 worldPick,
+            bool includeExtentsFallback
+        )
+        {
+            if (source is DxfCurve curve)
+            {
+                try
+                {
+                    GeoPoint3 localNear = curve.GetClosestPointTo(P3(localPick), false);
+                    return P2(itemWorld.Transform(localNear)).DistanceTo(worldPick);
+                }
+                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                {
+                    return double.PositiveInfinity;
+                }
+            }
+
+            if (source is DxfDBPoint pt)
+            {
+                return P2(itemWorld.Transform(pt.Position)).DistanceTo(worldPick);
+            }
+
+            if (!includeExtentsFallback)
+            {
+                return double.PositiveInfinity;
+            }
+
+            try
+            {
+                GeoAabb3 box = source.GeometricExtents;
+
+                if (!box.IsEmpty)
+                {
+                    GeoPoint3 clamped = new GeoPoint3(
+                        Math.Max(box.Min.X, Math.Min(localPick.X, box.Max.X)),
+                        Math.Max(box.Min.Y, Math.Min(localPick.Y, box.Max.Y)),
+                        (box.Min.Z + box.Max.Z) * 0.5
+                    );
+                    return P2(itemWorld.Transform(clamped)).DistanceTo(worldPick);
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException || e is NotSupportedException) { }
+
+            return double.PositiveInfinity;
+        }
+
+        /// <summary>
+        /// The REPlace option: replacement objects picked, their base point, then either individual array items are picked
+        /// (each replaced via <c>ACDBASSOCARRAYMODIFYACTIONBODY</c>) or "Source objects" puts them in the place of the main
+        /// source objects of every unreplaced item.
         /// </summary>
         private static IEnumerable<CadPrompt> ArrayReplace(
             CadCommandContext c,
@@ -794,6 +1063,9 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 base3 = picked.Value.HasValue ? P3(picked.Value.Value) : CentreOfHandles(c, chosen);
+            bool replaceSource = false;
+            var replacedKeys = new List<string>();
+            var replacedKeySet = new HashSet<string>(StringComparer.Ordinal);
 
             while (true)
             {
@@ -801,15 +1073,47 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Source objects"))
                 {
+                    replaceSource = true;
                     break;
                 }
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
-                    yield break;
+                    break;
                 }
 
-                c.Write("Replacing a single item is not built: use Source objects.");
+                var live = c.Document.FindEntity(handle) as DxfBlockReference;
+                CadArrays.Record liveRecord = live == null ? null : CadArrays.Find(c.Database, live);
+                List<CadArrayItem> liveItems = null;
+                CadAssocArray liveArray =
+                    liveRecord == null ? null : CadArrays.ReadArray(c.Document, liveRecord, out liveItems);
+                CadArrayItem hitItem =
+                    live != null
+                    && liveArray != null
+                    && c.Input.Handles.Count > 0
+                    && string.Equals(c.Input.Handles[0], handle, StringComparison.OrdinalIgnoreCase)
+                    && c.Input.IsPickedAt
+                        ? FindPickedArrayItem(c, live, liveRecord, liveItems, c.Input.Point)
+                        : null;
+
+                if (hitItem == null)
+                {
+                    c.Write("1 was filtered out");
+                    continue;
+                }
+
+                c.Write("1 found");
+                string itemKey = CadArrays.ItemKey(hitItem.Index, hitItem.Row, hitItem.Level);
+
+                if (replacedKeySet.Add(itemKey))
+                {
+                    replacedKeys.Add(itemKey);
+                }
+            }
+
+            if (!replaceSource && replacedKeys.Count == 0)
+            {
+                yield break;
             }
 
             CadAssocArray model = array();
@@ -834,7 +1138,6 @@ namespace OpenCAD2D
                     return;
                 }
 
-                DxfBlockTableRecord source = CadArrays.SourceBlock(now);
                 GeoTransform3 world = now.BlockTransform;
                 GeoTransform3 into =
                     GeoTransform3.RotationZ(model.SourceTurn())
@@ -852,9 +1155,21 @@ namespace OpenCAD2D
                         );
                 }
 
-                foreach (DxfEntity entity in source.Where(e => !e.IsErased).ToList())
+                DxfBlockTableRecord targetBlock;
+
+                if (replaceSource)
                 {
-                    entity.Erase();
+                    targetBlock = CadArrays.SourceBlock(s.Database, old, now);
+
+                    foreach (DxfEntity entity in targetBlock.Where(e => !e.IsErased).ToList())
+                    {
+                        entity.Erase();
+                    }
+                }
+                else
+                {
+                    targetBlock = new DxfBlockTableRecord { Name = "*U", MadeFlags = 1 };
+                    s.Database.BlockTable.AddAnonymous(targetBlock);
                 }
 
                 var redrawDimensions = new List<DxfDimension>();
@@ -870,7 +1185,7 @@ namespace OpenCAD2D
 
                     DxfEntity copy = entity.GetTransformedCopy(into);
                     CadOwnerTag.Remove(copy);
-                    source.AppendEntity(copy);
+                    targetBlock.AppendEntity(copy);
 
                     if (copy is DxfDimension dimension && dimension.HasFlatNormal)
                     {
@@ -882,7 +1197,19 @@ namespace OpenCAD2D
 
                 RedrawDimensions(s.Database, redrawDimensions);
 
-                CadArrays.Rebuild(s.Document, old, model, now, before);
+                Dictionary<string, DxfBlockTableRecord> overrides = null;
+
+                if (!replaceSource)
+                {
+                    overrides = new Dictionary<string, DxfBlockTableRecord>(StringComparer.Ordinal);
+
+                    foreach (string key in replacedKeys)
+                    {
+                        overrides[key] = targetBlock;
+                    }
+                }
+
+                CadArrays.Rebuild(s.Document, old, model, now, before, reset: false, extraReplacements: overrides);
             });
         }
 

@@ -381,6 +381,14 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-ATTDEF", "M");
 
             Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.Contains(
+                "A DXF older than R2000 (AC1015) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF needs R2000 (AC1015) or later.",
+                session.History
+            );
+            Assert.Equal(
+                "Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=N",
+                session.History.Last()
+            );
             Assert.True(session.IsRunning);
             Assert.Equal(
                 "Enter an option to change [Invisible/Constant/Verify/Preset/Lock position/Annotative/Multiple lines] <done>:",
@@ -389,17 +397,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row6_Attdef_MultipleLines_RefusedUpFrontOnPreR2018TemplateDrawing()
+        public void Row6_Attdef_MultipleLines_CreatesMultilineAttributeOnR2013TemplateDrawing()
         {
+            // AutoCAD 2021 (accoreconsole on AC1027 blank.dxf): -ATTDEF M toggles Multiple line=Y and embeds an MTEXT.
             CadDocument document = Metric();
             CadCommandSession session = Start(document, "-ATTDEF", "M");
 
-            Assert.Contains(
-                "A DXF older than R2018 (AC1032) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF came with it.",
-                session.History
-            );
             Assert.Equal(
-                "Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=N",
+                "Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=Y",
                 session.History.Last()
             );
             Assert.Equal(
@@ -407,12 +412,15 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
 
-            // The user can still finish creating a single-line definition without losing work.
-            Run(session, Enter, "T_R13", "Prompt R13", "DefR13", P(0, 0), "2.5", "0");
+            Run(session, Enter, "T_R13", "Prompt R13", "Line1", "Line2", Enter, P(0, 0), P(25, -10));
             Assert.False(session.IsRunning);
             DxfAttributeDefinition def = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
-            Assert.False(def.IsMTextAttributeDefinition);
+            Assert.True(def.IsMTextAttributeDefinition);
             Assert.Equal("T_R13", def.Tag);
+            DxfMText mtext = def.MTextAttributeDefinition;
+            Assert.NotNull(mtext);
+            Assert.Equal("Line1\\PLine2", mtext.Contents);
+            Assert.Equal(25.0, mtext.Width, 6);
         }
 
         [Fact]
