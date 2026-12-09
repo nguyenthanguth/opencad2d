@@ -118,6 +118,8 @@ namespace OpenCAD2D
                     {
                         ViewportHandle = viewport.Handle,
                         ModelPoint = seen.Point,
+                        SecondHandle = seen.SecondHandle,
+                        SecondHandleFirst = seen.SecondHandleFirst,
                     };
                 }
             }

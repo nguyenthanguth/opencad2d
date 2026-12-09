@@ -637,7 +637,6 @@ namespace OpenCAD2D.Wpf
             ["-COLOR"] = "Set the colour of new objects, typed",
             ["-COPYTOLAYER"] = "Copy objects onto a layer, asked on the command line",
             ["-DIMSTYLE"] = "Save, restore and apply dimension styles, typed",
-            ["-DIMDISASSOCIATE"] = "Free dimensions from their objects, typed",
             ["-EXPORT"] = "Export to PDF, asked on the command line",
             ["-GROUP"] = "Make and edit groups on the command line",
             ["-HATCH"] = "Hatch an area, asked on the command line",

@@ -438,6 +438,7 @@ namespace OpenCAD2D
             }
             GeoPoint2? best = null;
             string bestHandle = null;
+            string bestSecondHandle = null;
             double nearest = double.MaxValue;
 
             if (kind == CadSnapKind.Intersection || kind == CadSnapKind.ApparentIntersection)
@@ -458,6 +459,7 @@ namespace OpenCAD2D
                         )
                         {
                             bestHandle = objects[i];
+                            bestSecondHandle = objects[j];
                         }
                     }
                 }
@@ -469,6 +471,7 @@ namespace OpenCAD2D
                     if (Consider(CadCalcSnap.Snap(this, kind, handle, point, from), point, ref best, ref nearest))
                     {
                         bestHandle = handle;
+                        bestSecondHandle = null;
                     }
                 }
             }
@@ -479,13 +482,17 @@ namespace OpenCAD2D
                 if (Consider(shown, point, ref best, ref nearest))
                 {
                     bestHandle = null;
+                    bestSecondHandle = null;
                 }
             }
 
             if (best.HasValue)
             {
                 point = best.Value;
-                snapped = bestHandle != null ? new CadSnapResult(kind, best.Value, bestHandle) : null;
+                snapped =
+                    bestHandle != null
+                        ? new CadSnapResult(kind, best.Value, bestHandle) { SecondHandle = bestSecondHandle }
+                        : null;
                 missing = null;
                 return TypedSnapResult.Point;
             }
@@ -710,6 +717,7 @@ namespace OpenCAD2D
             _modifiers.RemoveAt(_modifiers.Count - 1);
             Prompt = asking.Outer;
             GeoPoint2? best = null;
+            string bestSecondHandle = null;
             double nearest = double.MaxValue;
 
             foreach (
@@ -718,14 +726,17 @@ namespace OpenCAD2D
                     .Pick(point.X, point.Y, Math.Max(SnapAperture, 1E-9))
             )
             {
-                if (!string.Equals(handle, asking.Object, StringComparison.Ordinal))
-                {
-                    Consider(
+                if (
+                    !string.Equals(handle, asking.Object, StringComparison.Ordinal)
+                    && Consider(
                         CadCalcSnap.Between(this, asking.Snap, asking.Object, handle, point),
                         point,
                         ref best,
                         ref nearest
-                    );
+                    )
+                )
+                {
+                    bestSecondHandle = handle;
                 }
             }
 
@@ -749,7 +760,10 @@ namespace OpenCAD2D
                 return RefuseAs(outermost.Outer, null);
             }
 
-            CadSnapResult result = new CadSnapResult(asking.Snap, best.Value, asking.Object);
+            CadSnapResult result = new CadSnapResult(asking.Snap, best.Value, asking.Object)
+            {
+                SecondHandle = bestSecondHandle,
+            };
 
             if (_modifiers.Count > 0)
             {

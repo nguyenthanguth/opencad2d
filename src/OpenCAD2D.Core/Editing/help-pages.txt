@@ -9,7 +9,6 @@
 -COLOR editing.html#the-commands
 -COPYTOLAYER editing.html#the-commands
 -DATAEXTRACTION editing.html#the-commands
--DIMDISASSOCIATE editing.html#the-commands
 -DIMINSPECT editing.html#the-commands
 -DIMSTYLE editing.html#the-commands
 -EXPORT plot.html#export-and--export

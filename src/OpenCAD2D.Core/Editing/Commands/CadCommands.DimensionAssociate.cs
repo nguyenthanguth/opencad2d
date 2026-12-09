@@ -8,9 +8,9 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// DIMREASSOCIATE and DIMDISASSOCIATE (-DIMDISASSOCIATE at the command line): a dimension tied to new points of objects, or
-    /// untied, as AutoCAD 2021's, each one step of undo; and DIMREGEN, which brings the dimensions on a layout tied through a
-    /// viewport to where the viewport shows their objects now.
+    /// DIMREASSOCIATE and DIMDISASSOCIATE: a dimension tied to new points of objects, or untied, as AutoCAD 2021's, each one
+    /// step of undo; DIMREGEN, which brings the dimensions on a layout tied through a viewport to where the viewport shows
+    /// their objects now; and DIMASSOC / legacy DIMASO.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -18,8 +18,24 @@ namespace OpenCAD2D
         {
             registry.Add(new CadCommand("DIMREASSOCIATE", DimReassociate, true));
             registry.Add(new CadCommand("DIMDISASSOCIATE", DimDisassociate, true));
-            registry.Add(new CadCommand("-DIMDISASSOCIATE", DimDisassociate, true));
             registry.Add(new CadCommand("DIMREGEN", DimRegen, true));
+            registry.AddVariable(
+                CadSystemVariable.Switch(
+                    "DIMASO",
+                    true,
+                    s => s.Document.Database.Dimaso,
+                    (c, v) =>
+                    {
+                        c.Database.Dimaso = v;
+                        c.Database.DimAssoc = v ? 1 : 0;
+                    },
+                    "$DIMASO",
+                    shouldStore: (s, v) =>
+                        s.Document.Database.Dimaso != v || s.Document.Database.DimAssoc != (v ? 1 : 0),
+                    onApplied: (c, v) =>
+                        c.Write("DIMASO support will be discontinued, DIMASSOC has been set to " + (v ? "1." : "0."))
+                )
+            );
             registry.AddVariable(
                 CadSystemVariable.Whole(
                     "DIMASSOC",
@@ -65,7 +81,7 @@ namespace OpenCAD2D
                     if (
                         entity is DxfDimension dim
                         && !dim.IsErased
-                        && (dim.DimAssoc == null || dim.DimAssoc.PointReferences.Count == 0)
+                        && !CadDimAssociation.IsFullyAssociative(dim)
                         && !CadCommandContext.IsOnLockedLayer(c.Document, dim, dim.Handle, refEditLocked)
                     )
                     {
@@ -103,12 +119,9 @@ namespace OpenCAD2D
 
                 if (dimension is DxfRotatedDimension || dimension is DxfAlignedDimension)
                 {
-                    yield return CadPrompt.ForPoint(
-                        "Specify first extension line origin",
-                        null,
-                        new[] { "Select object" },
-                        "next"
-                    );
+                    yield return CadPrompt
+                        .ForPoint("Specify first extension line origin", null, new[] { "Select object" }, "next")
+                        .Refusing("Invalid input.");
 
                     if (c.Input.Is("Select object"))
                     {
@@ -187,9 +200,21 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        changed |= Take(c, references, 0);
-                        yield return CadPrompt.ForPoint("Specify second extension line origin", null, null, "next");
-                        changed |= Take(c, references, 1);
+                        GeoPoint2 firstOrigin = dimension is DxfRotatedDimension rotDim
+                            ? P2(rotDim.XLine1Point)
+                            : P2(((DxfAlignedDimension)dimension).XLine1Point);
+
+                        if (Take(c, references, 0))
+                        {
+                            firstOrigin = c.Input.Point;
+                            changed = true;
+                        }
+
+                        yield return CadPrompt
+                            .ForPoint("Specify second extension line origin", null, null, "next")
+                            .Refusing("Invalid point input.")
+                            .SnappingFrom(firstOrigin);
+                        changed |= Take(c, references, 1, firstOrigin);
                     }
                 }
                 else if (dimension is DxfLineAngularDimension2)
@@ -252,12 +277,9 @@ namespace OpenCAD2D
                 }
                 else if (dimension is DxfPoint3AngularDimension angular)
                 {
-                    yield return CadPrompt.ForPoint(
-                        "Specify angle vertex",
-                        null,
-                        new[] { "Select arc or circle" },
-                        "next"
-                    );
+                    yield return CadPrompt
+                        .ForPoint("Specify angle vertex", null, new[] { "Select arc or circle" }, "next")
+                        .Refusing("Invalid input.");
 
                     if (c.Input.Is("Select arc or circle"))
                     {
@@ -317,22 +339,34 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        changed |= Take(c, references, 2);
-                        yield return CadPrompt.ForPoint("Specify first angle endpoint", null, null, "next");
-                        changed |= Take(c, references, 0);
-                        yield return CadPrompt.ForPoint("Specify second angle endpoint", null, null, "next");
-                        changed |= Take(c, references, 1);
+                        GeoPoint2 vertex = P2(angular.CenterPoint);
+
+                        if (Take(c, references, 2))
+                        {
+                            vertex = c.Input.Point;
+                            changed = true;
+                        }
+
+                        yield return CadPrompt
+                            .ForPoint("Specify first angle endpoint", null, null, "next")
+                            .Refusing("Invalid input.")
+                            .SnappingFrom(vertex);
+                        changed |= Take(c, references, 0, vertex);
+                        yield return CadPrompt
+                            .ForPoint("Specify second angle endpoint", null, null, "next")
+                            .Refusing("Invalid point input.")
+                            .SnappingFrom(vertex);
+                        changed |= Take(c, references, 1, vertex);
                     }
                 }
                 else if (dimension is DxfOrdinateDimension)
                 {
-                    yield return CadPrompt.ForPoint("Specify feature location", null, null, "next");
-
-                    if (Take(c, references, 1))
-                    {
-                        references[1] = CadDimAssociation.WithoutLastPoint(references[1]);
-                        changed = true;
-                    }
+                    GeoPoint2 last = c.Session.LastPoint;
+                    yield return CadPrompt
+                        .ForPoint("Specify feature location", null, null, "next")
+                        .Refusing("Invalid point input.")
+                        .SnappingFrom(last);
+                    changed |= Take(c, references, 1, last);
                 }
                 else if (dimension is DxfArcDimension)
                 {
@@ -426,7 +460,7 @@ namespace OpenCAD2D
                             break;
                         }
 
-                        c.Write("Object selected is not a circle or arc.");
+                        c.Write("Object selected is not an arc or circle.");
                     }
                 }
 
@@ -455,14 +489,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>Takes the point just given for a point of the dimension: tied where it was snapped to an object followed.</summary>
-        private static bool Take(CadCommandContext c, Dictionary<int, DxfOsnapPointRef> references, int index)
+        private static bool Take(
+            CadCommandContext c,
+            Dictionary<int, DxfOsnapPointRef> references,
+            int index,
+            GeoPoint2? from = null
+        )
         {
             if (!c.Input.IsPoint)
             {
                 return false;
             }
 
-            DxfOsnapPointRef reference = CadDimAssociation.FromSnap(c.Document, index, c.Input.Snap);
+            DxfOsnapPointRef reference = CadDimAssociation.WithoutLastPoint(
+                CadDimAssociation.FromSnap(c.Document, index, c.Input.Snap, from)
+            );
 
             if (reference == null)
             {

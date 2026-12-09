@@ -799,6 +799,7 @@ namespace OpenCAD2D
                         CollectExplodedDimension(entity as DxfBlockReference, piece, explodedDimensions);
                     }
 
+                    CadDimAssociation.ReleaseBeforeErase(entity);
                     entity.Erase();
                 }
 

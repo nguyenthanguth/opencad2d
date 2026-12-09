@@ -313,7 +313,9 @@ namespace OpenCAD2D
                 {
                     if (!s.IsHandled(handle))
                     {
-                        s.Document.FindEntity(handle).Erase();
+                        DxfEntity entity = s.Document.FindEntity(handle);
+                        CadDimAssociation.ReleaseBeforeErase(entity);
+                        entity.Erase();
                     }
                 }
             });

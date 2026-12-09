@@ -411,13 +411,15 @@ namespace OpenCAD2D
             bool inDrawing,
             Func<CadCommandSession, bool> get,
             Action<CadCommandContext, bool> set,
-            string record
+            string record,
+            Func<CadCommandSession, bool, bool> shouldStore = null,
+            Action<CadCommandContext, bool> onApplied = null
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Integer, inDrawing, s => get(s) ? "ON" : "OFF");
-            variable._ask = c => AskSwitch(c, variable, get, set, record);
+            variable._ask = c => AskSwitch(c, variable, get, set, record, shouldStore, onApplied);
             variable._numbers = s => new[] { get(s) ? 1.0 : 0.0 };
-            variable._setFromLisp = (c, v) => SetSwitch(c, variable, get, set, record, v);
+            variable._setFromLisp = (c, v) => SetSwitch(c, variable, get, set, record, shouldStore, onApplied, v);
             variable._switch = true;
             variable._rule = "0 or 1, or ON / OFF.";
             return variable;
@@ -1011,6 +1013,8 @@ namespace OpenCAD2D
             Func<CadCommandSession, bool> get,
             Action<CadCommandContext, bool> set,
             string record,
+            Func<CadCommandSession, bool, bool> shouldStore,
+            Action<CadCommandContext, bool> onApplied,
             object given
         )
         {
@@ -1021,19 +1025,24 @@ namespace OpenCAD2D
 
             bool value = number == 1;
             bool old = get(c.Session);
+            bool store = shouldStore != null ? shouldStore(c.Session, value) : value != old;
 
-            if (value != old)
-            {
-                return variable.Store(
+            if (
+                store
+                && !variable.Store(
                     c,
                     record,
                     old ? "1" : "0",
                     value ? "1" : "0",
                     () => set(c, value),
                     () => set(c, old)
-                );
+                )
+            )
+            {
+                return false;
             }
 
+            onApplied?.Invoke(c, value);
             return true;
         }
 
@@ -1842,7 +1851,9 @@ namespace OpenCAD2D
             CadSystemVariable variable,
             Func<CadCommandSession, bool> get,
             Action<CadCommandContext, bool> set,
-            string record
+            string record,
+            Func<CadCommandSession, bool, bool> shouldStore,
+            Action<CadCommandContext, bool> onApplied
         )
         {
             const string refused = "Requires 0 or 1 only, or option keyword.";
@@ -1875,16 +1886,21 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (value != old)
-                {
-                    variable.Store(
+                bool store = shouldStore != null ? shouldStore(c.Session, value) : value != old;
+
+                if (
+                    !store
+                    || variable.Store(
                         c,
                         record,
                         old ? "1" : "0",
                         value ? "1" : "0",
                         () => set(c, value),
                         () => set(c, old)
-                    );
+                    )
+                )
+                {
+                    onApplied?.Invoke(c, value);
                 }
 
                 yield break;
