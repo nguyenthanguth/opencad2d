@@ -188,7 +188,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(entmod '((0 . \"LINE\")))"));
             Assert.Equal("nil", Value(session, "(entmod (list (cons -1 e1) '(0 . \"CIRCLE\")))"));
             Assert.Equal("nil", Value(session, "(entmod nil)"));
-            Assert.Equal("nil", Value(session, "(entmod (list (cons -1 e1) '(10 . \"a\")))"));
+            Assert.Equal(
+                "; error: bad DXF group: (10 . \"a\")",
+                Value(session, "(entmod (list (cons -1 e1) '(10 . \"a\")))")
+            );
         }
 
         [Fact]

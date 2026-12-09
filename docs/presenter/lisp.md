@@ -994,7 +994,7 @@ one sets the rotation and the other is worked out from it. A `50` of 0.5 alone t
 the list then holds `(11 0.877583 0.479426 0.0) (50 . 0.5)` (it used to turn it half a degree); `(11 0.0 1.0 0.0)` alone
 gives `(50 . 1.5708)`; `11` before `50` follows the `50`, `50` before `11` follows the `11`. The list of `entget` has the `11`
 before the `50`, so an `entmod` that substitutes only the `50` turns the text and one that substitutes only the `11` leaves
-it where the `50` puts it. Where an entity has both, the colour `62` is listed before the linetype `6`. The angles of a HATCH are radians, as an ARC's are: `53`, the angle of a pattern
+it where the `50` puts it. Where an entity has several display properties, `AcDbEntity` header groups after layer `8` follow AutoCAD 2021's order (`62`, `420`, `430`, `6`, `440`, `48`, `60`, `370`). An **LWPOLYLINE** lists constant width `43` only when every vertex shares one uniform width (filling omitted per-vertex `40`/`41` from `43`) and omits `43` when vertex widths vary. Every **DIMENSION** subclass (`AcDbAlignedDimension`, `AcDbRadialDimension`, `AcDbDiametricDimension`, `AcDbOrdinateDimension`, `AcDb2LineAngularDimension`, `AcDb3PointAngularDimension`) lists all six subclass slots (`13`, `14`, `15`, `16`, `40`, `50`) with zero defaults where omitted, and **SOLID** and **TRACE** list default thickness `(39 . 0.0)` and extrusion `(210 0.0 0.0 1.0)`. The angles of a HATCH are radians, as an ARC's are: `53`, the angle of a pattern
 line, is `0.785398` for ANSI31, `52` the pattern angle, and `50` and `51` the angles of an arc edge of its boundary. The
 `(tblobjname "BLOCK" name)` of a block is the name of the BLOCK that opens its definition, not of its record, and its `entget` is
 `((-1 . ename) (0 . "BLOCK") (330 . owner) (5 . handle) (100 . "AcDbEntity") (67 . 0) (8 . "0") (100 . "AcDbBlockBegin")
@@ -1004,8 +1004,7 @@ gave) and empty for a block of `-BLOCK`; a block with no entity has its ENDBLK a
 is the first entity of the block, `nil` for an empty block, and nothing follows the last entity or the ENDBLK.
 `vlax-ename->vla-object` of that name is still the block.
 
-`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, or a
-value of the wrong kind. An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
+`(entmod list)` gives the list, or `nil` for a list with no `-1`, an unknown or erased entity, a change of group `0`, a group `5` handle that differs from the item's own handle, or group `999`/`-4`/`-5`. A non-pair element, non-integer group code, group code `>= 1000`, invalid negative code or wrong value type raises `; error: bad DXF group: ...` in `entmod`, `entmake` and `entmakex` (while `(-4 . "...")` is ignored in `entmake`/`entmakex` and returns `nil` in `entmod`). Switching group `67` between `0` and `1` moves an entity between Model Space and the active Paper Space layout (group `410` and non-0/1 values of `67` are ignored, matching AutoCAD 2021). Shrinking or growing repeated groups replaces surplus old groups in place on `LEADER` (`10`, syncing `76`) and `SPLINE` (knots `40`/`72`, control points `10`/`73`, weights `41`, fit points `11`/`74` when the count group is given). On an `ELLIPSE`, `entmod` normalizes end parameter `42` into `[41, 41 + 2π]` (shifting `42 < 41` upward by multiples of `2π`, clamping `42 > 41 + 2π` to `41 + 2π`, and returning `nil` when `|42 - 41| < 1e-6`). An entity on a locked layer (or an attribute or vertex whose block reference or polyline is) is not
 changed: `nil`, and no layer the list names is made; `entdel` of it is `nil` too and the entity stays, as in AutoCAD 2021's console
 (`entmake` on a locked layer works). An `entmod` of a linear, aligned, radius, diameter or jogged radius DIMENSION to a measured
 value of 0 (`14` equal to `13`, or a chord point `15` on the centre `10`) gives the list, writes `0.0` to group `42` and draws a
@@ -1034,7 +1033,7 @@ alone. The text is placed as a TEXT's is; a group `10` moves the attribute and n
 stays there with its attribute at (20, 20)); and a layer named in `8` that is not there is made, colour 7 and Continuous. It is
 one undo step, `(entupd ins)` of the reference gives its name and keeps the change, and a list of the wrong kind, or a change of
 the group `0`, is `nil`. This is what a routine needs that picks an attribute with `nentsel` and edits its text.
-`(entupd e)` gives the name and redraws.
+`(entupd e)` gives the name and redraws; `SEQEND` (of a `POLYLINE` or `INSERT`), erased entities, table records and `OBJECTS` items return `nil`.
 
 `(entmake list)` gives the list, or `nil` for a type the presenter cannot make or a required group that is missing:
 `(entmake '((0 . "LINE") (10 0.0 0.0)))` is `nil`, a LINE with no end. The defaults are AutoCAD's (a TEXT is made with
@@ -1096,7 +1095,7 @@ style takes `3`, `4`, `40`, `41`, `50` (in radians, as `entget` gives it) and `7
 with the shape bit; a width of nought or less and a slant past 85 degrees, which AutoCAD takes, are `nil` here. A linetype takes its
 description, length, dashes and name (not Continuous), a dimension style its variables and name (not Standard; its `70` is left as it is),
 a UCS or a view its groups and name, an application nothing but the list back, and the active viewport `*Active` is `nil`. Each is one
-step of undo with the form, and the layer box and the Layer manager follow. A DICTIONARY and a BLOCK_RECORD are not changed (parked).
+step of undo with the form, and the layer box and the Layer manager follow. A `DICTIONARY` record is changed by `entmod` (flags `280`/`281`, entries `3` + `350`/`360`, and extended data `-3`; hard-owner dictionaries store entries under `360` and adopt entry objects); a `BLOCK_RECORD` is not changed.
 
 **A VERTEX** of an old-style POLYLINE (in a space or inside a block definition) is changed by `entmod` and is at its new point at once, for `entget` and the curve functions alike;
 its bulge `42` and widths `40` and `41` too, and an `ATTRIB` of an `INSERT` inside a block definition is changed the same way. The SEQEND is `nil`.

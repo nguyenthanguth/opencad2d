@@ -620,16 +620,42 @@ namespace OpenCAD2D.Lisp
             Has(3, "Standard"),
         };
 
-        private static readonly Slot[] AlignedSlots =
+        // AutoCAD 2021 (01-entget-types.txt, 06-deep-verify.txt, probe2.txt): every DIMENSION subclass
+        // (Aligned/Rotated, Radial, Diametric, Ordinate, 2-Line Angular, 3-Point Angular) lists these six slots after its marker.
+        private static readonly Slot[] DimensionSubSlots =
         {
-            Mark("AcDbAlignedDimension"),
-            Optional(13),
-            Optional(14),
+            Has(13, Zero),
+            Has(14, Zero),
             Has(15, Zero),
             Has(16, Zero),
             Has(40, 0.0),
             Has(50, 0.0),
         };
+
+        private static readonly string[] DimensionSubMarkers =
+        {
+            "AcDbAlignedDimension",
+            "AcDbRadialDimension",
+            "AcDbDiametricDimension",
+            "AcDbOrdinateDimension",
+            "AcDb2LineAngularDimension",
+            "AcDb3PointAngularDimension",
+        };
+
+        private static readonly Slot[] SolidSlots =
+        {
+            Mark("AcDbTrace"),
+            Optional(10),
+            Optional(11),
+            Optional(12),
+            Optional(13),
+            Has(39, 0.0),
+            Has(210, Up),
+        };
+
+        // AutoCAD 2021 (07-edge-cases.txt [line-allhead-codes], probe.txt [r24-with-430]):
+        // AcDbEntity display property order after layer (8).
+        private static readonly int[] HeadDisplayOrder = { 62, 420, 430, 6, 440, 48, 60, 370 };
 
         // The slots <c>entget</c> gives these types, as AutoCAD 2021 listed them (console, l2p pa and pd). Only the listing uses them:
         // entmake and entmod keep the slots of SlotsOf as they were. An ATTRIB's and an ATTDEF's two groups 280 (the version after
@@ -936,15 +962,13 @@ namespace OpenCAD2D.Lisp
                 head.Insert(put, Pair(8, layer ?? "0"));
             }
 
-            // AutoCAD lists the colour before the linetype where an entity has both (console, l2p2 pf and ph), the file the other way.
-            int linetypeAt = head.FindIndex(p => p.Key == 6);
-            int colourAt = head.FindIndex(p => p.Key == 62);
+            // AutoCAD 2021 (07-edge-cases.txt [line-allhead-codes], probe.txt [r24-with-430]):
+            // AcDbEntity display groups after layer (8) follow 62, 420, 430, 6, 440, 48, 60, 370.
+            int afterLayer = head.FindIndex(p => p.Key == 8) + 1;
 
-            if (linetypeAt >= 0 && colourAt > linetypeAt)
+            if (afterLayer > 0 && afterLayer < head.Count - 1)
             {
-                KeyValuePair<int, object> colour = head[colourAt];
-                head.RemoveAt(colourAt);
-                head.Insert(linetypeAt, colour);
+                OrderHeadTail(head, afterLayer);
             }
 
             result.AddRange(head);
@@ -1058,11 +1082,14 @@ namespace OpenCAD2D.Lisp
                 case "DIMENSION":
                     slots.AddRange(DimensionSlots);
 
-                    if (HasMarker(body, "AcDbAlignedDimension"))
-                    {
-                        slots.AddRange(AlignedSlots);
+                    string subMarker = DimensionSubclassOf(body);
 
-                        if (HasMarker(body, "AcDbRotatedDimension"))
+                    if (subMarker != null)
+                    {
+                        slots.Add(Mark(subMarker));
+                        slots.AddRange(DimensionSubSlots);
+
+                        if (subMarker == "AcDbAlignedDimension" && HasMarker(body, "AcDbRotatedDimension"))
                         {
                             slots.Add(Mark("AcDbRotatedDimension"));
                         }
@@ -1071,7 +1098,7 @@ namespace OpenCAD2D.Lisp
                     break;
                 case "SOLID":
                 case "TRACE":
-                    slots.Add(Mark("AcDbTrace"));
+                    slots.AddRange(SolidSlots);
                     break;
                 case "3DFACE":
                     slots.Add(Mark("AcDbFace"));
@@ -1097,6 +1124,46 @@ namespace OpenCAD2D.Lisp
             }
 
             return slots;
+        }
+
+        private static string DimensionSubclassOf(IReadOnlyList<KeyValuePair<int, object>> body)
+        {
+            foreach (string marker in DimensionSubMarkers)
+            {
+                if (HasMarker(body, marker))
+                {
+                    return marker;
+                }
+            }
+
+            return null;
+        }
+
+        private static void OrderHeadTail(List<KeyValuePair<int, object>> head, int start)
+        {
+            var indexed = new List<KeyValuePair<int, KeyValuePair<int, object>>>(head.Count - start);
+
+            for (int i = start; i < head.Count; i++)
+            {
+                indexed.Add(new KeyValuePair<int, KeyValuePair<int, object>>(i, head[i]));
+            }
+
+            indexed.Sort(
+                (a, b) =>
+                {
+                    int ra = Array.IndexOf(HeadDisplayOrder, a.Value.Key);
+                    int rb = Array.IndexOf(HeadDisplayOrder, b.Value.Key);
+                    int oa = ra < 0 ? HeadDisplayOrder.Length : ra;
+                    int ob = rb < 0 ? HeadDisplayOrder.Length : rb;
+                    int cmp = oa.CompareTo(ob);
+                    return cmp != 0 ? cmp : a.Key.CompareTo(b.Key);
+                }
+            );
+
+            for (int i = 0; i < indexed.Count; i++)
+            {
+                head[start + i] = indexed[i].Value;
+            }
         }
 
         private static bool HasMarker(IReadOnlyList<KeyValuePair<int, object>> body, string name)
@@ -1273,6 +1340,37 @@ namespace OpenCAD2D.Lisp
                     int start = BodyStart(record);
                     int insertAt = start < record.Count && record[start].Key == 100 ? start + 1 : start;
                     record.Insert(insertAt, Pair(90, count));
+                }
+            }
+
+            if (type == "LEADER")
+            {
+                ReplaceRepeated(record, ref changes, 10, 76, r => r.Count);
+            }
+            else if (type == "SPLINE")
+            {
+                if (changes.Exists(p => p.Key == 72))
+                {
+                    ReplaceRepeated(record, ref changes, 40, 72, r => FirstIndexOfAny(r, 41, 10, 11));
+                }
+
+                if (changes.Exists(p => p.Key == 73))
+                {
+                    if (changes.Exists(p => p.Key == 41))
+                    {
+                        ReplaceRepeated(record, ref changes, 41, -1, r => FirstIndexOfAny(r, 10, 11));
+                    }
+                    else if (changes.Exists(p => p.Key == 70 && p.Value is int flags && (flags & 4) == 0))
+                    {
+                        record.RemoveAll(p => p.Key == 41);
+                    }
+
+                    ReplaceRepeated(record, ref changes, 10, 73, r => FirstIndexOfAny(r, 11));
+                }
+
+                if (changes.Exists(p => p.Key == 74))
+                {
+                    ReplaceRepeated(record, ref changes, 11, 74, r => r.Count);
                 }
             }
 
@@ -1499,6 +1597,8 @@ namespace OpenCAD2D.Lisp
             {
                 case "MTEXT":
                     return code == 3;
+                case "LEADER":
+                    return code == 10;
                 case "SPLINE":
                     return code == 10 || code == 11 || code == 40 || code == 41;
                 case "LWPOLYLINE":
@@ -1510,6 +1610,65 @@ namespace OpenCAD2D.Lisp
                     return IsLtypeDashCode(code);
                 default:
                     return false;
+            }
+        }
+
+        private static int FirstIndexOfAny(List<KeyValuePair<int, object>> record, params int[] codes)
+        {
+            for (int i = 0; i < record.Count; i++)
+            {
+                if (Array.IndexOf(codes, record[i].Key) >= 0)
+                {
+                    return i;
+                }
+            }
+
+            return record.Count;
+        }
+
+        /// <summary>
+        /// Replaces every occurrence of a repeated group <paramref name="code"/> in <paramref name="record"/> with the
+        /// sequence given in <paramref name="changes"/> (shrinking or growing in place) and syncs <paramref name="countCode"/>
+        /// when non-negative, leaving existing groups intact when <paramref name="changes"/> neither supplies
+        /// <paramref name="code"/> nor zeroes <paramref name="countCode"/>.
+        /// </summary>
+        private static void ReplaceRepeated(
+            List<KeyValuePair<int, object>> record,
+            ref List<KeyValuePair<int, object>> changes,
+            int code,
+            int countCode,
+            Func<List<KeyValuePair<int, object>>, int> fallbackIndex
+        )
+        {
+            bool hasValues = changes.Exists(p => p.Key == code);
+            bool zeroCount = countCode >= 0 && changes.Exists(p => p.Key == countCode && p.Value is int n && n == 0);
+
+            if (!hasValues && !zeroCount)
+            {
+                return;
+            }
+
+            int first = record.FindIndex(p => p.Key == code);
+            int where = first < 0 ? fallbackIndex(record) : first;
+            record.RemoveAll(p => p.Key == code);
+            where = Math.Min(where, record.Count);
+
+            List<KeyValuePair<int, object>> replacement = changes.FindAll(p => p.Key == code);
+            record.InsertRange(where, replacement);
+            changes = changes.FindAll(p => p.Key != code && (countCode < 0 || p.Key != countCode));
+
+            if (countCode >= 0)
+            {
+                int counted = record.FindIndex(p => p.Key == countCode);
+
+                if (counted >= 0)
+                {
+                    record[counted] = Pair(countCode, replacement.Count);
+                }
+                else
+                {
+                    record.Insert(where, Pair(countCode, replacement.Count));
+                }
             }
         }
 
@@ -1752,22 +1911,58 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
+            double defaultWidth =
+                constant is double cw ? cw
+                : constant is int ci ? ci
+                : 0.0;
+            var startWidths = new double[vertices.Count];
+            var endWidths = new double[vertices.Count];
+
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                List<KeyValuePair<int, object>> v = vertices[i];
+                int at40 = v.FindIndex(p => p.Key == 40);
+                int at41 = v.FindIndex(p => p.Key == 41);
+                startWidths[i] = at40 >= 0 ? ToDouble(v[at40].Value, defaultWidth) : defaultWidth;
+                endWidths[i] = at41 >= 0 ? ToDouble(v[at41].Value, defaultWidth) : defaultWidth;
+            }
+
+            // AutoCAD 2021 (01-entget-types.txt [LWPOLYLINE-cmd], 02-entmod-entupd.txt [LWPOLYLINE-constw], probe.txt):
+            // Emit group 43 only when every vertex shares one constant width, and fill omitted vertex 40/41 from 43.
+            bool uniformWidth = true;
+            double uniformValue = vertices.Count > 0 ? startWidths[0] : defaultWidth;
+
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                if (Math.Abs(startWidths[i] - uniformValue) > 1e-9 || Math.Abs(endWidths[i] - uniformValue) > 1e-9)
+                {
+                    uniformWidth = false;
+                    break;
+                }
+            }
+
             result.Add(Pair(100, "AcDbPolyline"));
             result.Add(Pair(90, count ?? vertices.Count));
             result.Add(Pair(70, flags ?? 0));
-            result.Add(Pair(43, constant ?? 0.0));
+
+            if (uniformWidth)
+            {
+                result.Add(Pair(43, uniformValue));
+            }
+
             result.Add(Pair(38, elevation ?? 0.0));
             result.Add(Pair(39, thickness ?? 0.0));
 
-            foreach (List<KeyValuePair<int, object>> v in vertices)
+            for (int i = 0; i < vertices.Count; i++)
             {
+                List<KeyValuePair<int, object>> v = vertices[i];
                 result.Add(v[0]);
-
-                foreach (int code in new[] { 40, 41, 42, 91 })
-                {
-                    int at = v.FindIndex(p => p.Key == code);
-                    result.Add(at >= 0 ? v[at] : Pair(code, code == 91 ? (object)0 : 0.0));
-                }
+                result.Add(Pair(40, startWidths[i]));
+                result.Add(Pair(41, endWidths[i]));
+                int at42 = v.FindIndex(p => p.Key == 42);
+                int at91 = v.FindIndex(p => p.Key == 91);
+                result.Add(at42 >= 0 ? v[at42] : Pair(42, 0.0));
+                result.Add(at91 >= 0 ? v[at91] : Pair(91, 0));
             }
 
             result.AddRange(rest);
@@ -1838,13 +2033,33 @@ namespace OpenCAD2D.Lisp
 
         #region From LISP
 
+        private static double ToDouble(object value, double fallback) =>
+            value is double d ? d
+            : value is int i ? i
+            : fallback;
+
+        /// <summary>Formats AutoCAD's <c>bad DXF group: ...</c> error for an invalid group item.</summary>
+        internal static LispException BadGroup(object item) =>
+            new LispException("bad DXF group: " + LispInterpreter.Print(item, true));
+
         /// <summary>
         /// Takes the groups of a list as <c>entmod</c> and <c>entmake</c> are given them, each <c>(code . value)</c> or
         /// <c>(code x y z)</c>; false for a list that is no list of groups, a code that is no whole number, or a value of the wrong
         /// kind for its code (a string for a real, a whole number for a text, a point of one coordinate). A whole number given for
         /// a real is taken as one. The extended data of group -3 is returned as it was given.
         /// </summary>
-        internal static bool TryRead(object list, out List<KeyValuePair<int, object>> pairs)
+        internal static bool TryRead(object list, out List<KeyValuePair<int, object>> pairs) =>
+            TryReadCore(list, false, out pairs);
+
+        /// <summary>
+        /// Reads an entity or record association list for <c>entmod</c>, <c>entmake</c> and <c>entmakex</c>, throwing
+        /// <c>bad DXF group: ...</c> on any non-pair element, non-integer group code, out-of-range code (&gt;= 1000),
+        /// invalid negative code or wrong value type (AutoCAD 2021). Returns false only for an empty list.
+        /// </summary>
+        internal static bool ReadEntityList(object list, out List<KeyValuePair<int, object>> pairs) =>
+            TryReadCore(list, true, out pairs);
+
+        private static bool TryReadCore(object list, bool throwOnBadGroup, out List<KeyValuePair<int, object>> pairs)
         {
             pairs = new List<KeyValuePair<int, object>>();
             object cell = list;
@@ -1853,34 +2068,100 @@ namespace OpenCAD2D.Lisp
             {
                 if (!(item.Car is LispCons group) || !(group.Car is int code))
                 {
+                    if (throwOnBadGroup)
+                    {
+                        throw BadGroup(item.Car);
+                    }
+
                     return false;
                 }
 
+                if (throwOnBadGroup && code >= 1000)
+                {
+                    throw BadGroup(item.Car);
+                }
+
                 object value = group.Cdr;
+                KeyValuePair<int, object> pair;
 
                 if (code == -3)
                 {
-                    pairs.Add(Pair(code, value));
+                    pair = Pair(code, value);
                 }
                 else if (value is LispCons)
                 {
                     if (!TryPoint(value, out double[] point))
                     {
+                        if (throwOnBadGroup)
+                        {
+                            throw BadGroup(item.Car);
+                        }
+
                         return false;
                     }
 
-                    pairs.Add(Pair(code, point));
+                    pair = Pair(code, point);
                 }
                 else
                 {
                     // A string handed to the drawing holds the characters of its \U+XXXX escapes, names and texts alike.
-                    pairs.Add(Pair(code, value is string text ? LispPrinter.Store(text) : value));
+                    pair = Pair(code, value is string text ? LispPrinter.Store(text) : value);
                 }
 
+                if (throwOnBadGroup && !ValidEntityGroup(pair))
+                {
+                    throw BadGroup(item.Car);
+                }
+
+                pairs.Add(pair);
                 cell = item.Cdr;
             }
 
-            return cell == null && pairs.Count > 0 && pairs.TrueForAll(p => Valid(p));
+            return cell == null && pairs.Count > 0 && (throwOnBadGroup || pairs.TrueForAll(p => Valid(p)));
+        }
+
+        /// <summary>
+        /// Whether a group's value has the LISP type AutoCAD 2021 requires for its code in <c>entmod</c>/<c>entmake</c>/<c>entmakex</c>.
+        /// Finite-number and control-character storability checks stay in <see cref="CanWrite"/> so they return nil instead of throwing.
+        /// </summary>
+        private static bool ValidEntityGroup(KeyValuePair<int, object> pair)
+        {
+            int code = pair.Key;
+            object value = pair.Value;
+
+            if (code < 0)
+            {
+                switch (code)
+                {
+                    case -1:
+                    case -2:
+                    case -5:
+                        return value is LispEntityName;
+                    case -3:
+                        return value is LispCons || value == null;
+                    case -4:
+                        return value is string;
+                    default:
+                        return false;
+                }
+            }
+
+            if (IsPointStart(code))
+            {
+                return value is double[];
+            }
+
+            switch (KindOf(code))
+            {
+                case Kind.Whole:
+                    return value is int;
+                case Kind.Real:
+                    return value is int || value is double;
+                case Kind.Pointer:
+                    return value is LispEntityName;
+                default:
+                    return value is string;
+            }
         }
 
         private static bool TryPoint(object list, out double[] point)
@@ -1927,6 +2208,7 @@ namespace OpenCAD2D.Lisp
                 switch (code)
                 {
                     case -1:
+                    case -2:
                     case -5:
                         return value is LispEntityName;
                     case -3:
