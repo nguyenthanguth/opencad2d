@@ -19,7 +19,10 @@ namespace OpenCAD2D
 
             while (name == null)
             {
-                yield return CadPrompt.ForEntity("Select group", new[] { "Name" });
+                yield return CadPrompt
+                    .ForEntity("Select group", new[] { "Name" })
+                    .Hiding("Previous")
+                    .Expecting("Previous");
 
                 if (c.Input.Is("Name"))
                 {
@@ -37,13 +40,15 @@ namespace OpenCAD2D
 
                     name = chosen.Name;
                 }
-                else if (c.Input.Kind == CadInputKind.Selection)
+                else if (c.Input.Is("Previous") || c.Input.Kind == CadInputKind.Selection)
                 {
-                    List<string> held = GroupsToUngroup(c, c.Input.Handles, out bool onePicked);
+                    List<string> held = c.Input.Is("Previous")
+                        ? GroupsFromPrevious(c, out bool onePicked)
+                        : GroupsToUngroup(c, c.Input.Handles, out onePicked);
 
                     if (held.Count == 0)
                     {
-                        c.Write("Object is not a member of any group.");
+                        c.Write("Object is not a member of a group.");
                         continue;
                     }
 
@@ -72,7 +77,9 @@ namespace OpenCAD2D
                 }
             }
 
-            if (FindGroup(c, name) == null)
+            DxfGroup target = FindGroup(c, name);
+
+            if (target == null)
             {
                 yield break;
             }
@@ -88,7 +95,8 @@ namespace OpenCAD2D
 
             if (c.Input.Is("REName"))
             {
-                rest = RenameKnownGroup(c, name, null, defaultName: name);
+                bool anonymous = target.IsAnonymous || target.Name.StartsWith("*", System.StringComparison.Ordinal);
+                rest = RenameKnownGroup(c, name, null, defaultName: anonymous ? null : name);
             }
             else
             {

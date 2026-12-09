@@ -17,6 +17,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether a line of AutoLISP waits for its closing parenthesis, which a value set for a window would end.</summary>
         internal bool IsAwaitingLisp => _lispText != null;
 
+        /// <summary>Gets whether <see cref="SetVariableFromText"/> is capturing lines written by SETVAR to detect refusals.</summary>
+        internal bool IsCapturingVariable => _captured != null;
+
         /// <summary>Gets whether <paramref name="context"/> belongs to the command currently running on this session (false for AutoLISP <c>setvar</c>).</summary>
         internal bool IsActiveContext(CadCommandContext context) => ReferenceEquals(_context, context);
 

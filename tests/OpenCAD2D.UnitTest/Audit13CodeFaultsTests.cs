@@ -393,7 +393,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(xsession, "XCLIP", new[] { blockRef }, Enter);
             Assert.Equal(
-                "Enter clipping option [ON/OFF/Clipdepth/Delete/generate Polyline/New boundary] <New>:",
+                "Enter clipping option\n[ON/OFF/Clipdepth/Delete/generate Polyline/New boundary] <New>:",
                 xsession.PromptText
             );
             Run(xsession, Enter);

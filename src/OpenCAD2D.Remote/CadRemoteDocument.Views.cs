@@ -9,7 +9,7 @@ namespace OpenCAD2D.Remote
     public sealed partial class CadRemoteDocument
     {
         /// <summary>
-        /// Zooms the drawing to its extents, as ZOOM Extents does: what the space shown draws, fitted with a margin of 5 %. One
+        /// Zooms the drawing to its extents, as ZOOM Extents does: what the space shown draws, fitted with a margin of 1/180 on each side. One
         /// undo step of the app, ZOOM. The view calls work on the drawing the app shows, which is not this one until
         /// <see cref="Activate"/> is called.
         /// </summary>
@@ -33,7 +33,7 @@ namespace OpenCAD2D.Remote
         }
 
         /// <summary>
-        /// Zooms to objects, as ZOOM Object does: the box of the ones drawn in the space shown, fitted with a margin of 5 %;
+        /// Zooms to objects, as ZOOM Object does: the box of the ones drawn in the space shown, fitted with a margin of 1/180 on each side;
         /// none drawn there leaves the view as it was.
         /// </summary>
         /// <param name="handles">The handles, or tickets of objects committed.</param>

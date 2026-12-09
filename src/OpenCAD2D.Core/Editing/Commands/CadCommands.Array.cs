@@ -22,9 +22,6 @@ namespace OpenCAD2D
         // The session key of ARRAYTYPE (0 = Rectangular, 1 = Path, 2 = Polar), shared by SETVAR/AutoLISP and ARRAY's default type.
         internal const string ArrayTypeKey = "arraytype";
 
-        // The remembered default type of classic -ARRAY (0 = Rectangular <R>, 1 = Polar <P>), kept separate from ARRAYTYPE as in AutoCAD 2021.
-        private const string ClassicArrayTypeKey = "classicarray.type";
-
         // The most rows, columns, items or levels an array takes, as AutoCAD 2021 refuses more.
         private const double MostItems = 32767.0;
 
@@ -728,6 +725,105 @@ namespace OpenCAD2D
             Copies(c, c.Selected, PolarMoves(centre, basePoint, items, step, rows, apart, turn));
         }
 
+        /// <summary>
+        /// Default base point for classic -ARRAY Polar (Rotate=No) as AutoCAD 2021 picks it: the reference point of the last
+        /// selected object (center of circle/arc/ellipse, start point / first vertex of line/polyline/spline, insertion/position
+        /// of text/mtext/insert/point), falling back to the selection bounding-box center for other entities.
+        /// </summary>
+        private static GeoPoint2 ClassicPolarBasePoint(CadCommandContext c, IReadOnlyList<string> handles)
+        {
+            if (handles.Count > 0)
+            {
+                DxfEntity last = c.Document.FindEntity(handles[handles.Count - 1]);
+
+                if (TryClassicReferencePoint(last, out GeoPoint2 reference))
+                {
+                    return reference;
+                }
+            }
+
+            GeoAabb3 box = Extents(c, handles);
+            return box.IsEmpty
+                ? GeoPoint2.Origin
+                : new GeoPoint2((box.Min.X + box.Max.X) / 2.0, (box.Min.Y + box.Max.Y) / 2.0);
+        }
+
+        private static bool TryClassicReferencePoint(DxfEntity entity, out GeoPoint2 point)
+        {
+            switch (entity)
+            {
+                case DxfCircle circle:
+                    point = new GeoPoint2(circle.Center.X, circle.Center.Y);
+                    return true;
+                case DxfArc arc:
+                    point = new GeoPoint2(arc.Center.X, arc.Center.Y);
+                    return true;
+                case DxfEllipse ellipse:
+                    point = new GeoPoint2(ellipse.Center.X, ellipse.Center.Y);
+                    return true;
+                case DxfLine line:
+                    point = new GeoPoint2(line.StartPoint.X, line.StartPoint.Y);
+                    return true;
+                case DxfPolyline polyline when polyline.NumberOfVertices > 0:
+                {
+                    GeoPoint3 start = polyline.GetPoint3dAt(0);
+                    point = new GeoPoint2(start.X, start.Y);
+                    return true;
+                }
+                case DxfPolyline2d heavy:
+                {
+                    foreach (DxfVertex2d first in heavy)
+                    {
+                        GeoPoint3 start = heavy.VertexPosition(first);
+                        point = new GeoPoint2(start.X, start.Y);
+                        return true;
+                    }
+
+                    point = default;
+                    return false;
+                }
+                case DxfPolyline3d poly3d:
+                {
+                    foreach (DxfPolylineVertex3d _ in poly3d)
+                    {
+                        GeoPoint3 start = poly3d.StartPoint;
+                        point = new GeoPoint2(start.X, start.Y);
+                        return true;
+                    }
+
+                    point = default;
+                    return false;
+                }
+                case DxfSpline spline when !spline.IsNull:
+                {
+                    GeoPoint3 start = spline.StartPoint;
+                    point = new GeoPoint2(start.X, start.Y);
+                    return true;
+                }
+                case DxfRay ray:
+                    point = new GeoPoint2(ray.BasePoint.X, ray.BasePoint.Y);
+                    return true;
+                case DxfXline xline:
+                    point = new GeoPoint2(xline.BasePoint.X, xline.BasePoint.Y);
+                    return true;
+                case DxfDBText text:
+                    point = new GeoPoint2(text.Position.X, text.Position.Y);
+                    return true;
+                case DxfMText mtext:
+                    point = new GeoPoint2(mtext.Location.X, mtext.Location.Y);
+                    return true;
+                case DxfBlockReference insert:
+                    point = new GeoPoint2(insert.Position.X, insert.Position.Y);
+                    return true;
+                case DxfDBPoint dbPoint:
+                    point = new GeoPoint2(dbPoint.Position.X, dbPoint.Position.Y);
+                    return true;
+                default:
+                    point = default;
+                    return false;
+            }
+        }
+
         /// <summary>-ARRAY: AutoCAD's older array on the command line, Rectangular by rows and columns or Polar by items and the angle to fill.</summary>
         private static IEnumerable<CadPrompt> ArrayTyped(CadCommandContext c)
         {
@@ -741,17 +837,17 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            string classicDefault = Kept(c.Session, ClassicArrayTypeKey, 0.0) != 0.0 ? "P" : "R";
+            bool lastPolar = c.Remembered("array.typed.polar", 0.0) != 0.0;
             yield return CadPrompt.ForKeyword(
                 "Enter the type of array",
                 new[] { "Rectangular", "Polar" },
-                classicDefault
+                lastPolar ? "P" : "R"
             );
 
             if (c.Input.Is("Polar"))
             {
-                c.Remember(ClassicArrayTypeKey, 1.0);
-                GeoPoint2 basePoint = ClassicPolarBasePoint(c, c.Selected);
+                c.Remember("array.typed.polar", 1.0);
+                GeoPoint2 basePoint = ClassicPolarBasePoint(c, c.SelectedInOrder());
                 bool baseChosen = false;
 
                 while (true)
@@ -928,7 +1024,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Remember(ClassicArrayTypeKey, 0.0);
+            c.Remember("array.typed.polar", 0.0);
+
             var asked = new Ref<int?>();
 
             foreach (CadPrompt prompt in WholeCount(c, "Enter the number of rows (---)", "1", asked))
@@ -1436,50 +1533,6 @@ namespace OpenCAD2D
                     yield break;
                 }
             }
-        }
-
-        /// <summary>
-        /// The default base point of classic -ARRAY Polar (Rotate=No) when Base is not specified: the reference point of the
-        /// last selected entity (Line start, Circle/Arc/Ellipse centre, Polyline first vertex, Text/MText/BlockRef/Point
-        /// position, Spline start), falling back to the selection bounding-box centre, matching AutoCAD 2021.
-        /// </summary>
-        private static GeoPoint2 ClassicPolarBasePoint(CadCommandContext c, IReadOnlyList<string> handles)
-        {
-            if (handles != null && handles.Count > 0)
-            {
-                DxfEntity last = c.Document.FindEntity(handles[handles.Count - 1]);
-
-                switch (last)
-                {
-                    case DxfLine line:
-                        return Flat(line.StartPoint);
-                    case DxfCircle circle:
-                        return Flat(circle.Center);
-                    case DxfArc arc:
-                        return Flat(arc.Center);
-                    case DxfEllipse ellipse:
-                        return Flat(ellipse.Center);
-                    case DxfPolyline polyline when polyline.NumberOfVertices > 0:
-                        return polyline.GetPoint2dAt(0);
-                    case DxfPolyline2d poly2d:
-                        return Flat(poly2d.StartPoint);
-                    case DxfSpline spline when !spline.IsNull:
-                        return Flat(spline.StartPoint);
-                    case DxfBlockReference reference:
-                        return Flat(reference.Position);
-                    case DxfDBText text:
-                        return Flat(text.Position);
-                    case DxfMText mtext:
-                        return Flat(mtext.Location);
-                    case DxfDBPoint point:
-                        return Flat(point.Position);
-                }
-            }
-
-            GeoAabb3 box = Extents(c, handles);
-            return box.IsEmpty
-                ? GeoPoint2.Origin
-                : new GeoPoint2((box.Min.X + box.Max.X) / 2.0, (box.Min.Y + box.Max.Y) / 2.0);
         }
 
         /// <summary>

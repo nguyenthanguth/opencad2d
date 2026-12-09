@@ -44,7 +44,7 @@ def _equal(box: Box, expected: tuple[float, float, float, float], places: float 
 def test_zoom_extents_shows_the_box_the_typed_zoom_extents_shows(plan: Any) -> None:
     plan.zoom_extents()
 
-    _equal(plan.view, (-23.50187, -4.16667, 123.50187, 79.16667))
+    _equal(plan.view, (-16.89496, -0.42135, 116.89496, 75.42135))
 
 
 def test_the_view_is_a_box_of_named_numbers(plan: Any) -> None:
@@ -53,7 +53,7 @@ def test_the_view_is_a_box_of_named_numbers(plan: Any) -> None:
 
     assert isinstance(view, Box)
     assert (view.min_x, view.min_y, view.max_x, view.max_y) == tuple(view)
-    assert view.max_x - view.min_x == pytest.approx(147.00375, abs=1e-4)
+    assert view.max_x - view.min_x == pytest.approx(133.78993, abs=1e-4)
 
 
 def test_zoom_window_fits_the_window_with_no_margin(plan: Any) -> None:
@@ -92,9 +92,9 @@ def test_zoom_objects_shows_the_box_of_the_objects_with_a_margin(plan: Any) -> N
 
     plan.zoom_objects([circle])
 
-    # The circle's box is (25, 25) to (75, 75), 50 high: fitted with 5 % each side, the canvas shows 50 / 0.9 = 55.556 high.
+    # The circle's box is (25, 25) to (75, 75), 50 high: fitted with 1/180 each side, the canvas shows 50 / (1 - 2/180) = 50.562 high.
     view = plan.view
-    assert view.max_y - view.min_y == pytest.approx(55.5556, abs=1e-3)
+    assert view.max_y - view.min_y == pytest.approx(50.5618, abs=1e-3)
     assert (view.min_x + view.max_x) / 2 == pytest.approx(50.0, abs=1e-6)
     assert (view.min_y + view.max_y) / 2 == pytest.approx(50.0, abs=1e-6)
 

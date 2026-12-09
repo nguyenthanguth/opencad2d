@@ -69,7 +69,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Ordinate"))
                 {
-                    step = DimOrdinate(c);
+                    step = DimOrdinateFrom(c, null, fromDim: true);
                 }
                 else if (c.Input.Is("aliGn") || c.Input.Is("Distribute"))
                 {
@@ -291,15 +291,9 @@ namespace OpenCAD2D
             string handle = MakeRadial(c, style, center, radius, diameter, at, text, textAngle, pickedAt);
             CadDimAssociation.Tie(c, handle, CadDimAssociation.CenterOf(picked));
 
-            if (handle != null)
+            if (handle != null && !IsExplodedDim(c))
             {
-                c.Write(
-                    "Dimension text = "
-                        + ((DxfDimension)c.Document.FindEntity(handle))
-                            .DimBlock.OfType<DxfMText>()
-                            .Select(m => m.Contents)
-                            .FirstOrDefault()
-                );
+                c.Write("Dimension text = " + DimTextDefault(c, style, diameter ? 2.0 * radius : radius, false));
             }
         }
 
@@ -497,32 +491,80 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>DIM's Layer: the layer the dimensions made next go on, a layer of the drawing by its name, or Use current (".").</summary>
+        /// <summary>
+        /// DIM's Layer: loops asking for a layer name, an entity pick whose layer is taken, "." for use current,
+        /// "?" to list all layers, or eXit/Enter to return to DIM, as AutoCAD 2021 asks it.
+        /// </summary>
         private static IEnumerable<CadPrompt> DimLayerOption(CadCommandContext c, Action onChanged = null)
         {
-            string now = c.Session.DimLayer ?? "use current";
-            yield return CadPrompt.ForKeywordOrText("Enter layer name", new[] { "Use current" }, now);
-
-            if (c.Input.Is("Use current") || (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim() == "."))
+            while (true)
             {
-                c.Session.DimLayer = null;
-                c.Write("Dimensions go on the current layer.");
-                onChanged?.Invoke();
-            }
-            else if (c.Input.Kind == CadInputKind.Text)
-            {
-                string name = c.Input.Text.Trim();
+                string shown = "\"" + (c.Session.DimLayer ?? "Use Current") + "\"";
+                yield return CadPrompt
+                    .ForPoint(
+                        "Enter layer name or select object to specify layer to place dimensions or . for use current",
+                        null,
+                        new[] { "?", "eXit" },
+                        shown,
+                        acceptsText: true
+                    )
+                    .WithoutOr();
 
-                if (!c.Database.LayerTable.Has(name))
+                if (c.Input.Is("?"))
                 {
-                    c.Write("Layer \"" + name + "\" not found.");
-                    yield break;
+                    List<string> names = LayerNameList(c.Database, "*", true);
+                    names.Sort(CompareListedNames);
+
+                    foreach (string layerName in names)
+                    {
+                        c.Write(layerName);
+                    }
+
+                    continue;
                 }
 
-                c.Session.DimLayer = c.Database.LayerTable[name].Name;
-                c.Write("Dimensions go on layer " + c.Session.DimLayer + ".");
-                onChanged?.Invoke();
+                if (c.Input.Is("eXit") || c.Input.IsNone)
+                {
+                    break;
+                }
+
+                if (c.Input.IsPoint)
+                {
+                    GeoPoint2 at = c.Input.Point;
+                    string hit = c
+                        .Document.GetPickIndex(c.Space)
+                        .Pick(at.X, at.Y, c.Session.PickAperture)
+                        .FirstOrDefault();
+
+                    if (hit != null)
+                    {
+                        DxfEntity entity = c.Document.FindEntity(hit);
+
+                        if (entity != null && !string.IsNullOrEmpty(entity.Layer))
+                        {
+                            c.Session.DimLayer = entity.Layer;
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Kind == CadInputKind.Text)
+                {
+                    string name = c.Input.Text.Trim();
+
+                    if (name == ".")
+                    {
+                        c.Session.DimLayer = null;
+                    }
+                    else if (name.Length > 0)
+                    {
+                        c.Session.DimLayer = c.Database.LayerTable.Has(name) ? c.Database.LayerTable[name].Name : name;
+                    }
+                }
             }
+
+            onChanged?.Invoke();
         }
     }
 }

@@ -56,9 +56,9 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMDIAMETER", new[] { circle }, P(40, 10));
             DxfDiametricDimension dia = All<DxfDiametricDimension>(doc.ModelSpace).Last();
             Assert.Equal(string.Empty, dia.DimensionText);
-            Assert.Equal("%%c50.00 [%%c1270.00]", BlockMText(dia));
+            Assert.Equal("\u220550.00 [\u22051270.00]", BlockMText(dia));
             CadCommands.Redraw(dia);
-            Assert.Equal("%%c50.00 [%%c1270.00]", BlockMText(dia));
+            Assert.Equal("\u220550.00 [\u22051270.00]", BlockMText(dia));
 
             Run(s, "DIMJOGGED", new[] { circle }, P(10, 5), P(40, 10), P(20, 5));
             DxfRadialDimensionLarge jog = All<DxfRadialDimensionLarge>(doc.ModelSpace).Last();
@@ -82,16 +82,19 @@ namespace OpenCAD2D.UnitTest
 
             Run(s, "DIMDIAMETER", new[] { circle }, P(40, 10));
             DxfDiametricDimension diaPs = All<DxfDiametricDimension>(doc.ModelSpace).Last();
-            Assert.Equal("P50.00S [%%c1270.00]", BlockMText(diaPs));
+            Assert.Equal("P50.00S [\u22051270.00]", BlockMText(diaPs));
             CadCommands.Redraw(diaPs);
-            Assert.Equal("P50.00S [%%c1270.00]", BlockMText(diaPs));
+            Assert.Equal("P50.00S [\u22051270.00]", BlockMText(diaPs));
 
             // 4. Pure suffixes DIMPOST="mm", DIMAPOST="in": both primary and alternate keep R / %%c.
             Run(s, "DIMPOST", "mm", "DIMAPOST", "in");
             Run(s, "DIMRADIUS", new[] { circle }, P(40, 10));
             Assert.Equal("R25.00mm [R635.00in]", BlockMText(All<DxfRadialDimension>(doc.ModelSpace).Last()));
             Run(s, "DIMDIAMETER", new[] { circle }, P(40, 10));
-            Assert.Equal("%%c50.00mm [%%c1270.00in]", BlockMText(All<DxfDiametricDimension>(doc.ModelSpace).Last()));
+            Assert.Equal(
+                "\u220550.00mm [\u22051270.00in]",
+                BlockMText(All<DxfDiametricDimension>(doc.ModelSpace).Last())
+            );
 
             // 5. DIMPOST="P<>S", DIMAPOST="A[]B": placeholders suppress kind prefix on both primary and alternate.
             Run(s, "DIMPOST", "P<>S", "DIMAPOST", "A[]B");
@@ -146,7 +149,7 @@ namespace OpenCAD2D.UnitTest
             Run(s, "DIMDIAMETER", new[] { circle }, P(40, 10));
             DxfDiametricDimension diaTol = All<DxfDiametricDimension>(doc.ModelSpace).Last();
             Assert.Equal(
-                @"\A1;%%c50.00\S+0.10^-0.20; {\o\l\H0.432;[}%%c1270.00\S+2.54^-5.08;{\o\l\H0.432;]}",
+                "\\A1;\u220550.00\\S+0.10^-0.20; {\\o\\l\\H0.432;[}\u22051270.00\\S+2.54^-5.08;{\\o\\l\\H0.432;]}",
                 BlockMText(diaTol)
             );
 
@@ -180,14 +183,17 @@ namespace OpenCAD2D.UnitTest
             DxfDiametricDimension diaBrk = All<DxfDiametricDimension>(doc.ModelSpace).Last();
             Assert.Equal("<> ([])", diaBrk.DimensionText);
             Assert.Equal(
-                @"\A1;%%c50.00\S+0.10^-0.20; ( {\o\l\H0.432;[}%%c1270.00\S+2.54^-5.08;{\o\l\H0.432;]})",
+                "\\A1;\u220550.00\\S+0.10^-0.20; ( {\\o\\l\\H0.432;[}\u22051270.00\\S+2.54^-5.08;{\\o\\l\\H0.432;]})",
                 BlockMText(diaBrk)
             );
 
             // 5. Tolerance without alternate still puts prefix after \A1;.
             Run(s, "DIMALT", "OFF");
             Run(s, "DIMDIAMETER", new[] { circle }, P(40, 10));
-            Assert.Equal(@"\A1;%%c50.00\S+0.10^-0.20;", BlockMText(All<DxfDiametricDimension>(doc.ModelSpace).Last()));
+            Assert.Equal(
+                "\\A1;\u220550.00\\S+0.10^-0.20;",
+                BlockMText(All<DxfDiametricDimension>(doc.ModelSpace).Last())
+            );
         }
 
         [Fact]
@@ -216,7 +222,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("R25.00 [R635.00] TYP", BlockMText(Entity<DxfRadialDimension>(doc, radHandle)));
 
             Assert.True(CadPropertyEditor.Set(doc, new[] { diaHandle }, "Text override", "<> ([])").Succeeded);
-            Assert.Equal("%%c50.00 ( [%%c1270.00])", BlockMText(Entity<DxfDiametricDimension>(doc, diaHandle)));
+            Assert.Equal("\u220550.00 ( [\u22051270.00])", BlockMText(Entity<DxfDiametricDimension>(doc, diaHandle)));
 
             Assert.True(CadPropertyEditor.Set(doc, new[] { radHandle }, "Text override", string.Empty).Succeeded);
             Assert.Equal("R25.00 [R635.00]", BlockMText(Entity<DxfRadialDimension>(doc, radHandle)));

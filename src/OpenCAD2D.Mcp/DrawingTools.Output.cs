@@ -741,7 +741,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Shows entities with a margin of 5 %, as ZOOM Object. Attached to an app it moves the app's view (refused with --read-only, and when the drawing is not the one shown); on a drawing file it sets the view render_png and export_svg use when no box is given. Gives the part of the drawing now shown."
+            "Shows entities with a margin of 1/180 on each side, as ZOOM Object. Attached to an app it moves the app's view (refused with --read-only, and when the drawing is not the one shown); on a drawing file it sets the view render_png and export_svg use when no box is given. Gives the part of the drawing now shown."
         )]
         public ZoomResult ZoomObject(
             [Description(HandlesText)] string[] handles,

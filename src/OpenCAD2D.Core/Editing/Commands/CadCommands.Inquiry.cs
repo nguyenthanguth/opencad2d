@@ -24,7 +24,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint2 a = c.Input.Point;
+            GeoPoint3 a3 = InputPoint3(c);
+            GeoPoint2 a = P2(a3);
             yield return CadPrompt.ForPoint("Specify second point", a, new[] { "Multiple points" });
 
             if (c.Input.Is("Multiple points"))
@@ -51,7 +52,7 @@ namespace OpenCAD2D
 
             // AutoCAD 2021 leaves LASTPOINT on the first point after a two-point DIST (and MEASUREGEOM Distance).
             GeoPoint2 b = c.Input.Point;
-            c.Session.LastPoint = a;
+            c.Session.SetLastPoint(a3);
 
             // The angle and the deltas are along the axes of the UCS, as AutoCAD reports them.
             GeoVector2 d = c.Session.Ucs.ToUcs(b - a);
@@ -267,6 +268,7 @@ namespace OpenCAD2D
         {
             points.Add(start);
             bulges.Add(0.0);
+            var zValues = new List<double> { c.Session.LastPointZ };
             var tangents = new List<GeoVector2> { c.Session.LastSegment ?? new GeoVector2(1.0, 0.0) };
             var lengths = new List<double>();
             double distance = 0.0;
@@ -350,6 +352,7 @@ namespace OpenCAD2D
 
                     points.RemoveAt(points.Count - 1);
                     bulges.RemoveAt(bulges.Count - 1);
+                    zValues.RemoveAt(zValues.Count - 1);
                     tangents.RemoveAt(tangents.Count - 1);
                     bulges[bulges.Count - 1] = 0.0;
 
@@ -363,7 +366,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Session.LastPoint = points[points.Count - 1];
+                        c.Session.SetLastPoint(P3(points[points.Count - 1], zValues[zValues.Count - 1]));
                     }
 
                     continue;
@@ -485,14 +488,16 @@ namespace OpenCAD2D
                 }
 
                 double segLen = MeasureSegmentLength(last, next, bulge);
+                double nextZ = fromLength ? zValues[zValues.Count - 1] : c.Session.LastPointZ;
                 bulges[bulges.Count - 1] = bulge;
                 points.Add(next);
                 bulges.Add(0.0);
+                zValues.Add(nextZ);
                 tangents.Add(span.Length > c.Session.Tolerance.EqualPoint ? LeavingTangent(span, arcs, sweep) : along);
 
                 if (fromLength)
                 {
-                    c.Session.LastPoint = next;
+                    c.Session.SetLastPoint(P3(next, nextZ));
                 }
 
                 if (forDistance)

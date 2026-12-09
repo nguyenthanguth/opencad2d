@@ -558,7 +558,7 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        c.Session.LastPoint = snapped.Value;
+                        c.Session.SetLastPoint(P3(snapped.Value, DrawingElevation(c)));
                         answers.Add(CadCalcValue.Vector(snapped.Value.X, snapped.Value.Y, 0.0));
                         answered = true;
                     }

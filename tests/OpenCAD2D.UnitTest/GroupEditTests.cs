@@ -89,7 +89,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "GROUPEDIT", new[] { "A5" });
 
-            Assert.Contains("Object is not a member of any group.", session.History);
+            Assert.Contains("Object is not a member of a group.", session.History);
             Assert.Equal("Select group or [Name]:", session.PromptText);
         }
 
@@ -125,7 +125,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "GROUPEDIT", new[] { "A1" }, "REName", "BEAMS");
 
-            Assert.Contains("Group \"BEAMS\" already exists.", session.History);
+            Assert.Contains("Group BEAMS already exists.", session.History);
             Assert.True(document.Database.GroupDictionary.Contains("WALLS"));
         }
 

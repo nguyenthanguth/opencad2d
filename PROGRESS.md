@@ -456,11 +456,16 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     unit 21158/21162 (3 from the measure leak, fixed, rerun 21161/21162); wpf over its 40 min, rerun alone
     4974/4977 (Shortcut descriptions, fixed, 118/118); plugins 170; remote 484; pystubs 77; mcp 862; python 1880
     (both); csharpier green. MERGED to main.
-  - (running, 2026-12-09) int33 next (approved): l46b, s47a, md48a, md48c, dr49b, in50a, in50b, in50c, un51a, un51b,
-    vw52b, tx54a, tx54b; Lib from GH main 4564f8fd (ghfu11, ghfu12, ghfu13). In review/rounds: md48b, vw52a, im53a,
-    im53b, dm55a, dm55b, dm55c; GH ghfu14, ghfu15 (approved), ghfu16, ghfu17. Parked: hatch follow cost grows with
-    drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the maintainer: a viewport on a layout's first visit
-    (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
+  - (done, 2026-12-09) int33: l46b, s47a, md48a, md48c, dr49b, in50a, in50b, in50c, un51a, un51b, vw52a, vw52b,
+    tx54a, tx54b, nit33 (review nits, MEASUREGEOM Volume eXit total); Lib stays 081f5abb (GH 4564f8fd comes with
+    ghint7). Fixes: Shortcuts descriptions for VIEWRES, DBLIST, -SETBYLAYER; tests and docs follow vw52a's 1/180
+    ZOOM Extents margin (CadRender keeps 5 %). F3INT33: build; unit 21467/21468; wpf 4983/4987 (2 fixed, reruns
+    102/102); plugins 170; remote 483/484 (fixed, 484/484); pystubs 77; mcp 862; python 1876/1880 (4 fixed, 1880
+    both runtimes); csharpier green. MERGED to main.
+  - (running, 2026-12-09) int34 next: dm55a, dm55b, dm55c, im53a, im53b, md48b; in review/rounds: vw56a, im57a,
+    md57b, gr58b; Gemini: ar58a, pe58a, rg58b, audit58. GH ghint7 (ghfu14-23 merged) + ghnit7, then Lib bump and
+    im58a/tx58a. Parked: hatch follow cost grows with drawing size (50 ms a hatch at 300 000 LINEs). Waiting on the
+    maintainer: a viewport on a layout's first visit (LAYOUTCREATEVIEWPORT, audit43 row 12) vs MCP/API-built sheets.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

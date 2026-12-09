@@ -371,7 +371,7 @@ drawing of the app: in a tool they are the run's own and join its undo step, fro
 (`CadRemoteException` for another one: `The drawing B.dxf is not the drawing shown: activate it first.`).
 
 ```python
-drawing.zoom_extents()                              # ZOOM Extents: what the space draws, with a margin of 5 %
+drawing.zoom_extents()                              # ZOOM Extents: what the space draws, with a margin of 1/180 on each side
 drawing.zoom_window((0, 0), (10, 10))               # ZOOM Window, no margin; points of any kind, either order
 drawing.zoom_center((50, 50), 20)                   # ZOOM Center, a height of 20
 drawing.zoom_scaled(2)                              # ZOOM 2X: half the width and the height about the same centre
@@ -397,8 +397,8 @@ drawing.get_variable("LTSCALE")                     # getvar: an int, a float, a
 ```
 
 In a drawing with a line from (0, 0) to (100, 0) and a circle about (50, 50) of radius 25, shown by an app with no window (942 by
-534 pixels, 10 units high about the origin: the remote test server), `zoom_extents()` makes `view` `Box(-23.50187, -4.16667,
-123.50187, 79.16667)`, `zoom_window((0, 0), (10, 10))` `Box(-3.82022, 0, 13.82022, 10)`, `zoom_center((50, 50), 20)` `Box(32.35955,
+534 pixels, 10 units high about the origin: the remote test server), `zoom_extents()` makes `view` `Box(-16.89496, -0.42135,
+116.89496, 75.42135)`, `zoom_window((0, 0), (10, 10))` `Box(-3.82022, 0, 13.82022, 10)`, `zoom_center((50, 50), 20)` `Box(32.35955,
 40, 67.64045, 60)`, and `pan((10, 0))` after the window `Box(-13.82022, 0, 3.82022, 10)`. `has_window` says whether the app shows
 the drawing in a window: False there, True in the app, where the canvas has a shape of its own. `view` is the whole canvas, so
 wider or taller than a box given to it where the shape differs.

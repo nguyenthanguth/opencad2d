@@ -230,7 +230,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Same(dim, picked);
         }
 
-        private static double Group42(DxfDatabase db, DxfDimension dim)
+        internal static double Group42(DxfDatabase db, DxfDimension dim)
         {
             string[] lines = db.ToText().Split('\n');
             bool inEntity = false;

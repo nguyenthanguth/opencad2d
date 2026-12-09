@@ -24,25 +24,41 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> DimJogLine(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select dimension to add jog", new[] { "Remove" });
-            bool remove = c.Input.Is("Remove");
+            bool remove = false;
+            DxfDimension dimension;
 
-            if (remove)
+            while (true)
             {
-                yield return CadPrompt.ForEntity("Select jog to remove");
-            }
+                yield return remove
+                    ? CadPrompt.ForEntity("Select jog to remove")
+                    : CadPrompt.ForEntity("Select dimension to add jog", new[] { "Remove" });
 
-            if (c.Input.Kind != CadInputKind.Selection)
-            {
-                yield break;
-            }
+                if (!remove && c.Input.Is("Remove"))
+                {
+                    remove = true;
+                    continue;
+                }
 
-            DxfDimension dimension = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
 
-            if (!(dimension is DxfRotatedDimension) && !(dimension is DxfAlignedDimension))
-            {
-                c.Write("Jogs can be added to linear dimensions only.");
-                yield break;
+                DxfDimension picked = c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension;
+
+                if (!(picked is DxfRotatedDimension) && !(picked is DxfAlignedDimension))
+                {
+                    c.Write("Object selected is not a linear dimension.");
+                    continue;
+                }
+
+                if (remove && JogOf(picked) == null)
+                {
+                    continue;
+                }
+
+                dimension = picked;
+                break;
             }
 
             List<DxfDimension> only = Changeable(c, new[] { dimension.Handle }, "Jog", d => true);
@@ -54,28 +70,33 @@ namespace OpenCAD2D
 
             if (remove)
             {
-                if (JogOf(dimension) == null)
-                {
-                    c.Write("The dimension selected has no jog.");
-                    yield break;
-                }
-
-                ChangeDimensions(c, only, "Jog", "Remove", d =>
-                    d.XData = new[] { new DxfTypedValue(1001, JogApplication) }
-                );
+                TryReadJog(dimension, out int oldFlags, out GeoPoint2 saved);
+                int hiddenFlags = oldFlags & ~1;
+                ChangeDimensions(c, only, "Jog", "Remove", d => d.XData = JogXData(hiddenFlags, saved, d.Elevation));
                 yield break;
             }
 
             yield return CadPrompt.ForPoint("Specify jog location (or press ENTER)");
             GeoPoint2 at;
+            int flags;
 
             if (c.Input.IsPoint)
             {
                 at = c.Input.Point;
+                flags = 3;
             }
             else if (c.Input.IsNone)
             {
-                at = DefaultJog(dimension);
+                if (TryReadJog(dimension, out int priorFlags, out GeoPoint2 saved) && (priorFlags & 2) != 0)
+                {
+                    at = saved;
+                    flags = priorFlags | 1;
+                }
+                else
+                {
+                    at = DefaultJog(dimension);
+                    flags = 1;
+                }
             }
             else
             {
@@ -88,19 +109,21 @@ namespace OpenCAD2D
             // Two points on the same spot give no direction, and a NaN would be written into the jog's extended data.
             GeoVector2 along = span > 0.0 ? (q2 - q1) / span : new GeoVector2(1.0, 0.0);
             GeoPoint2 on = Foot(at, q1, along, 0.0);
-            ChangeDimensions(c, only, "Jog", Values(on.X, on.Y), d =>
-                d.XData = new[]
-                {
-                    new DxfTypedValue(1001, JogApplication),
-                    new DxfTypedValue(1070, "387"),
-                    new DxfTypedValue(1070, "3"),
-                    new DxfTypedValue(1070, "389"),
-                    new DxfTypedValue(1010, on.X.ToString("R", CultureInfo.InvariantCulture)),
-                    new DxfTypedValue(1020, on.Y.ToString("R", CultureInfo.InvariantCulture)),
-                    new DxfTypedValue(1030, d.Elevation.ToString("R", CultureInfo.InvariantCulture)),
-                }
-            );
+            ChangeDimensions(c, only, "Jog", Values(on.X, on.Y), d => d.XData = JogXData(flags, on, d.Elevation));
         }
+
+        /// <summary>Builds the <c>ACAD_DSTYLE_DIMJAG_POSITION</c> XDATA sequence for a jog's flags and position.</summary>
+        private static DxfTypedValue[] JogXData(int flags, GeoPoint2 point, double elevation) =>
+            new[]
+            {
+                new DxfTypedValue(1001, JogApplication),
+                new DxfTypedValue(1070, "387"),
+                new DxfTypedValue(1070, flags.ToString(CultureInfo.InvariantCulture)),
+                new DxfTypedValue(1070, "389"),
+                new DxfTypedValue(1010, point.X.ToString("R", CultureInfo.InvariantCulture)),
+                new DxfTypedValue(1020, point.Y.ToString("R", CultureInfo.InvariantCulture)),
+                new DxfTypedValue(1030, elevation.ToString("R", CultureInfo.InvariantCulture)),
+            };
 
         /// <summary>Where a linear dimension's extension lines meet its line: its first, and its second.</summary>
         private static void LinearPoints(DxfDimension dimension, out GeoPoint2 q1, out GeoPoint2 q2)
@@ -170,9 +193,15 @@ namespace OpenCAD2D
             return q1 + along * (Math.Sign(t) * near / 2.0);
         }
 
-        /// <summary>The point of a dimension's jog, from its extended data (ACAD_DSTYLE_DIMJAG_POSITION); null where it has none.</summary>
-        private static GeoPoint2? JogOf(DxfDimension dimension)
+        /// <summary>The point of a dimension's active jog, from its extended data (ACAD_DSTYLE_DIMJAG_POSITION); null where it has none or its jog is hidden (bit 0 clear).</summary>
+        private static GeoPoint2? JogOf(DxfDimension dimension) =>
+            TryReadJog(dimension, out int flags, out GeoPoint2 point) && (flags & 1) != 0 ? (GeoPoint2?)point : null;
+
+        /// <summary>Reads the flags (code 387) and position (code 389 / 1010) stored under <c>ACAD_DSTYLE_DIMJAG_POSITION</c>.</summary>
+        private static bool TryReadJog(DxfDimension dimension, out int flags, out GeoPoint2 point)
         {
+            flags = 0;
+            point = default;
             IReadOnlyList<DxfTypedValue> stored;
 
             try
@@ -181,22 +210,33 @@ namespace OpenCAD2D
             }
             catch (Exception ex) when (ex is InvalidOperationException || ex is ArgumentException)
             {
-                return null;
+                return false;
             }
 
-            bool on = false;
+            bool hasFlags = false;
 
             for (int i = 0; stored != null && i + 1 < stored.Count; i++)
             {
                 string code = (stored[i].Value ?? string.Empty).Trim();
 
-                if (stored[i].TypeCode == 1070 && code == "387" && stored[i + 1].TypeCode == 1070)
+                if (
+                    stored[i].TypeCode == 1070
+                    && code == "387"
+                    && stored[i + 1].TypeCode == 1070
+                    && int.TryParse(
+                        (stored[i + 1].Value ?? string.Empty).Trim(),
+                        NumberStyles.Integer,
+                        CultureInfo.InvariantCulture,
+                        out int parsedFlags
+                    )
+                )
                 {
-                    on = (stored[i + 1].Value ?? string.Empty).Trim() != "0";
+                    flags = parsedFlags;
+                    hasFlags = true;
                 }
 
                 if (
-                    on
+                    hasFlags
                     && stored[i].TypeCode == 1070
                     && code == "389"
                     && i + 3 < stored.Count
@@ -218,11 +258,12 @@ namespace OpenCAD2D
                     && IsFiniteNumber(y)
                 )
                 {
-                    return new GeoPoint2(x, y);
+                    point = new GeoPoint2(x, y);
+                    return true;
                 }
             }
 
-            return null;
+            return false;
         }
 
         /// <summary>

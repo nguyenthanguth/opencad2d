@@ -286,7 +286,9 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             Attach(session, notes, "notes");
+            Run(session, Esc);
             Attach(session, fake, "fake");
+            Run(session, Esc);
 
             Assert.Empty(All<DxfRasterImage>(document.ModelSpace));
         }

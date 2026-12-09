@@ -431,17 +431,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>The current construction plane's world Z: the active UCS origin's Z plus model space's <c>$ELEVATION</c> or paper space's <c>$PELEVATION</c>.</summary>
-        private static double DrawingElevation(CadCommandContext c) =>
-            c.Session.Ucs.Origin.Z + (c.Space.IsModel ? c.Database.Elevation : c.Database.Pelevation);
+        internal static double DrawingElevation(CadCommandSession session) =>
+            session.Ucs.Origin.Z
+            + (
+                session.Document.WorkingSpace.IsModel
+                    ? session.Document.Database.Elevation
+                    : session.Document.Database.Pelevation
+            );
+
+        /// <summary><see cref="DrawingElevation(CadCommandSession)"/> for <c>c.Session</c>.</summary>
+        private static double DrawingElevation(CadCommandContext c) => DrawingElevation(c.Session);
 
         /// <summary>A point of the plan in space, at the world elevation <paramref name="z"/>.</summary>
         private static GeoPoint3 P3(GeoPoint2 point, double z) => new GeoPoint3(point.X, point.Y, z);
 
         /// <summary>
         /// The world Z of a point answer: the snapped object's world Z at <see cref="CadInput.Point"/> when snapped to an
-        /// object of the current space with <c>OSNAPZ = 0</c>, or <see cref="DrawingElevation"/> otherwise.
+        /// object of the current space with <c>OSNAPZ = 0</c>, or <see cref="DrawingElevation(CadCommandSession)"/> otherwise.
         /// </summary>
-        private static double PointElevation(CadCommandContext c, CadInput input)
+        internal static double PointElevation(CadCommandSession session, CadInput input)
         {
             if (input?.TypedZ != null)
             {
@@ -452,10 +460,10 @@ namespace OpenCAD2D
                 input?.Snap == null
                 || string.IsNullOrEmpty(input.Snap.Handle)
                 || input.Snap.ViewportHandle != null
-                || c.Remembered("osnapz", 0.0) != 0.0
+                || Kept(session, "osnapz", 0.0) != 0.0
             )
             {
-                return DrawingElevation(c);
+                return DrawingElevation(session);
             }
 
             if (input.Snap.ExplicitZ.HasValue)
@@ -463,19 +471,26 @@ namespace OpenCAD2D
                 return input.Snap.ExplicitZ.Value;
             }
 
-            DxfEntity entity = c.Document.FindEntity(input.Snap.Handle);
-            DisplayList2 list = c.Document.GetPickIndex(c.Document.WorkingSpace).List;
+            DxfEntity entity = session.Document.FindEntity(input.Snap.Handle);
+            DisplayList2 list = session.Document.GetPickIndex(session.Document.WorkingSpace).List;
             bool preferOrigin = input.Snap.Kind == CadSnapKind.Insertion;
             return entity != null && TryEntityZAt(entity, input.Point, out double z, list, preferOrigin)
                 ? z
-                : DrawingElevation(c);
+                : DrawingElevation(session);
         }
 
+        /// <summary><see cref="PointElevation(CadCommandSession, CadInput)"/> for <c>c.Session</c>.</summary>
+        private static double PointElevation(CadCommandContext c, CadInput input) => PointElevation(c.Session, input);
+
         /// <summary><see cref="PointElevation(CadCommandContext, CadInput)"/> for <c>c.Input</c>.</summary>
-        private static double PointElevation(CadCommandContext c) => PointElevation(c, c.Input);
+        private static double PointElevation(CadCommandContext c) => PointElevation(c.Session, c.Input);
+
+        /// <summary><paramref name="input"/>'s point in world 3D at <see cref="PointElevation(CadCommandContext, CadInput)"/>.</summary>
+        internal static GeoPoint3 InputPoint3(CadCommandContext c, CadInput input) =>
+            P3(input.Point, PointElevation(c.Session, input));
 
         /// <summary><c>c.Input.Point</c> in world 3D at <see cref="PointElevation(CadCommandContext)"/>.</summary>
-        internal static GeoPoint3 InputPoint3(CadCommandContext c) => P3(c.Input.Point, PointElevation(c));
+        internal static GeoPoint3 InputPoint3(CadCommandContext c) => InputPoint3(c, c.Input);
 
         /// <summary>The world Z of <paramref name="entity"/> at the plan point <paramref name="at"/>, for object-snapped points.</summary>
         internal static bool TryEntityZAt(
@@ -1408,7 +1423,7 @@ namespace OpenCAD2D
         /// The world Z of a circle made by CIRCLE Ttr or 3P, matching AutoCAD 2021: the common elevation of the touched
         /// objects when the first pick is a flat tangent object and every touched object lies at that same elevation
         /// (within the session's point tolerance), the first point's elevation when 3P starts with a plain/snapped point,
-        /// or <see cref="DrawingElevation"/> otherwise (including when touched objects differ in elevation).
+        /// or <see cref="DrawingElevation(CadCommandContext)"/> otherwise (including when touched objects differ in elevation).
         /// </summary>
         private static double CircleElevation(CadCommandContext c, List<Touch> touches)
         {

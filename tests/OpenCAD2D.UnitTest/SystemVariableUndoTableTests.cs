@@ -110,11 +110,15 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "SSMSHEETSTATUS", "0", 0, true };
             yield return new object[] { "LISPINIT", "0", 0, true };
             yield return new object[] { "PDFOSNAP", "0", 0, true };
+            yield return new object[] { "REFPATHTYPE", "2", 2, true };
+            yield return new object[] { "IMAGEHLT", "1", 1, true };
+            yield return new object[] { "UOSNAP", "0", 0, true };
             yield return new object[] { "SKPOLY", "1", 1, true };
             yield return new object[] { "SKTOLERANCE", "0.25", 0.25, true };
             yield return new object[] { "MIRRHATCH", "1", 1, true };
             yield return new object[] { "NOMUTT", "1", 1, true };
             yield return new object[] { "OFFSETDIST", "5", 5.0, true };
+            yield return new object[] { "OFFSETGAPTYPE", "1", 1, true };
             yield return new object[] { "PICKSTYLE", "0", 0, true };
             yield return new object[] { "SELECTIONCYCLING", "1", 1, true };
             yield return new object[] { "PICKFIRST", "0", 0, true };

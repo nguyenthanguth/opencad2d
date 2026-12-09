@@ -5,6 +5,15 @@ using GeometryHelper;
 namespace OpenCAD2D
 {
     /// <summary>
+    /// Monotonic bounding-box predicate for <see cref="CadRTree.Search{TFilter}"/>: returns <c>true</c> for any box
+    /// that may contain a matching leaf.
+    /// </summary>
+    internal interface ICadRTreeFilter
+    {
+        bool Matches(double minX, double minY, double maxX, double maxY);
+    }
+
+    /// <summary>
     /// A packed R-tree over boxes, built once and searched many times: the boxes are sorted by the Sort-Tile-Recursive rule of
     /// Leutenegger, Lopez and Edgington (1997), by the X of their centres into slices of about sqrt(n / 16) leaves and each
     /// slice by the Y, then every 16 in a row make a node, and the nodes are packed the same way up to one. Searching a box
@@ -161,6 +170,37 @@ namespace OpenCAD2D
         /// <param name="hits">The list the numbers are added to.</param>
         public void Search(double minX, double minY, double maxX, double maxY, List<int> hits)
         {
+            int[] level = null;
+            int[] node = null;
+            Search(new BoxFilter(minX, minY, maxX, maxY), hits, ref level, ref node);
+        }
+
+        internal void Search(
+            double minX,
+            double minY,
+            double maxX,
+            double maxY,
+            List<int> hits,
+            ref int[] level,
+            ref int[] node
+        )
+        {
+            Search(new BoxFilter(minX, minY, maxX, maxY), hits, ref level, ref node);
+        }
+
+        /// <summary>
+        /// Puts the numbers of the boxes accepted by <paramref name="filter"/> into a list, in the order the tree meets
+        /// them. <paramref name="filter"/> is tested against each internal node's bounding box as well as each leaf box,
+        /// so it must accept any box that encloses a matching leaf.
+        /// </summary>
+        /// <typeparam name="TFilter">A value-type box predicate so the walk inlines without heap allocation.</typeparam>
+        /// <param name="filter">The monotonic bounding-box predicate.</param>
+        /// <param name="hits">The list the numbers are added to.</param>
+        /// <param name="level">Caller-owned reusable traversal stack (grown on demand).</param>
+        /// <param name="node">Caller-owned reusable node-index stack (grown on demand).</param>
+        internal void Search<TFilter>(TFilter filter, List<int> hits, ref int[] level, ref int[] node)
+            where TFilter : struct, ICadRTreeFilter
+        {
             if (_count.Length == 0 || _count[0] == 0)
             {
                 return;
@@ -168,8 +208,14 @@ namespace OpenCAD2D
 
             // The nodes still to look at: the level and the number of each, the root's level on top.
             int top = _count.Length - 1;
-            var level = new int[Fanout * _count.Length + 1];
-            var node = new int[level.Length];
+            int needed = Fanout * _count.Length + 1;
+
+            if (level == null || level.Length < needed)
+            {
+                level = new int[needed];
+                node = new int[needed];
+            }
+
             level[0] = top;
             node[0] = 0;
             int depth = 1;
@@ -185,12 +231,7 @@ namespace OpenCAD2D
 
                 for (int e = from; e < to; e++)
                 {
-                    if (
-                        box[4 * e] <= maxX
-                        && box[4 * e + 2] >= minX
-                        && box[4 * e + 1] <= maxY
-                        && box[4 * e + 3] >= minY
-                    )
+                    if (filter.Matches(box[4 * e], box[4 * e + 1], box[4 * e + 2], box[4 * e + 3]))
                     {
                         if (l == 0)
                         {
@@ -204,6 +245,27 @@ namespace OpenCAD2D
                         }
                     }
                 }
+            }
+        }
+
+        private readonly struct BoxFilter : ICadRTreeFilter
+        {
+            private readonly double _minX;
+            private readonly double _minY;
+            private readonly double _maxX;
+            private readonly double _maxY;
+
+            public BoxFilter(double minX, double minY, double maxX, double maxY)
+            {
+                _minX = minX;
+                _minY = minY;
+                _maxX = maxX;
+                _maxY = maxY;
+            }
+
+            public bool Matches(double minX, double minY, double maxX, double maxY)
+            {
+                return minX <= _maxX && maxX >= _minX && minY <= _maxY && maxY >= _minY;
             }
         }
 
@@ -234,34 +296,50 @@ namespace OpenCAD2D
                 order[i] = i;
             }
 
-            Array.Sort(order, (a, b) =>
-            {
-                int c = centreX[a].CompareTo(centreX[b]);
-                return c != 0 ? c : a.CompareTo(b);
-            });
+            SortByKeyThenIndex(centreX, order, 0, count);
 
             int nodes = (count + size - 1) / size;
             int slices = (int)Math.Ceiling(Math.Sqrt(nodes));
             int perSlice = slices == 0 ? 0 : ((nodes + slices - 1) / slices) * size;
+            var sliceY = new double[count];
+
+            for (int i = 0; i < count; i++)
+            {
+                sliceY[i] = centreY[order[i]];
+            }
 
             for (int from = 0; from < count; from += perSlice)
             {
                 int length = Math.Min(perSlice, count - from);
-                Array.Sort(
-                    order,
-                    from,
-                    length,
-                    Comparer<int>.Create(
-                        (a, b) =>
-                        {
-                            int c = centreY[a].CompareTo(centreY[b]);
-                            return c != 0 ? c : a.CompareTo(b);
-                        }
-                    )
-                );
+                SortByKeyThenIndex(sliceY, order, from, length);
             }
 
             return order;
+        }
+
+        internal static void SortByKeyThenIndex(double[] keys, int[] order, int from, int length)
+        {
+            Array.Sort(keys, order, from, length);
+            int end = from + length;
+            int i = from;
+
+            while (i < end)
+            {
+                int j = i + 1;
+                double key = keys[i];
+
+                while (j < end && keys[j].CompareTo(key) == 0)
+                {
+                    j++;
+                }
+
+                if (j - i > 1)
+                {
+                    Array.Sort(order, i, j - i);
+                }
+
+                i = j;
+            }
         }
 
         /// <summary>

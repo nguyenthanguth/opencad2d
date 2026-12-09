@@ -168,7 +168,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Three(out string a, out string b, out string c);
             CadCommandSession session = Run(Session(document), "GROUP", new[] { b, c }, Enter);
 
-            Assert.Equal("Group \"*A1\" has been created.", session.History.Last());
+            Assert.Equal("Unnamed group has been created.", session.History.Last());
             Assert.True(((DxfGroup)document.Database.GroupDictionary.GetAt("*A1")).IsAnonymous);
 
             Run(session, "UNGROUP", new[] { c });
@@ -186,7 +186,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Database.GroupDictionary.Contains("*A2"));
 
             Run(session, "UNGROUP", new[] { c });
-            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>:", session.PromptText);
+            Assert.Equal("Object is a member of more than one group [Accept/Next] <Accept>", session.PromptText);
             Run(session, Enter);
 
             // The group made last is offered first, as AutoCAD 2021 offers it.
@@ -194,7 +194,7 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.GroupDictionary.Contains("*A2"));
 
             // Next goes on to the other group.
-            Run(session, "GROUP", new[] { b, c }, Enter);
+            Run(session, "GROUP", new[] { a, c }, Enter);
             Run(session, "UNGROUP", new[] { c }, "N", "A");
             Assert.False(session.IsRunning);
             Assert.Single(document.Groups());

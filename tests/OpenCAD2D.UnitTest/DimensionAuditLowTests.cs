@@ -121,7 +121,8 @@ namespace OpenCAD2D.UnitTest
             DxfCircle circle = Assert.Single(All<DxfCircle>(document.ModelSpace));
             Run(session, "QDIM", new[] { circle.Handle }, Enter, "Radius", P(40, 0));
             DxfRadialDimension rad = Assert.Single(All<DxfRadialDimension>(document.ModelSpace));
-            Assert.True(rad.LeaderLength > 0.0);
+            // QDIM Radius writes LeaderLength = 0.0 as AutoCAD 2021 does; give the dimension a nonzero leader to test DIMTEDIT Home.
+            rad.LeaderLength = 5.0;
 
             Run(session, "DIMTEDIT", new[] { rad.Handle }, "Home");
             DxfRadialDimension updated = Entity<DxfRadialDimension>(document, rad.Handle);
@@ -210,7 +211,7 @@ namespace OpenCAD2D.UnitTest
 
             // Part 2: Tie point 1 first, then tie point 0 -> PointReferences sorted by PointIndex [0, 1].
             CadDocument doc2 = Blank();
-            doc2.Database.DimAssoc = 0;
+            doc2.Database.DimAssoc = 1;
             CadCommandSession s2 = Start(doc2, "LINE", P(0, 0), P(100, 0), Enter);
             DxfLine line2 = Assert.Single(All<DxfLine>(doc2.ModelSpace));
             Run(s2, "DLI", P(0, 0), P(100, 0), P(50, 20));

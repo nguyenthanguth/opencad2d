@@ -614,7 +614,7 @@ namespace OpenCAD2D
                 far,
                 location,
                 diameter,
-                Formatted(dimension, diameter ? 2.0 * radius : radius, diameter ? "%%c" : "R"),
+                Formatted(dimension, diameter ? 2.0 * radius : radius, DimensionPrefix(dimension)),
                 !dimension.UsingDefaultTextPosition,
                 free,
                 outward

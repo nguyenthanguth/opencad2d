@@ -16,7 +16,7 @@ namespace OpenCAD2D
 
         // The first point (null after a PositiveOnly refusal restarts the pair), and the last point (LASTPOINT) as it was before it.
         private GeoPoint2? _secondFrom;
-        private GeoPoint2 _secondLast;
+        private GeoPoint3 _secondLast;
 
         /// <summary>
         /// A first point given at a prompt for a distance or an angle with no base point: " Specify second point:" asked, its
@@ -40,11 +40,11 @@ namespace OpenCAD2D
             {
                 outer = Prompt;
                 _secondFor = outer;
-                _secondLast = LastPoint;
+                _secondLast = LastPoint3;
             }
 
             _secondFrom = first;
-            LastPoint = first;
+            SetLastPoint(new GeoPoint3(first.X, first.Y, CadCommands.DrawingElevation(this)));
             Prompt = SecondPointPrompt(outer, first);
             Changed();
             return true;
@@ -59,7 +59,7 @@ namespace OpenCAD2D
         private bool RestartSecondPoint(string reason, string echo)
         {
             _secondFrom = null;
-            LastPoint = _secondLast;
+            SetLastPoint(_secondLast);
             AngleOverride = null;
             Prompt = SecondPointPrompt(_secondFor, null);
             return Invalid(reason, echo);
@@ -138,7 +138,7 @@ namespace OpenCAD2D
 
             CadPrompt outer = _secondFor;
             GeoPoint2? first = _secondFrom;
-            LastPoint = _secondLast;
+            SetLastPoint(_secondLast);
             _secondFor = null;
             _secondFrom = null;
             AngleOverride = null;
@@ -174,7 +174,7 @@ namespace OpenCAD2D
         {
             if (_secondFor != null)
             {
-                LastPoint = _secondLast;
+                SetLastPoint(_secondLast);
                 _secondFor = null;
                 _secondFrom = null;
             }

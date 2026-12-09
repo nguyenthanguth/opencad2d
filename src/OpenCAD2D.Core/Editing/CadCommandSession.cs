@@ -138,6 +138,7 @@ namespace OpenCAD2D
         // Whether an earlier pick of this selection had objects dropped by FilterFound (such as EXPLODE rejecting a
         // non-explodable primitive), so a subsequent pick still prints ", N total" as AutoCAD 2021 does ("1 found, 0 total").
         private bool _rejectedSeen;
+        private int _gatherPicks;
         private IEnumerator<CadPrompt> _body;
         private CadCommandContext _context;
 
@@ -1719,6 +1720,9 @@ namespace OpenCAD2D
         /// <summary>The block INSERT placed last, which -INSERT offers next, as AutoCAD's INSNAME.</summary>
         internal string LastBlock { get; set; }
 
+        /// <summary>The image definition -IMAGE Attach placed last, offered next while it remains in the drawing.</summary>
+        internal string LastImage { get; set; }
+
         private string _dimLayer;
         private string _textLayer;
 
@@ -1965,6 +1969,7 @@ namespace OpenCAD2D
             _firstNotCrossing.Clear();
             _lockedSeen = false;
             _rejectedSeen = false;
+            _gatherPicks = 0;
             _pickAdd0Replaced = null;
         }
 
@@ -2105,12 +2110,24 @@ namespace OpenCAD2D
             bool quiet =
                 !remove && found > 0 && ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk != null && _lispAsk.Single;
             int before = _gathered.Count;
+            int priorPicks = _gatherPicks;
+
+            if (found > 0)
+            {
+                _gatherPicks++;
+            }
+
+            bool addingToGroup = !remove && Prompt != null && !Prompt.RemovesFromGroup && Prompt.GroupMembers != null;
             int duplicates = 0;
             var changed = new List<string>();
 
             foreach (string handle in handles)
             {
-                if (remove ? _gathered.Remove(handle) : _gathered.Add(handle))
+                if (addingToGroup && Prompt.GroupMembers.Contains(handle))
+                {
+                    duplicates++;
+                }
+                else if (remove ? _gathered.Remove(handle) : _gathered.Add(handle))
                 {
                     changed.Add(handle);
 
@@ -2174,6 +2191,33 @@ namespace OpenCAD2D
                         changed.Count > 0
                             ? ", " + changed.Count.ToString(CultureInfo.InvariantCulture) + " removed"
                             : ", unable to remove";
+
+                    if (priorPicks > 0 && Prompt.GroupMembers != null)
+                    {
+                        int remaining = Math.Max(0, Prompt.GroupMembers.Count - _gathered.Count);
+                        foundText += ", " + remaining.ToString(CultureInfo.InvariantCulture) + " total";
+                    }
+                }
+            }
+            else if (addingToGroup)
+            {
+                if (duplicates > 0)
+                {
+                    foundText += " (" + duplicates.ToString(CultureInfo.InvariantCulture) + " duplicate)";
+                }
+
+                if (groupCount > 0)
+                {
+                    foundText +=
+                        ", "
+                        + groupCount.ToString(CultureInfo.InvariantCulture)
+                        + (groupCount == 1 ? " group" : " groups");
+                }
+
+                if (priorPicks > 0)
+                {
+                    int total = Prompt.GroupMembers.Count + _gathered.Count;
+                    foundText += ", " + total.ToString(CultureInfo.InvariantCulture) + " total";
                 }
             }
             else if (remove)
@@ -2405,11 +2449,7 @@ namespace OpenCAD2D
             if (point.HasValue)
             {
                 LastPoint = point.Value;
-                LastPointZ = input.TypedZ
-                    ?? (
-                        Ucs.Origin.Z
-                        + (Document.WorkingSpace.IsModel ? Document.Database.Elevation : Document.Database.Pelevation)
-                    );
+                LastPointZ = CadCommands.PointElevation(this, input);
             }
 
             AngleOverride = null;

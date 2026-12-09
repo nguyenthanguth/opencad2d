@@ -129,7 +129,7 @@ namespace OpenCAD2D
         private const string WindowHasNoSize = "The window has no width or no height.";
 
         /// <summary>
-        /// Zooms to objects, as ZOOM Object: the box of the objects as the space shown draws them, fitted with a margin of 5 %.
+        /// Zooms to objects, as ZOOM Object: the box of the objects as the space shown draws them, fitted with a margin of 1/180 on each side.
         /// Objects that are not drawn in the space shown (of another layout, erased, not in the drawing) leave the view as it
         /// was, and so does a list with none. This is not the Find dialog's zoom, which switches space. One undo step named
         /// ZOOM, none where the view stays.

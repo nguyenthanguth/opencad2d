@@ -319,18 +319,32 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Restore: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", a style made current, or Enter to pick a
-        /// dimension, whose style and overrides become the current ones; then the current style is written.
+        /// Asks <c>Enter a dimension style name, [?] or &lt;select dimension&gt;:</c> for Restore and Variables, handling
+        /// <c>?</c>, <c>~&lt;style&gt;</c> (comparison against current settings) and invalid names by looping as AutoCAD 2021
+        /// does; sets <paramref name="styleName"/> to the chosen style name, or <c>null</c> when Enter is pressed to pick a
+        /// dimension.
         /// </summary>
-        private static IEnumerable<CadPrompt> RestoreDimStyle(CadCommandContext c)
+        private static IEnumerable<CadPrompt> AskDimStyleName(CadCommandContext c, Ref<string> styleName)
         {
-            DxfDimension dimension = null;
-
             while (true)
             {
                 yield return CadPrompt.ForString("Enter a dimension style name, [?] or <select dimension>");
 
-                if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim() == "?")
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    styleName.Value = null;
+                    yield break;
+                }
+
+                string typed = c.Input.Text.Trim();
+
+                if (typed.Length == 0)
+                {
+                    styleName.Value = null;
+                    yield break;
+                }
+
+                if (typed == "?")
                 {
                     foreach (CadPrompt prompt in ListDimStyles(c))
                     {
@@ -340,18 +354,84 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                break;
-            }
+                if (typed[0] == '~')
+                {
+                    string compared = typed.Substring(1);
 
-            if (c.Input.Kind == CadInputKind.Text)
-            {
-                string name = c.Input.Text.Trim();
+                    if (compared.Length == 0 || !CadLayerEditor.IsLayerName(compared))
+                    {
+                        c.Write("Invalid style name.");
+                    }
+                    else if (!c.Database.DimStyleTable.Has(compared))
+                    {
+                        c.Write("Unknown dimension style.");
+                    }
+                    else
+                    {
+                        WriteDimStyleDifferences(c, c.Database.DimStyleTable[compared]);
+                    }
 
-                if (!CadLayerEditor.IsLayerName(name))
+                    continue;
+                }
+
+                if (!CadLayerEditor.IsLayerName(typed))
                 {
                     c.Write("Invalid style name.");
-                    yield break;
+                    continue;
                 }
+
+                styleName.Value = typed;
+                yield break;
+            }
+        }
+
+        private const int DimNameColumn = 12;
+        private const int DimValueColumn = 21;
+
+        /// <summary>
+        /// Writes the two-column table comparing <paramref name="style"/> against the current dimension settings in
+        /// DIMSTYLE DXF group-code order (<see cref="DxfDimVariable.All"/>), or <c>" No Differences."</c> when none
+        /// differ, matching AutoCAD 2021's <c>-DIMSTYLE</c> <c>~&lt;style&gt;</c>.
+        /// </summary>
+        private static void WriteDimStyleDifferences(CadCommandContext c, DxfDimStyleTableRecord style)
+        {
+            DxfDimStyleTableRecord current = c.Database.GetDimstyleData();
+            List<KeyValuePair<string, string>> styleRows = DimRows(c, style, current, false);
+
+            if (styleRows.Count == 0)
+            {
+                c.Write(" No Differences.");
+                return;
+            }
+
+            List<KeyValuePair<string, string>> currentRows = DimRows(c, current, style, false);
+            string heading = style.Name.ToUpperInvariant();
+            c.Write("Differences between " + heading + " and current settings:");
+            c.Write(DimColumns(string.Empty, heading, "Current Setting", true));
+
+            for (int i = 0; i < styleRows.Count; i++)
+            {
+                c.Write(DimColumns(styleRows[i].Key, styleRows[i].Value, currentRows[i].Value, true));
+            }
+        }
+
+        /// <summary>
+        /// Restore: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", a style made current, <c>~&lt;style&gt;</c>
+        /// to compare a style against current settings, or Enter to pick a dimension, whose style and overrides become the
+        /// current ones; then the current style is written.
+        /// </summary>
+        private static IEnumerable<CadPrompt> RestoreDimStyle(CadCommandContext c)
+        {
+            var pickedName = new Ref<string>();
+
+            foreach (CadPrompt prompt in AskDimStyleName(c, pickedName))
+            {
+                yield return prompt;
+            }
+
+            if (pickedName.Value != null)
+            {
+                string name = pickedName.Value;
 
                 if (!c.Database.DimStyleTable.Has(name))
                 {
@@ -373,7 +453,7 @@ namespace OpenCAD2D
             }
 
             yield return CadPrompt.ForEntity("Select dimension");
-            dimension =
+            DxfDimension dimension =
                 c.Input.Kind == CadInputKind.Selection
                     ? c.Document.FindEntity(c.Input.Handles[0]) as DxfDimension
                     : null;
@@ -406,35 +486,21 @@ namespace OpenCAD2D
             WriteCurrentDimStyle(c);
         }
 
-        /// <summary>Variables: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", the variables of a style, or Enter to pick a dimension and see its style and its overrides.</summary>
+        /// <summary>Variables: "Enter a dimension style name, [?] or &lt;select dimension&gt;:", the variables of a style, <c>~&lt;style&gt;</c> to compare against current settings, or Enter to pick a dimension and see its style and its overrides.</summary>
         private static IEnumerable<CadPrompt> DimStyleVariables(CadCommandContext c)
         {
-            while (true)
+            var pickedName = new Ref<string>();
+
+            foreach (CadPrompt prompt in AskDimStyleName(c, pickedName))
             {
-                yield return CadPrompt.ForString("Enter a dimension style name, [?] or <select dimension>");
-
-                if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim() == "?")
-                {
-                    foreach (CadPrompt prompt in ListDimStyles(c))
-                    {
-                        yield return prompt;
-                    }
-
-                    continue;
-                }
-
-                break;
+                yield return prompt;
             }
 
-            if (c.Input.Kind == CadInputKind.Text)
+            if (pickedName.Value != null)
             {
-                string name = c.Input.Text.Trim();
+                string name = pickedName.Value;
 
-                if (!CadLayerEditor.IsLayerName(name))
-                {
-                    c.Write("Invalid style name.");
-                }
-                else if (!c.Database.DimStyleTable.Has(name))
+                if (!c.Database.DimStyleTable.Has(name))
                 {
                     c.Write("Unknown dimension style.");
                 }
@@ -553,13 +619,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The variables of a record as AutoCAD lists them, each with its name as AutoCAD spells it (DIMFXL for the fixed
-        /// extension line's length) and its value as LIST writes one, in alphabetical order of the names; only those that differ
-        /// from <paramref name="against"/> where it is given.
+        /// extension line's length) and its value as LIST writes one; sorted alphabetically when <paramref name="sort"/> is
+        /// true (STatus/Variables/overrides) or kept in <see cref="DxfDimVariable.All"/> group-code order when false
+        /// (<c>~&lt;style&gt;</c>); only those that differ from <paramref name="against"/> where it is given.
         /// </summary>
         private static List<KeyValuePair<string, string>> DimRows(
             CadCommandContext c,
             DxfDimStyleTableRecord data,
-            DxfDimStyleTableRecord against
+            DxfDimStyleTableRecord against,
+            bool sort = true
         )
         {
             var rows = new List<KeyValuePair<string, string>>();
@@ -576,13 +644,17 @@ namespace OpenCAD2D
                 rows.Add(new KeyValuePair<string, string>(DimVariableName(variable), Overridden(c, variable, value)));
             }
 
-            rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            if (sort)
+            {
+                rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            }
+
             return rows;
         }
 
         /// <summary>A row of an override list: a space, the name set in twelve places, then the value.</summary>
         private static string OverrideLine(KeyValuePair<string, string> row) =>
-            row.Value.Length == 0 ? " " + row.Key : " " + row.Key.PadRight(12) + row.Value;
+            row.Value.Length == 0 ? " " + row.Key : " " + row.Key.PadRight(DimNameColumn) + row.Value;
 
         /// <summary>A row of the STatus and Variables listings: the name set in twelve places, the value in twenty-one, then what the variable is.</summary>
         private static string DimLine(KeyValuePair<string, string> row)
@@ -590,7 +662,17 @@ namespace OpenCAD2D
             string description = DimDescriptions.TryGetValue(DimVariableNamed(row.Key), out string said)
                 ? said
                 : string.Empty;
-            return (row.Key.PadRight(12) + row.Value.PadRight(21) + description).TrimEnd();
+            return DimColumns(row.Key, row.Value, description);
+        }
+
+        /// <summary>Formats a three-column listing row: name in 12 places, value in 21 (with an extra space when <paramref name="spaceLongSecond"/> is true and the value reaches 21), then the third column.</summary>
+        private static string DimColumns(string first, string second, string third, bool spaceLongSecond = false)
+        {
+            string col2 =
+                second.Length < DimValueColumn ? second.PadRight(DimValueColumn)
+                : spaceLongSecond ? second + " "
+                : second;
+            return (first.PadRight(DimNameColumn) + col2 + third).TrimEnd();
         }
 
         /// <summary>The library's name of a variable by AutoCAD's: DIMFXL is Dimfxlen.</summary>

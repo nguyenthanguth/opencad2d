@@ -338,7 +338,7 @@ namespace OpenCAD2D
 
             // A get function leaves LASTPOINT as it was, base point and answer alike; the base point stands in for it only while
             // the prompt is up, so that @ measures from it (q3, q10).
-            GeoPoint2 lastPoint = LastPoint;
+            GeoPoint3 lastPoint = LastPoint3;
             bool ended = false;
 
             try
@@ -348,7 +348,7 @@ namespace OpenCAD2D
                     LispAsk ask = Lisp.Waiting;
                     object answer = null;
                     bool first = true;
-                    lastPoint = LastPoint;
+                    lastPoint = LastPoint3;
 
                     while (ask.Kind != LispAskKind.Pause)
                     {
@@ -367,7 +367,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    LastPoint = lastPoint;
+                    SetLastPoint(lastPoint);
                     result = Lisp.Resume(answer);
 
                     // The routine ran a command meanwhile, which took this command's place: the rest of the evaluation goes on
@@ -395,7 +395,7 @@ namespace OpenCAD2D
                     // Esc or an error ended the wait with a base point still the last point.
                     if (!ended)
                     {
-                        LastPoint = lastPoint;
+                        SetLastPoint(lastPoint);
                     }
 
                     // The wait ended before the routine did: it is told Function cancelled by RunLispCancel, once this command is
@@ -502,7 +502,7 @@ namespace OpenCAD2D
                 basePoint = world;
 
                 // A point typed as @dx,dy is measured from the base point given.
-                LastPoint = world;
+                SetLastPoint(new GeoPoint3(world.X, world.Y, Ucs.Origin.Z + ask.BasePoint.Value.Z));
             }
 
             CadPrompt built;
