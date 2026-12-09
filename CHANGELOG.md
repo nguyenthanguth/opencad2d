@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `getangle` and `getorient` now apply `ANGBASE`/`ANGDIR` to typed angles (with `<<`/`<<<` overrides returning the angle directly) and always return radians counter-clockwise (from `ANGBASE` for `getangle`, from east for `getorient`) (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getdist` now measures 3D Euclidean distance by default (honouring base Z, typed Z and `ELEVATION`) and enforces `(initget 64)` to project to 2D and reject 3D coordinates (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getpoint` and `getcorner` now enforce `LIMCHECK = 1` (`**Outside limits`) unless `(initget 8)` is set (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getdist`, `getangle` and `getorient` now prefer valid numeric/angle input over matching `initget` keywords (`docs/presenter/lisp.md`).
+- **FIXED.** Point input and AutoLISP `getpoint`/`getcorner` now support 3D absolute/relative/world cylindrical (`r<ang,z`) and spherical (`r<ang1<ang2`) coordinates, and relative `@` input without a base point inherits `LASTPOINT`'s Z (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `getreal` now parses fractions (`1/2`, `-1/2`, `1-1/2`) regardless of `LUNITS`, enforces exponent bounds `[-99, 99]`, and accepts tiny nonzero values (`1e-13`, `1e-99`) under `(initget 2)`/`(initget 6)` (`docs/presenter/lisp.md`).
 - **NEW.** Added `PSETUPIN` and `-PSETUPIN` to import named page setups from DWG/DWT/DXF drawings with `?`, wildcards and `Redefine it? [Yes/No] <N>:` prompts (`docs/presenter/plot.md`).
 - **FIXED.** `-PUBLISH` now prompts `Enter name of sheet list <>:`, accepts paths with spaces and default `.dsd` extension, remembers the last sheet list opened, and repeats on missing files (`docs/presenter/plot.md`).
 - **FIXED.** `-PLOTSTAMP` now matches AutoCAD 2021 startup defaults (`Times New Roman`, `my plot log.log`), prompt formatting (`[...] :`, `<>:`), `Value must be positive and nonzero.` on non-positive text height, and silent exit on invalid keywords or offsets (`docs/presenter/plot.md`).

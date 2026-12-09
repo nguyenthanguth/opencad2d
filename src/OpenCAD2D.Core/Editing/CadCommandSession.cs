@@ -1325,25 +1325,60 @@ namespace OpenCAD2D
                         return AnswerDistance(distance, default, typed, echo, null);
                     }
 
-                    if (!Prompt.NumericOnly && Prompt.BasePoint != null && TryPoint(typed, out GeoPoint2 far))
+                    if (
+                        !Prompt.NumericOnly
+                        && Prompt.BasePoint != null
+                        && TryPoint(typed, out GeoPoint2 far, out double? farZ)
+                    )
                     {
-                        if (!TrySnapTypedPoint(ref far, echo, Refused(Prompt), out bool result))
+                        if (!TrySnapTypedPoint(ref far, echo, Refused(Prompt), out CadSnapResult snap, out bool result))
                         {
                             return result;
                         }
 
-                        return AnswerDistance((far - Prompt.BasePoint.Value).Length, far, typed, echo, far);
+                        double fromZ = Prompt.BasePointZ ?? CadCommands.DrawingElevation(this);
+                        double toZ = CadCommands.PointElevation(
+                            this,
+                            new CadInput(CadInputKind.Point, far, 0.0, typed, null)
+                            {
+                                Snap = snap,
+                                TypedZ = snap == null ? farZ : null,
+                            }
+                        );
+                        return AnswerDistance(
+                            MeasuredDistance(Prompt, Prompt.BasePoint.Value, fromZ, far, toZ),
+                            far,
+                            typed,
+                            echo,
+                            far
+                        );
                     }
 
                     // AutoCAD 2021's words: a distance asked with no base point is given by a number or two points.
-                    if (!Prompt.NumericOnly && TryPoint(typed, out GeoPoint2 first))
+                    if (!Prompt.NumericOnly && TryPoint(typed, out GeoPoint2 first, out double? firstZ))
                     {
-                        if (!TrySnapTypedPoint(ref first, echo, Refused(Prompt), out bool result))
+                        if (
+                            !TrySnapTypedPoint(
+                                ref first,
+                                echo,
+                                Refused(Prompt),
+                                out CadSnapResult snap,
+                                out bool result
+                            )
+                        )
                         {
                             return result;
                         }
 
-                        return StartSecondPoint(first, echo);
+                        double z = CadCommands.PointElevation(
+                            this,
+                            new CadInput(CadInputKind.Point, first, 0.0, typed, null)
+                            {
+                                Snap = snap,
+                                TypedZ = snap == null ? firstZ : null,
+                            }
+                        );
+                        return StartSecondPoint(first, echo, z);
                     }
 
                     if (Prompt.AcceptsText)
@@ -2320,12 +2355,30 @@ namespace OpenCAD2D
                         point
                     );
                 case CadPromptKind.Distance:
+                    double pickedZ = CadCommands.PointElevation(
+                        this,
+                        new CadInput(CadInputKind.Point, point, 0.0, null, null) { Snap = _snapFed }
+                    );
+
                     if (Prompt.BasePoint == null)
                     {
-                        return StartSecondPoint(point, echo);
+                        return StartSecondPoint(point, echo, pickedZ);
                     }
 
-                    return AnswerDistance((point - Prompt.BasePoint.Value).Length, point, null, echo, point, control);
+                    return AnswerDistance(
+                        MeasuredDistance(
+                            Prompt,
+                            Prompt.BasePoint.Value,
+                            Prompt.BasePointZ ?? CadCommands.DrawingElevation(this),
+                            point,
+                            pickedZ
+                        ),
+                        point,
+                        null,
+                        echo,
+                        point,
+                        control
+                    );
                 default:
                     if (Prompt.BasePoint == null)
                     {
@@ -2384,7 +2437,7 @@ namespace OpenCAD2D
         {
             if (Prompt.NumberFlags != 0)
             {
-                string refusal = CadPrompt.NumberRefusal(Prompt.NumberFlags, MeasuredAngle(Prompt, radians));
+                string refusal = CadPrompt.NumberRefusal(Prompt.NumberFlags, MeasuredAngle(Prompt, radians, text));
 
                 if (refusal != null)
                 {
@@ -2419,7 +2472,13 @@ namespace OpenCAD2D
                 double measured =
                     _secondFor.Kind == CadPromptKind.Angle
                         ? MeasuredAngle(_secondFor, PickedAngle(_secondFor, way))
-                        : way.Length;
+                        : MeasuredDistance(
+                            _secondFor,
+                            _secondFrom.Value,
+                            _secondFromZ,
+                            input.Point,
+                            CadCommands.PointElevation(this, input)
+                        );
                 string refusal = CadPrompt.NumberRefusal(_secondFor.NumberFlags, measured);
 
                 if (refusal != null)
@@ -2875,9 +2934,18 @@ namespace OpenCAD2D
                 )
             );
 
-        private bool TrySnapTypedPoint(ref GeoPoint2 point, string echo, string refusal, out bool handledResult)
+        private bool TrySnapTypedPoint(ref GeoPoint2 point, string echo, string refusal, out bool handledResult) =>
+            TrySnapTypedPoint(ref point, echo, refusal, out _, out handledResult);
+
+        private bool TrySnapTypedPoint(
+            ref GeoPoint2 point,
+            string echo,
+            string refusal,
+            out CadSnapResult snapResult,
+            out bool handledResult
+        )
         {
-            TypedSnapResult snapped = SnapTyped(ref point, echo, out string none);
+            TypedSnapResult snapped = SnapTyped(ref point, echo, out string none, out snapResult);
 
             if (snapped == TypedSnapResult.Asking)
             {
@@ -3056,26 +3124,69 @@ namespace OpenCAD2D
             bool world = text.StartsWith("*", StringComparison.Ordinal);
             text = world ? text.Substring(1).Trim() : text;
             CadUcs ucs = world ? CadUcs.World : Ucs;
+            bool planar = Prompt?.IsPlanar == true;
             int polar = text.IndexOf('<');
             GeoVector2 offset;
             double? parsedZ = null;
 
             if (polar > 0)
             {
-                if (
-                    !TryLength(text.Substring(0, polar), out double length)
-                    || !TryAngle(text.Substring(polar + 1), null, out double angle)
-                )
+                if (!TryLength(text.Substring(0, polar), out double length))
                 {
                     return false;
                 }
 
-                offset = new GeoVector2(length * Math.Cos(angle), length * Math.Sin(angle));
+                string rest = text.Substring(polar + 1);
+                int secondAngle = FindSphericalSeparator(rest);
+
+                if (secondAngle >= 0)
+                {
+                    if (
+                        planar
+                        || !TryAngle(rest.Substring(0, secondAngle), null, true, out double azimuth)
+                        || !TryAngle(rest.Substring(secondAngle + 1), null, true, out double elevation)
+                    )
+                    {
+                        return false;
+                    }
+
+                    double horizontal = length * Math.Cos(elevation);
+                    offset = new GeoVector2(horizontal * Math.Cos(azimuth), horizontal * Math.Sin(azimuth));
+                    parsedZ = length * Math.Sin(elevation);
+                }
+                else
+                {
+                    int comma = rest.IndexOf(',');
+
+                    if (comma >= 0)
+                    {
+                        if (
+                            planar
+                            || !TryAngle(rest.Substring(0, comma), null, true, out double azimuth)
+                            || !TryLength(rest.Substring(comma + 1), out double z)
+                            || !Guard.IsFinite(z)
+                        )
+                        {
+                            return false;
+                        }
+
+                        offset = new GeoVector2(length * Math.Cos(azimuth), length * Math.Sin(azimuth));
+                        parsedZ = z;
+                    }
+                    else
+                    {
+                        if (!TryAngle(rest, null, true, out double angle))
+                        {
+                            return false;
+                        }
+
+                        offset = new GeoVector2(length * Math.Cos(angle), length * Math.Sin(angle));
+                    }
+                }
             }
             else
             {
                 string[] parts = text.Split(',');
-                bool planar = Prompt?.IsPlanar == true;
                 double z = 0.0;
 
                 if (
@@ -3320,12 +3431,59 @@ namespace OpenCAD2D
             CadUnits.FromDirection(direction, Document.Database.Angbase, Document.Database.Angdir);
 
         /// <summary>
-        /// Normalizes a direction in radians as an angle prompt reports it: counted from ANGBASE/ANGDIR for
-        /// <c>getangle</c>, or counter-clockwise from east in <c>[0, 2π)</c> for plain angles (<c>getorient</c>).
+        /// Finds the <c>&lt;</c> separating azimuth and elevation in the part after the first <c>&lt;</c> of a spherical
+        /// coordinate (<c>r&lt;ang1&lt;ang2</c>, <c>r&lt;&lt;ang1&lt;ang2</c>), skipping up to two leading angle-override marks.
         /// </summary>
-        private double MeasuredAngle(CadPrompt prompt, double direction) =>
-            prompt != null && prompt.AsksPlainAngle
+        private static int FindSphericalSeparator(string rest)
+        {
+            int index = 0;
+            int overrides = 0;
+
+            while (index < rest.Length && char.IsWhiteSpace(rest[index]))
+            {
+                index++;
+            }
+
+            while (overrides < 2 && index < rest.Length && rest[index] == '<')
+            {
+                overrides++;
+                index++;
+
+                while (index < rest.Length && char.IsWhiteSpace(rest[index]))
+                {
+                    index++;
+                }
+            }
+
+            return rest.IndexOf('<', index);
+        }
+
+        /// <summary>
+        /// Distance between two points for a distance prompt: 3D Euclidean when <see cref="CadPrompt.Measures3D"/> is set,
+        /// 2D plan distance otherwise.
+        /// </summary>
+        private static double MeasuredDistance(CadPrompt prompt, GeoPoint2 from, double fromZ, GeoPoint2 to, double toZ)
+        {
+            GeoVector2 planar = to - from;
+
+            if (prompt == null || !prompt.Measures3D)
+            {
+                return planar.Length;
+            }
+
+            double dz = toZ - fromZ;
+            return Math.Sqrt(planar.X * planar.X + planar.Y * planar.Y + dz * dz);
+        }
+
+        /// <summary>
+        /// Normalizes a direction in radians as an angle prompt reports it: counter-clockwise from east in <c>[0, 2π)</c>
+        /// for plain angles, <c>getorient</c>, and <c>&lt;&lt;</c>/<c>&lt;&lt;&lt;</c> angle overrides, or counter-clockwise
+        /// from <c>ANGBASE</c> in <c>[0, 2π)</c> for <c>getangle</c>.
+        /// </summary>
+        private double MeasuredAngle(CadPrompt prompt, double direction, string typed = null) =>
+            (prompt != null && (prompt.AsksPlainAngle || prompt.MeasuresFromEast))
+            || (typed != null && typed.TrimStart().StartsWith("<<", StringComparison.Ordinal))
                 ? CadUnits.FromDirection(direction, 0.0, false)
-                : CountAngle(direction);
+                : CadUnits.FromDirection(direction, Document.Database.Angbase, false);
     }
 }
