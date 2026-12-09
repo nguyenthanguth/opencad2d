@@ -873,6 +873,19 @@ namespace OpenCAD2D
             CadDocument document,
             DxfDatabase source,
             IEnumerable<string> names
+        ) => ImportPageSetups(document, source, names, false);
+
+        /// <summary>
+        /// Copies page setups of another drawing into this one, one undo step named PAGESETUP: when
+        /// <paramref name="overwrite"/> is false (the Page Setup Manager's Import…), a taken name becomes <c>Name (2)</c>,
+        /// <c>Name (3)</c> and on; when true (<c>-PSETUPIN</c> after the user chose Redefine = Yes), it replaces the
+        /// existing page setup of the name in place.
+        /// </summary>
+        internal static CadEditResult ImportPageSetups(
+            CadDocument document,
+            DxfDatabase source,
+            IEnumerable<string> names,
+            bool overwrite
         )
         {
             if (document == null)
@@ -914,9 +927,12 @@ namespace OpenCAD2D
                 {
                     string key = pair.Key;
 
-                    for (int n = 2; PageSetupNamed(scope.Document.Database, key) != null; n++)
+                    if (!overwrite)
                     {
-                        key = pair.Key + " (" + n.ToString(CultureInfo.InvariantCulture) + ")";
+                        for (int n = 2; PageSetupNamed(scope.Document.Database, key) != null; n++)
+                        {
+                            key = pair.Key + " (" + n.ToString(CultureInfo.InvariantCulture) + ")";
+                        }
                     }
 
                     var made = new DxfPlotSettings();

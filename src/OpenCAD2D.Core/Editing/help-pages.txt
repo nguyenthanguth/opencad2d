@@ -35,6 +35,7 @@
 -PDFUNDERLAY editing.html#the-commands
 -PLOT editing.html#the-commands
 -PLOTSTAMP plot.html#plotstamp-and--plotstamp
+-PSETUPIN plot.html#psetupin-and--psetupin
 -PUBLISH plot.html#publish-and--publish
 -PURGE editing.html#the-commands
 -REFEDIT editing.html#the-commands
@@ -284,6 +285,7 @@ PREVIEW editing.html#the-commands
 PROPERTIES editing.html#the-commands
 PSOUT plot.html#wmfout-psout-stlout-and-svgout
 PSPACE editing.html#the-commands
+PSETUPIN plot.html#psetupin-and--psetupin
 PUBLISH plot.html#publish-and--publish
 PURGE editing.html#the-commands
 QDIM editing.html#the-commands
