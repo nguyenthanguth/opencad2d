@@ -487,5 +487,255 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region Row 4: IAcadPoint, IAcadEllipse, IAcadSpline, IAcadLWPolyline
+
+        [Fact]
+        public void Row4_PointEllipseSplineAndPolylineMembers_AreRegisteredWithAutoCadCasing()
+        {
+            // AutoCAD 2021 (accoreconsole vx69a-01): exact SUBR existence & RO properties.
+            CadCommandSession session = Scene(out _);
+
+            Assert.Equal(
+                "(SUBR SUBR SUBR SUBR SUBR nil SUBR SUBR SUBR SUBR)",
+                Value(
+                    session,
+                    "(mapcar 'type (list vla-get-Coordinates vla-put-Coordinates vla-get-MajorAxis vla-put-MajorAxis vla-get-MinorAxis vla-put-MinorAxis vla-get-MajorRadius vla-put-MajorRadius vla-get-MinorRadius vla-put-MinorRadius))"
+                )
+            );
+            Assert.Equal(
+                "(SUBR SUBR SUBR SUBR SUBR SUBR SUBR nil SUBR SUBR)",
+                Value(
+                    session,
+                    "(mapcar 'type (list vla-get-RadiusRatio vla-put-RadiusRatio vla-get-ControlPoints vla-put-ControlPoints vla-get-FitPoints vla-put-FitPoints vla-get-Degree vla-put-Degree vla-get-IsPeriodic vla-get-IsPlanar))"
+                )
+            );
+            Assert.Equal(
+                "(SUBR SUBR SUBR SUBR SUBR SUBR SUBR SUBR SUBR)",
+                Value(
+                    session,
+                    "(mapcar 'type (list vla-GetBulge vla-SetBulge vla-GetWidth vla-SetWidth vla-AddVertex vla-get-ConstantWidth vla-put-ConstantWidth vla-get-Coordinate vla-put-Coordinate))"
+                )
+            );
+        }
+
+        [Fact]
+        public void Row4_IAcadPoint_CoordinatesReadsAndWritesPosition()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq pt (vla-AddPoint ms (vlax-3d-point 3 4 5)))");
+
+            Assert.Equal("(3.0 4.0 5.0)", Value(session, "(vlax-get pt 'Coordinates)"));
+            Assert.Equal(
+                "(3.0 4.0 5.0)",
+                Value(session, "(vlax-safearray->list (vlax-variant-value (vla-get-Coordinates pt)))")
+            );
+            Assert.Equal("nil", Value(session, "(vla-put-Coordinates pt (vlax-3d-point 7 8 9))"));
+            Assert.Equal("(7.0 8.0 9.0)", Value(session, "(vlax-get pt 'Coordinates)"));
+        }
+
+        [Fact]
+        public void Row4_IAcadEllipse_ReadsAndWritesMembers()
+        {
+            CadCommandSession session = Scene(out CadDocument doc);
+            var ell = new DxfEllipse(
+                new GeoPoint3(10, 20, 0),
+                new GeoVector3(0, 0, 1),
+                new GeoVector3(10, 0, 0),
+                0.5,
+                0.0,
+                2.0 * Math.PI
+            );
+            doc.Database.ModelSpace.AppendEntity(ell);
+            session.Feed("(setq ell (vlax-ename->vla-object (handent \"" + ell.Handle + "\")))");
+
+            Assert.Equal("(10.0 20.0 0.0)", Value(session, "(vlax-get ell 'Center)"));
+            Assert.Equal("(10.0 0.0 0.0)", Value(session, "(vlax-get ell 'MajorAxis)"));
+            Assert.Equal("10.0", Value(session, "(vla-get-MajorRadius ell)"));
+            Assert.Equal("(0.0 5.0 0.0)", Value(session, "(vlax-get ell 'MinorAxis)"));
+            Assert.Equal("5.0", Value(session, "(vla-get-MinorRadius ell)"));
+            Assert.Equal("0.5", Value(session, "(vla-get-RadiusRatio ell)"));
+            Assert.Equal("0.0", Value(session, "(vla-get-StartAngle ell)"));
+            Assert.Equal("T", Value(session, "(equal (vla-get-EndAngle ell) (* 2.0 pi) 1e-9)"));
+            Assert.Equal("(20.0 20.0 0.0)", Value(session, "(vlax-get ell 'StartPoint)"));
+            Assert.Equal("(20.0 20.0 0.0)", Value(session, "(vlax-get ell 'EndPoint)"));
+            Assert.Equal("T", Value(session, "(equal (vla-get-Area ell) (* pi 50.0) 1e-6)"));
+
+            // Writable setters
+            Assert.Equal("nil", Value(session, "(vla-put-Center ell (vlax-3d-point 1 2 0))"));
+            Assert.Equal("(1.0 2.0 0.0)", Value(session, "(vlax-get ell 'Center)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-MajorRadius ell 20.0)"));
+            Assert.Equal("20.0", Value(session, "(vla-get-MajorRadius ell)"));
+            Assert.Equal("5.0", Value(session, "(vla-get-MinorRadius ell)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-MinorRadius ell 8.0)"));
+            Assert.Equal("8.0", Value(session, "(vla-get-MinorRadius ell)"));
+            Assert.Equal("0.4", Value(session, "(vla-get-RadiusRatio ell)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-RadiusRatio ell 0.5)"));
+            Assert.Equal("10.0", Value(session, "(vla-get-MinorRadius ell)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-MajorAxis ell (vlax-3d-point 0 12 0))"));
+            Assert.Equal("T", Value(session, "(equal (vlax-get ell 'MajorAxis) '(0.0 12.0 0.0) 1e-9)"));
+
+            Assert.Equal("nil", Value(session, "(vla-put-StartAngle ell 0.25)"));
+            Assert.Equal("nil", Value(session, "(vla-put-EndAngle ell 1.25)"));
+            Assert.Equal("T", Value(session, "(equal (vla-get-StartAngle ell) 0.25 1e-9)"));
+            Assert.Equal("T", Value(session, "(equal (vla-get-EndAngle ell) 1.25 1e-9)"));
+
+            // Validation & RO checks
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-RadiusRatio ell 1.5)"));
+            Assert.Equal("nil", Value(session, "(vlax-property-available-p ell 'MinorAxis T)"));
+            Assert.Equal("nil", Value(session, "(vlax-property-available-p ell 'StartPoint T)"));
+        }
+
+        [Fact]
+        public void Row4_IAcadSpline_ReadsAndWritesMembers()
+        {
+            CadCommandSession session = Scene(out CadDocument doc);
+            var planar = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(5, 10, 0),
+                    new GeoPoint3(10, 10, 0),
+                    new GeoPoint3(15, 0, 0),
+                },
+                new double[] { 0, 0, 0, 0, 1, 1, 1, 1 },
+                new double[] { 1, 1, 1, 1 },
+                1e-7,
+                1e-7
+            );
+            doc.Database.ModelSpace.AppendEntity(planar);
+
+            var nonPlanar = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(5, 0, 0),
+                    new GeoPoint3(5, 5, 0),
+                    new GeoPoint3(5, 5, 5),
+                },
+                new double[] { 0, 0, 0, 0, 1, 1, 1, 1 },
+                new double[] { 1, 1, 1, 1 },
+                1e-7,
+                1e-7
+            );
+            doc.Database.ModelSpace.AppendEntity(nonPlanar);
+
+            session.Feed("(setq sp (vlax-ename->vla-object (handent \"" + planar.Handle + "\")))");
+            session.Feed("(setq sp3 (vlax-ename->vla-object (handent \"" + nonPlanar.Handle + "\")))");
+
+            Assert.Equal("3", Value(session, "(vla-get-Degree sp)"));
+            Assert.Equal(":vlax-false", Value(session, "(vla-get-Closed sp)"));
+            Assert.Equal(":vlax-false", Value(session, "(vla-get-IsPeriodic sp)"));
+            Assert.Equal(":vlax-true", Value(session, "(vla-get-IsPlanar sp)"));
+            Assert.Equal(":vlax-false", Value(session, "(vla-get-IsPlanar sp3)"));
+            Assert.Equal("T", Value(session, "(> (vla-get-Area sp) 10.0)"));
+            Assert.Equal("12", Value(session, "(length (vlax-get sp 'ControlPoints))"));
+            Assert.Equal("nil", Value(session, "(vlax-property-available-p sp 'Degree T)"));
+            Assert.Equal("nil", Value(session, "(vlax-property-available-p sp 'Closed T)"));
+
+            // Update ControlPoints
+            Assert.Equal(
+                "nil",
+                Value(
+                    session,
+                    "(vla-put-ControlPoints sp (vlax-make-variant (vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 11)) '(0 0 0 5 20 0 10 20 0 15 0 0))))"
+                )
+            );
+            Assert.Equal("20.0", Value(session, "(nth 4 (vlax-get sp 'ControlPoints))"));
+
+            // Update and read FitPoints
+            Assert.Equal(
+                "nil",
+                Value(
+                    session,
+                    "(vla-put-FitPoints sp (vlax-make-variant (vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 8)) '(0 0 0 5 5 0 10 0 0))))"
+                )
+            );
+            Assert.Equal("9", Value(session, "(length (vlax-get sp 'FitPoints))"));
+        }
+
+        [Fact]
+        public void Row4_IAcadLWPolyline_SupportsBulgeWidthAddVertexConstantWidthAndCoordinate()
+        {
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq pl (vlax-invoke ms 'AddLightWeightPolyline '(0 0 10 0 10 10)))");
+
+            // GetBulge / SetBulge
+            Assert.Equal("0.0", Value(session, "(vla-GetBulge pl 0)"));
+            Assert.Equal("nil", Value(session, "(vla-SetBulge pl 0 0.5)"));
+            Assert.Equal("0.5", Value(session, "(vla-GetBulge pl 0)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-GetBulge pl 9)"));
+
+            // GetWidth / SetWidth
+            Assert.Equal("nil", Value(session, "(vla-SetWidth pl 1 1.5 2.5)"));
+            Assert.Equal("nil", Value(session, "(vla-GetWidth pl 1 'sw 'ew)"));
+            Assert.Equal("(1.5 2.5)", Value(session, "(list sw ew)"));
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-SetWidth pl 0 -1.0 1.0)"));
+
+            // ConstantWidth
+            Assert.Equal("nil", Value(session, "(vla-put-ConstantWidth pl 3.0)"));
+            Assert.Equal("3.0", Value(session, "(vla-get-ConstantWidth pl)"));
+            Assert.Equal("nil", Value(session, "(vla-GetWidth pl 0 'sw 'ew)"));
+            Assert.Equal("(3.0 3.0)", Value(session, "(list sw ew)"));
+
+            // AddVertex (via 2D safearray and via vlax-invoke with 2D list)
+            Assert.Equal(
+                "nil",
+                Value(
+                    session,
+                    "(vla-AddVertex pl 1 (vlax-make-variant (vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 1)) '(5 0))))"
+                )
+            );
+            Assert.Equal("(0.0 0.0 5.0 0.0 10.0 0.0 10.0 10.0)", Value(session, "(vlax-get pl 'Coordinates)"));
+            Assert.Equal("nil", Value(session, "(vlax-invoke pl 'AddVertex 4 '(0 10))"));
+            Assert.Equal("10", Value(session, "(length (vlax-get pl 'Coordinates))"));
+
+            // Indexed property Coordinate
+            Assert.Equal(
+                "(5.0 0.0)",
+                Value(session, "(vlax-safearray->list (vlax-variant-value (vla-get-Coordinate pl 1)))")
+            );
+            Assert.Equal(
+                "(5.0 0.0)",
+                Value(session, "(vlax-safearray->list (vlax-variant-value (vlax-get-property pl 'Coordinate 1)))")
+            );
+            Assert.Equal(
+                "nil",
+                Value(
+                    session,
+                    "(vla-put-Coordinate pl 1 (vlax-make-variant (vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 1)) '(6 2))))"
+                )
+            );
+            Assert.Equal(
+                "(6.0 2.0)",
+                Value(session, "(vlax-safearray->list (vlax-variant-value (vla-get-Coordinate pl 1)))")
+            );
+            Assert.Equal(
+                "nil",
+                Value(
+                    session,
+                    "(vlax-put-property pl 'Coordinate 1 (vlax-make-variant (vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 1)) '(7 3))))"
+                )
+            );
+            Assert.Equal(
+                "(7.0 3.0)",
+                Value(session, "(vlax-safearray->list (vlax-variant-value (vla-get-Coordinate pl 1)))")
+            );
+            Assert.StartsWith("Automation Error.", Error(session, "(vla-get-Coordinate pl 99)"));
+        }
+
+        #endregion
     }
 }

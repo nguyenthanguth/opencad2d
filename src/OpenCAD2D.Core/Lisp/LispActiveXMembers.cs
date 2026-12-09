@@ -42,6 +42,12 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>A 4x4 transformation matrix: a variant or 2D 4x4 safearray of doubles (a 4x4 nested list for <c>vlax-invoke</c>); becomes a <see cref="GeometryHelper.Geometry.GeoTransform3"/>.</summary>
         Matrix,
+
+        /// <summary>A 2D point: a variant or safearray of two doubles (a 2-element list for <c>vlax-invoke</c>); becomes a <see cref="GeometryHelper.Geometry.GeoPoint2"/>.</summary>
+        Point2D,
+
+        /// <summary>A flat array of 3D points: a variant or safearray of 3n doubles (a list for <c>vlax-put</c>); becomes a <c>double[]</c>.</summary>
+        Points3D,
     }
 
     /// <summary>
@@ -57,11 +63,20 @@ namespace OpenCAD2D.Lisp
         /// <summary>Gets or sets what tells the objects the member belongs to.</summary>
         internal Func<LispVlaObject, bool> AppliesTo { get; set; }
 
-        /// <summary>Gets or sets the read of a property; null for a method.</summary>
+        /// <summary>Gets or sets the read of a property; null for a method or an indexed-only property.</summary>
         internal Func<LispVlaObject, object> Get { get; set; }
 
-        /// <summary>Gets or sets the write of a property; null for a read-only property or a method.</summary>
+        /// <summary>Gets or sets the write of a property; null for a read-only property, a method or an indexed-only property.</summary>
         internal Action<LispVlaObject, object> Put { get; set; }
+
+        /// <summary>Gets or sets the indexed read of an indexed property (such as <c>Coordinate</c>); null otherwise.</summary>
+        internal Func<LispVlaObject, object, object> GetIndexed { get; set; }
+
+        /// <summary>Gets or sets the indexed write of an indexed property; null otherwise.</summary>
+        internal Action<LispVlaObject, object, object> PutIndexed { get; set; }
+
+        /// <summary>Gets or sets the index parameter type of an indexed property.</summary>
+        internal LispAxType IndexType { get; set; }
 
         /// <summary>Gets or sets what a property takes.</summary>
         internal LispAxType PutType { get; set; }
@@ -163,6 +178,27 @@ namespace OpenCAD2D.Lisp
                 }
             );
 
+        /// <summary>Registers an indexed property (such as <c>Coordinate(Index)</c>).</summary>
+        internal void IndexedProperty(
+            string name,
+            Func<LispVlaObject, bool> appliesTo,
+            LispAxType indexType,
+            Func<LispVlaObject, object, object> get,
+            LispAxType putType = LispAxType.Any,
+            Action<LispVlaObject, object, object> put = null
+        ) =>
+            Add(
+                new LispAxMember
+                {
+                    Name = name,
+                    AppliesTo = appliesTo,
+                    IndexType = indexType,
+                    GetIndexed = get,
+                    PutIndexed = put,
+                    PutType = putType,
+                }
+            );
+
         /// <summary>Registers a method with the kinds of its parameters, <paramref name="minimum"/> of which have to be given.</summary>
         internal void Method(
             string name,
@@ -206,7 +242,13 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Gets whether an object has a property of the name; with <paramref name="writable"/>, one that can be set.</summary>
         internal bool HasProperty(LispVlaObject target, string name, bool writable) =>
-            Find(target, name, m => m.Get != null && (!writable || m.Put != null)) != null;
+            Find(target, name, m =>
+                (m.Get != null || m.GetIndexed != null) && (!writable || m.Put != null || m.PutIndexed != null)
+            ) != null;
+
+        /// <summary>Gets whether an object has an indexed property of the name.</summary>
+        internal bool HasIndexedProperty(LispVlaObject target, string name, bool writable) =>
+            Find(target, name, m => m.GetIndexed != null && (!writable || m.PutIndexed != null)) != null;
 
         /// <summary>Gets whether an object has a method of the name.</summary>
         internal bool HasMethod(LispVlaObject target, string name) => Find(target, name, m => m.Call != null) != null;
@@ -246,9 +288,61 @@ namespace OpenCAD2D.Lisp
                 throw Released();
             }
 
-            LispAxMember member = Find(target, name, m => m.Get != null) ?? throw UnknownName(spelled);
+            LispAxMember member = Find(target, name, m => m.Get != null);
+
+            if (member == null)
+            {
+                if (Find(target, name, m => m.GetIndexed != null) != null)
+                {
+                    throw new LispException("too few actual parameters");
+                }
+
+                throw UnknownName(spelled);
+            }
+
             EnsureLive(target);
             return ToLisp(member.Get(target), legacy);
+        }
+
+        /// <summary>Reads an indexed property.</summary>
+        internal object GetIndexedProperty(LispVlaObject target, string name, object index, bool legacy, string spelled)
+        {
+            if (target.IsReleased)
+            {
+                throw Released();
+            }
+
+            LispAxMember member = Find(target, name, m => m.GetIndexed != null) ?? throw UnknownName(spelled);
+            EnsureLive(target);
+            object convertedIndex = FromLisp(index, member.IndexType, legacy);
+            return ToLisp(member.GetIndexed(target, convertedIndex), legacy);
+        }
+
+        /// <summary>Sets an indexed property.</summary>
+        internal void PutIndexedProperty(
+            LispVlaObject target,
+            string name,
+            object index,
+            object value,
+            bool legacy,
+            string spelled
+        )
+        {
+            if (target.IsReleased)
+            {
+                throw Released();
+            }
+
+            LispAxMember member = Find(target, name, m => m.GetIndexed != null) ?? throw UnknownName(spelled);
+
+            if (member.PutIndexed == null)
+            {
+                throw Mismatch();
+            }
+
+            EnsureLive(target);
+            object convertedIndex = FromLisp(index, member.IndexType, legacy);
+            member.PutIndexed(target, convertedIndex, FromLisp(value, member.PutType, legacy));
         }
 
         /// <summary>Sets a property to a LISP value, converted as the property takes it (D215).</summary>
@@ -264,7 +358,17 @@ namespace OpenCAD2D.Lisp
                 throw Released();
             }
 
-            LispAxMember member = Find(target, name, m => m.Get != null) ?? throw UnknownName(spelled);
+            LispAxMember member = Find(target, name, m => m.Get != null);
+
+            if (member == null)
+            {
+                if (Find(target, name, m => m.GetIndexed != null) != null)
+                {
+                    throw new LispException("too few actual parameters");
+                }
+
+                throw UnknownName(spelled);
+            }
 
             if (member.Put == null)
             {
@@ -410,6 +514,10 @@ namespace OpenCAD2D.Lisp
                     return OptionalArrayFrom(value, held, legacy);
                 case LispAxType.Matrix:
                     return MatrixFrom(value, held, legacy);
+                case LispAxType.Point2D:
+                    return Point2DFrom(value, held, legacy);
+                case LispAxType.Points3D:
+                    return Points3DOf(value, legacy);
                 default:
                     if (
                         type == LispAxType.OptionalPoint

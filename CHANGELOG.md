@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Visual LISP ActiveX now exposes `IAcadPoint.Coordinates`, `IAcadEllipse` (`Center`, `MajorAxis`, `MajorRadius`, `MinorAxis`, `MinorRadius`, `RadiusRatio`, `StartAngle`, `EndAngle`, `StartPoint`, `EndPoint`, `Area`), `IAcadSpline` (`ControlPoints`, `FitPoints`, `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar`) and `IAcadLWPolyline` (`GetBulge`, `SetBulge`, `GetWidth`, `SetWidth`, `AddVertex`, `ConstantWidth`, indexed `Coordinate`) (`docs/presenter/lisp.md`).
 - **FIXED.** Visual LISP ActiveX table collections (`Layers`, `Blocks`, `TextStyles`, `Linetypes`, `DimStyles`) now support `vla-Add`, and `IAcadLayer`, `IAcadTextStyle`, `IAcadLineType`, `IAcadDimStyle` and `IAcadBlock` table record properties are now writable (`docs/presenter/lisp.md`).
 - **FIXED.** Visual LISP ActiveX entities now support `vla-Move`, `vla-Copy`, `vla-Rotate`, `vla-ScaleEntity`, `vla-Mirror`, `vla-Offset`, `vla-TransformBy`, `vla-Explode`, `vla-IntersectWith` and `vla-Erase` (`docs/presenter/lisp.md`).
 - **FIXED.** Visual LISP ActiveX `IAcadModelSpace`, `IAcadPaperSpace` and `IAcadBlock` now support `vla-AddLine`, `vla-AddCircle`, `vla-AddArc`, `vla-AddLightWeightPolyline`, `vla-AddText`, `vla-AddMText`, `vla-AddPoint` and `vla-InsertBlock` (`docs/presenter/lisp.md`).

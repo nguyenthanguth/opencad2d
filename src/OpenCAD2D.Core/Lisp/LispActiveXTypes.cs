@@ -21,6 +21,9 @@ namespace OpenCAD2D.Lisp
             RegisterCircleMembers();
             RegisterArcMembers();
             RegisterPolylineMembers();
+            RegisterPointMembers();
+            RegisterEllipseMembers();
+            RegisterSplineMembers();
             RegisterTextMembers();
             RegisterMTextMembers();
             RegisterReferenceMembers();
@@ -335,6 +338,428 @@ namespace OpenCAD2D.Lisp
             );
             Property("Length", polyline, o => Polyline(o).Length);
             Property("Area", polyline, o => Polyline(o).Area);
+            Property(
+                "ConstantWidth",
+                polyline,
+                o => Polyline(o).ConstantWidth,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double width = NonNegative(v);
+                    Set<DxfPolyline>(o, "Constant width", e => e.ConstantWidth = width);
+                }
+            );
+            IndexedProperty(
+                "Coordinate",
+                polyline,
+                LispAxType.Int,
+                (o, idx) =>
+                {
+                    DxfPolyline p = Polyline(o);
+                    int index = VertexIndex(p, (int)idx);
+                    GeoPoint2 vertex = p.GetPoint2dAt(index);
+                    return LispVariant.OfArray(LispSafeArray.Doubles(vertex.X + 0.0, vertex.Y + 0.0));
+                },
+                LispAxType.Point2D,
+                (o, idx, v) =>
+                {
+                    DxfPolyline p = Polyline(o);
+                    int index = VertexIndex(p, (int)idx);
+                    var point = (GeoPoint2)v;
+                    Set<DxfPolyline>(o, "Coordinate", e => e.SetPointAt(index, point));
+                }
+            );
+            Method("GetBulge", polyline, 1, new[] { LispAxType.Int }, (o, a) =>
+            {
+                DxfPolyline p = Polyline(o);
+                return p.GetBulgeAt(VertexIndex(p, (int)a[0]));
+            });
+            Method("SetBulge", polyline, 2, new[] { LispAxType.Int, LispAxType.Double }, (o, a) =>
+            {
+                DxfPolyline p = Polyline(o);
+                int index = VertexIndex(p, (int)a[0]);
+                double bulge = Finite(a[1]);
+                Set<DxfPolyline>(o, "Bulge", e => e.SetBulgeAt(index, bulge));
+                return null;
+            });
+            Method("GetWidth", polyline, 3, new[] { LispAxType.Int, LispAxType.Symbol, LispAxType.Symbol }, (o, a) =>
+            {
+                DxfPolyline p = Polyline(o);
+                int index = VertexIndex(p, (int)a[0]);
+                double startWidth = p.GetStartWidthAt(index) + 0.0;
+                double endWidth = p.GetEndWidthAt(index) + 0.0;
+
+                if (a[1] is LispSymbol startSym)
+                {
+                    startSym.Value = startWidth;
+                }
+
+                if (a[2] is LispSymbol endSym)
+                {
+                    endSym.Value = endWidth;
+                }
+
+                return null;
+            });
+            Method("SetWidth", polyline, 3, new[] { LispAxType.Int, LispAxType.Double, LispAxType.Double }, (o, a) =>
+            {
+                DxfPolyline p = Polyline(o);
+                int index = VertexIndex(p, (int)a[0]);
+                double startWidth = NonNegative(a[1]);
+                double endWidth = NonNegative(a[2]);
+                Set<DxfPolyline>(o, "Width", e =>
+                {
+                    e.SetStartWidthAt(index, startWidth);
+                    e.SetEndWidthAt(index, endWidth);
+                });
+                return null;
+            });
+            Method("AddVertex", polyline, 2, new[] { LispAxType.Int, LispAxType.Point2D }, (o, a) =>
+            {
+                DxfPolyline p = Polyline(o);
+                int index = (int)a[0];
+
+                if (index < 0 || index > p.NumberOfVertices)
+                {
+                    throw Automation("Invalid argument");
+                }
+
+                var point = (GeoPoint2)a[1];
+                Set<DxfPolyline>(o, "Add vertex", e => e.AddVertexAt(index, point, 0.0, 0.0, 0.0));
+                return null;
+            });
+        }
+
+        private static int VertexIndex(DxfPolyline polyline, int index)
+        {
+            if (index < 0 || index >= polyline.NumberOfVertices)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return index;
+        }
+
+        private static GeoPoint2 Point2DFrom(object value, object held, bool legacy)
+        {
+            IReadOnlyList<object> raw;
+
+            if (held is LispCons)
+            {
+                if (!legacy)
+                {
+                    throw new LispException(
+                        "lisp value has no coercion to VARIANT with this type:  " + LispInterpreter.Print(value, true)
+                    );
+                }
+
+                raw = ProperListOrMismatch(held);
+            }
+            else if (held is LispSafeArray array && array.Rank == 1)
+            {
+                if (array.Items.Length != 2)
+                {
+                    throw Automation("Incorrect number of elements in SafeArray");
+                }
+
+                raw = array.Items;
+            }
+            else
+            {
+                throw Mismatch();
+            }
+
+            if (raw.Count != 2)
+            {
+                throw Mismatch();
+            }
+
+            double x = FiniteNumber(raw[0]);
+            double y = FiniteNumber(raw[1]);
+            return new GeoPoint2(x, y);
+        }
+
+        private static double[] Points3DOf(object given, bool legacy)
+        {
+            object held = given is LispVariant variant ? variant.Value : given;
+            IReadOnlyList<object> raw;
+
+            if (held is LispCons)
+            {
+                if (!legacy)
+                {
+                    throw new LispException(
+                        "lisp value has no coercion to VARIANT with this type:  " + LispInterpreter.Print(given, true)
+                    );
+                }
+
+                raw = ProperListOrMismatch(held);
+            }
+            else if (held is LispSafeArray array && array.Rank == 1)
+            {
+                raw = array.Items;
+            }
+            else
+            {
+                throw Mismatch();
+            }
+
+            var values = new double[raw.Count];
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                values[i] = FiniteNumber(raw[i]);
+            }
+
+            if (values.Length < 6 || values.Length % 3 != 0)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return values;
+        }
+
+        private static LispVariant PointsArrayOf(IReadOnlyList<GeoPoint3> points)
+        {
+            var values = new double[points.Count * 3];
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                values[3 * i] = points[i].X + 0.0;
+                values[3 * i + 1] = points[i].Y + 0.0;
+                values[3 * i + 2] = points[i].Z + 0.0;
+            }
+
+            return LispVariant.OfArray(LispSafeArray.Doubles(values));
+        }
+
+        private static List<GeoPoint3> ToPoints3D(double[] values)
+        {
+            int count = values.Length / 3;
+            var points = new List<GeoPoint3>(count);
+
+            for (int i = 0; i < count; i++)
+            {
+                points.Add(new GeoPoint3(values[3 * i], values[3 * i + 1], values[3 * i + 2]));
+            }
+
+            return points;
+        }
+
+        private void RegisterPointMembers()
+        {
+            Func<LispVlaObject, bool> point = OfInterfaces("IAcadPoint");
+            DxfDBPoint Point(LispVlaObject o) => As<DxfDBPoint>(o);
+
+            Property(
+                "Coordinates",
+                point,
+                o => PointOf(Point(o).Position),
+                LispAxType.Point,
+                (o, v) =>
+                {
+                    GeoPoint3 position = ToPoint(v);
+                    Set<DxfDBPoint>(o, "Position", e => e.Position = position);
+                }
+            );
+        }
+
+        private void RegisterEllipseMembers()
+        {
+            Func<LispVlaObject, bool> ellipse = OfInterfaces("IAcadEllipse");
+            DxfEllipse Ellipse(LispVlaObject o) => As<DxfEllipse>(o);
+
+            Property(
+                "Center",
+                ellipse,
+                o => PointOf(Ellipse(o).Center),
+                LispAxType.Point,
+                (o, v) =>
+                {
+                    GeoPoint3 center = ToPoint(v);
+                    Set<DxfEllipse>(o, "Center", e => e.Center = center);
+                }
+            );
+            Property(
+                "MajorAxis",
+                ellipse,
+                o => VectorOf(Ellipse(o).MajorAxis),
+                LispAxType.Point,
+                (o, v) =>
+                {
+                    GeoPoint3 p = ToPoint(v);
+                    var axis = new GeoVector3(p.X, p.Y, p.Z);
+
+                    if (!(axis.Length > Session.Tolerance.EqualPoint))
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
+                    Set<DxfEllipse>(o, "Major axis", e =>
+                        e.Set(e.Center, e.Normal, axis, e.RadiusRatio, e.StartAngle, e.EndAngle)
+                    );
+                }
+            );
+            Property(
+                "MajorRadius",
+                ellipse,
+                o => Ellipse(o).MajorRadius,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double radius = Positive(v);
+                    Set<DxfEllipse>(o, "Major radius", e => SetEllipseMajorRadius(e, radius));
+                }
+            );
+            Property("MinorAxis", ellipse, o => VectorOf(Ellipse(o).MinorAxis));
+            Property(
+                "MinorRadius",
+                ellipse,
+                o => Ellipse(o).MinorRadius,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double radius = Positive(v);
+                    Set<DxfEllipse>(o, "Minor radius", e => SetEllipseMinorRadius(e, radius));
+                }
+            );
+            Property(
+                "RadiusRatio",
+                ellipse,
+                o => Ellipse(o).RadiusRatio,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double ratio = Positive(v);
+
+                    if (ratio > 1.0)
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
+                    Set<DxfEllipse>(o, "Radius ratio", e => e.RadiusRatio = ratio);
+                }
+            );
+            Property(
+                "StartAngle",
+                ellipse,
+                o => Ellipse(o).StartAngle,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double angle = Finite(v);
+                    Set<DxfEllipse>(o, "Start angle", e => e.StartAngle = angle);
+                }
+            );
+            Property(
+                "EndAngle",
+                ellipse,
+                o => Ellipse(o).EndAngle,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double angle = Finite(v);
+                    Set<DxfEllipse>(o, "End angle", e => e.EndAngle = angle);
+                }
+            );
+            Property("StartPoint", ellipse, o => PointOf(Ellipse(o).StartPoint));
+            Property("EndPoint", ellipse, o => PointOf(Ellipse(o).EndPoint));
+            Property("Area", ellipse, o => Ellipse(o).Area);
+        }
+
+        private static void SetEllipseMajorRadius(DxfEllipse ellipse, double majorRadius)
+        {
+            GeoVector3 axis = ellipse.MajorAxis;
+            double currentMajor = axis.Length;
+            double currentMinor = ellipse.MinorRadius;
+
+            if (currentMajor <= 0.0)
+            {
+                throw new InvalidOperationException("Invalid ellipse major axis");
+            }
+
+            if (majorRadius >= currentMinor)
+            {
+                GeoVector3 newMajor = axis * (majorRadius / currentMajor);
+                ellipse.Set(
+                    ellipse.Center,
+                    ellipse.Normal,
+                    newMajor,
+                    currentMinor / majorRadius,
+                    ellipse.StartAngle,
+                    ellipse.EndAngle
+                );
+            }
+            else
+            {
+                GeoVector3 minor = ellipse.MinorAxis;
+                GeoVector3 newMajor = minor * (currentMinor / minor.Length);
+                ellipse.Set(
+                    ellipse.Center,
+                    ellipse.Normal,
+                    newMajor,
+                    majorRadius / currentMinor,
+                    ellipse.StartAngle,
+                    ellipse.EndAngle
+                );
+            }
+        }
+
+        private static void SetEllipseMinorRadius(DxfEllipse ellipse, double minorRadius)
+        {
+            double currentMajor = ellipse.MajorRadius;
+
+            if (minorRadius <= currentMajor)
+            {
+                ellipse.RadiusRatio = minorRadius / currentMajor;
+            }
+            else
+            {
+                GeoVector3 minor = ellipse.MinorAxis;
+                GeoVector3 newMajor = minor * (minorRadius / minor.Length);
+                ellipse.Set(
+                    ellipse.Center,
+                    ellipse.Normal,
+                    newMajor,
+                    currentMajor / minorRadius,
+                    ellipse.StartAngle,
+                    ellipse.EndAngle
+                );
+            }
+        }
+
+        private void RegisterSplineMembers()
+        {
+            Func<LispVlaObject, bool> spline = OfInterfaces("IAcadSpline");
+            DxfSpline Spline(LispVlaObject o) => As<DxfSpline>(o);
+
+            Property(
+                "ControlPoints",
+                spline,
+                o => PointsArrayOf(Spline(o).ControlPoints),
+                LispAxType.Points3D,
+                (o, v) =>
+                {
+                    List<GeoPoint3> points = ToPoints3D((double[])v);
+                    Set<DxfSpline>(o, "Control points", e => e.ControlPoints = points);
+                }
+            );
+            Property(
+                "FitPoints",
+                spline,
+                o => PointsArrayOf(Spline(o).FitPoints),
+                LispAxType.Points3D,
+                (o, v) =>
+                {
+                    List<GeoPoint3> points = ToPoints3D((double[])v);
+                    Set<DxfSpline>(o, "Fit points", e => e.FitData = new DxfFitData(points, e.Degree, e.FitTolerance));
+                }
+            );
+            Property("Degree", spline, o => Spline(o).Degree);
+            Property("Closed", spline, o => Spline(o).Closed);
+            Property("Area", spline, o => LispDrawing.AreaOf(Spline(o)) ?? throw Automation("Not applicable"));
+            Property("IsPeriodic", spline, o => Spline(o).IsPeriodic);
+            Property("IsPlanar", spline, o => LispDrawing.IsPlanarCurve(Spline(o)));
         }
 
         /// <summary>

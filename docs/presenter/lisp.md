@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 143 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 193 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -2187,36 +2187,36 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 |---|---|---|
 | application | `ActiveDocument`, `Application` | |
 | document | `Application`, `ActiveSpace`, `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark` |
-| a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets` |
+| a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes` and `DimStyles` |
 | a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight` |
-| a block, model space, a layout | `Name`, `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin`, and what every object has | `Item` |
+| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
-| a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` | |
-| a text style, a linetype, a dimension style | `Name`; `FontFile`, `Height`, `Width`, `ObliqueAngle` of a text style; `Description` of a linetype | |
+| a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` (all writable) | |
+| a text style, a linetype, a dimension style | `Name` (writable on a linetype or dimension style, read only on a text style); `FontFile`, `Height`, `Width`, `ObliqueAngle` (all writable) of a text style; `Description` (writable) of a linetype | |
 | a colour | `ColorIndex`, `ColorMethod` and `EntityColor` (writable), `Red`, `Green`, `Blue` | `SetRGB` |
-| every entity | `Layer`, `Color`, `Linetype`, `LinetypeScale`, `Lineweight`, `Visible`, `TrueColor` (all writable) | `Delete`, `GetBoundingBox`, `Update`, `Highlight` |
+| every entity | `Layer`, `Color`, `Linetype`, `LinetypeScale`, `Lineweight`, `Visible`, `TrueColor` (all writable) | `Delete`, `Erase`, `GetBoundingBox`, `Update`, `Highlight`, `Move`, `Copy`, `Rotate`, `ScaleEntity`, `Mirror`, `TransformBy`, `IntersectWith`; `Offset` on offsettable curves; `Explode` on explodable entities |
 | a line | `StartPoint`, `EndPoint`, `Thickness` (writable), `Length`, `Angle`, `Delta` | |
 | a circle | `Center`, `Radius`, `Diameter`, `Circumference`, `Area` (all writable) | |
 | an arc | `Center`, `Radius`, `StartAngle`, `EndAngle` (writable), `StartPoint`, `EndPoint`, `ArcLength`, `TotalAngle`, `Area` | |
-| a light-weight polyline | `Coordinates`, `Closed`, `Elevation` (writable), `Length`, `Area` | |
+| a light-weight polyline | `Coordinates`, `Coordinate` (indexed by vertex), `ConstantWidth`, `Closed`, `Elevation` (all writable), `Length`, `Area` | `GetBulge`, `SetBulge`, `GetWidth`, `SetWidth`, `AddVertex` |
+| a point | `Coordinates` (writable) | |
+| an ellipse | `Center`, `MajorAxis`, `MajorRadius`, `MinorRadius`, `RadiusRatio`, `StartAngle`, `EndAngle` (writable), `MinorAxis`, `StartPoint`, `EndPoint`, `Area` | |
+| a spline | `ControlPoints`, `FitPoints` (writable), `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar` | |
 | a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable) | `FieldCode` |
 | an MText | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `Width`, `AttachmentPoint` (all writable) | `FieldCode` |
 | a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes` |
 | an attribute of a reference | `TagString`, `TextString`, `Height`, `Rotation`, `InsertionPoint`, `StyleName`, `Invisible` (all writable), `Constant` | |
 | an attribute definition | the same, and `PromptString` (writable) | |
 
-The properties of a layer, a text style, a linetype and a dimension style are read only. `vla-put-Color` of a layer is
-`vla-put-Color: changing a table record is not supported by OpenCAD2D yet`, and the setters that only a layer has
-(`LayerOn`, `Freeze`, `Lock`) are not defined; the layer commands change them. A member the table does not list is not
-defined as a `vla-` function. `vlax-dump-object` [lists the members it does](#vlax-dump-object).
+Table collections (`Layers`, `Blocks`, `TextStyles`, `Linetypes` and `DimStyles`) support `vla-Add` (returning an existing record when a layer, text style, linetype or dimension style of that name is already present, and redefining a non-layout block), and the properties of layers, text styles, linetypes, dimension styles and blocks are writable through the drawing's undo step, enforcing AutoCAD's rules (layer `0` cannot be renamed, the current layer cannot be frozen, and `IAcadTextStyle.Name` stays read only). A member the table does not list is not defined as a `vla-` function. `vlax-dump-object` [lists the members it does](#vlax-dump-object).
 
 ```text
-Command: (setq ly (vla-Item lays "Off"))
+Command: (setq ly (vla-Add lays "Walls"))
 #<VLA-OBJECT IAcadLayer 000001e4a7f3c180>
 Command: (vla-put-Color ly 2)
-; error: vla-put-Color: changing a table record is not supported by OpenCAD2D yet
-Command: (vla-put-LayerOn ly :vlax-true)
-; error: no function definition: VLA-PUT-LAYERON
+nil
+Command: (vla-put-LayerOn ly :vlax-false)
+nil
 Command: (vla-get-Description (vla-Item (vla-get-Linetypes doc) "Continuous"))
 "Solid line"
 ```
@@ -2717,8 +2717,7 @@ The `vlr-` functions, with `vl-load-reactors` and `vlax-queueexpr`, are [built](
 [built](#data-kept-in-the-drawing). These are not defined, and a call is `; error: no function definition: NAME`: the others
 listed here.
 `vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). The `Layouts` and `Documents`
-collections, the `Add...` methods of a space and `InsertBlock`, `Layers.Add` and `Blocks.Add`, writes to a table record,
-`Copy`, `Move`, `Rotate`, `Mirror`, `ScaleEntity`, `Explode`, `IntersectWith`, `Offset`, `GetXData` and `SetXData`,
+collections, `GetXData` and `SetXData`,
 `SelectOnScreen`, a selection by fence or polygon, `Utility` and `Preferences` are not there either: a `vla-` function of
 one of them is not defined, or where its name is defined for another object, it is `unknown name`.
 
