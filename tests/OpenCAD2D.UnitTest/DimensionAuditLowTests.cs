@@ -210,7 +210,7 @@ namespace OpenCAD2D.UnitTest
 
             // Part 2: Tie point 1 first, then tie point 0 -> PointReferences sorted by PointIndex [0, 1].
             CadDocument doc2 = Blank();
-            doc2.Database.DimAssoc = 0;
+            doc2.Database.DimAssoc = 1;
             CadCommandSession s2 = Start(doc2, "LINE", P(0, 0), P(100, 0), Enter);
             DxfLine line2 = Assert.Single(All<DxfLine>(doc2.ModelSpace));
             Run(s2, "DLI", P(0, 0), P(100, 0), P(50, 20));

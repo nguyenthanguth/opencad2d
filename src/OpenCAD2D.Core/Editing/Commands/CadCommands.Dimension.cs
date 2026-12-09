@@ -233,6 +233,7 @@ namespace OpenCAD2D
             }
 
             string text = null;
+            bool textGiven = false;
             double? fixedAngle = null;
             bool rotated = false;
             double? textAngle = null;
@@ -334,6 +335,7 @@ namespace OpenCAD2D
                     double measured = LinearPromptMeasurement(c, aligned, p1, p2, fixedAngle, rotated, pickedCircle);
                     yield return DimTextPrompt(c, style, measured);
                     ReadDimText(c, ref text);
+                    textGiven = true;
                     continue;
                 }
 
@@ -404,6 +406,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            GeoPoint2 placedAt = c.Input.Point;
+
             if (fromDim && c.Database.DimAssoc == 2 && tied[0] == null && tied[1] == null)
             {
                 c.Write("Non-associative dimension created.");
@@ -411,13 +415,20 @@ namespace OpenCAD2D
 
             if (pickedCircle != null)
             {
-                CircleOrigins(c, pickedCircle, c.Input.Point, fixedAngle, out p1, out p2);
+                CircleOrigins(c, pickedCircle, placedAt, fixedAngle, out p1, out p2);
                 tied = CircleTies(c, pickedCircle, p1, p2);
+            }
+
+            if (IsExplodedDim(c) && !fromDim && !textGiven)
+            {
+                LinearDimensionAngle(c, aligned, p1, p2, placedAt, fixedAngle, rotated, out double measured);
+                yield return DimTextPrompt(c, style, measured);
+                ReadDimText(c, ref text);
             }
 
             CadDimAssociation.Tie(
                 c,
-                MakeLinear(c, style, aligned, p1, p2, c.Input.Point, text, fixedAngle, textAngle, rotated),
+                MakeLinear(c, style, aligned, p1, p2, placedAt, text, fixedAngle, textAngle, rotated),
                 tied
             );
         }
@@ -610,7 +621,11 @@ namespace OpenCAD2D
                 return null;
             }
 
-            c.Write("Dimension text = " + words);
+            if (!IsExplodedDim(c))
+            {
+                c.Write("Dimension text = " + words);
+            }
+
             return AddedHandle(Place(c, style, TextHeight(c, style), made, picture));
         }
 
@@ -653,7 +668,7 @@ namespace OpenCAD2D
             made = aligned
                 ? (DxfDimension)new DxfAlignedDimension(P3(p1), P3(p2), P3(q2), text ?? string.Empty, null)
                 : new DxfRotatedDimension(angle, P3(p1), P3(p2), P3(q2), text ?? string.Empty, null);
-            string drawnWords = Words(style, made, measured, text, string.Empty);
+            string drawnWords = Words(c, style, made, measured, text, string.Empty);
             words = DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
             return WithTextAngle(
@@ -864,7 +879,16 @@ namespace OpenCAD2D
             double measured = diameter ? 2.0 * radius : radius;
             string text = null;
             double? textAngle = null;
-            c.Write("Dimension text = " + DimTextDefault(c, style, measured, false));
+
+            if (IsExplodedDim(c))
+            {
+                yield return DimTextPrompt(c, style, measured);
+                ReadDimText(c, ref text);
+            }
+            else
+            {
+                c.Write("Dimension text = " + DimTextDefault(c, style, measured, false));
+            }
 
             while (true)
             {
@@ -994,7 +1018,7 @@ namespace OpenCAD2D
             made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), 0.0, text ?? string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(chord), 0.0, text ?? string.Empty, null);
-            string words = Words(style, made, measured, text, prefix);
+            string words = Words(c, style, made, measured, text, prefix);
             double textHeight = TextHeight(c, style);
 
             // Words of DIMTMOVE 2 stand where put; of 1 where the point falls on a line kept apart from it.
@@ -1257,6 +1281,7 @@ namespace OpenCAD2D
             }
 
             string text = back?.Text;
+            bool textGiven = text != null;
             double? textAngle = back?.TextAngle;
             GeoPoint2? quadrant = null;
 
@@ -1336,7 +1361,7 @@ namespace OpenCAD2D
                             typed ?? string.Empty,
                             null
                         );
-                string drawnWords = Words(style, made, sweep, typed, string.Empty);
+                string drawnWords = Words(c, style, made, sweep, typed, string.Empty);
                 words = DimTextDefault(c, style, sweep, angular: true);
                 List<DxfEntity> laid = AngularLaidOut(
                     style,
@@ -1421,6 +1446,7 @@ namespace OpenCAD2D
                     double sweep = AngularPromptMeasurement(c, first, second, tiedArc, vertex, points, quadrant);
                     yield return DimTextPrompt(c, style, sweep, angular: true);
                     ReadDimText(c, ref text);
+                    textGiven = true;
                     continue;
                 }
 
@@ -1481,8 +1507,9 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            GeoPoint2 placedAt = c.Input.Point;
             List<DxfEntity> picture = AngularMade(
-                c.Input.Point,
+                placedAt,
                 text,
                 quadrant,
                 textAngle,
@@ -1496,7 +1523,38 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Dimension text = " + words);
+            if (IsExplodedDim(c) && back == null && !fromDim)
+            {
+                if (!textGiven)
+                {
+                    yield return DimTextPrompt(c, style, made.Measurement, angular: true);
+                    ReadDimText(c, ref text);
+                }
+
+                yield return CadPrompt.ForPoint("Enter text location (or press ENTER)");
+
+                if (c.Input.IsPoint)
+                {
+                    // AutoCAD 2021 keeps the sector chosen by placedAt (or Quadrant) and takes only the radius and
+                    // text position from the text location point, drawing a whole arc when the text falls outside.
+                    picture = AngularMade(c.Input.Point, text, quadrant ?? placedAt, textAngle, out made, out words);
+                }
+                else
+                {
+                    picture = AngularMade(placedAt, text, quadrant, textAngle, out made, out words);
+                }
+
+                if (picture == null)
+                {
+                    c.Write("*Invalid* The angle measures nothing.");
+                    yield break;
+                }
+            }
+            else if (!IsExplodedDim(c))
+            {
+                c.Write("Dimension text = " + words);
+            }
+
             string handle = AddedHandle(Place(c, style, TextHeight(c, style), made, picture));
 
             CadDimAssociation.Tie(
@@ -1812,6 +1870,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Prompts for a dimension's text override with an already-formatted default value
+        /// (<c>Enter dimension text &lt;100.0000&gt;:</c>).
+        /// </summary>
+        private static CadPrompt DimTextPrompt(string defaultText) =>
+            CadPrompt.ForString("Enter dimension text", defaultText).AllowingSpaces().KeepingWhitespaceOnly();
+
+        /// <summary>
         /// Prompts for a dimension's text override, offering the measured value formatted as AutoCAD 2021 offers it
         /// (<c>Enter dimension text &lt;100.0000&gt;:</c>). Reuses <see cref="DxfDimFormat"/> with the style's
         /// DIMLUNIT/DIMDEC/DIMZIN/DIMLFAC or DIMAUNIT/DIMADEC/DIMZIN (omitting DIMPOST, DIMDSEP, DIMRND, DIMALT, MTEXT
@@ -1822,11 +1887,7 @@ namespace OpenCAD2D
             DxfDimStyleTableRecord style,
             double measured,
             bool angular = false
-        ) =>
-            CadPrompt
-                .ForString("Enter dimension text", DimTextDefault(c, style, measured, angular))
-                .AllowingSpaces()
-                .KeepingWhitespaceOnly();
+        ) => DimTextPrompt(DimTextDefault(c, style, measured, angular));
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
         private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
@@ -1871,7 +1932,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Reads the answer to <see cref="DimTextPrompt"/>: typed text becomes the override, while Enter restores the
+        /// Reads the answer to <see cref="DimTextPrompt(string)"/>: typed text becomes the override, while Enter restores the
         /// associative measurement (empty override), matching AutoCAD 2021.
         /// </summary>
         private static void ReadDimText(CadCommandContext c, ref string text)
@@ -2042,6 +2103,16 @@ namespace OpenCAD2D
 
         /// <summary>The words a dimension shows: the measurement as the style writes it, put in the place of a &lt;&gt; of text typed.</summary>
         private static string Words(
+            CadCommandContext c,
+            DxfDimStyleTableRecord style,
+            DxfDimension dimension,
+            double measured,
+            string typed,
+            string prefix
+        ) => FormatDimensionWords(dimension, measured, typed, prefix, style, !c.Space.IsModel);
+
+        /// <summary>The words a dimension shows in model space (used by style sample previews).</summary>
+        private static string Words(
             DxfDimStyleTableRecord style,
             DxfDimension dimension,
             double measured,
@@ -2071,7 +2142,8 @@ namespace OpenCAD2D
             double measured,
             string typed,
             string prefix,
-            DxfDimStyleTableRecord style = null
+            DxfDimStyleTableRecord style = null,
+            bool? inPaperSpace = null
         )
         {
             if (typed == " ")
@@ -2102,10 +2174,12 @@ namespace OpenCAD2D
                     source = probe;
                 }
 
-                bool paperSpace =
-                    dimension.Owner is DxfBlockTableRecord owner
-                    && owner.IsLayout
-                    && !string.Equals(owner.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
+                bool paperSpace = inPaperSpace
+                    ?? (
+                        dimension.Owner is DxfBlockTableRecord owner
+                        && owner.IsLayout
+                        && !string.Equals(owner.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase)
+                    );
                 return DxfDimFormat.Text(
                     typed,
                     measured,
@@ -4135,6 +4209,26 @@ namespace OpenCAD2D
         private static double DrawnScale(CadCommandContext c, DxfDimStyleTableRecord style) =>
             style.Dimscale > 0.0 ? style.Dimscale : Dimscale(c);
 
+        /// <summary>Whether DIMASSOC is 0 (create exploded dimension entities directly in space).</summary>
+        private static bool IsExplodedDim(CadCommandContext c) => c.Database.DimAssoc == 0;
+
+        /// <summary>Appends every entity handle added by a dimension placement edit to <paramref name="added"/>.</summary>
+        private static void CollectAdded(CadEditResult result, List<string> added)
+        {
+            if (added == null || result == null || !result.Succeeded)
+            {
+                return;
+            }
+
+            foreach (CadEditRecord record in result.Records)
+            {
+                if (record.Kind == CadEditRecordKind.Added && !string.IsNullOrEmpty(record.Handle))
+                {
+                    added.Add(record.Handle);
+                }
+            }
+        }
+
         /// <summary>
         /// Adds a dimension with its picture to the space: the picture appended to an anonymous block *D, which the block
         /// table names as AutoCAD names its own (*D1, *D2), and given to the dimension as its block, and each variable it is
@@ -4142,7 +4236,8 @@ namespace OpenCAD2D
         /// the variable of the group <paramref name="first"/> written before the rest, and that of <paramref name="always"/>
         /// written whatever the style has, as AutoCAD 2021's DIMCONTINUE writes DIMTMOVE and DIMJOGGED DIMJOGANG. The dimension
         /// goes on the current layer, or DIM's LAyer; on <paramref name="onLayer"/> where one is given, as a row goes on its
-        /// base's.
+        /// base's. Under DIMASSOC 0 (when <paramref name="allowExplode"/> is true), appends the non-Defpoints picture entities
+        /// directly to the space on the target layer with ByBlock properties resolved to ByLayer.
         /// </summary>
         private static CadEditResult Place(
             CadCommandContext c,
@@ -4152,13 +4247,55 @@ namespace OpenCAD2D
             List<DxfEntity> picture,
             int first = 0,
             int always = 0,
-            string onLayer = null
+            string onLayer = null,
+            bool allowExplode = true
         )
         {
             CadSpace space = c.Space;
             string layer = onLayer ?? c.Session.DimLayer;
             double scale = DrawnScale(c, style);
             Dressed(style, picture);
+
+            if (allowExplode && IsExplodedDim(c))
+            {
+                return c.Apply(null, s =>
+                {
+                    string targetLayer =
+                        !string.IsNullOrEmpty(layer) && s.Database.LayerTable.Has(layer) ? layer : s.Database.Clayer;
+
+                    foreach (DxfEntity entity in picture)
+                    {
+                        if (
+                            entity is DxfDBPoint
+                            && string.Equals(entity.Layer, "Defpoints", StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            continue;
+                        }
+
+                        entity.Layer = targetLayer;
+
+                        if (entity.Color == null || entity.Color.IsByBlock)
+                        {
+                            entity.Color = DxfColor.ByLayer;
+                        }
+
+                        if (string.Equals(entity.Linetype, "ByBlock", StringComparison.OrdinalIgnoreCase))
+                        {
+                            entity.Linetype = "ByLayer";
+                        }
+
+                        if (entity.LineWeight == DxfLineWeight.ByBlock)
+                        {
+                            entity.LineWeight = DxfLineWeight.ByLayer;
+                        }
+
+                        space.Block.AppendEntity(entity);
+                        s.Added(space, entity);
+                    }
+                });
+            }
+
             return c.Apply(null, s =>
             {
                 var block = new DxfBlockTableRecord { Name = "*D" };

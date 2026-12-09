@@ -121,7 +121,7 @@ namespace OpenCAD2D
                 c.Write(baseline ? "** BASELINE DIMENSION **" : "** CONTINUE DIMENSION **");
             }
 
-            var made = new List<string>();
+            var made = new List<IReadOnlyList<string>>();
             var before = new List<Chain>();
 
             while (true)
@@ -238,15 +238,74 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    Chain next = ChainNext(chain, spacing, c.Input.Point);
+                    GeoPoint2 pickedPoint = c.Input.Point;
+                    CadSnapResult pickedSnap = c.Input.Snap;
+                    Chain next = ChainNext(chain, spacing, pickedPoint);
                     string handle;
+                    string overrideText = null;
+                    var stepAdded = new List<string>();
+
+                    if (IsExplodedDim(c))
+                    {
+                        string defaultText = null;
+                        List<DxfEntity> probe = null;
+
+                        if (chain.Ordinate)
+                        {
+                            probe = OrdinateMade(
+                                c,
+                                style,
+                                chain.AlongX,
+                                chain.Origin,
+                                chain.Turn,
+                                pickedPoint,
+                                next.LeaderEnd,
+                                null,
+                                null,
+                                out _,
+                                out defaultText
+                            );
+                        }
+                        else if (chain.Angular)
+                        {
+                            probe = AngularDimensionMade(
+                                c,
+                                moving,
+                                chain.Vertex,
+                                chain.Origin,
+                                pickedPoint,
+                                next.Radius,
+                                out _,
+                                out defaultText
+                            );
+                        }
+                        else
+                        {
+                            probe = LinearDimensionMade(
+                                c,
+                                moving,
+                                chain.Angle,
+                                chain.Origin,
+                                pickedPoint,
+                                next.Line,
+                                out _,
+                                out defaultText
+                            );
+                        }
+
+                        if (probe != null)
+                        {
+                            yield return DimTextPrompt(defaultText);
+                            ReadDimText(c, ref overrideText);
+                        }
+                    }
 
                     // AutoCAD 2021 ties the new dimension's second point to what it was snapped to, and its first to what the
                     // origin it starts from was tied to: DIMCONTINUE the last one's second, DIMBASELINE the base's first.
                     DxfOsnapPointRef snapped =
                         chain.Ordinate || chain.Angular
-                            ? CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap)
-                            : CadDimAssociation.FromSnap(c.Document, 1, c.Input.Snap, chain.Origin, chain.OriginTie);
+                            ? CadDimAssociation.FromSnap(c.Document, 1, pickedSnap)
+                            : CadDimAssociation.FromSnap(c.Document, 1, pickedSnap, chain.Origin, chain.OriginTie);
 
                     if (chain.Ordinate)
                     {
@@ -256,12 +315,13 @@ namespace OpenCAD2D
                             chain.AlongX,
                             chain.Origin,
                             chain.Turn,
-                            c.Input.Point,
+                            pickedPoint,
                             next.LeaderEnd,
-                            null,
+                            overrideText,
                             null,
                             true,
-                            layer
+                            layer,
+                            added: stepAdded
                         );
                     }
                     else if (chain.Angular)
@@ -271,11 +331,13 @@ namespace OpenCAD2D
                             moving,
                             chain.Vertex,
                             chain.Origin,
-                            c.Input.Point,
+                            pickedPoint,
                             next.Radius,
                             true,
                             first,
-                            layer
+                            layer,
+                            overrideText,
+                            added: stepAdded
                         );
                     }
                     else
@@ -285,31 +347,36 @@ namespace OpenCAD2D
                             moving,
                             chain.Angle,
                             chain.Origin,
-                            c.Input.Point,
+                            pickedPoint,
                             next.Line,
                             true,
                             first,
-                            layer
+                            layer,
+                            overrideText,
+                            added: stepAdded
                         );
                     }
 
-                    if (handle != null)
+                    if (handle != null || stepAdded.Count > 0)
                     {
-                        CadDimAssociation.Tie(
-                            c,
-                            handle,
-                            chain.Ordinate
-                                ? new[] { snapped }
-                                : new[] { chain.OriginTie, snapped, chain.Angular ? chain.VertexTie : null }
-                        );
+                        if (handle != null)
+                        {
+                            CadDimAssociation.Tie(
+                                c,
+                                handle,
+                                chain.Ordinate
+                                    ? new[] { snapped }
+                                    : new[] { chain.OriginTie, snapped, chain.Angular ? chain.VertexTie : null }
+                            );
+                        }
 
                         if (!baseline && !chain.Ordinate)
                         {
-                            next.Origin = c.Input.Point;
+                            next.Origin = pickedPoint;
                             next.OriginTie = CadDimAssociation.Renumbered(snapped, 0);
                         }
 
-                        made.Add(handle);
+                        made.Add(stepAdded.Count > 0 ? (IReadOnlyList<string>)stepAdded : new[] { handle });
                         before.Add(chain);
                         chain = next;
                     }
@@ -322,7 +389,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    EraseAll(c, new[] { made[made.Count - 1] });
+                    EraseAll(c, made[made.Count - 1]);
                     made.RemoveAt(made.Count - 1);
                     chain = before[before.Count - 1];
                     before.RemoveAt(before.Count - 1);
@@ -562,7 +629,10 @@ namespace OpenCAD2D
             GeoPoint2 onLine,
             bool echo,
             int first = 0,
-            string layer = null
+            string layer = null,
+            string text = null,
+            bool allowExplode = true,
+            List<string> added = null
         )
         {
             List<DxfEntity> picture = LinearDimensionMade(
@@ -573,7 +643,8 @@ namespace OpenCAD2D
                 p2,
                 onLine,
                 out DxfDimension made,
-                out string words
+                out string words,
+                text
             );
 
             if (picture == null)
@@ -586,12 +657,23 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (echo)
+            if (echo && !(allowExplode && IsExplodedDim(c)))
             {
                 c.Write("Dimension text = " + words);
             }
 
-            return AddedHandle(Place(c, style, TextHeight(c, style), made, picture, first, onLayer: layer));
+            CadEditResult placed = Place(
+                c,
+                style,
+                TextHeight(c, style),
+                made,
+                picture,
+                first,
+                onLayer: layer,
+                allowExplode: allowExplode
+            );
+            CollectAdded(placed, added);
+            return AddedHandle(placed);
         }
 
         /// <summary>The picture of the rotated dimension <see cref="LinearDimension"/> makes, and the dimension; null where it measures nothing.</summary>
@@ -603,7 +685,8 @@ namespace OpenCAD2D
             GeoPoint2 p2,
             GeoPoint2 onLine,
             out DxfDimension made,
-            out string words
+            out string words,
+            string text = null
         )
         {
             var along = new GeoVector2(Math.Cos(angle), Math.Sin(angle));
@@ -618,10 +701,11 @@ namespace OpenCAD2D
 
             GeoPoint2 q1 = Foot(p1, onLine, along, 0.0);
             GeoPoint2 q2 = Foot(p2, onLine, along, 0.0);
-            made = new DxfRotatedDimension(angle, P3(p1), P3(p2), P3(q2), string.Empty, null);
-            words = Words(style, made, measured, null, string.Empty);
+            made = new DxfRotatedDimension(angle, P3(p1), P3(p2), P3(q2), text ?? string.Empty, null);
+            string drawnWords = Words(c, style, made, measured, text, string.Empty);
+            words = DimTextDefault(c, style, measured, false);
             double textHeight = TextHeight(c, style);
-            return Linear(style, DrawnScale(c, style), textHeight, p1, p2, q1, q2, words);
+            return Linear(style, DrawnScale(c, style), textHeight, p1, p2, q1, q2, drawnWords);
         }
 
         /// <summary>
@@ -638,7 +722,10 @@ namespace OpenCAD2D
             double radius,
             bool echo,
             int first = 0,
-            string layer = null
+            string layer = null,
+            string text = null,
+            bool allowExplode = true,
+            List<string> added = null
         )
         {
             List<DxfEntity> picture = AngularDimensionMade(
@@ -649,7 +736,8 @@ namespace OpenCAD2D
                 b,
                 radius,
                 out DxfDimension made,
-                out string words
+                out string words,
+                text
             );
 
             if (picture == null)
@@ -662,12 +750,23 @@ namespace OpenCAD2D
                 return null;
             }
 
-            if (echo)
+            if (echo && !(allowExplode && IsExplodedDim(c)))
             {
                 c.Write("Dimension text = " + words);
             }
 
-            return AddedHandle(Place(c, style, TextHeight(c, style), made, picture, first, onLayer: layer));
+            CadEditResult placed = Place(
+                c,
+                style,
+                TextHeight(c, style),
+                made,
+                picture,
+                first,
+                onLayer: layer,
+                allowExplode: allowExplode
+            );
+            CollectAdded(placed, added);
+            return AddedHandle(placed);
         }
 
         /// <summary>The picture of the angular dimension <see cref="AngularDimension"/> makes, and the dimension; null where it measures nothing.</summary>
@@ -679,7 +778,8 @@ namespace OpenCAD2D
             GeoPoint2 b,
             double radius,
             out DxfDimension made,
-            out string words
+            out string words,
+            string text = null
         )
         {
             made = null;
@@ -709,10 +809,11 @@ namespace OpenCAD2D
                 return null;
             }
 
-            made = new DxfPoint3AngularDimension(P3(vertex), P3(a), P3(b), P3(arc), string.Empty, null);
-            words = Words(style, made, sweep, null, string.Empty);
+            made = new DxfPoint3AngularDimension(P3(vertex), P3(a), P3(b), P3(arc), text ?? string.Empty, null);
+            string drawnWords = Words(c, style, made, sweep, text, string.Empty);
+            words = DimTextDefault(c, style, sweep, angular: true);
             double textHeight = TextHeight(c, style);
-            return Angular(style, DrawnScale(c, style), textHeight, vertex, radius, from, sweep, near, far, words);
+            return Angular(style, DrawnScale(c, style), textHeight, vertex, radius, from, sweep, near, far, drawnWords);
         }
 
         /// <summary>
@@ -1082,7 +1183,7 @@ namespace OpenCAD2D
 
                 if (preview == null)
                 {
-                    return Tied(LinearDimension(c, used, angle, p1, p2, onLine, false), 0, p1, p2);
+                    return Tied(LinearDimension(c, used, angle, p1, p2, onLine, false, allowExplode: false), 0, p1, p2);
                 }
 
                 List<DxfEntity> picture = LinearDimensionMade(c, used, angle, p1, p2, onLine, out _, out _);
@@ -1104,7 +1205,19 @@ namespace OpenCAD2D
                         if (preview == null)
                         {
                             made += Tied(
-                                OrdinateDimension(c, style, level, zero, ucs.Angle, point, end, null, null, false),
+                                OrdinateDimension(
+                                    c,
+                                    style,
+                                    level,
+                                    zero,
+                                    ucs.Angle,
+                                    point,
+                                    end,
+                                    null,
+                                    null,
+                                    false,
+                                    allowExplode: false
+                                ),
                                 1,
                                 point
                             )
@@ -1206,7 +1319,7 @@ namespace OpenCAD2D
             DxfDimension made = diameter
                 ? (DxfDimension)new DxfDiametricDimension(P3(chord), P3(far), leader, string.Empty, null)
                 : new DxfRadialDimension(P3(center), P3(chord), leader, string.Empty, null);
-            string words = Words(style, made, diameter ? 2.0 * radius : radius, null, prefix);
+            string words = Words(c, style, made, diameter ? 2.0 * radius : radius, null, prefix);
             List<DxfEntity> picture = Radial(
                 style,
                 Dimscale(c),
@@ -1226,7 +1339,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            string handle = AddedHandle(Place(c, style, textHeight, made, picture));
+            string handle = AddedHandle(Place(c, style, textHeight, made, picture, allowExplode: false));
 
             if (handle == null)
             {

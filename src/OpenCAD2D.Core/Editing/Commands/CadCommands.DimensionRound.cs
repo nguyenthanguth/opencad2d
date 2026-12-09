@@ -2019,13 +2019,18 @@ namespace OpenCAD2D
                 if (onInside && arrowsInside)
                 {
                     double thetaAlong = AlongSweep(theta, from);
+                    double symbolUp = levelInside && !turned.HasValue ? over : 0.0;
+                    GeoPoint2 middleOfAll =
+                        at
+                        - Heading(textAngle) * (before / 2.0)
+                        + new GeoVector2(-Math.Sin(textAngle), Math.Cos(textAngle)) * (symbolUp / 2.0);
                     LevelBreak(
                         vertex,
                         radius,
-                        at,
+                        middleOfAll,
                         textAngle,
-                        width,
-                        height,
+                        width + before,
+                        height + symbolUp,
                         gap,
                         thetaAlong,
                         out breakFrom,

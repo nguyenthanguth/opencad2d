@@ -1458,7 +1458,7 @@ DIMLFAC (negative factors applying only in paper space), DIMLUNIT (6 as decimal)
 DIMLUNIT 3 DIMDEC 2), and angles follow DIMAUNIT, DIMADEC (DIMDEC at -1) and DIMZIN (`<45>` at DIMAUNIT 0
 DIMADEC 0, `<45d30'>` at DIMAUNIT 1 DIMADEC 2, `<50.00g>` at DIMAUNIT 2 DIMADEC 2, `<0.785r>` at DIMAUNIT 3
 DIMADEC 3), omitting DIMPOST, DIMDSEP, DIMRND, DIMALT and prefix/degree symbols as AutoCAD 2021 does
-(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`) suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence; `\X` splits the override into separate texts above and below the dimension line (breaking the line under `DIMTAD 0` and following the layout when the words move outside, as in AutoCAD 2021); and `DIMRADIUS`/`DIMDIAMETER` print the plain measurement (`Dimension text = 10.0000`) on the command line. On radial, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `QDIM` Radius/Diameter, `DIMTEDIT`, redraws and Properties `Text override`), the default `R` / diameter prefix is placed after any leading tolerance alignment code (`\A1;`/`\A2;`) and also appears on alternate units when `DIMALT` is on (unless `DIMAPOST` contains `[]`), while any `DIMPOST` containing `<>` (such as `R<>`, `L=<> mm` or `<> mm`) replaces the primary prefix and a plain suffix without `<>` (such as `mm`) keeps it; `[]` placeholders in text overrides expand alternate units alongside `<>`, matching AutoCAD 2021. Angle turns the words
+(DIMEDIT New keeps `<<>>` before objects are selected, and QDIM has no Text option). Typing a single space (`" "`) suppresses the dimension text and leaves the dimension line unbroken; `<>` is replaced only at its first occurrence; `\X` splits the override into separate texts above and below the dimension line (breaking the line under `DIMTAD 0` and following the layout when the words move outside, as in AutoCAD 2021); all dimension creation commands (`DIMLINEAR`, `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE`, `DIMBASELINE`, and `DIM` on circles/arcs) echo the plain unrounded measurement (`Dimension text = 10.0000`, without `DIMPOST`, `DIMRND`, text overrides, or `R`/diameter/degree prefixes) on the command line, and paper-space creation with negative `DIMLFAC` applies `|DIMLFAC|` to the `*D` block `MTEXT` immediately on creation. On radial, diameter and jogged dimensions (`DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `QDIM` Radius/Diameter, `DIMTEDIT`, redraws and Properties `Text override`), the default `R` / diameter prefix is placed after any leading tolerance alignment code (`\A1;`/`\A2;`) and also appears on alternate units when `DIMALT` is on (unless `DIMAPOST` contains `[]`), while any `DIMPOST` containing `<>` (such as `R<>`, `L=<> mm` or `<> mm`) replaces the primary prefix and a plain suffix without `<>` (such as `mm`) keeps it; `[]` placeholders in text overrides expand alternate units alongside `<>`, matching AutoCAD 2021. Angle turns the words
 (`Specify angle of dimension text:`, refusing invalid text with `Invalid Input.`), and Rotated sets the line's angle (`Specify angle of dimension line <0>:`, refusing invalid text with `Invalid Input.`):
 0,0 to 100,0 rotated 30 at (50, 40) measures 86.6025. Both unfixed DIMLINEAR (base angle 0) and
 Rotated (base angle R) pick between R and R + 90 degrees (mod 360) in the UCS frame turned by R: the line flips to
@@ -2053,11 +2053,11 @@ point, and so is a perpendicular whose point is tied to an object; one drawn fro
 parameter on the object, or, where that runs past the end of its line, goes to the foot from the origin of the world, as
 AutoCAD 2021 moves it: DIMALIGNED from (0, 0) perpendicular to (100, -20)-(100, 60) measures 100, and 120 once that line
 is moved 20 to the right; a first origin drawn from (37, 123) square to that line, at parameter 1.7875, goes to (120, 0)
-when it moves by (20, 7). DIMRADIUS and DIMDIAMETER tie the center of the circle or arc, DIMANGULAR
+when it moves by (20, 7). DIMRADIUS, DIMDIAMETER and DIMJOGGED tie the center of the circle or arc (with `DIMJOGGED` shifting whole on `MOVE`, extending its chord and text along the radius on `SCALE`, and untying on self-move), DIMANGULAR
 of an arc its two ends and center, of two lines the four ends (the line selected second written first, groups 13 and 14,
 as AutoCAD writes it), of three points those snapped, DIMARC the ends of the length (the arc's start and end, its first
 and second points even where it measures the rest of the circle, or the points of a Partial length as nearest points at
-their angles) and the arc's center, DIMORDINATE its feature. DIMARC writes the point of a Partial length that lies
+their angles) and the arc's center (with a fourth `Defpoints` point at `ArcPoint`, group 10, in `*D`), DIMORDINATE its feature. DIMARC writes the point of a Partial length that lies
 further along the arc as its first (groups 13 and 14), and its parameters (40 and 41) in the order the points were given,
 counted on from the arc's start past a turn where the arc crosses 0 degrees: the part from 20 to 60 degrees of the arc from
 300 to 100 degrees writes 6.632251 and 7.330383. The ties of an arc from 300 to 100 degrees are a StartPoint at 5.235988,
@@ -2105,11 +2105,22 @@ the line measured, square to it: 20 above (0, 0)-(100, 0), the end stretched to 
 (115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; an ordinate's leader end follows its point along the
 axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an angle of two lines keeps its arc as far from
 the vertex and at the same share of the angle. Erasing the object, or moving the dimension
-without it, unties the dimension, which keeps its points. DIMREASSOCIATE asks each selected dimension for its points again,
-`Specify first extension line origin or [Select object] <next>:`, tying those snapped, or with `Select object` tying a
-linear or aligned dimension to a line, a light polyline segment (straight or arc), an arc or a circle (refusing other
-objects with `Object selected is not a line, arc or circle` and asking again); DIMDISASSOCIATE (and
--DIMDISASSOCIATE) unties those selected, `1 disassociated.`. A copy of a dimension alone is tied to nothing; copied with
+without it, unties the dimension, which keeps its points. Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
+`DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE` and
+`DIMBASELINE`) prompt `Enter dimension text <...>:` (plus `Enter text location (or press ENTER):` on `DIMANGULAR` and
+`DIMARC`, keeping the measured sector or arc span from the dimension-line point while taking the radius and text position from the text location—drawing one whole arc when the text falls outside—and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`
+(or `CLAYER`) with `ByBlock` properties resolved to `ByLayer` and `Defpoints` points omitted (while `QDIM` still creates
+`DIMENSION` entities, as in AutoCAD 2021). DIMREASSOCIATE writes `Select dimensions to reassociate ...`, prompts
+`Select objects or [Disassociated]:` (`Disassociated` selecting all unlocked non-associative dimensions in the current
+space), and asks each selected dimension for its points again: linear/aligned (`Specify first extension line origin or
+[Select object] <next>:`, tying those snapped or via `Select object` to a line, light polyline segment, arc or circle,
+refusing other objects with `Object selected is not a line, arc or circle`), 2-line angular (`Select first line <next>:`
+/ `Select second line <next>:`), 3-point/arc/circle angular (`Specify angle vertex or [Select arc or circle] <next>:` ->
+`Select arc or circle <next>:` or first/second angle endpoints), ordinate (`Specify feature location <next>:`), arc
+length (`Select arc or polyline arc segment:`), and radial/diameter/jogged (`Select arc or circle <next>:`), writing
+`Dimension point not reassociated.` when a typed or unsnapped point cannot be tied. DIMDISASSOCIATE (and
+`-DIMDISASSOCIATE`) writes `Select dimensions to disassociate ...`, unties associative dimensions, counts non-associative
+selected dimensions as well (`1 disassociated.`), and exits quietly when no unlocked dimensions are selected. A copy of a dimension alone is tied to nothing; copied with
 its objects, it is tied to their copies, as AutoCAD's COPY ties it. Each copy of a dimension (COPY, ARRAY, a grip's Copy)
 gets a picture block of its own, and a dimension made here is written with flag 32 of group 70, so a plain MOVE takes its
 picture with it. The window hands the
