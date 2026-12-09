@@ -225,17 +225,26 @@ namespace OpenCAD2D
                 : PdfDevice;
             SavedPlotter = string.Empty;
             HasNoneDevice = false;
+            NoneMedia = null;
         }
 
         /// <summary>Sets the output device to AutoCAD's None device (<c>none_device</c>), valid in -PAGESETUP.</summary>
         internal void UseNoneDevice()
         {
-            if (_paper.IsPixels)
+            NoneMediaEntry matched = NoneMedia ?? MatchNoneMedia(null, _paper);
+
+            if (matched == null)
             {
-                _paper = CadPaper.Default;
+                matched = NoneDeviceMedia[0];
+            }
+
+            if (_paper.IsPixels && !matched.IsPixels)
+            {
                 StyleTable = CadPlotStyleTable.Monochrome;
             }
 
+            NoneMedia = matched;
+            _paper = matched.Paper;
             DeviceName = NoneDevice;
             SavedPlotter = string.Empty;
             HasNoneDevice = true;
@@ -280,6 +289,7 @@ namespace OpenCAD2D
             DeviceName = name.Trim();
             SavedPlotter = string.Empty;
             HasNoneDevice = false;
+            NoneMedia = null;
         }
 
         /// <summary>
@@ -394,7 +404,11 @@ namespace OpenCAD2D
         public double PaperUnits
         {
             get => _paperUnits;
-            set => _paperUnits = Positive(value);
+            set
+            {
+                _paperUnits = Positive(value);
+                UseStandardScale = true;
+            }
         }
 
         /// <summary>Gets or sets the drawing units the <see cref="PaperUnits"/> stand for: 20 for 1:20; 1 by default.</summary>
@@ -402,7 +416,11 @@ namespace OpenCAD2D
         public double DrawingUnits
         {
             get => _drawingUnits;
-            set => _drawingUnits = Positive(value);
+            set
+            {
+                _drawingUnits = Positive(value);
+                UseStandardScale = true;
+            }
         }
 
         /// <summary>Gets or sets whether the plot is centred on the printable area; on by default. A plot of a layout's sheet is never centred.</summary>
@@ -470,6 +488,30 @@ namespace OpenCAD2D
 
         /// <summary>Gets or sets the shade plot mode stored in group 76 of <c>AcDbPlotSettings</c>.</summary>
         internal DxfPlotSettingsShadePlotType ShadePlot { get; set; } = DxfPlotSettingsShadePlotType.AsDisplayed;
+
+        /// <summary>Gets or sets the shade plot quality stored in group 77 of <c>AcDbPlotSettings</c>.</summary>
+        internal DxfShadePlotResLevel ShadePlotResLevel { get; set; } = DxfShadePlotResLevel.Normal;
+
+        /// <summary>Gets or sets the custom shade plot DPI stored in group 78 of <c>AcDbPlotSettings</c>.</summary>
+        internal short ShadePlotCustomDpi { get; set; } = 300;
+
+        /// <summary>Gets or sets the visual style name selected for <see cref="DxfPlotSettingsShadePlotType.VisualStyle"/>.</summary>
+        internal string ShadePlotVisualStyle { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets whether a non-fit scale is marked as a standard scale (flag 16 of group 70).</summary>
+        internal bool UseStandardScale { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the named page setup to write to a layout's group 1 (<see cref="DxfPlotSettings.PlotSettingsName"/>);
+        /// null leaves group 1 untouched, empty clears it, and a name records the applied named page setup.
+        /// </summary>
+        internal string PageSetupName { get; set; }
+
+        /// <summary>Gets or sets the selected <c>none_device</c> media entry when <see cref="IsNoneDevice"/> is true.</summary>
+        internal NoneMediaEntry NoneMedia { get; set; }
+
+        /// <summary>Computed <c>StdScale</c> (group 147) when saving <see cref="FitToPaper"/>.</summary>
+        private double? _fittedStdScale;
 
         /// <summary>
         /// Gets or sets whether the transparency of objects and layers is plotted when <see cref="PlotTransparencyOverride"/>
@@ -556,7 +598,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(space));
             }
 
-            return From(LayoutOf(document, space), space.IsModel, space.Name);
+            return From(document.Database, LayoutOf(document, space), space.IsModel, space.Name);
         }
 
         /// <summary>
@@ -682,7 +724,7 @@ namespace OpenCAD2D
             {
                 if (string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase))
                 {
-                    return From(pair.Value, space.IsModel, name);
+                    return From(document.Database, pair.Value, space.IsModel, name);
                 }
             }
 
@@ -792,7 +834,7 @@ namespace OpenCAD2D
                 var made = new DxfPlotSettings();
                 PageSetupDictionary(scope.Document.Database).SetAt(key, made);
                 made.ModelType = isModel;
-                settings.Write(made);
+                settings.Write(scope.Document.Database, made);
             });
         }
 
@@ -1083,7 +1125,7 @@ namespace OpenCAD2D
             }
 
             KeyValuePair<string, DxfPlotSettings>? found = PageSetupNamed(database, name);
-            return found == null ? null : From(found.Value.Value, isModel, found.Value.Key);
+            return found == null ? null : From(database, found.Value.Value, isModel, found.Value.Key);
         }
 
         /// <summary>
@@ -1192,7 +1234,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Settings read from plot settings: a layout's or a page setup's; the defaults of the space where there are none.</summary>
-        private static CadPlotSettings From(DxfPlotSettings layout, bool isModel, string what)
+        private static CadPlotSettings From(DxfDatabase database, DxfPlotSettings layout, bool isModel, string what)
         {
             var settings = new CadPlotSettings();
 
@@ -1247,6 +1289,17 @@ namespace OpenCAD2D
                         margins.MaxPoint.X,
                         margins.MaxPoint.Y
                     );
+
+                    if (settings.HasNoneDevice)
+                    {
+                        NoneMediaEntry noneMedia = MatchNoneMedia(layout.CanonicalMediaName, paper);
+
+                        if (noneMedia != null)
+                        {
+                            settings.NoneMedia = noneMedia;
+                            paper = noneMedia.Paper;
+                        }
+                    }
                 }
 
                 if (paper != null)
@@ -1292,7 +1345,7 @@ namespace OpenCAD2D
 
                 settings.FitToPaper = layout.UseStandardScale && layout.StdScaleType == DxfStdScaleType.ScaleToFit;
                 DxfCustomScale custom = layout.CustomPrintScale;
-                double inch = layout.PlotPaperUnits == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+                double inch = settings.PaperUnitsKind == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
 
                 if (
                     custom.Numerator > 0.0
@@ -1305,6 +1358,8 @@ namespace OpenCAD2D
                     settings.DrawingUnits = custom.Denominator;
                 }
 
+                settings.UseStandardScale = layout.UseStandardScale;
+
                 settings.Centered = layout.PlotCentered;
                 GeoPoint2 origin = layout.PlotOrigin;
                 settings.OffsetX = Guard.IsFinite(origin.X) ? origin.X : 0.0;
@@ -1316,6 +1371,9 @@ namespace OpenCAD2D
                 settings.PlotPaperSpaceFirst = !layout.DrawViewportsFirst;
                 settings.HidePaperSpaceObjects = layout.PlotHidden;
                 settings.ShadePlot = layout.ShadePlot;
+                settings.ShadePlotResLevel = layout.ShadePlotResLevel;
+                settings.ShadePlotCustomDpi = layout.ShadePlotCustomDpi > 0 ? layout.ShadePlotCustomDpi : (short)300;
+                settings.ShadePlotVisualStyle = ReadShadePlotVisualStyle(database, layout);
             }
             catch (Exception exception)
             {
@@ -1366,7 +1424,12 @@ namespace OpenCAD2D
             new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Page setup", null, space.Name) };
 
         /// <summary>The edit that writes a copy of the settings as they are now into a space's LAYOUT, found again by name in the drawing the edit sees.</summary>
-        internal Action<CadEditScope> EditOf(CadSpace space)
+        internal Action<CadEditScope> EditOf(CadSpace space) => EditOf(space, DisplayBox.Empty, false);
+
+        /// <summary>The edit that writes a copy of the settings into a space's LAYOUT, computing Fit scale and Center offset against <paramref name="display"/>.</summary>
+        internal Action<CadEditScope> EditOf(CadSpace space, DisplayBox display) => EditOf(space, display, true);
+
+        private Action<CadEditScope> EditOf(CadSpace space, DisplayBox display, bool computeFitAndCenter)
         {
             string name = space.Name;
             bool isModel = space.IsModel;
@@ -1389,7 +1452,13 @@ namespace OpenCAD2D
 
                 DxfLayout layout = LayoutOf(scope.Document, target)
                     ?? throw new InvalidOperationException("The space " + name + " has no LAYOUT.");
-                settings.Write(layout);
+
+                if (computeFitAndCenter)
+                {
+                    settings.ComputeFitAndCenter(scope.Document, target, display);
+                }
+
+                settings.Write(scope.Database, layout);
                 target.ForgetPaper();
                 CadLimits.SyncPrimaryPaperLimits(scope.Database, layout);
             };
@@ -1441,13 +1510,70 @@ namespace OpenCAD2D
             return found;
         }
 
-        private void Write(DxfPlotSettings layout)
+        /// <summary>
+        /// Computes and stores the actual Fit scale (groups 142/143/147) and Center offset (groups 46/47) for saving into
+        /// <c>AcDbPlotSettings</c>, matching AutoCAD 2021.
+        /// </summary>
+        private void ComputeFitAndCenter(CadDocument document, CadSpace space, DisplayBox display)
+        {
+            _fittedStdScale = null;
+
+            if (!FitToPaper && (!Centered || Area == CadPlotArea.Layout))
+            {
+                return;
+            }
+
+            bool isPixels = Paper.IsPixels || (IsNoneDevice && NoneMedia != null && NoneMedia.IsPixels);
+            double unitMm = !isPixels && PaperUnitsKind == DxfPlotPaperUnit.Inches ? 25.4 : 1.0;
+
+            if (FitToPaper && Area == CadPlotArea.Layout && !space.IsModel)
+            {
+                PaperUnits = unitMm;
+                DrawingUnits = 1.0;
+                _fittedStdScale = 1.0;
+                return;
+            }
+
+            CadPlotPage page = CadPlotPage.Compute(document, space, this, display);
+
+            if (page.IsEmpty)
+            {
+                return;
+            }
+
+            if (FitToPaper && page.Scale > 0.0 && Guard.IsFinite(page.Scale))
+            {
+                double scaleInPaperUnits = page.Scale / unitMm;
+
+                if (scaleInPaperUnits > 0.0 && Guard.IsFinite(1.0 / scaleInPaperUnits))
+                {
+                    PaperUnits = unitMm;
+                    DrawingUnits = 1.0 / scaleInPaperUnits;
+                    _fittedStdScale = scaleInPaperUnits;
+                }
+            }
+
+            if (Centered && Area != CadPlotArea.Layout && Guard.IsFinite(page.OffsetX) && Guard.IsFinite(page.OffsetY))
+            {
+                OffsetX = page.OffsetX;
+                OffsetY = page.OffsetY;
+            }
+        }
+
+        private void Write(DxfDatabase database, DxfPlotSettings layout)
         {
             CadPaper paper = Paper;
             bool turned = CadPlotPage.IsTurned(this);
+
+            if (layout is DxfLayout && PageSetupName != null)
+            {
+                layout.PlotSettingsName = PageSetupName;
+            }
+
             layout.PlotConfigurationName = DeviceName ?? PdfDevice;
+            bool isPixels = paper.IsPixels || (IsNoneDevice && NoneMedia != null && NoneMedia.IsPixels);
             DxfPlotPaperUnit paperUnits =
-                paper.IsPixels ? DxfPlotPaperUnit.Pixels
+                isPixels ? DxfPlotPaperUnit.Pixels
                 : PaperUnitsKind == DxfPlotPaperUnit.Inches ? DxfPlotPaperUnit.Inches
                 : DxfPlotPaperUnit.Millimeters;
             layout.PlotPaperUnits = paperUnits;
@@ -1458,6 +1584,7 @@ namespace OpenCAD2D
                 new GeoPoint2(paper.MarginRight, paper.MarginTop)
             );
             GeoPoint2 size = layout.PlotPaperSize;
+            string canonicalOverride = IsNoneDevice ? NoneMedia?.CanonicalName : null;
 
             if (
                 size.X > 0.0
@@ -1467,13 +1594,13 @@ namespace OpenCAD2D
                 )
             )
             {
-                WritePaper(layout, paper);
+                WritePaper(layout, paper, canonicalOverride);
                 layout.PlotPaperMargins = margins;
             }
             else
             {
                 layout.PlotPaperMargins = margins;
-                WritePaper(layout, paper);
+                WritePaper(layout, paper, canonicalOverride);
             }
 
             layout.PlotRotation = (DxfPlotRotation)((turned ? 1 : 0) + (UpsideDown ? 2 : 0));
@@ -1515,7 +1642,7 @@ namespace OpenCAD2D
             double scalePaper = PaperUnits / unitMm;
             layout.CustomPrintScale = new DxfCustomScale(scalePaper, DrawingUnits);
             DxfStdScaleType standard = FitToPaper ? DxfStdScaleType.ScaleToFit : Standard(scalePaper, DrawingUnits);
-            bool isStandard = FitToPaper || standard != DxfStdScaleType.ScaleToFit;
+            bool isStandard = FitToPaper || (UseStandardScale && standard != DxfStdScaleType.ScaleToFit);
 
             if (isStandard)
             {
@@ -1528,15 +1655,16 @@ namespace OpenCAD2D
             layout.PlotPlotStyles = PlotWithPlotStyles;
             layout.PrintLineweights = PlotLineweights;
             layout.ScaleLineweights = ScaleLineweights;
-            WriteExtraPlotFlags(layout);
+            WriteExtraPlotFlags(database, layout);
         }
 
         /// <summary>
         /// Writes the <c>AcDbPlotSettings</c> groups that <see cref="DxfPlotSettings"/> exposes read-only: flag 512
-        /// (<c>DrawViewportsFirst</c>, inverted for "Plot paper space first?"), flag 8 (<c>PlotHidden</c>) and group 76
-        /// (<c>ShadePlot</c>), matching AutoCAD 2021.
+        /// (<c>DrawViewportsFirst</c>, inverted for "Plot paper space first?"), flag 8 (<c>PlotHidden</c>), groups 76/77/78
+        /// (<c>ShadePlot</c>, <c>ShadePlotResLevel</c>, <c>ShadePlotCustomDpi</c>), group 147 when Fit, and group 333
+        /// (Visual Style handle), matching AutoCAD 2021.
         /// </summary>
-        private void WriteExtraPlotFlags(DxfPlotSettings layout)
+        private void WriteExtraPlotFlags(DxfDatabase database, DxfPlotSettings layout)
         {
             DxfItem item = layout.Item;
 
@@ -1593,60 +1721,884 @@ namespace OpenCAD2D
                 CadLayouts.SetSubclassGroups(
                     layout,
                     "AcDbPlotSettings",
-                    new[] { new KeyValuePair<int, string>(76, ((int)shade).ToString(CultureInfo.InvariantCulture)) },
+                    new[]
+                    {
+                        new KeyValuePair<int, string>(76, ((int)shade).ToString(CultureInfo.InvariantCulture)),
+                        new KeyValuePair<int, string>(
+                            77,
+                            ((int)ShadePlotResLevel).ToString(CultureInfo.InvariantCulture)
+                        ),
+                        new KeyValuePair<int, string>(78, ShadePlotCustomDpi.ToString(CultureInfo.InvariantCulture)),
+                    },
                     75
                 );
             }
+
+            if (FitToPaper && _fittedStdScale.HasValue)
+            {
+                CadLayouts.SetSubclassGroups(
+                    layout,
+                    "AcDbPlotSettings",
+                    new[]
+                    {
+                        new KeyValuePair<int, string>(
+                            147,
+                            _fittedStdScale.Value.ToString("G17", CultureInfo.InvariantCulture)
+                        ),
+                    },
+                    78,
+                    77,
+                    76,
+                    75
+                );
+            }
+
+            if (layout.ModelType && ShadePlot == DxfPlotSettingsShadePlotType.VisualStyle)
+            {
+                string handle = EnsureVisualStyleHandle(database, item.File, ShadePlotVisualStyle);
+
+                if (handle != null)
+                {
+                    CadLayouts.SetSubclassGroups(
+                        layout,
+                        "AcDbPlotSettings",
+                        new[] { new KeyValuePair<int, string>(333, handle) },
+                        149,
+                        148,
+                        147,
+                        78,
+                        77,
+                        76
+                    );
+                }
+            }
+            else
+            {
+                RemovePlotSettingsGroup(item, 333);
+            }
         }
 
-        /// <summary>AutoCAD's standard scale of a ratio, 1:1 to 1:100 and 2:1 to 1000:1; scaled to fit, its mark of none, for any other.</summary>
-        private static DxfStdScaleType Standard(double paper, double drawing)
+        private static string ReadShadePlotVisualStyle(DxfDatabase database, DxfPlotSettings layout)
         {
-            var standards = new[]
+            DxfItem item = layout?.Item;
+            DxfDBDictionary styles = database?.VisualStyleDictionary;
+
+            if (item?.File == null || styles == null)
             {
-                new KeyValuePair<double, DxfStdScaleType>(1.0, DxfStdScaleType.StdScale1To1),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 2.0, DxfStdScaleType.StdScale1To2),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 4.0, DxfStdScaleType.StdScale1To4),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 5.0, DxfStdScaleType.StdScale1To5),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 8.0, DxfStdScaleType.StdScale1To8),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 10.0, DxfStdScaleType.StdScale1To10),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 16.0, DxfStdScaleType.StdScale1To16),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 20.0, DxfStdScaleType.StdScale1To20),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 30.0, DxfStdScaleType.StdScale1To30),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 40.0, DxfStdScaleType.StdScale1To40),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 50.0, DxfStdScaleType.StdScale1To50),
-                new KeyValuePair<double, DxfStdScaleType>(1.0 / 100.0, DxfStdScaleType.StdScale1To100),
-                new KeyValuePair<double, DxfStdScaleType>(2.0, DxfStdScaleType.StdScale2To1),
-                new KeyValuePair<double, DxfStdScaleType>(4.0, DxfStdScaleType.StdScale4To1),
-                new KeyValuePair<double, DxfStdScaleType>(8.0, DxfStdScaleType.StdScale8To1),
-                new KeyValuePair<double, DxfStdScaleType>(10.0, DxfStdScaleType.StdScale10To1),
-                new KeyValuePair<double, DxfStdScaleType>(100.0, DxfStdScaleType.StdScale100To1),
-                new KeyValuePair<double, DxfStdScaleType>(1000.0, DxfStdScaleType.StdScale1000To1),
+                return string.Empty;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+            string handle = null;
+
+            foreach (int i in CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out _))
+            {
+                if (groups[i].TypeCode == 333)
+                {
+                    handle = groups[i].Value.Trim();
+                    break;
+                }
+            }
+
+            if (string.IsNullOrEmpty(handle))
+            {
+                return string.Empty;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in styles)
+            {
+                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return entry.Key ?? string.Empty;
+                }
+            }
+
+            return string.Empty;
+        }
+
+        private static string FindVisualStyleHandle(DxfDatabase database, string name)
+        {
+            DxfDBDictionary styles = database?.VisualStyleDictionary;
+
+            if (styles == null || string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in styles)
+            {
+                if (string.Equals(entry.Key, name, StringComparison.OrdinalIgnoreCase) && entry.Value != null)
+                {
+                    return entry.Value.Handle;
+                }
+            }
+
+            string alias =
+                string.Equals(name, "Wireframe", StringComparison.OrdinalIgnoreCase) ? "3dWireframe"
+                : string.Equals(name, "Hidden", StringComparison.OrdinalIgnoreCase) ? "3dHidden"
+                : null;
+
+            if (alias != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in styles)
+                {
+                    if (string.Equals(entry.Key, alias, StringComparison.OrdinalIgnoreCase) && entry.Value != null)
+                    {
+                        return entry.Value.Handle;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static string EnsureVisualStyleHandle(DxfDatabase database, DxfFile file, string name)
+        {
+            if (database == null || file == null || !file.Supports(1021))
+            {
+                return null;
+            }
+
+            string key = string.IsNullOrWhiteSpace(name) ? "Realistic" : name.Trim();
+            string existing = FindVisualStyleHandle(database, key);
+
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            DxfDBDictionary styles = database.VisualStyleDictionary;
+
+            if (styles == null)
+            {
+                database.NamedObjectsDictionary.SetAt("ACAD_VISUALSTYLE", new DxfDBDictionary());
+                styles = database.VisualStyleDictionary;
+            }
+
+            if (styles == null)
+            {
+                return null;
+            }
+
+            DxfItem created = styles.AddSorted(key, "VISUALSTYLE", b => WriteVisualStyle(b, file, key));
+            return created?.Handle;
+        }
+
+        private readonly struct VisualStylePreset
+        {
+            public readonly string Name;
+            public readonly int TypeCode;
+            public readonly string FaceLightingModel;
+            public readonly string FaceLightingQuality;
+            public readonly string FaceColorMode;
+            public readonly int FaceModifiers;
+            public readonly string FaceOpacity;
+            public readonly string EdgeModel;
+            public readonly string EdgeStyles;
+            public readonly string EdgeObscuredColor;
+            public readonly string EdgeObscuredLinetype;
+            public readonly string EdgeCreaseAngle;
+            public readonly string EdgeModifiers;
+            public readonly string EdgeColor;
+            public readonly string EdgeSilhouetteColor;
+            public readonly string EdgeSilhouetteTrueColor;
+            public readonly string EdgeSilhouetteWidth;
+            public readonly string DisplayStyles;
+            public readonly bool Is2dWireframe;
+
+            public VisualStylePreset(
+                string name,
+                int typeCode,
+                string faceLightingModel,
+                string faceLightingQuality,
+                string faceColorMode,
+                int faceModifiers,
+                string faceOpacity,
+                string edgeModel,
+                string edgeStyles,
+                string edgeObscuredColor,
+                string edgeObscuredLinetype,
+                string edgeCreaseAngle,
+                string edgeModifiers,
+                string edgeColor,
+                string edgeSilhouetteColor,
+                string edgeSilhouetteTrueColor,
+                string edgeSilhouetteWidth,
+                string displayStyles,
+                bool is2dWireframe = false
+            )
+            {
+                Name = name;
+                TypeCode = typeCode;
+                FaceLightingModel = faceLightingModel;
+                FaceLightingQuality = faceLightingQuality;
+                FaceColorMode = faceColorMode;
+                FaceModifiers = faceModifiers;
+                FaceOpacity = faceOpacity;
+                EdgeModel = edgeModel;
+                EdgeStyles = edgeStyles;
+                EdgeObscuredColor = edgeObscuredColor;
+                EdgeObscuredLinetype = edgeObscuredLinetype;
+                EdgeCreaseAngle = edgeCreaseAngle;
+                EdgeModifiers = edgeModifiers;
+                EdgeColor = edgeColor;
+                EdgeSilhouetteColor = edgeSilhouetteColor;
+                EdgeSilhouetteTrueColor = edgeSilhouetteTrueColor;
+                EdgeSilhouetteWidth = edgeSilhouetteWidth;
+                DisplayStyles = displayStyles;
+                Is2dWireframe = is2dWireframe;
+            }
+        }
+
+        // AutoCAD 2021 built-in AcDbVisualStyle presets, measured from AutoCAD 2021's own ACAD_VISUALSTYLE dictionary.
+        private static readonly VisualStylePreset[] VisualStylePresets =
+        {
+            new VisualStylePreset(
+                "2dWireframe",
+                4,
+                "0",
+                "2",
+                "0",
+                0,
+                "0.6",
+                "1",
+                "4",
+                "257",
+                "1",
+                "1.0",
+                "0",
+                "257",
+                "7",
+                null,
+                "5",
+                "1",
+                true
+            ),
+            new VisualStylePreset(
+                "Wireframe",
+                5,
+                "0",
+                "2",
+                "0",
+                0,
+                "0.6",
+                "1",
+                "4",
+                "257",
+                "1",
+                "1.0",
+                "0",
+                "257",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Hidden",
+                6,
+                "1",
+                "2",
+                "2",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "257",
+                "2",
+                "40.0",
+                "0",
+                "257",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Realistic",
+                8,
+                "2",
+                "3",
+                "0",
+                2,
+                "0.6",
+                "0",
+                "0",
+                "257",
+                "1",
+                "1.0",
+                "8",
+                "257",
+                "7",
+                null,
+                "3",
+                "13"
+            ),
+            new VisualStylePreset(
+                "Conceptual",
+                9,
+                "3",
+                "2",
+                "0",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "257",
+                "1",
+                "179.0",
+                "8",
+                "7",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Shades of Gray",
+                23,
+                "2",
+                "2",
+                "3",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "7",
+                "1",
+                "40.0",
+                "8",
+                "7",
+                "7",
+                null,
+                "3",
+                "1"
+            ),
+            new VisualStylePreset(
+                "Sketchy",
+                24,
+                "1",
+                "2",
+                "2",
+                0,
+                "0.6",
+                "2",
+                "2",
+                "7",
+                "1",
+                "40.0",
+                "11",
+                "7",
+                "7",
+                null,
+                "6",
+                "1"
+            ),
+            new VisualStylePreset(
+                "X-Ray",
+                25,
+                "2",
+                "2",
+                "1",
+                1,
+                "0.5",
+                "1",
+                "0",
+                "257",
+                "1",
+                "1.0",
+                "8",
+                "7",
+                "7",
+                null,
+                "3",
+                "13"
+            ),
+            new VisualStylePreset(
+                "Shaded with edges",
+                26,
+                "2",
+                "2",
+                "1",
+                2,
+                "0.6",
+                "1",
+                "2",
+                "257",
+                "2",
+                "1.0",
+                "8",
+                "257",
+                "7",
+                null,
+                "3",
+                "5"
+            ),
+            new VisualStylePreset(
+                "Shaded",
+                27,
+                "2",
+                "2",
+                "1",
+                2,
+                "0.6",
+                "0",
+                "4",
+                "257",
+                "1",
+                "1.0",
+                "8",
+                "257",
+                "8",
+                "7895160",
+                "3",
+                "5"
+            ),
+        };
+
+        private static VisualStylePreset VisualStylePresetFor(string name, out int typeCode)
+        {
+            string lookup =
+                string.Equals(name, "3dWireframe", StringComparison.OrdinalIgnoreCase) ? "Wireframe"
+                : string.Equals(name, "3dHidden", StringComparison.OrdinalIgnoreCase) ? "Hidden"
+                : name;
+
+            foreach (VisualStylePreset preset in VisualStylePresets)
+            {
+                if (string.Equals(preset.Name, lookup, StringComparison.OrdinalIgnoreCase))
+                {
+                    typeCode = preset.TypeCode;
+                    return preset;
+                }
+            }
+
+            typeCode = 29;
+            return VisualStylePresets[3];
+        }
+
+        private static (int LegacyCode, int ListedCode, string Value, string TrueColor)[] VisualStyleBaseProperties(
+            VisualStylePreset p
+        ) =>
+            new (int, int, string, string)[]
+            {
+                (71, 90, p.FaceLightingModel, null),
+                (72, 90, p.FaceLightingQuality, null),
+                (73, 90, p.FaceColorMode, null),
+                (90, 90, p.FaceModifiers.ToString(CultureInfo.InvariantCulture), null),
+                (40, 40, p.FaceOpacity, null),
+                (41, 40, "30.0", null),
+                (63, 62, "7", "16777215"),
+                (74, 90, p.EdgeModel, null),
+                (91, 90, p.EdgeStyles, null),
+                (64, 62, "7", null),
+                (65, 62, p.EdgeObscuredColor, null),
+                (75, 90, p.EdgeObscuredLinetype, null),
+                (175, 90, "1", null),
+                (42, 40, p.EdgeCreaseAngle, null),
+                (92, 90, p.EdgeModifiers, null),
+                (66, 62, p.EdgeColor, null),
+                (43, 40, "1.0", null),
+                (76, 90, "1", null),
+                (77, 90, "6", null),
+                (78, 90, "2", null),
+                (67, 62, p.EdgeSilhouetteColor, p.EdgeSilhouetteTrueColor),
+                (79, 90, p.EdgeSilhouetteWidth, null),
+                (170, 90, "0", null),
+                (171, 90, "0", null),
+                (290, 290, "0", null),
+                (93, 90, p.DisplayStyles, null),
+                (44, 40, "0.0", null),
+                (173, 90, "0", null),
             };
 
-            foreach (KeyValuePair<double, DxfStdScaleType> pair in standards)
+        /// <summary>Writes an AutoCAD 2021 <c>AcDbVisualStyle</c> record for R2007, R2010 or R2013+.</summary>
+        private static void WriteVisualStyle(DxfFile.Builder builder, DxfFile file, string name)
+        {
+            VisualStylePreset preset = VisualStylePresetFor(name, out int typeCode);
+            (int LegacyCode, int ListedCode, string Value, string TrueColor)[] baseProps = VisualStyleBaseProperties(
+                preset
+            );
+            builder.Group(100, "AcDbVisualStyle");
+            builder.Group(2, name);
+            builder.Group(70, typeCode.ToString(CultureInfo.InvariantCulture));
+
+            if (file.Supports(1027))
             {
-                if (SameRatio(paper, drawing, pair.Key, 1.0))
+                List<KeyValuePair<int, string>> tail = DxfVersionConverter.DefaultVisualStyleTail();
+
+                if (preset.Is2dWireframe && tail.Count >= 5)
                 {
-                    return pair.Value;
+                    tail[0] = new KeyValuePair<int, string>(290, "1");
+                    tail[4] = new KeyValuePair<int, string>(290, "0");
+                }
+
+                builder.Group(177, "3");
+                builder.Group(291, "0");
+                builder.Group(70, (baseProps.Length + 30).ToString(CultureInfo.InvariantCulture));
+
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in baseProps)
+                {
+                    builder.Group(prop.ListedCode, prop.Value);
+
+                    if (prop.TrueColor != null)
+                    {
+                        builder.Group(420, prop.TrueColor);
+                    }
+
+                    builder.Group(176, "1");
+                }
+
+                foreach (KeyValuePair<int, string> pair in tail)
+                {
+                    builder.Group(pair.Key, pair.Value);
+                }
+            }
+            else if (file.Supports(1024))
+            {
+                builder.Group(177, "2");
+                builder.Group(291, "0");
+
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in baseProps)
+                {
+                    builder.Group(prop.LegacyCode, prop.Value);
+
+                    if (prop.TrueColor != null)
+                    {
+                        builder.Group(prop.LegacyCode + 358, prop.TrueColor);
+                    }
+
+                    builder.Group(176, "1");
+                }
+            }
+            else
+            {
+                foreach ((int LegacyCode, int ListedCode, string Value, string TrueColor) prop in baseProps)
+                {
+                    string value = prop.Value;
+
+                    if (
+                        (prop.LegacyCode == 40 && (preset.FaceModifiers & 1) == 0)
+                        || (prop.LegacyCode == 41 && (preset.FaceModifiers & 2) == 0)
+                    )
+                    {
+                        value = "-" + value;
+                    }
+
+                    builder.Group(prop.LegacyCode, value);
+
+                    if (prop.TrueColor != null)
+                    {
+                        builder.Group(prop.LegacyCode + 358, prop.TrueColor);
+                    }
+
+                    if (prop.LegacyCode == 41)
+                    {
+                        builder.Group(62, "5");
+                    }
+                    else if (prop.LegacyCode == 290)
+                    {
+                        builder.Group(174, "0");
+                    }
+                }
+
+                builder.Group(291, "0");
+                builder.Group(45, "0.0");
+            }
+        }
+
+        private static void RemovePlotSettingsGroup(DxfItem item, int code)
+        {
+            DxfFile file = item.File;
+            IReadOnlyList<DxfTypedValue> groups = file.GroupsOf(item);
+            List<int> indices = CadLayouts.SubclassGroups(groups, "AcDbPlotSettings", out int markerIndex);
+
+            if (markerIndex < 0)
+            {
+                return;
+            }
+
+            int targetIndex = -1;
+
+            foreach (int i in indices)
+            {
+                if (groups[i].TypeCode == code)
+                {
+                    targetIndex = i;
+                    break;
+                }
+            }
+
+            if (targetIndex < 0)
+            {
+                return;
+            }
+
+            int start = markerIndex + 1;
+            List<DxfTypedValue> tail = file.TailOf(item, start);
+            int removeOffset = targetIndex - start;
+
+            if (removeOffset < 0 || removeOffset >= tail.Count)
+            {
+                return;
+            }
+
+            var updated = new List<KeyValuePair<int, string>>(tail.Count - 1);
+
+            for (int i = 0; i < tail.Count; i++)
+            {
+                if (i != removeOffset)
+                {
+                    updated.Add(new KeyValuePair<int, string>(tail[i].TypeCode, tail[i].Value));
+                }
+            }
+
+            file.ReplaceTail(item, start, updated);
+        }
+
+        // Metric standard scales first (matching AutoCAD 2021 priority where 1:2 shadows 6"=1', 1:4 shadows 3"=1',
+        // 1:16 shadows 3/4"=1' and 1:1 shadows 1'=1'), followed by the 14 architectural imperial standard scales.
+        private static readonly (double Ratio, DxfStdScaleType Type, string Label)[] StandardScales =
+        {
+            (1.0, DxfStdScaleType.StdScale1To1, "1:1"),
+            (1.0 / 2.0, DxfStdScaleType.StdScale1To2, "1:2"),
+            (1.0 / 4.0, DxfStdScaleType.StdScale1To4, "1:4"),
+            (1.0 / 5.0, DxfStdScaleType.StdScale1To5, "1:5"),
+            (1.0 / 8.0, DxfStdScaleType.StdScale1To8, "1:8"),
+            (1.0 / 10.0, DxfStdScaleType.StdScale1To10, "1:10"),
+            (1.0 / 16.0, DxfStdScaleType.StdScale1To16, "1:16"),
+            (1.0 / 20.0, DxfStdScaleType.StdScale1To20, "1:20"),
+            (1.0 / 30.0, DxfStdScaleType.StdScale1To30, "1:30"),
+            (1.0 / 40.0, DxfStdScaleType.StdScale1To40, "1:40"),
+            (1.0 / 50.0, DxfStdScaleType.StdScale1To50, "1:50"),
+            (1.0 / 100.0, DxfStdScaleType.StdScale1To100, "1:100"),
+            (2.0, DxfStdScaleType.StdScale2To1, "2:1"),
+            (4.0, DxfStdScaleType.StdScale4To1, "4:1"),
+            (8.0, DxfStdScaleType.StdScale8To1, "8:1"),
+            (10.0, DxfStdScaleType.StdScale10To1, "10:1"),
+            (100.0, DxfStdScaleType.StdScale100To1, "100:1"),
+            (1000.0, DxfStdScaleType.StdScale1000To1, "1000:1"),
+            (1.0 / 1536.0, DxfStdScaleType.StdScale1To128InchIs1ft, "1/128\"=1'"),
+            (1.0 / 768.0, DxfStdScaleType.StdScale1To64InchIs1ft, "1/64\"=1'"),
+            (1.0 / 384.0, DxfStdScaleType.StdScale1To32InchIs1ft, "1/32\"=1'"),
+            (1.0 / 192.0, DxfStdScaleType.StdScale1To16InchIs1ft, "1/16\"=1'"),
+            (1.0 / 128.0, DxfStdScaleType.StdScale3To32InchIs1ft, "3/32\"=1'"),
+            (1.0 / 96.0, DxfStdScaleType.StdScale1To8InchIs1ft, "1/8\"=1'"),
+            (1.0 / 64.0, DxfStdScaleType.StdScale3To16InchIs1ft, "3/16\"=1'"),
+            (1.0 / 48.0, DxfStdScaleType.StdScale1To4InchIs1ft, "1/4\"=1'"),
+            (1.0 / 32.0, DxfStdScaleType.StdScale3To8InchIs1ft, "3/8\"=1'"),
+            (1.0 / 24.0, DxfStdScaleType.StdScale1To2InchIs1ft, "1/2\"=1'"),
+            (1.0 / 16.0, DxfStdScaleType.StdScale3To4InchIs1ft, "3/4\"=1'"),
+            (1.0 / 12.0, DxfStdScaleType.StdScale1InchIs1ft, "1\"=1'"),
+            (1.0 / 4.0, DxfStdScaleType.StdScale3InchIs1ft, "3\"=1'"),
+            (1.0 / 2.0, DxfStdScaleType.StdScale6InchIs1ft, "6\"=1'"),
+            (1.0, DxfStdScaleType.StdScale1ftIs1ft, "1'=1'"),
+        };
+
+        /// <summary>AutoCAD's standard scale of a ratio (metric and imperial); <see cref="DxfStdScaleType.ScaleToFit"/> for custom.</summary>
+        internal static DxfStdScaleType Standard(double paper, double drawing)
+        {
+            foreach ((double Ratio, DxfStdScaleType Type, string Label) entry in StandardScales)
+            {
+                if (SameRatio(paper, drawing, entry.Ratio, 1.0))
+                {
+                    return entry.Type;
                 }
             }
 
             return DxfStdScaleType.ScaleToFit;
         }
 
+        /// <summary>AutoCAD 2021's prompt label for a standard scale (e.g. <c>1:2</c>, <c>2:1</c>, <c>1/8"=1'</c>); null for Fit/unknown.</summary>
+        internal static string StandardScaleLabel(DxfStdScaleType type)
+        {
+            foreach ((double Ratio, DxfStdScaleType Type, string Label) entry in StandardScales)
+            {
+                if (entry.Type == type)
+                {
+                    return entry.Label;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>A media entry of AutoCAD 2021's <c>none_device</c>, with its exact display label, canonical name and margins.</summary>
+        internal sealed class NoneMediaEntry
+        {
+            internal NoneMediaEntry(CadPaper paper, string label, string canonicalName, bool isPixels)
+            {
+                Paper = paper;
+                Label = label;
+                CanonicalName = canonicalName;
+                IsPixels = isPixels;
+            }
+
+            internal CadPaper Paper { get; }
+            internal string Label { get; }
+            internal string CanonicalName { get; }
+            internal bool IsPixels { get; }
+        }
+
+        /// <summary>
+        /// AutoCAD 2021's 46 media sizes for <c>none_device</c> in exact listing order: Letter and Legal (6.35 mm margins),
+        /// ANSI and ARCH inch sheets (6.35 / 19.05 mm margins), ISO and 700mm metric sheets (7.5 / 20.0 mm margins), and
+        /// 6 pixel sizes (VGA to Sun Hi-Res).
+        /// </summary>
+        internal static IReadOnlyList<NoneMediaEntry> NoneDeviceMedia { get; } =
+            Array.AsReadOnly(
+                new[]
+                {
+                    NoneInch("Letter", 8.5, 11.0, 6.35, 6.35, "8.50", "11.00"),
+                    NoneInch("Legal", 8.5, 14.0, 6.35, 6.35, "8.50", "14.0"),
+                    NoneInch("ANSI A", 8.5, 11.0, 6.35, 19.05, "8.50", "11.00"),
+                    NoneInch("ANSI A", 11.0, 8.5, 6.35, 19.05, "11.00", "8.50"),
+                    NoneInch("ANSI B", 11.0, 17.0, 6.35, 19.05, "11.00", "17.00"),
+                    NoneInch("ANSI B", 17.0, 11.0, 6.35, 19.05, "17.00", "11.00"),
+                    NoneInch("ANSI C", 17.0, 22.0, 6.35, 19.05, "17.00", "22.00"),
+                    NoneInch("ANSI C", 22.0, 17.0, 6.35, 19.05, "22.00", "17.00"),
+                    NoneInch("ANSI D", 22.0, 34.0, 6.35, 19.05, "22.00", "34.00"),
+                    NoneInch("ANSI D", 34.0, 22.0, 6.35, 19.05, "34.00", "22.00"),
+                    NoneInch("ANSI E", 34.0, 44.0, 6.35, 19.05, "34.00", "44.00"),
+                    NoneInch("ANSI E", 44.0, 34.0, 6.35, 19.05, "44.00", "34.00"),
+                    NoneInch("ARCH C", 18.0, 24.0, 6.35, 19.05, "18.00", "24.00"),
+                    NoneInch("ARCH C", 24.0, 18.0, 6.35, 19.05, "24.00", "18.00"),
+                    NoneInch("ARCH D", 24.0, 36.0, 6.35, 19.05, "24.00", "36.00"),
+                    NoneInch("ARCH D", 36.0, 24.0, 6.35, 19.05, "36.00", "24.00"),
+                    NoneInch("ARCH E", 36.0, 48.0, 6.35, 19.05, "36.00", "48.00"),
+                    NoneInch("ARCH E", 48.0, 36.0, 6.35, 19.05, "48.00", "36.00"),
+                    NoneInch("ARCH E1", 30.0, 42.0, 6.35, 19.05, "30.00", "42.00"),
+                    NoneInch("ARCH E1", 42.0, 30.0, 6.35, 19.05, "42.00", "30.00"),
+                    NoneMm("ISO A4", 210.0, 297.0),
+                    NoneMm("ISO A4", 297.0, 210.0),
+                    NoneMm("ISO A3", 297.0, 420.0),
+                    NoneMm("ISO A3", 420.0, 297.0),
+                    NoneMm("ISO A2", 420.0, 594.0),
+                    NoneMm("ISO A2", 594.0, 420.0),
+                    NoneMm("ISO A1", 594.0, 841.0),
+                    NoneMm("ISO A1", 841.0, 594.0),
+                    NoneMm("ISO A0", 841.0, 1189.0),
+                    NoneMm("ISO A0", 1189.0, 841.0),
+                    NoneMm("ISO B5", 182.0, 237.0),
+                    NoneMm("ISO B5", 237.0, 182.0),
+                    NoneMm("ISO B4", 250.0, 354.0),
+                    NoneMm("ISO B4", 354.0, 250.0),
+                    NoneMm("ISO B2", 500.0, 707.0),
+                    NoneMm("ISO B2", 707.0, 500.0),
+                    NoneMm("ISO B1", 707.0, 1000.0),
+                    NoneMm("ISO B1", 1000.0, 707.0),
+                    NoneMm("ISO C5", 229.0, 162.0),
+                    NoneMm("700mm", 700.0, 1000.0),
+                    NonePixels("VGA", 480, 640),
+                    NonePixels("Super VGA", 600, 800),
+                    NonePixels("XGA", 768, 1024),
+                    NonePixels("Sun Standard", 900, 1152),
+                    NonePixels("XGA Hi-Res", 1200, 1600),
+                    NonePixels("Sun Hi-Res", 1280, 1600),
+                }
+            );
+
+        internal static NoneMediaEntry FindNoneMedia(string typed)
+        {
+            foreach (NoneMediaEntry entry in NoneDeviceMedia)
+            {
+                if (
+                    string.Equals(typed, entry.Label, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(typed, entry.Paper.Name, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(typed, entry.CanonicalName, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return entry;
+                }
+            }
+
+            return null;
+        }
+
+        private static NoneMediaEntry MatchNoneMedia(string canonical, CadPaper paper)
+        {
+            if (paper == null)
+            {
+                return null;
+            }
+
+            if (!string.IsNullOrEmpty(canonical))
+            {
+                foreach (NoneMediaEntry entry in NoneDeviceMedia)
+                {
+                    if (
+                        string.Equals(entry.CanonicalName, canonical.Trim(), StringComparison.OrdinalIgnoreCase)
+                        && entry.Paper.IsSameAs(paper)
+                    )
+                    {
+                        return entry;
+                    }
+                }
+            }
+
+            foreach (NoneMediaEntry entry in NoneDeviceMedia)
+            {
+                if (entry.Paper.IsSameAs(paper))
+                {
+                    return entry;
+                }
+            }
+
+            return null;
+        }
+
+        private static NoneMediaEntry NoneInch(
+            string name,
+            double widthInches,
+            double heightInches,
+            double sideMargin,
+            double topBottomMargin,
+            string widthText,
+            string heightText
+        )
+        {
+            var paper = new CadPaper(
+                name,
+                Math.Round(widthInches * 25.4, 6),
+                Math.Round(heightInches * 25.4, 6),
+                sideMargin,
+                topBottomMargin,
+                sideMargin,
+                topBottomMargin
+            );
+            string label = name + " (" + widthText + " x " + heightText + " Inches)";
+            string canonical = name.Replace(' ', '_') + "_(" + widthText + "_x_" + heightText + "_Inches)";
+            return new NoneMediaEntry(paper, label, canonical, false);
+        }
+
+        private static NoneMediaEntry NoneMm(string name, double width, double height)
+        {
+            var paper = new CadPaper(name, width, height, 7.5, 20.0, 7.5, 20.0);
+            return new NoneMediaEntry(paper, paper.Label, paper.CanonicalName, false);
+        }
+
+        private static NoneMediaEntry NonePixels(string name, int width, int height)
+        {
+            var paper = new CadPaper(name, width, height, 0.0, 0.0, 0.0, 0.0);
+            string w = width.ToString("0.00", CultureInfo.InvariantCulture);
+            string h = height.ToString("0.00", CultureInfo.InvariantCulture);
+            string label = name + " (" + w + " x " + h + " Pixels)";
+            string canonical = name.Replace(' ', '_') + "_(" + w + "_x_" + h + "_Pixels)";
+            return new NoneMediaEntry(paper, label, canonical, true);
+        }
+
         /// <summary>
         /// Writes the sheet's size (groups 44 and 45), layout limits and canonical name (group 4) to plot settings:
-        /// <see cref="DxfPlotSettings.CanonicalMediaName"/> only accepts names ending in <c>_MM)</c>, so an inch sheet
-        /// (such as <c>ARCH_full_bleed_D_(36.00_x_24.00_Inches)</c>) writes its millimetre size through the setter first
-        /// and then updates group 4 of <c>AcDbPlotSettings</c> to AutoCAD's canonical name.
+        /// <see cref="DxfPlotSettings.CanonicalMediaName"/> only accepts names ending in <c>_MM)</c>, so an inch or
+        /// <c>none_device</c> sheet writes its millimetre size through the setter first and then updates group 4 of
+        /// <c>AcDbPlotSettings</c> to AutoCAD's canonical name.
         /// </summary>
-        private static void WritePaper(DxfPlotSettings layout, CadPaper paper)
+        private static void WritePaper(DxfPlotSettings layout, CadPaper paper, string canonicalOverride)
         {
             string mmCanonical = paper.MmCanonicalName;
             layout.CanonicalMediaName = mmCanonical;
+            string canonical = canonicalOverride ?? paper.CanonicalName;
 
-            if (string.Equals(paper.CanonicalName, mmCanonical, StringComparison.Ordinal))
+            if (string.Equals(canonical, mmCanonical, StringComparison.Ordinal))
             {
                 return;
             }
@@ -1658,7 +2610,7 @@ namespace OpenCAD2D
             {
                 if (groups[i].TypeCode == 4)
                 {
-                    item.File.SetValueAt(item, i, paper.CanonicalName);
+                    item.File.SetValueAt(item, i, canonical);
                     return;
                 }
             }
