@@ -35,6 +35,16 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `MEASURE` now picks which end of an open curve to step from by arc length along the curve rather than Euclidean distance (`docs/presenter/editing.md`).
 - **FIXED.** `REVCLOUD Object` now honours `DELOBJ` (keeping the source when `0`, erasing it otherwise) and places the cloud on the current layer with current properties (`docs/presenter/editing.md`).
 - **FIXED.** `DIVIDE` and `MEASURE` now refuse locked-layer objects (`The object is on a locked layer.` / `*Invalid*`), treat open polylines with coincident ends as open, and re-prompt on empty Enter (`docs/presenter/editing.md`).
+- **FIXED.** `MATCHPROP` `Text` now copies `Rotation` across `TEXT`, `ATTDEF` and `MTEXT`, copies backwards/upside-down mirror flags (group `71`) between `TEXT`/`ATTDEF`, and copies `Width`, `Attachment`, `LineSpacingStyle`, `LineSpacingFactor` and background mask between `MTEXT` objects (`docs/presenter/editing.md`).
+
+- **FIXED.** `MATCHPROP` `Dimension` now includes `LEADER` and `TOLERANCE` (feature control frames) as both source and target, copying the dimension style name and replacing `DSTYLE` override extended data (`docs/presenter/editing.md`).
+
+- **FIXED.** `MATCHPROP` `Polyline` now supports heavy 2D `POLYLINE` (`DxfPolyline2d`) as both source and target alongside `LWPOLYLINE`, copying constant width to the header and every `VERTEX`, `Plinegen` and `Thickness` while keeping target widths when the source has varying widths (`docs/presenter/editing.md`).
+
+- **FIXED.** `MATCHPROP` `Viewport` no longer copies `Locked` (matching AutoCAD 2021) and now copies display on/off (`On`) and `ShadePlot` (`docs/presenter/editing.md`).
+
+- **FIXED.** Registered the `MATCHMODE` system variable (default `262143`, 18 AutoCAD bit flags synced with `MATCHPROP` `Settings` and `CadCommandSession.MatchProperties`); `MATCHPROP` now writes `Only one entity can be selected as source object.` when 2+ entities are pre-selected, writes `Destination object on a locked layer. Cannot be updated.` for each locked destination object, and prints `Current active settings:` with two spaces after the colon including `PlotStyle` on CTB drawings (`docs/presenter/editing.md`).
+
 - **FIXED.** `COPY`, `MIRROR`, `ROTATE` Copy and `SCALE` Copy now create a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description and preserved member order whenever every member of a selectable group is copied together (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects, writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
 - **FIXED.** `UNGROUP` and `GROUPEDIT` now write `Object is not a member of a group.`, loop `Select group or [Name]:` on non-member picks, accept hidden `Previous` (`Expects a point or ALL/Previous` / `Expects a point or Previous`), omit the trailing colon on `[Accept/Next] <Accept>`, and omit `<*A...>` when renaming an anonymous group (`docs/presenter/editing.md`).

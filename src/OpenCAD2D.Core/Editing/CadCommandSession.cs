@@ -360,11 +360,15 @@ namespace OpenCAD2D
         public CadOverkillSettings Overkill { get; set; } = new CadOverkillSettings();
 
         /// <summary>
-        /// Gets or sets the properties MATCHPROP copies, as the check boxes of its Property Settings dialog: every one until
-        /// changed, as in AutoCAD. With Layer alone left checked, MATCHPROP moves the objects to the source's layer and keeps
-        /// their colour.
+        /// Gets or sets the properties MATCHPROP copies, synchronised with AutoCAD's MATCHMODE system variable (default
+        /// 262143): every one until changed, as in AutoCAD. With Layer alone left checked, MATCHPROP moves the objects to the
+        /// source's layer and keeps their colour.
         /// </summary>
-        public CadMatchProperties MatchProperties { get; set; } = CadMatchProperties.All;
+        public CadMatchProperties MatchProperties
+        {
+            get => CadPropertyMatcher.FromMode(CadCommands.MatchMode(this));
+            set => Remembered[CadCommands.MatchModeKey] = CadPropertyMatcher.ToMode(value);
+        }
 
         /// <summary>
         /// Gets what the Block Attribute Manager of BATTMAN keeps from one run to the next, as its Settings dialog sets it:

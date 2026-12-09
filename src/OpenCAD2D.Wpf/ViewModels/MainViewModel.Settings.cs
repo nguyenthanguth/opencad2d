@@ -259,6 +259,7 @@ namespace OpenCAD2D.Wpf
             "INSUNITSDEFTARGET",
             "LAYLOCKFADECTL",
             "LISPINIT",
+            "MATCHMODE",
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
             "OLEQUALITY",
