@@ -653,11 +653,10 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "LIST", new[] { spline.Handle }, Enter);
             List<string> lines = session.History.ToList();
-            // LIST is right for the curve OpenCAD2D draws: 152.5 is AutoCAD 2021's area of the periodic spline through
-            // these four points. AutoCAD's own SPLINE fit-mode Close builds another curve and prints 151.8783 / 43.7485;
-            // that SPLINE Close difference is tracked in PROGRESS.md, not here.
-            int areaIndex = lines.IndexOf("                             Area: 152.5000");
-            int circumferenceIndex = lines.IndexOf("                    Circumference: 43.8086");
+            // AutoCAD 2021 (accoreconsole): SPLINE 0,20 10,20 10,30 0,30 Close <Enter> builds a non-periodic closed
+            // fit spline with seam tangent (9, -7)/sqrt(130), whose LIST prints Area 151.8783 and Circumference 43.7485.
+            int areaIndex = lines.IndexOf("                             Area: 151.8783");
+            int circumferenceIndex = lines.IndexOf("                    Circumference: 43.7485");
             Assert.True(areaIndex >= 0, "Expected Area line for closed planar spline.");
             Assert.True(circumferenceIndex > areaIndex, "Expected Circumference line immediately after Area.");
         }

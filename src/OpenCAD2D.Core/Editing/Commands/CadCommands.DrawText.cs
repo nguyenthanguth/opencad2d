@@ -692,13 +692,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Sets <c>$TEXTSTYLE</c> to <paramref name="set"/> (the table's own spelling) when it is not already current by
-        /// ordinal comparison against <see cref="CadTextStyleEditor.Current"/>, skipping the setter on headerless files
-        /// whose table spells Standard as <c>STANDARD</c>.
+        /// Sets <c>$TEXTSTYLE</c> to <paramref name="set"/> (the table's own spelling) when it differs from the stored
+        /// <c>$TEXTSTYLE</c> header variable (repairing a dangling header name absent from the style table) or from
+        /// <see cref="CadTextStyleEditor.Current"/> when the file has no <c>$TEXTSTYLE</c> variable (skipping the setter
+        /// on headerless drawings whose table spells Standard as <c>STANDARD</c>).
         /// </summary>
         private static void SetTextStyleTyped(CadCommandContext c, string set)
         {
-            string old = CadTextStyleEditor.Current(c.Database);
+            string old =
+                c.Database.GetHeader("$TEXTSTYLE") != null
+                    ? c.Database.Textstyle
+                    : CadTextStyleEditor.Current(c.Database);
 
             if (!string.Equals(set, old, StringComparison.Ordinal))
             {

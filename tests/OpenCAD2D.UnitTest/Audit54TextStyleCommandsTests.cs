@@ -469,5 +469,38 @@ namespace OpenCAD2D.UnitTest
             database.Textstyle = "Standard";
             Assert.Equal(0.2, database.Textsize, 6);
         }
+
+        [Fact]
+        public void TextStyleVariable_DanglingHeaderStyle_RewritesToStandard()
+        {
+            const string dxf =
+                "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1027\n9\n$TEXTSTYLE\n7\nFOO\n0\nENDSEC\n"
+                + "0\nSECTION\n2\nTABLES\n"
+                + "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nContinuous\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0\n0\nENDTAB\n"
+                + "0\nTABLE\n2\nLAYER\n70\n1\n0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nContinuous\n0\nENDTAB\n"
+                + "0\nTABLE\n2\nSTYLE\n70\n1\n0\nSTYLE\n2\nStandard\n70\n0\n40\n0\n41\n1\n50\n0\n71\n0\n42\n2.5\n3\ntxt\n4\n\n0\nENDTAB\n"
+                + "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n";
+
+            CadDocument varDoc = CadDocument.From(DxfDatabase.Parse(dxf), "dangling.dxf");
+            Assert.Equal("FOO", varDoc.Database.Textstyle);
+            Assert.Equal("Standard", CadTextStyleEditor.Current(varDoc.Database));
+
+            CadCommandSession varSession = Session(varDoc);
+            Run(varSession, "SETVAR", "TEXTSTYLE", "Standard");
+
+            Assert.False(varSession.IsRunning);
+            Assert.DoesNotContain(varSession.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.True(varDoc.CanUndo);
+            Assert.Equal("Standard", varDoc.Database.Textstyle);
+            varDoc.Undo();
+            Assert.Equal("FOO", varDoc.Database.Textstyle);
+
+            // TEXT Style also repairs the dangling header through SetTextStyleTyped.
+            CadDocument textDoc = CadDocument.From(DxfDatabase.Parse(dxf), "dangling-text.dxf");
+            CadCommandSession textSession = Session(textDoc);
+            Run(textSession, "TEXT", "S", "Standard", Esc);
+            Assert.True(textDoc.CanUndo);
+            Assert.Equal("Standard", textDoc.Database.Textstyle);
+        }
     }
 }
