@@ -237,7 +237,8 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// Whether the angles of a type, its groups 50 to 58, are written in degrees by the file and given in radians by
-        /// <c>entget</c>: ARC, HATCH, TEXT, MTEXT, ATTRIB, ATTDEF, INSERT, DIMENSION, POINT, VERTEX and VIEWPORT.
+        /// <c>entget</c> / <c>tblsearch</c> / <c>tblnext</c>: ARC, HATCH, TEXT, MTEXT, ATTRIB, ATTDEF, INSERT, DIMENSION,
+        /// POINT, VERTEX, VIEWPORT, VIEW and VPORT.
         /// </summary>
         internal static bool HasAngles(string type)
         {
@@ -254,11 +255,17 @@ namespace OpenCAD2D.Lisp
                 case "POINT":
                 case "VERTEX":
                 case "VIEWPORT":
+                case "VIEW":
+                case "VPORT":
                     return true;
                 default:
                     return false;
             }
         }
+
+        /// <summary>Whether a point group of a table record is stored as 2D in DXF and <c>tblsearch</c>/<c>tblnext</c>, and returned as 3D by <c>entget</c>.</summary>
+        internal static bool IsTable2DPoint(string type, int code) =>
+            (type == "VIEW" && code == 10) || (type == "VPORT" && code >= 10 && code <= 15);
 
         private static bool IsAngle(int code) => code >= 50 && code <= 58;
 
@@ -1980,10 +1987,12 @@ namespace OpenCAD2D.Lisp
                 switch (pair.Value)
                 {
                     case double[] point:
-                        // A HATCH's points (except its first elevation point) and an LWPOLYLINE's vertices (code 10) are 2D in DXF.
+                        // A HATCH's points (except its first elevation point), LWPOLYLINE vertices (code 10), VIEW center (10)
+                        // and VPORT 2D points (10..15) are 2D in DXF.
                         int length =
                             (type == "HATCH" && (code == 11 || (code == 10 && elevated)))
                             || (type == "LWPOLYLINE" && code == 10)
+                            || IsTable2DPoint(type, code)
                                 ? Math.Min(2, point.Length)
                                 : point.Length;
                         elevated |= code == 10;
