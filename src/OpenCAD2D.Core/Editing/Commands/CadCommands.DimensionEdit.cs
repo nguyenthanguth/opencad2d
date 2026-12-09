@@ -133,7 +133,7 @@ namespace OpenCAD2D
                         d.TextRotation = StoredTextRotation(d, textAngle);
                         break;
                     default:
-                        double oblique = Turned(angle - LineAngleOf(d));
+                        double oblique = Turned(d.Normal.Z < 0.0 ? LineAngleOf(d) - angle : angle - LineAngleOf(d));
 
                         if (d is DxfRotatedDimension rotated)
                         {
@@ -994,18 +994,16 @@ namespace OpenCAD2D
             {
                 case DxfRotatedDimension rotated when withLine:
                 {
-                    bool below = rotated.Normal.Z < 0.0;
-                    double rotation = below ? Math.PI - rotated.Rotation : rotated.Rotation;
-                    double oblique = below ? -ObliqueOf(rotated) : ObliqueOf(rotated);
-                    rotated.DimLinePoint = P3(LineUnder(P2(rotated.XLine2Point), rotation, oblique, at));
+                    rotated.DimLinePoint = P3(
+                        LineUnder(P2(rotated.XLine2Point), LineAngleOf(rotated), ObliqueOf(rotated), at)
+                    );
                     break;
                 }
                 case DxfAlignedDimension aligned when withLine:
                 {
                     GeoPoint2 a = P2(aligned.XLine1Point);
                     GeoPoint2 b = P2(aligned.XLine2Point);
-                    double oblique = aligned.Normal.Z < 0.0 ? -ObliqueOf(aligned) : ObliqueOf(aligned);
-                    aligned.DimLinePoint = P3(LineUnder(b, Math.Atan2(b.Y - a.Y, b.X - a.X), oblique, at));
+                    aligned.DimLinePoint = P3(LineUnder(b, Math.Atan2(b.Y - a.Y, b.X - a.X), ObliqueOf(aligned), at));
                     break;
                 }
                 case DxfPoint3AngularDimension three when withLine:

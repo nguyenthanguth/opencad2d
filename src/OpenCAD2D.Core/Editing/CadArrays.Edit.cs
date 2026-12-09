@@ -504,6 +504,10 @@ namespace OpenCAD2D
             Dictionary<string, DxfBlockReference> itemInserts = null;
             int neededPathGripItems = 0;
 
+            bool needPathItem10 = !array.Divide && array.Items > 1;
+            bool needPathLastRow = array.Rows > 1;
+            bool needPathRow1 = array.Rows > 2;
+
             if (readItems)
             {
                 DxfBlockReference arrayInsert =
@@ -534,11 +538,7 @@ namespace OpenCAD2D
             }
             else
             {
-                neededPathGripItems =
-                    1
-                    + (!array.Divide && array.Items > 1 ? 1 : 0)
-                    + (array.Rows > 1 ? 1 : 0)
-                    + (array.Rows > 2 ? 1 : 0);
+                neededPathGripItems = 1 + (needPathItem10 ? 1 : 0) + (needPathLastRow ? 1 : 0) + (needPathRow1 ? 1 : 0);
             }
 
             // The items, with their handles, matrices and any per-item overrides as the body keeps them.
@@ -562,7 +562,14 @@ namespace OpenCAD2D
                     !readItems
                     && !(
                         level == 0
-                        && ((index == 0 && (row == 0 || row == 1 || row == array.Rows - 1)) || (index == 1 && row == 0))
+                        && (
+                            (
+                                index == 0
+                                && (
+                                    row == 0 || (needPathRow1 && row == 1) || (needPathLastRow && row == array.Rows - 1)
+                                )
+                            ) || (needPathItem10 && index == 1 && row == 0)
+                        )
                     )
                 )
                 {
