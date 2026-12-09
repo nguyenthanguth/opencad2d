@@ -731,7 +731,9 @@ namespace OpenCAD2D
                     out CadArrayItem hitItem,
                     out DxfEntity hitSource,
                     out GeoPoint2 hitLocalPick,
-                    (item, source, localPick) => TryEntityKeyPoint(c, source, localPick, out _)
+                    // Any hit on a replaced item counts, so it is refused below even when its entity has no key point.
+                    (item, source, localPick) =>
+                        item.ReplacementBlock != null || TryEntityKeyPoint(c, source, localPick, out _)
                 )
             )
             {

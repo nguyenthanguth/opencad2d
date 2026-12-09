@@ -999,5 +999,39 @@ namespace OpenCAD2D.UnitTest
             Near(0.0, insert.Position.X);
             Near(0.0, insert.Position.Y);
         }
+
+        [Fact]
+        public void Nit35_ArrayEditKeyPoint_RefusesAPickOnAReplacementWithNoKeyPoint()
+        {
+            CadDocument document = WithLine(0, 0, 10, 0, out string line);
+            Start(document, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COU", "3", "1", "S", "20", "10", "X");
+            DxfBlockReference insert = TheArray(document);
+            string arrHandle = insert.Handle;
+
+            // Replace item 1 with an ellipse centred (25, 0), half axes 4 and 3: an ellipse has no key point.
+            Start(document, "ELLIPSE", "C", P(-30, 0), P(-26, 0), P(-30, 3));
+            DxfEllipse ellipse = All<DxfEllipse>(document.ModelSpace).Single();
+            Start(
+                document,
+                "ARRAYEDIT",
+                new[] { arrHandle },
+                "REP",
+                new[] { ellipse.Handle },
+                Enter,
+                P(-30, 0),
+                P(25, 0),
+                Enter,
+                "X"
+            );
+
+            CadCommandSession session = Start(document, "ARRAYEDIT", new[] { arrHandle }, "B", "K");
+            int before = session.History.Count;
+            Run(session, P(25, 3));
+            Assert.Contains(
+                "A key point on the source object of the array must be specified.",
+                session.History.Skip(before)
+            );
+            Assert.Equal("Specify base point or [Key point] :", session.PromptText);
+        }
     }
 }
