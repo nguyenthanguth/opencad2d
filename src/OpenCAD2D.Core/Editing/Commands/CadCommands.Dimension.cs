@@ -4317,6 +4317,8 @@ namespace OpenCAD2D
                     dimension.TextPosition = recorded.Value;
                     dimension.UsingDefaultTextPosition = true;
                 }
+
+                UpdateFittedArcPoint(dimension, picture);
             }
 
             double measured = dimension.RecordedMeasurement;
@@ -4324,6 +4326,52 @@ namespace OpenCAD2D
             if (!double.IsNaN(measured) && !double.IsInfinity(measured))
             {
                 dimension.WriteMeasurement(measured);
+            }
+        }
+
+        /// <summary>
+        /// Updates an angular or arc length dimension's default arc point (group 10) between one third and two thirds of
+        /// its sweep when <see cref="Redraw(DxfDimension, DxfDatabase, HashSet{string})"/> changes whether the words fit
+        /// between the extension lines, matching AutoCAD 2021 on <c>-DIMSTYLE Apply</c>, <c>DIMOVERRIDE</c>, and
+        /// <c>DIMTEDIT</c> justification.
+        /// </summary>
+        private static void UpdateFittedArcPoint(DxfDimension dimension, List<DxfEntity> picture)
+        {
+            switch (dimension)
+            {
+                case DxfArcDimension arcLength:
+                {
+                    GeoPoint3? fitted = FittedArcPoint(arcLength.ArcPoint, picture);
+
+                    if (fitted.HasValue)
+                    {
+                        arcLength.ArcPoint = fitted.Value;
+                    }
+
+                    break;
+                }
+                case DxfPoint3AngularDimension three:
+                {
+                    GeoPoint3? fitted = FittedArcPoint(three.ArcPoint, picture);
+
+                    if (fitted.HasValue)
+                    {
+                        three.ArcPoint = fitted.Value;
+                    }
+
+                    break;
+                }
+                case DxfLineAngularDimension2 two:
+                {
+                    GeoPoint3? fitted = FittedArcPoint(two.ArcPoint, picture);
+
+                    if (fitted.HasValue)
+                    {
+                        two.ArcPoint = fitted.Value;
+                    }
+
+                    break;
+                }
             }
         }
 

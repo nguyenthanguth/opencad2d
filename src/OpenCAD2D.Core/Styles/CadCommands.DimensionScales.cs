@@ -25,29 +25,57 @@ namespace OpenCAD2D
             "Dimtxt",
         };
 
-        /// <summary>How an angular dimension's arc stands in a picture: where it starts, its sweep, and whether the words stand outside it.</summary>
+        /// <summary>
+        /// Where an angular or arc length dimension's default arc point (group 10) stands for a picture: one third of the way
+        /// round when the words fit in the middle or toward the second ray, two thirds when they go outside or beside the first
+        /// ray.
+        /// </summary>
         private sealed class ArcFit
         {
-            internal ArcFit(GeoPoint2 vertex, double from, double sweep, bool outside)
+            internal ArcFit(GeoPoint2 oneThird, GeoPoint2 twoThirds, bool useTwoThirds, double tolerance)
             {
-                Vertex = vertex;
-                From = from;
-                Sweep = sweep;
-                Outside = outside;
+                OneThird = oneThird;
+                TwoThirds = twoThirds;
+                UseTwoThirds = useTwoThirds;
+                Tolerance = tolerance;
             }
 
-            internal GeoPoint2 Vertex { get; }
+            internal GeoPoint2 OneThird { get; }
 
-            internal double From { get; }
+            internal GeoPoint2 TwoThirds { get; }
 
-            internal double Sweep { get; }
+            internal bool UseTwoThirds { get; }
 
-            internal bool Outside { get; }
+            internal double Tolerance { get; }
+
+            internal GeoPoint3? Fit(GeoPoint3 arc)
+            {
+                GeoPoint2 current = P2(arc);
+
+                if ((current - OneThird).Length > Tolerance && (current - TwoThirds).Length > Tolerance)
+                {
+                    return null;
+                }
+
+                GeoPoint2 target = UseTwoThirds ? TwoThirds : OneThird;
+                return new GeoPoint3(target.X, target.Y, arc.Z);
+            }
         }
 
-        // The fit of the arc of each angular picture, by its words.
+        // The fit of the arc of each angular or arc length picture, by its words.
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DxfMText, ArcFit> ArcFits =
             new System.Runtime.CompilerServices.ConditionalWeakTable<DxfMText, ArcFit>();
+
+        /// <summary>
+        /// Returns the fitted default arc point (group 10) for <paramref name="arc"/> from <paramref name="picture"/>'s
+        /// recorded <see cref="ArcFit"/> when <paramref name="arc"/> sits at one third or two thirds of the sweep; null
+        /// otherwise (leaving a grip-placed arc point untouched).
+        /// </summary>
+        private static GeoPoint3? FittedArcPoint(GeoPoint3 arc, List<DxfEntity> picture)
+        {
+            DxfMText words = picture.OfType<DxfMText>().FirstOrDefault();
+            return words != null && ArcFits.TryGetValue(words, out ArcFit fit) ? fit.Fit(arc) : null;
+        }
 
         /// <summary>
         /// Gives the context of an angular dimension at a scale its arc point as AutoCAD 2021 writes it: where the record's stands
@@ -73,29 +101,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            DxfMText words = picture.OfType<DxfMText>().FirstOrDefault();
+            GeoPoint3? fitted = FittedArcPoint(arc, picture);
 
-            if (words == null || !ArcFits.TryGetValue(words, out ArcFit fit) || !(fit.Sweep > 1E-12))
+            if (fitted.HasValue)
             {
-                return;
+                dimension.SetDimensionArc(key, fitted.Value);
             }
-
-            GeoVector2 out2 = P2(arc) - fit.Vertex;
-            double radius = out2.Length;
-            double turned = Math.Atan2(out2.Y, out2.X) - fit.From;
-            turned -= 2.0 * Math.PI * Math.Floor(turned / (2.0 * Math.PI));
-            double kept = turned / fit.Sweep;
-
-            if (!(radius > 1E-12) || (Math.Abs(kept - 1.0 / 3.0) > 1E-6 && Math.Abs(kept - 2.0 / 3.0) > 1E-6))
-            {
-                return;
-            }
-
-            double at = fit.From + fit.Sweep * (fit.Outside ? 2.0 / 3.0 : 1.0 / 3.0);
-            dimension.SetDimensionArc(
-                key,
-                new GeoPoint3(fit.Vertex.X + Math.Cos(at) * radius, fit.Vertex.Y + Math.Sin(at) * radius, arc.Z)
-            );
         }
 
         /// <summary>Gets one over an annotation scale's ratio when it is a finite number above nought.</summary>

@@ -1937,8 +1937,9 @@ namespace OpenCAD2D
             else if (style.Dimtix)
             {
                 textInside = true;
-                arrowsInside = true;
-                arrowsLeftOut = needBoth > room && style.Dimsoxd;
+                bool arrowsFit = needArrows <= room;
+                arrowsInside = !arcLength || !onInside || arrowsFit;
+                arrowsLeftOut = (arcLength ? !arrowsFit : needBoth > room) && style.Dimsoxd;
             }
             else if ((needInBetween + bothExtra <= roomBetween) || pastBoth)
             {
@@ -2351,8 +2352,7 @@ namespace OpenCAD2D
                     // sweep (the arrowhead in at 75, the break ending 2.9 degrees short of it).
                     if (
                         arcLength
-                        && !turned.HasValue
-                        && (style.Dimjust == 1 || style.Dimjust == 2)
+                        && ((!turned.HasValue && (style.Dimjust == 1 || style.Dimjust == 2)) || style.Dimtix)
                         && CutsArrows(
                             breakFrom,
                             breakTo,
@@ -2365,6 +2365,7 @@ namespace OpenCAD2D
                     )
                     {
                         arrowsInside = false;
+                        arrowsLeftOut = style.Dimtix && style.Dimsoxd;
                         breakFrom = 0.0;
                         breakTo = 0.0;
                     }
