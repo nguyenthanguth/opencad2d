@@ -669,7 +669,7 @@ namespace OpenCAD2D
             }
 
             DxfOsnapPointRef last = reference.LastPointReference;
-            DxfEntity lastObject = last?.ObjectHandle == null ? null : document.FindEntity(last.ObjectHandle);
+            DxfEntity lastObject = last?.ObjectHandle == null ? null : LiveEntity(document, last.ObjectHandle);
             GeoPoint3? from =
                 lastObject == null ? null
                 : last.OsnapType == DxfOsnapType.Intersection || last.OsnapType == DxfOsnapType.ApparentIntersection
@@ -1490,11 +1490,64 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>Wraps every non-null reference in <paramref name="references"/> with <paramref name="viewport"/> when non-null.</summary>
+        internal static DxfOsnapPointRef[] WithViewport(DxfOsnapPointRef[] references, DxfViewport viewport)
+        {
+            if (viewport == null || references == null)
+            {
+                return references;
+            }
+
+            var wrapped = new DxfOsnapPointRef[references.Length];
+
+            for (int i = 0; i < references.Length; i++)
+            {
+                wrapped[i] = references[i]?.WithViewport(viewport.Handle);
+            }
+
+            return wrapped;
+        }
+
         /// <summary>
-        /// The viewport the references of a linear or an aligned dimension on a layout were all snapped through, as AutoCAD 2021
-        /// ties one (trans-spatial association); null where a reference was not snapped through one, or through another, or the
-        /// dimension is of another kind (AutoCAD leaves a dimension with a point of the sheet and a point through a viewport
-        /// tied to nothing, and measures it on the sheet).
+        /// Point 0 reference of a trans-spatial ordinate dimension: tied to the viewport itself (<c>72=0, 331=vp, 73=0</c>)
+        /// so the ordinate origin tracks the model UCS origin shown through that viewport, as AutoCAD 2021 writes it.
+        /// </summary>
+        internal static DxfOsnapPointRef OrdinateOrigin(DxfViewport viewport) =>
+            new DxfOsnapPointRef(
+                0,
+                DxfOsnapType.None,
+                viewport.Handle,
+                0,
+                0,
+                0.0,
+                GeoPoint3.Origin,
+                null,
+                0,
+                0,
+                null,
+                null
+            );
+
+        /// <summary>The model UCS origin of a viewport mapped to paper space.</summary>
+        internal static GeoPoint3 ModelUcsOriginOnSheet(DxfViewport viewport) =>
+            OnSheet(viewport, viewport.UcsPerViewport ? viewport.Ucs.Origin : GeoPoint3.Origin);
+
+        /// <summary>The paper-to-model scale ratio of a viewport (<c>Height / ViewHeight</c>), or 1 when not trans-spatial.</summary>
+        internal static double ViewportScale(DxfViewport viewport) =>
+            viewport != null && viewport.Height > 0.0 && viewport.ViewHeight > 0.0
+                ? viewport.Height / viewport.ViewHeight
+                : 1.0;
+
+        /// <summary>The trans-spatial linear scale factor (<c>-ViewHeight / Height</c>) for a viewport, or null when invalid.</summary>
+        internal static double? TransSpaceDimlfac(DxfViewport viewport) =>
+            viewport != null && viewport.Height > 0.0 && viewport.ViewHeight > 0.0
+                ? -viewport.ViewHeight / viewport.Height
+                : (double?)null;
+
+        /// <summary>
+        /// The viewport the references of a dimension on a layout were all snapped through, as AutoCAD 2021 ties one
+        /// (trans-spatial association); null where a reference was not snapped through one, or through another (AutoCAD leaves
+        /// a dimension with a point of the sheet and a point through a viewport tied to nothing, and measures it on the sheet).
         /// </summary>
         private static DxfViewport ThroughOne(
             CadDocument document,
@@ -1502,15 +1555,44 @@ namespace OpenCAD2D
             IReadOnlyList<DxfOsnapPointRef> references
         )
         {
-            if (!(dimension is DxfRotatedDimension || dimension is DxfAlignedDimension))
+            if (!(dimension is DxfDimension))
             {
                 return null;
             }
 
-            string handle = references[0].ViewportHandle;
+            string handle = null;
 
             foreach (DxfOsnapPointRef reference in references)
             {
+                if (reference.ViewportHandle != null)
+                {
+                    handle = reference.ViewportHandle;
+                    break;
+                }
+            }
+
+            if (handle == null)
+            {
+                return null;
+            }
+
+            foreach (DxfOsnapPointRef reference in references)
+            {
+                if (
+                    dimension is DxfOrdinateDimension
+                    && reference.PointIndex == 0
+                    && reference.OsnapType == DxfOsnapType.None
+                    && reference.ViewportHandle == null
+                )
+                {
+                    if (!string.Equals(reference.ObjectHandle, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return null;
+                    }
+
+                    continue;
+                }
+
                 if (
                     reference.ViewportHandle == null
                     || !string.Equals(reference.ViewportHandle, handle, StringComparison.OrdinalIgnoreCase)
@@ -1527,17 +1609,38 @@ namespace OpenCAD2D
         /// Gives a dimension tied through a viewport the size of the model as AutoCAD 2021 does: its DIMLFAC the negative of the
         /// viewport's scale over one (-2 for a viewport at 1:2, which a dimension of 50 on the sheet shows as 100), kept in the
         /// extended data AutoCAD names ACAD_DIMASSOC_OVERRIDDEN_DIMLFAC (0, none of the user's), ACAD_DIMASSOC_CALC_DIMLFAC and
-        /// ACAD_DIMASSOC_DIMLFAC. False where the dimension has that one already; its picture is not drawn again.
+        /// ACAD_DIMASSOC_DIMLFAC. Angular dimensions do not scale with DIMLFAC. False where the dimension already has that
+        /// scale and extended data; its picture is not drawn again.
         /// </summary>
         private static bool ScaleThrough(DxfDimension dimension, DxfViewport viewport)
         {
-            double factor = -viewport.ViewHeight / viewport.Height;
+            if (dimension is DxfPoint3AngularDimension || dimension is DxfLineAngularDimension2)
+            {
+                return false;
+            }
 
-            if (
-                !(viewport.Height > 0.0)
-                || !(viewport.ViewHeight > 0.0)
-                || Math.Abs(dimension.Dimlfac - factor) <= Math.Abs(factor) * Tolerance.Default.EqualVector
-            )
+            double? computed = TransSpaceDimlfac(viewport);
+
+            if (!computed.HasValue)
+            {
+                return false;
+            }
+
+            double factor = computed.Value;
+            bool sameFactor = Math.Abs(dimension.Dimlfac - factor) <= Math.Abs(factor) * Tolerance.Default.EqualVector;
+            IReadOnlyList<DxfTypedValue> existing = dimension.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");
+            bool sameXData =
+                existing != null
+                && existing.Count >= 2
+                && double.TryParse(
+                    existing[1].Value,
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out double stored
+                )
+                && Math.Abs(stored - factor) <= Math.Abs(factor) * Tolerance.Default.EqualVector;
+
+            if (sameFactor && sameXData)
             {
                 return false;
             }
@@ -1553,7 +1656,32 @@ namespace OpenCAD2D
                 new DxfTypedValue(1001, "ACAD_DIMASSOC_DIMLFAC"),
                 new DxfTypedValue(1040, text),
             };
-            return true;
+            return !sameFactor;
+        }
+
+        /// <summary>
+        /// Runs <paramref name="change"/> (such as <c>-DIMSTYLE Apply</c>, <c>DIMUPDATE</c> or <c>DIMOVERRIDE Clear</c>) and,
+        /// when <paramref name="dimension"/> is a trans-spatial associative dimension, updates its viewport
+        /// <see cref="DxfDimension.Dimlfac"/> (<see cref="ScaleThrough"/>) and re-places it against the viewport's current
+        /// scale and view, as AutoCAD 2021 does (matching <c>DIMREGEN</c> for that dimension).
+        /// </summary>
+        internal static void RefreshTransSpace(CadDocument document, DxfDimension dimension, Action change)
+        {
+            double? oldDimlfac =
+                dimension?.DimAssoc?.IsTransSpace == true && dimension.Dimlfac < 0.0
+                    ? dimension.Dimlfac
+                    : (double?)null;
+            change();
+
+            if (dimension?.DimAssoc?.IsTransSpace == true)
+            {
+                FollowOne(
+                    document,
+                    dimension,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase),
+                    previousDimlfac: oldDimlfac
+                );
+            }
         }
 
         /// <summary>
@@ -1564,11 +1692,13 @@ namespace OpenCAD2D
         internal static List<CadEditRecord> Follow(
             CadDocument document,
             IReadOnlyList<CadEditRecord> planned,
-            IReadOnlyList<CadEditRecord> made
+            IReadOnlyList<CadEditRecord> made,
+            List<string> notices = null
         )
         {
             var followed = new List<CadEditRecord>();
             var edited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> mirrored = null;
             var dimensions = new SortedSet<string>(StringComparer.Ordinal);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
@@ -1591,7 +1721,6 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            edited.Add(record.Handle);
                             break;
                         case CadEditRecordKind.Erased:
                             break;
@@ -1604,6 +1733,28 @@ namespace OpenCAD2D
                     if (entity == null)
                     {
                         continue;
+                    }
+
+                    // Property edits on a dimension itself (color, layer, dimstyle, overrides) never move its tied
+                    // origins and must not trigger follow or disassociate a trans-spatial dimension before DIMREGEN.
+                    if (record.Kind == CadEditRecordKind.PropertyChanged && entity is DxfDimension)
+                    {
+                        continue;
+                    }
+
+                    if (record.Kind != CadEditRecordKind.Erased)
+                    {
+                        if (
+                            record.Kind == CadEditRecordKind.Transformed
+                            && string.Equals(record.Property, "Mirror", StringComparison.OrdinalIgnoreCase)
+                        )
+                        {
+                            (mirrored ?? (mirrored = new HashSet<string>(StringComparer.OrdinalIgnoreCase))).Add(
+                                record.Handle
+                            );
+                        }
+
+                        edited.Add(record.Handle);
                     }
 
                     // A dimension tied through a viewport follows the view of the viewport only at DIMREGEN, as AutoCAD 2021's
@@ -1635,7 +1786,7 @@ namespace OpenCAD2D
                 }
 
                 string space = document.FindSpace(handle)?.Name;
-                string said = FollowOne(document, dimension, edited);
+                string said = FollowOne(document, dimension, edited, notices, mirrored);
 
                 if (said != null)
                 {
@@ -1769,6 +1920,235 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Captures the world points of every associative dimension's <see cref="DxfOsnapType.StartPoint"/> and
+        /// <see cref="DxfOsnapType.Endpoint"/> reference tied to <paramref name="entity"/> before BREAK splits it into two
+        /// pieces, so <see cref="TransferBreakEnds"/> can re-tie any endpoint that moved onto the new piece.
+        /// </summary>
+        internal static Dictionary<string, Dictionary<int, GeoPoint3>> CaptureBreakEnds(
+            CadDocument document,
+            DxfEntity entity
+        )
+        {
+            if (entity == null || string.IsNullOrEmpty(entity.Handle))
+            {
+                return null;
+            }
+
+            Dictionary<string, Dictionary<int, GeoPoint3>> captured = null;
+
+            foreach (string reactor in entity.GetPersistentReactorIds())
+            {
+                if (
+                    !document.Database.TryGetObject(reactor, out DxfDBObject found)
+                    || !(found is DxfDimAssoc assoc)
+                    || assoc.DimensionHandle == null
+                    || !(document.FindEntity(assoc.DimensionHandle) is DxfDimension dimension)
+                    || dimension.DimAssoc == null
+                )
+                {
+                    continue;
+                }
+
+                foreach (DxfOsnapPointRef reference in dimension.DimAssoc.PointReferences)
+                {
+                    if (
+                        !string.Equals(reference.ObjectHandle, entity.Handle, StringComparison.OrdinalIgnoreCase)
+                        || (
+                            reference.OsnapType != DxfOsnapType.StartPoint
+                            && reference.OsnapType != DxfOsnapType.Endpoint
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    GeoPoint3? at = Evaluate(reference, entity);
+
+                    if (!at.HasValue)
+                    {
+                        continue;
+                    }
+
+                    captured = captured ?? new Dictionary<string, Dictionary<int, GeoPoint3>>(StringComparer.Ordinal);
+
+                    if (!captured.TryGetValue(dimension.Handle, out Dictionary<int, GeoPoint3> points))
+                    {
+                        points = new Dictionary<int, GeoPoint3>();
+                        captured[dimension.Handle] = points;
+                    }
+
+                    points[reference.PointIndex] = at.Value;
+                }
+            }
+
+            return captured;
+        }
+
+        /// <summary>
+        /// After BREAK keeps the first piece on <paramref name="keptFirst"/> and appends <paramref name="added"/>, transfers
+        /// any endpoint reference captured by <see cref="CaptureBreakEnds"/> whose point left <paramref name="keptFirst"/>
+        /// onto the new piece that now holds that endpoint (matching AutoCAD 2021).
+        /// </summary>
+        internal static void TransferBreakEnds(
+            CadDocument document,
+            DxfEntity keptFirst,
+            IReadOnlyList<DxfCurve> added,
+            Dictionary<string, Dictionary<int, GeoPoint3>> captured
+        )
+        {
+            if (keptFirst == null || added == null || added.Count == 0 || captured == null || captured.Count == 0)
+            {
+                return;
+            }
+
+            double least = Tolerance.Default.EqualPoint;
+            var handles = new List<string>(captured.Keys);
+            handles.Sort(StringComparer.Ordinal);
+
+            foreach (string dimHandle in handles)
+            {
+                if (!(document.FindEntity(dimHandle) is DxfDimension dimension) || dimension.DimAssoc == null)
+                {
+                    continue;
+                }
+
+                Dictionary<int, GeoPoint3> oldPoints = captured[dimHandle];
+                IReadOnlyList<DxfOsnapPointRef> existing = dimension.DimAssoc.PointReferences;
+                var updated = new List<DxfOsnapPointRef>(existing.Count);
+                bool changed = false;
+
+                foreach (DxfOsnapPointRef reference in existing)
+                {
+                    if (
+                        oldPoints.TryGetValue(reference.PointIndex, out GeoPoint3 oldPt)
+                        && string.Equals(reference.ObjectHandle, keptFirst.Handle, StringComparison.OrdinalIgnoreCase)
+                    )
+                    {
+                        GeoPoint3? onFirst = Evaluate(reference, keptFirst);
+
+                        if (!onFirst.HasValue || Distance(onFirst.Value, oldPt) > least)
+                        {
+                            DxfOsnapPointRef moved = FindBrokenEndOn(added, reference, oldPt, least);
+
+                            if (moved != null)
+                            {
+                                updated.Add(moved);
+                                changed = true;
+                                continue;
+                            }
+                        }
+                    }
+
+                    updated.Add(reference);
+                }
+
+                if (changed)
+                {
+                    dimension.SetDimAssoc(updated);
+                }
+            }
+        }
+
+        /// <summary>Finds an endpoint on one of the pieces appended by BREAK that matches <paramref name="oldPt"/>, preserving viewport and last-point links.</summary>
+        private static DxfOsnapPointRef FindBrokenEndOn(
+            IReadOnlyList<DxfCurve> added,
+            DxfOsnapPointRef original,
+            GeoPoint3 oldPt,
+            double least
+        )
+        {
+            var pt2 = new GeoPoint2(oldPt.X, oldPt.Y);
+
+            foreach (DxfCurve piece in added)
+            {
+                DxfOsnapPointRef replacement = null;
+
+                switch (piece)
+                {
+                    case DxfLine line:
+                        if (Distance(oldPt, line.StartPoint) <= least)
+                        {
+                            replacement = new DxfOsnapPointRef(
+                                original.PointIndex,
+                                DxfOsnapType.StartPoint,
+                                line.Handle,
+                                0,
+                                0.0,
+                                line.StartPoint,
+                                null
+                            );
+                        }
+                        else if (Distance(oldPt, line.EndPoint) <= least)
+                        {
+                            replacement = new DxfOsnapPointRef(
+                                original.PointIndex,
+                                DxfOsnapType.Endpoint,
+                                line.Handle,
+                                0,
+                                1.0,
+                                line.EndPoint,
+                                null
+                            );
+                        }
+
+                        break;
+                    case DxfArc arc:
+                        if (Distance(oldPt, arc.StartPoint) <= least)
+                        {
+                            replacement = new DxfOsnapPointRef(
+                                original.PointIndex,
+                                DxfOsnapType.StartPoint,
+                                arc.Handle,
+                                0,
+                                arc.StartAngle,
+                                arc.StartPoint,
+                                null
+                            );
+                        }
+                        else if (Distance(oldPt, arc.EndPoint) <= least)
+                        {
+                            replacement = new DxfOsnapPointRef(
+                                original.PointIndex,
+                                DxfOsnapType.Endpoint,
+                                arc.Handle,
+                                0,
+                                arc.EndAngle,
+                                arc.EndPoint,
+                                null
+                            );
+                        }
+
+                        break;
+                    case DxfPolyline polyline:
+                        replacement = OnPolyline(
+                            original.PointIndex,
+                            new CadSnapResult(CadSnapKind.Endpoint, pt2, polyline.Handle),
+                            polyline,
+                            oldPt
+                        );
+                        break;
+                }
+
+                if (replacement != null)
+                {
+                    if (original.ViewportHandle != null)
+                    {
+                        replacement = replacement.WithViewport(original.ViewportHandle);
+                    }
+
+                    if (original.LastPointReference != null)
+                    {
+                        replacement = WithLast(replacement, original.LastPointReference, null);
+                    }
+
+                    return replacement;
+                }
+            }
+
+            return null;
+        }
+
         /// <summary>Ties a dimension to references given anew, as DIMREASSOCIATE does, and moves its points to where they say.</summary>
         internal static void Reassociate(
             CadDocument document,
@@ -1796,12 +2176,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The AutoCAD 2021 command-line notice when one or more associative ties are dropped from a dimension:
+        /// <c>"Dimension disassociated."</c> when no ties remain, <c>"Dimension extension disassociated."</c> when one tie
+        /// drops while others remain, or <c>"&lt;N&gt; dimension extensions disassociated."</c> when several drop while others
+        /// remain; null when nothing was dropped.
+        /// </summary>
+        internal static string DisassociatedNotice(int dropped, int remaining) =>
+            dropped <= 0 ? null
+            : remaining == 0 ? "Dimension disassociated."
+            : dropped == 1 ? "Dimension extension disassociated."
+            : dropped.ToString(CultureInfo.InvariantCulture) + " dimension extensions disassociated.";
+
+        /// <summary>
         /// Follows one dimension: "Moved" where its points moved, "Untied" where it was untied, null where nothing changed. A
         /// reference AutoCAD cannot place again (<see cref="Lost"/>) is dropped once an object of the dimension changed, and the
         /// second point of an angle of a circle (<see cref="CircleAngle"/>) is placed again only then: AutoCAD 2021 writes it
         /// where it does not stand, and ties it so without moving it.
         /// </summary>
-        private static string FollowOne(CadDocument document, DxfDimension dimension, ISet<string> edited)
+        private static string FollowOne(
+            CadDocument document,
+            DxfDimension dimension,
+            ISet<string> edited,
+            List<string> notices = null,
+            ISet<string> mirrored = null,
+            double? previousDimlfac = null
+        )
         {
             IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
             bool itselfEdited = edited.Contains(dimension.Handle);
@@ -1810,26 +2209,26 @@ namespace OpenCAD2D
             foreach (DxfOsnapPointRef reference in references)
             {
                 objectsEdited |=
-                    document.FindEntity(reference.ObjectHandle) == null
+                    LiveEntity(document, reference.ObjectHandle) == null
                     || edited.Contains(reference.ObjectHandle)
                     || (
                         reference.IntersectionObjectHandle != null
                         && (
-                            document.FindEntity(reference.IntersectionObjectHandle) == null
+                            LiveEntity(document, reference.IntersectionObjectHandle) == null
                             || edited.Contains(reference.IntersectionObjectHandle)
                         )
                     )
                     || (
                         reference.LastPointReference?.ObjectHandle != null
                         && (
-                            document.FindEntity(reference.LastPointReference.ObjectHandle) == null
+                            LiveEntity(document, reference.LastPointReference.ObjectHandle) == null
                             || edited.Contains(reference.LastPointReference.ObjectHandle)
                         )
                     )
                     || (
                         reference.LastPointReference?.IntersectionObjectHandle != null
                         && (
-                            document.FindEntity(reference.LastPointReference.IntersectionObjectHandle) == null
+                            LiveEntity(document, reference.LastPointReference.IntersectionObjectHandle) == null
                             || edited.Contains(reference.LastPointReference.IntersectionObjectHandle)
                         )
                     );
@@ -1841,29 +2240,32 @@ namespace OpenCAD2D
             var objects = new Dictionary<int, DxfEntity>();
 
             DxfViewport through = null;
+            bool refsChanged = false;
 
-            foreach (DxfOsnapPointRef reference in references)
+            foreach (DxfOsnapPointRef rawReference in references)
             {
-                DxfEntity entity = document.FindEntity(reference.ObjectHandle);
+                DxfOsnapPointRef reference = SwapMirroredArcEnd(document, rawReference, mirrored, out bool swapped);
+                refsChanged |= swapped;
+                DxfEntity entity = LiveEntity(document, reference.ObjectHandle);
                 DxfViewport viewport =
                     reference.ViewportHandle == null
                         ? null
-                        : document.FindEntity(reference.ViewportHandle) as DxfViewport;
+                        : LiveEntity(document, reference.ViewportHandle) as DxfViewport;
 
                 // The viewport, second intersection object, or last-point object erased unties the point, as the object erased does.
                 if (
                     entity == null
                     || (
                         reference.IntersectionObjectHandle != null
-                        && document.FindEntity(reference.IntersectionObjectHandle) == null
+                        && LiveEntity(document, reference.IntersectionObjectHandle) == null
                     )
                     || (
                         reference.LastPointReference?.ObjectHandle != null
-                        && document.FindEntity(reference.LastPointReference.ObjectHandle) == null
+                        && LiveEntity(document, reference.LastPointReference.ObjectHandle) == null
                     )
                     || (
                         reference.LastPointReference?.IntersectionObjectHandle != null
-                        && document.FindEntity(reference.LastPointReference.IntersectionObjectHandle) == null
+                        && LiveEntity(document, reference.LastPointReference.IntersectionObjectHandle) == null
                     )
                     || (reference.ViewportHandle != null && viewport == null)
                     || (objectsEdited && Lost(reference, entity))
@@ -1876,6 +2278,21 @@ namespace OpenCAD2D
 
                 if (!objectsEdited && (Lost(reference, entity) || (circleAngle && reference.PointIndex == 1)))
                 {
+                    continue;
+                }
+
+                // Point 0 of a trans-spatial ordinate dimension tracks the viewport's model UCS origin on paper.
+                if (
+                    dimension is DxfOrdinateDimension
+                    && reference.PointIndex == 0
+                    && reference.OsnapType == DxfOsnapType.None
+                    && viewport == null
+                    && entity is DxfViewport originViewport
+                )
+                {
+                    points[0] = ModelUcsOriginOnSheet(originViewport);
+                    objects[0] = originViewport;
+                    through = originViewport ?? through;
                     continue;
                 }
 
@@ -1900,23 +2317,67 @@ namespace OpenCAD2D
                 }
             }
 
-            if (kept.Count == 0 || (itselfEdited && !OnItsPoints(dimension, points)))
+            if (itselfEdited && kept.Count > 0)
+            {
+                double least = Tolerance.Default.EqualPoint;
+                var stayed = new List<DxfOsnapPointRef>(kept.Count);
+
+                foreach (DxfOsnapPointRef reference in kept)
+                {
+                    if (
+                        points.TryGetValue(reference.PointIndex, out GeoPoint3 target)
+                        && PointOf(dimension, reference.PointIndex) is GeoPoint3 own
+                        && Distance(target, own) > least
+                    )
+                    {
+                        points.Remove(reference.PointIndex);
+                        objects.Remove(reference.PointIndex);
+                        continue;
+                    }
+
+                    stayed.Add(reference);
+                }
+
+                // A circle-angle dimension moved whole off its circle drops its unplaced second point with the rest.
+                if (circleAngle && stayed.Count == 1 && stayed[0].PointIndex == 1 && !points.ContainsKey(1))
+                {
+                    stayed.Clear();
+                }
+
+                kept = stayed;
+            }
+
+            int dropped = references.Count - kept.Count;
+
+            if (kept.Count == 0)
             {
                 dimension.ReleaseDimAssoc();
+
+                if (dropped > 0)
+                {
+                    notices?.Add(DisassociatedNotice(dropped, 0));
+                }
+
                 return "Untied";
             }
 
             bool untied = false;
 
-            if (kept.Count < references.Count)
+            if (dropped > 0 || refsChanged)
             {
                 dimension.SetDimAssoc(kept);
-                untied = true;
+
+                if (dropped > 0)
+                {
+                    notices?.Add(DisassociatedNotice(dropped, kept.Count));
+                    untied = true;
+                }
             }
 
             // A dimension tied through a viewport shows the size of the model at the scale the viewport has now.
+            double oldDimlfac = previousDimlfac ?? dimension.Dimlfac;
             bool scaled = through != null && ScaleThrough(dimension, through);
-            bool placed = Place(document, dimension, points, objects);
+            bool placed = Place(document, dimension, points, objects, through, oldDimlfac);
 
             if (scaled && !placed)
             {
@@ -1927,6 +2388,21 @@ namespace OpenCAD2D
                 : untied ? "Untied"
                 : null;
         }
+
+        /// <summary>
+        /// Looks up a live entity by handle, falling back to the database object table so entities appended inside the
+        /// current edit scope (such as the second piece created by BREAK) are visible before the handle index refreshes.
+        /// </summary>
+        private static DxfEntity LiveEntity(CadDocument document, string handle) =>
+            document.FindEntity(handle)
+            ?? (
+                !string.IsNullOrEmpty(handle)
+                && document.Database.TryGetObject(handle, out DxfDBObject found)
+                && found is DxfEntity entity
+                && !entity.IsErased
+                    ? entity
+                    : null
+            );
 
         /// <summary>The place on the sheet where a viewport shows a point of model space, in the plane of the sheet.</summary>
         private static GeoPoint3 OnSheet(DxfViewport viewport, GeoPoint3 model)
@@ -1967,7 +2443,7 @@ namespace OpenCAD2D
             DxfEntity other =
                 reference.IntersectionObjectHandle == null
                     ? null
-                    : document.FindEntity(reference.IntersectionObjectHandle);
+                    : LiveEntity(document, reference.IntersectionObjectHandle);
 
             if (
                 !PieceOf(entity, reference.GsMarker, out Piece a)
@@ -2192,24 +2668,6 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether the tied points of a dimension are still where its own points are, as after it moved with its objects.</summary>
-        private static bool OnItsPoints(DxfDimension dimension, Dictionary<int, GeoPoint3> points)
-        {
-            double least = Tolerance.Default.EqualPoint;
-
-            foreach (KeyValuePair<int, GeoPoint3> pair in points)
-            {
-                GeoPoint3? own = PointOf(dimension, pair.Key);
-
-                if (own.HasValue && Distance(pair.Value, own.Value) > least)
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
         /// <summary>The point of a dimension a reference ties, as <see cref="DxfOsnapPointRef.PointIndex"/> numbers them; null for one it has not.</summary>
         private static GeoPoint3? PointOf(DxfDimension dimension, int index)
         {
@@ -2241,7 +2699,9 @@ namespace OpenCAD2D
                         : index == 3 ? two.XLine2End
                         : (GeoPoint3?)null;
                 case DxfOrdinateDimension ordinate:
-                    return index == 1 ? ordinate.DefiningPoint : (GeoPoint3?)null;
+                    return index == 0 ? ordinate.Origin
+                        : index == 1 ? ordinate.DefiningPoint
+                        : (GeoPoint3?)null;
                 case DxfArcDimension arcLength:
                     return index == 0 ? arcLength.XLine1Point
                         : index == 1 ? arcLength.XLine2Point
@@ -2263,7 +2723,9 @@ namespace OpenCAD2D
             CadDocument document,
             DxfDimension dimension,
             Dictionary<int, GeoPoint3> points,
-            Dictionary<int, DxfEntity> objects
+            Dictionary<int, DxfEntity> objects,
+            DxfViewport through = null,
+            double? previousDimlfac = null
         )
         {
             double least = Tolerance.Default.EqualPoint;
@@ -2284,6 +2746,7 @@ namespace OpenCAD2D
 
             double? radius = null;
             double? oldRadius = null;
+            double paperScale = ViewportScale(through);
 
             if (
                 (
@@ -2294,8 +2757,8 @@ namespace OpenCAD2D
             )
             {
                 radius =
-                    round is DxfCircle circle ? circle.Radius
-                    : round is DxfArc arc ? arc.Radius
+                    round is DxfCircle circle ? circle.Radius * paperScale
+                    : round is DxfArc arc ? arc.Radius * paperScale
                     : (double?)null;
                 oldRadius =
                     dimension is DxfRadialDimension r ? Distance(r.ChordPoint, r.Center)
@@ -2415,7 +2878,11 @@ namespace OpenCAD2D
                     GeoPoint3 chord = radial.ChordPoint;
                     radial.Center = center;
                     radial.ChordPoint = center + outward * radius.Value;
-                    KeepWords(radial, chord, oldRadius.Value, radius.Value);
+                    double beforeWord =
+                        through != null && previousDimlfac.HasValue && previousDimlfac.Value < 0.0
+                            ? oldRadius.Value * Math.Abs(previousDimlfac.Value) * paperScale
+                            : oldRadius.Value;
+                    KeepWords(radial, chord, beforeWord, radius.Value);
                     break;
                 }
 
@@ -2426,7 +2893,11 @@ namespace OpenCAD2D
                     GeoPoint3 chord = diametric.ChordPoint;
                     diametric.ChordPoint = center + outward * radius.Value;
                     diametric.FarChordPoint = center - outward * radius.Value;
-                    KeepWords(diametric, chord, 2.0 * oldRadius.Value, 2.0 * radius.Value);
+                    double beforeWord =
+                        through != null && previousDimlfac.HasValue && previousDimlfac.Value < 0.0
+                            ? 2.0 * oldRadius.Value * Math.Abs(previousDimlfac.Value) * paperScale
+                            : 2.0 * oldRadius.Value;
+                    KeepWords(diametric, chord, beforeWord, 2.0 * radius.Value);
                     break;
                 }
 
@@ -2457,7 +2928,8 @@ namespace OpenCAD2D
                         angular.ArcPoint,
                         vertex,
                         start,
-                        end
+                        end,
+                        IsReversedArcEnds(angular, objects)
                     );
                     angular.XLine1Point = start;
                     angular.XLine2Point = end;
@@ -2470,7 +2942,10 @@ namespace OpenCAD2D
                     GeoPoint3 start = points.TryGetValue(0, out GeoPoint3 a) ? a : arcLength.XLine1Point;
                     GeoPoint3 end = points.TryGetValue(1, out GeoPoint3 b) ? b : arcLength.XLine2Point;
                     GeoPoint3 center = points.TryGetValue(2, out GeoPoint3 v) ? v : arcLength.CenterPoint;
-                    arcLength.ArcPoint = CadCommands.ArcLengthPointAt(arcLength, center, start, end, false);
+                    bool reversed = !arcLength.IsPartial && IsReversedArcEnds(arcLength, objects);
+                    GeoPoint3 arcFirst = reversed ? end : start;
+                    GeoPoint3 arcSecond = reversed ? start : end;
+                    arcLength.ArcPoint = CadCommands.ArcLengthPointAt(arcLength, center, arcFirst, arcSecond, false);
                     arcLength.XLine1Point = start;
                     arcLength.XLine2Point = end;
                     arcLength.CenterPoint = center;
@@ -2480,7 +2955,7 @@ namespace OpenCAD2D
                     // as AutoCAD 2021 puts it again with the arc scaled.
                     if (CadCommands.ArcLengthWordsFirst(arcLength))
                     {
-                        arcLength.ArcPoint = CadCommands.ArcLengthPointAt(arcLength, center, start, end, true);
+                        arcLength.ArcPoint = CadCommands.ArcLengthPointAt(arcLength, center, arcFirst, arcSecond, true);
                     }
 
                     break;
@@ -2493,15 +2968,24 @@ namespace OpenCAD2D
                     }
 
                     break;
-                case DxfOrdinateDimension ordinate when moves.TryGetValue(1, out GeoVector3 step):
+                case DxfOrdinateDimension ordinate when points.ContainsKey(0) || moves.ContainsKey(1):
                 {
-                    // AutoCAD 2021 moved the leader's end of an ordinate of X with its point along X alone, of Y along Y alone.
-                    double turn = -ordinate.HorizontalRotation;
-                    var axis = ordinate.UsingXAxis
-                        ? new GeoVector3(Math.Cos(turn), Math.Sin(turn), 0.0)
-                        : new GeoVector3(-Math.Sin(turn), Math.Cos(turn), 0.0);
-                    ordinate.DefiningPoint = points[1];
-                    ordinate.LeaderEndPoint = ordinate.LeaderEndPoint + axis * Dot(step, axis);
+                    if (points.TryGetValue(0, out GeoPoint3 newOrigin))
+                    {
+                        ordinate.Origin = newOrigin;
+                    }
+
+                    if (moves.TryGetValue(1, out GeoVector3 step))
+                    {
+                        // AutoCAD 2021 moved the leader's end of an ordinate of X with its point along X alone, of Y along Y alone.
+                        double turn = -ordinate.HorizontalRotation;
+                        var axis = ordinate.UsingXAxis
+                            ? new GeoVector3(Math.Cos(turn), Math.Sin(turn), 0.0)
+                            : new GeoVector3(-Math.Sin(turn), Math.Cos(turn), 0.0);
+                        ordinate.DefiningPoint = points[1];
+                        ordinate.LeaderEndPoint = ordinate.LeaderEndPoint + axis * Dot(step, axis);
+                    }
+
                     break;
                 }
                 default:
@@ -2530,6 +3014,12 @@ namespace OpenCAD2D
             out GeoVector3 shift
         )
         {
+            if (dimension is DxfOrdinateDimension)
+            {
+                shift = default;
+                return false;
+            }
+
             int[] whole =
                 dimension is DxfPoint3AngularDimension || dimension is DxfArcDimension ? new[] { 0, 1, 2 }
                 : dimension is DxfLineAngularDimension2 ? new[] { 0, 1, 2, 3 }
@@ -2813,6 +3303,102 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// When a <see cref="DxfArc"/> is mirrored in place (keeping normal +Z and swapping its start and end angles), swaps
+        /// <see cref="DxfOsnapType.StartPoint"/> and <see cref="DxfOsnapType.Endpoint"/> on references targeting that arc so
+        /// each tied point follows its mirrored geometric end (matching AutoCAD 2021).
+        /// </summary>
+        private static DxfOsnapPointRef SwapMirroredArcEnd(
+            CadDocument document,
+            DxfOsnapPointRef reference,
+            ISet<string> mirrored,
+            out bool changed
+        )
+        {
+            changed = false;
+
+            if (mirrored == null || reference == null)
+            {
+                return reference;
+            }
+
+            DxfOsnapType type = reference.OsnapType;
+
+            if (
+                reference.ObjectHandle != null
+                && mirrored.Contains(reference.ObjectHandle)
+                && document.FindEntity(reference.ObjectHandle) is DxfArc
+                && (type == DxfOsnapType.StartPoint || type == DxfOsnapType.Endpoint)
+            )
+            {
+                type = type == DxfOsnapType.StartPoint ? DxfOsnapType.Endpoint : DxfOsnapType.StartPoint;
+                changed = true;
+            }
+
+            DxfOsnapPointRef last = reference.LastPointReference;
+
+            if (last != null)
+            {
+                last = SwapMirroredArcEnd(document, last, mirrored, out bool lastChanged);
+                changed |= lastChanged;
+            }
+
+            if (!changed)
+            {
+                return reference;
+            }
+
+            return new DxfOsnapPointRef(
+                reference.PointIndex,
+                type,
+                reference.ObjectHandle,
+                reference.SubentType,
+                reference.GsMarker,
+                reference.NearParameter,
+                reference.Point,
+                reference.IntersectionObjectHandle,
+                reference.IntersectionSubentType,
+                reference.IntersectionGsMarker,
+                last,
+                reference.ViewportHandle
+            );
+        }
+
+        /// <summary>
+        /// Whether a dimension's point 0 is tied to an arc's <see cref="DxfOsnapType.Endpoint"/> and point 1 to the same arc's
+        /// <see cref="DxfOsnapType.StartPoint"/> (as after MIRROR swaps the arc's start and end).
+        /// </summary>
+        private static bool IsReversedArcEnds(DxfDimension dimension, Dictionary<int, DxfEntity> objects)
+        {
+            if (
+                dimension.DimAssoc == null
+                || !objects.TryGetValue(0, out DxfEntity first)
+                || !(first is DxfArc)
+                || !objects.TryGetValue(1, out DxfEntity second)
+                || !ReferenceEquals(first, second)
+            )
+            {
+                return false;
+            }
+
+            DxfOsnapPointRef r0 = null;
+            DxfOsnapPointRef r1 = null;
+
+            foreach (DxfOsnapPointRef r in dimension.DimAssoc.PointReferences)
+            {
+                if (r.PointIndex == 0)
+                {
+                    r0 = r;
+                }
+                else if (r.PointIndex == 1)
+                {
+                    r1 = r;
+                }
+            }
+
+            return r0?.OsnapType == DxfOsnapType.Endpoint && r1?.OsnapType == DxfOsnapType.StartPoint;
+        }
+
+        /// <summary>
         /// Where the arc of an angle of three points goes when its points move, as AutoCAD 2021 puts it: as far from the vertex,
         /// in the angle between the legs where it measured less than half a turn and outside it where it measured more, at the
         /// same share of the angle (a third, as AutoCAD makes it) counted round from the leg it starts at. AutoCAD 2021 moved the
@@ -2828,7 +3414,8 @@ namespace OpenCAD2D
             GeoPoint3 arc,
             GeoPoint3 newVertex,
             GeoPoint3 newFirst,
-            GeoPoint3 newSecond
+            GeoPoint3 newSecond,
+            bool reversedArc = false
         )
         {
             double a1 = Math.Atan2(first.Y - vertex.Y, first.X - vertex.X);
@@ -2848,7 +3435,8 @@ namespace OpenCAD2D
             double b1 = Math.Atan2(newFirst.Y - newVertex.Y, newFirst.X - newVertex.X);
             double b2 = Math.Atan2(newSecond.Y - newVertex.Y, newSecond.X - newVertex.X);
             double newTurn = CadGrips.Sweep(b1, b2);
-            bool fromNewFirst = newTurn < Math.PI == sweep < Math.PI;
+            bool fromNewFirst =
+                reversedArc && Math.Abs(newTurn - Math.PI) <= least ? false : newTurn < Math.PI == sweep < Math.PI;
             double angle = fromNewFirst ? b1 + share * newTurn : b2 + share * (2.0 * Math.PI - newTurn);
             double radius = Distance(arc, vertex);
             return new GeoPoint3(newVertex.X + radius * Math.Cos(angle), newVertex.Y + radius * Math.Sin(angle), arc.Z);

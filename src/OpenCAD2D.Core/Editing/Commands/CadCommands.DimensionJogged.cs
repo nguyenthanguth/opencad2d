@@ -29,15 +29,23 @@ namespace OpenCAD2D
             }
 
             DxfEntity picked = null;
+            DxfViewport throughVp = null;
             GeoPoint2 center = default;
             double radius = 0.0;
 
-            foreach (CadPrompt prompt in PickArcOrCircle(c, null, (entity, origin, r, _) =>
-                {
-                    picked = entity;
-                    center = new GeoPoint2(origin.X, origin.Y);
-                    radius = r;
-                }))
+            foreach (
+                CadPrompt prompt in PickArcOrCircle(
+                    c,
+                    null,
+                    (entity, origin, r, _) =>
+                    {
+                        picked = entity;
+                        center = new GeoPoint2(origin.X, origin.Y);
+                        radius = r;
+                    },
+                    vp => throughVp = vp
+                )
+            )
             {
                 yield return prompt;
             }
@@ -46,6 +54,8 @@ namespace OpenCAD2D
             {
                 yield break;
             }
+
+            ApplyViewportScale(style, throughVp);
 
             yield return CadPrompt.ForPoint("Specify center location override");
 
@@ -163,7 +173,7 @@ namespace OpenCAD2D
             CadDimAssociation.Tie(
                 c,
                 AddedHandle(Place(c, style, TextHeight(c, style), made, picture, always: 50)),
-                CadDimAssociation.CenterOf(picked)
+                CadDimAssociation.WithViewport(CadDimAssociation.CenterOf(picked), throughVp)
             );
         }
 

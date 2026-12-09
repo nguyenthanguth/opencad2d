@@ -529,7 +529,8 @@ namespace OpenCAD2D
                     }
 
                     // The associative dimensions tied to what the edit changed follow it, in the same step.
-                    List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen);
+                    notices = new List<string>();
+                    List<CadEditRecord> followed = CadDimAssociation.Follow(this, planned, seen, notices);
                     followed.AddRange(solved);
 
                     // A center mark or center line follows the circle or the lines it is drawn from.
@@ -545,7 +546,6 @@ namespace OpenCAD2D
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
-                    notices = new List<string>();
                     followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore));
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);

@@ -932,6 +932,27 @@ namespace OpenCAD2D
                     // The tracking a temporary track point gave was for this point.
                     _trackPoints.Clear();
 
+                    // Dimension commands in Paper Space can pick model-space entities through an active viewport.
+                    string pickedViewport = null;
+
+                    if (
+                        picked.Count == 0
+                        && Prompt.Kind == CadPromptKind.Entity
+                        && Prompt.PicksThroughViewports
+                        && CadViewportSnap.PickThrough(
+                            Document,
+                            Document.WorkingSpace,
+                            point,
+                            PickAperture,
+                            out string modelPicked,
+                            out DxfViewport throughViewport
+                        )
+                    )
+                    {
+                        picked = new[] { modelPicked };
+                        pickedViewport = throughViewport.Handle;
+                    }
+
                     // In the Block Editor a parameter or an action is picked by its glyph, as an object is.
                     if (picked.Count == 0 && Prompt.Kind == CadPromptKind.Selection)
                     {
@@ -985,6 +1006,7 @@ namespace OpenCAD2D
                             {
                                 Shift = shift,
                                 IsPickedAt = true,
+                                ViewportHandle = pickedViewport,
                             },
                             PickEcho,
                             null

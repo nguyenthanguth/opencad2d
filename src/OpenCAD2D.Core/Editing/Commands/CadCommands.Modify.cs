@@ -3136,9 +3136,15 @@ namespace OpenCAD2D
                 ),
             };
 
+            bool transferBreak = inPlace && kept.Count > 1 && string.Equals(how, "Break", StringComparison.Ordinal);
+
             return c.Apply(planned, s =>
             {
                 DxfEntity target = s.Document.FindEntity(handle);
+                Dictionary<string, Dictionary<int, GeoPoint3>> breakEnds = transferBreak
+                    ? CadDimAssociation.CaptureBreakEnds(s.Document, target)
+                    : null;
+                DxfEntity keptFirst = target;
 
                 if (inPlace && !(target is DxfLine || target is DxfArc || target is DxfRay))
                 {
@@ -3146,6 +3152,7 @@ namespace OpenCAD2D
                     // writing of the drawing, as AutoCAD's HandOverTo does, so that the handle, the extension dictionary and
                     // the extended data stay and nothing the piece holds (a spline's fit data, a polyline's widths) is lost.
                     target.HandOverTo(kept[0], true, true);
+                    keptFirst = kept[0];
                 }
                 else if (inPlace)
                 {
@@ -3169,9 +3176,17 @@ namespace OpenCAD2D
                     target.Erase();
                 }
 
+                List<DxfCurve> addedPieces = breakEnds != null ? new List<DxfCurve>(kept.Count - 1) : null;
+
                 for (int i = inPlace ? 1 : 0; i < kept.Count; i++)
                 {
                     s.Append(space, kept[i]);
+                    addedPieces?.Add(kept[i]);
+                }
+
+                if (breakEnds != null)
+                {
+                    CadDimAssociation.TransferBreakEnds(s.Document, keptFirst, addedPieces, breakEnds);
                 }
             }).Succeeded;
         }
@@ -3653,14 +3668,16 @@ namespace OpenCAD2D
                 return null;
             }
 
+            int beforeCount = assoc.PointReferences.Count;
+
             if (kept.Count == 0)
             {
                 dimension.ReleaseDimAssoc();
-                return "Dimension disassociated.";
+                return CadDimAssociation.DisassociatedNotice(beforeCount, 0);
             }
 
             dimension.SetDimAssoc(kept);
-            return "Dimension extension disassociated.";
+            return CadDimAssociation.DisassociatedNotice(beforeCount - kept.Count, kept.Count);
         }
 
         private static void DimensionChord(DxfDimension dimension, out GeoPoint3 p1, out GeoPoint3 p2)

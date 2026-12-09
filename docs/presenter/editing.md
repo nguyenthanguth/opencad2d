@@ -2161,10 +2161,12 @@ moved, turned, scaled or lengthened; the ends of its leader (16 and 17) and its 
 them. Each dimension that follows writes the middle of its words (group 11) and its measurement (42) anew, as AutoCAD
 writes them when it updates one. An aligned dimension keeps its line as far from
 the line measured, square to it: 20 above (0, 0)-(100, 0), the end stretched to (120, 30), its line point goes to
-(115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; an ordinate's leader end follows its point along the
+(115.149, 49.403). TRIM, EXTEND and LENGTHEN carry the end they move; BREAK splitting a line, arc or polyline transfers any far-end `StartPoint`/`Endpoint` reference onto the new piece (updating the polyline segment marker) so the dimension keeps its span instead of shrinking to the break point; MIRROR of an arc in place (`Erase source = Yes`) swaps `StartPoint`/`Endpoint` references on tied dimensions (`DIMARC`, `DIMLINEAR`, `DIMANGULAR`) so arc and angular dimensions stay unflipped; an ordinate's leader end follows its point along the
 axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an angle of two lines keeps its arc as far from
-the vertex and at the same share of the angle. Erasing the object, or moving the dimension
-without it, unties the dimension, which keeps its points. Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
+the vertex and at the same share of the angle. Erasing tied objects, or moving/stretching/grip-dragging a dimension off one
+or more tied origins, drops only the affected ties (keeping any remaining origins tied) and writes `Dimension disassociated.`
+when no ties remain, `Dimension extension disassociated.` when one drops while others remain, or `<N> dimension extensions disassociated.`
+when several drop while others remain (matching AutoCAD 2021). Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE` and
 `DIMBASELINE`) prompt `Enter dimension text <...>:` (plus `Enter text location (or press ENTER):` on `DIMANGULAR` and
 `DIMARC`, keeping the measured sector or arc span from the dimension-line point while taking the radius and text position from the text location—drawing one whole arc when the text falls outside—and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`
@@ -5116,24 +5118,28 @@ alone is not asked for its second, as it is on the paper. Object snap tracking a
 paper: the cursor rested on a model endpoint shown in the viewport acquires it, the cross drawn where the viewport shows it
 and the tracking lines run on the paper from it (Extension and Parallel are not acquired through a viewport).
 
-A DIMLINEAR or DIMALIGNED, and the DIMCONTINUE after one, on a layout whose points were clicked with an object
-snap through a viewport, at DIMASSOC 2, is tied to the model objects as AutoCAD 2021 ties it, a trans-spatial association:
+A dimension (`DIMLINEAR`, `DIMALIGNED`, `DIMCONTINUE`, `DIMORDINATE`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`,
+`DIMARC`, `DIMANGULAR`) on a layout whose points were snapped or whose model objects were picked through a viewport, at
+DIMASSOC 2, is tied to the model objects as AutoCAD 2021 ties it, a trans-spatial association:
 a DIMASSOC of group 70 = 1 whose references name the viewport (a group 331 before the object's, a 332 before an
-intersection's second object), the viewport and the objects having it among their reactors, and the dimension showing the
-size of the model, its DIMLFAC the negative of the viewport's scale over one (-2 at 1:2: 50 on the paper is 100), as the
-extended data ACAD_DIMASSOC_OVERRIDDEN_DIMLFAC, ACAD_DIMASSOC_CALC_DIMLFAC and ACAD_DIMASSOC_DIMLFAC and the DIMLFAC override
-AutoCAD writes. It follows an edit of the model objects at once, in the same step, as a dimension follows its objects in one
-space: the points go where the viewport shows the objects, the line of the dimension at the distance it kept on the paper
-(a line from (0, 0) moved 10 up, its dimension's first origin goes from (95, 57.5) to (95, 62.5) and its line from 40 to
-45). The view of the viewport (ZOOM, PAN, the wheel) changes nothing until DIMREGEN, which takes each such dimension of the
-drawing to where its viewport shows its objects now, its line at the same distance on the paper and its DIMLFAC the
-viewport's scale now (the viewport shown 1:1 about (0, 0): the origin at (0, 10) goes to (120, 80) and the DIMLFAC to -1); one
-step of undo, and nothing said. The viewport erased unties the dimension, which keeps its points and its size. A dimension of
-one point of the paper and one through a viewport is tied to nothing, as AutoCAD 2021 leaves it (and measures it on the
-paper); so is one of another kind (radius, diameter, angle, ordinate), whose trans-spatial association is not made, and a
-perpendicular or a tangent through a viewport. AutoCAD 2021 read the DXF of such
-a dimension this presenter wrote, AUDIT found 0 errors and a model line moved, the viewport zoomed and DIMREGEN put the
-dimensions where this presenter puts them.
+intersection's second object, and point 0 tied to the viewport itself for `DIMORDINATE` so the ordinate origin tracks the
+viewport's model UCS origin on paper), the viewport and the objects having it among their reactors, and every non-angular
+dimension showing the size of the model, its DIMLFAC the negative of the viewport's scale over one (-2 at 1:2: 50 on the
+paper is 100), as the extended data ACAD_DIMASSOC_OVERRIDDEN_DIMLFAC, ACAD_DIMASSOC_CALC_DIMLFAC and ACAD_DIMASSOC_DIMLFAC
+and the DIMLFAC override AutoCAD writes. It follows an edit of the model objects at once, in the same step, as a dimension
+follows its objects in one space: the points go where the viewport shows the objects, radial/diametric/jogged radii scale by
+the viewport's paper-to-model scale, and linear/aligned lines keep their distance on the paper (a line from (0, 0) moved 10
+up, its dimension's first origin goes from (95, 57.5) to (95, 62.5) and its line from 40 to 45). The view of the viewport
+(ZOOM, PAN, the wheel) changes nothing until DIMREGEN, which takes each such dimension of the drawing to where its viewport
+shows its objects now, its line at the same distance on the paper and its DIMLFAC the viewport's scale now (the viewport
+shown 1:1 about (0, 0): the origin at (0, 10) goes to (120, 80) and the DIMLFAC to -1); one step of undo, and nothing said.
+Property edits on the dimension itself (such as `CHPROP`) keep trans-spatial associativity and the prior `DIMLFAC` until
+`DIMREGEN`, while `-DIMSTYLE Apply`, `DIMUPDATE` and `DIMOVERRIDE Clear` update `DIMLFAC` from the viewport's current scale
+and re-place the dimension against the viewport's current view. The viewport erased unties the dimension, which
+keeps its points and its size. A dimension of one point of the paper and one through a viewport is tied to nothing, as
+AutoCAD 2021 leaves it (and measures it on the paper); so is a perpendicular or a tangent through a viewport. AutoCAD 2021
+read the DXF of a trans-spatial linear dimension this presenter wrote, AUDIT found 0 errors and a model line moved, the
+viewport zoomed and DIMREGEN put the dimensions where this presenter puts them.
 
 The wheel, the middle button and ZOOM and PAN change the viewport's view, not the paper. ZOOM and PAN typed are one undo
 step each, as AutoCAD 2021's console undoes ZOOM 2X, ZOOM 2X and -PAN one U each. The wheel's rolls and the middle

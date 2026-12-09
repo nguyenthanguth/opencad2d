@@ -1737,115 +1737,122 @@ namespace OpenCAD2D.Lisp
                 inBlock ? new CadEditRecord(CadEditRecordKind.TableChanged, null, "Modify BLOCK")
                 : targetSpace != null ? new CadEditRecord(CadEditRecordKind.Erased, handle)
                 : new CadEditRecord(CadEditRecordKind.Reshaped, owner?.Handle ?? handle);
-            CadEditResult result = session.Apply("ENTMOD", new[] { plannedRecord }, s =>
-            {
-                if (!inBlock && s.IsHandled(owner?.Handle ?? handle))
+            CadEditResult result = session.Apply(
+                "ENTMOD",
+                new[] { plannedRecord },
+                s =>
                 {
-                    return;
-                }
-
-                // An attribute is written through its block reference, as the Properties palette writes it.
-                DxfEntity target =
-                    inBlock ? entity
-                    : owner == null ? s.Document.FindEntity(handle)
-                    : item.Type == "VERTEX" ? entity
-                    : AttributeOf(s.Document, owner, handle);
-
-                if (target == null)
-                {
-                    failure = "The attribute is not there.";
-                    return;
-                }
-
-                List<KeyValuePair<int, string>> was = null;
-                List<DxfTypedValue> wasData = null;
-
-                if (target is DxfDimension)
-                {
-                    was = LispEntityData.ToGroups(
-                        target.Item.Type,
-                        LispEntityData.Read(target.Item.Groups, target.Item.Type)
-                    );
-                    wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
-                }
-
-                target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
-
-                if (xdata != null)
-                {
-                    WriteXdata(target.Item.File, target.Item, xdata);
-                }
-
-                if (target is DxfDBText text)
-                {
-                    AlignText(s.Document, text);
-                }
-                else if (
-                    target is DxfDimension changed
-                    && changed.DimBlock != null
-                    && changed.DimBlock.IsAnonymous
-                    && !CadCommands.Redraw(changed, s.Database)
-                )
-                {
-                    // A dimension whose picture cannot be made (parallel lines, an arc point on the vertex, or a non-finite
-                    // span) is given back as it was, with no new *D block made, so the answer nil and the drawing agree. One
-                    // with no anonymous picture block has nothing to draw and keeps the change.
-                    target.Item.File.ReplaceTail(target.Item, 0, was);
-                    target.Item.File.SetXData(target.Item, wasData);
-                    failure = "The dimension cannot be drawn with the groups it was given.";
-                    return;
-                }
-
-                // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
-                foreach (KeyValuePair<int, object> change in changes)
-                {
-                    if (change.Key == 8)
+                    if (!inBlock && s.IsHandled(owner?.Handle ?? handle))
                     {
-                        EnsureLayer(s.Document, (string)change.Value);
-                    }
-                }
-
-                if (targetSpace != null)
-                {
-                    DxfFile file = s.Database.File;
-                    string keptExtension = file.HoldsObjects ? file.ExtensionDictionaryOf(target.Item) : null;
-
-                    if (keptExtension != null)
-                    {
-                        file.SetExtensionDictionary(target.Item, null);
-                    }
-
-                    IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(
-                        new[] { target },
-                        targetSpace.Block
-                    );
-
-                    if (copies.Count == 0 || string.IsNullOrEmpty(copies[0].Handle) || copies[0].IsErased)
-                    {
-                        if (keptExtension != null)
-                        {
-                            file.SetExtensionDictionary(target.Item, keptExtension);
-                        }
-
-                        failure = "The entity could not be moved to the target space.";
                         return;
                     }
 
-                    DxfEntity copy = copies[0];
-                    s.Added(targetSpace, copy);
+                    // An attribute is written through its block reference, as the Properties palette writes it.
+                    DxfEntity target =
+                        inBlock ? entity
+                        : owner == null ? s.Document.FindEntity(handle)
+                        : item.Type == "VERTEX" ? entity
+                        : AttributeOf(s.Document, owner, handle);
 
-                    if (keptExtension != null)
+                    if (target == null)
                     {
-                        GiveExtensionBack(copy.Item, target.Handle, keptExtension);
+                        failure = "The attribute is not there.";
+                        return;
                     }
 
-                    movedHandle = copy.Handle;
-                    target.Erase();
-                }
-            });
+                    List<KeyValuePair<int, string>> was = null;
+                    List<DxfTypedValue> wasData = null;
+
+                    if (target is DxfDimension)
+                    {
+                        was = LispEntityData.ToGroups(
+                            target.Item.Type,
+                            LispEntityData.Read(target.Item.Groups, target.Item.Type)
+                        );
+                        wasData = new List<DxfTypedValue>(target.Item.File.XDataOf(target.Item));
+                    }
+
+                    target.Item.File.ReplaceTail(target.Item, 0, LispEntityData.ToGroups(target.Item.Type, record));
+
+                    if (xdata != null)
+                    {
+                        WriteXdata(target.Item.File, target.Item, xdata);
+                    }
+
+                    if (target is DxfDBText text)
+                    {
+                        AlignText(s.Document, text);
+                    }
+                    else if (
+                        target is DxfDimension changed
+                        && changed.DimBlock != null
+                        && changed.DimBlock.IsAnonymous
+                        && !CadCommands.Redraw(changed, s.Database)
+                    )
+                    {
+                        // A dimension whose picture cannot be made (parallel lines, an arc point on the vertex, or a non-finite
+                        // span) is given back as it was, with no new *D block made, so the answer nil and the drawing agree. One
+                        // with no anonymous picture block has nothing to draw and keeps the change.
+                        target.Item.File.ReplaceTail(target.Item, 0, was);
+                        target.Item.File.SetXData(target.Item, wasData);
+                        failure = "The dimension cannot be drawn with the groups it was given.";
+                        return;
+                    }
+
+                    // The layer a change names is made inside the edit, once it is sure to stay, so that an edit refused leaves no layer.
+                    foreach (KeyValuePair<int, object> change in changes)
+                    {
+                        if (change.Key == 8)
+                        {
+                            EnsureLayer(s.Document, (string)change.Value);
+                        }
+                    }
+
+                    if (targetSpace != null)
+                    {
+                        DxfFile file = s.Database.File;
+                        string keptExtension = file.HoldsObjects ? file.ExtensionDictionaryOf(target.Item) : null;
+
+                        if (keptExtension != null)
+                        {
+                            file.SetExtensionDictionary(target.Item, null);
+                        }
+
+                        IReadOnlyList<DxfEntity> copies = s.Database.WblockCloneObjects(
+                            new[] { target },
+                            targetSpace.Block
+                        );
+
+                        if (copies.Count == 0 || string.IsNullOrEmpty(copies[0].Handle) || copies[0].IsErased)
+                        {
+                            if (keptExtension != null)
+                            {
+                                file.SetExtensionDictionary(target.Item, keptExtension);
+                            }
+
+                            failure = "The entity could not be moved to the target space.";
+                            return;
+                        }
+
+                        DxfEntity copy = copies[0];
+                        s.Added(targetSpace, copy);
+
+                        if (keptExtension != null)
+                        {
+                            GiveExtensionBack(copy.Item, target.Handle, keptExtension);
+                        }
+
+                        movedHandle = copy.Handle;
+                        target.Erase();
+                    }
+                },
+                deferNotices: true
+            );
 
             if (result.Succeeded && failure == null)
             {
+                session.DeferLispNotices(result.Notices);
+
                 if (movedHandle != null)
                 {
                     state.Rename(handle, movedHandle);

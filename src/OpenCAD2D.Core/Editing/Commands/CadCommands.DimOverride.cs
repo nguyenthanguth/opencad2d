@@ -161,7 +161,24 @@ namespace OpenCAD2D
 
             if (clear)
             {
-                ChangeStyled(c, "Clear", (entity, database) => entity.SetFromStyle(), c.Selected);
+                ChangeStyled(
+                    c,
+                    "Clear",
+                    (entity, document) =>
+                    {
+                        if (entity is DxfDimension dimension)
+                        {
+                            bool cleared = false;
+                            CadDimAssociation.RefreshTransSpace(document, dimension, () =>
+                                cleared = dimension.SetFromStyle()
+                            );
+                            return cleared;
+                        }
+
+                        return entity.SetFromStyle();
+                    },
+                    c.Selected
+                );
                 yield break;
             }
 
@@ -181,11 +198,11 @@ namespace OpenCAD2D
             ChangeStyled(
                 c,
                 string.Join(",", wanted.Select(w => w.Key.Name.ToUpperInvariant())),
-                (entity, database) =>
+                (entity, document) =>
                 {
                     foreach (KeyValuePair<DxfDimVariable, Func<DxfDatabase, object>> pair in wanted)
                     {
-                        Overridden(entity, pair.Key, pair.Value(database));
+                        Overridden(entity, pair.Key, pair.Value(document.Database));
                     }
 
                     return true;
@@ -541,7 +558,7 @@ namespace OpenCAD2D
         private static void ChangeStyled(
             CadCommandContext c,
             string value,
-            Func<DxfEntity, DxfDatabase, bool> change,
+            Func<DxfEntity, CadDocument, bool> change,
             IReadOnlyList<string> handles = null
         )
         {
@@ -595,7 +612,7 @@ namespace OpenCAD2D
 
                     try
                     {
-                        change(entity, s.Database);
+                        change(entity, s.Document);
                     }
                     catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
                     {

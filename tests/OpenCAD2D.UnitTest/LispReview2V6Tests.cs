@@ -225,7 +225,9 @@ namespace OpenCAD2D.UnitTest
                 session,
                 "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))"
             );
-            Assert.Equal(expectedDiametric, answerDiametric);
+            // AutoCAD 2021 (probe-entmod.utf8.txt:68-72): entmod returns its modified list and writes
+            // "Dimension disassociated." once after returning when the chord point moves off the circle.
+            Assert.Equal(expectedDiametric + "\nDimension disassociated.", answerDiametric);
             Assert.Equal("(10.0 5.0 0.0)", Value(session, "(cdr (assoc 15 (entget dd)))"));
             Assert.Equal("0.0", Value(session, "(cdr (assoc 42 (entget dd)))"));
             DxfDimension diametric = All<DxfDimension>(document.ModelSpace)[1];
