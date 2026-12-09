@@ -470,7 +470,7 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool TryUnsignedDecimal(string text, out double value)
+        internal static bool TryUnsignedDecimal(string text, out double value)
         {
             value = 0.0;
 
@@ -484,7 +484,7 @@ namespace OpenCAD2D
                 && !double.IsInfinity(value);
         }
 
-        private static bool TryUnsignedFraction(string text, out double value)
+        internal static bool TryUnsignedFraction(string text, out double value)
         {
             value = 0.0;
             int slash = text.IndexOf('/');
