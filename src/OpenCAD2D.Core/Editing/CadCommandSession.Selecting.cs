@@ -379,7 +379,7 @@ namespace OpenCAD2D
             }
 
             Echo(echo);
-            LastPoint = point;
+            SetLastPoint(new GeoPoint3(point.X, point.Y, CadCommands.DrawingElevation(this)));
             _band.Add(point);
 
             if (_option == "Window" || _option == "Crossing" || _option == "BOX")

@@ -1485,7 +1485,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Session.LastPoint = first;
+            c.Session.SetLastPoint(P3(first, DrawingElevation(c)));
 
             // The part the second point at the cursor would take out, faded as TRIM's. AutoCAD previews the outcome
             // here too: its help for COMMANDPREVIEW names BREAK with TRIM, EXTEND and LENGTHEN.

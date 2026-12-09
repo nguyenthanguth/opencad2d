@@ -498,5 +498,131 @@ namespace OpenCAD2D.UnitTest
             AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), PointVar(openSession, "EXTMIN"));
             AssertPoint3(new GeoPoint3(10.0, expected, expected), PointVar(openSession, "EXTMAX"));
         }
+
+        private static CadCommandSession SessionWithElevatedLine(out CadDocument document)
+        {
+            document = Blank();
+            var line = new DxfLine(new GeoPoint3(10.0, 0.0, 5.0), new GeoPoint3(20.0, 0.0, 5.0));
+            document.Database.ModelSpace.AppendEntity(line);
+            document.Regen();
+            CadCommandSession session = Session(document);
+            session.SnapAperture = 2.0;
+            Run(session, "ZOOM", "E");
+            return session;
+        }
+
+        private static void FeedTypedEnd(CadCommandSession session, string point)
+        {
+            Assert.True(session.FeedTyped("_end"));
+            Assert.True(session.Feed(point));
+        }
+
+        [Fact]
+        public void Line_UndoAfterSnappedPick_RestoresPreviousVertexZ()
+        {
+            CadCommandSession session = SessionWithElevatedLine(out CadDocument document);
+
+            // AutoCAD 2021 G1: LINE 0,0 -> _end (10,0,5) -> U -> @5,0 gives end=(5,0,0) and LASTPOINT=(5,0,0).
+            Assert.True(session.Feed("LINE"));
+            Assert.True(session.Feed("0,0"));
+            FeedTypedEnd(session, "10,0");
+            Assert.True(session.Feed("U"));
+            Assert.True(session.Feed("@5,0"));
+            Assert.True(session.Feed(string.Empty));
+            Assert.False(session.IsRunning);
+            DxfLine drawn = All<DxfLine>(document.ModelSpace).Last();
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), drawn.StartPoint);
+            AssertPoint3(new GeoPoint3(5.0, 0.0, 0.0), drawn.EndPoint);
+            AssertPoint3(new GeoPoint3(5.0, 0.0, 0.0), PointVar(session, "LASTPOINT"));
+        }
+
+        [Fact]
+        public void Line_TransparentIdSnap_RestoresLastPointZ()
+        {
+            CadCommandSession session = SessionWithElevatedLine(out CadDocument document);
+
+            // AutoCAD 2021 G7: LINE 0,0 -> 'ID _end (10,0,5) -> @5,0 gives end=(5,0,0) and LASTPOINT=(5,0,0).
+            Assert.True(session.Feed("LINE"));
+            Assert.True(session.Feed("0,0"));
+            Assert.True(session.Feed("'ID"));
+            FeedTypedEnd(session, "10,0");
+            Assert.True(session.Feed("@5,0"));
+            Assert.True(session.Feed(string.Empty));
+            Assert.False(session.IsRunning);
+            DxfLine drawn = All<DxfLine>(document.ModelSpace).Last();
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), drawn.StartPoint);
+            AssertPoint3(new GeoPoint3(5.0, 0.0, 0.0), drawn.EndPoint);
+            AssertPoint3(new GeoPoint3(5.0, 0.0, 0.0), PointVar(session, "LASTPOINT"));
+        }
+
+        [Fact]
+        public void Dist_TwoPointWithSnappedEnd_RestoresFirstPointThreeDimensionalLastPoint()
+        {
+            CadCommandSession session = SessionWithElevatedLine(out _);
+
+            // AutoCAD 2021 G3: DIST 0,0 then _end (10,0,5) leaves LASTPOINT at (0,0,0).
+            Assert.True(session.Feed("DIST"));
+            Assert.True(session.Feed("0,0"));
+            FeedTypedEnd(session, "10,0");
+            Assert.False(session.IsRunning);
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), PointVar(session, "LASTPOINT"));
+
+            // AutoCAD 2021 G5: DIST _end (10,0,5) then 0,0 leaves LASTPOINT at (10,0,5).
+            Assert.True(session.Feed("DIST"));
+            FeedTypedEnd(session, "10,0");
+            Assert.True(session.Feed("0,0"));
+            Assert.False(session.IsRunning);
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), PointVar(session, "LASTPOINT"));
+        }
+
+        [Fact]
+        public void Pline_UndoAfterSnappedPick_RestoresPolylineElevationZ()
+        {
+            CadCommandSession session = SessionWithElevatedLine(out CadDocument document);
+
+            // AutoCAD 2021 G6: PLINE 0,0 -> _end (10,0,5) -> U -> @5,0 gives LASTPOINT=(5,0,0) and elevation 0.
+            Assert.True(session.Feed("PLINE"));
+            Assert.True(session.Feed("0,0"));
+            FeedTypedEnd(session, "10,0");
+            Assert.True(session.Feed("U"));
+            Assert.True(session.Feed("@5,0"));
+            Assert.True(session.Feed(string.Empty));
+            Assert.False(session.IsRunning);
+            DxfPolyline drawn = All<DxfPolyline>(document.ModelSpace).Single();
+            Assert.Equal(0.0, drawn.Elevation, 6);
+            AssertPoint3(new GeoPoint3(5.0, 0.0, 0.0), PointVar(session, "LASTPOINT"));
+        }
+
+        [Fact]
+        public void Line_RelativePointAfterSnappedStart_PreservesSnappedZ()
+        {
+            CadCommandSession session = SessionWithElevatedLine(out CadDocument document);
+
+            // AutoCAD 2021 G2: LINE _end (10,0,5) -> @10,0 draws (10,0,5)-(20,0,5).
+            Assert.True(session.Feed("LINE"));
+            FeedTypedEnd(session, "10,0");
+            Assert.True(session.Feed("@10,0"));
+            Assert.True(session.Feed(string.Empty));
+            Assert.False(session.IsRunning);
+            DxfLine drawn = All<DxfLine>(document.ModelSpace).Last();
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), drawn.StartPoint);
+            AssertPoint3(new GeoPoint3(20.0, 0.0, 5.0), drawn.EndPoint);
+        }
+
+        [Fact]
+        public void Id_AfterSnappedPick_PreservesSnappedZInLastPointForNextLine()
+        {
+            CadCommandSession session = SessionWithElevatedLine(out CadDocument document);
+
+            // AutoCAD 2021: ID _end (10,0,5) sets LASTPOINT=(10,0,5), then LINE @ @5,0 draws (10,0,5)-(15,0,5).
+            Assert.True(session.Feed("ID"));
+            FeedTypedEnd(session, "10,0");
+            Assert.False(session.IsRunning);
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), PointVar(session, "LASTPOINT"));
+            Run(session, "LINE", "@", "@5,0", Enter);
+            DxfLine drawn = All<DxfLine>(document.ModelSpace).Last();
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), drawn.StartPoint);
+            AssertPoint3(new GeoPoint3(15.0, 0.0, 5.0), drawn.EndPoint);
+        }
     }
 }

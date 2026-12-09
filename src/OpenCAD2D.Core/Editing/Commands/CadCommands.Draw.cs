@@ -68,7 +68,7 @@ namespace OpenCAD2D
                         GeoPoint3 from = P3(from2, fromZ);
                         GeoVector2 way = c.Session.LastSegment.Value;
                         points.Add(from);
-                        c.Session.LastPoint = from2;
+                        c.Session.SetLastPoint(from);
 
                         if (c.Remembered("draw.last.arc", 0.0) != 0.0)
                         {
@@ -96,7 +96,7 @@ namespace OpenCAD2D
                                     );
                                 }
 
-                                c.Session.LastPoint = reached2;
+                                c.Session.SetLastPoint(P3(reached2, fromZ));
                             }
                         }
                     }
@@ -159,7 +159,7 @@ namespace OpenCAD2D
 
                     // The vertex left last is the last point again, as AutoCAD 2021 measures @5,0 from it, and the line left last the
                     // one the next LINE goes on from.
-                    c.Session.LastPoint = P2(points[points.Count - 1]);
+                    c.Session.SetLastPoint(points[points.Count - 1]);
                     PutBackLastDrawn(c, made.Count >= 1 ? after[after.Count - 1] : before);
                 }
                 else if (c.Input.Is("Close"))

@@ -207,7 +207,7 @@ namespace OpenCAD2D
                 else if (c.Input.Is("Undo"))
                 {
                     points.RemoveAt(points.Count - 1);
-                    c.Session.LastPoint = points[points.Count - 1];
+                    c.Session.SetLastPoint(P3(points[points.Count - 1], elevation));
                 }
                 else
                 {
