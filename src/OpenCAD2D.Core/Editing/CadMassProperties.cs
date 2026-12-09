@@ -526,20 +526,46 @@ namespace OpenCAD2D
                     }
                 }
 
-                // The quarter turns of a circle or an arc, where it reaches furthest along an axis.
-                if (curve is DxfArc || curve is DxfCircle)
+                // Analytical world-axis extremes along X, Y and Z for any 3D arc, circle or ellipse:
+                // P(t0 + dt) = C + u * cos(dt) + v * sin(dt), where u = P(t0) - C and v = P'(t0),
+                // so dP_k/d(dt) = 0 at dt = atan2(v_k, u_k) and dt + pi.
+                GeoPoint3? center =
+                    curve is DxfArc arc ? arc.Center
+                    : curve is DxfCircle circle ? circle.Center
+                    : curve is DxfEllipse ellipse ? ellipse.Center
+                    : (GeoPoint3?)null;
+
+                if (center.HasValue)
                 {
+                    GeoVector3 u = curve.GetPointAtParameter(t0) - center.Value;
+                    GeoVector3 v = curve.GetFirstDerivative(t0);
                     double lo = Math.Min(t0, t1);
                     double hi = Math.Max(t0, t1);
 
-                    for (
-                        double quarter = Math.Ceiling(lo / (Math.PI / 2.0)) * (Math.PI / 2.0);
-                        quarter <= hi;
-                        quarter += Math.PI / 2.0
-                    )
+                    void AddAxisExtremes(double uk, double vk)
                     {
-                        points.Add(curve.GetPointAtParameter(quarter));
+                        if (Math.Abs(uk) <= 1E-15 && Math.Abs(vk) <= 1E-15)
+                        {
+                            return;
+                        }
+
+                        double baseDt = Math.Atan2(vk, uk);
+
+                        for (int half = 0; half < 2; half++)
+                        {
+                            double raw = t0 + baseDt + half * Math.PI;
+                            double turns = Math.Ceiling((lo - raw) / (2.0 * Math.PI));
+
+                            for (double p = raw + turns * 2.0 * Math.PI; p <= hi; p += 2.0 * Math.PI)
+                            {
+                                points.Add(curve.GetPointAtParameter(p));
+                            }
+                        }
                     }
+
+                    AddAxisExtremes(u.X, v.X);
+                    AddAxisExtremes(u.Y, v.Y);
+                    AddAxisExtremes(u.Z, v.Z);
                 }
             }
 

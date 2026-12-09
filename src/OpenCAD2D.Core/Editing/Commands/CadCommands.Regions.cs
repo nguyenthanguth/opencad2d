@@ -39,7 +39,8 @@ namespace OpenCAD2D
                 c.Session.Tolerance,
                 out int splines,
                 out bool allOpenCollinear,
-                out bool openNonCoplanar
+                out bool openNonCoplanar,
+                out int closedLoopCount
             );
 
             if (allOpenCollinear)
@@ -69,6 +70,8 @@ namespace OpenCAD2D
                 c,
                 loops.Select(l => new KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>(l, null)),
                 eraseSources: EraseDefiningObjects(c.Session),
+                checkSelfIntersection: true,
+                closedLoopCount: closedLoopCount,
                 out int selfIntersections,
                 out int degreeGreaterThanTwo,
                 out int unableToCover
@@ -110,12 +113,24 @@ namespace OpenCAD2D
             CadCommandContext c,
             IEnumerable<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>> loops,
             bool eraseSources = false
-        ) => MakeRegions(c, loops, eraseSources, out _, out _, out _);
+        ) =>
+            MakeRegions(
+                c,
+                loops,
+                eraseSources,
+                checkSelfIntersection: false,
+                closedLoopCount: int.MaxValue,
+                out _,
+                out _,
+                out _
+            );
 
         private static int MakeRegions(
             CadCommandContext c,
             IEnumerable<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>> loops,
             bool eraseSources,
+            bool checkSelfIntersection,
+            int closedLoopCount,
             out int selfIntersections,
             out int degreeGreaterThanTwo,
             out int unableToCover
@@ -128,12 +143,17 @@ namespace OpenCAD2D
             var sourceHandles = eraseSources ? new List<string>() : null;
             var seenSources = eraseSources ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
             Tolerance tolerance = c.Session.Tolerance;
+            int loopIndex = 0;
 
             foreach (KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>> loop in loops)
             {
-                if (loop.Value == null && HasSelfIntersection(loop.Key, tolerance))
+                bool fromOpenSet = loopIndex >= closedLoopCount;
+                loopIndex++;
+
+                // Remove when Lib carries ghfu24's AcisBody check.
+                if (checkSelfIntersection && loop.Value == null && HasSelfIntersection(loop.Key, tolerance))
                 {
-                    if (loop.Key.Count > 1)
+                    if (fromOpenSet)
                     {
                         degreeGreaterThanTwo++;
                     }
@@ -243,15 +263,7 @@ namespace OpenCAD2D
             IEnumerable<string> handles,
             Tolerance tolerance,
             out int splines
-        ) => RegionLoops(document, handles, tolerance, out splines, out _, out _);
-
-        internal static List<List<DxfCurve>> RegionLoops(
-            CadDocument document,
-            IEnumerable<string> handles,
-            Tolerance tolerance,
-            out int splines,
-            out bool allOpenCollinear
-        ) => RegionLoops(document, handles, tolerance, out splines, out allOpenCollinear, out _);
+        ) => RegionLoops(document, handles, tolerance, out splines, out _, out _, out _);
 
         internal static List<List<DxfCurve>> RegionLoops(
             CadDocument document,
@@ -259,7 +271,8 @@ namespace OpenCAD2D
             Tolerance tolerance,
             out int splines,
             out bool allOpenCollinear,
-            out bool openNonCoplanar
+            out bool openNonCoplanar,
+            out int closedLoopCount
         )
         {
             var loops = new List<List<DxfCurve>>();
@@ -310,6 +323,7 @@ namespace OpenCAD2D
                 }
             }
 
+            closedLoopCount = loops.Count;
             allOpenCollinear = AllCollinearLines(open, tolerance);
 
             if (open.Count > 0 && !allOpenCollinear)
@@ -320,7 +334,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    loops.AddRange(Joined(open, planeOrigin, planeNormal, tolerance.EqualPoint));
+                    loops.AddRange(Joined(open, planeOrigin, planeNormal, tolerance));
                 }
             }
 
@@ -330,6 +344,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Expands spline-fitted or curve-fitted heavy 2D polylines into their drawn <see cref="DxfLine"/> and <see cref="DxfArc"/>
         /// segments so <see cref="DxfRegionShape.Create"/> accepts them (its converter rejects spline-fitted heavy polylines).
+        /// Remove when Lib carries ghfu24's AcisBody check.
         /// </summary>
         private static List<DxfCurve> ExpandForRegion(List<DxfCurve> loop)
         {
@@ -499,7 +514,7 @@ namespace OpenCAD2D
             GeoVector3 planeNormal = normal;
             bool InPlane(GeoPoint3 p) => Math.Abs((p - planeOrigin).DotProduct(planeNormal)) <= tolerance.EqualPoint;
             bool SameNormal(GeoVector3 n) =>
-                n.Length > 1E-12 && (n / n.Length).CrossProduct(planeNormal).Length <= 1E-6;
+                n.Length > 1E-12 && (n / n.Length).CrossProduct(planeNormal).Length <= tolerance.EqualVector;
 
             foreach (DxfCurve curve in open)
             {
@@ -580,7 +595,7 @@ namespace OpenCAD2D
             List<DxfCurve> curves,
             GeoPoint3 planeOrigin,
             GeoVector3 planeNormal,
-            double tolerance
+            Tolerance tolerance
         )
         {
             var loops = new List<List<DxfCurve>>();
@@ -600,21 +615,7 @@ namespace OpenCAD2D
                 ends[i] = curves[i].EndPoint;
             }
 
-            double NormalizeAngle(GeoVector3 vec)
-            {
-                double a = Math.Atan2(vec.DotProduct(vAxis), vec.DotProduct(uAxis));
-
-                if (a <= -Math.PI + 1E-12)
-                {
-                    a = Math.PI;
-                }
-                else if (Math.Abs(a) < 1E-12)
-                {
-                    a = 0.0;
-                }
-
-                return a;
-            }
+            double PlaneAngle(GeoVector3 vec) => Math.Atan2(vec.DotProduct(vAxis), vec.DotProduct(uAxis));
 
             GeoVector3 StepVector(DxfCurve curve, bool reversed)
             {
@@ -638,10 +639,10 @@ namespace OpenCAD2D
                     tangent = StepVector(curve, reversed);
                 }
 
-                return NormalizeAngle(tangent);
+                return PlaneAngle(tangent);
             }
 
-            double StepAngle(int index, bool reversed) => NormalizeAngle(StepVector(curves[index], reversed));
+            double StepAngle(int index, bool reversed) => PlaneAngle(StepVector(curves[index], reversed));
 
             foreach (
                 List<(int Index, bool Reversed)> chain in CadBoundaryFinder.PlanarFaceLoops(
@@ -663,6 +664,7 @@ namespace OpenCAD2D
         /// Tests whether a candidate closed loop self-intersects (two non-adjacent primitive curves meet, two adjacent curves
         /// meet away from their shared vertex, or two curves overlap). All-collinear degenerate loops return false so they fall
         /// through to the zero-area wire rejection ("Unable to cover wire") as in AutoCAD 2021.
+        /// Remove when Lib carries ghfu24's AcisBody check.
         /// </summary>
         private static bool HasSelfIntersection(List<DxfCurve> loop, Tolerance tolerance)
         {

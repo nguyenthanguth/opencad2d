@@ -252,6 +252,51 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.3)]
+        [InlineData(Math.PI / 4.0)]
+        [InlineData(0.7)]
+        [InlineData(1.1)]
+        [InlineData(2.0)]
+        [InlineData(2.5)]
+        [InlineData(3.0)]
+        [InlineData(Math.PI)]
+        [InlineData(4.0)]
+        [InlineData(5.5)]
+        public void Region_TangentLineAndArcAtDegreeThreeVertex_CreatesThreeRegionsAtEveryRotation(double angle)
+        {
+            var db = new DxfDatabase("AC1032");
+            DxfCurve[] curves =
+            {
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)),
+                new DxfArc(new GeoPoint3(0, 5, 0), 5.0, -Math.PI / 2.0, 0.0),
+                new DxfLine(new GeoPoint3(5, 5, 0), new GeoPoint3(10, 0, 0)),
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(0, -10, 0)),
+                new DxfLine(new GeoPoint3(0, -10, 0), new GeoPoint3(10, 0, 0)),
+            };
+
+            GeoTransform3 rot = GeoTransform3.RotationZ(angle);
+
+            foreach (DxfCurve curve in curves)
+            {
+                if (angle != 0.0)
+                {
+                    curve.TransformBy(rot);
+                }
+
+                db.ModelSpace.AppendEntity(curve);
+            }
+
+            CadDocument doc = CadDocument.From(db, "tangent-rot.dxf");
+            CadCommandSession session = Start(doc, "REGION", curves.Select(c => c.Handle).ToArray(), Enter);
+
+            Assert.Contains("3 loops extracted.", session.History);
+            Assert.Contains("3 Regions created.", session.History);
+            double[] areas = Regions(doc).Select(r => Math.Round(r.GetRegionShape().Area, 3)).OrderBy(a => a).ToArray();
+            Assert.Equal(new[] { 17.865, 50.0, 67.865 }, areas);
+        }
+
         [Fact]
         public void Region_HeavyPolyline2dFitAndSpline_ClosedAndOpenWithLine_CreatesRegions()
         {
@@ -329,22 +374,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("1 Region created.", sFit.History);
             Assert.Equal(157.0796, Regions(doc).Last().GetRegionShape().Area, 3);
 
-            // AutoCAD 2021 builds a true ACIS B-spline loop (67.7778); OpenCAD2D builds from the drawn spline-fit segments (splClosed.Area = 67.3448).
+            // Known GeometryHelper gap: AutoCAD 2021 builds a true ACIS B-spline loop (67.7778); OpenCAD2D builds from
+            // the drawn spline-fit chords (67.3448).
             CadCommandSession sSpl = Start(doc, "REGION", new[] { splClosed.Handle }, Enter);
             Assert.Contains("1 loop extracted.", sSpl.History);
             Assert.Contains("1 Region created.", sSpl.History);
-            Assert.Equal(splClosed.Area, Regions(doc).Last().GetRegionShape().Area, 6);
+            Assert.Equal(67.3448, Regions(doc).Last().GetRegionShape().Area, 4);
 
             CadCommandSession sOpenFit = Start(doc, "REGION", new[] { fitOpen.Handle, fitCloseLine.Handle }, Enter);
             Assert.Contains("1 loop extracted.", sOpenFit.History);
             Assert.Contains("1 Region created.", sOpenFit.History);
             Assert.Equal(78.5398, Regions(doc).Last().GetRegionShape().Area, 3);
 
-            // AutoCAD 2021 gives 45.0000 (cubic 3-pt B-spline); GeometryHelper's DxfPolyline2d.SplineFit clamps 3 pts to degree 2 (splOpen.Area = 32.8125).
+            // Known GeometryHelper gap: AutoCAD 2021 gives 45.0000 (cubic [P0,P1,P1,P2] B-spline, LIST chords 44.6045);
+            // GeometryHelper's DxfPolyline2d.SplineFit clamps 3 vertices to quadratic (chords area 32.8125).
             CadCommandSession sOpenSpl = Start(doc, "REGION", new[] { splOpen.Handle, splCloseLine.Handle }, Enter);
             Assert.Contains("1 loop extracted.", sOpenSpl.History);
             Assert.Contains("1 Region created.", sOpenSpl.History);
-            Assert.Equal(splOpen.Area, Regions(doc).Last().GetRegionShape().Area, 6);
+            Assert.Equal(32.8125, Regions(doc).Last().GetRegionShape().Area, 4);
         }
 
         [Fact]
@@ -524,7 +571,7 @@ namespace OpenCAD2D.UnitTest
                 0,
                 new double[4]
             );
-            openSpl.SplineFit(DxfPoly2dType.CubicSplinePoly, 4);
+            openSpl.SplineFit(DxfPoly2dType.CubicSplinePoly, 8);
             db.ModelSpace.AppendEntity(openSpl);
 
             var closedSpl = new DxfPolyline2d(
@@ -549,7 +596,8 @@ namespace OpenCAD2D.UnitTest
             List<string> openHistory = Start(doc, "LIST", new[] { openSpl.Handle }, Enter).History.ToList();
             Assert.Contains("              Open spline", openHistory);
             Assert.Equal(4, openHistory.Count(l => l == "                   (Spline control point)"));
-            Assert.True(openHistory.Count(l => l == "                   (Inserted by spline fitting)") >= 4);
+            // AutoCAD 2021 (06:410-542): 4-vertex open cubic spline at SPLINESEGS=8 has 9 spline-fit vertices.
+            Assert.Equal(9, openHistory.Count(l => l == "                   (Inserted by spline fitting)"));
 
             List<string> closedHistory = Start(doc, "LIST", new[] { closedSpl.Handle }, Enter).History.ToList();
             Assert.Contains("            Closed spline", closedHistory);
@@ -661,6 +709,22 @@ namespace OpenCAD2D.UnitTest
             Assert.DoesNotContain(sTiltedFirst.History, l =>
                 l.StartsWith("Moments of inertia:", StringComparison.Ordinal)
             );
+
+            // Analytical 3D bounding box on a tilted circular region (radius 100 tilted 45 deg about diagonal axis (1,1,0)).
+            var dbDisc = new DxfDatabase("AC1032");
+            DxfRegionShape discShape = DxfRegionShape.Create(
+                new DxfCurve[] { new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 100.0) },
+                null,
+                Tolerance.Default
+            );
+            DxfUnknownEntity disc = DxfUnknownEntity.CreateRegion(discShape, dbDisc);
+            disc.TransformBy(GeoTransform3.RotationAxis(GeoPoint3.Origin, new GeoVector3(1, 1, 0), Math.PI / 4.0));
+            dbDisc.ModelSpace.AppendEntity(disc);
+            CadMassProperties mpDisc = CadMassProperties.Of(new[] { disc.GetRegionShape() }, Tolerance.Default);
+            double expectedZ = 100.0 * Math.Sin(Math.PI / 4.0);
+            Assert.False(mpDisc.IsOnXyPlane);
+            Assert.Equal(-expectedZ, mpDisc.BoxMin3.Z, 9);
+            Assert.Equal(expectedZ, mpDisc.BoxMax3.Z, 9);
         }
     }
 }

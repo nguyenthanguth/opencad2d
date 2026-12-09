@@ -1743,7 +1743,7 @@ namespace OpenCAD2D
             IReadOnlyList<GeoPoint3> ends,
             Func<int, bool, double> outgoingAngle,
             Func<int, bool, double> stepAngle,
-            double tolerance
+            Tolerance tolerance
         )
         {
             var loops = new List<List<(int Index, bool Reversed)>>();
@@ -1754,7 +1754,13 @@ namespace OpenCAD2D
                 return loops;
             }
 
-            int nodeCount = ClusterEndpoints(starts, ends, tolerance, out int[] startNode, out int[] endNode);
+            int nodeCount = ClusterEndpoints(
+                starts,
+                ends,
+                tolerance.EqualPoint,
+                out int[] startNode,
+                out int[] endNode
+            );
             PruneLooseEnds(count, nodeCount, startNode, endNode, out bool[] active, out _);
 
             // An open curve whose own endpoints meet forms a single-curve loop directly.
@@ -1767,6 +1773,22 @@ namespace OpenCAD2D
                 }
             }
 
+            static double WrapSigned(double delta)
+            {
+                while (delta <= -Math.PI)
+                {
+                    delta += 2.0 * Math.PI;
+                }
+
+                while (delta > Math.PI)
+                {
+                    delta -= 2.0 * Math.PI;
+                }
+
+                return delta;
+            }
+
+            double angTol = Math.Max(tolerance.EqualVector, 1E-9);
             int halfCount = count * 2;
             var outgoing = new List<int>[nodeCount];
             var angles = new double[halfCount];
@@ -1781,10 +1803,10 @@ namespace OpenCAD2D
 
                 int fwd = e * 2;
                 int rev = fwd + 1;
-                angles[fwd] = outgoingAngle(e, false);
-                steps[fwd] = stepAngle(e, false);
-                angles[rev] = outgoingAngle(e, true);
-                steps[rev] = stepAngle(e, true);
+                angles[fwd] = WrapSigned(outgoingAngle(e, false));
+                steps[fwd] = WrapSigned(stepAngle(e, false));
+                angles[rev] = WrapSigned(outgoingAngle(e, true));
+                steps[rev] = WrapSigned(stepAngle(e, true));
                 (outgoing[startNode[e]] ?? (outgoing[startNode[e]] = new List<int>(4))).Add(fwd);
                 (outgoing[endNode[e]] ?? (outgoing[endNode[e]] = new List<int>(4))).Add(rev);
             }
@@ -1804,16 +1826,59 @@ namespace OpenCAD2D
                     (a, b) =>
                     {
                         int cmp = angles[a].CompareTo(angles[b]);
-
-                        if (cmp != 0)
-                        {
-                            return cmp;
-                        }
-
-                        cmp = steps[a].CompareTo(steps[b]);
                         return cmp != 0 ? cmp : a.CompareTo(b);
                     }
                 );
+
+                // Group outgoing half-edges whose tangent angles agree within angTol (including across the +-pi wrap),
+                // then order each tangent group by its step angle relative to the shared tangent.
+                if (list.Count > 1)
+                {
+                    var groups = new List<List<int>>();
+
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        int h = list[k];
+
+                        if (groups.Count > 0 && angles[h] - angles[groups[groups.Count - 1][0]] <= angTol)
+                        {
+                            groups[groups.Count - 1].Add(h);
+                        }
+                        else
+                        {
+                            groups.Add(new List<int> { h });
+                        }
+                    }
+
+                    if (
+                        groups.Count > 1
+                        && Math.Abs(WrapSigned(angles[groups[0][0]] - angles[groups[groups.Count - 1][0]])) <= angTol
+                    )
+                    {
+                        groups[groups.Count - 1].AddRange(groups[0]);
+                        groups.RemoveAt(0);
+                    }
+
+                    list.Clear();
+
+                    foreach (List<int> group in groups)
+                    {
+                        if (group.Count > 1)
+                        {
+                            double sharedTangent = angles[group[0]];
+                            group.Sort(
+                                (a, b) =>
+                                {
+                                    int cmp = WrapSigned(steps[a] - sharedTangent)
+                                        .CompareTo(WrapSigned(steps[b] - sharedTangent));
+                                    return cmp != 0 ? cmp : a.CompareTo(b);
+                                }
+                            );
+                        }
+
+                        list.AddRange(group);
+                    }
+                }
 
                 for (int k = 0; k < list.Count; k++)
                 {
@@ -1948,8 +2013,7 @@ namespace OpenCAD2D
         internal static List<List<(int Index, bool Reversed)>> ChainClosedLoops(
             IReadOnlyList<GeoPoint3> starts,
             IReadOnlyList<GeoPoint3> ends,
-            double tolerance,
-            bool requireSimpleDegree2
+            double tolerance
         )
         {
             var chains = new List<List<(int Index, bool Reversed)>>();
@@ -1961,63 +2025,6 @@ namespace OpenCAD2D
             }
 
             int nodeCount = ClusterEndpoints(starts, ends, tolerance, out int[] startNode, out int[] endNode);
-
-            if (requireSimpleDegree2)
-            {
-                var degree = new int[nodeCount];
-                var parent = new int[nodeCount];
-
-                for (int v = 0; v < nodeCount; v++)
-                {
-                    parent[v] = v;
-                }
-
-                int Find(int i)
-                {
-                    while (parent[i] != i)
-                    {
-                        parent[i] = parent[parent[i]];
-                        i = parent[i];
-                    }
-
-                    return i;
-                }
-
-                for (int i = 0; i < count; i++)
-                {
-                    int a = startNode[i];
-                    int b = endNode[i];
-                    degree[a]++;
-                    degree[b]++;
-                    parent[Find(a)] = Find(b);
-                }
-
-                var sets = new Dictionary<int, List<int>>();
-
-                for (int i = 0; i < count; i++)
-                {
-                    int root = Find(startNode[i]);
-
-                    if (!sets.TryGetValue(root, out List<int> members))
-                    {
-                        members = new List<int>();
-                        sets.Add(root, members);
-                    }
-
-                    members.Add(i);
-                }
-
-                foreach (List<int> members in sets.Values.OrderBy(m => m[0]))
-                {
-                    if (members.All(i => degree[startNode[i]] == 2 && degree[endNode[i]] == 2))
-                    {
-                        chains.Add(members.Select(i => (i, false)).ToList());
-                    }
-                }
-
-                return chains;
-            }
-
             PruneLooseEnds(count, nodeCount, startNode, endNode, out bool[] active, out List<int>[] adj);
 
             var consumed = new bool[count];
@@ -2132,12 +2139,7 @@ namespace OpenCAD2D
                 ends[i] = new GeoPoint3(pieces[i].End.X, pieces[i].End.Y, 0.0);
             }
 
-            List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(
-                starts,
-                ends,
-                tol,
-                requireSimpleDegree2: false
-            );
+            List<List<(int Index, bool Reversed)>> chains = ChainClosedLoops(starts, ends, tol);
             var consumed = new bool[count];
 
             foreach (List<(int Index, bool Reversed)> chainIndices in chains)

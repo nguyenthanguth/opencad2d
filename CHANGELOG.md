@@ -4,10 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** `REGION` now rejects self-intersecting and degenerate loops with AutoCAD 2021's rejection breakdown (`Self intersections`, `Vertex with degree greater than two`, `Unable to cover wire`), prunes corner dangling tails and extracts shared-edge planar face loops (e.g. 3 regions from two adjacent squares), accepts curve-fitted and spline-fitted heavy 2D `POLYLINE` entities, and reports `Open objects must be coplanar.` for non-coplanar open edges while still building regions from closed objects (`docs/presenter/editing.md`).
-- **FIXED.** `SUBTRACT` now excludes regions already selected in the source set from the subtract set instead of subtracting them from themselves (`docs/presenter/editing.md`).
-- **FIXED.** `LIST` on curve-fitted and spline-fitted heavy 2D `POLYLINE` entities now prints `Open spline`/`Closed spline`, all `VERTEX` records with `(Spline control point)`, `(Inserted by spline fitting)` and `(Inserted by curve fitting)` labels, accurate bulge arc parameters, and `Curve direction:` for user tangents (`docs/presenter/editing.md`).
-- **FIXED.** `MASSPROP` now keeps regions coplanar with the first selected region (reporting `N region(s) ignored.` for others) and writes AutoCAD 2021's 3D area/perimeter/bounding-box/centroid summary for off-XY (`Z != 0`) or tilted regions (`docs/presenter/editing.md`).
+- **FIXED.** `REGION` now prunes dangling tails, extracts shared-edge planar loops, supports fit/spline heavy 2D polylines, rejects non-coplanar open edges with `Open objects must be coplanar.`, and prints AutoCAD 2021 loop rejection reasons (`docs/presenter/editing.md`).
+- **FIXED.** `SUBTRACT` now excludes source-set regions from the subtract set (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` on fit/spline heavy 2D polylines now prints `Open/Closed spline`, all vertices with fit/control labels, accurate bulge arcs, and `Curve direction:` (`docs/presenter/editing.md`).
+- **FIXED.** `MASSPROP` now filters non-coplanar regions (`N region(s) ignored.`) and prints a 3D summary for off-XY or tilted regions (`docs/presenter/editing.md`).
 - **FIXED.** `FILLET` and `CHAMFER` `Polyline` now report `N was/were parallel` for collinear vertices, and `CHAMFER` on two segments of one curve-fit polyline writes `Cannot chamfer polyline arc segments.` (`docs/presenter/editing.md`).
 - **CHANGED.** `CadUnits.Length` now formats lengths through `LispUnits.Rtos` (matching AutoCAD 2021 `rtos`, e.g. `0.125` at 2 places rounds half away from zero to `0.13`, and command defaults follow `UNITMODE`).
 - **NEW.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
