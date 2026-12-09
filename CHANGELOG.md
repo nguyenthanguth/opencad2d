@@ -4,13 +4,18 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **NEW.** Added `ARRAYCLOSE` and `-ARRAYCLOSE` to save or discard in-place edits opened by `ARRAYEDIT` `Source` (also wired to the Edit Reference panel's Save and Discard buttons) (`docs/presenter/editing.md`).
+- **NEW.** Added `ARRAYCLOSE` and `-ARRAYCLOSE` for `ARRAYEDIT` `Source`, also wired to the Edit Reference panel's Save and Discard buttons (`docs/presenter/editing.md`).
+- **NEW.** Added single-item `ARRAYEDIT` `REPlace` (`ACDBASSOCARRAYMODIFYACTIONBODY` flags `24`/`28` and `EXPLODE` support) (`docs/presenter/editing.md`).
+- **NEW.** `ARRAYEDIT` `RESet` now clears per-item overrides and purges unreferenced replacement `*U` blocks (`docs/presenter/editing.md`).
 - **FIXED.** Associative arrays in R2010 (`AC1024`) DXF drawings now read and write AutoCAD 2021's version-1 `AcDbAssocParamBasedActionBody` layout (`docs/presenter/editing.md`).
-- **FIXED.** Polar associative arrays now read and write the `Origin` vertex parameter while keeping their grip and `INS` snap at the array centre across `ARRAYEDIT`, `MOVE`, `Base point` and `LIST`, and CCW polar arrays write explicit `Direction = 1` (`docs/presenter/editing.md`).
-- **FIXED.** Added single-item `ARRAYEDIT` `REPlace` (`ACDBASSOCARRAYMODIFYACTIONBODY` flags `24`/`28` and `EXPLODE` support) and `RESet` override clearing with unused replacement block purge (`docs/presenter/editing.md`).
-- **FIXED.** `ARRAYPOLAR` and `ARRAYEDIT` `Angle between` now preserve clockwise (`CW`) direction, and 1-item polar arrays preserve `FillAngle` in DXF and `LIST` (`docs/presenter/editing.md`).
-- **FIXED.** `LIST` and `DBLIST` now format Rectangular, Polar and Path associative arrays as `ARRAY` matching AutoCAD 2021 instead of `BLOCK REFERENCE` (`docs/presenter/editing.md`).
-- **FIXED.** `COPY` on an associative Path array alone now keeps the copy associative with an inline `RowProfile` curve, and `ARRAYPATH` `Divide` updates `ItemSpacing` across `ARRAYPATH`, `ARRAYEDIT`, path edits and the Array tab (`docs/presenter/editing.md`).
+- **FIXED.** Polar associative arrays now read and write the `Origin` vertex parameter so AutoCAD 2021 polar arrays keep their centre across `ARRAYEDIT`, `MOVE`, `Base point` and `LIST` (`docs/presenter/editing.md`).
+- **FIXED.** Polar associative arrays keep their grip and `INS` snap at the array centre rather than `(0, 0, 0)` (`docs/presenter/editing.md`).
+- **FIXED.** Counter-clockwise polar associative arrays now write explicit `Direction = 1` in DXF (`docs/presenter/editing.md`).
+- **FIXED.** `ARRAYPOLAR` and `ARRAYEDIT` `Angle between` now preserve clockwise (`CW`) direction (`docs/presenter/editing.md`).
+- **FIXED.** 1-item polar associative arrays now preserve `FillAngle` in DXF and `LIST` (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` and `DBLIST` now format Rectangular, Polar and Path associative arrays as `ARRAY` instead of `BLOCK REFERENCE` (`docs/presenter/editing.md`).
+- **FIXED.** `COPY` on an associative Path array alone now keeps the copy associative with an inline `RowProfile` curve (`docs/presenter/editing.md`).
+- **FIXED.** `ARRAYPATH` `Divide` now updates `ItemSpacing` across `ARRAYPATH`, `ARRAYEDIT`, path edits and the Array tab (`docs/presenter/editing.md`).
 - **FIXED.** Registered `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar) for `ARRAY`'s default type (`docs/presenter/editing.md`).
 - **FIXED.** `ARRAYPATH` now re-prompts `Select path curve:` on Enter and remembers its `Z direction` default (`docs/presenter/editing.md`).
 - **FIXED.** Aligned `ARRAYRECT` `Spacing` `Unit cell` and `-ARRAY` prompts with AutoCAD 2021, including re-prompting `Specify the base point of objects:` with `Invalid point.` on Enter (`docs/presenter/editing.md`).
