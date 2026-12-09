@@ -88,12 +88,6 @@ namespace OpenCAD2D
             }
             else
             {
-                if (!c.Session.Remembered.ContainsKey("export.type"))
-                {
-                    type = types[0];
-                    offered = ImageFileName(c.Document, CadExportJob.ExtensionsOf(type)[0]);
-                }
-
                 while (true)
                 {
                     yield return CadPrompt.ForString("Enter file name (extension defines export type)", offered);

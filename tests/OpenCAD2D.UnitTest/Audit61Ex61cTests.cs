@@ -56,6 +56,30 @@ namespace OpenCAD2D.UnitTest
 
         private static string Magic(string path) => Encoding.ASCII.GetString(File.ReadAllBytes(path), 0, 6);
 
+        private static bool ContainsBytes(byte[] haystack, byte[] needle)
+        {
+            for (int i = 0; i <= haystack.Length - needle.Length; i++)
+            {
+                bool match = true;
+
+                for (int j = 0; j < needle.Length; j++)
+                {
+                    if (haystack[i + j] != needle[j])
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+
+                if (match)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         #region H6 — -PURGE on locked layers
 
         [Fact]
@@ -258,6 +282,183 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("original", File.ReadAllText(otherPath));
         }
 
+        [Fact]
+        public void SaveAs2000Dxf_PreservesCodePageBytesForNonAsciiText_AtPrecision6_Binary_AndSelectObjects()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            database.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    Position = new GeoPoint3(1.23456789, 2.34567891, 0),
+                    Height = 2.5,
+                    TextString = "Caf\u00E9 \u00B1 x",
+                }
+            );
+            CadDocument document = CadDocument.From(database, "codepage.dwg");
+            CadCommandSession session = Session(document);
+            Run(session, "FILEDIA", "0");
+
+            byte[] ansiText = { 0x43, 0x61, 0x66, 0xE9, 0x20, 0xB1, 0x20, 0x78 };
+            byte[] ansiTextNul = { 0x43, 0x61, 0x66, 0xE9, 0x20, 0xB1, 0x20, 0x78, 0x00 };
+            byte[] utf8Replacement = { 0xEF, 0xBF, 0xBD };
+
+            // 1. 2000 ASCII DXF at precision 6 keeps ANSI_1252 bytes (E9 B1) and reads back equal.
+            string p6Path = Path.Combine(_folder, "cp_p6_2000.dxf");
+            Run(session, "SAVEAS", "_D", "_V", "2000", "6", p6Path);
+            Assert.False(session.IsRunning);
+            byte[] p6Bytes = File.ReadAllBytes(p6Path);
+            Assert.True(ContainsBytes(p6Bytes, ansiText));
+            Assert.False(ContainsBytes(p6Bytes, utf8Replacement));
+            DxfDatabase reopenedP6 = DxfDatabase.Open(p6Path);
+            Assert.Equal("Caf\u00E9 \u00B1 x", Assert.Single(reopenedP6.ModelSpace.OfType<DxfDBText>()).TextString);
+
+            // 2. Binary 2000 DXF keeps ANSI_1252 bytes (E9 B1 + NUL).
+            string binPath = Path.Combine(_folder, "cp_bin_2000.dxf");
+            Run(session, "SAVEAS", "_D", "_V", "2000", "_B", binPath);
+            Assert.False(session.IsRunning);
+            byte[] binBytes = File.ReadAllBytes(binPath);
+            Assert.StartsWith(
+                "AutoCAD Binary DXF",
+                Encoding.ASCII.GetString(binBytes, 0, 18),
+                StringComparison.Ordinal
+            );
+            Assert.True(ContainsBytes(binBytes, ansiTextNul));
+            Assert.False(ContainsBytes(binBytes, utf8Replacement));
+
+            // 3. 2000 DXF with select Objects keeps ANSI_1252 bytes and reads back equal.
+            string selPath = Path.Combine(_folder, "cp_sel_2000.dxf");
+            Run(session, "SAVEAS", "_D", "_V", "2000", "_O", "_L", Enter, "16", selPath);
+            Assert.False(session.IsRunning);
+            byte[] selBytes = File.ReadAllBytes(selPath);
+            Assert.True(ContainsBytes(selBytes, ansiText));
+            Assert.False(ContainsBytes(selBytes, utf8Replacement));
+            DxfDatabase reopenedSel = DxfDatabase.Open(selPath);
+            Assert.Empty(reopenedSel.ModelSpace.OfType<DxfLine>());
+            Assert.Equal("Caf\u00E9 \u00B1 x", Assert.Single(reopenedSel.ModelSpace.OfType<DxfDBText>()).TextString);
+        }
+
+        [Fact]
+        public void SaveAsDxfPrecision0_PreservesCircleAndArcRadii_Normals_EllipseRatio_AndRayDirection()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var tiltedLine = new DxfLine(
+                new GeoPoint3(1.23456789, 2.34567891, 3.45678912),
+                new GeoPoint3(10.98765432, 20.87654321, 0.0)
+            )
+            {
+                Normal = new GeoVector3(0.3, 0.4, 0.8660254037844386),
+            };
+            database.ModelSpace.AppendEntity(tiltedLine);
+            database.ModelSpace.AppendEntity(
+                new DxfCircle(new GeoPoint3(50.1234567, 50.2345678, 0.0), new GeoVector3(0, 0, 1), 12.3456789)
+            );
+            database.ModelSpace.AppendEntity(
+                new DxfArc(
+                    new GeoPoint3(5.1234567, 5.2345678, 0.0),
+                    new GeoVector3(0, 0, 1),
+                    3.3333333,
+                    0.5432109,
+                    1.9876543
+                )
+            );
+            var srcEllipse = new DxfEllipse(
+                new GeoPoint3(10.1234567, 20.2345678, 0.0),
+                new GeoVector3(0, 0, 1),
+                new GeoVector3(5.3456789, 0.0, 0.0),
+                0.4567891,
+                0.1234567,
+                3.4567891
+            );
+            database.ModelSpace.AppendEntity(srcEllipse);
+            double expectedStartParam = srcEllipse.StartParam;
+            double expectedEndParam = srcEllipse.EndParam;
+            database.ModelSpace.AppendEntity(
+                new DxfRay
+                {
+                    BasePoint = new GeoPoint3(1.2345678, 2.3456789, 0.0),
+                    UnitDir = new GeoVector3(0.6, 0.8, 0.0),
+                }
+            );
+            database.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    Position = new GeoPoint3(1.2345678, 2.3456789, 0.0),
+                    Height = 2.3456789,
+                    TextString = "H",
+                }
+            );
+
+            CadDocument document = CadDocument.From(database, "prec0.dwg");
+            CadCommandSession session = Session(document);
+            Run(session, "FILEDIA", "0");
+
+            string p0Path = Path.Combine(_folder, "prec0.dxf");
+            Run(session, "SAVEAS", "_D", "0", p0Path);
+            Assert.False(session.IsRunning);
+
+            DxfDatabase reopened = DxfDatabase.Open(p0Path);
+            DxfCircle circle = Assert.Single(reopened.ModelSpace.OfType<DxfCircle>());
+            Assert.Equal(50.0, circle.Center.X, 6);
+            Assert.Equal(50.0, circle.Center.Y, 6);
+            Assert.Equal(12.3456789, circle.Radius, 6);
+
+            DxfArc arc = Assert.Single(reopened.ModelSpace.OfType<DxfArc>());
+            Assert.Equal(5.0, arc.Center.X, 6);
+            Assert.Equal(3.3333333, arc.Radius, 6);
+            Assert.Equal(31.0 * Math.PI / 180.0, arc.StartAngle, 6);
+            Assert.Equal(114.0 * Math.PI / 180.0, arc.EndAngle, 6);
+
+            DxfEllipse ellipse = Assert.Single(reopened.ModelSpace.OfType<DxfEllipse>());
+            Assert.Equal(10.0, ellipse.Center.X, 6);
+            Assert.Equal(20.0, ellipse.Center.Y, 6);
+            Assert.Equal(5.3456789, ellipse.MajorAxis.X, 6);
+            Assert.Equal(0.4567891, ellipse.RadiusRatio, 6);
+            Assert.Equal(expectedStartParam, ellipse.StartParam, 6);
+            Assert.Equal(expectedEndParam, ellipse.EndParam, 6);
+
+            DxfRay ray = Assert.Single(reopened.ModelSpace.OfType<DxfRay>());
+            Assert.Equal(1.0, ray.BasePoint.X, 6);
+            Assert.Equal(2.0, ray.BasePoint.Y, 6);
+            Assert.Equal(0.6, ray.UnitDir.X, 6);
+            Assert.Equal(0.8, ray.UnitDir.Y, 6);
+
+            DxfLine line = Assert.Single(reopened.ModelSpace.OfType<DxfLine>());
+            Assert.Equal(1.0, line.StartPoint.X, 6);
+            Assert.Equal(11.0, line.EndPoint.X, 6);
+            Assert.Equal(0.3, line.Normal.X, 6);
+            Assert.Equal(0.4, line.Normal.Y, 6);
+
+            DxfDBText text = Assert.Single(reopened.ModelSpace.OfType<DxfDBText>());
+            Assert.Equal(2.0, text.Height, 6);
+        }
+
+        [Fact]
+        public void SaveAsBinaryDxf_EncodesXdata1004AsLengthPrefixedBinaryChunk()
+        {
+            DxfDatabase database = CadTemplate.CreateMetric();
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            database.ModelSpace.AppendEntity(line);
+            line.XData = new[]
+            {
+                new DxfTypedValue(1001, "EX61CTEST"),
+                new DxfTypedValue(1000, "hello"),
+                new DxfTypedValue(1004, "DEADBEEF0123"),
+            };
+            CadDocument document = CadDocument.From(database, "xdata1004.dwg");
+            CadCommandSession session = Session(document);
+            Run(session, "FILEDIA", "0");
+
+            string binPath = Path.Combine(_folder, "xdata1004_bin.dxf");
+            Run(session, "SAVEAS", "_D", "_B", binPath);
+            Assert.False(session.IsRunning);
+
+            byte[] binBytes = File.ReadAllBytes(binPath);
+            // Group code 1004 (0x03EC little-endian = EC 03), 1-byte length (06), then raw bytes DE AD BE EF 01 23.
+            byte[] expectedChunk = { 0xEC, 0x03, 0x06, 0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x23 };
+            Assert.True(ContainsBytes(binBytes, expectedChunk));
+        }
+
         #endregion
 
         #region H8 — RECOVER with FILEDIA
@@ -359,7 +560,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ExportWithFiledia0_UsesAutoCadPromptAndDwfDefault_AndDashExportAsksBeforeOverwritingExistingPdf()
+        public void ExportWithFiledia0_UsesAutoCadPromptWithWritableBmpDefault_AndDashExportAsksBeforeOverwritingExistingPdf()
         {
             CadCommandSession session = NewDwg(out CadDocument document);
             string ownPath = Path.Combine(_folder, "plan.dwg");
@@ -367,9 +568,12 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "EXPORT");
             Assert.Equal(
-                "Enter file name (extension defines export type) <" + Path.Combine(_folder, "plan.dwf") + ">:",
+                "Enter file name (extension defines export type) <" + Path.Combine(_folder, "plan.bmp") + ">:",
                 session.PromptText
             );
+            // Pressing Enter on the default chooses Bitmap (which has a writer) and prompts for objects, not "no writer".
+            Run(session, Enter);
+            Assert.Equal("Select objects or <all objects and viewports>:", session.PromptText);
             Run(session, Esc);
 
             // -EXPORT with FILEDIA=0 asks to replace an existing PDF file.

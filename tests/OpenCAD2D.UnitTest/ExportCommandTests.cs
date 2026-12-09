@@ -176,7 +176,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "EXPORT");
             Assert.Equal(
-                "Enter file name (extension defines export type) <" + Path.Combine(_folder, "two-lines.dwf") + ">:",
+                "Enter file name (extension defines export type) <" + Path.Combine(_folder, "two-lines.bmp") + ">:",
                 session.PromptText
             );
             Run(session, "plan.dgn");

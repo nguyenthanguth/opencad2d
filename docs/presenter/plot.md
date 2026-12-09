@@ -502,9 +502,11 @@ DWF, 3D DWFx, ACIS, Bitmap, Block, DXX Extract, Encapsulated PS, IGES, Lithograp
 the commands that write them, after the file the dialog chose ([below](#wmfout-psout-stlout-and-svgout)); the types
 the presenter has no writer for (3D DWF, 3D DWFx, ACIS, IGES, V7 DGN and V8 DGN) are refused and nothing is written:
 `IGES (*.iges;*.igs) has no writer in the presenter: nothing was exported.`, with a pointer to the commands that write.
-AutoCAD's EXPORT lists no DXF, PNG, JPG or PDF, and neither does this one. Bitmap is offered first in the dialog; after that, the type last chosen is offered for the rest of the session. With FILEDIA 0, or
-with no window, EXPORT asks `Enter file name (extension defines export type) <C:\Plans\plan-level2.dwf>:`. A name ending in the extension of a listed type
-takes that type, as `plan.dgn` takes V7 DGN; any other name has the extension of the type last chosen added.
+AutoCAD's EXPORT lists no DXF, PNG, JPG or PDF, and neither does this one. Bitmap is offered first (both in the
+dialog and with FILEDIA 0, because 3D DWF has no writer here; AutoCAD 2021 offers `.dwf` first); after that, the type
+last chosen is offered for the rest of the session. With FILEDIA 0, or with no window, EXPORT asks `Enter file name
+(extension defines export type) <C:\Plans\plan-level2.bmp>:`. A name ending in the extension of a listed type takes
+that type, as `plan.dgn` takes V7 DGN; any other name has the extension of the type last chosen added.
 
 -EXPORT asks AutoCAD 2021's prompts, as its console writes them:
 
@@ -536,11 +538,13 @@ plots). An empty Model (or empty layout) plotted or exported by `Extents` or `Di
 writes a one-page blank PDF of the chosen sheet (for example ISO A3 at 420 by 297 mm, 1 190.5512 by 841.8898 points),
 matching AutoCAD 2021's measured `-EXPORT` and `-PLOT` behaviour. Yes at the detailed configuration asks
 the paper size, its units, the orientation, the scale, the plot styles, the style table and the lineweights, in -PLOT's
-words. The file is then asked
-in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name <C:\Plans\plan-level2-Model.pdf>:` (asking `A drawing with this name already exists.` / `Do you want to replace it? <N>` before overwriting an existing file). -PLOT's
-PDF writer writes it from the page setup of the space, with the area and the answers given. The format answered becomes
-the default of the next -EXPORT, exposed through the `EXPORTEPLOTFORMAT` system variable (`0` PDF, `1` DWF, `2` DWFx, `3` current; undone by `U`). Dwf and dwfX have no writer; -EXPORT refuses both and
-writes nothing. All layouts writes one PDF of a page for each layout, in the order of the tabs, each the size of its own
+words. The file is then asked in the window's Save As PDF dialog, or with FILEDIA 0 as `Enter file name
+<C:\Plans\plan-level2-Model.pdf>:` (asking `A drawing with this name already exists.` / `Do you want to replace it?
+<N>` before overwriting an existing file). -PLOT's PDF writer writes it from the page setup of the space, with the
+area and the answers given. The format answered becomes the default of the next -EXPORT, exposed through the
+`EXPORTEPLOTFORMAT` system variable (`0` PDF, `1` DWF, `2` DWFx, `3` current; undone by `U`). Dwf and dwfX have no
+writer; -EXPORT refuses both and writes nothing. All layouts writes one PDF of a page for each layout, in the order
+of the tabs, each the size of its own
 sheet and plotted by its own page setup (keeping a valid saved Window, printing `Invalid Window Area` and writing nothing
 for an empty or zero-width/zero-height saved Window, and plotting a non-current Display layout by its own saved view from
 the window or paper-space viewport 1's centre and height); the file offered is

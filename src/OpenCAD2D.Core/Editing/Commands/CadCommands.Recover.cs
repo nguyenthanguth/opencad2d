@@ -17,7 +17,7 @@ namespace OpenCAD2D
         /// RECOVER: with FILEDIA 1 asks the window's Select File dialog (GETFILED); with FILEDIA 0 or no dialog handler,
         /// prompts "Enter name of drawing to open &lt;file&gt;:", appends .dwg when no extension is given, prints
         /// "Cannot find the specified drawing file." and re-prompts until an existing file is named or Esc cancels. Opens
-        /// what could be recovered as a new document "plan.dxf (recovered)" and writes the standard audit report.
+        /// what could be recovered as a new document "plan.dxf (recovered)" and writes the presenter's audit summary.
         /// </summary>
         private static IEnumerable<CadPrompt> Recover(CadCommandContext c)
         {
@@ -120,8 +120,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes AutoCAD 2021's standard audit frame (Header, Tables, Entities Pass 1/2, Blocks, AcDsRecords, repair
-        /// lines up to <see cref="CadRecovery.Shown"/>, total errors/fixed and erased count) for AUDIT and RECOVER.
+        /// Writes the audit summary (Auditing Header, Tables, Entities Pass 1/2, Blocks, AcDsRecords, repair lines up to
+        /// <see cref="CadRecovery.Shown"/>, total errors/fixed and erased count) matching AUDIT and reused by RECOVER.
         /// </summary>
         private static void WriteAuditReport(CadCommandContext c, DxfDatabase database, DxfRepairReport report)
         {

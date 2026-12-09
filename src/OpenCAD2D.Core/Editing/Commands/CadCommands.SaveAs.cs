@@ -358,13 +358,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("Saved " + c.Document.FileName + ".");
-            SayLeftOut(c);
-
             if (dxf && choice.DxfOptions != null && !choice.DxfOptions.Binary && choice.DxfOptions.Precision < 16)
             {
                 c.Write(LowDxfPrecisionWarning);
             }
+
+            c.Write("Saved " + c.Document.FileName + ".");
+            SayLeftOut(c);
         }
 
         /// <summary>
@@ -594,12 +594,12 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Write("Wrote " + CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(choice.File)) + ".");
-
             if (choice.DxfOptions != null && !choice.DxfOptions.Binary && choice.DxfOptions.Precision < 16)
             {
                 c.Write(LowDxfPrecisionWarning);
             }
+
+            c.Write("Wrote " + CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(choice.File)) + ".");
         }
 
         /// <summary>

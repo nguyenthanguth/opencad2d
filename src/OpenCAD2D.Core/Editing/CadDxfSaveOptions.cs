@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -30,15 +31,23 @@ namespace OpenCAD2D
         /// <summary>
         /// Transforms raw ASCII DXF bytes according to <see cref="SelectedHandles"/>, <see cref="Preview"/>,
         /// <see cref="Precision"/> and <see cref="Binary"/>, writing the final bytes to <paramref name="output"/>.
+        /// Pre-R2007 versions (R12, 2000, 2004) are decoded and re-encoded in their header <c>$DWGCODEPAGE</c> via
+        /// <see cref="DxfReader.TextDecoding"/> rather than UTF-8.
         /// </summary>
         internal void WriteTransformed(byte[] asciiBytes, string version, Stream output)
         {
-            List<DxfPair> pairs = ParsePairs(asciiBytes);
+            string resolvedVersion = ResolveTextDecoding(
+                asciiBytes,
+                version,
+                out DxfReader.TextDecoding decode,
+                out DxfReader.TextDecoding encode
+            );
+            List<DxfPair> pairs = ParsePairs(asciiBytes, decode);
             pairs = FilterPairs(pairs, SelectedHandles, Preview);
 
             if (Binary)
             {
-                WriteBinary(pairs, version, output);
+                WriteBinary(pairs, resolvedVersion, encode, output);
                 return;
             }
 
@@ -47,7 +56,7 @@ namespace OpenCAD2D
                 RoundPrecision(pairs, Precision);
             }
 
-            WriteAscii(pairs, output);
+            WriteAscii(pairs, encode, output);
         }
 
         private readonly struct DxfPair
@@ -63,11 +72,167 @@ namespace OpenCAD2D
             internal string Value { get; }
         }
 
-        private static List<DxfPair> ParsePairs(byte[] asciiBytes)
+        private static string ResolveTextDecoding(
+            byte[] asciiBytes,
+            string version,
+            out DxfReader.TextDecoding decode,
+            out DxfReader.TextDecoding encode
+        )
+        {
+            ReadHeaderEncodingInfo(asciiBytes, out string headerVersion, out string headerCodePage);
+            string resolvedVersion = !string.IsNullOrEmpty(headerVersion) ? headerVersion : version;
+            bool markedUtf8 =
+                asciiBytes.Length >= 3 && asciiBytes[0] == 0xEF && asciiBytes[1] == 0xBB && asciiBytes[2] == 0xBF;
+            bool isUtf8 = markedUtf8 || string.CompareOrdinal(resolvedVersion ?? string.Empty, "AC1021") >= 0;
+
+            if (isUtf8)
+            {
+                decode = DxfReader.TextDecoding.Of(asciiBytes, asciiBytes.Length, new List<string>());
+                encode = DxfReader.TextDecoding.OfPage("ANSI_1252").WithLetters("AC1021", null);
+                return resolvedVersion;
+            }
+
+            CadCodePages.EnsureRegistered();
+            decode = DxfReader.TextDecoding.OfPage(headerCodePage ?? "ANSI_1252");
+            encode = decode;
+            return resolvedVersion;
+        }
+
+        /// <summary>
+        /// Reads <c>$ACADVER</c> and <c>$DWGCODEPAGE</c> from the ASCII HEADER section using Latin-1 byte-to-char mapping
+        /// (preserving all ASCII group codes and values) before full text decoding.
+        /// </summary>
+        private static void ReadHeaderEncodingInfo(byte[] asciiBytes, out string version, out string codePage)
+        {
+            version = null;
+            codePage = null;
+            int start =
+                asciiBytes.Length >= 3 && asciiBytes[0] == 0xEF && asciiBytes[1] == 0xBB && asciiBytes[2] == 0xBF
+                    ? 3
+                    : 0;
+            bool inHeader = false;
+            string variable = null;
+            int pos = start;
+
+            while (pos < asciiBytes.Length)
+            {
+                string codeLine = ReadAsciiLine(asciiBytes, ref pos);
+
+                if (codeLine == null)
+                {
+                    break;
+                }
+
+                string valueLine = ReadAsciiLine(asciiBytes, ref pos);
+
+                if (valueLine == null)
+                {
+                    break;
+                }
+
+                if (!int.TryParse(codeLine.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int code))
+                {
+                    continue;
+                }
+
+                if (code == 0)
+                {
+                    string tag = valueLine.Trim();
+
+                    if (inHeader)
+                    {
+                        return;
+                    }
+
+                    if (string.Equals(tag, "SECTION", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string nextCode = ReadAsciiLine(asciiBytes, ref pos);
+                        string nextValue = ReadAsciiLine(asciiBytes, ref pos);
+
+                        if (
+                            nextCode != null
+                            && nextValue != null
+                            && int.TryParse(
+                                nextCode.Trim(),
+                                NumberStyles.Integer,
+                                CultureInfo.InvariantCulture,
+                                out int secCode
+                            )
+                            && secCode == 2
+                        )
+                        {
+                            inHeader = string.Equals(nextValue.Trim(), "HEADER", StringComparison.OrdinalIgnoreCase);
+
+                            if (!inHeader)
+                            {
+                                return;
+                            }
+                        }
+                    }
+
+                    continue;
+                }
+
+                if (!inHeader)
+                {
+                    continue;
+                }
+
+                if (code == 9)
+                {
+                    variable = valueLine.Trim();
+                }
+                else if (code == 1 && string.Equals(variable, "$ACADVER", StringComparison.OrdinalIgnoreCase))
+                {
+                    version = valueLine.Trim();
+                }
+                else if (code == 3 && string.Equals(variable, "$DWGCODEPAGE", StringComparison.OrdinalIgnoreCase))
+                {
+                    codePage = valueLine.Trim();
+                }
+
+                if (version != null && codePage != null)
+                {
+                    return;
+                }
+            }
+        }
+
+        private static string ReadAsciiLine(byte[] bytes, ref int pos)
+        {
+            if (pos >= bytes.Length)
+            {
+                return null;
+            }
+
+            int start = pos;
+
+            while (pos < bytes.Length && bytes[pos] != (byte)'\n')
+            {
+                pos++;
+            }
+
+            int end = pos;
+
+            if (pos < bytes.Length && bytes[pos] == (byte)'\n')
+            {
+                pos++;
+            }
+
+            if (end > start && bytes[end - 1] == (byte)'\r')
+            {
+                end--;
+            }
+
+            return Encoding.ASCII.GetString(bytes, start, end - start);
+        }
+
+        private static List<DxfPair> ParsePairs(byte[] asciiBytes, DxfReader.TextDecoding decoding)
         {
             var pairs = new List<DxfPair>();
+            string text = decoding.GetString(asciiBytes, decoding.Start, asciiBytes.Length - decoding.Start);
 
-            using (var reader = new StreamReader(new MemoryStream(asciiBytes), Encoding.UTF8, true))
+            using (var reader = new StringReader(text))
             {
                 while (true)
                 {
@@ -249,6 +414,7 @@ namespace OpenCAD2D
         {
             bool inHeader = false;
             string headerVariable = null;
+            string entityType = null;
 
             for (int i = 0; i < pairs.Count; i++)
             {
@@ -271,11 +437,17 @@ namespace OpenCAD2D
                             StringComparison.OrdinalIgnoreCase
                         );
                         headerVariable = null;
+                        entityType = null;
                     }
                     else if (string.Equals(tag, "ENDSEC", StringComparison.OrdinalIgnoreCase))
                     {
                         inHeader = false;
                         headerVariable = null;
+                        entityType = null;
+                    }
+                    else if (!inHeader)
+                    {
+                        entityType = tag;
                     }
 
                     continue;
@@ -292,7 +464,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (inHeader && IsTimestampHeaderVariable(headerVariable))
+                if (inHeader ? IsTimestampHeaderVariable(headerVariable) : IsUnroundedDouble(entityType, code))
                 {
                     continue;
                 }
@@ -306,6 +478,58 @@ namespace OpenCAD2D
                     pairs[i] = new DxfPair(code, FormatDouble(number, precision));
                 }
             }
+        }
+
+        /// <summary>
+        /// Whether AutoCAD 2021 leaves <paramref name="code"/> on <paramref name="entityType"/> at full precision even
+        /// when DXF decimal places are reduced (measured at precision 0 across entity kinds): extrusion normals (210..239),
+        /// CIRCLE/ARC radii (40), ELLIPSE major axis/ratio/parameters (11/21/31/40/41/42), RAY/XLINE direction (11/21/31),
+        /// SPLINE geometry (all non-XDATA doubles except 39/48), and MLINE geometry (all non-XDATA doubles except 39/40/48).
+        /// </summary>
+        private static bool IsUnroundedDouble(string entityType, int code)
+        {
+            if (code >= 210 && code <= 239)
+            {
+                return true;
+            }
+
+            if (entityType == null)
+            {
+                return false;
+            }
+
+            if (
+                string.Equals(entityType, "CIRCLE", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entityType, "ARC", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return code == 40;
+            }
+
+            if (string.Equals(entityType, "ELLIPSE", StringComparison.OrdinalIgnoreCase))
+            {
+                return code == 11 || code == 21 || code == 31 || code == 40 || code == 41 || code == 42;
+            }
+
+            if (
+                string.Equals(entityType, "RAY", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entityType, "XLINE", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                return code == 11 || code == 21 || code == 31;
+            }
+
+            if (string.Equals(entityType, "SPLINE", StringComparison.OrdinalIgnoreCase))
+            {
+                return code < 1000 && code != 39 && code != 48;
+            }
+
+            if (string.Equals(entityType, "MLINE", StringComparison.OrdinalIgnoreCase))
+            {
+                return code < 1000 && code != 39 && code != 40 && code != 48;
+            }
+
+            return false;
         }
 
         private static bool IsTimestampHeaderVariable(string name) =>
@@ -340,21 +564,41 @@ namespace OpenCAD2D
             return text.EndsWith(".", StringComparison.Ordinal) ? text + "0" : text;
         }
 
-        private static void WriteAscii(List<DxfPair> pairs, Stream output)
+        private static void WriteAscii(List<DxfPair> pairs, DxfReader.TextDecoding encoding, Stream output)
         {
-            using (var writer = new StreamWriter(output, new UTF8Encoding(false), 16384, leaveOpen: true))
+            using (var buffer = new MemoryStream(65536))
             {
-                writer.NewLine = "\n";
-
                 foreach (DxfPair pair in pairs)
                 {
-                    writer.WriteLine(pair.Code.ToString(CultureInfo.InvariantCulture).PadLeft(3));
-                    writer.WriteLine(pair.Value);
+                    byte[] codeBytes = Encoding.ASCII.GetBytes(
+                        pair.Code.ToString(CultureInfo.InvariantCulture).PadLeft(3)
+                    );
+                    buffer.Write(codeBytes, 0, codeBytes.Length);
+                    buffer.WriteByte((byte)'\n');
+                    byte[] valueBytes = encoding.Encode(pair.Value);
+                    buffer.Write(valueBytes, 0, valueBytes.Length);
+                    buffer.WriteByte((byte)'\n');
+
+                    if (buffer.Length >= 32768)
+                    {
+                        buffer.WriteTo(output);
+                        buffer.SetLength(0);
+                    }
+                }
+
+                if (buffer.Length > 0)
+                {
+                    buffer.WriteTo(output);
                 }
             }
         }
 
-        private static void WriteBinary(List<DxfPair> pairs, string version, Stream output)
+        private static void WriteBinary(
+            List<DxfPair> pairs,
+            string version,
+            DxfReader.TextDecoding encoding,
+            Stream output
+        )
         {
             bool isR12 = string.Equals(version, "AC1009", StringComparison.OrdinalIgnoreCase);
 
@@ -418,7 +662,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        byte[] textBytes = Encoding.UTF8.GetBytes(raw);
+                        byte[] textBytes = encoding.Encode(raw);
                         writer.Write(textBytes);
                         writer.Write((byte)0);
                     }
@@ -466,6 +710,6 @@ namespace OpenCAD2D
 
         private static bool IsBoolCode(int code) => code >= 290 && code <= 299;
 
-        private static bool IsBinaryChunkCode(int code) => code >= 310 && code <= 319;
+        private static bool IsBinaryChunkCode(int code) => (code >= 310 && code <= 319) || code == 1004;
     }
 }
