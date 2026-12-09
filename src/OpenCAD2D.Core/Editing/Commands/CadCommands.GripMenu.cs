@@ -196,6 +196,7 @@ namespace OpenCAD2D
                 c.Write("** ADD VERTEX" + (multiple ? " (multiple)" : string.Empty) + " **");
                 yield return CadPrompt
                     .ForPoint("Specify new vertex point", basePoint, new[] { "Base point", "Copy", "Undo", "eXit" })
+                    .Hiding(GripModeWords)
                     .Previewing(preview);
                 CadInput input = c.Input;
 
@@ -206,6 +207,24 @@ namespace OpenCAD2D
 
                 if (input.Kind == CadInputKind.Keyword)
                 {
+                    int jumped = Array.FindIndex(GripModeWords, w => input.Is(w));
+
+                    if (jumped >= 0)
+                    {
+                        foreach (
+                            CadPrompt prompt in GripEdit(
+                                c,
+                                new[] { new KeyValuePair<string, int>(handle, gripIndex) },
+                                jumped
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+
                     if (input.Is("eXit"))
                     {
                         yield break;
@@ -287,6 +306,7 @@ namespace OpenCAD2D
             return GripAskPoint(
                 c,
                 handle,
+                gripIndex,
                 fit ? "** ADD FIT POINT **" : "** ADD CONTROL VERTEX **",
                 fit ? "Specify new fit point" : "Specify new vertex point",
                 CadGrips.Of(spline)[gripIndex].Point,
@@ -319,12 +339,27 @@ namespace OpenCAD2D
             internal GeoPoint2 BasePoint { get; }
         }
 
+        // Hidden keywords accepted on plain grip-menu prompts (Convert to Arc, Hatch Scale/Angle/Origin): the grip mode
+        // words plus Base point, Copy, Undo and eXit, matching AutoCAD 2021's hidden keyword list without adding brackets.
+        private static readonly string[] GripMenuHiddenWords =
+        {
+            "STretch",
+            "MOve",
+            "ROtate",
+            "SCale",
+            "MIrror",
+            "Base point",
+            "Copy",
+            "Undo",
+            "eXit",
+        };
+
         /// <summary>
-        /// The three items of a hatch's menu that ask for a value, with the command line text AutoCAD 2021 gives two of them:
-        /// "** HATCH SCALE **" and "Specify hatch scale:" (a number, or a point whose distance from the hatch's grip is the
-        /// scale), "** HATCH ANGLE **" and "Specify hatch angle:" (an angle, or a point whose direction from the grip is the
-        /// angle), "** ORIGIN POINT **" and "Specify origin point:". The hatch is previewed with the cursor; Enter or Esc
-        /// leaves it as it was.
+        /// The three items of a hatch's menu that ask for a value, with AutoCAD 2021's plain prompt text:
+        /// "** HATCH SCALE **" and "Specify hatch scale:" (a number, or a point whose distance from the base is the scale),
+        /// "** HATCH ANGLE **" and "Specify hatch angle:" (an angle, or a point whose direction from the base is the angle),
+        /// "** ORIGIN POINT **" and "Specify origin point:". Hidden mode keywords plus Base point, Copy, Undo and eXit are
+        /// accepted without brackets (hatch Base point/Copy/Undo behaviour is not measured against AutoCAD).
         /// </summary>
         private static IEnumerable<CadPrompt> GripHatch(
             CadCommandContext c,
@@ -334,6 +369,7 @@ namespace OpenCAD2D
         )
         {
             GeoPoint2 centre = CadGrips.Of(c.Document.FindEntity(handle))[gripIndex].Point;
+            GeoPoint2 basePoint = centre;
             bool scale = action == CadGripAction.HatchScale;
             bool angle = action == CadGripAction.HatchAngle;
             // The pattern file is read once for the command, not at every cursor move of the preview.
@@ -341,25 +377,103 @@ namespace OpenCAD2D
                 scale || angle ? null : CadGrips.HatchPatternOf(c.Document.FindEntity(handle), c.Document);
             CadPreview preview = CadPreview.Reshaping(c, handle, (e, point) =>
             {
-                GeoVector2 way = point - centre;
+                GeoVector2 way = point - basePoint;
                 return scale ? CadGrips.HatchScaleAt(e, way.Length)
                     : angle ? CadGrips.HatchAngleAt(e, Math.Atan2(way.Y, way.X))
-                    : CadGrips.HatchOriginAt(e, point, pattern);
+                    : CadGrips.HatchOriginAt(e, centre + way, pattern);
             });
-            c.Write(
+            string header =
                 scale ? "** HATCH SCALE **"
                 : angle ? "** HATCH ANGLE **"
-                : "** ORIGIN POINT **"
-            );
+                : "** ORIGIN POINT **";
+            var undoStack = new List<GripUndoStep>();
+            bool copy = false;
+            c.Write(header);
 
             while (true)
             {
                 CadPrompt asked =
-                    scale ? CadPrompt.ForDistance("Specify hatch scale", centre)
-                    : angle ? CadPrompt.ForAngle("Specify hatch angle", centre)
-                    : CadPrompt.ForPoint("Specify origin point", centre);
-                yield return asked.Previewing(preview);
+                    scale ? CadPrompt.ForDistance("Specify hatch scale", basePoint)
+                    : angle ? CadPrompt.ForAngle("Specify hatch angle", basePoint)
+                    : CadPrompt.ForPoint("Specify origin point", basePoint);
+                yield return asked.Hiding(GripMenuHiddenWords).Previewing(preview);
                 CadInput input = c.Input;
+
+                if (input.IsNone)
+                {
+                    yield break;
+                }
+
+                if (input.Kind == CadInputKind.Keyword)
+                {
+                    int jumped = Array.FindIndex(GripModeWords, w => input.Is(w));
+
+                    if (jumped >= 0)
+                    {
+                        foreach (
+                            CadPrompt prompt in GripEdit(
+                                c,
+                                new[] { new KeyValuePair<string, int>(handle, gripIndex) },
+                                jumped
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+
+                    if (input.Is("eXit"))
+                    {
+                        yield break;
+                    }
+
+                    if (input.Is("Base point"))
+                    {
+                        yield return CadPrompt.ForPoint("Specify base point");
+
+                        if (c.Input.IsPoint)
+                        {
+                            undoStack.Add(new GripUndoStep(GripUndoKind.BasePoint, null, basePoint, copy, false));
+                            basePoint = c.Input.Point;
+                            preview.Forget();
+                        }
+                    }
+                    else if (input.Is("Copy"))
+                    {
+                        if (!copy)
+                        {
+                            undoStack.Add(new GripUndoStep(GripUndoKind.Copy, null, basePoint, false, false));
+                            copy = true;
+                        }
+
+                        c.Write(header.Substring(0, header.Length - 3) + " (multiple) **");
+                    }
+                    else if (input.Is("Undo") && undoStack.Count > 0)
+                    {
+                        GripUndoStep last = undoStack[undoStack.Count - 1];
+                        undoStack.RemoveAt(undoStack.Count - 1);
+
+                        switch (last.Kind)
+                        {
+                            case GripUndoKind.BasePoint:
+                                basePoint = last.PreviousBase;
+                                preview.Forget();
+                                break;
+                            case GripUndoKind.Copy:
+                                copy = last.PreviousCopy;
+                                c.Write(header);
+                                break;
+                            case GripUndoKind.Placed:
+                                c.Document.BackTo(last.Mark);
+                                preview.Forget();
+                                break;
+                        }
+                    }
+
+                    continue;
+                }
 
                 if (input.Kind != CadInputKind.Point && input.Kind != CadInputKind.Number)
                 {
@@ -367,17 +481,48 @@ namespace OpenCAD2D
                 }
 
                 c.OpenUndoStep();
+                CadGroupMark mark = copy ? c.Document.MarkGroup() : null;
+                string edited = handle;
+
+                if (copy)
+                {
+                    List<string> copied = Transform(
+                        c,
+                        new[] { handle },
+                        GeoTransform3.Translation(new GeoVector3(0.0, 0.0, 0.0)),
+                        true
+                    );
+
+                    if (copied.Count == 0)
+                    {
+                        yield break;
+                    }
+
+                    edited = copied[0];
+                }
+
                 CadEditResult result =
-                    scale ? CadGrips.ChangeHatchScale(c.Document, handle, input.Number)
-                    : angle ? CadGrips.ChangeHatchAngle(c.Document, handle, c.Session.Ucs.AngleToWorld(input.Number))
-                    : CadGrips.SetHatchOrigin(c.Document, handle, input.Point);
+                    scale ? CadGrips.ChangeHatchScale(c.Document, edited, input.Number)
+                    : angle ? CadGrips.ChangeHatchAngle(c.Document, edited, c.Session.Ucs.AngleToWorld(input.Number))
+                    : CadGrips.SetHatchOrigin(c.Document, edited, centre + (input.Point - basePoint));
 
                 if (result.Succeeded)
                 {
-                    yield break;
+                    if (!copy)
+                    {
+                        yield break;
+                    }
+
+                    undoStack.Add(new GripUndoStep(GripUndoKind.Placed, mark, basePoint, copy, false));
+                    continue;
                 }
 
                 c.Write(result.Message);
+
+                if (mark != null)
+                {
+                    c.Document.BackTo(mark);
+                }
             }
         }
 
@@ -405,6 +550,7 @@ namespace OpenCAD2D
             return GripAskPoint(
                 c,
                 handle,
+                gripIndex,
                 radius ? "** RADIUS **" : "** LENGTHEN **",
                 message,
                 CadGrips.Of(entity)[gripIndex].Point,
@@ -418,65 +564,116 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// A menu item that asks for one point, with Base point and eXit: the command line says the header, the entity is
-        /// previewed with the point at the cursor (<paramref name="preview"/> makes the edit on a copy), and a point makes
-        /// the edit (<paramref name="apply"/>, given the handle to edit) and ends. With a Base point given the point is taken
-        /// as far from the base as the grip is from where it stands (<paramref name="origin"/>). Where
-        /// <paramref name="copying"/> says so it also has Copy and Undo, as a grip's stretch has: with Copy on a point edits a
-        /// copy of the entity, leaves the original and asks again, with the header saying "(multiple)", and Undo takes the last
-        /// copy back. An edit that is refused says why and asks again; Enter, Esc and eXit leave the entity as it was.
+        /// A menu item that asks for one point, with Base point and eXit (and hidden STretch/MOve/ROtate/SCale/MIrror mode
+        /// keywords): the command line says the header, the entity is previewed with the point at the cursor
+        /// (<paramref name="preview"/> makes the edit on a copy), and a point makes the edit (<paramref name="apply"/>, given
+        /// the handle to edit) and ends. With a Base point given the point is taken as far from the base as the grip is from
+        /// where it stands (<paramref name="origin"/>). Where <paramref name="copying"/> says so it also has Copy and Undo, as
+        /// a grip's stretch has: with Copy on a point edits a copy of the entity, leaves the original and asks again, with the
+        /// header saying "(multiple)", and Undo reverses placed copies cleanly via <see cref="CadDocument.BackTo"/> as well as
+        /// Base point and Copy changes. An edit that is refused says why and asks again; Enter, Esc and eXit leave the entity
+        /// as it was.
         /// </summary>
         private static IEnumerable<CadPrompt> GripAskPoint(
             CadCommandContext c,
             string handle,
+            int gripIndex,
             string header,
             string message,
             GeoPoint2 origin,
             Func<DxfEntity, GeoPoint2, bool> preview,
             Func<string, GeoPoint2, CadEditResult> apply,
-            bool copying
+            bool copying,
+            bool showKeywords = true
         )
         {
             GeoPoint2 basePoint = origin;
             CadPreview shown = CadPreview.Reshaping(c, handle, (e, point) => preview(e, origin + (point - basePoint)));
-            string[] keywords = copying
-                ? new[] { "Base point", "Copy", "Undo", "eXit" }
+            string[] visible =
+                !showKeywords ? null
+                : copying ? new[] { "Base point", "Copy", "Undo", "eXit" }
                 : new[] { "Base point", "eXit" };
-            var placed = new List<string>();
+            string[] hidden = showKeywords ? GripModeWords : GripMenuHiddenWords;
+            var undoStack = new List<GripUndoStep>();
             bool copy = false;
             c.Write(header);
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(message, basePoint, keywords).Previewing(shown);
+                yield return CadPrompt.ForPoint(message, basePoint, visible).Hiding(hidden).Previewing(shown);
                 CadInput input = c.Input;
 
-                if (input.IsNone || (input.Kind == CadInputKind.Keyword && input.Is("eXit")))
+                if (input.IsNone)
                 {
                     yield break;
                 }
 
                 if (input.Kind == CadInputKind.Keyword)
                 {
+                    int jumped = Array.FindIndex(GripModeWords, w => input.Is(w));
+
+                    if (jumped >= 0)
+                    {
+                        foreach (
+                            CadPrompt prompt in GripEdit(
+                                c,
+                                new[] { new KeyValuePair<string, int>(handle, gripIndex) },
+                                jumped
+                            )
+                        )
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+
+                    if (input.Is("eXit"))
+                    {
+                        yield break;
+                    }
+
                     if (input.Is("Base point"))
                     {
                         yield return CadPrompt.ForPoint("Specify base point");
 
                         if (c.Input.IsPoint)
                         {
+                            undoStack.Add(new GripUndoStep(GripUndoKind.BasePoint, null, basePoint, copy, false));
                             basePoint = c.Input.Point;
                             shown.Forget();
                         }
                     }
                     else if (copying && input.Is("Copy"))
                     {
-                        copy = true;
+                        if (!copy)
+                        {
+                            undoStack.Add(new GripUndoStep(GripUndoKind.Copy, null, basePoint, false, false));
+                            copy = true;
+                        }
+
                         c.Write(header.Substring(0, header.Length - 3) + " (multiple) **");
                     }
-                    else if (copying && input.Is("Undo") && placed.Count > 0)
+                    else if (copying && input.Is("Undo") && undoStack.Count > 0)
                     {
-                        EraseAll(c, new[] { placed[placed.Count - 1] });
-                        placed.RemoveAt(placed.Count - 1);
+                        GripUndoStep last = undoStack[undoStack.Count - 1];
+                        undoStack.RemoveAt(undoStack.Count - 1);
+
+                        switch (last.Kind)
+                        {
+                            case GripUndoKind.BasePoint:
+                                basePoint = last.PreviousBase;
+                                shown.Forget();
+                                break;
+                            case GripUndoKind.Copy:
+                                copy = last.PreviousCopy;
+                                c.Write(header);
+                                break;
+                            case GripUndoKind.Placed:
+                                c.Document.BackTo(last.Mark);
+                                shown.Forget();
+                                break;
+                        }
                     }
 
                     continue;
@@ -488,6 +685,7 @@ namespace OpenCAD2D
                 }
 
                 c.OpenUndoStep();
+                CadGroupMark mark = copy ? c.Document.MarkGroup() : null;
                 string edited = handle;
 
                 if (copy)
@@ -516,16 +714,16 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    placed.Add(edited);
+                    undoStack.Add(new GripUndoStep(GripUndoKind.Placed, mark, basePoint, copy, false));
                     continue;
                 }
 
                 c.Write(result.Message);
 
-                // A copy whose edit was refused is taken back at once.
-                if (copy)
+                // A copy whose edit was refused is rolled back cleanly.
+                if (mark != null)
                 {
-                    EraseAll(c, new[] { edited });
+                    c.Document.BackTo(mark);
                 }
             }
         }
@@ -545,35 +743,28 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>"** CONVERT TO ARC **" and "Specify midpoint of arc segment:", the polyline previewed bent through the cursor; a point makes the arc.</summary>
+        /// <summary>
+        /// "** CONVERT TO ARC **" and "Specify midpoint of arc segment:" (AutoCAD 2021's plain prompt text with Base point,
+        /// Copy, Undo, eXit and the grip-mode words accepted as hidden keywords), the polyline previewed bent through the
+        /// cursor, reusing <see cref="GripAskPoint"/>.
+        /// </summary>
         private static IEnumerable<CadPrompt> GripConvertToArc(CadCommandContext c, string handle, int gripIndex)
         {
             DxfEntity polyline = c.Document.FindEntity(handle);
-            int segment = CadGrips.VertexAfter(polyline, CadGrips.Of(polyline)[gripIndex], gripIndex);
-            CadPreview preview = CadPreview.Reshaping(c, handle, (entity, point) =>
-                CadGrips.BendIntoAt(entity, segment, point)
+            CadGrip grip = CadGrips.Of(polyline)[gripIndex];
+            int segment = CadGrips.VertexAfter(polyline, grip, gripIndex);
+            return GripAskPoint(
+                c,
+                handle,
+                gripIndex,
+                "** CONVERT TO ARC **",
+                "Specify midpoint of arc segment",
+                grip.Point,
+                (entity, target) => CadGrips.BendIntoAt(entity, segment, target),
+                (edited, target) => CadGrips.ConvertToArc(c.Document, edited, gripIndex, target),
+                true,
+                showKeywords: false
             );
-            c.Write("** CONVERT TO ARC **");
-
-            while (true)
-            {
-                yield return CadPrompt.ForPoint("Specify midpoint of arc segment").Previewing(preview);
-
-                if (!c.Input.IsPoint)
-                {
-                    yield break;
-                }
-
-                c.OpenUndoStep();
-                CadEditResult result = CadGrips.ConvertToArc(c.Document, handle, gripIndex, c.Input.Point);
-
-                if (result.Succeeded)
-                {
-                    yield break;
-                }
-
-                c.Write(result.Message);
-            }
         }
 
         /// <summary>
@@ -612,6 +803,7 @@ namespace OpenCAD2D
                     CadPrompt prompt in GripAskPoint(
                         c,
                         handle,
+                        gripIndex,
                         "** ADD VERTEX **",
                         "Specify new vertex point",
                         new GeoPoint2(grip.Point.X, grip.Point.Y),
@@ -633,6 +825,7 @@ namespace OpenCAD2D
                     CadPrompt prompt in GripAskPoint(
                         c,
                         handle,
+                        gripIndex,
                         "** LENGTHEN LEADER LANDING **",
                         "Specify leader landing endpoint",
                         new GeoPoint2(grip.Point.X, grip.Point.Y),
