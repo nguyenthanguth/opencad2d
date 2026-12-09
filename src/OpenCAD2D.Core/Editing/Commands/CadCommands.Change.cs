@@ -32,7 +32,12 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> Change(CadCommandContext c)
         {
-            foreach (CadPrompt prompt in c.SelectObjects())
+            foreach (
+                CadPrompt prompt in c.SelectObjectsFiltering(
+                    found => FilterUcsParallelForChange(c, found),
+                    found => ReportNotParallelToUcs(c, found)
+                )
+            )
             {
                 yield return prompt;
             }
@@ -311,7 +316,7 @@ namespace OpenCAD2D
             bool aligned = text.HorizontalMode == DxfTextHorizontalMode.TextAlign;
             bool fit = text.HorizontalMode == DxfTextHorizontalMode.TextFit;
             bool twoPoints = aligned || fit;
-            GeoPoint3 held = text.IsDefaultAlignment || twoPoints ? text.Position : text.AlignmentPoint;
+            GeoPoint3 held = text.IsDefaultAlignment ? text.Position : text.AlignmentPoint;
             GeoPoint2? place = given;
             var changes = new List<Action<DxfEntity>>();
 
@@ -334,10 +339,22 @@ namespace OpenCAD2D
                     changes.Add(e =>
                     {
                         var t = (DxfDBText)e;
-                        t.Position = new GeoPoint3(target.X, target.Y, t.Position.Z);
+                        GeoPoint3 first = t.Position;
                         GeoPoint3 second = t.AlignmentPoint;
-                        double dx = second.X - target.X;
-                        double dy = second.Y - target.Y;
+
+                        if (Flat(second).DistanceTo(target) < Flat(first).DistanceTo(target))
+                        {
+                            second = new GeoPoint3(target.X, target.Y, second.Z);
+                            t.AlignmentPoint = second;
+                        }
+                        else
+                        {
+                            first = new GeoPoint3(target.X, target.Y, first.Z);
+                            t.Position = first;
+                        }
+
+                        double dx = second.X - first.X;
+                        double dy = second.Y - first.Y;
 
                         if (dx * dx + dy * dy > 1E-18)
                         {
@@ -968,15 +985,31 @@ namespace OpenCAD2D
                                 e => e.Item.File.SetCommon(e.Item, 347, null)
                             );
                         }
-                        else if (!string.IsNullOrEmpty(resolvedHandle))
+                        else
                         {
-                            string handle = resolvedHandle;
+                            string targetName = resolvedName;
+                            string targetHandle = resolvedHandle;
                             ChangeEach(
                                 c,
                                 "Material",
                                 e => EntityMaterialName(db, e),
-                                resolvedName,
-                                e => e.Item.File.SetCommon(e.Item, 347, handle)
+                                targetName,
+                                e =>
+                                {
+                                    if (string.IsNullOrEmpty(targetHandle))
+                                    {
+                                        DxfDBDictionary materials = CadLayerEditor.EnsureMaterialDictionary(db);
+                                        targetHandle =
+                                            materials != null && materials.Contains(targetName)
+                                                ? materials.GetAt(targetName)?.Handle
+                                                : null;
+                                    }
+
+                                    if (!string.IsNullOrEmpty(targetHandle))
+                                    {
+                                        e.Item.File.SetCommon(e.Item, 347, targetHandle);
+                                    }
+                                }
                             );
                         }
 
@@ -1222,6 +1255,22 @@ namespace OpenCAD2D
                     z = first;
                     return true;
                 }
+                case DxfFace face:
+                {
+                    double first = face.GetVertexAt(0).Z;
+
+                    for (short i = 1; i < 4; i++)
+                    {
+                        if (Math.Abs(face.GetVertexAt(i).Z - first) > 1E-9)
+                        {
+                            z = 0.0;
+                            return false;
+                        }
+                    }
+
+                    z = first;
+                    return true;
+                }
                 case DxfRay ray:
                     if (Math.Abs(ray.UnitDir.Z) > 1E-9)
                     {
@@ -1415,12 +1464,23 @@ namespace OpenCAD2D
             Func<DxfEntity, string> was,
             string now,
             Action<DxfEntity> write
+        ) => ChangeEach(c, c.Selected, label, was, now, write);
+
+        /// <summary>Sets a property of each entity in <paramref name="selected"/>, as one edit of the command.</summary>
+        private static void ChangeEach(
+            CadCommandContext c,
+            IReadOnlyList<string> selected,
+            string label,
+            Func<DxfEntity, string> was,
+            string now,
+            Action<DxfEntity> write,
+            IReadOnlyList<CadEditRecord> extraRecords = null
         )
         {
             var handles = new List<string>();
             var records = new List<CadEditRecord>();
 
-            foreach (string handle in c.Selected)
+            foreach (string handle in selected)
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
@@ -1431,6 +1491,11 @@ namespace OpenCAD2D
 
                 handles.Add(handle);
                 records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, label, was(entity), now));
+            }
+
+            if (extraRecords != null && extraRecords.Count > 0)
+            {
+                records.AddRange(extraRecords);
             }
 
             if (handles.Count == 0)
@@ -1455,6 +1520,46 @@ namespace OpenCAD2D
                     }
                 }
             });
+        }
+
+        private static bool IsNonPlanarSpline(DxfEntity entity) =>
+            entity is DxfSpline spline && !TryUniformSplineZ(spline, out _);
+
+        private static List<string> FilterUcsParallelForChange(CadCommandContext c, List<string> found)
+        {
+            var kept = new List<string>(found.Count);
+
+            foreach (string handle in found)
+            {
+                if (!IsNonPlanarSpline(c.Document.FindEntity(handle)))
+                {
+                    kept.Add(handle);
+                }
+            }
+
+            return kept;
+        }
+
+        private static void ReportNotParallelToUcs(CadCommandContext c, IReadOnlyList<string> found)
+        {
+            int nonParallel = 0;
+
+            foreach (string handle in found)
+            {
+                if (IsNonPlanarSpline(c.Document.FindEntity(handle)))
+                {
+                    nonParallel++;
+                }
+            }
+
+            if (nonParallel > 0)
+            {
+                c.Write(
+                    nonParallel.ToString(CultureInfo.InvariantCulture)
+                        + (nonParallel == 1 ? " was" : " were")
+                        + " not parallel to the UCS."
+                );
+            }
         }
 
         private enum ElevationAction
@@ -1486,6 +1591,8 @@ namespace OpenCAD2D
                     return TryGetElevation(ellipse, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
                 case DxfSolid solid:
                     return TryGetElevation(solid, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
+                case DxfFace face:
+                    return TryGetElevation(face, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
                 case DxfSpline spline:
                     return TryUniformSplineZ(spline, out _) ? ElevationAction.Move : ElevationAction.DifferingZ;
                 case DxfLeader leader when leader.NumVertices > 0:
@@ -1508,11 +1615,10 @@ namespace OpenCAD2D
         private static void ApplyElevation(CadCommandContext c, double level)
         {
             var handles = new List<string>();
-            var records = new List<CadEditRecord>();
+            var extraRecords = new List<CadEditRecord>();
             var unsupportedKinds = new List<string>();
             bool hasDifferingZ = false;
             bool disassociatedHatch = false;
-            string shown = Length(level);
 
             foreach (string handle in c.Selected)
             {
@@ -1527,13 +1633,19 @@ namespace OpenCAD2D
                 {
                     case ElevationAction.Move:
                         handles.Add(handle);
-                        records.Add(
-                            new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Elevation", null, shown)
-                        );
 
                         if (entity is DxfHatch hatch && hatch.Associative)
                         {
                             disassociatedHatch = true;
+                            extraRecords.Add(
+                                new CadEditRecord(
+                                    CadEditRecordKind.PropertyChanged,
+                                    handle,
+                                    "Associative",
+                                    "True",
+                                    "False"
+                                )
+                            );
                         }
 
                         break;
@@ -1546,26 +1658,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (handles.Count > 0)
-            {
-                c.Apply(records, s =>
-                {
-                    foreach (string handle in handles)
-                    {
-                        if (s.IsHandled(handle))
-                        {
-                            continue;
-                        }
-
-                        DxfEntity entity = s.Document.FindEntity(handle);
-
-                        if (entity != null)
-                        {
-                            SetElevation(entity, level);
-                        }
-                    }
-                });
-            }
+            ChangeEach(c, handles, "Elevation", e => null, Length(level), e => SetElevation(e, level), extraRecords);
 
             if (hasDifferingZ)
             {
@@ -1586,10 +1679,8 @@ namespace OpenCAD2D
         private static void ApplyThickness(CadCommandContext c, double depth)
         {
             var handles = new List<string>();
-            var records = new List<CadEditRecord>();
             var unsupportedKinds = new List<string>();
             var seenKinds = new HashSet<string>(StringComparer.Ordinal);
-            string shown = Length(depth);
 
             foreach (string handle in c.Selected)
             {
@@ -1603,7 +1694,6 @@ namespace OpenCAD2D
                 if (CadPropertyEditor.TryGetThickness(entity, out _))
                 {
                     handles.Add(handle);
-                    records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, "Thickness", null, shown));
                 }
                 else
                 {
@@ -1616,26 +1706,14 @@ namespace OpenCAD2D
                 }
             }
 
-            if (handles.Count > 0)
-            {
-                c.Apply(records, s =>
-                {
-                    foreach (string handle in handles)
-                    {
-                        if (s.IsHandled(handle))
-                        {
-                            continue;
-                        }
-
-                        DxfEntity entity = s.Document.FindEntity(handle);
-
-                        if (entity != null)
-                        {
-                            CadPropertyEditor.TrySetThickness(entity, depth);
-                        }
-                    }
-                });
-            }
+            ChangeEach(
+                c,
+                handles,
+                "Thickness",
+                e => null,
+                Length(depth),
+                e => CadPropertyEditor.TrySetThickness(e, depth)
+            );
 
             foreach (string kind in unsupportedKinds)
             {
@@ -1781,6 +1859,11 @@ namespace OpenCAD2D
                 case DxfSolid solid:
                     solid.TransformBy(
                         GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - solid.GetPointAt(0).Z))
+                    );
+                    break;
+                case DxfFace face:
+                    face.TransformBy(
+                        GeoTransform3.Translation(new GeoVector3(0.0, 0.0, level - face.GetVertexAt(0).Z))
                     );
                     break;
                 case DxfRay ray:
