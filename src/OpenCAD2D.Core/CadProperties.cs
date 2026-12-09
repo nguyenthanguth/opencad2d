@@ -1093,31 +1093,53 @@ namespace OpenCAD2D
             return new CadPropertyGroup("General", rows);
         }
 
-        /// <summary>The named plot style of an entity (group 390) in a named-plot-style drawing, or ByLayer where none is set.</summary>
+        /// <summary>The plot style of an entity (groups 380 and 390) in a named-plot-style drawing: ByLayer, ByBlock or the named entry.</summary>
         internal static string EntityPlotStyleText(DxfDatabase database, DxfEntity entity)
         {
-            string handle = entity.Item?.File?.CommonValueOf(entity.Item, 390);
+            DxfFile file = entity.Item?.File;
 
-            if (string.IsNullOrEmpty(handle) || database.PlotStyleNameDictionary == null)
+            if (file == null)
             {
                 return "ByLayer";
             }
 
-            foreach (DxfDBDictionaryEntry entry in database.PlotStyleNameDictionary)
+            string type = file.CommonValueOf(entity.Item, 380)?.Trim();
+
+            if (type == "1")
             {
-                if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                return "ByBlock";
+            }
+
+            if (type == "0")
+            {
+                return "ByLayer";
+            }
+
+            string handle = file.CommonValueOf(entity.Item, 390)?.Trim();
+
+            if (!string.IsNullOrEmpty(handle) && database?.PlotStyleNameDictionary != null)
+            {
+                foreach (DxfDBDictionaryEntry entry in database.PlotStyleNameDictionary)
                 {
-                    return entry.Key;
+                    if (string.Equals(entry.Value?.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return entry.Key;
+                    }
                 }
+            }
+
+            if (type == "2")
+            {
+                return CadPlotStyleSheet.NormalName;
             }
 
             return "ByLayer";
         }
 
-        /// <summary>The named plot styles offered for an entity in a named-plot-style drawing: ByLayer followed by the dictionary's names.</summary>
-        private static IReadOnlyList<string> PlotStyleChoices(DxfDatabase database)
+        /// <summary>The plot styles offered for an entity in a named-plot-style drawing: ByLayer, ByBlock, then the dictionary's names.</summary>
+        internal static IReadOnlyList<string> PlotStyleChoices(DxfDatabase database)
         {
-            var names = new List<string> { "ByLayer" };
+            var names = new List<string> { "ByLayer", "ByBlock" };
 
             if (database.PlotStyleNameDictionary != null)
             {

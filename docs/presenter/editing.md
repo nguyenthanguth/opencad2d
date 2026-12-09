@@ -3362,15 +3362,23 @@ line, circle, arc, text, block or point given the level, a polyline its elevatio
 is refused, `Cannot find layer "X".` asking again, `Linetype "X" not found.  Use LINETYPE command to load it.` going back to
 the property), ltScale (nought is `Value must be nonzero.`, a negative one is taken as its size), LWeight (`0.33` rounds to
 0.35 mm with a word), Thickness and TRansparency (0 to 90 or ByLayer or ByBlock, `Requires an integer between 0 and 90.`).
-Each prompt offers the value the run gave last, else the drawing's current one, and Enter takes it. Material and Annotative
-are asked and change nothing: the presenter holds no materials and CHANGE leaves annotation to Properties. One undo step.
+Each prompt offers the value the run gave last, else the drawing's current one, and Enter takes it. Material is asked and
+changes nothing (the presenter holds no materials). Annotative asks `Make Annotative? [Yes/No] <No>:` (or `<Yes>` when any
+selected object is already annotative) and sets or clears annotative state (scale contexts, `AcadAnnotative` flag `1` or
+`0`, `DSTYLE` `DIMSCALE` `1.0` when turning a dimension off, and `EnableAnnotationScale` on multileaders) on TEXT, MTEXT,
+ATTDEF, HATCH, DIMENSION and MLEADER without showing AutoCAD's modal warning box on `No`. `LEADER` and `TOLERANCE` print
+`Annotative LEADER/TOLERANCE are not supported yet.` without changing (their Properties `Annotative` row stays read-only),
+while other non-annotative kinds (such as LINE and INSERT) are skipped silently as AutoCAD 2021 does. One undo step.
 
 **CHPROP, REVERSE, SETBYLAYER, CHSPACE, BURST, TXTEXP and XLINE Offset.** CHPROP asks `Select objects:` and then `Enter
 property to change [Color/LAyer/LType/ltScale/LWeight/Thickness/TRansparency/Material/Annotative]:` until Enter, as
 AutoCAD 2021 does: the questions of CHANGE's Properties option less Elev, asked and applied by the same code, so a line
 given colour 1 by one is the line the other gives. In a drawing of named plot styles (`$PSTYLEMODE` 0) both offer
-`PLotstyle` before Annotative, `Enter new plot style name or [?] <ByLayer>:`, which names an entry of the drawing's plot
-styles (`?` lists them) or ByLayer, which takes the object's own out.
+`PLotstyle` before Annotative, `Enter Plot Style or [?] <ByLayer>:` (offering `<ByBlock>`, the shared style name or
+`<varies>`): `?` prints `Plot Styles:`, `-----------------` and one style per line starting with `ByLayer` and `ByBlock`;
+`ByBlock` writes DXF group `380 = 1` without `390`, `ByLayer` clears both, a named entry writes its group `390` handle
+without `380` (matching AutoCAD 2021), and an unknown name prints `Unknown plot style.` and asks again. `ByBlock` plot
+styles are kept in DXF and not yet in DWG.
 
 REVERSE asks `Select line, polyline, spline or helix to reverse direction:` and `Select objects:`, passes over what is not
 one of the four kinds without a word, and ends with `Object direction has been reversed.` once. A line runs from its end
@@ -3536,12 +3544,15 @@ capitals, as `mOde` and `eXit`, is taken by those letters and the capitals toget
 
 SELECTSIMILAR (no alias) asks `Select objects or [SEttings]:` until Enter, or takes the objects selected before it, selects every object of the space shown that is like one of them (and updates the Previous selection set `_P`), by the properties
 SELECTSIMILARMODE names. Its bits are 1 Color, 2 Layer, 4 Linetype, 8 Linetype scale, 16 Lineweight, 32 Plot style, 64
-Object style (the text, dimension, multileader or table style) and 128 Name (the block of an insert, the pattern of a
+Object style (the text, dimension, multileader, table or multiline style) and 128 Name (the block of an insert, the pattern of a
 hatch); the default is 130, Layer and Name, and 0 matches the kind alone. A colour is compared as the object holds it, so
 an object BYLAYER is not like one of the layer's own colour, as in AutoCAD. Objects on a layer that is off or frozen, or
 hidden, are left out. In a drawing of lines A1 and A2 on layer Steel and A8 on layer Locked, picking A1 selects A1 and A2
 under 130 and all three under 0. `SEttings` shows the Select Similar Settings dialog, eight check boxes that set
-SELECTSIMILARMODE; with no window the command says so. Plot style is ticked and kept but `SELECTSIMILAR` does not compare plot style, so every object counts as alike on that bit. ADDSELECTED asks `Select object:` (an object selected alone before it is
+SELECTSIMILARMODE; with no window the command says so. On named-plot-style drawings (`$PSTYLEMODE` 0), bit 32 compares each
+object's plot style (`ByLayer`, `ByBlock` or named entry, from groups 380 and 390); on color-dependent drawings every
+object is `ByColor`. Unknown DXF entities are keyed by their DXF type name (`MLINE`, `SHAPE`, etc.) so distinct unknown
+kinds do not match each other even under mode 0. ADDSELECTED asks `Select object:` (an object selected alone before it is
 taken), echoes the command that draws an object of that kind (`_.circle`) and runs it with the layer, colour, linetype,
 linetype scale and lineweight of the object picked as the drawing's own, which come back when it ends or Esc ends it. It
 draws LINE, CIRCLE, ARC, ELLIPSE, PLINE, POINT, XLINE, RAY, SOLID, HATCH, SPLINE (where the drawing has the command),
@@ -5666,7 +5677,7 @@ changed: with Layer alone checked (`MATCHMODE = 2`), a red line matched to a lin
 properties are copied between compatible kinds: a dimension's, leader's or feature control frame's (`TOLERANCE`) dimension style and `DSTYLE` overrides (clearing old overrides and redrawing dimension targets), a `TEXT`'s, `ATTDEF`'s or `MTEXT`'s text style, height and rotation (plus oblique angle, width factor and group `71` backwards/upside-down mirror flags between `TEXT`/`ATTDEF`, and width, attachment, line spacing style/factor and background mask between `MTEXT` objects), a hatch's pattern, angle and scale
 or spacing and double, or its gradient (name, angle, shift, tint and colours), the destination keeping its origin, a lightweight or heavy 2D polyline's linetype generation, thickness and constant width (written to the header and every `VERTEX` on heavy 2D polylines, leaving target widths unchanged when the source has varying widths), a
 viewport's scale, display on/off state, shade plot mode and frozen layers (without copying display lock), a table's table style and a multileader's style. Material, Shadow display
-and Center object are greyed in the dialog; Plot style is copied in a drawing of named plot styles and greyed where plot styles follow
+and Center object are greyed in the dialog; Plot style is copied (groups 380 and 390, including `ByLayer`, `ByBlock` and named entries) in a drawing of named plot styles and greyed where plot styles follow
 the colour. MATCHPROP, STYLE (`-STYLE`), DIMSTYLE, PTYPE and BASE can also run transparently (`'MATCHPROP`, `'STYLE`,
 `'DIMSTYLE`, `'PTYPE`, `'BASE`) while another command waits at a non-text prompt; every transparent command (and any AutoLISP
 form typed at a prompt) saves and restores any selection the outer command had gathered and its selection undo steps (and an AutoLISP form that returns a selection set or entity name at `"Select objects:"`, such as `(ssget)`, adds those objects to the restored gathering, as AutoCAD 2021 does; at a prompt that takes one object, such as OFFSET's `Select object to offset`, it takes the last object of the set), and `'ZOOM`

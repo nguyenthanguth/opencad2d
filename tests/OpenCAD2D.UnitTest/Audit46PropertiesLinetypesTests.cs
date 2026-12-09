@@ -758,10 +758,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument stbDoc = CadDocument.From(stbDb, "stb-chprop.dxf");
             CadCommandSession stbSession = Session(stbDoc);
             Run(stbSession, "CHPROP", new[] { stb1.Handle }, Enter, "PLotstyle", "Normal", "PLotstyle");
-            Assert.Equal("Enter new plot style name or [?] <Normal>:", stbSession.PromptText);
+            Assert.Equal("Enter Plot Style or [?] <Normal>:", stbSession.PromptText);
             Run(stbSession, Enter, Enter);
             Run(stbSession, "CHPROP", new[] { stb1.Handle, stb2.Handle }, Enter, "PLotstyle");
-            Assert.Equal("Enter new plot style name or [?] <varies>:", stbSession.PromptText);
+            Assert.Equal("Enter Plot Style or [?] <varies>:", stbSession.PromptText);
             Run(stbSession, Enter, Enter);
         }
 
