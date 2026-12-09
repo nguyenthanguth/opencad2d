@@ -135,10 +135,11 @@ namespace OpenCAD2D
     /// <summary>What an OVERKILL run deleted, as it writes it: "1 duplicate(s) deleted", "2 overlapping object(s) or segment(s) deleted".</summary>
     public sealed class CadOverkillResult
     {
-        internal CadOverkillResult(int duplicates, int overlaps)
+        internal CadOverkillResult(int duplicates, int overlaps, IReadOnlyList<string> notices = null)
         {
             Duplicates = duplicates;
             Overlaps = overlaps;
+            Notices = notices ?? Array.Empty<string>();
         }
 
         /// <summary>Gets how many objects were deleted for being the same as another one.</summary>
@@ -146,6 +147,9 @@ namespace OpenCAD2D
 
         /// <summary>Gets how many objects or polyline segments were deleted or combined for overlapping another.</summary>
         public int Overlaps { get; }
+
+        /// <summary>Associativity notices raised during the run (written after the counts, matching AutoCAD 2021).</summary>
+        internal IReadOnlyList<string> Notices { get; }
     }
 
     /// <summary>What the command hands the window's OVERKILL dialog: the settings to show, which OK takes as they stand, and how many objects were selected.</summary>

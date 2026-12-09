@@ -13,19 +13,12 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// Regression tests for audit58 OVERKILL / -OVERKILL findings (H2, H3, H4, L1) and 10 000-line timing check,
+    /// Regression tests for audit58 OVERKILL / -OVERKILL findings (H2, H3, H4, L1),
     /// pinned against AutoCAD 2021 headless accoreconsole measurements.
     /// </summary>
-    [Collection(ViewerSpeedCollection.Name)]
     public class OverkillAudit58Tests
     {
         private static readonly Tolerance Tol = new Tolerance(1E-4, 1E-6);
-        private readonly ITestOutputHelper _output;
-
-        public OverkillAudit58Tests(ITestOutputHelper output)
-        {
-            _output = output;
-        }
 
         private static CadDocument Blank() => CadDocument.From(new DxfDatabase("AC1027"), "overkill-audit58.dxf");
 
@@ -501,7 +494,11 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(b270, pl.GetBulgeAt(0), 4);
             }
 
-            // 4. Closed 4x90° full-circle polyline -> stays closed 2-vertex circle
+            // 4. Closed 4x90° full-circle polyline -> stays closed 2-vertex circle.
+            // Deliberate departure from AutoCAD 2021: on both the closed 4-vertex circle (H3d) and open 5-vertex circle (H3e),
+            // AutoCAD 2021 writes "3 overlapping object(s) or segment(s) deleted" and leaves an open 2-vertex 270° arc (70=0),
+            // silently dropping a quarter of the circle. OpenCAD2D writes "2 overlapping object(s) or segment(s) deleted" and
+            // preserves the full closed circle (270° + 90°, Closed = true) so no geometry is lost.
             {
                 CadDocument doc = Blank();
                 var pl = new DxfPolyline { Closed = true };
@@ -751,6 +748,12 @@ namespace OpenCAD2D.UnitTest
                 Assert.Contains("1 overlapping object(s) or segment(s) deleted", s.History);
                 Assert.True(l1.IsErased);
                 Assert.False(l2.IsErased);
+
+                int overlapIdx = s
+                    .History.ToList()
+                    .FindIndex(h => h == "1 overlapping object(s) or segment(s) deleted");
+                int disassocIdx = s.History.ToList().FindIndex(h => h == "Dimension disassociated.");
+                Assert.True(disassocIdx > overlapIdx, "Expected 'Dimension disassociated.' after the overlap count.");
             }
         }
 
@@ -827,10 +830,311 @@ namespace OpenCAD2D.UnitTest
                 s = RunOverkill(doc, "A", "N");
                 Assert.Contains("1 duplicate(s) deleted", s.History);
                 Assert.Single(All<DxfHatch>(doc.ModelSpace));
+
+                int overlapIdx = s
+                    .History.ToList()
+                    .FindIndex(h => h == "0 overlapping object(s) or segment(s) deleted");
+                int hatchNoticeIdx = s.History.ToList().FindIndex(h => h == "Hatch boundary associativity removed.");
+                Assert.True(
+                    hatchNoticeIdx > overlapIdx,
+                    "Expected 'Hatch boundary associativity removed.' after the overlap count."
+                );
             }
         }
 
-        // ---- Performance guard: 10 000 lines ----
+        [Fact]
+        public void H2_Overkill_LargeTolerance_DoesNotDeleteDistinctScalesRatiosHeightsOrWidths()
+        {
+            // P1: INSERT scale 1.0 vs 1.4 at tolerance 1.0 -> both kept (AutoCAD 2021 probe.utf8.txt:83)
+            {
+                CadDocument doc = Blank();
+                var block = new DxfBlockTableRecord { Name = "BB" };
+                doc.Database.BlockTable.Add(block);
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)));
+                doc.Database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+                doc.Database.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+                    {
+                        ScaleFactors = new GeoVector3(1.4, 1.4, 1.4),
+                    }
+                );
+
+                CadCommandSession s = RunOverkill(doc, "O", "1.0");
+                Assert.Contains("0 duplicate(s) deleted", s.History);
+                Assert.Equal(2, All<DxfBlockReference>(doc.ModelSpace).Count);
+            }
+
+            // C1 & C2 controls: INSERT 0.3 apart at tol 1.0 -> 1 deleted; scale 1.0 vs 1.0000001 at tol 1.0 -> 1 deleted
+            {
+                CadDocument doc = Blank();
+                var block = new DxfBlockTableRecord { Name = "BB" };
+                doc.Database.BlockTable.Add(block);
+                block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)));
+                doc.Database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+                doc.Database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0.3, 0, 0), block));
+                CadCommandSession s = RunOverkill(doc, "O", "1.0");
+                Assert.Contains("1 duplicate(s) deleted", s.History);
+                Assert.Single(All<DxfBlockReference>(doc.ModelSpace));
+
+                CadDocument doc2 = Blank();
+                var block2 = new DxfBlockTableRecord { Name = "BB" };
+                doc2.Database.BlockTable.Add(block2);
+                block2.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 10, 0)));
+                doc2.Database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block2));
+                doc2.Database.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 0, 0), block2)
+                    {
+                        ScaleFactors = new GeoVector3(1.0000001, 1.0000001, 1.0000001),
+                    }
+                );
+                CadCommandSession s2 = RunOverkill(doc2, "O", "1.0");
+                Assert.Contains("1 duplicate(s) deleted", s2.History);
+                Assert.Single(All<DxfBlockReference>(doc2.ModelSpace));
+            }
+
+            // P2 & P5: ELLIPSE ratio 0.5 vs 0.9 at tol 1.0 -> kept; ratio 0.5 vs 0.5000001 (major 100) at tol 1e-6 -> kept
+            {
+                CadDocument doc = Blank();
+                doc.Database.ModelSpace.AppendEntity(
+                    new DxfEllipse(
+                        new GeoPoint3(0, 0, 0),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(100, 0, 0),
+                        0.5,
+                        0.0,
+                        2.0 * Math.PI
+                    )
+                );
+                doc.Database.ModelSpace.AppendEntity(
+                    new DxfEllipse(
+                        new GeoPoint3(0, 0, 0),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(100, 0, 0),
+                        0.9,
+                        0.0,
+                        2.0 * Math.PI
+                    )
+                );
+                CadCommandSession s = RunOverkill(doc, "O", "1.0");
+                Assert.Contains("0 duplicate(s) deleted", s.History);
+                Assert.Equal(2, All<DxfEllipse>(doc.ModelSpace).Count);
+
+                CadDocument docTiny = Blank();
+                docTiny.Database.ModelSpace.AppendEntity(
+                    new DxfEllipse(
+                        new GeoPoint3(0, 0, 0),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(100, 0, 0),
+                        0.5,
+                        0.0,
+                        2.0 * Math.PI
+                    )
+                );
+                docTiny.Database.ModelSpace.AppendEntity(
+                    new DxfEllipse(
+                        new GeoPoint3(0, 0, 0),
+                        GeoVector3.ZAxis,
+                        new GeoVector3(100, 0, 0),
+                        0.5000001,
+                        0.0,
+                        2.0 * Math.PI
+                    )
+                );
+                CadCommandSession sTiny = RunOverkill(docTiny, "O", "0.000001");
+                Assert.Contains("0 duplicate(s) deleted", sTiny.History);
+                Assert.Equal(2, All<DxfEllipse>(docTiny.ModelSpace).Count);
+            }
+
+            // P3, C3 & C5: TEXT width 1.0 vs 0.6 -> kept; width 1.0 vs 0.99 -> deleted; height 2.5 vs 2.9 -> kept (tol 1.0)
+            {
+                CadDocument docW = Blank();
+                docW.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        WidthFactor = 1.0,
+                        TextString = "ABC",
+                    }
+                );
+                docW.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        WidthFactor = 0.6,
+                        TextString = "ABC",
+                    }
+                );
+                CadCommandSession sW = RunOverkill(docW, "O", "1.0");
+                Assert.Contains("0 duplicate(s) deleted", sW.History);
+                Assert.Equal(2, All<DxfDBText>(docW.ModelSpace).Count);
+
+                CadDocument docWCtrl = Blank();
+                docWCtrl.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        WidthFactor = 1.0,
+                        TextString = "ABC",
+                    }
+                );
+                docWCtrl.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        WidthFactor = 0.99,
+                        TextString = "ABC",
+                    }
+                );
+                CadCommandSession sWCtrl = RunOverkill(docWCtrl, "O", "1.0");
+                Assert.Contains("1 duplicate(s) deleted", sWCtrl.History);
+                Assert.Single(All<DxfDBText>(docWCtrl.ModelSpace));
+
+                CadDocument docH = Blank();
+                docH.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.5,
+                        TextString = "ABC",
+                    }
+                );
+                docH.Database.ModelSpace.AppendEntity(
+                    new DxfDBText
+                    {
+                        Position = new GeoPoint3(0, 0, 0),
+                        Height = 2.9,
+                        TextString = "ABC",
+                    }
+                );
+                CadCommandSession sH = RunOverkill(docH, "O", "1.0");
+                Assert.Contains("0 duplicate(s) deleted", sH.History);
+                Assert.Equal(2, All<DxfDBText>(docH.ModelSpace).Count);
+            }
+
+            // MTEXT height 2.5 vs 2.9 and line spacing 1.0 vs 1.4 at tol 1.0 -> kept
+            {
+                CadDocument doc = Blank();
+                doc.Database.ModelSpace.AppendEntity(
+                    new DxfMText
+                    {
+                        Location = new GeoPoint3(0, 0, 0),
+                        TextHeight = 2.5,
+                        LineSpacingFactor = 1.0,
+                        Contents = "MABC",
+                    }
+                );
+                doc.Database.ModelSpace.AppendEntity(
+                    new DxfMText
+                    {
+                        Location = new GeoPoint3(0, 0, 0),
+                        TextHeight = 2.9,
+                        LineSpacingFactor = 1.0,
+                        Contents = "MABC",
+                    }
+                );
+                doc.Database.ModelSpace.AppendEntity(
+                    new DxfMText
+                    {
+                        Location = new GeoPoint3(0, 0, 0),
+                        TextHeight = 2.5,
+                        LineSpacingFactor = 1.4,
+                        Contents = "MABC",
+                    }
+                );
+                CadCommandSession s = RunOverkill(doc, "O", "1.0");
+                Assert.Contains("0 duplicate(s) deleted", s.History);
+                Assert.Equal(3, All<DxfMText>(doc.ModelSpace).Count);
+            }
+        }
+
+        [Fact]
+        public void H4_Overkill_MaintainAssociativity_ProtectsArrayCenterMarkAndViewportClip()
+        {
+            // 1. Center mark tied to a circle: duplicate circle keeps the center-mark circle; two center-marked circles stay under A Y
+            {
+                CadDocument doc = Blank();
+                var c1 = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 10.0);
+                doc.Database.ModelSpace.AppendEntity(c1);
+                CadCommandSession s = Start(doc);
+                Run(s, "CENTERMARK", P(10, 0), Enter);
+                Run(s, "COPY", new[] { c1.Handle }, Enter, P(0, 0), P(0, 0));
+                DxfCircle c2 = All<DxfCircle>(doc.ModelSpace).Single(e => e.Handle != c1.Handle);
+
+                s = RunOverkill(doc, "A", "Y");
+                Assert.Contains("1 duplicate(s) deleted", s.History);
+                Assert.False(c1.IsErased);
+                Assert.True(c2.IsErased);
+            }
+
+            // 2. Associative path array on a path line + end-to-end line: A Y keeps both; A N merges
+            {
+                CadDocument doc = Blank();
+                var seed = new DxfCircle(new GeoPoint3(0, 0, 0), GeoVector3.ZAxis, 1.0);
+                var path = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+                doc.Database.ModelSpace.AppendEntity(seed);
+                doc.Database.ModelSpace.AppendEntity(path);
+                CadCommandSession s = Start(doc);
+                Run(s, "ARRAYPATH", new[] { seed.Handle }, Enter, P(5, 0), "X");
+                Run(s, "LINE", P(10, 0), P(20, 0), Enter);
+                DxfLine ext = All<DxfLine>(doc.ModelSpace).Single(e => e.Handle != path.Handle);
+
+                s = RunOverkill(doc, "A", "Y");
+                Assert.Contains("0 overlapping object(s) or segment(s) deleted", s.History);
+                Assert.False(path.IsErased);
+                Assert.False(ext.IsErased);
+
+                s = RunOverkill(doc, "A", "N");
+                Assert.Contains("1 overlapping object(s) or segment(s) deleted", s.History);
+                Assert.False(path.IsErased);
+                Assert.True(ext.IsErased);
+            }
+
+            // 3. Viewport clip boundary polyline with collinear vertex: A Y keeps 5 vertices; A N optimizes to 4
+            {
+                CadDocument doc = Blank();
+                CadSpace sheet = doc.Spaces.First(sp => !sp.IsModel);
+                var clip = new DxfPolyline { Closed = true };
+                clip.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+                clip.AddVertexAt(1, new GeoPoint2(5, 0), 0, 0, 0);
+                clip.AddVertexAt(2, new GeoPoint2(10, 0), 0, 0, 0);
+                clip.AddVertexAt(3, new GeoPoint2(10, 10), 0, 0, 0);
+                clip.AddVertexAt(4, new GeoPoint2(0, 10), 0, 0, 0);
+                sheet.Block.AppendEntity(clip);
+
+                doc.CurrentSpace = sheet;
+                CadCommandSession s = Start(doc);
+                Run(s, "MV", P(0, 0), P(20, 20));
+                string vpHandle = All<DxfViewport>(sheet).Last().Handle;
+                Run(s, "VPCLIP", new[] { vpHandle }, new[] { clip.Handle });
+                Assert.Equal(clip.Handle, Entity<DxfViewport>(doc, vpHandle).NonRectClipEntity.Handle);
+
+                string[] sheetHandles = sheet.Block.Where(e => !e.IsErased).Select(e => e.Handle).ToArray();
+                Run(s, "-OVERKILL", sheetHandles, Enter, "A", "Y", "D");
+                Assert.Contains("0 overlapping object(s) or segment(s) deleted", s.History);
+                Assert.Equal(5, clip.NumberOfVertices);
+
+                Run(s, "-OVERKILL", sheetHandles, Enter, "A", "N", "D");
+                Assert.Contains("1 overlapping object(s) or segment(s) deleted", s.History);
+                Assert.Equal(4, clip.NumberOfVertices);
+            }
+        }
+    }
+
+    /// <summary>Timing guard for OVERKILL on 10 000 lines, kept isolated in <see cref="ViewerSpeedCollection"/>.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public class OverkillAudit58SpeedTests
+    {
+        private static readonly Tolerance Tol = new Tolerance(1E-4, 1E-6);
+        private readonly ITestOutputHelper _output;
+
+        public OverkillAudit58SpeedTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
 
         [Fact]
         [Trait("Category", "Timing")]
@@ -855,8 +1159,9 @@ namespace OpenCAD2D.UnitTest
                 }
 
                 CadDocument doc = CadDocument.From(db, "overkill-10k.dxf");
-                string[] handles = AllHandles(doc);
-                CadCommandSession session = Start(doc);
+                string[] handles = doc.ModelSpace.Block.Where(e => !e.IsErased).Select(e => e.Handle).ToArray();
+                CadCommandSession session = Session(doc);
+                session.Tolerance = Tol;
                 Run(session, "-OVERKILL", handles, Enter);
 
                 GC.Collect();
@@ -885,8 +1190,8 @@ namespace OpenCAD2D.UnitTest
                     + " ms)"
             );
             Assert.True(
-                median < 5000.0,
-                "10 000 lines took " + median.ToString("0.0", CultureInfo.InvariantCulture) + " ms."
+                median < 650.0,
+                "10 000 lines took " + median.ToString("0.0", CultureInfo.InvariantCulture) + " ms (limit 650 ms)."
             );
         }
     }

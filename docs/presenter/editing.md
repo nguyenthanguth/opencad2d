@@ -3827,15 +3827,21 @@ or along a bulged arc loses that segment and is two), and where a line or arc li
 the polyline stays whole; two polylines overlapping on a straight or arc segment lose it and a line or arc of the whole
 takes its place. Repeated vertices go and consecutive same-direction collinear or co-circular segments of a polyline join
 up in place (`(0, 0), (100, 0), (100, 0), (200, 0)` becomes `(0, 0), (200, 0)`, and two 90° arcs of bulge `0.414214` join
-into one 180° arc of bulge `1.0`). The tolerance is the distance within which two points are
+into one 180° arc of bulge `1.0`). On a closed polyline circle made of four 90° arcs, OpenCAD2D deliberately departs from
+AutoCAD 2021 to avoid losing geometry: AutoCAD 2021 writes `3 overlapping object(s) or segment(s) deleted` and leaves an
+open 2-vertex 270° arc (`70=0`, dropping a quarter of the circle), whereas OpenCAD2D writes `2 overlapping object(s) or
+segment(s) deleted` and keeps the closed 2-vertex circle (270° + 90°, `Closed = true`). The tolerance is the distance within which two points are
 one, and is half of it in each direction: of two parallel lines of one length 0.04 apart a tolerance of 0.1 deletes one and
-0.05 apart it does not. Ignore leaves the colour, layer, linetype, linetype scale, lineweight, thickness, transparency,
+0.05 apart it does not. Non-position scalar properties (such as `MTEXT` height/width/line spacing, spline weights, `MLINE`/
+`MLEADER`/`HATCH` scales) are compared with a tight relative epsilon rather than the position tolerance, while `ELLIPSE`
+axes, rendered `TEXT` height/width and `INSERT` extents are compared in millimetres against half the tolerance. Ignore leaves the colour, layer, linetype, linetype scale, lineweight, thickness, transparency,
 plot style or material out of the comparison (`All` all of them), and the later object keeps its own. With partial overlaps
 off only exact duplicates go; with Optimize off polylines are compared whole; Break polylines off keeps a polyline whole
 (repeated vertices still go). When `Associativity` (`Maintain associative objects`) is Yes (the default), associative
 dimensions, associative hatches, associative arrays, center marks/lines and objects tied to them (or to viewport clips)
 are never deleted or altered, while plain duplicates of them still go; when No, they participate in combining and
-deduplication (preferring to keep the associative entity where one of a pair is plain). The dialog has the same settings
+deduplication (preferring to keep the associative entity where one of a pair is plain), writing `Dimension disassociated.`
+and `Hatch boundary associativity removed.` after the counts when associativity is broken. The dialog has the same settings
 as boxes (the tolerance, the nine properties and the six options) and OK runs the command with them.
 
 ### Drawing properties, hyperlinks, GROUPEDIT, ATTREDEF and MEASUREGEOM Quick

@@ -1885,7 +1885,12 @@ namespace OpenCAD2D
             return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
-        internal CadEditResult Apply(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
+        internal CadEditResult Apply(
+            string name,
+            IReadOnlyList<CadEditRecord> planned,
+            Action<CadEditScope> apply,
+            bool deferNotices = false
+        )
         {
             EnsureGroup(name);
 
@@ -1911,7 +1916,7 @@ namespace OpenCAD2D
                 LastRefusal = result.Message;
                 Write(result.Message);
             }
-            else if (result.Notices != null)
+            else if (!deferNotices && result.Notices != null)
             {
                 foreach (string notice in result.Notices)
                 {

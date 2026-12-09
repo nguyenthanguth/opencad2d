@@ -95,6 +95,7 @@ namespace OpenCAD2D
 
         private sealed class Work
         {
+            internal CadDocument Document;
             internal DxfDatabase Database;
             internal CadOverkillSettings Settings;
             internal double Half;
@@ -149,6 +150,7 @@ namespace OpenCAD2D
                     : Math.Max(settings.Tolerance, 0.0);
             var work = new Work
             {
+                Document = c.Document,
                 Database = c.Document.Database,
                 Settings = settings,
                 Half = tol / 2.0,
@@ -168,24 +170,84 @@ namespace OpenCAD2D
                 planned.Add(new CadEditRecord(CadEditRecordKind.Reshaped, entity.Handle));
             }
 
-            if (planned.Count > 0 || work.Edits.Count > 0)
-            {
-                CadSpace space = c.Space;
-                c.Apply(planned, s =>
-                {
-                    foreach (Action<CadEditScope> edit in work.Edits)
-                    {
-                        edit(s);
-                    }
+            bool erasedAssociativeHatch = false;
 
-                    foreach (DxfEntity entity in work.Erase)
-                    {
-                        entity.Erase();
-                    }
-                });
+            foreach (DxfEntity entity in work.Erase)
+            {
+                if (entity is DxfHatch hatch && hatch.Associative)
+                {
+                    erasedAssociativeHatch = true;
+                    break;
+                }
             }
 
-            return new CadOverkillResult(work.Duplicates, work.Overlaps);
+            List<string> notices = null;
+
+            if (planned.Count > 0 || work.Edits.Count > 0)
+            {
+                CadEditResult editResult = c.Session.Apply(
+                    c.Command.Name,
+                    planned,
+                    s =>
+                    {
+                        foreach (Action<CadEditScope> edit in work.Edits)
+                        {
+                            edit(s);
+                        }
+
+                        foreach (DxfEntity entity in work.Erase)
+                        {
+                            entity.Erase();
+                        }
+                    },
+                    deferNotices: true
+                );
+
+                notices = CollectDisassociationNotices(editResult, erasedAssociativeHatch);
+            }
+
+            return new CadOverkillResult(work.Duplicates, work.Overlaps, notices);
+        }
+
+        private static List<string> CollectDisassociationNotices(CadEditResult editResult, bool erasedAssociativeHatch)
+        {
+            List<string> notices = null;
+            bool hasHatchNotice = false;
+
+            if (editResult.Notices != null)
+            {
+                foreach (string notice in editResult.Notices)
+                {
+                    (notices ?? (notices = new List<string>())).Add(notice);
+
+                    if (string.Equals(notice, CadHatchAssociation.DisassociatedNotice, StringComparison.Ordinal))
+                    {
+                        hasHatchNotice = true;
+                    }
+                }
+            }
+
+            if (erasedAssociativeHatch && !hasHatchNotice)
+            {
+                (notices ?? (notices = new List<string>())).Add(CadHatchAssociation.DisassociatedNotice);
+            }
+
+            if (editResult.Records != null)
+            {
+                foreach (CadEditRecord record in editResult.Records)
+                {
+                    if (
+                        record.Kind == CadEditRecordKind.PropertyChanged
+                        && string.Equals(record.Property, "Associative", StringComparison.Ordinal)
+                        && string.Equals(record.NewValue, "Untied", StringComparison.Ordinal)
+                    )
+                    {
+                        (notices ?? (notices = new List<string>())).Add("Dimension disassociated.");
+                    }
+                }
+            }
+
+            return notices;
         }
 
         private static void CollectAssociative(List<DxfEntity> entities, HashSet<string> clippedBoundaries, Work w)
@@ -2139,6 +2201,41 @@ namespace OpenCAD2D
         private static bool WithinVector(GeoVector3 a, GeoVector3 b, double half) =>
             Within(a.X - b.X, half) && Within(a.Y - b.Y, half) && Within(a.Z - b.Z, half);
 
+        private static bool WithinUnitVector(GeoVector3 a, GeoVector3 b) =>
+            Math.Abs(a.X - b.X) <= 1E-6 && Math.Abs(a.Y - b.Y) <= 1E-6 && Math.Abs(a.Z - b.Z) <= 1E-6;
+
+        private static bool NearExact(double a, double b) =>
+            Math.Abs(a - b) <= 1E-10 * Math.Max(1.0, Math.Max(Math.Abs(a), Math.Abs(b)));
+
+        private static bool NearExactVector(GeoVector3 a, GeoVector3 b) =>
+            NearExact(a.X, b.X) && NearExact(a.Y, b.Y) && NearExact(a.Z, b.Z);
+
+        private static bool TrySameExtents(DxfEntity a, DxfEntity b, double half, out bool same)
+        {
+            GeoAabb3 ea;
+            GeoAabb3 eb;
+
+            try
+            {
+                ea = a.GeometricExtents;
+                eb = b.GeometricExtents;
+            }
+            catch (InvalidOperationException)
+            {
+                same = false;
+                return false;
+            }
+
+            if (ea.IsEmpty || eb.IsEmpty)
+            {
+                same = false;
+                return false;
+            }
+
+            same = WithinPoint(ea.Min, eb.Min, half) && WithinPoint(ea.Max, eb.Max, half);
+            return true;
+        }
+
         private static bool WithinAngle(double a, double b)
         {
             double diff = Math.Abs(Turn(a) - Turn(b));
@@ -2465,7 +2562,7 @@ namespace OpenCAD2D
             switch (a)
             {
                 case DxfAttributeDefinition adA when b is DxfAttributeDefinition adB:
-                    return SameText(adA, adB, half)
+                    return SameText(adA, adB, w)
                         && SameExact(adA.Tag, adB.Tag)
                         && SameExact(adA.Prompt, adB.Prompt)
                         && adA.Invisible == adB.Invisible
@@ -2475,7 +2572,7 @@ namespace OpenCAD2D
                         && adA.FieldLength == adB.FieldLength
                         && adA.LockPositionInBlock == adB.LockPositionInBlock;
                 case DxfDBText tA when b is DxfDBText tB && a.GetType() == b.GetType():
-                    return SameText(tA, tB, half);
+                    return SameText(tA, tB, w);
                 case DxfMText mA when b is DxfMText mB:
                     return SameMText(mA, mB, half);
                 case DxfEllipse eA when b is DxfEllipse eB:
@@ -2508,8 +2605,8 @@ namespace OpenCAD2D
                     return SameHatch(hA, hB, half);
                 case DxfTolerance tolA when b is DxfTolerance tolB:
                     return WithinPoint(tolA.Location, tolB.Location, half)
-                        && WithinVector(tolA.Direction, tolB.Direction, half)
-                        && WithinVector(tolA.Normal, tolB.Normal, half)
+                        && WithinUnitVector(tolA.Direction, tolB.Direction)
+                        && WithinUnitVector(tolA.Normal, tolB.Normal)
                         && SameExact(tolA.Text, tolB.Text)
                         && SameName(tolA.DimensionStyleName, tolB.DimensionStyleName);
                 default:
@@ -2517,42 +2614,62 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool SameText(DxfDBText a, DxfDBText b, double half) =>
-            SameExact(a.TextString, b.TextString)
-            && WithinPoint(a.Position, b.Position, half)
-            && Within(a.Height - b.Height, half)
-            && WithinAngle(a.Rotation, b.Rotation)
-            && Within(a.WidthFactor - b.WidthFactor, half)
-            && WithinAngle(a.Oblique, b.Oblique)
-            && a.HorizontalMode == b.HorizontalMode
-            && a.VerticalMode == b.VerticalMode
-            && a.IsMirroredInX == b.IsMirroredInX
-            && a.IsMirroredInY == b.IsMirroredInY
-            && SameName(a.TextStyleName, b.TextStyleName)
-            && WithinVector(a.Normal, b.Normal, half)
-            && (a.IsDefaultAlignment || WithinPoint(a.AlignmentPoint, b.AlignmentPoint, half));
+        private static bool SameText(DxfDBText a, DxfDBText b, Work w)
+        {
+            double half = w.Half;
+
+            if (
+                !SameExact(a.TextString, b.TextString)
+                || !WithinPoint(a.Position, b.Position, half)
+                || !WithinAngle(a.Rotation, b.Rotation)
+                || !WithinAngle(a.Oblique, b.Oblique)
+                || a.HorizontalMode != b.HorizontalMode
+                || a.VerticalMode != b.VerticalMode
+                || a.IsMirroredInX != b.IsMirroredInX
+                || a.IsMirroredInY != b.IsMirroredInY
+                || !SameName(a.TextStyleName, b.TextStyleName)
+                || !WithinUnitVector(a.Normal, b.Normal)
+                || (!a.IsDefaultAlignment && !WithinPoint(a.AlignmentPoint, b.AlignmentPoint, half))
+            )
+            {
+                return false;
+            }
+
+            if (w.Document != null && !string.IsNullOrWhiteSpace(a.TextString))
+            {
+                double wa = w.Document.TextWidth(a);
+                double wb = w.Document.TextWidth(b);
+
+                if (wa > 0.0 && wb > 0.0)
+                {
+                    return Within(a.Height - b.Height, half) && Within(wa - wb, half);
+                }
+            }
+
+            return NearExact(a.Height, b.Height) && NearExact(a.WidthFactor, b.WidthFactor);
+        }
 
         private static bool SameMText(DxfMText a, DxfMText b, double half) =>
             SameExact(a.Contents, b.Contents)
             && WithinPoint(a.Location, b.Location, half)
-            && Within(a.TextHeight - b.TextHeight, half)
-            && Within(a.Width - b.Width, half)
+            && NearExact(a.TextHeight, b.TextHeight)
+            && NearExact(a.Width, b.Width)
             && WithinAngle(a.Rotation, b.Rotation)
-            && WithinVector(a.Direction, b.Direction, half)
+            && WithinUnitVector(a.Direction, b.Direction)
             && a.Attachment == b.Attachment
             && a.FlowDirection == b.FlowDirection
             && a.LineSpacingStyle == b.LineSpacingStyle
-            && Within(a.LineSpacingFactor - b.LineSpacingFactor, half)
+            && NearExact(a.LineSpacingFactor, b.LineSpacingFactor)
             && SameName(a.TextStyleName, b.TextStyleName)
-            && WithinVector(a.Normal, b.Normal, half)
+            && WithinUnitVector(a.Normal, b.Normal)
             && a.BackgroundFill == b.BackgroundFill;
 
         private static bool SameEllipse(DxfEllipse a, DxfEllipse b, double half) =>
             a.Closed == b.Closed
             && WithinPoint(a.Center, b.Center, half)
             && WithinVector(a.MajorAxis, b.MajorAxis, half)
-            && Within(a.RadiusRatio - b.RadiusRatio, half)
-            && WithinVector(a.Normal, b.Normal, half)
+            && WithinVector(a.MinorAxis, b.MinorAxis, half)
+            && WithinUnitVector(a.Normal, b.Normal)
             && (a.Closed || (WithinAngle(a.StartParam, b.StartParam) && WithinAngle(a.EndParam, b.EndParam)));
 
         private static bool SameSpline(DxfSpline a, DxfSpline b, double half)
@@ -2637,7 +2754,7 @@ namespace OpenCAD2D
                 {
                     double wb = reversed ? wB[wB.Count - 1 - i] : wB[i];
 
-                    if (!Within(wA[i] - wb, half))
+                    if (!NearExact(wA[i], wb))
                     {
                         return false;
                     }
@@ -2664,7 +2781,7 @@ namespace OpenCAD2D
                         double na = (kA[i] - kA[0]) / spanA;
                         double nb = reversed ? 1.0 - (kB[kB.Count - 1 - i] - kB[0]) / spanB : (kB[i] - kB[0]) / spanB;
 
-                        if (Math.Abs(na - nb) > Math.Max(1E-6, half))
+                        if (Math.Abs(na - nb) > 1E-6)
                         {
                             return false;
                         }
@@ -2681,7 +2798,7 @@ namespace OpenCAD2D
                 a.PolyType != b.PolyType
                 || a.Closed != b.Closed
                 || !Within(a.Elevation - b.Elevation, w.Half)
-                || !WithinVector(a.Normal, b.Normal, w.Half)
+                || !WithinUnitVector(a.Normal, b.Normal)
             )
             {
                 return false;
@@ -2794,10 +2911,21 @@ namespace OpenCAD2D
             if (
                 !SameName(a.Name, b.Name)
                 || !WithinPoint(a.Position, b.Position, half)
-                || !WithinVector(a.ScaleFactors, b.ScaleFactors, half)
+                || Math.Sign(a.ScaleFactors.X) != Math.Sign(b.ScaleFactors.X)
+                || Math.Sign(a.ScaleFactors.Y) != Math.Sign(b.ScaleFactors.Y)
+                || Math.Sign(a.ScaleFactors.Z) != Math.Sign(b.ScaleFactors.Z)
                 || !WithinAngle(a.Rotation, b.Rotation)
-                || !WithinVector(a.Normal, b.Normal, half)
+                || !WithinUnitVector(a.Normal, b.Normal)
             )
+            {
+                return false;
+            }
+
+            bool sameScale = TrySameExtents(a, b, half, out bool sameExtents)
+                ? sameExtents
+                : NearExactVector(a.ScaleFactors, b.ScaleFactors);
+
+            if (!sameScale)
             {
                 return false;
             }
@@ -2832,7 +2960,7 @@ namespace OpenCAD2D
                     !SameExact(ra.Tag, rb.Tag)
                     || !SameExact(ra.TextString, rb.TextString)
                     || !WithinPoint(ra.Position, rb.Position, half)
-                    || !Within(ra.Height - rb.Height, half)
+                    || !NearExact(ra.Height, rb.Height)
                     || !WithinAngle(ra.Rotation, rb.Rotation)
                     || ra.Invisible != rb.Invisible
                 )
@@ -2846,7 +2974,7 @@ namespace OpenCAD2D
 
         private static bool SameSolid(DxfSolid a, DxfSolid b, double half)
         {
-            if (!WithinVector(a.Normal, b.Normal, half))
+            if (!WithinUnitVector(a.Normal, b.Normal))
             {
                 return false;
             }
@@ -2885,12 +3013,12 @@ namespace OpenCAD2D
 
             if (
                 !SameName(ma.Style?.Name, mb.Style?.Name)
-                || !Within(ma.Scale - mb.Scale, half)
+                || !NearExact(ma.Scale, mb.Scale)
                 || ma.Justification != mb.Justification
                 || ma.IsClosed != mb.IsClosed
                 || ma.SuppressStartCaps != mb.SuppressStartCaps
                 || ma.SuppressEndCaps != mb.SuppressEndCaps
-                || !WithinVector(ma.Normal, mb.Normal, half)
+                || !WithinUnitVector(ma.Normal, mb.Normal)
                 || ma.Points.Count != mb.Points.Count
             )
             {
@@ -2961,7 +3089,7 @@ namespace OpenCAD2D
             var na = new GeoVector3(ParseGroup(a, 210), ParseGroup(a, 220), ParseGroup(a, 230, 1.0));
             var nb = new GeoVector3(ParseGroup(b, 210), ParseGroup(b, 220), ParseGroup(b, 230, 1.0));
 
-            if (!WithinVector(na, nb, half))
+            if (!WithinUnitVector(na, nb))
             {
                 return false;
             }
@@ -2978,7 +3106,7 @@ namespace OpenCAD2D
                 || (!a.UsingDefaultTextPosition && !WithinPoint(a.TextPosition, b.TextPosition, half))
                 || !WithinAngle(a.TextRotation, b.TextRotation)
                 || !WithinAngle(a.HorizontalRotation, b.HorizontalRotation)
-                || !WithinVector(a.Normal, b.Normal, half)
+                || !WithinUnitVector(a.Normal, b.Normal)
                 || !Within(a.Elevation - b.Elevation, half)
                 || a.TextAttachment != b.TextAttachment
                 || !Within(a.Measurement - b.Measurement, half)
@@ -3054,7 +3182,7 @@ namespace OpenCAD2D
                 || a.HasHookLine != b.HasHookLine
                 || a.IsSplined != b.IsSplined
                 || !SameName(a.DimensionStyleName, b.DimensionStyleName)
-                || !WithinVector(a.Normal, b.Normal, half)
+                || !WithinUnitVector(a.Normal, b.Normal)
             )
             {
                 return false;
@@ -3076,12 +3204,12 @@ namespace OpenCAD2D
             if (
                 a.ContentType != b.ContentType
                 || !SameName(a.MLeaderStyle, b.MLeaderStyle)
-                || !Within(a.Scale - b.Scale, half)
-                || !WithinVector(a.Normal, b.Normal, half)
+                || !NearExact(a.Scale, b.Scale)
+                || !WithinUnitVector(a.Normal, b.Normal)
                 || a.EnableLanding != b.EnableLanding
                 || a.EnableDogleg != b.EnableDogleg
-                || !Within(a.DoglegLength - b.DoglegLength, half)
-                || !Within(a.ArrowSize - b.ArrowSize, half)
+                || !NearExact(a.DoglegLength, b.DoglegLength)
+                || !NearExact(a.ArrowSize, b.ArrowSize)
                 || a.LeaderLineType != b.LeaderLineType
             )
             {
@@ -3092,7 +3220,7 @@ namespace OpenCAD2D
             {
                 if (
                     !WithinPoint(a.TextLocation, b.TextLocation, half)
-                    || !Within(a.TextHeight - b.TextHeight, half)
+                    || !NearExact(a.TextHeight, b.TextHeight)
                     || !SameExact(a.MText?.Contents, b.MText?.Contents)
                 )
                 {
@@ -3104,7 +3232,7 @@ namespace OpenCAD2D
                 if (
                     !SameName(a.BlockContent?.Name, b.BlockContent?.Name)
                     || !WithinPoint(a.BlockPosition, b.BlockPosition, half)
-                    || !WithinVector(a.BlockScale, b.BlockScale, half)
+                    || !NearExactVector(a.BlockScale, b.BlockScale)
                     || !WithinAngle(a.BlockRotation, b.BlockRotation)
                 )
                 {
@@ -3160,12 +3288,12 @@ namespace OpenCAD2D
                 || a.PatternType != b.PatternType
                 || !SameName(a.PatternName, b.PatternName)
                 || !WithinAngle(a.PatternAngle, b.PatternAngle)
-                || !Within(a.PatternScale - b.PatternScale, half)
-                || !Within(a.PatternSpace - b.PatternSpace, half)
+                || !NearExact(a.PatternScale, b.PatternScale)
+                || !NearExact(a.PatternSpace, b.PatternSpace)
                 || a.PatternDouble != b.PatternDouble
                 || a.HatchStyle != b.HatchStyle
                 || !Within(a.Elevation - b.Elevation, half)
-                || !WithinVector(a.Normal, b.Normal, half)
+                || !WithinUnitVector(a.Normal, b.Normal)
                 || a.NumberOfLoops != b.NumberOfLoops
             )
             {
@@ -3271,13 +3399,13 @@ namespace OpenCAD2D
                 case GeoCircle3 ca when b is GeoCircle3 cb:
                     return WithinPoint(ca.Center, cb.Center, half)
                         && Within(ca.Radius - cb.Radius, half)
-                        && WithinVector(ca.Normal, cb.Normal, half);
+                        && WithinUnitVector(ca.Normal, cb.Normal);
                 case GeoEllipse3 ea when b is GeoEllipse3 eb:
                     return WithinPoint(ea.Center, eb.Center, half)
-                        && WithinVector(ea.MajorAxis, eb.MajorAxis, half)
+                        && WithinUnitVector(ea.MajorAxis, eb.MajorAxis)
                         && Within(ea.MajorRadius - eb.MajorRadius, half)
                         && Within(ea.MinorRadius - eb.MinorRadius, half)
-                        && WithinVector(ea.Normal, eb.Normal, half);
+                        && WithinUnitVector(ea.Normal, eb.Normal);
                 case GeoSpline3 sa when b is GeoSpline3 sb:
                     if (sa.ControlPoints.Count != sb.ControlPoints.Count || sa.Degree != sb.Degree)
                     {

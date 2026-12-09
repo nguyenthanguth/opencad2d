@@ -249,6 +249,11 @@ namespace OpenCAD2D
                         + " overlapping object(s) or segment(s) deleted"
                 );
             }
+
+            foreach (string notice in result.Notices)
+            {
+                c.Write(notice);
+            }
         }
     }
 }
