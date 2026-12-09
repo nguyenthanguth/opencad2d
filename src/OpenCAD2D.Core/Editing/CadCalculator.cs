@@ -198,16 +198,20 @@ namespace OpenCAD2D
     }
 
     /// <summary>
-    /// The geometry calculator of CAL and QuickCalc, as AutoCAD 2021's: numbers, vectors written <c>[x,y,z]</c> (a missing
-    /// coordinate nought), <c>+ - * / ^</c> and brackets, the functions <c>sin cos tang asin acos atan</c> (in degrees),
-    /// <c>ln log exp exp10 sqr sqrt abs round trunc r2d d2r</c> (<c>abs</c> of a vector is its length), the constant
-    /// <c>pi</c>, of points <c>dist(p1,p2)</c>, <c>ang(p1,p2)</c>, <c>ang(v)</c>, <c>ang(apex,p1,p2)</c>, <c>ill(p1,p2,p3,p4)</c>,
-    /// <c>ilp</c>, <c>vec</c>, <c>vec1</c>, <c>nor</c>, <c>dpl</c>, <c>dpp</c>, <c>plt</c>, <c>pld</c>, the conversion
-    /// <c>cvunit(value,from,to)</c>, and what is picked in the drawing: <c>cur</c> a point, <c>rad</c> the radius of a circle or an
-    /// arc, the snaps <c>end ins int mid cen nea nod qua per tan</c> the point of an object picked, and <c>mee</c>, <c>vee</c>,
-    /// <c>vee1</c>, <c>dee</c> and <c>ille</c>, which pick the ends of lines (<see cref="Inputs"/>), and in a drawing (the overload with a
-    /// session) <c>getvar(name)</c>, the number or point of a system variable, <c>w2u</c> and <c>u2w</c>, between the world and the
-    /// user coordinate system, <c>rot</c>, and <c>xof</c>, <c>yof</c>, <c>zof</c>, <c>xyof</c>, <c>rxof</c>, <c>ryof</c> and <c>rzof</c>.
+    /// The geometry calculator of CAL and QuickCalc, as AutoCAD 2021's: numbers (including feet-inches, DMS, radians,
+    /// grads, surveyor bearings and cardinal directions <c>E</c>/<c>N</c>/<c>W</c>/<c>S</c>), vectors written Cartesian
+    /// <c>[x,y,z]</c> (a missing coordinate nought), polar <c>[r&lt;ang]</c>, cylindrical <c>[r&lt;ang,z]</c> (obeying
+    /// <c>ANGBASE</c>/<c>ANGDIR</c>), spherical <c>[r&lt;ang1&lt;ang2]</c>, relative <c>[@...]</c>, WCS <c>[*...]</c>,
+    /// relative WCS <c>[@*...]</c> and bare <c>@</c>, operators <c>+ - * / ^ &amp;</c> (cross product) and brackets,
+    /// functions <c>sin cos tang asin acos atan</c> (in degrees), <c>ln log exp exp10 sqr sqrt abs round trunc r2d d2r</c>
+    /// (<c>abs</c> of a vector is its length), the constant <c>pi</c>, point functions <c>dist(p1,p2)</c>, <c>ang</c>
+    /// (1 to 4 arguments), <c>ill(p1,p2,p3,p4)</c>, <c>ilp</c>, <c>vec</c>, <c>vec1</c>, <c>nor</c>, <c>dpl</c>,
+    /// <c>dpp</c>, <c>plt</c>, <c>pld</c>, <c>cvunit(value,from,to)</c> (scalars and vectors via the shared
+    /// <c>acad.unt</c> unit table), drawing picks (<c>cur</c>, <c>rad</c>, interactive <c>nor</c>/<c>nor()</c>, snaps
+    /// <c>end ins int mid cen nea nod qua per tan</c> with optional leading <c>_</c>, and <c>mee</c>, <c>vee</c>,
+    /// <c>vee1</c>, <c>dee</c>, <c>ille</c> via <see cref="Inputs"/>), and in a drawing session <c>getvar(name)</c>,
+    /// <c>w2u</c>/<c>u2w</c>, <c>rot</c>, <c>xof</c>, <c>yof</c>, <c>zof</c>, <c>xyof</c>, <c>xzof</c>, <c>yzof</c>,
+    /// <c>rxof</c>, <c>ryof</c>, <c>rzof</c>, AutoLISP variable reads and top-level <c>x=expr</c> assignment.
     /// </summary>
     /// <remarks>
     /// <c>1+2*3</c> is 7, <c>sqrt(16)+2</c> 6, <c>dist([0,0],[300,400])</c> 500, <c>ang([0,0],[300,400])</c> 53.1301024 and
@@ -432,6 +436,23 @@ namespace OpenCAD2D
 
             GeoPoint3 point = ucs.ToUcs(world);
             double scale = (world - GeoPoint3.Origin).Length + (ucs.Origin - GeoPoint3.Origin).Length;
+            return CleanCoordinateNoise(point, scale);
+        }
+
+        private static GeoPoint3 ToWorld(CadUcs ucs, GeoPoint3 local)
+        {
+            if (ucs == null || ucs.IsWorld)
+            {
+                return local;
+            }
+
+            GeoPoint3 point = ucs.ToWorld(local);
+            double scale = (local - GeoPoint3.Origin).Length + (ucs.Origin - GeoPoint3.Origin).Length;
+            return CleanCoordinateNoise(point, scale);
+        }
+
+        private static GeoPoint3 CleanCoordinateNoise(GeoPoint3 point, double scale)
+        {
             double snap = 1E-14 * Math.Max(1.0, scale);
             return new GeoPoint3(
                 Math.Abs(point.X) < snap ? 0.0 : point.X,
@@ -733,8 +754,7 @@ namespace OpenCAD2D
                     return CadCalcValue.Vector(0.0, 0.0, 0.0);
                 }
 
-                GeoPoint3 last = _session.LastPoint3;
-                GeoPoint3 ucs = _session.Ucs.IsWorld ? last : _session.Ucs.ToUcs(last);
+                GeoPoint3 ucs = ToUcs(_session.Ucs, _session.LastPoint3);
                 return CadCalcValue.Vector(ucs.X, ucs.Y, ucs.Z);
             }
 
@@ -783,13 +803,21 @@ namespace OpenCAD2D
                     if (relative)
                     {
                         var delta = new GeoVector3(x, y, z);
-                        x = delta.DotProduct(ucs.XAxis);
-                        y = delta.DotProduct(ucs.YAxis);
-                        z = delta.DotProduct(ucs.ZAxis);
+                        GeoPoint3 p = CleanCoordinateNoise(
+                            new GeoPoint3(
+                                delta.DotProduct(ucs.XAxis),
+                                delta.DotProduct(ucs.YAxis),
+                                delta.DotProduct(ucs.ZAxis)
+                            ),
+                            delta.Length
+                        );
+                        x = p.X;
+                        y = p.Y;
+                        z = p.Z;
                     }
                     else
                     {
-                        GeoPoint3 p = ucs.ToUcs(new GeoPoint3(x, y, z));
+                        GeoPoint3 p = ToUcs(ucs, new GeoPoint3(x, y, z));
                         x = p.X;
                         y = p.Y;
                         z = p.Z;
@@ -1086,14 +1114,28 @@ namespace OpenCAD2D
                 inches = 0.0;
                 int mark = _at;
 
-                while (!AtEnd && (Current == ' ' || Current == '\t'))
-                {
-                    _at++;
-                }
-
                 if (!AtEnd && Current == '-')
                 {
                     _at++;
+
+                    if (AtEnd || Current == ' ' || Current == '\t')
+                    {
+                        _at = mark;
+                        return false;
+                    }
+                }
+                else
+                {
+                    while (!AtEnd && (Current == ' ' || Current == '\t'))
+                    {
+                        _at++;
+                    }
+
+                    if (AtEnd || Current == '-')
+                    {
+                        _at = mark;
+                        return false;
+                    }
                 }
 
                 int bodyStart = _at;
@@ -1633,20 +1675,9 @@ namespace OpenCAD2D
                             return arg;
                         }
 
-                        if (name == "W2U")
-                        {
-                            GeoPoint3 ucsPt = ToUcs(_session.Ucs, arg.Point);
-                            return CadCalcValue.Vector(ucsPt.X, ucsPt.Y, ucsPt.Z);
-                        }
-
-                        GeoPoint3 point = _session.Ucs.ToWorld(arg.Point);
-                        double scale = Length(arg) + (_session.Ucs.Origin - GeoPoint3.Origin).Length;
-                        double snap = 1E-14 * scale;
-                        return CadCalcValue.Vector(
-                            Math.Abs(point.X) < snap ? 0.0 : point.X,
-                            Math.Abs(point.Y) < snap ? 0.0 : point.Y,
-                            Math.Abs(point.Z) < snap ? 0.0 : point.Z
-                        );
+                        GeoPoint3 transformed =
+                            name == "W2U" ? ToUcs(_session.Ucs, arg.Point) : ToWorld(_session.Ucs, arg.Point);
+                        return CadCalcValue.Vector(transformed.X, transformed.Y, transformed.Z);
                     case "XOF":
                         return CadCalcValue.Vector(arg.X, 0.0, 0.0);
                     case "YOF":
@@ -2291,7 +2322,8 @@ namespace OpenCAD2D
                             throw new CadCalcException("Function TANG does not accept arguments 90+k*180 degrees");
                         }
 
-                        return Checked(Math.Tan(x * ToRadians));
+                        SinCosDeg(x, out double ts, out double tc);
+                        return Checked(ts == 0.0 ? 0.0 : ts / tc);
                     case "ASIN":
                     case "ACOS":
                         if (x < -1.1 || x > 1.1)
@@ -2357,6 +2389,13 @@ namespace OpenCAD2D
                 }
             }
 
+            private static double Sum(double a, double b, double sign)
+            {
+                double sum = a + sign * b;
+                double scale = Math.Max(Math.Abs(a), Math.Abs(b));
+                return scale > 0.0 && Math.Abs(sum) < 1E-15 * scale ? 0.0 : sum;
+            }
+
             private static CadCalcValue Add(CadCalcValue a, CadCalcValue b, double sign)
             {
                 if (a.IsVector != b.IsVector)
@@ -2366,7 +2405,7 @@ namespace OpenCAD2D
 
                 if (a.IsVector)
                 {
-                    return Checked3(a.X + sign * b.X, a.Y + sign * b.Y, a.Z + sign * b.Z);
+                    return Checked3(Sum(a.X, b.X, sign), Sum(a.Y, b.Y, sign), Sum(a.Z, b.Z, sign));
                 }
 
                 if (a.IsInteger && b.IsInteger)
@@ -2374,7 +2413,7 @@ namespace OpenCAD2D
                     return Whole(a.X + sign * b.X);
                 }
 
-                return Checked(a.X + sign * b.X);
+                return Checked(Sum(a.X, b.X, sign));
             }
 
             private static CadCalcValue Multiply(CadCalcValue a, CadCalcValue b)

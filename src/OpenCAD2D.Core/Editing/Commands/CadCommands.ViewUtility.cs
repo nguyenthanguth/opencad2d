@@ -475,17 +475,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// CAL: "&gt;&gt; Expression:", evaluated by the geometry calculator, which asks for what the expression picks in the
-        /// drawing, in the order it meets it: <c>cur</c> "&gt;&gt; Enter a point:", a snap function such as <c>end</c> "&gt;&gt;
-        /// Select entity for END snap:" (an object that has no such point is "Improper type of object picked.", a pick on
-        /// nothing "No object picked.", and the prompt comes again), <c>rad</c> "&gt;&gt; Select circle, arc or polyline segment
-        /// for RAD function:"; a straight segment of a polyline is "Polyline arc segment must be picked.". <c>getvar(name)</c> reads a
-        /// system variable of the session, <c>w2u</c> and <c>u2w</c> change points to and from the user coordinate system, and
-        /// <c>rot</c>, <c>xof</c>, <c>yof</c>, <c>zof</c>, <c>xyof</c>, <c>rxof</c>, <c>ryof</c> and <c>rzof</c> turn a point or take a vector
-        /// apart. The value is written as AutoCAD 2021's CAL writes it (<c>120,80,0</c>), and given to the window
-        /// (QuickCalc takes it where it asked); a wrong expression writes "Error:" and why, and asks again. Typed as 'CAL at a
-        /// prompt, the prompt is "&gt;&gt;&gt;&gt; Expression:", nothing is written for the value, and the value is typed at
-        /// the prompt the command was waiting at once it resumes.
+        /// CAL: "&gt;&gt; Expression:" (empty Enter re-prompts; Esc cancels), evaluated by the geometry calculator
+        /// (including polar/cylindrical/spherical/<c>@</c>/<c>*</c> vectors, feet-inches and angle literals, cross product
+        /// <c>&amp;</c>, AutoLISP variables and top-level <c>x=expr</c> assignment, <c>getvar(name)</c>, <c>w2u</c>/<c>u2w</c>,
+        /// <c>rot</c>, <c>xof</c>/<c>yof</c>/<c>zof</c>/<c>xyof</c>/<c>xzof</c>/<c>yzof</c>/<c>rxof</c>/<c>ryof</c>/<c>rzof</c>).
+        /// Asks for drawing picks in expression order, preserving 3D Z / <c>ELEVATION</c> and returning UCS coordinates:
+        /// <c>cur</c> "&gt;&gt; Enter a point:", snaps such as <c>end</c> (with optional leading <c>_</c>) "&gt;&gt; Select
+        /// entity for END snap:", <c>mee</c>/<c>dee</c>/<c>vee</c>/<c>vee1</c>/<c>ille</c> endpoint picks (<c>vee1</c>
+        /// rejects coincident endpoints), <c>rad</c> "&gt;&gt; Select circle, arc or polyline segment for RAD function:"
+        /// (a straight polyline segment says "Polyline arc segment must be picked."), and <c>nor</c>/<c>nor()</c>
+        /// "&gt;&gt; Select circle, arc or polyline for NOR function:" (unit normal in UCS, leaving <c>LASTPOINT</c>
+        /// unchanged). The value is written as AutoCAD 2021's CAL writes it (<c>120,80,0</c>) and given to the window; a
+        /// wrong expression writes "Error:" and why and asks again. Typed as 'CAL at a prompt, the prompt is
+        /// "&gt;&gt;&gt;&gt; Expression:", nothing is written for the value, and the value is typed at the parent prompt
+        /// once it resumes; a nested CAL command writes its result normally.
         /// </summary>
         private static IEnumerable<CadPrompt> Calculate(CadCommandContext c)
         {

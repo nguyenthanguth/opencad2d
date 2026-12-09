@@ -100,38 +100,10 @@ namespace OpenCAD2D
             CadSnapKind kind = KindOf(mode);
             bool fromLast = kind == CadSnapKind.Perpendicular || kind == CadSnapKind.Tangent;
             GeoPoint2? from = fromLast ? session.LastPoint : (GeoPoint2?)null;
-
-            if (kind == CadSnapKind.Intersection)
-            {
-                return SnapAt3(session, CadSnapModes.Intersection, pick, from);
-            }
-
-            CadDocument document = session.Document;
-            PickIndex whole = document.GetPickIndex(document.WorkingSpace);
-            PickIndex index = Only(whole, new[] { handle }, pick, out double aperture);
-
-            if (index == null)
-            {
-                return null;
-            }
-
-            var snap = new ObjectSnap(session.Tolerance)
-            {
-                IsOn = true,
-                Override = ModeOf(kind),
-                Ucs = session.Ucs,
-                HiddenLayers = CadViewportSnap.FrozenIn(session.Document.ActiveViewport),
-                EntityOf = session.Document.FindEntity,
-                IgnoreHatchObjects = IgnoreHatchObjects(session),
-            };
-            CadSnapResult found = snap.Snap(index, pick, aperture, from);
-
-            if (found == null || found.Kind != kind)
-            {
-                return null;
-            }
-
-            return ResolveSnap3(session, found, handle, whole);
+            CadSnapResult found = SnapOnObject(session, kind, handle, pick, from, null, out PickIndex whole);
+            return found != null
+                ? ResolveSnap3(session, found, kind == CadSnapKind.Intersection ? null : handle, whole)
+                : (GeoPoint3?)null;
         }
 
         /// <summary>
@@ -305,15 +277,28 @@ namespace OpenCAD2D
             PickIndex space = null
         )
         {
+            CadSnapResult found = SnapOnObject(session, kind, handle, pick, from, space, out _);
+            return found != null ? found.Point : (GeoPoint2?)null;
+        }
+
+        private static CadSnapResult SnapOnObject(
+            CadCommandSession session,
+            CadSnapKind kind,
+            string handle,
+            GeoPoint2 pick,
+            GeoPoint2? from,
+            PickIndex space,
+            out PickIndex whole
+        )
+        {
+            whole = space ?? session.Document.GetPickIndex(session.Document.WorkingSpace);
+
             if (kind == CadSnapKind.Intersection)
             {
                 // Two objects meet at an intersection: any crossing of objects entering the APERTURE box around the pick,
                 // however far from the pick the crossing lies (measured in AutoCAD 2021 CAL int).
-                return SnapAt(session, CadSnapModes.Intersection, pick, from, space);
+                return SnapAtResult(session, CadSnapModes.Intersection, pick, from, space);
             }
-
-            CadDocument document = session.Document;
-            PickIndex whole = space ?? document.GetPickIndex(document.WorkingSpace);
 
             // The object alone, however far from the pick its points lie.
             PickIndex index = Only(whole, new[] { handle }, pick, out double aperture);
@@ -333,13 +318,7 @@ namespace OpenCAD2D
                 IgnoreHatchObjects = IgnoreHatchObjects(session),
             };
             CadSnapResult found = snap.Snap(index, pick, aperture, from);
-
-            if (found == null || found.Kind != kind)
-            {
-                return null;
-            }
-
-            return found.Point;
+            return found != null && found.Kind == kind ? found : null;
         }
 
         /// <summary>

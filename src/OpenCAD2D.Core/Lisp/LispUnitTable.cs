@@ -90,15 +90,36 @@ namespace OpenCAD2D.Lisp
         {
             var units = new Dictionary<string, Unit>(StringComparer.Ordinal);
 
-            // Lengths, in millimetres; each with its square and its cube (following AutoCAD's acad.unt).
-            var lengths = new (string[] Names, string ShortSqCu, double Millimetres)[]
+            // Lengths, in millimetres; each with its square and its cube (following AutoCAD's acad.unt, where
+            // underscore names use sq_/cu_ for singular forms and square_/cubic_ for plural/invariant forms).
+            var lengths = new (string[] Names, string[] SqCu, string[] SquareCubic, double Millimetres)[]
             {
-                (new[] { "mm", "mms", "millimeter", "millimeters", "millimetre", "millimetres" }, "mm", 1.0),
-                (new[] { "cm", "cms", "centimeter", "centimeters", "centimetre", "centimetres" }, "cm", 10.0),
-                (new[] { "dm", "decimeter", "decimeters", "decimetre", "decimetres" }, null, 100.0),
-                (new[] { "m", "meter", "meters", "metre", "metres" }, "m", 1000.0),
-                (new[] { "km", "kilometer", "kilometers", "kilometre", "kilometres" }, "km", 1000000.0),
-                (new[] { "micron", "microns" }, null, 0.001),
+                (
+                    new[] { "mm", "mms", "millimeter", "millimeters", "millimetre", "millimetres" },
+                    new[] { "mm", "millimeter", "millimetre" },
+                    new[] { "mms", "millimeters", "millimetres" },
+                    1.0
+                ),
+                (
+                    new[] { "cm", "cms", "centimeter", "centimeters", "centimetre", "centimetres" },
+                    new[] { "cm", "centimeter", "centimetre" },
+                    new[] { "cms", "centimeters", "centimetres" },
+                    10.0
+                ),
+                (new[] { "dm", "decimeter", "decimeters", "decimetre", "decimetres" }, null, null, 100.0),
+                (
+                    new[] { "m", "meter", "meters", "metre", "metres" },
+                    new[] { "m", "meter", "metre" },
+                    new[] { "m", "meters", "metres" },
+                    1000.0
+                ),
+                (
+                    new[] { "km", "kilometer", "kilometers", "kilometre", "kilometres" },
+                    new[] { "km", "kilometer", "kilometre" },
+                    new[] { "km", "kilometers", "kilometres" },
+                    1000000.0
+                ),
+                (new[] { "micron", "microns" }, null, null, 0.001),
                 (
                     new[]
                     {
@@ -112,19 +133,20 @@ namespace OpenCAD2D.Lisp
                         "millimicrons",
                     },
                     null,
+                    null,
                     1E-6
                 ),
-                (new[] { "angstrom", "angstroms" }, null, 1E-7),
-                (new[] { "microinch", "microinches" }, null, 2.54E-5),
-                (new[] { "mil", "mils" }, null, 0.0254),
-                (new[] { "in", "ins", "inch", "inches" }, "in", 25.4),
-                (new[] { "ft", "foot", "feet" }, "ft", 304.8),
-                (new[] { "survey_foot", "survey_feet" }, null, 304.8006096),
-                (new[] { "yd", "yard", "yards" }, "yd", 914.4),
-                (new[] { "mi", "mile", "miles", "mile_statute" }, null, 1609344.0),
+                (new[] { "angstrom", "angstroms" }, null, null, 1E-7),
+                (new[] { "microinch", "microinches" }, null, null, 2.54E-5),
+                (new[] { "mil", "mils" }, null, null, 0.0254),
+                (new[] { "in", "ins", "inch", "inches" }, new[] { "in", "inch" }, new[] { "ins", "inches" }, 25.4),
+                (new[] { "ft", "foot", "feet" }, new[] { "ft", "foot" }, new[] { "ft", "feet" }, 304.8),
+                (new[] { "survey_foot", "survey_feet" }, null, null, 304.8006096),
+                (new[] { "yd", "yard", "yards" }, new[] { "yd", "yard" }, new[] { "yds", "yards" }, 914.4),
+                (new[] { "mi", "mile", "miles", "mile_statute" }, null, null, 1609344.0),
             };
 
-            foreach ((string[] names, string shortSqCu, double millimetres) in lengths)
+            foreach ((string[] names, string[] sqCu, string[] squareCubic, double millimetres) in lengths)
             {
                 double area = millimetres * millimetres;
                 double volume = area * millimetres;
@@ -138,10 +160,22 @@ namespace OpenCAD2D.Lisp
                     units["cu " + name] = new Unit(UnitKind.Volume, volume);
                 }
 
-                if (shortSqCu != null)
+                if (sqCu != null)
                 {
-                    units["sq_" + shortSqCu] = new Unit(UnitKind.Area, area);
-                    units["cu_" + shortSqCu] = new Unit(UnitKind.Volume, volume);
+                    foreach (string name in sqCu)
+                    {
+                        units["sq_" + name] = new Unit(UnitKind.Area, area);
+                        units["cu_" + name] = new Unit(UnitKind.Volume, volume);
+                    }
+                }
+
+                if (squareCubic != null)
+                {
+                    foreach (string name in squareCubic)
+                    {
+                        units["square_" + name] = new Unit(UnitKind.Area, area);
+                        units["cubic_" + name] = new Unit(UnitKind.Volume, volume);
+                    }
                 }
             }
 

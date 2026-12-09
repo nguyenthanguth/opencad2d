@@ -154,6 +154,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData("1'6\"", "18")]
         [InlineData("1'-6\"", "18")]
         [InlineData("1' 6\"", "18")]
+        [InlineData("1' - 6\"", "6")]
+        [InlineData("1' -6\"", "6")]
+        [InlineData("1'- 6\"", "6")]
+        [InlineData("1' -6-1/2\"", "5.5")]
+        [InlineData("1'- 6-1/2\"", "5.5")]
+        [InlineData("1' 6-1/2\"", "18.5")]
         [InlineData("1'6-1/2\"", "18.5")]
         [InlineData("1'-6-1/2\"", "18.5")]
         [InlineData("1'6 1/2\"", "18.5")]
@@ -248,6 +254,46 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, val.ToString());
             Assert.NotEqual("0", val.ToTyped());
             Assert.NotEqual("0", val.ToInput());
+        }
+
+        [Fact]
+        public void Row12_CancellationAndTangQuadrants_PrintZeroWhileSmallValuesStay()
+        {
+            foreach (
+                string zeroExpr in new[]
+                {
+                    "tang(180)",
+                    "tang(360)",
+                    "tang(-180)",
+                    "tang(540)",
+                    "1-0.9-0.1",
+                    "0.3-0.1-0.2",
+                    "0.1+0.2-0.3",
+                }
+            )
+            {
+                CadCalcValue val = CadCalculator.Evaluate(zeroExpr);
+                Assert.Equal("0", val.ToString());
+                Assert.Equal("0", val.ToTyped());
+                Assert.Equal(0.0, val.Number);
+            }
+
+            Assert.Equal("0,0,0", Eval("[1,0,0]-[0.9,0,0]-[0.1,0,0]"));
+            Assert.Equal("1e-16", Eval("1e-16+0"));
+            Assert.Equal("1.11022302e-15", Eval("1+1e-15-1"));
+
+            // Polar [10<0] under ANGBASE=90 keeps cosine's ~6.123e-16 rounding (not a +/- cancellation).
+            CadCommandSession session = SessionWithUcsAndAngles(
+                GeoPoint3.Origin,
+                0.0,
+                GeoPoint3.Origin,
+                Math.PI / 2.0,
+                angdirCw: true
+            );
+            CadCalcValue polar = CadCalculator.Evaluate("[10<0]", Array.Empty<CadCalcValue>(), session);
+            Assert.InRange(polar.X, 6.0E-16, 6.2E-16);
+            Assert.StartsWith("6.123", polar.ToString(), StringComparison.Ordinal);
+            Assert.EndsWith("e-16,10,0", polar.ToString(), StringComparison.Ordinal);
         }
 
         // Row 14: Power '^' accepts real-typed integral exponents on negative bases and returns 0 for 0^0 and 0^-1.
@@ -472,8 +518,20 @@ namespace OpenCAD2D.UnitTest
         [InlineData("cvunit([1,2],ft,in)", "12,24,0")]
         [InlineData("cvunit([0,100],celsius,fahrenheit)", "32,212,32")]
         [InlineData("cvunit(1,sq_ft,sq_in)", "144")]
+        [InlineData("cvunit(1,sq_inch,sq_mm)", "645.16")]
+        [InlineData("cvunit(1,sq_foot,sq_inch)", "144")]
+        [InlineData("cvunit(1,sq_yard,sq_foot)", "9")]
+        [InlineData("cvunit(1,sq_meter,sq_centimeter)", "10000")]
+        [InlineData("cvunit(1,sq_kilometer,sq_meter)", "1000000")]
+        [InlineData("cvunit(1,sq_millimetre,sq_mm)", "1")]
+        [InlineData("cvunit(1,square_inches,square_mms)", "645.16")]
+        [InlineData("cvunit(1,square_feet,square_inches)", "144")]
+        [InlineData("cvunit(1,square_yards,square_ft)", "9")]
         [InlineData("cvunit(1,square foot,square inch)", "144")]
         [InlineData("cvunit(1,cu_ft,cu_in)", "1728")]
+        [InlineData("cvunit(1,cu_inch,cu_mm)", "16387.064")]
+        [InlineData("cvunit(1,cu_foot,cu_inch)", "1728")]
+        [InlineData("cvunit(1,cubic_feet,cubic_inches)", "1728")]
         [InlineData("cvunit(1,acre,sq_ft)", "43560")]
         [InlineData("cvunit(1,hectare,sq_m)", "10000")]
         [InlineData("cvunit(1,liter,gallon)", "0.264172051")]
@@ -506,10 +564,56 @@ namespace OpenCAD2D.UnitTest
         [InlineData("cvunit(1,,mm)", "Use CVUNIT(value,from_units,to_units)")]
         [InlineData("cvunit(1,sq foot,sq inch)", "sq. ft., cu. ft., sq. in., cu. in. are reserved words")]
         [InlineData("cvunit(1,square_foot,square_inch)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(1,sq_feet,sq_in)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(1,sq_inches,sq_mm)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(1,square_inch,square_mm)", "CVUNIT failed to convert units")]
+        [InlineData("cvunit(1,cu_feet,cu_in)", "CVUNIT failed to convert units")]
         [InlineData("cvunit(1,gradians,degrees)", "CVUNIT failed to convert units")]
         public void Row09_26_Cvunit_RejectionsMatchAutoCad(string expression, string expected)
         {
             Assert.Equal(expected, Refused(expression));
+        }
+
+        [Fact]
+        public void Row09_26_AutoLispCvunit_MatchesAcadUntLongSqCuAndRejections()
+        {
+            CadCommandSession session = Session(Blank());
+
+            LispResult sqIn = session.Lisp.Run("(cvunit 1 \"sq_inch\" \"sq_mm\")");
+            Assert.False(sqIn.Failed);
+            Assert.Equal(645.16, (double)sqIn.Value, 6);
+
+            LispResult cuIn = session.Lisp.Run("(cvunit 1 \"cu_inch\" \"cu_mm\")");
+            Assert.False(cuIn.Failed);
+            Assert.Equal(16387.064, (double)cuIn.Value, 6);
+
+            LispResult sqFt = session.Lisp.Run("(cvunit 1 \"square_feet\" \"square_inches\")");
+            Assert.False(sqFt.Failed);
+            Assert.Equal(144.0, (double)sqFt.Value, 6);
+
+            LispResult cuYd = session.Lisp.Run("(cvunit 1 \"cubic_yards\" \"cubic_feet\")");
+            Assert.False(cuYd.Failed);
+            Assert.Equal(27.0, (double)cuYd.Value, 6);
+
+            foreach (
+                string nilCall in new[]
+                {
+                    "(cvunit 1 \"sq_feet\" \"sq_in\")",
+                    "(cvunit 1 \"square_foot\" \"square_inch\")",
+                    "(cvunit 1 \"lbs\" \"kg\")",
+                    "(cvunit 180 \"deg\" \"radian\")",
+                    "(cvunit 1 \"rad\" \"degree\")",
+                    "(cvunit 1 \"gradian\" \"degree\")",
+                    "(cvunit 60 \"s\" \"minute\")",
+                    "(cvunit 1 \"h\" \"minute\")",
+                    "(cvunit 1 \"d\" \"hour\")",
+                }
+            )
+            {
+                LispResult res = session.Lisp.Run(nilCall);
+                Assert.False(res.Failed);
+                Assert.Null(res.Value);
+            }
         }
 
         // Row 17: Coincident points in vec1, plt, pld, and vee1.
@@ -647,6 +751,15 @@ namespace OpenCAD2D.UnitTest
             Assert.False(rErr.Failed);
             Assert.Null(rErr.Value);
             Assert.Contains("Division by 0", rErr.Output);
+
+            // Interactive picking functions in (cal ...) do not prompt here: write No object picked. and return nil.
+            foreach (string pickCall in new[] { "(cal \"cur\")", "(cal \"end\")" })
+            {
+                LispResult rPick = session.Lisp.Run(pickCall);
+                Assert.False(rPick.Failed);
+                Assert.Null(rPick.Value);
+                Assert.Contains("No object picked.", rPick.Output);
+            }
 
             // Bad argument types/counts to (cal ...) return nil without error (measured in AutoCAD 2021 probe3).
             foreach (string bad in new[] { "(cal 123)", "(cal \"1\" \"2\")", "(cal nil)" })

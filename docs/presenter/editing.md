@@ -1351,15 +1351,17 @@ line, and the buttons that pick in the drawing: Get Coordinates, Distance Betwee
 Points, Intersection of Two Lines Defined by Four Points, each asking `>> Enter a point:` through CAL and putting the value
 into the input (refused while a command runs, `Acquiring points from the drawing area is not possible during a command`).
 CAL asks `>> Expression:` (empty Enter re-prompts; Esc cancels) and writes the value as AutoCAD 2021's command line does,
-whatever the units: a whole number as it is, a real number to nine significant digits (preserving scientific values below
-`1e-12`, such as `1e-16`), and a point as `x,y,z`. `1+2*3` is 7, `sqrt(16)+2` 6, `dist([0,0],[300,400])` 500, `1/3`
+whatever the units: a whole number as it is, a real number to nine significant digits (preserving genuine small values
+below `1e-12` such as `1e-16`, while exact quadrant `tang(180)`/`tang(360)` and `+`/`-` floating-point cancellation
+such as `1-0.9-0.1` and `0.3-0.1-0.2` give `0`), and a point as `x,y,z`. `1+2*3` is 7, `sqrt(16)+2` 6, `dist([0,0],[300,400])` 500, `1/3`
 0.333333333, `ang([0,0],[300,400])` 53.1301024, `[100,50]+[20,30]` 120,80,0, `[1,0,0]&[0,1,0]` 0,0,1 (cross product `&`
 at `*`/`/` precedence); `2^3^2` is 64 (the powers are taken from the left; `(-2)^2.0` is 4, `0^0` and `0^-1` are 0; 32-bit
 integer overflow in `+`, `-`, `*` or literals reports `Integer numbers must be between 2147483647 and -2147483648`;
 consecutive unary signs like `--5` are refused). Vectors accept Cartesian `[x,y,z]`, polar `[r<ang]`, cylindrical
 `[r<ang,z]` (polar and cylindrical obey `ANGBASE`/`ANGDIR`), spherical `[r<ang1<ang2]`, relative `[@...]`, WCS `[*...]`,
 relative WCS `[@*...]`, and bare `@` (`LASTPOINT` in the current UCS). Numbers accept feet-inches (`1'`, `1'6"`,
-`1'-6-1/2"`, `1/2"`), DMS (`45d30'15"`), radians (`1r`), grads (`100g`), surveyor bearings (`N45d30'E`, `S30dW`) and
+`1'-6"`, `1' 6"`, `1'-6-1/2"`, `1/2"`; a space before or after the dash such as `1' - 6"`, `1' -6"` or `1'- 6"` subtracts,
+giving `6`), DMS (`45d30'15"`), radians (`1r`), grads (`100g`), surveyor bearings (`N45d30'E`, `S30dW`) and
 cardinal directions `E`/`N`/`W`/`S` (0/90/180/270, always taking precedence over AutoLISP variables). Expressions read
 AutoLISP integer, real and 2D/3D point variables (refusing other types with `Value of AutoLISP variable <NAME> must be a
 point, real or integer`) and support top-level assignment `x=expr` into the document's AutoLISP symbol table; AutoLISP
@@ -1383,15 +1385,16 @@ interpolation `p1 + t*(p2 - p1)`), `pld(p1,p2,dist)`, `ilp` (distinguishing `The
 line lies on the plane`), `ang(apex,p1,p2)` (2D XY counter-clockwise 0..360 with 2D coincide checks) and
 `ang(apex,p1,p2,p)` (3D with all-pair coincide checks); `abs` of a point is its length, `asin`/`acos` clamp `(1, 1.1]` as
 AutoCAD 2021 does, `sqr`/`abs` return reals, `trunc` checks input range before truncating, and `cvunit(value,from,to)`
-converts scalars and vectors using the shared `acad.unt`-based table (lengths including `'` and `"`, areas `sq_ft`/`acre`/
-`hectare`/`square foot`, volumes `cu_ft`/`liter`/`gallon`, angles `degree`/`radian`/`grad`, mass, time and temperature;
-unquoted unit words, refusing CAL keywords and `sq `/`cu ` reserved forms as AutoCAD 2021 does). `tan` is the snap, not the
+converts scalars and vectors using the shared `acad.unt`-based table (lengths including `'` and `"`, areas `sq_ft`/
+`sq_inch`/`square_feet`/`acre`/`hectare`/`square foot`, volumes `cu_ft`/`cu_inch`/`cubic_feet`/`liter`/`gallon`, angles
+`degree`/`radian`/`grad`, mass, time and temperature; unquoted unit words, refusing CAL keywords and `sq `/`cu ` reserved
+forms as AutoCAD 2021 does). `tan` is the snap, not the
 tangent of an angle (`tang`, as AutoCAD's); `app` is no function of AutoCAD 2021's CAL. A wrong expression writes `Error:`
 and AutoCAD's reason (`Operators '+', '-' require operands of the same type`, `Division by 0`) and asks again. Typed as
 `'CAL` at a prompt for a point, a distance or an angle, CAL runs inside the command: its prompts are written after `>>`, so
 `>>>> Expression:`, nothing is written for the value, and once `Resuming LINE command.` is written the value is typed at
-the prompt that was waiting, the point as `11,21,0` or the distance as `7`; Esc ends both (nested CAL via `BeginNested`
-writes its result normally instead of discarding it). The calculator is [`CadCalculator`](xref:OpenCAD2D.CadCalculator).
+the prompt that was waiting, the point as `11,21,0` or the distance as `7`; Esc ends both (a nested `CAL` command writes
+its result normally instead of discarding it). The calculator is [`CadCalculator`](xref:OpenCAD2D.CadCalculator).
 `getvar(name)` reads a system variable of the drawing, the name as it stands, not worked out: `getvar(textsize)` 3.5, an
 angle in radians (`getvar(snapang)` 0.523598776 for 30 degrees), a switch 0 or 1, a point as `x,y,z` (a point of two
 coordinates with 0 for the third); `getvar(nosuchvar)` says `Unknown AutoCAD system variable NOSUCHVAR`, a text variable
