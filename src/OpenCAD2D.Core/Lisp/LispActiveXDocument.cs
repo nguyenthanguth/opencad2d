@@ -952,6 +952,279 @@ namespace OpenCAD2D.Lisp
                 GeoPoint3 origin = BlockOf(o).Origin;
                 return LispVariant.Point(origin.X, origin.Y, origin.Z);
             });
+
+            Method("AddLine", block, 2, new[] { LispAxType.Point, LispAxType.Point }, (o, a) =>
+                AddLine(o, ToPoint(a[0]), ToPoint(a[1]))
+            );
+            Method("AddCircle", block, 2, new[] { LispAxType.Point, LispAxType.Double }, (o, a) =>
+                AddCircle(o, ToPoint(a[0]), Positive(a[1]))
+            );
+            Method(
+                "AddArc",
+                block,
+                4,
+                new[] { LispAxType.Point, LispAxType.Double, LispAxType.Double, LispAxType.Double },
+                (o, a) => AddArc(o, ToPoint(a[0]), Positive(a[1]), Finite(a[2]), Finite(a[3]))
+            );
+            Method("AddLightWeightPolyline", block, 1, new[] { LispAxType.Coordinates }, (o, a) =>
+                AddLightWeightPolyline(o, (double[])a[0])
+            );
+            Method("AddText", block, 3, new[] { LispAxType.String, LispAxType.Point, LispAxType.Double }, (o, a) =>
+                AddText(o, (string)a[0], ToPoint(a[1]), Positive(a[2]))
+            );
+            Method("AddMText", block, 3, new[] { LispAxType.Point, LispAxType.Double, LispAxType.String }, (o, a) =>
+                AddMText(o, ToPoint(a[0]), NonNegative(a[1]), (string)a[2])
+            );
+            Method("AddPoint", block, 1, new[] { LispAxType.Point }, (o, a) => AddPoint(o, ToPoint(a[0])));
+            Method(
+                "InsertBlock",
+                block,
+                6,
+                new[]
+                {
+                    LispAxType.Point,
+                    LispAxType.String,
+                    LispAxType.Double,
+                    LispAxType.Double,
+                    LispAxType.Double,
+                    LispAxType.Double,
+                    LispAxType.Any,
+                },
+                (o, a) =>
+                    InsertBlock(
+                        o,
+                        ToPoint(a[0]),
+                        (string)a[1],
+                        NonZeroFinite(a[2]),
+                        NonZeroFinite(a[3]),
+                        NonZeroFinite(a[4]),
+                        Finite(a[5])
+                    )
+            );
+        }
+
+        private static double NonZeroFinite(object value)
+        {
+            double number = Finite(value);
+
+            if (number == 0.0)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return number;
+        }
+
+        private static CadSpace SpaceOfBlock(CadDocument document, DxfBlockTableRecord block)
+        {
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (ReferenceEquals(space.Block, block))
+                {
+                    return space;
+                }
+            }
+
+            return null;
+        }
+
+        private LispVlaObject AppendToBlock<T>(
+            LispVlaObject target,
+            Func<DxfDatabase, T> create,
+            Action<CadEditScope, CadSpace, T> afterAppend = null
+        )
+            where T : DxfEntity
+        {
+            DxfBlockTableRecord block = BlockOf(target);
+            string blockName = block.Name;
+            CadSpace space = SpaceOfBlock(Document, block);
+            string addedHandle = null;
+            string failure = null;
+
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = Session.Apply(
+                "ACTIVEX",
+                space == null
+                    ? new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) }
+                    : null,
+                s =>
+                {
+                    DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
+                    CadSpace liveSpace = SpaceOfBlock(s.Document, liveBlock);
+
+                    try
+                    {
+                        T entity = create(s.Database);
+
+                        if (liveSpace != null)
+                        {
+                            s.Append(liveSpace, entity);
+                        }
+                        else
+                        {
+                            liveBlock.AppendEntity(entity);
+                        }
+
+                        afterAppend?.Invoke(s, liveSpace, entity);
+                        addedHandle = entity.Handle;
+                    }
+                    catch (Exception exception)
+                        when (exception is ArgumentException
+                            || exception is InvalidOperationException
+                            || exception is KeyNotFoundException
+                        )
+                    {
+                        failure = exception.Message;
+                    }
+                }
+            );
+
+            if (failure != null)
+            {
+                throw Automation(failure);
+            }
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+
+            return WrapEntity(LispDrawing.FindItem(Document, addedHandle));
+        }
+
+        private static T WithDefaults<T>(T entity, DxfDatabase database)
+            where T : DxfEntity
+        {
+            entity.SetDatabaseDefaults(database);
+            return entity;
+        }
+
+        private LispVlaObject AddLine(LispVlaObject target, GeoPoint3 start, GeoPoint3 end) =>
+            AppendToBlock(target, db => WithDefaults(new DxfLine(start, end), db));
+
+        private LispVlaObject AddCircle(LispVlaObject target, GeoPoint3 center, double radius) =>
+            AppendToBlock(target, db => WithDefaults(new DxfCircle(center, new GeoVector3(0.0, 0.0, 1.0), radius), db));
+
+        private LispVlaObject AddArc(
+            LispVlaObject target,
+            GeoPoint3 center,
+            double radius,
+            double startAngle,
+            double endAngle
+        ) => AppendToBlock(target, db => WithDefaults(new DxfArc(center, radius, startAngle, endAngle), db));
+
+        private LispVlaObject AddLightWeightPolyline(LispVlaObject target, double[] coordinates) =>
+            AppendToBlock(target, db =>
+            {
+                DxfPolyline polyline = WithDefaults(new DxfPolyline(), db);
+                SetCoordinates(polyline, coordinates);
+                return polyline;
+            });
+
+        private LispVlaObject AddText(LispVlaObject target, string words, GeoPoint3 position, double height) =>
+            AppendToBlock(
+                target,
+                db =>
+                {
+                    DxfDBText text = WithDefaults(new DxfDBText(), db);
+                    text.Position = position;
+                    text.Height = height;
+
+                    if (!string.IsNullOrEmpty(db.Textstyle) && db.TextStyleTable.Has(db.Textstyle))
+                    {
+                        text.TextStyleName = db.TextStyleTable[db.Textstyle].Name;
+                    }
+
+                    return text;
+                },
+                (s, sp, text) =>
+                    CadFields.Set(
+                        text,
+                        words ?? string.Empty,
+                        CadCommands.FieldContext(Session, CadFieldContexts.Demand)
+                    )
+            );
+
+        private LispVlaObject AddMText(LispVlaObject target, GeoPoint3 location, double width, string words) =>
+            AppendToBlock(
+                target,
+                db =>
+                {
+                    DxfMText mtext = WithDefaults(new DxfMText(), db);
+                    mtext.Location = location;
+                    mtext.Width = width;
+                    mtext.TextHeight = db.Textsize > 0.0 ? db.Textsize : 2.5;
+                    mtext.Attachment = DxfAttachmentPoint.TopLeft;
+
+                    if (!string.IsNullOrEmpty(db.Textstyle) && db.TextStyleTable.Has(db.Textstyle))
+                    {
+                        mtext.TextStyleName = db.TextStyleTable[db.Textstyle].Name;
+                    }
+
+                    return mtext;
+                },
+                (s, sp, mtext) =>
+                    CadFields.Set(
+                        mtext,
+                        words ?? string.Empty,
+                        CadCommands.FieldContext(Session, CadFieldContexts.Demand)
+                    )
+            );
+
+        private LispVlaObject AddPoint(LispVlaObject target, GeoPoint3 position) =>
+            AppendToBlock(target, db => WithDefaults(new DxfDBPoint(position), db));
+
+        private LispVlaObject InsertBlock(
+            LispVlaObject target,
+            GeoPoint3 position,
+            string name,
+            double xScale,
+            double yScale,
+            double zScale,
+            double rotation
+        )
+        {
+            DxfDatabase database = Document.Database;
+
+            if (string.IsNullOrEmpty(name) || !database.BlockTable.Has(name))
+            {
+                throw Automation("Key not found");
+            }
+
+            DxfBlockTableRecord source = database.BlockTable[name];
+
+            if (source.IsLayout)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            DxfBlockTableRecord destination = BlockOf(target);
+
+            if (
+                CadCommands.Places(
+                    database,
+                    source.Name,
+                    destination.Name,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                )
+            )
+            {
+                throw Automation("Block references itself");
+            }
+
+            string sourceName = source.Name;
+            return AppendToBlock(
+                target,
+                db => WithDefaults(new DxfBlockReference(position, db.BlockTable[sourceName]), db),
+                (s, sp, insert) =>
+                {
+                    DxfBlockTableRecord liveSource = s.Database.BlockTable[sourceName];
+                    insert.ScaleFactors = new GeoVector3(xScale, yScale, zScale);
+                    insert.Rotation = rotation;
+                    CadCommands.FillInsert(s, sp ?? s.Document.ModelSpace, insert, liveSource, null);
+                }
+            );
         }
 
         private void RegisterRecordMembers()
