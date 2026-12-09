@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `WBLOCK` and `-WBLOCK` now default to `.dwg`, `-WBLOCK` asks `<path> already exists, do you want to replace it? [Yes/No] <N>:` before overwriting (suppressed when `EXPERT >= 2`), and `-WBLOCK *` preserves Paper Space layouts and header settings while purging unreferenced symbols (`docs/presenter/editing.md`).
+- **FIXED.** `-WBLOCK` now re-prompts `Enter name of existing block or ...` after `Block "<name>" not found.` (including `=`) or `Cannot WBLOCK externally referenced block.` instead of ending the command (`docs/presenter/editing.md`).
+- **FIXED.** `-INSERT` of a drawing file now reuses an existing local block when no `=` is given, defaults extensionless paths to `.dwg`, refuses Xref redefinition (`** Error: Cannot redefine Xrefs or their dependents.`), refuses `*name=file` (`** Error: You may not explode blocks using the` / `"block name=file name" syntax.`), and refuses self-referencing files (`Block <name> references itself` / `*Invalid*`) (`docs/presenter/editing.md`).
+- **FIXED.** `-INSERT` of a drawing file now prints `Duplicate definition of block <name>  ignored.` for each duplicate named block in the source file (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).

@@ -269,10 +269,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = Blank();
             CadCommandSession session = Start(doc);
 
-            // -INSERT DOOR= must look for DOOR.dxf, not ".dxf".
+            // -INSERT DOOR= must look for DOOR.dwg, not ".dwg".
             Run(session, "-INSERT", "DOOR=");
-            Assert.DoesNotContain(session.History, line => line.Contains("Cannot read .dxf"));
-            Assert.Contains(session.History, line => line.IndexOf("DOOR.dxf", StringComparison.OrdinalIgnoreCase) >= 0);
+            Assert.DoesNotContain(session.History, line => line.Contains("Cannot read .dwg"));
+            Assert.Contains(session.History, line => line.IndexOf("DOOR.dwg", StringComparison.OrdinalIgnoreCase) >= 0);
 
             // Scale overflow when multiplying by unit factor must be rejected cleanly without exception.
             doc.Database.Insunits = DxfUnits.Millimeters;
