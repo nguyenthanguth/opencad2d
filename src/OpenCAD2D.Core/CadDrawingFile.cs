@@ -240,7 +240,8 @@ namespace OpenCAD2D
             IList<string> told,
             IProgress<double> progress,
             string templateDescription,
-            bool keepBackup
+            bool keepBackup,
+            CadDxfSaveOptions dxfOptions = null
         )
         {
             CadPaths.ThrowIfReservedDeviceName(path);
@@ -248,7 +249,7 @@ namespace OpenCAD2D
 
             if (!IsDwgName(path) && !IsTemplateName(path) && !IsStandardsName(path))
             {
-                foreach (string sentence in WriteDxf(database, path, version, keepBackup))
+                foreach (string sentence in WriteDxf(database, path, version, keepBackup, dxfOptions))
                 {
                     told?.Add(sentence);
                 }
@@ -331,7 +332,8 @@ namespace OpenCAD2D
             DxfDatabase database,
             string path,
             string version,
-            bool keepBackup
+            bool keepBackup,
+            CadDxfSaveOptions dxfOptions = null
         )
         {
             IReadOnlyList<string> said = Array.Empty<string>();
@@ -340,6 +342,49 @@ namespace OpenCAD2D
                 path,
                 temporary =>
                 {
+                    if (dxfOptions != null && dxfOptions.NeedsProcessing)
+                    {
+                        byte[] raw;
+
+                        using (var buffer = new MemoryStream())
+                        {
+                            if (version == null)
+                            {
+                                database.Save(buffer);
+                            }
+                            else
+                            {
+                                said = database.Save(buffer, version);
+                            }
+
+                            raw = buffer.ToArray();
+                        }
+
+                        bool needsTransform =
+                            dxfOptions.Binary
+                            || dxfOptions.Precision < 16
+                            || dxfOptions.SelectedHandles != null
+                            || (
+                                !dxfOptions.Preview
+                                && Encoding.ASCII.GetString(raw).IndexOf("THUMBNAILIMAGE", StringComparison.Ordinal)
+                                    >= 0
+                            );
+
+                        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+                        {
+                            if (needsTransform)
+                            {
+                                dxfOptions.WriteTransformed(raw, version ?? database.Version, file);
+                            }
+                            else
+                            {
+                                file.Write(raw, 0, raw.Length);
+                            }
+                        }
+
+                        return;
+                    }
+
                     // Written through a stream, so that Filename of the database is not left naming the temporary file.
                     using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
                     {

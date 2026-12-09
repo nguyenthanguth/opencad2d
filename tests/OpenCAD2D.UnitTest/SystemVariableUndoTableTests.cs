@@ -131,6 +131,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "LWUNITS", "0", 0, true };
             yield return new object[] { "LWDEFAULT", "30", 30, true };
             yield return new object[] { "FILEDIA", "0", 0, true };
+            yield return new object[] { "EXPORTEPLOTFORMAT", "0", 0, true };
             yield return new object[] { "CMDDIA", "0", 0, true };
             yield return new object[] { "PDFSHX", "1", 1, true };
             yield return new object[] { "PLOTTRANSPARENCYOVERRIDE", "2", 2, true };

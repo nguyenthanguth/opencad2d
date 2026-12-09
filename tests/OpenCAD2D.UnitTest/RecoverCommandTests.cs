@@ -45,7 +45,7 @@ namespace OpenCAD2D.UnitTest
                 };
 
                 Run(session, "RECOVER");
-                Assert.Equal("Enter file name to recover:", session.PromptText);
+                Assert.Equal("Enter name of drawing to open:", session.PromptText);
                 Run(session, path);
 
                 Assert.False(session.IsRunning);
@@ -53,7 +53,8 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(Path.GetFileName(path) + " (recovered)", shown.Title);
                 Assert.False(shown.HasFile);
                 Assert.Equal(2, shown.EntityCount);
-                Assert.Contains("2 errors found, 1 fixed.", session.History);
+                Assert.Contains("Auditing Header", session.History);
+                Assert.Contains("Total errors found 2 fixed 1", session.History);
                 Assert.Contains(session.History, l => l.StartsWith("The file ends on line ", StringComparison.Ordinal));
                 Assert.Contains(
                     "The file has no OBJECTS section, though its records are of R13 or later: what it held is lost.",
@@ -67,13 +68,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void RecoverOfAFileThatIsNotThere_SaysSo()
+        public void RecoverOfAFileThatIsNotThere_SaysSoAndAsksAgain()
         {
             CadCommandSession session = Session(Blank());
 
             Run(session, "RECOVER", @"Z:\no\such\plan.dxf");
 
-            Assert.StartsWith("Cannot recover \"Z:\\no\\such\\plan.dxf\": ", session.History.Last());
+            Assert.True(session.IsRunning);
+            Assert.Contains("Cannot find the specified drawing file.", session.History);
+            Assert.Equal("Enter name of drawing to open:", session.PromptText);
+            Run(session, Esc);
         }
 
         [Fact]

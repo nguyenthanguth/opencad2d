@@ -211,6 +211,9 @@ namespace OpenCAD2D
         /// </summary>
         public CadExportPdfOptions PdfOptions { get; internal set; }
 
+        /// <summary>Command-line DXF options (precision, binary, preview, selected handles) for typed SAVEAS DXF; null for defaults.</summary>
+        internal CadDxfSaveOptions DxfOptions { get; set; }
+
         /// <summary>Gets the title of the dialog.</summary>
         public string Title { get; }
 

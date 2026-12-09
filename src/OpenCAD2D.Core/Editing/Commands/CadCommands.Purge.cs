@@ -805,7 +805,11 @@ namespace OpenCAD2D
 
                 foreach (DxfEntity entity in block)
                 {
-                    if (entity.Handle != null && (geometry ? IsZeroLength(entity, tolerance) : IsEmptyText(entity)))
+                    if (
+                        entity.Handle != null
+                        && !CadLayerEditor.IsLocked(c.Database, entity.Layer)
+                        && (geometry ? IsZeroLength(entity, tolerance) : IsEmptyText(entity))
+                    )
                     {
                         found.Add(entity.Handle);
                     }

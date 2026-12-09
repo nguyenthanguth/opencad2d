@@ -66,13 +66,18 @@ namespace OpenCAD2D
             internal string[] Words { get; }
         }
 
-        /// <summary>What a typed SAVEAS or DXFOUT decided: the file, and the version of a DXF or of a DWG other than AutoCAD 2018 (null for AutoCAD 2018 DWG).</summary>
+        /// <summary>What a typed SAVEAS or DXFOUT decided: the file, the version (null for AutoCAD 2018 DWG), and DXF options.</summary>
         private sealed class SaveChoice
         {
             internal string File { get; set; }
 
             internal string Version { get; set; }
+
+            internal CadDxfSaveOptions DxfOptions { get; set; }
         }
+
+        private const string LowDxfPrecisionWarning =
+            "Warning:  You have specified a lower precision for the DXF file, which may result in loss of drawing accuracy.";
 
         private static readonly HashSet<string> DryRunRefusedCommands = new HashSet<string>(
             StringComparer.OrdinalIgnoreCase
@@ -140,31 +145,63 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> SaveAsTyped(CadCommandContext c, string offered)
         {
             bool wasDwg = CadDrawingFile.IsDwgName(offered);
+            bool wasTemplate = CadDrawingFile.IsTemplateName(offered);
+            bool wasStandards = CadDrawingFile.IsStandardsName(offered);
+            bool wasDwgContainer = wasDwg || wasTemplate || wasStandards;
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
 
             // The version of a DWG: the one the drawing was last saved as where that is written, else AutoCAD 2018.
             string dwgVersion = wasDwg && CadDrawingFile.IsDwgVersion(c.Document.SaveVersion) ? own : "AC1032";
             Format dwgNow = DwgChoices.First(d => DwgVersionOf(d) == dwgVersion);
-            string current = wasDwg ? dwgNow.Key : "AutoCAD " + DxfShown(own) + " DXF Format";
+            string current =
+                wasTemplate ? "AutoCAD Drawing Template (*.dwt)"
+                : wasStandards ? "AutoCAD Drawing Standards (*.dws)"
+                : wasDwg ? dwgNow.Key
+                : "AutoCAD " + DxfShown(own) + " DXF Format";
+            string defaultFormat =
+                wasTemplate ? "Template"
+                : wasStandards ? "Standards"
+                : wasDwg ? dwgNow.Words[0]
+                : DxfShown(own) + " DXF";
             c.Write("Current file format: " + current);
-            string list = string.Join("/", DwgChoices.Select(d => d.Label)) + "/Dxf/Template/Standards";
+            string list = string.Join("/", DwgChoices.Select(d => d.Label)) + "/Standards/DXF/Template";
             bool dxf = false;
             bool typedFormat = false;
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter file format [" + list + "]", wasDwg ? dwgNow.Words[0] : "Dxf");
+                yield return CadPrompt.ForString("Enter file format [" + list + "]", defaultFormat);
                 string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
 
                 if (typed.Length == 0)
                 {
+                    if (wasTemplate)
+                    {
+                        foreach (CadPrompt prompt in SaveAsTemplateTyped(c, offered))
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+
+                    if (wasStandards)
+                    {
+                        foreach (CadPrompt prompt in SaveAsStandardsTyped(c, offered))
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+
                     dxf = !wasDwg;
                     break;
                 }
 
                 typedFormat = true;
 
-                if (Named(typed, "Dxf"))
+                if (Named(typed, "DXF"))
                 {
                     dxf = true;
                     break;
@@ -182,11 +219,16 @@ namespace OpenCAD2D
 
                 if (Named(typed, "Standards"))
                 {
-                    c.Write("A drawing standards file (*.dws) is not written here.");
+                    foreach (CadPrompt prompt in SaveAsStandardsTyped(c, offered))
+                    {
+                        yield return prompt;
+                    }
+
                     yield break;
                 }
 
-                var dwg = DwgChoices.Where(d => d.Words.Contains(typed, StringComparer.OrdinalIgnoreCase)).ToList();
+                string clean = typed.TrimStart('_');
+                var dwg = DwgChoices.Where(d => d.Words.Contains(clean, StringComparer.OrdinalIgnoreCase)).ToList();
 
                 if (dwg.Count == 0)
                 {
@@ -213,7 +255,7 @@ namespace OpenCAD2D
 
             if (dxf)
             {
-                choice.Version = wasDwg ? "AC1032" : DxfDefault(own);
+                choice.Version = wasDwgContainer ? "AC1032" : DxfDefault(own);
 
                 foreach (CadPrompt prompt in DxfSettings(c, choice))
                 {
@@ -225,7 +267,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                offered = wasDwg ? Path.ChangeExtension(offered, ".dxf") : offered;
+                offered = wasDwgContainer ? Path.ChangeExtension(offered, ".dxf") : offered;
             }
             else
             {
@@ -239,25 +281,16 @@ namespace OpenCAD2D
             string extension = dxf ? ".dxf" : ".dwg";
             string other = dxf ? ".dwg" : ".dxf";
 
-            if (file.EndsWith(other, StringComparison.OrdinalIgnoreCase))
+            if (!typedFormat && file.EndsWith(other, StringComparison.OrdinalIgnoreCase))
             {
-                if (typedFormat)
-                {
-                    c.Write(
-                        (dxf ? "A DXF" : "A DWG")
-                            + " is saved to a name ending in "
-                            + extension
-                            + ", not "
-                            + other
-                            + "."
-                    );
-                    yield break;
-                }
-
                 // The format was no more than the one offered: the name says what it is, as it did before the format was asked.
                 dxf = !dxf;
                 extension = other;
-                choice.Version = dxf ? (wasDwg ? "AC1032" : DxfDefault(own)) : DwgSaveVersion(dwgVersion);
+                choice.Version = dxf ? (wasDwgContainer ? "AC1032" : DxfDefault(own)) : DwgSaveVersion(dwgVersion);
+                if (!dxf)
+                {
+                    choice.DxfOptions = null;
+                }
             }
 
             string target = file.EndsWith(extension, StringComparison.OrdinalIgnoreCase) ? file : file + extension;
@@ -286,17 +319,32 @@ namespace OpenCAD2D
                 CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
                 dxf ? CadExportJob.DxfTypeOfVersion(choice.Version) : CadExportJob.DwgTypeOfVersion(dwgVersion),
                 choice.File
-            );
+            )
+            {
+                DxfOptions = dxf ? choice.DxfOptions : null,
+            };
 
             if (c.Session.Request("SAVEAS", c.Document, job))
             {
+                if (dxf && choice.DxfOptions != null && !choice.DxfOptions.Binary && choice.DxfOptions.Precision < 16)
+                {
+                    c.Write(LowDxfPrecisionWarning);
+                }
+
                 yield break;
             }
 
             try
             {
                 c.Document.SavingInGroup(() =>
-                    c.Document.SaveAs(choice.File, choice.Version, null, KeepsBackup(c), VariableLookup(c.Session))
+                    c.Document.SaveAs(
+                        choice.File,
+                        choice.Version,
+                        null,
+                        KeepsBackup(c),
+                        VariableLookup(c.Session),
+                        dxf ? choice.DxfOptions : null
+                    )
                 );
             }
             catch (Exception exception)
@@ -312,14 +360,17 @@ namespace OpenCAD2D
 
             c.Write("Saved " + c.Document.FileName + ".");
             SayLeftOut(c);
+
+            if (dxf && choice.DxfOptions != null && !choice.DxfOptions.Binary && choice.DxfOptions.Precision < 16)
+            {
+                c.Write(LowDxfPrecisionWarning);
+            }
         }
 
         /// <summary>
         /// SAVEAS Template, typed: "Save drawing as &lt;Drawing1.dwt&gt;:", the file given the extension .dwt where it ends
-        /// otherwise, then the two questions of AutoCAD's Template Options dialog, "Enter template description:" (Enter for none)
-        /// and "Enter measurement [English/Metric] &lt;Metric&gt;:" (the drawing's own offered). The file is handed to the window
-        /// to save as a template, or saved here with no window (<see cref="CadDocument.SaveAsTemplate(string, string, bool, IProgress{double})"/>), a DWG of AutoCAD 2018
-        /// with the description in its template section; the drawing is then known by that file.
+        /// otherwise, then saved immediately without extra prompts (as AutoCAD 2021's command-line SAVEAS Template does),
+        /// keeping the drawing's current measurement and template description.
         /// </summary>
         private static IEnumerable<CadPrompt> SaveAsTemplateTyped(CadCommandContext c, string offered)
         {
@@ -348,17 +399,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForString("Enter template description").AllowingSpaces();
-            string description = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-
             bool metric = c.Document.Database.Measurement == DxfMeasurementValue.Metric;
-            yield return CadPrompt.ForKeyword(
-                "Enter measurement",
-                new[] { "English", "Metric" },
-                metric ? "Metric" : "English"
-            );
-            metric = c.Input.Is("Metric") || (!c.Input.Is("English") && metric);
-
+            string description = c.Document.TemplateDescription ?? string.Empty;
             var options = new CadTemplateOptionsRequest(file, metric) { Description = description, IsAccepted = true };
 
             if (c.Session.Request("SAVEAS", c.Document, options))
@@ -388,21 +430,86 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// SAVEAS Standards, typed: "Save drawing as &lt;Drawing1.dws&gt;:", the file given the extension .dws where it ends
+        /// otherwise, then saved as an AutoCAD 2018 DWG standards file (*.dws), as AutoCAD 2021 does.
+        /// </summary>
+        private static IEnumerable<CadPrompt> SaveAsStandardsTyped(CadCommandContext c, string offered)
+        {
+            string suggested = Path.ChangeExtension(offered, ".dws");
+            yield return CadPrompt.ForString("Save drawing as", suggested);
+            string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
+            file = file.Length == 0 ? suggested : file;
+            file = CadDrawingFile.IsStandardsName(file) ? file : file + ".dws";
+            file = CadDataSource.Resolve(file, c.Document.DrawingFolder) ?? file;
+
+            if (CadPaths.HasReservedDeviceName(file))
+            {
+                c.Write("Cannot save " + file + ": the name is reserved by Windows.");
+                yield break;
+            }
+
+            var replace = new Ref<bool>();
+
+            foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
+            {
+                yield return prompt;
+            }
+
+            if (!replace.Value)
+            {
+                yield break;
+            }
+
+            var job = new CadExportJob(
+                "Save Drawing As",
+                CadExportJob.DwgSaveTypes.Concat(CadExportJob.DxfSaveTypes).ToList(),
+                CadExportJob.Dwg,
+                file
+            );
+
+            if (c.Session.Request("SAVEAS", c.Document, job))
+            {
+                yield break;
+            }
+
+            try
+            {
+                c.Document.SavingInGroup(() =>
+                    c.Document.SaveAs(file, null, null, KeepsBackup(c), VariableLookup(c.Session))
+                );
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                )
+            {
+                c.Write("Cannot save " + file + ": " + exception.Message);
+                yield break;
+            }
+
+            c.Write("Saved " + c.Document.FileName + ".");
+            SayLeftOut(c);
+        }
+
+        /// <summary>
         /// DXFOUT: a DXF copy of the drawing, which keeps its own file. The window's Create DXF File dialog, or with FILEDIA 0 or
-        /// no window "Enter DXF file name &lt;file&gt;:" then the settings, as SAVEAS asks them.
+        /// no window "Save drawing as &lt;file.dxf&gt;:" then the settings, as SAVEAS asks them.
         /// </summary>
         private static IEnumerable<CadPrompt> DxfOut(CadCommandContext c)
         {
             string own = c.Document.SaveVersion ?? c.Document.Database.Version;
-            string name = Path.GetFileNameWithoutExtension(c.Document.FileName ?? c.Document.Title);
+            string currentFile = c.Document.FileName ?? c.Document.Title;
+            string name = Path.GetFileNameWithoutExtension(currentFile);
             string folder = c.Document.HasFile ? Path.GetDirectoryName(c.Document.FileName) : null;
             string offered = string.IsNullOrEmpty(folder) ? name : Path.Combine(folder, name);
-            var choice = new SaveChoice
-            {
-                Version = CadDrawingFile.IsDwgName(c.Document.FileName ?? c.Document.Title)
-                    ? "AC1032"
-                    : DxfDefault(own),
-            };
+            string offeredDxf = offered + ".dxf";
+            bool wasDwgContainer =
+                CadDrawingFile.IsDwgName(currentFile)
+                || CadDrawingFile.IsTemplateName(currentFile)
+                || CadDrawingFile.IsStandardsName(currentFile);
+            var choice = new SaveChoice { Version = wasDwgContainer ? "AC1032" : DxfDefault(own) };
 
             if (c.Session.FileDialogs)
             {
@@ -410,7 +517,7 @@ namespace OpenCAD2D
                     "Create DXF File",
                     CadExportJob.DxfSaveTypes,
                     CadExportJob.DxfTypeOfVersion(choice.Version),
-                    offered + ".dxf"
+                    offeredDxf
                 );
 
                 if (c.Session.Request("DXFOUT", c.Document, job))
@@ -426,9 +533,9 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForString("Enter DXF file name", offered);
+            yield return CadPrompt.ForString("Save drawing as", offeredDxf);
             string file = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : string.Empty;
-            file = file.Length == 0 ? offered : file;
+            file = file.Length == 0 ? offeredDxf : file;
             string dxfTarget = file.EndsWith(".dxf", StringComparison.OrdinalIgnoreCase) ? file : file + ".dxf";
             choice.File = CadDataSource.Resolve(dxfTarget, c.Document.DrawingFolder) ?? dxfTarget;
             foreach (CadPrompt prompt in DxfSettings(c, choice))
@@ -467,7 +574,9 @@ namespace OpenCAD2D
             try
             {
                 IReadOnlyList<string> said = null;
-                c.Document.SavingInGroup(() => said = c.Document.SaveCopy(choice.File, choice.Version));
+                c.Document.SavingInGroup(() =>
+                    said = c.Document.SaveCopy(choice.File, choice.Version, choice.DxfOptions)
+                );
 
                 foreach (string sentence in said)
                 {
@@ -486,26 +595,76 @@ namespace OpenCAD2D
             }
 
             c.Write("Wrote " + CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(choice.File)) + ".");
+
+            if (choice.DxfOptions != null && !choice.DxfOptions.Binary && choice.DxfOptions.Precision < 16)
+            {
+                c.Write(LowDxfPrecisionWarning);
+            }
         }
 
         /// <summary>
-        /// The settings of a DXF as AutoCAD 2021 asks them: "Current DXF settings: Precision= 16 Format= ASCII Preview= No
-        /// Version= 2018" and "Enter decimal places of accuracy (0 to 16) or [Version] &lt;16&gt;:", Version asking the version
-        /// of the file. Binary, Preview and select Objects are not offered: the file is written in ASCII, at full accuracy, with
-        /// the drawing whole. Leaves <see cref="SaveChoice.Version"/> null where the command was refused.
+        /// The settings of a DXF as AutoCAD 2021 asks them: "Current DXF settings: Precision= N Format= ASCII Preview= Yes/No
+        /// Version= 2018" and "Enter decimal places of accuracy (0 to 16) or [Binary/select Objects/Preview/Version] &lt;16&gt;:".
         /// </summary>
         private static IEnumerable<CadPrompt> DxfSettings(CadCommandContext c, SaveChoice choice)
         {
+            int rememberedPrecision = (int)Kept(c.Session, "dxf.precision", 16.0);
+
+            if (rememberedPrecision < 0 || rememberedPrecision > 16)
+            {
+                rememberedPrecision = 16;
+            }
+
+            bool rememberedPreview = Kept(c.Session, "dxf.preview", 0.0) != 0.0;
+            var options = new CadDxfSaveOptions { Precision = 16, Preview = rememberedPreview };
+            choice.DxfOptions = options;
+
+            c.Write(
+                "Current DXF settings: Precision= "
+                    + rememberedPrecision.ToString(CultureInfo.InvariantCulture)
+                    + " Format= ASCII Preview= "
+                    + (options.Preview ? "Yes" : "No")
+                    + " Version= "
+                    + DxfShown(choice.Version)
+            );
+
             while (true)
             {
-                c.Write(
-                    "Current DXF settings: Precision= 16 Format= ASCII Preview= No Version= " + DxfShown(choice.Version)
-                );
-                yield return CadPrompt.ForInteger(
-                    "Enter decimal places of accuracy (0 to 16)",
-                    new[] { "Version" },
-                    "16"
-                );
+                string[] keywords =
+                    options.SelectedHandles == null
+                        ? new[] { "Binary", "select Objects", "Preview", "Version" }
+                        : new[] { "Binary", "Preview", "Version" };
+                yield return CadPrompt
+                    .ForInteger("Enter decimal places of accuracy (0 to 16)", keywords, "16")
+                    .Refusing("Requires an integer between 0 and 16, or option keyword.");
+
+                if (c.Input.Is("Binary"))
+                {
+                    options.Binary = true;
+                    yield break;
+                }
+
+                if (c.Input.Is("select Objects"))
+                {
+                    yield return CadPrompt.ForSelection();
+
+                    if (c.Input.Handles != null && c.Input.Handles.Count > 0)
+                    {
+                        options.SelectedHandles = c.Input.Handles.ToList();
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Is("Preview"))
+                {
+                    yield return CadPrompt
+                        .ForKeyword("Save thumbnail preview image?", new[] { "Yes", "No" }, "Yes")
+                        .Refusing("Yes or No, please.");
+                    options.Preview = c.Input.IsNone || c.Input.Is("Yes");
+                    c.Session.Remembered["dxf.preview"] = options.Preview ? 1.0 : 0.0;
+                    continue;
+                }
 
                 if (c.Input.Is("Version"))
                 {
@@ -521,16 +680,17 @@ namespace OpenCAD2D
                 {
                     if (c.Input.Number < 0 || c.Input.Number > 16)
                     {
-                        c.Write("Value must be between 0 and 16.");
+                        c.Write("Requires an integer between 0 and 16, or option keyword.");
                         continue;
                     }
 
-                    if (c.Input.Number < 16)
-                    {
-                        c.Write("The coordinates are written in full: the places of accuracy are not set.");
-                    }
+                    options.Precision = (int)c.Input.Number;
+                    c.Session.Remembered["dxf.precision"] = options.Precision;
+                    yield break;
                 }
 
+                options.Precision = 16;
+                c.Session.Remembered["dxf.precision"] = 16.0;
                 yield break;
             }
         }
@@ -550,7 +710,8 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                var found = DxfChoices.Where(d => d.Words.Contains(typed, StringComparer.OrdinalIgnoreCase)).ToList();
+                string clean = typed.TrimStart('_');
+                var found = DxfChoices.Where(d => d.Words.Contains(clean, StringComparer.OrdinalIgnoreCase)).ToList();
 
                 if (found.Count > 0)
                 {
@@ -558,7 +719,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                if (DwgChoices[0].Words.Contains(typed, StringComparer.OrdinalIgnoreCase))
+                if (DwgChoices[0].Words.Contains(clean, StringComparer.OrdinalIgnoreCase))
                 {
                     c.Write("R14 is not written: a DXF is saved as R12 or R2000 and later.");
                 }
@@ -571,8 +732,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Where the file is there already, says "A drawing with this name already exists." and asks
-        /// "Do you want to replace it? &lt;N&gt;:", as AutoCAD 2021 asks it before a typed save writes over a file; only a
-        /// Yes replaces it. The drawing's own file is written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does. <paramref name="replace"/> is true where the file may be written: none is there, or Yes was said.
+        /// "Do you want to replace it? &lt;N&gt;" (without colon), repeating with "Yes or No, please." on invalid input,
+        /// as AutoCAD 2021 asks it before a typed save writes over a file; only a Yes replaces it. The drawing's own file is
+        /// written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does.
+        /// <paramref name="replace"/> is true where the file may be written: none is there, or Yes was said.
         /// </summary>
         private static IEnumerable<CadPrompt> AskToReplace(
             CadCommandContext c,
@@ -595,9 +758,26 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            c.Write("A drawing with this name already exists.");
-            yield return CadPrompt.ForString("Do you want to replace it?", "N");
-            replace.Value = Typed(c, "N").StartsWith("Y", StringComparison.OrdinalIgnoreCase);
+            while (true)
+            {
+                c.Write("A drawing with this name already exists.");
+                yield return CadPrompt.ForString("Do you want to replace it?", "N").WithoutColon();
+                string answer = Typed(c, "N").TrimStart('_');
+
+                if (answer.Length == 0 || Named(answer, "No"))
+                {
+                    replace.Value = false;
+                    yield break;
+                }
+
+                if (Named(answer, "Yes"))
+                {
+                    replace.Value = true;
+                    yield break;
+                }
+
+                c.Write("Yes or No, please.");
+            }
         }
 
         /// <summary>
@@ -610,9 +790,12 @@ namespace OpenCAD2D
             return variable != null && variable.GetValue(c.Session) == "1";
         }
 
-        /// <summary>Whether an answer names a word of the prompt: whole, or by its first letters, of either case.</summary>
-        private static bool Named(string typed, string word) =>
-            typed.Length > 0 && word.StartsWith(typed, StringComparison.OrdinalIgnoreCase);
+        /// <summary>Whether an answer names a word of the prompt: whole, or by its first letters, of either case (ignoring a leading global underscore).</summary>
+        private static bool Named(string typed, string word)
+        {
+            string clean = (typed ?? string.Empty).TrimStart('_');
+            return clean.Length > 0 && word.StartsWith(clean, StringComparison.OrdinalIgnoreCase);
+        }
 
         /// <summary>The version a DXF is offered in: the own of a drawing that is a DXF where it is written, AutoCAD 2018 for any other, and for a DWG, which is of AutoCAD 2018.</summary>
         private static string DxfDefault(string own) =>

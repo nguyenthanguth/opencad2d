@@ -31,6 +31,11 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("EXPORT", Export));
             registry.Add(new CadCommand("-EXPORT", ExportTyped));
             registry.AddVariable(
+                CadSystemVariable.Whole("EXPORTEPLOTFORMAT", false, 0, 3, ReadExportPlotFormat, (c, v) =>
+                    c.Session.Remembered["exporteplotformat"] = v
+                )
+            );
+            registry.AddVariable(
                 CadSystemVariable.Whole(
                     "EXPORTMODELSPACE",
                     true,
@@ -83,9 +88,15 @@ namespace OpenCAD2D
             }
             else
             {
+                if (!c.Session.Remembered.ContainsKey("export.type"))
+                {
+                    type = types[0];
+                    offered = ImageFileName(c.Document, CadExportJob.ExtensionsOf(type)[0]);
+                }
+
                 while (true)
                 {
-                    yield return CadPrompt.ForString("Enter file name", offered);
+                    yield return CadPrompt.ForString("Enter file name (extension defines export type)", offered);
                     file =
                         c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length > 0
                             ? c.Input.Text.Trim().Trim('"')
@@ -215,11 +226,11 @@ namespace OpenCAD2D
         {
             string[] formats = { "Dwf", "dwfX", "Pdf" };
 
-            // EXPORTEPLOTFORMAT: 0 PDF, 1 DWF, 2 DWFx, as AutoCAD numbers it; 2 until a format is answered.
-            double kept = Kept(c.Session, "exporteplotformat", 2.0);
+            // EXPORTEPLOTFORMAT: 0 PDF, 1 DWF, 2 DWFx (3 falls back to DWFx), as AutoCAD 2021 numbers it; 2 until set.
+            int kept = ReadExportPlotFormat(c.Session);
             string format =
-                kept == 0.0 ? "Pdf"
-                : kept == 1.0 ? "Dwf"
+                kept == 0 ? "Pdf"
+                : kept == 1 ? "Dwf"
                 : "dwfX";
             yield return CadPrompt.ForKeyword("Enter file format", formats, format).WithoutColon();
 
@@ -455,6 +466,19 @@ namespace OpenCAD2D
                 {
                     file = Path.Combine(Path.GetDirectoryName(offered) ?? string.Empty, file);
                 }
+
+                string pdfTarget = file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? file : file + ".pdf";
+                var replace = new Ref<bool>();
+
+                foreach (CadPrompt prompt in AskToReplace(c, pdfTarget, false, replace))
+                {
+                    yield return prompt;
+                }
+
+                if (!replace.Value)
+                {
+                    yield break;
+                }
             }
 
             if (all)
@@ -573,6 +597,12 @@ namespace OpenCAD2D
             session.Remembered["export.window.miny"] = window.MinY;
             session.Remembered["export.window.maxx"] = window.MaxX;
             session.Remembered["export.window.maxy"] = window.MaxY;
+        }
+
+        private static int ReadExportPlotFormat(CadCommandSession session)
+        {
+            int value = (int)Kept(session, "exporteplotformat", 2.0);
+            return value >= 0 && value <= 3 ? value : 2;
         }
 
         // EXPORTMODELSPACE and EXPORTPAPERSPACE are read from the drawing whenever stored, even on a drawing that could

@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `-PURGE Zero-length geometry`, `-PURGE Empty text objects`, `-PURGE All` and `PURGE` now skip entities on locked layers, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** `SAVEAS` and `DXFOUT` now match AutoCAD 2021 on the command line: `Standards/DXF/Template` option order, `.dws` standards writing, `.dwt`/`.dws` current-format recognition, immediate `SAVEAS Template` saving without extra prompts, `[Binary/select Objects/Preview/Version]` DXF options with real decimal precision rounding and low-precision warning, appending the chosen extension rather than refusing `.dwg`/`.dxf` mismatches, `Save drawing as <...dxf>:` in `DXFOUT`, and looping `Do you want to replace it? <N>` (no colon) with `Yes or No, please.` (`docs/presenter/app.md`).
+
+- **FIXED.** `RECOVER` now honours `FILEDIA = 1` via the Select File dialog, uses `Enter name of drawing to open <...>:` with `FILEDIA = 0`, appends `.dwg` for bare names, repeats after `Cannot find the specified drawing file.` on missing files, and writes AutoCAD 2021's standard audit frame (`docs/presenter/app.md`).
+
+- **FIXED.** Registered the `EXPORTEPLOTFORMAT` (`0..3`) system variable for `-EXPORT`, updated `EXPORT` (`FILEDIA = 0`) to prompt `Enter file name (extension defines export type) <...dwf>:`, and added overwrite confirmation before `-EXPORT` replaces an existing PDF (`docs/presenter/plot.md`).
+
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
