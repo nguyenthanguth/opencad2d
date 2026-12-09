@@ -216,6 +216,7 @@ namespace OpenCAD2D
                     if (copy)
                     {
                         CadDimAssociation.TieCopies(s, copies);
+                        CadConstraints.TieCopies(s, copies, transform);
                         CadViewportClips.TieCopies(s, copies, transform, how);
                         CadHatchAssociation.TieCopies(s, copies);
                         CadCommands.TieCopiedGroups(s, copies);

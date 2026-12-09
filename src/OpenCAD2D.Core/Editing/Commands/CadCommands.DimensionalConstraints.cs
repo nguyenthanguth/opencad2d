@@ -44,7 +44,7 @@ namespace OpenCAD2D
             Math.Round(value, 10).ToString("0.##########", CultureInfo.InvariantCulture);
 
         /// <summary>The value a constraint of a kind measures where the objects stand: a distance, an angle in degrees, a radius or a diameter.</summary>
-        private static double Measured(CadConstraints.Work work, CadDimKind kind, List<CadRef> refs, out int direction)
+        internal static double Measured(CadConstraints.Work work, CadDimKind kind, List<CadRef> refs, out int direction)
         {
             direction = 1;
 
@@ -61,11 +61,70 @@ namespace OpenCAD2D
                 }
 
                 case CadDimKind.Aligned:
-                    return (AtOf(work, refs[1]) - AtOf(work, refs[0])).Length;
+                {
+                    if (refs[0].IsPoint && refs[1].IsPoint)
+                    {
+                        return (AtOf(work, refs[1]) - AtOf(work, refs[0])).Length;
+                    }
+
+                    if (refs[0].IsPoint && !refs[1].IsPoint)
+                    {
+                        GeoPoint2 pt = AtOf(work, refs[0]);
+                        GeoPoint2 a = AtOf(work, refs[1].Of(CadPart.Start));
+                        GeoPoint2 b = AtOf(work, refs[1].Of(CadPart.End));
+                        GeoVector2 ab = b - a;
+                        double len = ab.Length;
+
+                        if (len <= 1E-12)
+                        {
+                            return (pt - a).Length;
+                        }
+
+                        double signed = (ab.X * (pt.Y - a.Y) - ab.Y * (pt.X - a.X)) / len;
+                        direction = signed >= 0.0 ? 1 : -1;
+                        return Math.Abs(signed);
+                    }
+
+                    if (!refs[0].IsPoint && !refs[1].IsPoint)
+                    {
+                        GeoPoint2 a0 = AtOf(work, refs[0].Of(CadPart.Start));
+                        GeoPoint2 a1 = AtOf(work, refs[0].Of(CadPart.End));
+                        GeoPoint2 bMid = AtOf(work, refs[1].Of(CadPart.Mid));
+                        GeoVector2 ab = a1 - a0;
+                        double len = ab.Length;
+
+                        if (len <= 1E-12)
+                        {
+                            return 0.0;
+                        }
+
+                        double signed = (ab.X * (bMid.Y - a0.Y) - ab.Y * (bMid.X - a0.X)) / len;
+                        direction = signed >= 0.0 ? 1 : -1;
+                        return Math.Abs(signed);
+                    }
+
+                    return 0.0;
+                }
+
                 case CadDimKind.Angular:
                 {
-                    double a = Direction(work, refs[0]);
-                    double b = Direction(work, refs[1]);
+                    double a;
+                    double b;
+
+                    if (refs.Count == 3)
+                    {
+                        GeoPoint2 vtx = AtOf(work, refs[0]);
+                        GeoPoint2 p1 = AtOf(work, refs[1]);
+                        GeoPoint2 p2 = AtOf(work, refs[2]);
+                        a = Math.Atan2(p1.Y - vtx.Y, p1.X - vtx.X);
+                        b = Math.Atan2(p2.Y - vtx.Y, p2.X - vtx.X);
+                    }
+                    else
+                    {
+                        a = Direction(work, refs[0]);
+                        b = Direction(work, refs[1]);
+                    }
+
                     double turn = (b - a) % (2.0 * Math.PI);
 
                     if (turn < 0.0)
@@ -255,10 +314,22 @@ namespace OpenCAD2D
         private static CadPrompt NamePrompt(CadConstraints.Work work, CadDimKind kind, double measured) =>
             CadPrompt
                 .ForString(
-                    "Enter name or value",
+                    "Enter value or name and value",
                     work.Set.NextName(CadDimConstraint.PrefixOf(kind)) + "=" + PlainNumber(measured)
                 )
                 .AllowingSpaces();
+
+        /// <summary>Formats a measured value for the <c>Dimension text = ...</c> line using LUPREC or AUPREC.</summary>
+        private static string FormatMeasuredText(CadCommandContext c, CadDimKind kind, double measured) =>
+            kind == CadDimKind.Angular
+                ? measured.ToString(
+                    "F" + Math.Max(0, c.Database.Auprec).ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.InvariantCulture
+                )
+                : measured.ToString(
+                    "F" + Math.Max(0, c.Database.Luprec).ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.InvariantCulture
+                );
 
         #endregion
 
@@ -283,9 +354,174 @@ namespace OpenCAD2D
 
             yield return ask;
 
-            if (c.Input.Is("Point & line") || c.Input.Is("2Lines"))
+            if (c.Input.Is("Point & line"))
             {
-                c.Write("The presenter does not solve a distance to a line yet: pick two points, or an object.");
+                CadRef pt = null;
+                CadRef line = null;
+                yield return CadPrompt.ForEntity("Specify constraint point", new[] { "Line" }, "Line");
+
+                if (c.Input.IsNone || c.Input.Is("Line"))
+                {
+                    while (line == null)
+                    {
+                        yield return CadPrompt.ForEntity("Select line");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        if (PickedRef(c, work, false, out CadRef picked))
+                        {
+                            if (IsLine(work, picked))
+                            {
+                                line = picked;
+                            }
+                            else
+                            {
+                                c.Write("Invalid selection for Aligned. Select a line segment or polyline segment.");
+                            }
+                        }
+                    }
+
+                    while (pt == null)
+                    {
+                        yield return CadPrompt.ForEntity("Specify constraint point");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        PickedRef(c, work, true, out pt);
+                    }
+                }
+                else if (c.Input.Kind == CadInputKind.Selection && PickedRef(c, work, true, out pt))
+                {
+                    while (line == null)
+                    {
+                        yield return CadPrompt.ForEntity("Select line");
+
+                        if (c.Input.Kind != CadInputKind.Selection)
+                        {
+                            yield break;
+                        }
+
+                        if (PickedRef(c, work, false, out CadRef picked))
+                        {
+                            if (IsLine(work, picked))
+                            {
+                                line = picked;
+                            }
+                            else
+                            {
+                                c.Write("Invalid selection for Aligned. Select a line segment or polyline segment.");
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    yield break;
+                }
+
+                yield return CadPrompt.ForPoint("Specify dimension line location");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 atPl = c.Input.Point;
+
+                foreach (
+                    CadPrompt prompt in FinishDimensional(
+                        c,
+                        work,
+                        CadDimKind.Aligned,
+                        new List<CadRef> { pt, line },
+                        atPl
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
+                yield break;
+            }
+
+            if (c.Input.Is("2Lines"))
+            {
+                CadRef line1 = null;
+
+                while (line1 == null)
+                {
+                    yield return CadPrompt.ForEntity("Select first line");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    if (PickedRef(c, work, false, out CadRef picked))
+                    {
+                        if (IsLine(work, picked))
+                        {
+                            line1 = picked;
+                        }
+                        else
+                        {
+                            c.Write("Invalid selection for Aligned. Select a line segment or polyline segment.");
+                        }
+                    }
+                }
+
+                CadRef line2 = null;
+
+                while (line2 == null)
+                {
+                    yield return CadPrompt.ForEntity("Select second line to make parallel");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    if (PickedRef(c, work, false, out CadRef picked))
+                    {
+                        if (IsLine(work, picked) && !picked.SameObject(line1))
+                        {
+                            line2 = picked;
+                        }
+                        else
+                        {
+                            c.Write("Invalid selection for Aligned. Select another line segment or polyline segment.");
+                        }
+                    }
+                }
+
+                yield return CadPrompt.ForPoint("Specify dimension line location");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 at2 = c.Input.Point;
+
+                foreach (
+                    CadPrompt prompt in FinishDimensional(
+                        c,
+                        work,
+                        CadDimKind.Aligned,
+                        new List<CadRef> { line1, line2 },
+                        at2
+                    )
+                )
+                {
+                    yield return prompt;
+                }
+
                 yield break;
             }
 
@@ -368,20 +604,11 @@ namespace OpenCAD2D
                 : mode == 'H' ? CadDimKind.Horizontal
                 : mode == 'V' ? CadDimKind.Vertical
                 : LinearKind(p, q, at);
-            double measured = Measured(work, kind, new List<CadRef> { first, second }, out _);
-            yield return NamePrompt(work, kind, measured);
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-            string defaultName = work.Set.NextName(CadDimConstraint.PrefixOf(kind));
-            ReadNameAnswer(typed, defaultName, PlainNumber(measured), out string name, out string expression);
-            ApplyDimensional(
-                c,
-                work,
-                kind,
-                new List<CadRef> { first, second },
-                at,
-                name,
-                expression == PlainNumber(measured) ? null : expression
-            );
+
+            foreach (CadPrompt p2 in FinishDimensional(c, work, kind, new List<CadRef> { first, second }, at))
+            {
+                yield return p2;
+            }
         }
 
         /// <summary>
@@ -402,19 +629,124 @@ namespace OpenCAD2D
 
             yield return CadPrompt.ForEntity("Select first line or arc", new[] { "3Point" }, "3Point");
 
-            if (c.Input.IsNone || c.Input.Is("3Point") || c.Input.Kind != CadInputKind.Selection)
+            if (c.Input.IsNone || c.Input.Is("3Point"))
             {
-                if (c.Input.IsNone || c.Input.Is("3Point"))
+                CadRef vertex = null;
+
+                while (vertex == null)
                 {
-                    c.Write("The presenter does not solve a three-point angle yet: pick two lines.");
+                    yield return CadPrompt.ForEntity("Specify angle vertex");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    PickedRef(c, work, true, out vertex);
+                }
+
+                CadRef p1 = null;
+
+                while (p1 == null)
+                {
+                    yield return CadPrompt.ForEntity("Specify first angle constraint point");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    if (PickedRef(c, work, true, out CadRef picked))
+                    {
+                        if (picked.Equals(vertex))
+                        {
+                            c.Write("Invalid selection. Select a different point.");
+                            continue;
+                        }
+
+                        p1 = picked;
+                    }
+                }
+
+                CadRef p2 = null;
+
+                while (p2 == null)
+                {
+                    yield return CadPrompt.ForEntity("Specify second angle constraint point");
+
+                    if (c.Input.Kind != CadInputKind.Selection)
+                    {
+                        yield break;
+                    }
+
+                    if (PickedRef(c, work, true, out CadRef picked))
+                    {
+                        if (picked.Equals(vertex) || picked.Equals(p1))
+                        {
+                            c.Write("Invalid selection. Select a different point.");
+                            continue;
+                        }
+
+                        p2 = picked;
+                    }
+                }
+
+                yield return CadPrompt.ForPoint("Specify dimension line location");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 at3 = c.Input.Point;
+                List<CadRef> refs3 = ThreePointAngularRefsFor(work, vertex, p1, p2, at3);
+
+                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs3, at3))
+                {
+                    yield return p;
                 }
 
                 yield break;
             }
 
-            if (!PickedRef(c, work, false, out CadRef first) || !IsLine(work, first))
+            if (c.Input.Kind != CadInputKind.Selection)
             {
-                c.Write("Invalid selection for Angular. Select a line segment or polyline segment.");
+                yield break;
+            }
+
+            if (!PickedRef(c, work, false, out CadRef first))
+            {
+                yield break;
+            }
+
+            if (work.Shapes[first.Handle].Kind == CadShapeKind.Arc)
+            {
+                yield return CadPrompt.ForPoint("Specify dimension line location");
+
+                if (!c.Input.IsPoint)
+                {
+                    yield break;
+                }
+
+                GeoPoint2 atArc = c.Input.Point;
+                var refsArc = new List<CadRef>
+                {
+                    first.Of(CadPart.Center),
+                    first.Of(CadPart.Start),
+                    first.Of(CadPart.End),
+                };
+
+                foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refsArc, atArc))
+                {
+                    yield return p;
+                }
+
+                yield break;
+            }
+
+            if (!IsLine(work, first))
+            {
+                c.Write("Invalid selection for Angular. Select a line segment, polyline segment or arc.");
                 yield break;
             }
 
@@ -441,7 +773,7 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForPoint("Specify dimension arc line location");
+            yield return CadPrompt.ForPoint("Specify dimension line location");
 
             if (!c.Input.IsPoint)
             {
@@ -450,25 +782,42 @@ namespace OpenCAD2D
 
             GeoPoint2 at = c.Input.Point;
             List<CadRef> refs = AngularRefsFor(work, first, second, at, c.Session.Tolerance);
-            double measured = Measured(work, CadDimKind.Angular, refs, out _);
-            yield return NamePrompt(work, CadDimKind.Angular, Math.Round(measured, 10));
-            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
-            ReadNameAnswer(
-                typed,
-                work.Set.NextName("ang"),
-                PlainNumber(measured),
-                out string name,
-                out string expression
-            );
-            ApplyDimensional(
-                c,
-                work,
-                CadDimKind.Angular,
-                refs,
-                at,
-                name,
-                expression == PlainNumber(measured) ? null : expression
-            );
+
+            foreach (CadPrompt p in FinishDimensional(c, work, CadDimKind.Angular, refs, at))
+            {
+                yield return p;
+            }
+        }
+
+        private static List<CadRef> ThreePointAngularRefsFor(
+            CadConstraints.Work work,
+            CadRef vertex,
+            CadRef p1,
+            CadRef p2,
+            GeoPoint2 at
+        )
+        {
+            GeoPoint2 v = AtOf(work, vertex);
+            GeoPoint2 a = AtOf(work, p1);
+            GeoPoint2 b = AtOf(work, p2);
+            double ang1 = Math.Atan2(a.Y - v.Y, a.X - v.X);
+            double ang2 = Math.Atan2(b.Y - v.Y, b.X - v.X);
+            double angAt = Math.Atan2(at.Y - v.Y, at.X - v.X);
+            double sweep = (ang2 - ang1) % (2.0 * Math.PI);
+
+            if (sweep < 0.0)
+            {
+                sweep += 2.0 * Math.PI;
+            }
+
+            double offset = (angAt - ang1) % (2.0 * Math.PI);
+
+            if (offset < 0.0)
+            {
+                offset += 2.0 * Math.PI;
+            }
+
+            return offset <= sweep ? new List<CadRef> { vertex, p1, p2 } : new List<CadRef> { vertex, p2, p1 };
         }
 
         /// <summary>
@@ -548,6 +897,10 @@ namespace OpenCAD2D
                 }
             }
 
+            CadDimKind kind = diameter ? CadDimKind.Diameter : CadDimKind.Radius;
+            var refs = new List<CadRef> { round };
+            double measured = Measured(work, kind, refs, out _);
+            c.Write("Dimension text = " + FormatMeasuredText(c, kind, measured));
             yield return CadPrompt.ForPoint("Specify dimension line location");
 
             if (!c.Input.IsPoint)
@@ -556,82 +909,120 @@ namespace OpenCAD2D
             }
 
             GeoPoint2 at = c.Input.Point;
-            CadDimKind kind = diameter ? CadDimKind.Diameter : CadDimKind.Radius;
-            var refs = new List<CadRef> { round };
+
+            foreach (CadPrompt p in FinishDimensional(c, work, kind, refs, at, writeMeasured: false))
+            {
+                yield return p;
+            }
+        }
+
+        /// <summary>
+        /// Measures the pending dimensional constraint, optionally prints AutoCAD's <c>Dimension text = ...</c>,
+        /// prompts for value/name/expression, and applies the constraint.
+        /// </summary>
+        private static IEnumerable<CadPrompt> FinishDimensional(
+            CadCommandContext c,
+            CadConstraints.Work work,
+            CadDimKind kind,
+            List<CadRef> refs,
+            GeoPoint2 at,
+            bool writeMeasured = true
+        )
+        {
             double measured = Measured(work, kind, refs, out _);
-            yield return NamePrompt(work, kind, measured);
+
+            if (writeMeasured)
+            {
+                c.Write("Dimension text = " + FormatMeasuredText(c, kind, measured));
+            }
+
+            double shown = kind == CadDimKind.Angular ? Math.Round(measured, 10) : measured;
+            yield return NamePrompt(work, kind, shown);
             string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text : null;
+            string plain = PlainNumber(measured);
             ReadNameAnswer(
                 typed,
                 work.Set.NextName(CadDimConstraint.PrefixOf(kind)),
-                PlainNumber(measured),
+                plain,
                 out string name,
                 out string expression
             );
-            ApplyDimensional(c, work, kind, refs, at, name, expression == PlainNumber(measured) ? null : expression);
+            ApplyDimensional(c, work, kind, refs, at, name, expression == plain ? null : expression);
         }
 
         private static IEnumerable<CadPrompt> DimConstraintCommand(CadCommandContext c)
         {
-            c.Write("Current settings:  Constraint form = " + FormName(c.Session.Constraints));
-            yield return CadPrompt.ForKeyword(
-                "Enter a dimensional constraint option",
-                new[]
+            while (true)
+            {
+                c.Write("Current settings:  Constraint form = " + FormName(c.Session.Constraints));
+                yield return CadPrompt.ForKeyword(
+                    "Enter a dimensional constraint option",
+                    new[]
+                    {
+                        "Linear",
+                        "Horizontal",
+                        "Vertical",
+                        "Aligned",
+                        "ANgular",
+                        "Radius",
+                        "Diameter",
+                        "Form",
+                        "Convert",
+                    },
+                    "Aligned"
+                );
+
+                IEnumerable<CadPrompt> body;
+                string chosen = c.Input.IsNone ? "Aligned" : c.Input.Text;
+
+                if (chosen == "Form")
                 {
-                    "Linear",
-                    "Horizontal",
-                    "Vertical",
-                    "Aligned",
-                    "ANgular",
-                    "Radius",
-                    "Diameter",
-                    "Form",
-                    "Convert",
-                },
-                "Aligned"
-            );
+                    foreach (CadPrompt prompt in AskConstraintForm(c))
+                    {
+                        yield return prompt;
+                    }
 
-            IEnumerable<CadPrompt> body;
-            string chosen = c.Input.IsNone ? "Aligned" : c.Input.Text;
+                    continue;
+                }
 
-            switch (chosen)
-            {
-                case "Linear":
-                    body = DcLinear(c, 'L');
-                    break;
-                case "Horizontal":
-                    body = DcLinear(c, 'H');
-                    break;
-                case "Vertical":
-                    body = DcLinear(c, 'V');
-                    break;
-                case "ANgular":
-                    body = DcAngular(c);
-                    break;
-                case "Radius":
-                    body = DcRound(c, false);
-                    break;
-                case "Diameter":
-                    body = DcRound(c, true);
-                    break;
-                case "Form":
-                    body = DcForm(c);
-                    break;
-                case "Convert":
-                    body = DcConvert(c);
-                    break;
-                default:
-                    body = DcLinear(c, 'A');
-                    break;
-            }
+                switch (chosen)
+                {
+                    case "Linear":
+                        body = DcLinear(c, 'L');
+                        break;
+                    case "Horizontal":
+                        body = DcLinear(c, 'H');
+                        break;
+                    case "Vertical":
+                        body = DcLinear(c, 'V');
+                        break;
+                    case "ANgular":
+                        body = DcAngular(c);
+                        break;
+                    case "Radius":
+                        body = DcRound(c, false);
+                        break;
+                    case "Diameter":
+                        body = DcRound(c, true);
+                        break;
+                    case "Convert":
+                        body = DcConvert(c);
+                        break;
+                    default:
+                        body = DcLinear(c, 'A');
+                        break;
+                }
 
-            foreach (CadPrompt prompt in body)
-            {
-                yield return prompt;
+                foreach (CadPrompt prompt in body)
+                {
+                    yield return prompt;
+                }
+
+                yield break;
             }
         }
 
-        private static IEnumerable<CadPrompt> DcForm(CadCommandContext c)
+        private static IEnumerable<CadPrompt> AskConstraintForm(CadCommandContext c)
         {
             yield return CadPrompt.ForKeyword(
                 "Enter constraint form",
@@ -646,6 +1037,19 @@ namespace OpenCAD2D
             else if (c.Input.Is("Dynamic"))
             {
                 c.Session.Constraints.Form = 0;
+            }
+        }
+
+        private static IEnumerable<CadPrompt> DcForm(CadCommandContext c)
+        {
+            foreach (CadPrompt prompt in AskConstraintForm(c))
+            {
+                yield return prompt;
+            }
+
+            foreach (CadPrompt prompt in DimConstraintCommand(c))
+            {
+                yield return prompt;
             }
         }
 
@@ -766,9 +1170,49 @@ namespace OpenCAD2D
 
         #region DCCONVERT
 
+        private static bool IsAssociativeDimension(DxfEntity entity) =>
+            entity is DxfDimension dimension && dimension.DimAssoc != null;
+
         private static IEnumerable<CadPrompt> DcConvert(CadCommandContext c)
         {
-            yield return CadPrompt.ForSelection("Select associative dimensions to convert");
+            yield return CadPrompt
+                .ForSelection("Select associative dimensions to convert")
+                .Filtering(IsAssociativeDimension)
+                .FilteringFound(found =>
+                {
+                    var kept = new List<string>(found.Count);
+
+                    foreach (string handle in found)
+                    {
+                        if (IsAssociativeDimension(c.Document.FindEntity(handle)))
+                        {
+                            kept.Add(handle);
+                        }
+                    }
+
+                    return kept;
+                })
+                .WhenFound(found =>
+                {
+                    int filtered = 0;
+
+                    foreach (string handle in found)
+                    {
+                        if (!IsAssociativeDimension(c.Document.FindEntity(handle)))
+                        {
+                            filtered++;
+                        }
+                    }
+
+                    if (filtered > 0)
+                    {
+                        c.Write(
+                            filtered == 1
+                                ? "1 was filtered out"
+                                : filtered.ToString(CultureInfo.InvariantCulture) + " were filtered out"
+                        );
+                    }
+                });
 
             if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
             {
@@ -895,6 +1339,10 @@ namespace OpenCAD2D
                 case DxfDiametricDimension _:
                     kind = CadDimKind.Diameter;
                     break;
+                case DxfLineAngularDimension2 _:
+                case DxfPoint3AngularDimension _:
+                    kind = CadDimKind.Angular;
+                    break;
                 default:
                     return false;
             }
@@ -915,6 +1363,48 @@ namespace OpenCAD2D
                 }
 
                 refs.Add(new CadRef(points[0].ObjectHandle, -1, CadPart.Whole));
+            }
+            else if (dimension is DxfLineAngularDimension2 twoLines)
+            {
+                DxfOsnapPointRef p0 = points.FirstOrDefault(p => p.PointIndex == 0);
+                DxfOsnapPointRef p2 = points.FirstOrDefault(p => p.PointIndex == 2);
+
+                if (p0 == null || p2 == null || !work.Take(p0.ObjectHandle) || !work.Take(p2.ObjectHandle))
+                {
+                    return false;
+                }
+
+                int seg0 =
+                    work.Shapes[p0.ObjectHandle].Kind == CadShapeKind.Polyline ? Math.Max(0, p0.GsMarker - 1) : -1;
+                int seg2 =
+                    work.Shapes[p2.ObjectHandle].Kind == CadShapeKind.Polyline ? Math.Max(0, p2.GsMarker - 1) : -1;
+                var r0 = new CadRef(p0.ObjectHandle, seg0, CadPart.Whole);
+                var r2 = new CadRef(p2.ObjectHandle, seg2, CadPart.Whole);
+
+                if (!IsLine(work, r0) || !IsLine(work, r2) || r0.SameObject(r2))
+                {
+                    return false;
+                }
+
+                GeoPoint2 at = new GeoPoint2(twoLines.ArcPoint.X, twoLines.ArcPoint.Y);
+                refs.AddRange(AngularRefsFor(work, r0, r2, at, c.Session.Tolerance));
+            }
+            else if (dimension is DxfPoint3AngularDimension threePoint)
+            {
+                DxfOsnapPointRef a = points.FirstOrDefault(p => p.PointIndex == 0);
+                DxfOsnapPointRef b = points.FirstOrDefault(p => p.PointIndex == 1);
+                DxfOsnapPointRef v = points.FirstOrDefault(p => p.PointIndex == 2);
+                CadRef ra = a == null ? null : AssocRef(work, a);
+                CadRef rb = b == null ? null : AssocRef(work, b);
+                CadRef rv = v == null ? null : AssocRef(work, v);
+
+                if (ra == null || rb == null || rv == null || ra.Equals(rb) || ra.Equals(rv) || rb.Equals(rv))
+                {
+                    return false;
+                }
+
+                GeoPoint2 at = new GeoPoint2(threePoint.ArcPoint.X, threePoint.ArcPoint.Y);
+                refs.AddRange(ThreePointAngularRefsFor(work, rv, ra, rb, at));
             }
             else
             {
@@ -979,7 +1469,9 @@ namespace OpenCAD2D
                         kind,
                         name,
                         parameter.Value,
-                        constraint.NameFormat
+                        constraint.NameFormat,
+                        parameter.Expression,
+                        constraint.IsReference
                     );
                     Redraw(dimension);
                     CadConstraints.Write(work);
@@ -1032,38 +1524,197 @@ namespace OpenCAD2D
             switch (option)
             {
                 case "New":
-                    yield return CadPrompt.ForString("Enter name for new user parameter").AllowingSpaces();
-                    name = c.Input.Text;
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Enter name for new user parameter").AllowingSpaces();
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            yield break;
+                        }
+
+                        name = c.Input.Text.Trim();
+
+                        if (name.Length == 0)
+                        {
+                            yield break;
+                        }
+
+                        if (!CadConstraintExpression.IsName(name))
+                        {
+                            c.Write("Only alphanumeric names, starting with alpha characters, are allowed.");
+                            c.Write("Invalid parameter name: " + name + ".");
+                            continue;
+                        }
+
+                        if (
+                            CadParameters
+                                .Rows(c.Document)
+                                .Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+                        )
+                        {
+                            c.Write("Parameter with this name already exists.");
+                            continue;
+                        }
+
+                        break;
+                    }
+
                     yield return CadPrompt.ForString("Enter expression").AllowingSpaces();
+
+                    if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                    {
+                        yield break;
+                    }
+
                     text = c.Input.Text;
                     Report(c, CadParameters.New(c.Document, name, text));
                     break;
                 case "Edit":
-                    yield return CadPrompt.ForString("Enter parameter name").AllowingSpaces();
-                    name = c.Input.Text;
-                    CadParameterRow row = CadParameters
-                        .Rows(c.Document)
-                        .FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+                    CadParameterRow row;
 
-                    if (row == null)
+                    while (true)
                     {
-                        c.Write("There is no parameter " + name + ".");
+                        yield return CadPrompt.ForString("Enter parameter name").AllowingSpaces();
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            yield break;
+                        }
+
+                        name = c.Input.Text.Trim();
+
+                        if (name.Length == 0)
+                        {
+                            yield break;
+                        }
+
+                        row = CadParameters
+                            .Rows(c.Document)
+                            .FirstOrDefault(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase));
+
+                        if (row != null)
+                        {
+                            break;
+                        }
+
+                        c.Write("Parameter with this name does not exist.");
+                    }
+
+                    c.Write(
+                        string.IsNullOrWhiteSpace(row.Expression)
+                            ? "Old Value = " + FormatParameterValue(c, row)
+                            : "Old Expression = " + row.Expression + ", Value = " + FormatParameterValue(c, row)
+                    );
+                    yield return CadPrompt.ForString("Enter expression").AllowingSpaces();
+
+                    if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                    {
                         yield break;
                     }
 
-                    c.Write("Old Expression = " + row.Expression + ", Value = " + FormatParameterValue(c, row));
-                    yield return CadPrompt.ForString("Enter expression").AllowingSpaces();
                     Report(c, CadParameters.Edit(c.Document, name, c.Input.Text));
                     break;
                 case "Rename":
-                    yield return CadPrompt.ForString("Enter parameter name").AllowingSpaces();
-                    name = c.Input.Text;
-                    yield return CadPrompt.ForString("Enter new name").AllowingSpaces();
-                    Report(c, CadParameters.Rename(c.Document, name, c.Input.Text));
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Enter old parameter name").AllowingSpaces();
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            yield break;
+                        }
+
+                        name = c.Input.Text.Trim();
+
+                        if (name.Length == 0)
+                        {
+                            yield break;
+                        }
+
+                        if (
+                            CadParameters
+                                .Rows(c.Document)
+                                .Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+                        )
+                        {
+                            break;
+                        }
+
+                        c.Write("Parameter with this name does not exist.");
+                    }
+
+                    string newName;
+
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Enter new parameter name").AllowingSpaces();
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            yield break;
+                        }
+
+                        newName = c.Input.Text.Trim();
+
+                        if (newName.Length == 0)
+                        {
+                            yield break;
+                        }
+
+                        if (!CadConstraintExpression.IsName(newName))
+                        {
+                            c.Write("Only alphanumeric names, starting with alpha characters, are allowed.");
+                            c.Write("Invalid parameter name: " + newName + ".");
+                            continue;
+                        }
+
+                        if (
+                            !string.Equals(name, newName, StringComparison.OrdinalIgnoreCase)
+                            && CadParameters
+                                .Rows(c.Document)
+                                .Any(r => string.Equals(r.Name, newName, StringComparison.OrdinalIgnoreCase))
+                        )
+                        {
+                            c.Write("Parameter with this name already exists.");
+                            continue;
+                        }
+
+                        break;
+                    }
+
+                    Report(c, CadParameters.Rename(c.Document, name, newName));
                     break;
                 case "Delete":
-                    yield return CadPrompt.ForString("Enter parameter name").AllowingSpaces();
-                    Report(c, CadParameters.Delete(c.Document, c.Input.Text));
+                    while (true)
+                    {
+                        yield return CadPrompt.ForString("Enter parameter name to delete").AllowingSpaces();
+
+                        if (c.Input.IsNone || c.Input.Kind != CadInputKind.Text)
+                        {
+                            yield break;
+                        }
+
+                        name = c.Input.Text.Trim();
+
+                        if (name.Length == 0)
+                        {
+                            yield break;
+                        }
+
+                        if (
+                            CadParameters
+                                .Rows(c.Document)
+                                .Any(r => string.Equals(r.Name, name, StringComparison.OrdinalIgnoreCase))
+                        )
+                        {
+                            break;
+                        }
+
+                        c.Write("Parameter with this name does not exist.");
+                    }
+
+                    Report(c, CadParameters.Delete(c.Document, name));
                     break;
                 case "?":
                     var rule = new string('-', 74);

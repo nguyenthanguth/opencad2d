@@ -192,7 +192,10 @@ namespace OpenCAD2D
             });
         }
 
-        /// <summary>Deletes a user parameter that no expression and no constraint uses.</summary>
+        /// <summary>
+        /// Deletes a user parameter. Any dependent parameter whose expression references it keeps its evaluated constant value
+        /// with an empty expression, matching AutoCAD 2021.
+        /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The name.</param>
         /// <returns>What came of it.</returns>
@@ -219,6 +222,9 @@ namespace OpenCAD2D
                 );
             }
 
+            CadConstraints.Evaluate(work.Set, out _);
+            bool touchedDimensions = false;
+
             foreach (CadParameter other in work.Set.Parameters)
             {
                 if (
@@ -228,9 +234,8 @@ namespace OpenCAD2D
                         .Exists(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase))
                 )
                 {
-                    return CadEditResult.Refuse(
-                        "The parameter " + name + " is used by the expression of " + other.Name + "."
-                    );
+                    other.Expression = string.Empty;
+                    touchedDimensions |= !other.IsUser;
                 }
             }
 
@@ -245,7 +250,21 @@ namespace OpenCAD2D
                     null
                 ),
             };
-            return document.ApplyEdit("PARAMETERS", planned, s => CadConstraints.Write(work));
+
+            if (touchedDimensions)
+            {
+                planned.AddRange(CadConstraints.DimensionRecords(work));
+            }
+
+            return document.ApplyEdit("PARAMETERS", planned, s =>
+            {
+                if (touchedDimensions)
+                {
+                    CadConstraints.RefreshDimensions(work);
+                }
+
+                CadConstraints.Write(work);
+            });
         }
 
         /// <summary>
@@ -322,7 +341,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The expression with each use of a name written as another.</summary>
-        private static string Renamed(string expression, string from, string to)
+        internal static string Renamed(string expression, string from, string to)
         {
             if (string.IsNullOrEmpty(expression))
             {

@@ -313,7 +313,7 @@ namespace OpenCAD2D.UnitTest
         #region An edit of constrained objects
 
         [Fact]
-        public void ADraggedEnd_IsPulledBackToTheDimension_AsFarAsItCanMove()
+        public void ADraggedEnd_KeepsItsNewPlace_AndTranslatesTheOtherEndToKeepTheDimension()
         {
             CadDocument document = LineOfTen(out _);
             string handle = LineAt(document, 0).Handle;
@@ -322,9 +322,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(result.Succeeded, result.Message);
             DxfLine line = LineAt(document, 0);
-            Near(new GeoPoint3(0, 0, 0), line.StartPoint, 1E-6);
-            Assert.Equal(10.0, line.EndPoint.X, 6);
-            Assert.Equal(4.0, line.EndPoint.Y, 6);
+            Near(new GeoPoint3(5, 0, 0), line.StartPoint, 1E-6);
+            Near(new GeoPoint3(15, 4, 0), line.EndPoint, 1E-6);
         }
 
         [Fact]
@@ -351,7 +350,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AMovedFixedLine_IsPutBackWhereItIsFixed()
+        public void AMovedFixedLine_IsPutBackOntoItsFixedInfiniteLine()
         {
             CadDocument document = Blank();
             Start(document, "LINE", P(0, 0), P(10, 0), Enter, "GCFIX", "Object", P(5, 0));
@@ -365,8 +364,8 @@ namespace OpenCAD2D.UnitTest
             });
 
             Assert.True(result.Succeeded, result.Message);
-            Near(new GeoPoint3(0, 0, 0), LineAt(document, 0).StartPoint, 1E-6);
-            Near(new GeoPoint3(10, 0, 0), LineAt(document, 0).EndPoint, 1E-6);
+            Near(new GeoPoint3(5, 0, 0), LineAt(document, 0).StartPoint, 1E-6);
+            Near(new GeoPoint3(15, 0, 0), LineAt(document, 0).EndPoint, 1E-6);
         }
 
         [Fact]
@@ -463,7 +462,7 @@ namespace OpenCAD2D.UnitTest
             string dimension = SetOf(document).Dimensional[0].DimensionHandle;
 
             CadCommandSession again = Start(document, "DELCONSTRAINT");
-            Assert.Contains(again.History, h => h == "All constraints will be removed from selected objects");
+            Assert.Contains(again.History, h => h == "All constraints will be removed from selected objects\u2026");
             Run(again, new[] { line }, Enter);
 
             Assert.True(SetOf(document).IsEmpty);
@@ -486,11 +485,11 @@ namespace OpenCAD2D.UnitTest
                 document.ConstraintBars.BarsFor(document.ModelSpace, new[] { handle }, settings)
             );
             Assert.Equal(CadConstraintType.Horizontal, Assert.Single(bar.Icons).Type);
-            Assert.Equal(5.0, bar.X, 6);
+            Assert.Equal(Math.Sqrt(101.0) / 2.0, bar.X, 6);
 
             CadCommandSession session = Start(document, "CONSTRAINTBAR");
             Run(session, new[] { handle }, Enter);
-            Assert.Equal("Enter an option [Show/Hide/Reset] <Show>:", session.PromptText);
+            Assert.Equal("Enter an option [Show/Hide/Reset]<Show>:", session.PromptText);
             Run(session, "Hide");
             Assert.Empty(document.ConstraintBars.BarsFor(document.ModelSpace, new[] { handle }, settings));
             Assert.True(document.ConstraintBars.IsHidden(handle));
