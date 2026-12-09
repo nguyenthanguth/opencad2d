@@ -1417,11 +1417,21 @@ namespace OpenCAD2D
         /// <summary>Gets whether the fill is a mask drawn in the background colour.</summary>
         public bool IsMask { get; }
 
+        /// <summary>
+        /// Gets or sets whether the fill is drawn only and ignored by picking, crossing, fence and spatial indexing
+        /// (as AutoCAD 2021 treats a filled MLINE's background fill, which does not select under crossing or pick).
+        /// </summary>
+        internal bool IsDisplayOnly { get; set; }
+
         /// <inheritdoc/>
         public override DisplayBox Bounds => _bounds;
 
         internal override DisplayItem2 Moved(double dx, double dy) =>
-            new DisplayFill2(Moved(_rings, dx, dy), IsMask, Style, Handle, Layer) { IsHatchFill = IsHatchFill };
+            new DisplayFill2(Moved(_rings, dx, dy), IsMask, Style, Handle, Layer)
+            {
+                IsHatchFill = IsHatchFill,
+                IsDisplayOnly = IsDisplayOnly,
+            };
 
         /// <inheritdoc/>
         public override double DistanceTo(double x, double y)

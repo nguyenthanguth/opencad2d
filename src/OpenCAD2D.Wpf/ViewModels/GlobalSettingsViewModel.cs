@@ -654,6 +654,7 @@ namespace OpenCAD2D.Wpf
             ["-LAYOUT"] = "Make, copy, rename, delete layouts; templates in and out",
             ["-LINETYPE"] = "Load and set linetypes, typed",
             ["-LWEIGHT"] = "Set the lineweight of new objects, typed",
+            ["-MLEDIT"] = "Edit multiline crosses, tees, corners and cuts, typed",
             ["-MTEXT"] = "Write paragraph text on the command line",
             ["-OSNAP"] = "Set the running object snaps, typed",
             ["-OVERKILL"] = "Delete duplicate and overlapping objects, typed",
