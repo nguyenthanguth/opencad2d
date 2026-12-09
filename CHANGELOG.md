@@ -4,6 +4,14 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `CHPROP` and `CHANGE` `Properties` `Annotative` (`Yes`/`No`) now set and clear `AcadAnnotative` extended data (and annotation scale contexts / `EnableAnnotationScale`) on `TEXT`, `MTEXT`, `ATTDEF`, `HATCH`, `DIMENSION`, `LEADER`, `MLEADER` and `TOLERANCE`, offer `<Yes>` when any selected object is annotative, and leave non-annotative kinds (such as `LINE` and `INSERT`) unchanged silently as AutoCAD 2021 does (`docs/presenter/editing.md`).
+
+- **FIXED.** Named-plot-style (`$PSTYLEMODE = 0`) drawings now support `ByBlock` (DXF group `380 = 1` without `390`) in `CHPROP`, `CHANGE` `Properties`, `Properties` palette (`CadProperties` / `CadPropertyEditor`) and `MATCHPROP`, copying and clearing groups `380` and `390` together (`docs/presenter/editing.md`).
+
+- **FIXED.** `CHPROP` and `CHANGE` `Properties` `PLotstyle` now match AutoCAD 2021 wording: prompt `Enter Plot Style or [?] <ByLayer>:`, `?` header `Plot Styles:` / `-----------------` with `ByLayer`, `ByBlock` and each named plot style on its own line, and `Unknown plot style.` on missing names (`docs/presenter/editing.md`).
+
+- **FIXED.** `SELECTSIMILAR` now compares entity plot styles (`ByLayer`, `ByBlock`, named entries) on named-plot-style drawings when `SELECTSIMILARMODE` bit `32` is set, and compares `MLINE` style names (DXF group `2`) when bit `64` (`Object style`) is set (`docs/presenter/editing.md`).
+
 - **FIXED.** `COPY`, `MIRROR`, `ROTATE` Copy and `SCALE` Copy now create a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description and preserved member order whenever every member of a selectable group is copied together (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects, writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
 - **FIXED.** `UNGROUP` and `GROUPEDIT` now write `Object is not a member of a group.`, loop `Select group or [Name]:` on non-member picks, accept hidden `Previous` (`Expects a point or ALL/Previous` / `Expects a point or Previous`), omit the trailing colon on `[Accept/Next] <Accept>`, and omit `<*A...>` when renaming an anonymous group (`docs/presenter/editing.md`).

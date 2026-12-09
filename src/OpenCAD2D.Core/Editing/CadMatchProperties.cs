@@ -243,18 +243,30 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The plot style of one object given to another of the same drawing: the handle of its entry of the dictionary of plot
-        /// style names (group 390), taken out where the source has none (ByLayer).
+        /// The plot style of one object given to another of the same drawing: group 380 (ByLayer none/0, ByBlock 1, dictionary
+        /// default 2, named 3) and the handle of its entry of the dictionary of plot style names (group 390).
         /// </summary>
         private static void PlotStyle(DxfEntity from, DxfEntity to)
         {
-            DxfFile file = to.Item.File;
-            string value = from.Item.File.CommonValueOf(from.Item, 390)?.Trim();
+            DxfFile source = from.Item.File;
+            string type = source.CommonValueOf(from.Item, 380)?.Trim();
+            string handle = source.CommonValueOf(from.Item, 390)?.Trim();
 
-            if (!string.Equals(value, file.CommonValueOf(to.Item, 390)?.Trim(), StringComparison.Ordinal))
+            if (type == "0")
             {
-                file.SetCommon(to.Item, 390, value);
+                type = null;
+                handle = null;
             }
+            else if (type == "1")
+            {
+                handle = null;
+            }
+            else if (!string.IsNullOrEmpty(handle) && string.IsNullOrEmpty(type))
+            {
+                type = "3";
+            }
+
+            CadPropertyEditor.WritePlotStyle(to, type, handle);
         }
 
         private static PropertyInfo Thickness(DxfEntity entity)

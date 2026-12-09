@@ -67,17 +67,20 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
+        /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader, a dimension, a leader or a tolerance.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
-            entity is DxfDBText text && !(entity is DxfAttributeReference)
+            entity is DxfDBText && !(entity is DxfAttributeReference)
             || entity is DxfMText
             || entity is DxfHatch
             || entity is DxfMLeader
-            || entity is DxfDimension;
+            || entity is DxfDimension
+            || entity is DxfLeader
+            || entity is DxfTolerance;
 
         /// <summary>
-        /// Makes an entity annotative at the scale of its space, as the palette's Annotative row and -HATCH ANnotative do: the
-        /// drawing's list given the scale where it has none. The reason it cannot be made, null where it was.
+        /// Makes an entity annotative at the scale of its space, as the palette's Annotative row, CHPROP/CHANGE Annotative
+        /// and -HATCH ANnotative do: the drawing's list given the scale where it has none. The reason it cannot be made, null
+        /// where it was.
         /// </summary>
         internal static string MakeAnnotative(DxfDatabase database, DxfEntity entity)
         {
@@ -86,6 +89,25 @@ namespace OpenCAD2D
                 if (!CanMakeAnnotative(entity))
                 {
                     return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
+                }
+
+                if (entity is DxfLeader || entity is DxfTolerance)
+                {
+                    if (!database.File.Supports(1021))
+                    {
+                        return "A DXF older than R2007 (AC1021) has no annotative objects: AutoCAD 2008, which saves R2007, brought them.";
+                    }
+
+                    entity.XData = new[]
+                    {
+                        new DxfTypedValue(1001, "AcadAnnotative"),
+                        new DxfTypedValue(1000, "AnnotativeData"),
+                        new DxfTypedValue(1002, "{"),
+                        new DxfTypedValue(1070, "1"),
+                        new DxfTypedValue(1070, "1"),
+                        new DxfTypedValue(1002, "}"),
+                    };
+                    return null;
                 }
 
                 bool isModel = !(entity.BlockName ?? string.Empty).StartsWith(
@@ -110,6 +132,26 @@ namespace OpenCAD2D
             {
                 return e.Message;
             }
+        }
+
+        /// <summary>
+        /// Sets or clears whether an entity is annotative, as the Properties palette and CHPROP/CHANGE Annotative do: null on
+        /// success, else the refusal.
+        /// </summary>
+        internal static string SetAnnotative(DxfDatabase database, DxfEntity entity, bool annotative)
+        {
+            if (!CanMakeAnnotative(entity))
+            {
+                return "A " + CadDocument.KindName(entity) + " is not made annotative here.";
+            }
+
+            if (!annotative)
+            {
+                entity.Annotative = DxfAnnotativeStates.False;
+                return null;
+            }
+
+            return entity.Annotative == DxfAnnotativeStates.True ? null : MakeAnnotative(database, entity);
         }
 
         private static string Objects(int count, string rest) =>

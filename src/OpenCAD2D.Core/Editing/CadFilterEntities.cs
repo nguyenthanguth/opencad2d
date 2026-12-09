@@ -233,7 +233,7 @@ namespace OpenCAD2D
         }
 
         // The first group of a code in an object held as an unknown entity of the DXF name, as text; null where it is not that or has none.
-        private static string Group(DxfEntity entity, string dxfName, int code)
+        internal static string Group(DxfEntity entity, string dxfName, int code)
         {
             if (!(entity is DxfUnknownEntity unknown) || unknown.DxfName != dxfName)
             {

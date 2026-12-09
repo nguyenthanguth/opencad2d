@@ -30,10 +30,10 @@ namespace OpenCAD2D
         /// <summary>The lineweight of the object.</summary>
         internal const int Lineweight = 16;
 
-        /// <summary>The plot style of the object; the presenter keeps no named plot style on an object, so all are alike.</summary>
+        /// <summary>The plot style of the object (ByLayer, ByBlock or named entry on STB drawings; ByColor on CTB drawings).</summary>
         internal const int PlotStyle = 32;
 
-        /// <summary>The style of a text, dimension, multileader or table.</summary>
+        /// <summary>The style of a text, dimension, multileader, table or multiline.</summary>
         internal const int ObjectStyle = 64;
 
         /// <summary>The name of a block of an insert, or the pattern of a hatch.</summary>
@@ -78,7 +78,7 @@ namespace OpenCAD2D
 
                 if (seed != null)
                 {
-                    keys.Add(KeyOf(seed, mode));
+                    keys.Add(KeyOf(seed, mode, document.Database));
                 }
             }
 
@@ -97,7 +97,7 @@ namespace OpenCAD2D
                 if (
                     !string.IsNullOrEmpty(entity.Handle)
                     && CanBePicked(document.Database, entity, hidden)
-                    && keys.Contains(KeyOf(entity, mode))
+                    && keys.Contains(KeyOf(entity, mode, document.Database))
                 )
                 {
                     found.Add(entity.Handle);
@@ -127,9 +127,9 @@ namespace OpenCAD2D
         /// The key two objects share when they are alike under a mode: the kind of the object and the value of each property the
         /// mode names, the linetype scale to nine places, names without regard to case.
         /// </summary>
-        internal static string KeyOf(DxfEntity entity, int mode)
+        internal static string KeyOf(DxfEntity entity, int mode, DxfDatabase database = null)
         {
-            var key = new StringBuilder(entity.GetType().Name);
+            var key = new StringBuilder(entity is DxfUnknownEntity unknown ? unknown.DxfName : entity.GetType().Name);
 
             if ((mode & Color) != 0)
             {
@@ -163,6 +163,16 @@ namespace OpenCAD2D
                 key.Append('\0').Append((int)entity.LineWeight);
             }
 
+            if ((mode & PlotStyle) != 0)
+            {
+                DxfDatabase db = database ?? entity.Item?.File?.Database;
+                string plotStyle =
+                    db == null || db.PlotStyleMode
+                        ? "BYCOLOR"
+                        : CadProperties.EntityPlotStyleText(db, entity).ToUpperInvariant();
+                key.Append('\0').Append(plotStyle);
+            }
+
             if ((mode & ObjectStyle) != 0)
             {
                 key.Append('\0').Append(StyleOf(entity).ToUpperInvariant());
@@ -176,7 +186,7 @@ namespace OpenCAD2D
             return key.ToString();
         }
 
-        /// <summary>The style an object is drawn in: its text style, dimension style, multileader style or table style; empty for an object with none.</summary>
+        /// <summary>The style an object is drawn in: its text style, dimension style, multileader style, table style or multiline style; empty for an object with none.</summary>
         private static string StyleOf(DxfEntity entity)
         {
             switch (entity)
@@ -195,6 +205,8 @@ namespace OpenCAD2D
                     return multileader.MLeaderStyle ?? string.Empty;
                 case DxfTable table:
                     return table.TableStyleName ?? string.Empty;
+                case DxfUnknownEntity mline when CadMlineEdit.IsMline(mline):
+                    return CadFilterEntities.Group(mline, "MLINE", 2) ?? string.Empty;
                 default:
                     return string.Empty;
             }
