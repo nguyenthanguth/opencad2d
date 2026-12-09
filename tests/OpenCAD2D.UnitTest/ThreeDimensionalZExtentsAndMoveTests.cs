@@ -351,5 +351,152 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, stretchedPline.Elevation, 6);
             Assert.Equal(15.0, stretchedPline.GetPoint2dAt(1).X, 6);
         }
+
+        [Fact]
+        public void MoveAndCopy_SnappedBaseFollowedByRelativePoint_PreservesZAndLastPoint()
+        {
+            CadDocument document = Blank();
+            var line = new DxfLine(new GeoPoint3(0.0, 0.0, 5.0), new GeoPoint3(10.0, 0.0, 5.0));
+            document.Database.ModelSpace.AppendEntity(line);
+            string handle = line.Handle;
+            document.Regen();
+            CadCommandSession session = Session(document);
+
+            DxfLine Current() => (DxfLine)document.FindEntity(handle);
+
+            // AutoCAD 2021 [A_SNAP_BASE_REL_SECOND]: endpoint snap on (0,0,5), then @10,0 keeps Z=5 and LASTPOINT=(10,0,5).
+            Assert.True(session.Feed("MOVE"));
+            Assert.True(session.FeedSelection(new[] { handle }));
+            Assert.True(session.Feed(string.Empty));
+            Assert.True(session.Feed(new CadSnapResult(CadSnapKind.Endpoint, new GeoPoint2(0.0, 0.0), handle), false));
+            Assert.True(session.Feed("@10,0"));
+            Assert.False(session.IsRunning);
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), Current().StartPoint);
+            AssertPoint3(new GeoPoint3(20.0, 0.0, 5.0), Current().EndPoint);
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), PointVar(session, "LASTPOINT"));
+
+            Run(session, "U");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 5.0), Current().StartPoint);
+
+            // COPY with snapped base on (0,0,5) then @10,0 also keeps Z=5.
+            Assert.True(session.Feed("COPY"));
+            Assert.True(session.FeedSelection(new[] { handle }));
+            Assert.True(session.Feed(string.Empty));
+            Assert.True(session.Feed(new CadSnapResult(CadSnapKind.Endpoint, new GeoPoint2(0.0, 0.0), handle), false));
+            Assert.True(session.Feed("@10,0"));
+            Assert.True(session.Feed(string.Empty));
+            Assert.False(session.IsRunning);
+            DxfLine[] lines = All<DxfLine>(document.ModelSpace).ToArray();
+            Assert.Equal(2, lines.Length);
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 5.0), lines[1].StartPoint);
+            AssertPoint3(new GeoPoint3(20.0, 0.0, 5.0), lines[1].EndPoint);
+
+            Run(session, "U");
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+
+            // AutoCAD 2021 [B_SNAP_BASE_ABS2D_SECOND]: snapped base at Z=5 then absolute 2D 20,0 drops to Z=0.
+            Assert.True(session.Feed("MOVE"));
+            Assert.True(session.FeedSelection(new[] { handle }));
+            Assert.True(session.Feed(string.Empty));
+            Assert.True(session.Feed(new CadSnapResult(CadSnapKind.Endpoint, new GeoPoint2(0.0, 0.0), handle), false));
+            Assert.True(session.Feed("20,0"));
+            Assert.False(session.IsRunning);
+            AssertPoint3(new GeoPoint3(20.0, 0.0, 0.0), Current().StartPoint);
+            AssertPoint3(new GeoPoint3(30.0, 0.0, 0.0), Current().EndPoint);
+        }
+
+        [Fact]
+        public void Stretch_DimLinearWithThreeDimensionalDisplacement_KeepsDimLineZ()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "DIMLINEAR", "0,0", "10,0", "5,5");
+            string handle = All<DxfRotatedDimension>(document.ModelSpace).Single().Handle;
+
+            DxfRotatedDimension Current() => (DxfRotatedDimension)document.FindEntity(handle);
+
+            // AutoCAD 2021 [F1_DIM_STRETCH14]: crossing around group 14 only keeps group 10 Z=0 while moving group 14 Z=3.
+            Run(session, "STRETCH", "C", "12,2", "8,-2", Enter, "5,0,3", Enter);
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), Current().XLine1Point);
+            AssertPoint3(new GeoPoint3(15.0, 0.0, 3.0), Current().XLine2Point);
+            AssertPoint3(new GeoPoint3(15.0, 5.0, 0.0), Current().DimLinePoint);
+
+            Run(session, "U");
+            AssertPoint3(new GeoPoint3(10.0, 0.0, 0.0), Current().XLine2Point);
+            AssertPoint3(new GeoPoint3(10.0, 5.0, 0.0), Current().DimLinePoint);
+
+            // AutoCAD 2021 [F2_DIM]: crossing around both group 10 and group 14 still keeps group 10 Z=0.
+            Run(session, "STRETCH", "C", "12,7", "8,-2", Enter, "5,0,3", Enter);
+            AssertPoint3(new GeoPoint3(15.0, 0.0, 3.0), Current().XLine2Point);
+            AssertPoint3(new GeoPoint3(15.0, 5.0, 0.0), Current().DimLinePoint);
+        }
+
+        [Fact]
+        public void Stretch_PartiallySelectedArcWithThreeDimensionalDisplacement_MovesCenterZ()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "ARC", "0,0", "5,5", "10,0");
+            string handle = All<DxfArc>(document.ModelSpace).Single().Handle;
+
+            DxfArc Current() => (DxfArc)document.FindEntity(handle);
+
+            // AutoCAD 2021 [E_ARC_STRETCH]: stretching end (10,0) by 5,0,3 gives C=(7.5, -3.125, 3), R=8.125, N=(0,0,1).
+            Run(session, "STRETCH", "C", "12,2", "8,-2", Enter, "5,0,3", Enter);
+            AssertPoint3(new GeoPoint3(7.5, -3.125, 3.0), Current().Center);
+            Assert.Equal(8.125, Current().Radius, 6);
+            AssertPoint3(
+                new GeoPoint3(0.0, 0.0, 1.0),
+                new GeoPoint3(Current().Normal.X, Current().Normal.Y, Current().Normal.Z)
+            );
+
+            Run(session, "U");
+            AssertPoint3(new GeoPoint3(5.0, 0.0, 0.0), Current().Center);
+            Assert.Equal(5.0, Current().Radius, 6);
+        }
+
+        [Fact]
+        public void ZoomExtents_TiltedBlockWithBulgedPolyline_PreservesArcZExtremes()
+        {
+            double expected = 5.0 / Math.Sqrt(2.0);
+
+            // Closed 2-bulge circle of radius 5 under normal (0,-1,1): Z range [-3.5355339, +3.5355339].
+            DxfDatabase closedDb = CadTemplate.CreateMetric();
+            var closedBlock = new DxfBlockTableRecord { Name = "ZBULGE_CLOSED", Units = closedDb.Insunits };
+            closedDb.BlockTable.Add(closedBlock);
+            var closedPoly = new DxfPolyline { Closed = true };
+            closedPoly.AddVertexAt(0, new GeoPoint2(0.0, 0.0), 1.0, 0.0, 0.0);
+            closedPoly.AddVertexAt(1, new GeoPoint2(10.0, 0.0), 1.0, 0.0, 0.0);
+            closedBlock.AppendEntity(closedPoly);
+            closedDb.ModelSpace.AppendEntity(
+                new DxfBlockReference(GeoPoint3.Origin, closedBlock) { Normal = new GeoVector3(0.0, -1.0, 1.0) }
+            );
+
+            CadDocument closedDoc = CadDocument.From(closedDb, "tilted-bulge-closed.dxf");
+            CadCommandSession closedSession = Session(closedDoc);
+            Run(closedSession, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0.0, -expected, -expected), PointVar(closedSession, "EXTMIN"));
+            AssertPoint3(new GeoPoint3(10.0, expected, expected), PointVar(closedSession, "EXTMAX"));
+
+            // Open upper semicircle (10,0) bulge 1 to (0,0) under normal (0,-1,1): Z range [0, +3.5355339].
+            DxfDatabase openDb = CadTemplate.CreateMetric();
+            var openBlock = new DxfBlockTableRecord { Name = "ZBULGE_OPEN", Units = openDb.Insunits };
+            openDb.BlockTable.Add(openBlock);
+            var openPoly = new DxfPolyline { Closed = false };
+            openPoly.AddVertexAt(0, new GeoPoint2(10.0, 0.0), 1.0, 0.0, 0.0);
+            openPoly.AddVertexAt(1, new GeoPoint2(0.0, 0.0), 0.0, 0.0, 0.0);
+            openBlock.AppendEntity(openPoly);
+            openDb.ModelSpace.AppendEntity(
+                new DxfBlockReference(GeoPoint3.Origin, openBlock) { Normal = new GeoVector3(0.0, -1.0, 1.0) }
+            );
+
+            string openPath = Path.Combine(_folder, "tilted-bulge-open.dxf");
+            openDb.Save(openPath);
+            CadDocument openDoc = CadDocument.Open(openPath);
+            CadCommandSession openSession = Session(openDoc);
+            Run(openSession, "ZOOM", "E");
+            AssertPoint3(new GeoPoint3(0.0, 0.0, 0.0), PointVar(openSession, "EXTMIN"));
+            AssertPoint3(new GeoPoint3(10.0, expected, expected), PointVar(openSession, "EXTMAX"));
+        }
     }
 }

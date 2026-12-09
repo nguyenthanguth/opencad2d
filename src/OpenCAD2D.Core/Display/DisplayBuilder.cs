@@ -3149,11 +3149,18 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        int count = polyline.NumberOfVertices;
+                        IReadOnlyList<object> wideShapes = polyline.GeometryOrOne(out object wideOne);
 
-                        for (int i = 0; i < count; i++)
+                        if (wideShapes == null)
                         {
-                            NotePointZ(polyline.GetPoint3dAt(i), frame);
+                            NoteShapeZ(wideOne, frame);
+                        }
+                        else
+                        {
+                            for (int i = 0; i < wideShapes.Count; i++)
+                            {
+                                NoteShapeZ(wideShapes[i], frame);
+                            }
                         }
                     }
 

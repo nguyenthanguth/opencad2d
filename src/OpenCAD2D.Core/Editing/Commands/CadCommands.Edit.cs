@@ -117,7 +117,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            GeoPoint3 from = P3(c.Input.Point, PointElevation(c));
+            GeoPoint3 from = InputPoint3(c);
             var from2 = new GeoPoint2(from.X, from.Y);
             var placed = new List<List<string>>();
             bool firstPrompt = true;
@@ -158,7 +158,7 @@ namespace OpenCAD2D
 
                 if (c.Input.IsPoint)
                 {
-                    GeoVector3 move = P3(c.Input.Point, PointElevation(c)) - from;
+                    GeoVector3 move = InputPoint3(c) - from;
                     placed.Add(Transform(c, c.Selected, GeoTransform3.Translation(move), true));
 
                     if (single)
@@ -2744,7 +2744,7 @@ namespace OpenCAD2D
 
             if (c.Input.IsPoint)
             {
-                GeoPoint3 from = P3(c.Input.Point, PointElevation(c));
+                GeoPoint3 from = InputPoint3(c);
                 var from2 = new GeoPoint2(from.X, from.Y);
                 CadPrompt second = CadPrompt.ForPoint(
                     "Specify second point or",
@@ -2754,14 +2754,8 @@ namespace OpenCAD2D
                 );
                 yield return preview == null
                     ? second
-                    : second.Previewing(
-                        CadPreview.Making(
-                            c,
-                            input => preview(new GeoVector3(input.Point.X - from.X, input.Point.Y - from.Y, 0.0)),
-                            true
-                        )
-                    );
-                result.Value = c.Input.IsPoint ? P3(c.Input.Point, PointElevation(c)) - from : AsDisplacement3(c, from);
+                    : second.Previewing(CadPreview.Making(c, input => preview(InputPoint3(c, input) - from), true));
+                result.Value = c.Input.IsPoint ? InputPoint3(c) - from : AsDisplacement3(c, from);
                 yield break;
             }
 
@@ -2789,7 +2783,7 @@ namespace OpenCAD2D
                 null,
                 Length(last.X) + ", " + Length(last.Y) + ", " + Length(last.Z)
             );
-            result.Value = c.Input.IsPoint ? AsDisplacement3(c, P3(c.Input.Point, PointElevation(c))) : last;
+            result.Value = c.Input.IsPoint ? AsDisplacement3(c, InputPoint3(c)) : last;
             Remember(c, result.Value.Value);
         }
 

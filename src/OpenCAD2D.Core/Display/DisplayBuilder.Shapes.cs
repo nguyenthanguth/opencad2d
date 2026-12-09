@@ -72,27 +72,11 @@ namespace OpenCAD2D
 
                     return;
                 case GeoPolylineArc3 chain:
-                {
-                    IReadOnlyList<GeoPoint3> vertices = chain.Vertices;
-
-                    for (int i = 0; i < vertices.Count; i++)
-                    {
-                        NotePointZ(vertices[i], frame);
-                    }
-
+                    NoteArcChainZ(chain.Vertices, chain.Bulges, chain, null, false, frame);
                     return;
-                }
                 case GeoPolygonArc3 polygon:
-                {
-                    IReadOnlyList<GeoPoint3> vertices = polygon.Vertices;
-
-                    for (int i = 0; i < vertices.Count; i++)
-                    {
-                        NotePointZ(vertices[i], frame);
-                    }
-
+                    NoteArcChainZ(polygon.Vertices, polygon.Bulges, null, polygon, true, frame);
                     return;
-                }
                 case GeoPolyline3 polyline:
                 {
                     IReadOnlyList<GeoPoint3> vertices = polyline.Vertices;
@@ -177,6 +161,43 @@ namespace OpenCAD2D
                     }
 
                     return;
+                }
+            }
+        }
+
+        private void NoteArcChainZ(
+            IReadOnlyList<GeoPoint3> vertices,
+            IReadOnlyList<double> bulges,
+            GeoPolylineArc3 chain,
+            GeoPolygonArc3 polygon,
+            bool closed,
+            Frame frame
+        )
+        {
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                NotePointZ(vertices[i], frame);
+            }
+
+            if (frame.Transform3D == null || bulges == null)
+            {
+                return;
+            }
+
+            int edges = closed ? vertices.Count : vertices.Count - 1;
+
+            for (int i = 0; i < edges && i < bulges.Count; i++)
+            {
+                if (bulges[i] == 0.0)
+                {
+                    continue;
+                }
+
+                GeoEdge3 edge = polygon != null ? polygon.GetEdgeAt(i) : chain.GetEdgeAt(i);
+
+                if (edge.IsArc)
+                {
+                    NoteShapeZ(edge.ToArc(), frame);
                 }
             }
         }

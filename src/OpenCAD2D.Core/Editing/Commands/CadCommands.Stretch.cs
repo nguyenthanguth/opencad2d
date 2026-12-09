@@ -467,22 +467,25 @@ namespace OpenCAD2D
 
                 case DxfRotatedDimension rotated:
                 {
+                    double dimLineZ = rotated.DimLinePoint.Z;
                     GeoVector3 step = by;
                     rotated.XLine1Point = held[0] ? rotated.XLine1Point + step : rotated.XLine1Point;
                     rotated.XLine2Point = held[1] ? rotated.XLine2Point + step : rotated.XLine2Point;
                     GeoPoint3 line = held[2] ? rotated.DimLinePoint + step : rotated.DimLinePoint;
 
-                    // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin.
+                    // The dimension line's point kept where AutoCAD 2021 keeps it, square across from the second origin,
+                    // preserving its Z (AutoCAD 2021 keeps group 10 Z unchanged when stretching 14 or 10+14 in 3D).
                     var square = new GeoVector3(-Math.Sin(rotated.Rotation), Math.Cos(rotated.Rotation), 0.0);
                     double off = (line - rotated.XLine2Point).X * square.X + (line - rotated.XLine2Point).Y * square.Y;
-                    rotated.DimLinePoint = rotated.XLine2Point + square * off;
+                    GeoPoint3 dimLine = rotated.XLine2Point + square * off;
+                    rotated.DimLinePoint = new GeoPoint3(dimLine.X, dimLine.Y, dimLineZ);
                     break;
                 }
 
                 case DxfArc arc:
                 {
                     var planar = new GeoVector2(by.X, by.Y);
-                    StretchArc(arc, held[0] ? planar : default, held[1] ? planar : default);
+                    StretchArc(arc, held[0] ? planar : default, held[1] ? planar : default, by.Z);
                     break;
                 }
                 case DxfViewport frame:
@@ -541,7 +544,7 @@ namespace OpenCAD2D
         /// chord kept, as AutoCAD 2021 stretches one: the arc of radius 10 from (100, 25) to (90, 35) whose start goes to
         /// (150, 25) keeps 2.929 and takes a radius of 159.37. An arc whose ends would meet moves whole by its start's move.
         /// </summary>
-        private static void StretchArc(DxfArc arc, GeoVector2 start, GeoVector2 end)
+        private static void StretchArc(DxfArc arc, GeoVector2 start, GeoVector2 end, double dz)
         {
             GeoPoint3 from = arc.StartPoint;
             GeoPoint3 to = arc.EndPoint;
@@ -557,7 +560,7 @@ namespace OpenCAD2D
 
             if (!(chord > 0.0) || !(reach > Tolerance.Default.EqualPoint))
             {
-                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, dz)));
                 return;
             }
 
@@ -583,14 +586,14 @@ namespace OpenCAD2D
                 || double.IsInfinity(centreY)
             )
             {
-                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, 0.0)));
+                arc.TransformBy(GeoTransform3.Translation(new GeoVector3(start.X, start.Y, dz)));
                 return;
             }
 
             var centre = new GeoPoint2(centreX, centreY);
             double startAngle = Math.Atan2(a.Y - centre.Y, a.X - centre.X);
             double endAngle = Math.Atan2(b.Y - centre.Y, b.X - centre.X);
-            arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z);
+            arc.Center = new GeoPoint3(centre.X, centre.Y, arc.Center.Z + dz);
             arc.Radius = radius;
 
             if (arc.Normal.Z < 0.0)

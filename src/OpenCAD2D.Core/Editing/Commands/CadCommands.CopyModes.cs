@@ -93,7 +93,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                GeoVector3 step = P3(c.Input.Point, PointElevation(c)) - from;
+                GeoVector3 step = InputPoint3(c) - from;
 
                 if (fit)
                 {
