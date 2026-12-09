@@ -680,6 +680,8 @@ namespace OpenCAD2D.Wpf
             ["ALIGN"] = "Move, turn and scale objects to others",
             ["AREA"] = "Area and perimeter of points or objects",
             ["ARRAY"] = "Copy objects in a grid, round or along a path",
+            ["-ARRAYCLOSE"] = "Save or discard in-place edits to an array source, typed",
+            ["ARRAYCLOSE"] = "Save or discard in-place edits to an array source",
             ["ARRAYEDIT"] = "Edit an associative array and its items",
             ["ARRAYPATH"] = "Copy objects along a path",
             ["ARRAYPOLAR"] = "Copy objects round a centre",

@@ -19,6 +19,9 @@ namespace OpenCAD2D
         // The session key shared by ARRAYASSOCIATIVITY, MainViewModel settings sync and the ASsociative option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH.
         internal const string ArrayAssociativityKey = "arrayassociativity";
 
+        // The session key of ARRAYTYPE (0 = Rectangular, 1 = Path, 2 = Polar), shared by SETVAR/AutoLISP and ARRAY's default type.
+        internal const string ArrayTypeKey = "arraytype";
+
         // The most rows, columns, items or levels an array takes, as AutoCAD 2021 refuses more.
         private const double MostItems = 32767.0;
 
@@ -59,10 +62,15 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            int lastType = (int)Kept(c.Session, ArrayTypeKey, 0.0);
+            string defaultType =
+                lastType == 1 ? "Path"
+                : lastType == 2 ? "Polar"
+                : "Rectangular";
             yield return CadPrompt.ForKeyword(
                 "Enter array type",
                 new[] { "Rectangular", "PAth", "POlar" },
-                "Rectangular"
+                defaultType
             );
 
             IEnumerable<CadPrompt> rest =
@@ -124,6 +132,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> RectangularArray(CadCommandContext c)
         {
+            c.Remember(ArrayTypeKey, 0.0);
             var associative = new Ref<bool> { Value = StartAssociative(c, "Rectangular") };
             GeoAabb3 box = Extents(c, c.Selected);
             int columns = 4;
@@ -293,12 +302,12 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Unit cell"))
                         {
-                            yield return CadPrompt.ForPoint("Specify first corner");
+                            yield return CadPrompt.ForPoint("Specify first corner point of unit cell");
 
                             if (c.Input.IsPoint)
                             {
                                 GeoPoint2 corner = c.Input.Point;
-                                yield return CadPrompt.ForPoint("Specify other corner", corner);
+                                yield return CadPrompt.ForPoint("Specify opposite corner", corner);
 
                                 if (c.Input.IsPoint)
                                 {
@@ -431,6 +440,7 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> PolarArray(CadCommandContext c)
         {
+            c.Remember(ArrayTypeKey, 2.0);
             var associative = new Ref<bool> { Value = StartAssociative(c, "Polar") };
             GeoAabb3 box = Extents(c, c.Selected);
             var basePoint = box.IsEmpty
@@ -575,7 +585,7 @@ namespace OpenCAD2D
 
                     if (distance.Value.HasValue)
                     {
-                        step = distance.Value.Value;
+                        step = step < 0.0 ? -Math.Abs(distance.Value.Value) : Math.Abs(distance.Value.Value);
                         fillExpression.Value = null;
                     }
 
@@ -838,21 +848,33 @@ namespace OpenCAD2D
             {
                 c.Remember("array.typed.polar", 1.0);
                 GeoPoint2 basePoint = ClassicPolarBasePoint(c, c.SelectedInOrder());
+                bool baseChosen = false;
 
                 while (true)
                 {
-                    yield return CadPrompt.ForPoint("Specify center point of array", null, new[] { "Base" });
+                    yield return CadPrompt.ForPoint(
+                        "Specify center point of array",
+                        null,
+                        baseChosen ? null : new[] { "Base" }
+                    );
 
-                    if (!c.Input.Is("Base"))
+                    if (baseChosen || !c.Input.Is("Base"))
                     {
                         break;
                     }
 
-                    yield return CadPrompt.ForPoint("Specify base point of objects");
-
-                    if (c.Input.IsPoint)
+                    while (true)
                     {
-                        basePoint = c.Input.Point;
+                        yield return CadPrompt.ForPoint("Specify the base point of objects");
+
+                        if (c.Input.IsPoint)
+                        {
+                            basePoint = c.Input.Point;
+                            baseChosen = true;
+                            break;
+                        }
+
+                        c.Write("Invalid point.");
                     }
                 }
 
@@ -1013,7 +1035,9 @@ namespace OpenCAD2D
 
             int rows = asked.Value ?? 1;
 
-            foreach (CadPrompt prompt in WholeCount(c, "Enter the number of columns (|||)", "1", asked))
+            foreach (
+                CadPrompt prompt in WholeCount(c, "Enter the number of columns (|||)", "1", asked, withoutColon: true)
+            )
             {
                 yield return prompt;
             }
@@ -1519,7 +1543,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string message,
             string offered,
-            Ref<int?> result
+            Ref<int?> result,
+            bool withoutColon = false
         )
         {
             const string refused = "Requires an integer between 1 and 32767.";
@@ -1527,7 +1552,14 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForInteger(message, null, offered).Refusing(refused);
+                CadPrompt prompt = CadPrompt.ForInteger(message, null, offered).Refusing(refused);
+
+                if (withoutColon)
+                {
+                    prompt.WithoutColon();
+                }
+
+                yield return prompt;
 
                 if (c.Input.Kind != CadInputKind.Number)
                 {

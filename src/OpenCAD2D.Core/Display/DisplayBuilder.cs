@@ -2071,7 +2071,8 @@ namespace OpenCAD2D
                 }
             }
 
-            BlockContent content = ordered == null ? null : new BlockContent(ordered, IsAnonymous(block));
+            BlockContent content =
+                ordered == null ? null : new BlockContent(ordered, IsAnonymous(block), IsAnonymousU(block));
 
             if (handle != null)
             {
@@ -2111,19 +2112,35 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether a block is an anonymous <c>*U</c> block (as associative arrays and dynamic blocks use).</summary>
+        private static bool IsAnonymousU(DxfBlockTableRecord block)
+        {
+            try
+            {
+                return block.Name != null && block.Name.StartsWith("*U", StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         /// <summary>The entities of a block in the order they are drawn, and whether each is shown, worked out the first time an INSERT meets it.</summary>
         private sealed class BlockContent
         {
-            public BlockContent(IReadOnlyList<DxfEntity> entities, bool isAnonymous)
+            public BlockContent(IReadOnlyList<DxfEntity> entities, bool isAnonymous, bool isAnonymousU)
             {
                 Entities = entities;
                 Shown = new sbyte[entities.Count];
                 IsAnonymous = isAnonymous;
+                IsAnonymousU = isAnonymousU;
             }
 
             public IReadOnlyList<DxfEntity> Entities { get; }
 
             public bool IsAnonymous { get; }
+
+            public bool IsAnonymousU { get; }
 
             /// <summary>For each entity 1 where it is shown, -1 where it is hidden (group 60), 0 until known.</summary>
             public sbyte[] Shown { get; }
@@ -3249,7 +3266,15 @@ namespace OpenCAD2D
                     // The snap Insertion takes the point of an INSERT of the space itself, not of one nested in a block.
                     if (frame.RootHandle == null && forcedHandle == null)
                     {
-                        GeoPoint3 at = read ? placing.Position : reference.Position;
+                        DxfBlockTableRecord targetBlock = read ? placing.Block : reference.BlockTableRecord;
+                        GeoPoint3 at =
+                            _database != null
+                            && targetBlock != null
+                            && ContentOf(targetBlock)?.IsAnonymousU == true
+                            && reference.GetPersistentReactorIds().Count > 0
+                            && CadArrays.TryPolarOrigin(_database, reference, out GeoPoint3 polarOrigin)
+                                ? reference.BlockTransform.Transform(polarOrigin)
+                                : (read ? placing.Position : reference.Position);
                         list.AddInsertionPoint(handle, frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
                     }
 

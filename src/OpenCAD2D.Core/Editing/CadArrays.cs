@@ -20,6 +20,7 @@ namespace OpenCAD2D
     internal static partial class CadArrays
     {
         internal const string BodyType = "ACDBASSOCARRAYACTIONBODY";
+        internal const string ModifyBodyType = "ACDBASSOCARRAYMODIFYACTIONBODY";
         private const int InsertStatus = int.MinValue;
 
         private static readonly string[] Classes =
@@ -30,6 +31,12 @@ namespace OpenCAD2D
             "ACDBASSOCARRAYACTIONBODY|AcDbAssocArrayActionBody",
             "ACDBASSOCVERTEXACTIONPARAM|AcDbAssocVertexActionParam",
             "ACDBASSOCEDGEACTIONPARAM|AcDbAssocEdgeActionParam",
+        };
+
+        private static readonly string[] ModifyClasses =
+        {
+            "ACDBASSOCARRAYMODIFYACTIONBODY|AcDbAssocArrayModifyActionBody",
+            "ACDBASSOCARRAYMODIFYPARAMETERS|AcDbAssocArrayModifyParameters",
         };
 
         private static readonly string[] ParameterClasses =
@@ -46,11 +53,14 @@ namespace OpenCAD2D
             internal DxfItem Body;
             internal List<DxfItem> Dependencies = new List<DxfItem>();
             internal List<DxfItem> Parameters = new List<DxfItem>();
+            internal string OuterBlockHandle;
+            internal string SourceBlockHandle;
             internal string InsertHandle;
             internal DxfItem InsertDependency;
             internal string PathHandle;
             internal DxfItem PathDependency;
             internal DxfItem ProfileEdge;
+            internal List<DxfItem> ModifyActions = new List<DxfItem>();
         }
 
         /// <summary>Whether the drawing holds an associative network, so that an array may be there.</summary>
@@ -120,8 +130,90 @@ namespace OpenCAD2D
         private static Record Read(DxfFile file, DxfItem action)
         {
             var record = new Record { Action = action };
+            CollectOwned(file, action, record);
 
-            foreach (DxfTypedValue group in action.Groups)
+            if (record.Body == null)
+            {
+                return null;
+            }
+
+            // R2010 (AC1024) stores action parameters under AcDbAssocParamBasedActionBody on the body instead of the action.
+            if (record.Parameters.Count == 0)
+            {
+                CollectOwned(file, record.Body, record);
+            }
+
+            // Collect any ACDBASSOCARRAYMODIFYACTIONBODY actions referenced by overridden items.
+            var seenModify = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfTypedValue group in record.Body.Groups)
+            {
+                if (group.TypeCode != 330)
+                {
+                    continue;
+                }
+
+                string h = group.Value.Trim();
+
+                if (h == "0" || !seenModify.Add(h))
+                {
+                    continue;
+                }
+
+                DxfItem modBody = file.ObjectItem(h);
+
+                if (modBody == null || modBody.IsRemoved || modBody.Type != ModifyBodyType)
+                {
+                    continue;
+                }
+
+                DxfItem modAction = file.ObjectItem(file.OwnerOf(modBody) ?? string.Empty);
+
+                if (modAction != null && !modAction.IsRemoved && modAction.Type == "ACDBASSOCACTION")
+                {
+                    record.ModifyActions.Add(modAction);
+                }
+            }
+
+            // The dependencies as AutoCAD writes them: the path (of a linked path array only), the block of items, the source block, and
+            // last the INSERT, which carries the status AutoCAD gives it (an INSERT is no object, so it is told by that).
+            foreach (DxfItem dependency in record.Dependencies)
+            {
+                int at = CadCenterMarks.Start(dependency.Groups, "AcDbAssocDependency");
+
+                if (
+                    at >= 0
+                    && at + 6 < dependency.Groups.Count
+                    && dependency.Groups[at + 6].Value.Trim() == InsertStatus.ToString(CultureInfo.InvariantCulture)
+                )
+                {
+                    record.InsertHandle = ObjectOf(dependency);
+                    record.InsertDependency = dependency;
+                }
+            }
+
+            if (record.InsertDependency != null)
+            {
+                if (record.Dependencies.Count == 4)
+                {
+                    record.PathDependency = record.Dependencies[0];
+                    record.PathHandle = ObjectOf(record.PathDependency);
+                    record.OuterBlockHandle = ObjectOf(record.Dependencies[1]);
+                    record.SourceBlockHandle = ObjectOf(record.Dependencies[2]);
+                }
+                else if (record.Dependencies.Count == 3)
+                {
+                    record.OuterBlockHandle = ObjectOf(record.Dependencies[0]);
+                    record.SourceBlockHandle = ObjectOf(record.Dependencies[1]);
+                }
+            }
+
+            return record.InsertHandle == null ? null : record;
+        }
+
+        private static void CollectOwned(DxfFile file, DxfItem owner, Record record)
+        {
+            foreach (DxfTypedValue group in owner.Groups)
             {
                 if (group.TypeCode != 360)
                 {
@@ -152,36 +244,6 @@ namespace OpenCAD2D
                         break;
                 }
             }
-
-            if (record.Body == null)
-            {
-                return null;
-            }
-
-            // The dependencies as AutoCAD writes them: the path (of a path array only), the block of items, the source block, and
-            // last the INSERT, which carries the status AutoCAD gives it (an INSERT is no object, so it is told by that).
-            foreach (DxfItem dependency in record.Dependencies)
-            {
-                int at = CadCenterMarks.Start(dependency.Groups, "AcDbAssocDependency");
-
-                if (
-                    at >= 0
-                    && at + 6 < dependency.Groups.Count
-                    && dependency.Groups[at + 6].Value.Trim() == InsertStatus.ToString(CultureInfo.InvariantCulture)
-                )
-                {
-                    record.InsertHandle = ObjectOf(dependency);
-                    record.InsertDependency = dependency;
-                }
-            }
-
-            if (record.InsertDependency != null && record.Dependencies.Count == 4)
-            {
-                record.PathDependency = record.Dependencies[0];
-                record.PathHandle = ObjectOf(record.PathDependency);
-            }
-
-            return record.InsertHandle == null ? null : record;
         }
 
         /// <summary>The handle of the object a dependency is on: the first 330 after the group 90 that follows its flags.</summary>
@@ -243,59 +305,28 @@ namespace OpenCAD2D
                 file.AddClass(parts[0], parts[1], 1025);
             }
 
+            bool r2010 = CadCenterMarks.IsR2010(database);
             DxfItem network = CadCenterMarks.EnsureNetwork(database, space.Block, out _);
             int index = CadCenterMarks.ActionsOf(network).Count + 1;
 
-            // The action first and empty, so that what it owns can name it; written whole at the end.
+            // The action and body first and empty, so that what they own can name them; written whole at the end.
             DxfItem action = file.AddObject("ACDBASSOCACTION", null, b =>
             {
                 b.Group(330, network.Handle);
                 b.Group(100, "AcDbAssocAction");
             });
-
-            // The body: the kind of parameters, the items, and the transformation of the INSERT.
-            var body = new CadCenterMarks.Gs();
-            body.G(330, action.Handle);
-            body.G(100, "AcDbAssocActionBody");
-            body.G(90, 2);
-            body.G(100, "AcDbAssocArrayActionBody");
-            body.G(90, 1);
-            body.G(1, ParametersName(array.Kind));
-            body.G(90, 0);
-            body.G(90, items.Count);
-            body.G(1, "AcDbAssocArrayItem");
-
-            foreach (CadArrayItem item in items)
+            DxfItem bodyItem = file.AddObject(BodyType, null, b =>
             {
-                body.G(100, "AcDbAssocArrayItem");
-                body.G(90, 0);
-                body.G(90, item.Index);
-                body.G(90, item.Row);
-                body.G(90, item.Level);
+                b.Group(330, action.Handle);
+                b.Group(100, "AcDbAssocActionBody");
+            });
 
-                if (item.IsTranslation)
-                {
-                    body.G(90, 8);
-                    body.P(11, item.Matrix[0, 3], item.Matrix[1, 3], item.Matrix[2, 3]);
-                }
-                else
-                {
-                    body.G(90, 12);
-                    Matrix(body, item.Matrix);
-                }
-
-                body.G(330, item.Handle ?? "0");
-            }
-
-            Matrix(body, insert.BlockTransform);
-            DxfItem bodyItem = file.AddObject(BodyType, null, body.Emit);
-
-            // The dependencies, in the order AutoCAD writes them: the path, the block of items, the source block, the INSERT.
+            // The dependencies, in the order AutoCAD writes them: the path (if linked), the block of items, the source block, the INSERT.
             var dependencies = new List<string>();
             int order = 0;
             string pathDependency = null;
 
-            if (array.Kind == CadArrayKind.Path)
+            if (array.Kind == CadArrayKind.Path && !array.PathUnlinked && array.Path?.Item != null)
             {
                 pathDependency = AddDependency(file, action, array.Path, 1, 0, 0, ++order);
                 dependencies.Add(pathDependency);
@@ -308,31 +339,136 @@ namespace OpenCAD2D
             string insertDependency = AddDependency(file, action, insert, 1, 1, InsertStatus, ++order);
             dependencies.Add(insertDependency);
 
+            // Emit ACDBASSOCARRAYMODIFYACTIONBODY actions for any individually replaced items.
+            var modifyActions = new List<string>();
+            var replacedGroups = new List<KeyValuePair<DxfBlockTableRecord, List<CadArrayItem>>>();
+
+            foreach (CadArrayItem item in items)
+            {
+                item.ModifyBodyHandle = null;
+
+                if (item.Erased || item.ReplacementBlock == null)
+                {
+                    continue;
+                }
+
+                int existing = replacedGroups.FindIndex(g => ReferenceEquals(g.Key, item.ReplacementBlock));
+
+                if (existing >= 0)
+                {
+                    replacedGroups[existing].Value.Add(item);
+                }
+                else
+                {
+                    replacedGroups.Add(
+                        new KeyValuePair<DxfBlockTableRecord, List<CadArrayItem>>(
+                            item.ReplacementBlock,
+                            new List<CadArrayItem> { item }
+                        )
+                    );
+                }
+            }
+
+            if (replacedGroups.Count > 0)
+            {
+                foreach (string name in ModifyClasses)
+                {
+                    string[] parts = name.Split('|');
+                    file.AddClass(parts[0], parts[1], 1025);
+                    file.CountClass(parts[0]);
+                }
+
+                string prevBlockDep = blockDependency;
+                int nextActionIndex = index;
+
+                foreach (KeyValuePair<DxfBlockTableRecord, List<CadArrayItem>> group in replacedGroups)
+                {
+                    string modActionHandle = WriteModifyAction(
+                        file,
+                        network,
+                        ++nextActionIndex,
+                        block,
+                        group.Key,
+                        group.Value,
+                        ref prevBlockDep,
+                        r2010
+                    );
+                    modifyActions.Add(modActionHandle);
+                }
+            }
+
             // The parameters: base normal, origin, base point, and the profile edge of a row angle or a path.
+            string paramOwner = r2010 ? bodyItem.Handle : action.Handle;
+            GeoPoint3 origin = array.Kind == CadArrayKind.Polar ? array.Origin : GeoPoint3.Origin;
             var parameters = new List<string>();
-            parameters.Add(VertexParameter(file, action, "BaseNormal", 0.0, 0.0, 1.0));
-            parameters.Add(VertexParameter(file, action, "Origin", 0.0, 0.0, 0.0));
+            parameters.Add(VertexParameter(file, paramOwner, "BaseNormal", 0.0, 0.0, 1.0, r2010));
+            parameters.Add(VertexParameter(file, paramOwner, "Origin", origin.X, origin.Y, origin.Z, r2010));
 
             if (array.Kind == CadArrayKind.Path)
             {
-                parameters.Add(ProfileParameter(file, action, array, pathDependency));
-                parameters.Add(VertexParameter(file, action, "basePoint", 0.0, 0.0, 0.0));
+                parameters.Add(ProfileParameter(file, paramOwner, array, pathDependency, r2010));
+                parameters.Add(VertexParameter(file, paramOwner, "basePoint", 0.0, 0.0, 0.0, r2010));
             }
             else
             {
-                parameters.Add(VertexParameter(file, action, "basePoint", 0.0, 0.0, 0.0));
+                parameters.Add(VertexParameter(file, paramOwner, "basePoint", 0.0, 0.0, 0.0, r2010));
 
                 if (array.Kind == CadArrayKind.Rectangular && Math.Abs(array.RowAngle) > 1E-12)
                 {
-                    parameters.Add(ProfileParameter(file, action, array, null));
+                    parameters.Add(ProfileParameter(file, paramOwner, array, null, r2010));
                 }
             }
+
+            List<KeyValuePair<string, object>> values = Values(array);
+
+            // The body: optional R2010 AcDbAssocParamBasedActionBody, then the kind of parameters, the items, and the INSERT transform.
+            var body = new CadCenterMarks.Gs();
+            body.G(5, bodyItem.Handle);
+            body.G(330, action.Handle);
+            body.G(100, "AcDbAssocActionBody");
+            body.G(90, r2010 ? 1 : 2);
+
+            if (r2010)
+            {
+                body.G(100, "AcDbAssocParamBasedActionBody");
+                body.G(90, 0);
+                body.G(90, 0);
+                body.G(90, parameters.Count);
+
+                foreach (string handle in parameters)
+                {
+                    body.G(360, handle);
+                }
+
+                body.G(90, 0);
+                body.G(90, values.Count);
+
+                foreach (KeyValuePair<string, object> value in values)
+                {
+                    Value(body, value.Key, value.Value);
+                }
+            }
+
+            body.G(100, "AcDbAssocArrayActionBody");
+            body.G(90, 1);
+            body.G(1, ParametersName(array.Kind));
+            body.G(90, 0);
+            body.G(90, items.Count);
+            body.G(1, "AcDbAssocArrayItem");
+
+            foreach (CadArrayItem item in items)
+            {
+                EmitArrayItem(body, item);
+            }
+
+            Matrix(body, insert.BlockTransform);
+            file.ReplaceTail(bodyItem, 0, body);
 
             var whole = new CadCenterMarks.Gs();
             whole.G(5, action.Handle);
             whole.G(330, network.Handle);
             whole.G(100, "AcDbAssocAction");
-            whole.G(90, 2);
+            whole.G(90, r2010 ? 1 : 2);
             whole.G(90, 0);
             whole.G(330, network.Handle);
             whole.G(360, bodyItem.Handle);
@@ -345,26 +481,172 @@ namespace OpenCAD2D
                 whole.G(360, handle);
             }
 
-            whole.G(90, 0);
-            whole.G(90, parameters.Count);
-
-            foreach (string handle in parameters)
+            if (!r2010)
             {
-                whole.G(360, handle);
-            }
+                whole.G(90, 0);
+                whole.G(90, parameters.Count);
 
-            whole.G(90, 0);
-            List<KeyValuePair<string, object>> values = Values(array);
-            whole.G(90, values.Count);
+                foreach (string handle in parameters)
+                {
+                    whole.G(360, handle);
+                }
 
-            foreach (KeyValuePair<string, object> value in values)
-            {
-                Value(whole, value.Key, value.Value);
+                whole.G(90, 0);
+                whole.G(90, values.Count);
+
+                foreach (KeyValuePair<string, object> value in values)
+                {
+                    Value(whole, value.Key, value.Value);
+                }
             }
 
             file.ReplaceTail(action, 0, whole);
             CadCenterMarks.List(file, network, 360, action.Handle);
+
+            foreach (string modHandle in modifyActions)
+            {
+                CadCenterMarks.List(file, network, 360, modHandle);
+            }
+
             return Read(file, action);
+        }
+
+        private static void EmitArrayItem(CadCenterMarks.Gs body, CadArrayItem item)
+        {
+            body.G(100, "AcDbAssocArrayItem");
+            body.G(90, 0);
+            body.G(90, item.Index);
+            body.G(90, item.Row);
+            body.G(90, item.Level);
+            bool hasMatrix = !item.IsTranslation;
+            int flags = (hasMatrix ? 12 : 8) | (item.Erased ? 1 : 0) | (item.ModifyBodyHandle != null ? 16 : 0);
+            body.G(90, flags);
+
+            if (!hasMatrix)
+            {
+                body.P(11, item.Matrix[0, 3], item.Matrix[1, 3], item.Matrix[2, 3]);
+            }
+            else
+            {
+                Matrix(body, item.Matrix);
+            }
+
+            body.G(330, item.Handle ?? "0");
+
+            if (item.ModifyBodyHandle != null)
+            {
+                body.G(330, item.ModifyBodyHandle);
+            }
+        }
+
+        private static string WriteModifyAction(
+            DxfFile file,
+            DxfItem network,
+            int index,
+            DxfBlockTableRecord outerBlock,
+            DxfBlockTableRecord replacementBlock,
+            List<CadArrayItem> items,
+            ref string prevBlockDep,
+            bool r2010
+        )
+        {
+            DxfItem modAction = file.AddObject("ACDBASSOCACTION", null, b =>
+            {
+                b.Group(330, network.Handle);
+                b.Group(100, "AcDbAssocAction");
+            });
+            DxfItem modBody = file.AddObject(ModifyBodyType, null, b =>
+            {
+                b.Group(330, modAction.Handle);
+                b.Group(100, "AcDbAssocActionBody");
+            });
+
+            foreach (CadArrayItem item in items)
+            {
+                item.ModifyBodyHandle = modBody.Handle;
+            }
+
+            string blockDep = AddDependency(file, modAction, outerBlock.Item, 1, 1, 0, 1, prevBlockDep);
+            prevBlockDep = blockDep;
+            string repDep = AddDependency(file, modAction, replacementBlock.Item, 1, 0, 0, 2);
+            string baseParam = VertexParameter(
+                file,
+                r2010 ? modBody.Handle : modAction.Handle,
+                "basePoint",
+                0.0,
+                0.0,
+                0.0,
+                r2010
+            );
+
+            var body = new CadCenterMarks.Gs();
+            body.G(5, modBody.Handle);
+            body.G(330, modAction.Handle);
+            body.G(100, "AcDbAssocActionBody");
+            body.G(90, r2010 ? 1 : 2);
+
+            if (r2010)
+            {
+                body.G(100, "AcDbAssocParamBasedActionBody");
+                body.G(90, 0);
+                body.G(90, 0);
+                body.G(90, 1);
+                body.G(360, baseParam);
+                body.G(90, 0);
+                body.G(90, 0);
+            }
+
+            body.G(100, "AcDbAssocArrayActionBody");
+            body.G(90, 1);
+            body.G(1, "AcDbAssocArrayModifyParameters");
+            body.G(90, 0);
+            body.G(90, items.Count);
+            body.G(1, "AcDbAssocArrayItem");
+
+            foreach (CadArrayItem item in items)
+            {
+                EmitArrayItem(body, item);
+            }
+
+            Matrix(body, GeoTransform3.Identity);
+            body.G(100, "AcDbAssocArrayModifyActionBody");
+            body.G(90, 0);
+            body.G(90, items.Count);
+
+            foreach (CadArrayItem item in items)
+            {
+                body.G(90, item.Index);
+                body.G(90, item.Row);
+                body.G(90, item.Level);
+            }
+
+            file.ReplaceTail(modBody, 0, body);
+
+            var whole = new CadCenterMarks.Gs();
+            whole.G(5, modAction.Handle);
+            whole.G(330, network.Handle);
+            whole.G(100, "AcDbAssocAction");
+            whole.G(90, r2010 ? 1 : 2);
+            whole.G(90, 0);
+            whole.G(330, network.Handle);
+            whole.G(360, modBody.Handle);
+            whole.G(90, index);
+            whole.G(90, 2);
+            whole.G(90, 2);
+            whole.G(360, blockDep);
+            whole.G(360, repDep);
+
+            if (!r2010)
+            {
+                whole.G(90, 0);
+                whole.G(90, 1);
+                whole.G(360, baseParam);
+                whole.G(90, 0);
+                whole.G(90, 0);
+            }
+
+            file.ReplaceTail(modAction, 0, whole);
+            return modAction.Handle;
         }
 
         private static void Matrix(CadCenterMarks.Gs g, GeoTransform3 matrix)
@@ -390,12 +672,16 @@ namespace OpenCAD2D
             int first,
             int second,
             int status,
-            int order
+            int order,
+            string explicitPrevious = null
         )
         {
             DxfItem on = target is DxfItem item ? item : ((DxfEntity)target).Item;
             string handle = on.Handle;
-            string previous = target is DxfEntity entity ? LastDependency(file, entity) : "0";
+            string previous =
+                explicitPrevious != null ? explicitPrevious
+                : target is DxfEntity entity ? LastDependency(file, entity)
+                : "0";
             var g = new CadCenterMarks.Gs();
             g.G(330, action.Handle);
             g.G(100, "AcDbAssocDependency");
@@ -428,12 +714,25 @@ namespace OpenCAD2D
             return made.Handle;
         }
 
-        private static string VertexParameter(DxfFile file, DxfItem action, string name, double x, double y, double z)
+        private static string VertexParameter(
+            DxfFile file,
+            string ownerHandle,
+            string name,
+            double x,
+            double y,
+            double z,
+            bool r2010
+        )
         {
             var g = new CadCenterMarks.Gs();
-            g.G(330, action.Handle);
+            g.G(330, ownerHandle);
             g.G(100, "AcDbAssocActionParam");
-            g.G(90, 1);
+
+            if (!r2010)
+            {
+                g.G(90, 1);
+            }
+
             g.G(90, 0);
             g.G(1, name);
             g.G(100, "AcDbAssocSingleDependencyActionParam");
@@ -449,12 +748,23 @@ namespace OpenCAD2D
         /// The row profile: for a path array the path curve as an edge, held by the dependency on it; for a rectangular array
         /// the line from the origin along its column axis, which is how AutoCAD keeps a row axis angle.
         /// </summary>
-        private static string ProfileParameter(DxfFile file, DxfItem action, CadAssocArray array, string dependency)
+        private static string ProfileParameter(
+            DxfFile file,
+            string ownerHandle,
+            CadAssocArray array,
+            string dependency,
+            bool r2010
+        )
         {
             var g = new CadCenterMarks.Gs();
-            g.G(330, action.Handle);
+            g.G(330, ownerHandle);
             g.G(100, "AcDbAssocActionParam");
-            g.G(90, 1);
+
+            if (!r2010)
+            {
+                g.G(90, 1);
+            }
+
             g.G(90, 0);
             g.G(1, "RowProfile");
             g.G(100, "AcDbAssocSingleDependencyActionParam");
@@ -728,10 +1038,7 @@ namespace OpenCAD2D
                     Add("Radius", Length(a.Radius));
                     Add("StartAngle", Angle(a.StartAngle));
 
-                    if (a.Clockwise)
-                    {
-                        Add("Direction", 0);
-                    }
+                    Add("Direction", a.Clockwise ? 0 : 1);
 
                     if (!a.Rotate)
                     {

@@ -3589,15 +3589,16 @@ spacings and the origin and X axis of every item, and AUDIT found 0 errors in ea
 
 ARRAYRECT, ARRAYPOLAR and ARRAYPATH (and the Rectangular, Polar and PAth types of ARRAY) follow `ARRAYASSOCIATIVITY` (1 at
 the start, 0 or 1, kept in Global settings as `GlobalSettings.ArrayAssociativity` / `support.arrayAssociativity` across
-open drawings and restarts, undone by U as in AutoCAD 2021): at 1 they write
+open drawings and restarts, undone by U as in AutoCAD 2021) and update `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar, default `0`, session-scoped), which `ARRAY` uses as its default `<Rectangular>`/`<Path>`/`<Polar>` prompt: at 1 they write
 `Type = ...  Associative = Yes`, offer `Create associative array [Yes/No] <Yes>:` at `ASsociative` and make one associative
 array, as AutoCAD 2021 stores it; at 0 they write `Associative = No`, offer `<No>:` and make separate objects. Answering
 `ASsociative` `Yes` or `No` inside any of the three commands updates `ARRAYASSOCIATIVITY` immediately for subsequent arrays
 and open drawings. Counts that would push the total number of items past 100 000 (for instance 320 columns by 320 rows, or
 100 columns by 1 001 rows in ARRAYEDIT) are
 refused at the count prompt by asking the prompt again with no message, for both associative and non-associative arrays, as
-AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and always makes separate objects;
-it rejects rectangular or polar requests that would create more than `100 000` copies with AutoCAD's four-line `MaxArray`
+AutoCAD 2021 does. The classic `-ARRAY` command is unaffected by `ARRAYASSOCIATIVITY` and `ARRAYTYPE`, remembers its own
+last type (`<R>` or `<P>`), and always makes separate objects; for Polar arrays with `Rotate = No` and no `Base` point it uses the last selected object's reference point (line start, circle/arc/ellipse centre, polyline first vertex, text/block/point position, spline start), prompts `Specify the base point of objects:` (re-asking with `Invalid point.` on Enter) then `Specify center point of array:` after `Base`, omits the trailing colon on `Enter the number of columns (|||) <1>`,
+rejects rectangular or polar requests that would create more than `100 000` copies with AutoCAD's four-line `MaxArray`
 message (`Request rejected.` / `This would create approximately N objects,` / `exceeding the limit of 100000 objects imposed` /
 `by the MaxArray setting.`), asks `Angle between items (+=ccw, -=cw):` when a polar array has an item count and a fill angle
 of `0`, refuses Enter (`Requires valid numeric angle or second point.`) or a non-positive step after `ANGDIR`
@@ -3608,12 +3609,14 @@ objects selected are taken into it: model space holds one INSERT of an anonymous
 block (`*U1`) for each item, and the source block holds the objects as they lie from the base point. A rectangular array of a
 circle of radius 5 at (10, 10), 3 columns 20 apart and 4 rows 30 apart, is one INSERT at (10, 10) over 12 item INSERTs, the second
 at (0, 30) and the last at (40, 90), and the circle in `*U1` at (0, 0). The base point is the middle of the box of the objects (the
-INSERT of a rectangular array stands on it, a polar array's on its centre, a path array's at the origin of the drawing);
+INSERT of a rectangular array stands on it, while polar and path arrays place the INSERT at the drawing origin with a polar array's centre kept in its `Origin` vertex parameter, and a polar array's insertion grip and `INS` snap stand at that centre);
 the Base point option of ARRAYRECT, ARRAYPOLAR and ARRAYPATH (`Specify base point or [Key point] <centroid>:`) names
 another, and `Key point` picks the nearest constraint point (end, middle or centre) on one of the source objects
 (`Specify a key point on a source object as the base point:`, refusing picks on another object with
 `A key point on the source object of the array must be specified.` and picks on nothing with
-`No valid constraint point found.`). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR, ARRAYPATH
+`No valid constraint point found.`). `ARRAYRECT` `Spacing` `Unit cell` prompts `Specify first corner point of unit cell:` and
+`Specify opposite corner:`, and `ARRAYPATH` re-prompts `Select path curve:` on Enter, remembers its `Z direction` default (`<Yes>`/`<No>`),
+and updates `ItemSpacing` in `Divide` mode (`length / (items - 1)` on open paths, `length / items` on closed paths, and `length` for 1 item). Every count, spacing, angle and elevation prompt of ARRAYRECT, ARRAYPOLAR, ARRAYPATH
 and ARRAYEDIT offering `[Expression]`, `[EXpression]` or `[Expresson]` (spelt `[Expresson]` by AutoCAD 2021 at row elevation
 in all four commands, with `Expression` typed in full also accepted, and offering the current numeric row elevation as
 default on re-entry) asks `Enter expression<default>:` (or `Enter expression:` for column spacing in ARRAYRECT and
@@ -3621,12 +3624,11 @@ ARRAYEDIT) and evaluates arithmetic expressions and drawing parameters, refusing
 disallowed zero and negative values with AutoCAD 2021's messages. Under `ANGDIR 1`, `ARRAYPOLAR` and `ARRAYEDIT` `Angle between`
 refuse a positive typed angle (such as `30`, which turns clockwise) with `Value must be positive and nonzero.` and accept a
 negative typed angle (such as `-30`, placing items counter-clockwise), while `Fill angle` accepts both signs and `EXpression`
-angles stay counter-clockwise, matching AutoCAD 2021. The parameters live in the drawing's associative network, in an
-`ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (the parameters' class, each item's index, matrix and INSERT, and the INSERT's
+angles stay counter-clockwise, matching AutoCAD 2021; entering `Angle between` on a clockwise polar array preserves its CW direction, and a 1-item polar array keeps its fill angle in `FillAngle` and `LIST`. The parameters live in the drawing's associative network, in an
+`ACDBASSOCACTION` with an `ACDBASSOCARRAYACTIONBODY` (using R2013+ version 2 on `AC1027`+ and R2010 version 1 with `AcDbAssocParamBasedActionBody` on `AC1024`, reading both layouts; the parameters' class, each item's index, flags, matrix and INSERT, and the INSERT's
 own matrix), the values of the parameters by name (`Items`, `ItemSpacing`, `Rows`, `RowSpacing`, `RowElevation`, `Levels`,
-`LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius` and `StartAngle` for a polar one, `Direction` and
-`AlignItems` where they are not the defaults; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
-`PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a path array, the path curve, and
+`LevelSpacing`; `AxesAngle` for a rectangular array, `FillAngle`, `Radius`, `StartAngle`, explicit `Direction` (`1` CCW / `0` CW) and `AlignItems` when non-default for a polar one; `AlignItems`, `FillPath`, `MaintainZ`, `Orientation`, `TangentOrientationAngle`,
+`PathDirection` and `Method` for a path), dependencies on the two blocks, the INSERT and, for a linked path array, the path curve, and
 the vertex parameters `BaseNormal`, `Origin` and `basePoint` and the edge `RowProfile` (the path curve as a line, an arc, a circle,
 an ellipse, a spline or a chain of lines and arcs for a polyline; for a rectangular array whose rows are turned, the line along its column axis). A path that is
 no line, arc, circle, ellipse, planar polyline or valid spline says so and makes separate objects; so does a
@@ -3634,16 +3636,15 @@ drawing older than R2010, which holds no associations (`Associative arrays need 
 separate objects.`). Levels and the elevation between rows, which the separate copies leave out, are built in an associative
 array: two levels 7 apart and rows 4 higher put the item (0, 1, 1) of a rectangular array 25 along at (0, 25, 11).
 
-An associative array AutoCAD wrote is read back: kind, parameters, items and their matrices (the arrays of 34 DXF files of AutoCAD 2021's own
+An associative array AutoCAD wrote is read back (both R2010 `AC1024` and R2013+/R2018 layouts, including arrays with individually replaced or erased items): kind, parameters, items and their matrices (the arrays of 34 DXF files of AutoCAD 2021's own
 rectangular, polar and path arrays, with the row axis angle, clockwise and unrotated polar arrays with rows and levels, a path
 from its end, Divide, Align items off, the Vector and Normal tangents, and circle, arc and polyline paths, were read, and the
-items made again from the parameters were equal to AutoCAD's to a millionth). EXPLODE of an array breaks it into the source objects
-of each item, put where the item stands, and takes the objects out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
-the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a path array moved on its own is made plain,
+items made again from the parameters were equal to AutoCAD's to a millionth). `LIST` and `DBLIST` report associative arrays as `ARRAY` with AutoCAD 2021's Rectangular, Polar and Path property tables rather than `BLOCK REFERENCE`. EXPLODE of an array breaks it into the source (or per-item replacement) objects
+of each non-erased item, put where the item stands, and takes the objects (including any `ACDBASSOCARRAYMODIFYACTIONBODY` actions) out of the network; ERASE does the same; MOVE, ROTATE and SCALE of
+the INSERT keep the array (the matrix of the INSERT that the body keeps follows it; a linked path array moved on its own is made plain,
 as its items stand on the path, and one turned, scaled or mirrored together with its path too, while one moved together with its
-path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it (growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an array
-of its own, with blocks of its own, so that a change of the one leaves the other (a copy of a path array keeps its picture but is
-no longer tied to the path).
+path by a translation stays an array, its items written again on the path where it is); the path curve moved or stretched writes the array again along it (updating `Divide` `ItemSpacing` and growing or shrinking `FillPath` Measure item counts as the curve length changes); COPY and MIRROR make an associative array
+of their own, with blocks of their own, so that a change of the one leaves the other (a copy of a path array alone stores its curve inline in `RowProfile` without a path dependency, staying associative and editable with `ARRAYEDIT`).
 
 ARRAYEDIT asks `Select array:` (objects on locked layers say `1 was on a locked layer.`, any other non-array object says `Object selected is not an associative array.` and `1 was filtered out`,
 and it asks again), then offers the options of the array's kind until eXit or Enter, each change made at once (one undo step, the
@@ -3671,10 +3672,8 @@ a polar array edited to 8 filling 120 degrees are
 `No valid constraint point found.`) and leaves the items where they are (a rectangular array's INSERT moves to the point
 and the circle in `*U1` to (-40, -40) for the point (50, 50); a polar array's radius and start angle become the point's;
 a path array's source objects are held from the point, which the first item then puts on the path). REPlace asks `Select replacement objects:`, `Select base point
-of replacement objects or [Key Point] <centroid>:` and `Select an item in the array to replace or [Source objects]:`: Source
-objects puts the replacement in every item, held from the array's base point as the sources were, the replacement objects taken
-into the array. RESet makes the items again from the parameters. Source (editing the source objects in place, with ARRAYCLOSE),
-the replacement or erasure of a single item and the grips of an array are not built.
+of replacement objects or [Key Point] <centroid>:` and `Select an item in the array to replace or [Source objects]:`: picking individual array items replaces those items with a dedicated block recorded via `ACDBASSOCARRAYMODIFYACTIONBODY` (flags `24`/`28`), while `Source objects` puts the replacement in every unreplaced item, held from the array's base point as the sources were, with the replacement objects taken
+into the array. `RESet` restores all items to the main source block, clears per-item overrides and purges unreferenced replacement anonymous blocks. `Source` asks `Select item in array:`, checks out that item's source block into the drawing for in-place editing (`Enter ARRAYCLOSE to exit array editing state.`), and `ARRAYCLOSE` (saving immediately), `-ARRAYCLOSE` (`Save changes to array [Yes/No] <Yes>:`), or the Edit Reference panel's Save/Discard buttons write or discard the edits back into the source block (`Regenerating model.`). Multi-grip editing of an array is not built.
 
 Selecting one associative array shows the contextual Array tab (green, as the Table Cell tab is): Type, Columns (Items), Rows,
 Levels and Properties, with the count, the distance between and the total of each, the elevation between rows, Base Point (it

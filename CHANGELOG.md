@@ -13,6 +13,25 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `?` at group-name prompts (`GROUP`, `-GROUP`, `GROUPEDIT`, `UNGROUP`) now asks `Enter group name(s) to list <*>:` (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` and `GROUPEDIT` now write `Group <name> already exists.` without quotes, and `-GROUP` `REName` exits silently on existing names (`docs/presenter/editing.md`).
 - **FIXED.** `-GROUP` and `GROUPEDIT` `Add`/`Remove` now report existing-member duplicates immediately and show updated/remaining member totals from the second pick onward (`docs/presenter/editing.md`).
+- **NEW.** Added `ARRAYCLOSE` and `-ARRAYCLOSE` for `ARRAYEDIT` `Source`, also wired to the Edit Reference panel's Save and Discard buttons (`docs/presenter/editing.md`).
+- **NEW.** Added single-item `ARRAYEDIT` `REPlace` (`ACDBASSOCARRAYMODIFYACTIONBODY` flags `24`/`28` and `EXPLODE` support) (`docs/presenter/editing.md`).
+- **NEW.** `ARRAYEDIT` `RESet` now clears per-item overrides and purges unreferenced replacement `*U` blocks (`docs/presenter/editing.md`).
+- **FIXED.** Associative arrays in R2010 (`AC1024`) DXF drawings now read and write AutoCAD 2021's version-1 `AcDbAssocParamBasedActionBody` layout (`docs/presenter/editing.md`).
+- **FIXED.** Polar associative arrays now read and write the `Origin` vertex parameter so AutoCAD 2021 polar arrays keep their centre across `ARRAYEDIT`, `MOVE`, `Base point` and `LIST` (`docs/presenter/editing.md`).
+- **FIXED.** Polar associative arrays keep their grip and `INS` snap at the array centre rather than `(0, 0, 0)` (`docs/presenter/editing.md`).
+- **FIXED.** Counter-clockwise polar associative arrays now write explicit `Direction = 1` in DXF (`docs/presenter/editing.md`).
+- **FIXED.** `ARRAYPOLAR` and `ARRAYEDIT` `Angle between` now preserve clockwise (`CW`) direction (`docs/presenter/editing.md`).
+- **FIXED.** 1-item polar associative arrays now preserve `FillAngle` in DXF and `LIST` (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` and `DBLIST` now format Rectangular, Polar and Path associative arrays as `ARRAY` instead of `BLOCK REFERENCE` (`docs/presenter/editing.md`).
+- **FIXED.** `COPY` on an associative Path array alone now keeps the copy associative with an inline `RowProfile` curve (`docs/presenter/editing.md`).
+- **FIXED.** `ARRAYPATH` `Divide` now updates `ItemSpacing` across `ARRAYPATH`, `ARRAYEDIT`, path edits and the Array tab (`docs/presenter/editing.md`).
+- **FIXED.** Registered `ARRAYTYPE` (`0` Rectangular, `1` Path, `2` Polar) for `ARRAY`'s default type (`docs/presenter/editing.md`).
+- **FIXED.** `ARRAYPATH` now re-prompts `Select path curve:` on Enter and remembers its `Z direction` default (`docs/presenter/editing.md`).
+- **FIXED.** Aligned `ARRAYRECT` `Spacing` `Unit cell` and `-ARRAY` prompts with AutoCAD 2021, including re-prompting `Specify the base point of objects:` with `Invalid point.` on Enter (`docs/presenter/editing.md`).
+- **FIXED.** `COPY`, `MIRROR`, `ROTATE` Copy and `SCALE` Copy now create a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description and preserved member order whenever every member of a selectable group is copied together (`docs/presenter/editing.md`).
+- **FIXED.** `GROUP` now asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects, writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
+- **FIXED.** `UNGROUP` and `GROUPEDIT` now write `Object is not a member of a group.`, loop `Select group or [Name]:` on non-member picks, accept hidden `Previous` (`Expects a point or ALL/Previous` / `Expects a point or Previous`), omit the trailing colon on `[Accept/Next] <Accept>`, and omit `<*A...>` when renaming an anonymous group (`docs/presenter/editing.md`).
+- **FIXED.** `?` at group-name prompts (`GROUP`, `-GROUP`, `GROUPEDIT`, `UNGROUP`) now asks `Enter group name(s) to list <*>:`, `GROUP`/`GROUPEDIT` write `Group <name> already exists.` without quotes, `-GROUP REName` exits silently on existing names, and `-GROUP`/`GROUPEDIT` `Add`/`Remove` report existing-member duplicates and multi-pick member totals (`docs/presenter/editing.md`).
 - **FIXED.** `FILLET` and `CHAMFER` `Polyline` now report `N was/were parallel` for collinear vertices, and `CHAMFER` on two segments of one curve-fit polyline writes `Cannot chamfer polyline arc segments.` (`docs/presenter/editing.md`).
 - **CHANGED.** `CadUnits.Length` now formats lengths through `LispUnits.Rtos` (matching AutoCAD 2021 `rtos`, e.g. `0.125` at 2 places rounds half away from zero to `0.13`, and command defaults follow `UNITMODE`).
 - **FIXED.** `ZOOM Extents`/`All` now preserve 3D Z extents for tilted block references (including bulged `LWPOLYLINE` arcs) and external references attached at non-zero Z or tilted normals, and `-XREF` keeps typed 3D insertion Z (`docs/presenter/editing.md`).
