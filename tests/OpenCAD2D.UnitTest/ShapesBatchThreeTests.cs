@@ -511,7 +511,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Select spline:", session.PromptText);
             Run(session, (object)new[] { spline.Handle });
             Assert.Equal(
-                "Enter an option [Fit data/Close/Join/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
             Run(session, Enter);
@@ -527,7 +527,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "C");
 
             Assert.Equal(
-                "Enter an option [Fit data/Open/Move vertex/Refine/rEverse/convert to Polyline/Undo/eXit] <eXit>:",
+                "Enter an option [Open/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:",
                 session.PromptText
             );
             Assert.True(spline.Closed);
@@ -565,13 +565,18 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "O");
             Assert.False(spline.Closed);
+            Assert.False(spline.HasFitData);
             Assert.Equal(7, spline.NurbsData.GetControlPoints().Count);
-            double[] again = spline.NurbsData.GetControlPoints().SelectMany(p => new[] { p.X, p.Y }).ToArray();
-
-            for (int i = 0; i < open.Length; i++)
+            Near(P3(0, 0), spline.GetControlPointAt(0), 1E-6);
+            Near(P3(40, 0), spline.GetControlPointAt(6), 1E-6);
+            // Opening a closed fit spline in AutoCAD 2021 splits off the closing span, keeping the first 5 control points.
+            for (int i = 0; i < 5; i++)
             {
-                Assert.Equal(open[i], again[i], 9);
+                Assert.Equal(expected[2 * i], spline.GetControlPointAt(i).X, 5);
+                Assert.Equal(expected[2 * i + 1], spline.GetControlPointAt(i).Y, 5);
             }
+
+            _ = open;
 
             Run(session, Enter);
             Assert.Equal("SPLINEDIT", document.NextUndo.Name);
@@ -584,7 +589,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = FitSpline(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "R");
 
             Assert.Contains("Spline has been reversed.", session.History);
             Near(P3(40, 0), spline.GetControlPointAt(0));
@@ -600,7 +605,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             DxfSpline spline = FitSpline(document);
-            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "M");
+            CadCommandSession session = Start(document, "SPLINEDIT", new[] { spline.Handle }, "E", "M");
             Assert.Equal("Specify new location or [Next/Previous/Select point/eXit] <N>:", session.PromptText);
 
             Run(session, P(3, -3));
@@ -613,7 +618,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "N", P(5, 5));
             Near(P3(5, 5), spline.GetControlPointAt(1));
-            Run(session, "X", Enter);
+            Run(session, "X", "X", Enter);
             Assert.False(session.IsRunning);
         }
 

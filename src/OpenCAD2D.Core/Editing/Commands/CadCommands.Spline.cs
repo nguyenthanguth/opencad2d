@@ -10,6 +10,7 @@ namespace OpenCAD2D
     /// <summary>SPLINE in AutoCAD 2021's words: Method Fit or CV, Knots, Degree, Object, start and end Tangency, toLerance, Undo and Close.</summary>
     internal static partial class CadCommands
     {
+        private const double DefaultSplineFitTolerance = 1E-10;
         private static readonly string[] SplineKnotNames = { "Chord", "Square root", "Uniform" };
 
         /// <summary>
@@ -123,11 +124,21 @@ namespace OpenCAD2D
             GeoVector2? startTangent = null;
             GeoVector2? endTangent = null;
             double tolerance = 0.0;
+            bool toleranceSet = false;
 
             DxfSpline Made(IReadOnlyList<GeoPoint3> through, bool close, GeoVector2? closeTangent = null) =>
                 cv
                     ? ControlSpline(c, through, order, close)
-                    : FitSpline(c, through, parameters, tolerance, startTangent, endTangent, close, closeTangent);
+                    : FitSpline(
+                        c,
+                        through,
+                        parameters,
+                        toleranceSet ? tolerance : DefaultSplineFitTolerance,
+                        startTangent,
+                        endTangent,
+                        close,
+                        closeTangent
+                    );
 
             while (true)
             {
@@ -197,6 +208,7 @@ namespace OpenCAD2D
                         }
 
                         tolerance = c.Input.Number;
+                        toleranceSet = true;
                         break;
                     }
 

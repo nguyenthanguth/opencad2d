@@ -102,7 +102,7 @@ namespace OpenCAD2D
                     {
                         var three = (DxfPolyline3d)p;
 
-                        if (Pedit3dFrame(three).Count >= (three.Closed ? 3 : 2))
+                        if (Pedit3dFrame(three).Count >= 3)
                         {
                             three.SplineFit();
                         }

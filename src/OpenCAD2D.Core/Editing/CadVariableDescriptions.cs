@@ -244,6 +244,8 @@ namespace OpenCAD2D
             ["PLINEGEN"] = "1 runs the linetype along the whole polyline, 0 restarts it at each vertex.",
             ["PELLIPSE"] =
                 "0 makes ELLIPSE draw a true ellipse (and offers Arc); 1 draws a closed 16-vertex heavy 2D polyline of circular arcs.",
+            ["PLINECONVERTMODE"] =
+                "How PEDIT and SPLINEDIT convert a spline to a polyline: 0 linear segments, 1 arc segments.",
             ["PLINETYPE"] =
                 "Which kind of polyline PLINE makes: 0 the old kind, 1 the lightweight kind; 2 also converts an old one when it is opened.",
             ["PEDITACCEPT"] = "1 turns an object into a polyline when PEDIT is told to without asking, 0 asks first.",

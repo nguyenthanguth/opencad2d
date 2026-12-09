@@ -42,7 +42,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(All<DxfPolyline2d>(document.ModelSpace));
 
             Run(session, "PLINETYPE", joinedAt.ToString(), "JOIN", P(50, 0), Enter);
-            Assert.Equal("Select objects to join:", session.PromptText);
+            Assert.Equal("Select objects to join to source:", session.PromptText);
             Run(session, new[] { line }, Enter);
 
             Assert.Empty(All<DxfLine>(document.ModelSpace));

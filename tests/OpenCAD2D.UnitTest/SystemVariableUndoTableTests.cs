@@ -131,6 +131,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "PLOTTRANSPARENCYOVERRIDE", "2", 2, true };
             yield return new object[] { "SHOWPAGESETUPFORNEWLAYOUTS", "1", 1, true };
             yield return new object[] { "PEDITACCEPT", "1", 1, true };
+            yield return new object[] { "PLINECONVERTMODE", "1", 1, true };
             yield return new object[] { "PLINETYPE", "0", 0, true };
             yield return new object[] { "DIMCONTINUEMODE", "0", 0, true };
             yield return new object[] { "SPLMETHOD", "1", 1, true };
