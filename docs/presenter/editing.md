@@ -263,7 +263,10 @@ words, as AutoCAD mirrors it: "ABC" of txt.shx 2.5 high at the origin, inked to 
 193.333; one on the right of its baseline by the box from where its words start to its point, and one in the middle about
 its point. Where they are not read, the box of the words is the display's estimate. Turned over across its baseline, a
 text is turned about the middle of the ink of its words: "Q1" of arial.ttf 1.5 high, whose Q reaches below the baseline,
-about a line 0.705 above it rather than 0.75. At 1 a TEXT, an attribute definition and the attributes of an INSERT are
+about a line 0.705 above it rather than 0.75. A vertical SHX text keeps its column axis across an upright flip without
+shifting by horizontal ink asymmetry (`romans.shx` `"1"` at `(20, 40)` mirrored across `x = 40` stands at `(60, 40)`) and
+flips across its baseline about the vertical ink midpoint (`txt.shx` `"AB1"` height `10` at `(20, 40)` mirrored across
+`y = 30` stands at `(20, 60)`). At 1 a TEXT, an attribute definition and the attributes of an INSERT are
 mirrored in the drawing's plane: their normal stays (0, 0, 1) and they are written backwards (flag 2 of group 71), "ABC"
 at the origin mirrored across x = 100 standing at (200, 0) and across y = 100 at (0, 200) turned 180 degrees, never upside
 down. The attributes of an INSERT already mirrored, whose normal is (0, 0, -1), keep it and are written backwards too.

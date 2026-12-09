@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Vertical SHX text styles (`IsVertical`) now apply opcode 14 and stack top-to-bottom in the display (each newline column stepping right, width factor scaling X only, oblique slanting points by `y * tan(oblique)`, justification shifting along local Y while ignoring `VerticalMode`, and `%%u`/`%%o`/`%%k` mark lines omitted) so display bounds, `TextInk`, extents and picking all match AutoCAD 2021 (`docs/presenter/display.md`).
+- **FIXED.** `MIRROR` (`MIRRTEXT` 0 and 1) on vertical SHX text now keeps the column axis across upright flips and flips about the vertical ink midpoint across baseline flips, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Copying every member of a selectable group together (`COPY` including `Array`, `COPYTOLAYER`/`-COPYTOLAYER`, `MIRROR`, `ROTATE` Copy, `SCALE` Copy, grip copies, `CadEditor.Copy` and Remote copy) now creates a selectable anonymous group (`*A1`, `*A2`, ...) preserving member order (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now prompts `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).

@@ -256,8 +256,53 @@ namespace OpenCAD2D.Lisp
             // fall back to the document's built-in font measurers (TextInk / TextInkHeight / TextWidth / LayoutOf).
             if (entity is DxfDBText fallbackText)
             {
+                bool verticalStyle = document.IsVerticalShxText(fallbackText);
                 double left;
                 double right;
+
+                if (verticalStyle)
+                {
+                    if (!document.TextInk(fallbackText, out _, out left, out right) || right <= left)
+                    {
+                        double width = document.TextWidth(fallbackText);
+
+                        if (!(width > 0.0))
+                        {
+                            return false;
+                        }
+
+                        left = -width / 2.0;
+                        right = width / 2.0;
+                    }
+
+                    if (!document.TextInkHeight(fallbackText, out double vBottom, out double vTop) || vTop <= vBottom)
+                    {
+                        vBottom = -height;
+                        vTop = 0.0;
+                    }
+
+                    if (
+                        fallbackText.HorizontalMode == DxfTextHorizontalMode.TextCenter
+                        || fallbackText.HorizontalMode == DxfTextHorizontalMode.TextMid
+                    )
+                    {
+                        double mid = (vBottom + vTop) / 2.0;
+                        vBottom -= mid;
+                        vTop -= mid;
+                    }
+                    else if (fallbackText.HorizontalMode == DxfTextHorizontalMode.TextRight)
+                    {
+                        double shift = vBottom;
+                        vBottom -= shift;
+                        vTop -= shift;
+                    }
+
+                    box = new GeoAabb3(
+                        new GeoPoint3(pivot.X + left, pivot.Y + vBottom, 0.0),
+                        new GeoPoint3(pivot.X + right, pivot.Y + vTop, 0.0)
+                    );
+                    return true;
+                }
 
                 if (
                     fallbackText.HorizontalMode == DxfTextHorizontalMode.TextAlign

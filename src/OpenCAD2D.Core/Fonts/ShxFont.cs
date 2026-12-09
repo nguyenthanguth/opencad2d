@@ -24,17 +24,26 @@ namespace OpenCAD2D
     public sealed class ShxGlyph
     {
         internal ShxGlyph(double advance, IReadOnlyList<double[]> strokes)
-            : this(advance, strokes, Array.Empty<double>()) { }
+            : this(advance, strokes, Array.Empty<double>(), 0.0) { }
 
-        internal ShxGlyph(double advance, IReadOnlyList<double[]> strokes, IReadOnlyList<double> reach)
+        internal ShxGlyph(
+            double advance,
+            IReadOnlyList<double[]> strokes,
+            IReadOnlyList<double> reach,
+            double advanceY = 0.0
+        )
         {
             Advance = advance;
+            AdvanceY = advanceY;
             Strokes = strokes;
             Reach = reach;
         }
 
         /// <summary>Gets how far the letter moves the pen along the baseline, in the font's units: 6 for the A of txt.shx.</summary>
         public double Advance { get; }
+
+        /// <summary>Gets how far the letter moves the pen along y when laid out vertically, in the font's units: -9 for the A of txt.shx; nought for horizontal.</summary>
+        internal double AdvanceY { get; }
 
         /// <summary>Gets the strokes, each a polyline of x, y pairs in the font's units from the letter's start on the baseline; empty for a space.</summary>
         public IReadOnlyList<double[]> Strokes { get; }
@@ -79,6 +88,7 @@ namespace OpenCAD2D
 
         private readonly Dictionary<int, byte[]> _codes;
         private readonly Dictionary<int, ShxGlyph> _glyphs = new Dictionary<int, ShxGlyph>();
+        private readonly Dictionary<int, ShxGlyph> _verticalGlyphs = new Dictionary<int, ShxGlyph>();
         private readonly int[] _leads;
         private readonly int _cellWidth;
         private readonly int _cellHeight;
@@ -187,22 +197,27 @@ namespace OpenCAD2D
         /// <summary>Gets a letter of the font drawn into its strokes, drawn once and kept; null where the font has none of that number.</summary>
         /// <param name="number">The letter's number, as <see cref="Has"/> takes it.</param>
         /// <returns>The letter, or null.</returns>
-        public ShxGlyph GlyphOf(int number)
+        public ShxGlyph GlyphOf(int number) => GlyphOf(number, false);
+
+        /// <summary>Gets a letter of the font drawn horizontally or vertically (applying opcode 14 commands), drawn once and kept; null where the font has none of that number.</summary>
+        internal ShxGlyph GlyphOf(int number, bool vertical)
         {
             if (!Has(number))
             {
                 return null;
             }
 
-            lock (_glyphs)
+            Dictionary<int, ShxGlyph> cache = vertical ? _verticalGlyphs : _glyphs;
+
+            lock (cache)
             {
-                if (!_glyphs.TryGetValue(number, out ShxGlyph glyph))
+                if (!cache.TryGetValue(number, out ShxGlyph glyph))
                 {
                     var pen = new Pen();
-                    Draw(number, pen);
+                    Draw(number, pen, vertical);
                     pen.Lift();
-                    glyph = new ShxGlyph(pen.X, pen.Strokes.ToArray(), pen.Reach.ToArray());
-                    _glyphs.Add(number, glyph);
+                    glyph = new ShxGlyph(pen.X, pen.Strokes.ToArray(), pen.Reach.ToArray(), vertical ? pen.Y : 0.0);
+                    cache.Add(number, glyph);
                 }
 
                 return glyph;
@@ -403,7 +418,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Draws a shape where the pen stands, its pen put down first.</summary>
-        private void Draw(int number, Pen pen)
+        private void Draw(int number, Pen pen, bool vertical)
         {
             if (!_codes.TryGetValue(number, out byte[] c) || pen.Depth >= MostDepth)
             {
@@ -512,7 +527,7 @@ namespace OpenCAD2D
 
                             if (!skip && boxed && Kind == ShxFontKind.BigFont)
                             {
-                                Stretched(sub, pen, (sbyte)c[i + 2], (sbyte)c[i + 3], c[i + 4], c[i + 5]);
+                                Stretched(sub, pen, (sbyte)c[i + 2], (sbyte)c[i + 3], c[i + 4], c[i + 5], vertical);
                                 sub = 0;
                             }
 
@@ -522,7 +537,7 @@ namespace OpenCAD2D
 
                     if (!skip && sub != 0)
                     {
-                        Draw(sub, pen);
+                        Draw(sub, pen, vertical);
                     }
                 }
                 else if (code == 8)
@@ -671,7 +686,7 @@ namespace OpenCAD2D
                 }
                 else if (code == 14)
                 {
-                    skip = true;
+                    skip = !vertical;
                     continue;
                 }
 
@@ -686,7 +701,7 @@ namespace OpenCAD2D
         /// point, the font's cell stretched to the box, then the pen put back across where it stood and moved up as the shape
         /// moved it from the base point.
         /// </summary>
-        private void Stretched(int number, Pen pen, int x, int y, int width, int height)
+        private void Stretched(int number, Pen pen, int x, int y, int width, int height, bool vertical)
         {
             if (_cellWidth == 0 || _cellHeight == 0)
             {
@@ -713,7 +728,7 @@ namespace OpenCAD2D
             double baseY = pen.Y;
             pen.Across = nextAcross;
             pen.Upward = nextUpward;
-            Draw(number, pen);
+            Draw(number, pen, vertical);
             pen.Lift();
             pen.Across = across;
             pen.Upward = upward;
