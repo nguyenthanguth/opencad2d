@@ -71,7 +71,7 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether collinear objects that meet end to end are made one; true until set.</summary>
         public bool CombineEndToEnd { get; set; } = true;
 
-        /// <summary>Gets or sets whether associative objects are kept: kept as a setting, which the presenter does not act on, none of its objects being tied to others by OVERKILL's rules.</summary>
+        /// <summary>Gets or sets whether associative objects and objects tied to associative dimensions, hatches, arrays, center marks/lines or viewport clips are preserved unchanged; true until set.</summary>
         public bool MaintainAssociativity { get; set; } = true;
 
         /// <summary>Makes a copy.</summary>

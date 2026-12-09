@@ -138,7 +138,14 @@ namespace OpenCAD2D
                                 null,
                                 settings.Tolerance.ToString("0.000000", CultureInfo.InvariantCulture)
                             )
-                            .Refusing("Requires numeric value.");
+                            .AcceptingText();
+
+                        if (c.Input.Kind == CadInputKind.Text)
+                        {
+                            c.Write("Requires numeric value.");
+                            c.Write("The tolerance value must be numeric and non-negative.");
+                            continue;
+                        }
 
                         if (c.Input.Kind == CadInputKind.Number)
                         {
@@ -167,7 +174,7 @@ namespace OpenCAD2D
                         if (c.Input.Is("segment wiDth"))
                         {
                             yield return CadPrompt.ForKeyword(
-                                "Ignore polyline segment width",
+                                "Ignore segment widths",
                                 new[] { "Yes", "No" },
                                 settings.IgnorePolylineWidths ? "Yes" : "No"
                             );

@@ -3810,27 +3810,33 @@ OVERKILL asks for the objects and then shows the Delete Duplicate Objects dialog
 line: `Current settings: Tolerance=0.000001, Ignore=None, Optimize polylines=Yes, Combine partial overlap=Yes, Combine
 end-to-end=Yes` and `Enter an option to change [Done/Ignore/tOlerance/optimize Plines/combine parTial overlap/combine
 Endtoend/Associativity] <done>:`, each option asking its question (`Specify tolerance for object comparison precision
-<0.000001>:`, where a negative number writes `The tolerance value must be numeric and non-negative.` and asks again, `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`) and showing the settings again.
+<0.000001>:`, where a negative number writes `The tolerance value must be numeric and non-negative.` and non-numeric input writes `Requires numeric value.` followed by `The tolerance value must be numeric and non-negative.` before asking again; `Optimize segments within plines [segment wiDth/Break polyline/Yes/No] <Yes>:`, where `segment wiDth` asks `Ignore segment widths [Yes/No] <No>:`) and showing the settings again.
 The settings stay with the session ([`CadCommandSession.Overkill`](xref:OpenCAD2D.CadCommandSession.Overkill))
 from one run to the next. The run writes `1 duplicate(s) deleted` and, where overlaps or ends that meet are combined, `2
-overlapping object(s) or segment(s) deleted`. Two lines, arcs, circles or points of the same place and properties are
-duplicates, and the later in the drawing stays (a line drawn from the other end is the same line); two polylines of the same
-vertices, as drawn or reversed, are duplicates too. On one straight line or one circle, a line or arc within another is
+overlapping object(s) or segment(s) deleted`. Exact duplicate deletion covers lines, arcs, circles, points, lightweight
+and heavy 2D polylines, 3D polylines, `TEXT`, `ATTDEF`, `MTEXT`, `ELLIPSE`, `SPLINE` (including reversed), `INSERT`
+(matching attributes), `SOLID`, `3DFACE`, `TRACE`, `MLINE`, dimensions, `LEADER`, `MLEADER`, `HATCH` and `TOLERANCE`
+(while `RAY` and `XLINE` are left untouched, matching AutoCAD 2021), keeping the later object in drawing order (or the
+associative one when one of a duplicate pair is associative). On one straight line or one circle, a line or arc within another is
 deleted, those that overlap in part or meet end to end become one, the later of them stretched over the whole (lines from 0
 to 100, 50 to 150 and 200 to 250 and 250 to 300 become 0 to 150 and 200 to 300, and arcs of 300 to 40 degrees and 20 to 100
-one of 300 to 100); arcs that make a whole circle become a circle, and a circle holds the arcs of its own circle. A segment
-of a polyline takes part like a line: one deleted or combined with another is cut out of its polyline, which then is two
-(a polyline that doubles back on itself from (100, 0) to (50, 0) loses that segment and is two), and where a line lies on a
-segment the line goes and the polyline stays whole; two polylines overlapping on a segment lose it and a line of the whole
-takes its place. Repeated vertices go and consecutive collinear segments of a polyline join up in place
-((0, 0), (100, 0), (100, 0), (200, 0) becomes (0, 0), (200, 0)). The tolerance is the distance within which two points are
+one of 300 to 100); arcs that make a whole circle become a circle, and a circle holds the arcs of its own circle. Straight
+and bulged arc segments of lightweight and simple heavy 2D polylines take part like lines and arcs: one deleted or combined
+with another is cut out of its polyline, which then is two (a polyline that doubles back on itself from (100, 0) to (50, 0)
+or along a bulged arc loses that segment and is two), and where a line or arc lies on a segment the loose object goes and
+the polyline stays whole; two polylines overlapping on a straight or arc segment lose it and a line or arc of the whole
+takes its place. Repeated vertices go and consecutive same-direction collinear or co-circular segments of a polyline join
+up in place (`(0, 0), (100, 0), (100, 0), (200, 0)` becomes `(0, 0), (200, 0)`, and two 90° arcs of bulge `0.414214` join
+into one 180° arc of bulge `1.0`). The tolerance is the distance within which two points are
 one, and is half of it in each direction: of two parallel lines of one length 0.04 apart a tolerance of 0.1 deletes one and
 0.05 apart it does not. Ignore leaves the colour, layer, linetype, linetype scale, lineweight, thickness, transparency,
 plot style or material out of the comparison (`All` all of them), and the later object keeps its own. With partial overlaps
 off only exact duplicates go; with Optimize off polylines are compared whole; Break polylines off keeps a polyline whole
-(repeated vertices still go). The dialog has the same settings as boxes (the tolerance, the nine properties and the six
-options) and OK runs the command with them. Polyline arc segments are not compared by their parts, and associative objects
-are kept whatever the setting.
+(repeated vertices still go). When `Associativity` (`Maintain associative objects`) is Yes (the default), associative
+dimensions, associative hatches, associative arrays, center marks/lines and objects tied to them (or to viewport clips)
+are never deleted or altered, while plain duplicates of them still go; when No, they participate in combining and
+deduplication (preferring to keep the associative entity where one of a pair is plain). The dialog has the same settings
+as boxes (the tolerance, the nine properties and the six options) and OK runs the command with them.
 
 ### Drawing properties, hyperlinks, GROUPEDIT, ATTREDEF and MEASUREGEOM Quick
 
