@@ -157,7 +157,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.Execute("QSAVE");
 
                 // The format first, as SAVEAS asks it: Enter takes 2018, the DWG of AutoCAD 2018.
-                Assert.EndsWith("/Dxf/Template/Standards] <2018>:", model.Session.PromptText, StringComparison.Ordinal);
+                Assert.EndsWith("/Standards/DXF/Template] <2018>:", model.Session.PromptText, StringComparison.Ordinal);
                 model.Enter();
                 Assert.Equal("Save drawing as <Drawing1.dwg>:", model.Session.PromptText);
                 model.Execute(path);

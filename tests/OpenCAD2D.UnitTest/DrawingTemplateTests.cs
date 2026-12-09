@@ -162,7 +162,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void SaveAsTemplateWithFiledia0_AsksTheFile_TheDescriptionAndTheMeasurement_AndWritesADwgNamedDwt()
+        public void SaveAsTemplateWithFiledia0_AsksTheFileOnly_AndWritesADwgNamedDwt()
         {
             CadCommandSession session = NewDwg(out CadDocument document);
             string path = Path.Combine(_folder, "workshop");
@@ -172,30 +172,24 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Save drawing as <Drawing1.dwt>:", session.PromptText);
             Run(session, path);
 
-            Assert.Equal("Enter template description:", session.PromptText);
-            Run(session, "Workshop sheet A1, plan at 1:50");
-
-            Assert.Equal("Enter measurement [English/Metric] <Metric>:", session.PromptText);
-            Run(session, "English");
-
             Assert.False(session.IsRunning);
             Assert.Equal(path + ".dwt", document.FileName);
             Assert.Equal("AC1032", Magic(path + ".dwt"));
             Assert.Contains("Saved " + path + ".dwt.", session.History);
-            Assert.Equal("Workshop sheet A1, plan at 1:50", CadTemplate.DescriptionOf(path + ".dwt"));
+            Assert.Equal(string.Empty, CadTemplate.DescriptionOf(path + ".dwt"));
 
             DxfDatabase read = CadDrawingFile.Open(path + ".dwt");
-            Assert.Equal(DxfMeasurementValue.English, read.Measurement);
+            Assert.Equal(DxfMeasurementValue.Metric, read.Measurement);
             Assert.Single(read.ModelSpace.OfType<DxfLine>());
         }
 
         [Fact]
-        public void SaveAsTemplate_EnterForTheDescriptionAndTheMeasurement_KeepsNoDescriptionAndTheDrawingsOwn()
+        public void SaveAsTemplate_TypedWithExistingDwtExtension_KeepsNoDescriptionAndTheDrawingsOwnMeasurement()
         {
             CadCommandSession session = NewDwg(out CadDocument document);
             string path = Path.Combine(_folder, "plain.dwt");
 
-            Run(session, "SAVEAS", "T", path, Enter, Enter);
+            Run(session, "SAVEAS", "T", path);
 
             Assert.False(session.IsRunning);
             Assert.Equal(path, document.FileName);
@@ -212,7 +206,7 @@ namespace OpenCAD2D.UnitTest
             string dwgPath = Path.Combine(_folder, "other.dwg");
             string expectedDwg = dwgPath + ".dwt";
 
-            Run(session, "SAVEAS", "Template", dwgPath, Enter, "Metric");
+            Run(session, "SAVEAS", "Template", dwgPath);
 
             Assert.Equal(expectedDwg, document.FileName);
             Assert.True(File.Exists(expectedDwg));
@@ -221,7 +215,7 @@ namespace OpenCAD2D.UnitTest
             string dottedPath = Path.Combine(_folder, "tpl.v2");
             string expectedDotted = dottedPath + ".dwt";
 
-            Run(session, "SAVEAS", "Template", dottedPath, Enter, "Metric");
+            Run(session, "SAVEAS", "Template", dottedPath);
 
             Assert.Equal(expectedDotted, document.FileName);
             Assert.True(File.Exists(expectedDotted));
@@ -230,9 +224,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ADrawingSavedAsATemplate_KeepsItsDescription_WhenItIsSavedAgain()
         {
-            CadCommandSession session = NewDwg(out CadDocument document);
+            NewDwg(out CadDocument document);
             string path = Path.Combine(_folder, "again.dwt");
-            Run(session, "SAVEAS", "Template", path, "Keep me", "Metric");
+            document.SaveAsTemplate(path, "Keep me", true, null);
 
             document.Save();
 

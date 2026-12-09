@@ -400,6 +400,52 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void M4_QuickSelect_LeaderPropertiesIncludeAnnotativeScaleWhenAnnotativeLeaderReadFromDxf()
+        {
+            // AutoCAD 2021 (accoreconsole, pd1.utf8.txt): a LEADER with AcadAnnotative xdata read from DXF audits cleanly
+            // (0 errors) and LIST reports "Annotative: Yes". PropertiesOf("Leader") must merge Annotative scale when a
+            // plain LEADER precedes an annotative LEADER.
+            var db = new DxfDatabase("AC1027");
+            CadAnnotationScale.EnsureList(db);
+            // Register AcadAnnotative APPID via an erased temporary annotative text so the DXF is completely valid.
+            var reg = new DxfDBText { TextString = "tmp", Height = 2.5 };
+            db.ModelSpace.AppendEntity(reg);
+            reg.Annotative = DxfAnnotativeStates.True;
+            reg.Erase();
+
+            var plainLeader = new DxfLeader();
+            plainLeader.AppendVertex(new GeoPoint3(0, 0, 0));
+            plainLeader.AppendVertex(new GeoPoint3(10, 10, 0));
+            db.ModelSpace.AppendEntity(plainLeader);
+
+            var secondLeader = new DxfLeader();
+            secondLeader.AppendVertex(new GeoPoint3(0, 30, 0));
+            secondLeader.AppendVertex(new GeoPoint3(10, 40, 0));
+            db.ModelSpace.AppendEntity(secondLeader);
+
+            string dxfText = db.ToText();
+            int firstLeaderMarker = dxfText.IndexOf("AcDbLeader", StringComparison.Ordinal);
+            Assert.True(firstLeaderMarker >= 0);
+            int secondLeaderMarker = dxfText.IndexOf("AcDbLeader", firstLeaderMarker + 1, StringComparison.Ordinal);
+            Assert.True(secondLeaderMarker > firstLeaderMarker);
+            int nextEntity = dxfText.IndexOf("\n  0\n", secondLeaderMarker, StringComparison.Ordinal);
+            Assert.True(nextEntity > secondLeaderMarker);
+            string xdata = "\n1001\nAcadAnnotative\n1000\nAnnotativeData\n1002\n{\n1070\n     1\n1070\n     1\n1002\n}";
+            DxfDatabase parsed = DxfDatabase.Parse(dxfText.Insert(nextEntity, xdata));
+
+            var leaders = parsed.ModelSpace.OfType<DxfLeader>().ToList();
+            Assert.Equal(2, leaders.Count);
+            Assert.Equal(DxfAnnotativeStates.False, leaders[0].Annotative);
+            Assert.Equal(DxfAnnotativeStates.True, leaders[1].Annotative);
+
+            var quick = new CadQuickSelect(CadDocument.From(parsed, "m4-leader.dxf"));
+            var leaderProps = quick.PropertiesOf("Leader").ToList();
+            Assert.Contains("Annotative", leaderProps);
+            Assert.Contains("Annotative scale", leaderProps);
+            Assert.True(leaderProps.IndexOf("Annotative scale") > leaderProps.IndexOf("Annotative"));
+        }
+
+        [Fact]
         public void M6_Find_SkipsInvisibleAndXref_ReadsFormattedAndMeasuredDim_AndSearchesAttDefAndMLeaderBlock()
         {
             DxfDatabase db = BlankWithMLeaderStyle().Database;

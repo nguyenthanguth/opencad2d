@@ -850,7 +850,17 @@ namespace OpenCAD2D.UnitTest
 
             // 3. -PLOT and -EXPORT Pdf All layouts produce the exact same Display boxes for Layout1 and Layout2.
             Run(session, "FILEDIA", "0");
-            Run(session, "-PLOT", "N", "Layout1", Enter, Enter, Path.Combine(_folder, "p.pdf"), "N", "Y");
+            Run(
+                session,
+                "-PLOT",
+                "N",
+                "Layout1",
+                Enter,
+                CadPlotSettings.PdfDevice,
+                Path.Combine(_folder, "p.pdf"),
+                "N",
+                "Y"
+            );
             Assert.NotNull(plotted);
             Assert.Equal(l1Live.VisibleBox, plotted.Display);
 

@@ -109,21 +109,8 @@ namespace OpenCAD2D
                 world.Add(new GeoPoint2(point.X, point.Y));
             }
 
-            double area = SignedDoubleArea(world);
-
-            GeoVector2 side = world[1] - world[0];
-            double length = side.Length;
             var middle = new GeoPoint2((world[0].X + world[1].X) / 2.0, (world[0].Y + world[1].Y) / 2.0);
-            GeoVector2 across = default;
-
-            if (length > 0.0)
-            {
-                // The right of the way along the first side is outside a polygon that runs counter-clockwise, the left inside it.
-                double turn = (area > 0.0) != shape.IsInverted ? 1.0 : -1.0;
-                across = new GeoVector2(turn * side.Y / length, -turn * side.X / length);
-            }
-
-            add(CadGripKind.ClipFlip, middle, across);
+            add(CadGripKind.ClipFlip, middle, ClipFlipDirection(world, shape.IsInverted));
 
             foreach (GeoPoint2 point in world)
             {
@@ -158,46 +145,19 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("The reference has no clip boundary.");
             }
 
-            // The point dragged to lies in the plan at the height the grip stands at.
             GeoPoint3 now = insert.ClipPointInWorld(shape.Filter, shape.Vertices[vertex]);
 
-            if (!insert.TryClipPointOfWorld(shape.Filter, new GeoPoint3(to.X, to.Y, now.Z), out GeoPoint2 moved))
+            if (
+                !TryPlanClipVertices(
+                    insert,
+                    new[] { vertex },
+                    to - new GeoPoint2(now.X, now.Y),
+                    out List<GeoPoint2> boundary,
+                    out string refusal
+                )
+            )
             {
-                return CadEditResult.Refuse("The clip boundary cannot be moved in this plane.");
-            }
-
-            double least = Tolerance.Default.EqualPoint;
-            List<GeoPoint2> boundary;
-
-            if (shape.IsRectangle)
-            {
-                GeoPoint2 low = shape.Vertices[0];
-                GeoPoint2 high = shape.Vertices[2];
-                double x0 = vertex == 0 || vertex == 3 ? moved.X : low.X;
-                double x1 = vertex == 1 || vertex == 2 ? moved.X : high.X;
-                double y0 = vertex == 0 || vertex == 1 ? moved.Y : low.Y;
-                double y1 = vertex == 2 || vertex == 3 ? moved.Y : high.Y;
-
-                if (Math.Abs(x1 - x0) <= least || Math.Abs(y1 - y0) <= least)
-                {
-                    return CadEditResult.Refuse("Boundaries with zero area are not acceptable.");
-                }
-
-                boundary = new List<GeoPoint2>
-                {
-                    new GeoPoint2(Math.Min(x0, x1), Math.Min(y0, y1)),
-                    new GeoPoint2(Math.Max(x0, x1), Math.Max(y0, y1)),
-                };
-            }
-            else
-            {
-                boundary = new List<GeoPoint2>(shape.Vertices) { [vertex] = moved };
-                double area = SignedDoubleArea(boundary);
-
-                if (Math.Abs(area / 2.0) <= least)
-                {
-                    return CadEditResult.Refuse("Boundaries with zero area are not acceptable.");
-                }
+                return CadEditResult.Refuse(refusal);
             }
 
             return Reshape(document, handle, property, was, went, () =>
@@ -207,6 +167,113 @@ namespace OpenCAD2D
                 filter.SetPoints(shape.IsInverted ? Keyhole(written, filter, boundary) : boundary);
                 return true;
             });
+        }
+
+        private static bool TryPlanClipVertices(
+            DxfBlockReference insert,
+            IReadOnlyList<int> vertices,
+            GeoVector2 offset,
+            out List<GeoPoint2> boundary,
+            out string refusal
+        )
+        {
+            boundary = null;
+            refusal = null;
+            ClipShape shape = ReadClip(insert);
+
+            if (shape == null)
+            {
+                refusal = "The clip boundary cannot be moved.";
+                return false;
+            }
+
+            var movedMap = new Dictionary<int, GeoPoint2>(vertices.Count);
+
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                int v = vertices[i];
+
+                if (v < 0 || v >= shape.Vertices.Count)
+                {
+                    continue;
+                }
+
+                GeoPoint3 now = insert.ClipPointInWorld(shape.Filter, shape.Vertices[v]);
+
+                if (
+                    !insert.TryClipPointOfWorld(
+                        shape.Filter,
+                        new GeoPoint3(now.X + offset.X, now.Y + offset.Y, now.Z),
+                        out GeoPoint2 moved
+                    )
+                )
+                {
+                    refusal = "The clip boundary cannot be moved in this plane.";
+                    return false;
+                }
+
+                movedMap[v] = moved;
+            }
+
+            if (movedMap.Count == 0)
+            {
+                refusal = "The clip boundary cannot be moved.";
+                return false;
+            }
+
+            double least = Tolerance.Default.EqualPoint;
+
+            if (shape.IsRectangle)
+            {
+                GeoPoint2 low = shape.Vertices[0];
+                GeoPoint2 high = shape.Vertices[2];
+                double x0 =
+                    movedMap.TryGetValue(0, out GeoPoint2 p0) ? p0.X
+                    : movedMap.TryGetValue(3, out GeoPoint2 p3) ? p3.X
+                    : low.X;
+                double x1 =
+                    movedMap.TryGetValue(1, out GeoPoint2 p1) ? p1.X
+                    : movedMap.TryGetValue(2, out GeoPoint2 p2) ? p2.X
+                    : high.X;
+                double y0 =
+                    movedMap.TryGetValue(0, out GeoPoint2 q0) ? q0.Y
+                    : movedMap.TryGetValue(1, out GeoPoint2 q1) ? q1.Y
+                    : low.Y;
+                double y1 =
+                    movedMap.TryGetValue(2, out GeoPoint2 q2) ? q2.Y
+                    : movedMap.TryGetValue(3, out GeoPoint2 q3) ? q3.Y
+                    : high.Y;
+
+                if (Math.Abs(x1 - x0) <= least || Math.Abs(y1 - y0) <= least)
+                {
+                    refusal = "Boundaries with zero area are not acceptable.";
+                    return false;
+                }
+
+                boundary = new List<GeoPoint2>
+                {
+                    new GeoPoint2(Math.Min(x0, x1), Math.Min(y0, y1)),
+                    new GeoPoint2(Math.Max(x0, x1), Math.Max(y0, y1)),
+                };
+                return true;
+            }
+
+            boundary = new List<GeoPoint2>(shape.Vertices);
+
+            foreach (KeyValuePair<int, GeoPoint2> entry in movedMap)
+            {
+                boundary[entry.Key] = entry.Value;
+            }
+
+            double area = SignedDoubleArea(boundary);
+
+            if (Math.Abs(area / 2.0) <= least)
+            {
+                refusal = "Boundaries with zero area are not acceptable.";
+                return false;
+            }
+
+            return true;
         }
 
         /// <summary>Twice the signed area of a polygon, shifted by its first vertex so large coordinates do not cancel.</summary>
@@ -317,21 +384,67 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
-            if (!(document.FindEntity(handle) is DxfBlockReference insert))
+            DxfEntity entity = document.FindEntity(handle);
+
+            if (entity == null)
             {
                 return CadEditResult.Refuse("The drawing has no block reference " + handle + ".");
             }
 
-            if (CadLayerEditor.IsLocked(document.Database, insert.Layer))
+            if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
             {
                 return CadEditResult.Refuse("The object is on a locked layer.");
             }
 
-            IReadOnlyList<CadGrip> grips = Of(insert);
+            IReadOnlyList<CadGrip> grips = Shown(document, entity);
 
             if (gripIndex < 0 || gripIndex >= grips.Count || grips[gripIndex].Kind != CadGripKind.ClipFlip)
             {
                 return CadEditResult.Refuse("The grip is not the arrow of a clip boundary.");
+            }
+
+            if (entity is DxfRasterImage raster && !(raster is DxfWipeout))
+            {
+                if (!raster.IsClipInverted && !document.Database.File.Supports(1024))
+                {
+                    return CadEditResult.Refuse("Inverted image clipping requires R2010 or later.");
+                }
+
+                bool wasInverted = raster.IsClipInverted;
+                return Reshape(
+                    document,
+                    handle,
+                    "Grip " + gripIndex,
+                    wasInverted ? "Inside mode" : "Outside mode",
+                    wasInverted ? "Outside mode" : "Inside mode",
+                    () =>
+                    {
+                        ((DxfRasterImage)document.FindEntity(handle)).IsClipInverted = !wasInverted;
+                        return true;
+                    }
+                );
+            }
+
+            if (entity is DxfPdfUnderlay underlay)
+            {
+                bool wasInverted = underlay.IsClipInverted;
+                return Reshape(
+                    document,
+                    handle,
+                    "Grip " + gripIndex,
+                    wasInverted ? "Inside mode" : "Outside mode",
+                    wasInverted ? "Outside mode" : "Inside mode",
+                    () =>
+                    {
+                        ((DxfPdfUnderlay)document.FindEntity(handle)).IsClipInverted = !wasInverted;
+                        return true;
+                    }
+                );
+            }
+
+            if (!(entity is DxfBlockReference insert))
+            {
+                return CadEditResult.Refuse("The drawing has no block reference " + handle + ".");
             }
 
             ClipShape shape = ReadClip(insert);

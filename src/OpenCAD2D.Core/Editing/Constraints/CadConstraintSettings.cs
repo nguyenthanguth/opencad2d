@@ -97,6 +97,9 @@ namespace OpenCAD2D
         /// <summary>PARAMETERCOPYMODE: what a copy of constrained objects keeps; kept as AutoCAD keeps it.</summary>
         public int CopyMode { get; set; } = 1;
 
+        /// <summary>CONSTRAINTRELAX: whether constraints are temporarily relaxed (0 or 1); writable via AutoLISP setvar as in AutoCAD 2021.</summary>
+        internal int Relax { get; set; }
+
         /// <summary>The bar transparency of the Geometric tab, in percent.</summary>
         public int Transparency { get; set; } = 50;
 
@@ -177,6 +180,8 @@ namespace OpenCAD2D
                     return CadConstraintType.Vertical;
                 case CadGeoKind.Tangent:
                     return CadConstraintType.Tangent;
+                case CadGeoKind.Smooth:
+                    return CadConstraintType.Smooth;
                 case CadGeoKind.Symmetric:
                     return CadConstraintType.Symmetric;
                 default:

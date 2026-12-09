@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D.Wpf
@@ -15,14 +16,20 @@ namespace OpenCAD2D.Wpf
     /// </summary>
     internal static class GripShapes
     {
-        internal static readonly Brush DefaultBrush = Solid(0x3D9BFF);
-        internal static readonly Brush DefaultCustomBrush = Solid(0x00BFFF);
-        internal static readonly Brush HotBrush = Solid(0xF85149);
+        internal const int DefaultGripRgb = 0x3D9BFF;
+        internal const int DefaultCustomRgb = 0x00BFFF;
+        internal const int DefaultHotRgb = 0xF85149;
+        internal const int DefaultHoverRgb = 0xFF7F7F;
+        internal const int DefaultContourRgb = 0x5A5A5A;
+
+        internal static readonly Brush DefaultBrush = Solid(DefaultGripRgb);
+        internal static readonly Brush DefaultCustomBrush = Solid(DefaultCustomRgb);
+        internal static readonly Brush HotBrush = Solid(DefaultHotRgb);
 
         // A grip under the cursor, AutoCAD's GRIPHOVER (colour 11), and the dark contour a plain grip is edged in
         // (GRIPCONTOUR, colour 251).
-        internal static readonly Brush HoverBrush = Solid(0xFF7F7F);
-        internal static readonly Pen Contour = Frozen(new Pen(Solid(0x5A5A5A), 1.0));
+        internal static readonly Brush HoverBrush = Solid(DefaultHoverRgb);
+        internal static readonly Pen Contour = Frozen(new Pen(Solid(DefaultContourRgb), 1.0));
 
         // A dynamic block's custom grips and triangle stretch grips, edged dark, as the design draws them.
         internal static readonly Pen CustomEdge = Frozen(new Pen(Solid(0x0B1220), 0.8));
@@ -45,6 +52,10 @@ namespace OpenCAD2D.Wpf
         internal static double BarThickness(int gripSize) =>
             Math.Max(3.0, Math.Round(Square(gripSize) * 6.0 / 15.0, MidpointRounding.AwayFromZero));
 
+        /// <summary>Resolves an AutoCAD colour index (GRIPCOLOR, GRIPHOT, GRIPHOVER, GRIPCONTOUR, GRIPDYNCOLOR) to 0xRRGGBB, keeping <paramref name="defaultRgb"/> at <paramref name="defaultAci"/>.</summary>
+        internal static int ColorOf(int aci, int defaultAci, int defaultRgb) =>
+            aci == defaultAci ? defaultRgb : DxfColor.FromColorIndex(DxfColorMethod.ByAci, (short)aci).ColorValue;
+
         /// <summary>A frozen solid brush for an RGB colour, reusing the default grip brushes when their colour matches.</summary>
         internal static Brush BrushOf(int rgb, ref int cachedRgb, ref Brush cachedBrush)
         {
@@ -52,12 +63,26 @@ namespace OpenCAD2D.Wpf
             {
                 cachedRgb = rgb;
                 cachedBrush =
-                    rgb == 0x3D9BFF ? DefaultBrush
-                    : rgb == 0x00BFFF ? DefaultCustomBrush
+                    rgb == DefaultGripRgb ? DefaultBrush
+                    : rgb == DefaultCustomRgb ? DefaultCustomBrush
+                    : rgb == DefaultHotRgb ? HotBrush
+                    : rgb == DefaultHoverRgb ? HoverBrush
                     : Solid(rgb);
             }
 
             return cachedBrush;
+        }
+
+        /// <summary>A frozen 1-px contour pen for an RGB colour, reusing <see cref="Contour"/> when the colour matches.</summary>
+        internal static Pen PenOf(int rgb, ref int cachedRgb, ref Pen cachedPen)
+        {
+            if (cachedPen == null || cachedRgb != rgb)
+            {
+                cachedRgb = rgb;
+                cachedPen = rgb == DefaultContourRgb ? Contour : Frozen(new Pen(Solid(rgb), 1.0));
+            }
+
+            return cachedPen;
         }
 
         /// <summary>Whether a hot-grip list holds the grip of an entity at an index.</summary>
@@ -124,13 +149,18 @@ namespace OpenCAD2D.Wpf
             Brush gripBrush,
             Brush customGripBrush,
             bool hot,
-            bool hovered
+            bool hovered,
+            Brush hotBrush = null,
+            Brush hoverBrush = null,
+            Pen contourPen = null
         )
         {
             Point at = ToScreen(view, grip.Point, scale, origin);
             bool active = hot || hovered;
+            Brush hotFill = hotBrush ?? HotBrush;
+            Brush hoverFill = hoverBrush ?? HoverBrush;
 
-            // Under the cursor a grip is AutoCAD's pink, clicked the hot red, whatever its shape.
+            // Under the cursor a grip is AutoCAD's GRIPHOVER, clicked GRIPHOT, whatever its shape.
             if (grip.Custom != null)
             {
                 DrawCustom(
@@ -141,16 +171,16 @@ namespace OpenCAD2D.Wpf
                     gripSize,
                     grip,
                     at,
-                    hot ? HotBrush
-                        : hovered ? HoverBrush
+                    hot ? hotFill
+                        : hovered ? hoverFill
                         : customGripBrush
                 );
                 return;
             }
 
             Brush fill =
-                hot ? HotBrush
-                : hovered ? HoverBrush
+                hot ? hotFill
+                : hovered ? hoverFill
                 : gripBrush;
 
             if (
@@ -161,8 +191,8 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            // A plain grip: the grip colour edged dark; under the cursor or clicked, its colour and no edge.
-            DrawPlainGrip(dc, view, scale, origin, gripSize, grip, at, fill, !active);
+            // A plain grip: the grip colour edged in GRIPCONTOUR; under the cursor or clicked, its colour and no edge.
+            DrawPlainGrip(dc, view, scale, origin, gripSize, grip, at, fill, !active, contourPen);
         }
 
         /// <summary>
@@ -288,7 +318,9 @@ namespace OpenCAD2D.Wpf
                 || grip.Kind == CadGripKind.MTextGutter
                 || grip.Kind == CadGripKind.MTextHeight
                 || grip.Kind == CadGripKind.MTextColumnHeight
-                || grip.Kind == CadGripKind.ClipFlip;
+                || grip.Kind == CadGripKind.ClipFlip
+                || grip.Kind == CadGripKind.MLeaderTextWidth
+                || grip.Kind == CadGripKind.SplineMethod;
             bool corner = grip.Kind == CadGripKind.MTextSize;
 
             // A corner of an MTEXT's box of no columns: its way along, down or both, the two at once as long as a diagonal.
@@ -334,12 +366,13 @@ namespace OpenCAD2D.Wpf
             CadGrip grip,
             Point at,
             Brush fill,
-            bool edged
+            bool edged,
+            Pen contourPen = null
         )
         {
             bool bar = grip.Kind == CadGripKind.SegmentMiddle;
             Vector axis = bar ? BarAxis(view, scale, origin, grip, at) : new Vector(1.0, 0.0);
-            DrawPlain(dc, gripSize, bar, axis, at, fill, edged ? Contour : null);
+            DrawPlain(dc, gripSize, bar, axis, at, fill, edged ? (contourPen ?? Contour) : null);
         }
 
         /// <summary>

@@ -78,7 +78,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Q5();
             Value(
                 session,
-                "(entmake '((0 . \"LWPOLYLINE\") (90 . 3) (70 . 1) (10 0.0 0.0) (10 5.0 0.0) (10 5.0 5.0)))"
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 3) (70 . 1) (10 0.0 0.0) (10 5.0 0.0) (10 5.0 5.0)))"
             );
 
             // 70 of the three open polylines is 0, of the one made 1 (closed)

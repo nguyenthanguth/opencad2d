@@ -26,6 +26,7 @@
 -LAYMRG editing.html#the-commands
 -LAYOUT editing.html#the-commands
 -LWEIGHT editing.html#the-commands
+-MLEDIT editing.html#the-commands
 -MTEXT editing.html#the-commands
 -OVERKILL editing.html#the-commands
 -PAN editing.html#the-commands
@@ -283,9 +284,9 @@ POINT editing.html#the-commands
 POLYGON editing.html#the-commands
 PREVIEW editing.html#the-commands
 PROPERTIES editing.html#the-commands
+PSETUPIN plot.html#psetupin-and--psetupin
 PSOUT plot.html#wmfout-psout-stlout-and-svgout
 PSPACE editing.html#the-commands
-PSETUPIN plot.html#psetupin-and--psetupin
 PUBLISH plot.html#publish-and--publish
 PURGE editing.html#the-commands
 QDIM editing.html#the-commands

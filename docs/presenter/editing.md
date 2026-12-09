@@ -413,7 +413,7 @@ next -ATTDEF of the session while `Multiple line` resets to `N` on every call, a
 `Enter an option [Left/Center/Right/Align/Middle/Fit/TL/TC/TR/ML/MC/MR/BL/BC/BR]:` and asks the point of the choice with no options
 left (`Specify middle point of text:`), Style asks `Enter style name or [?] <Standard>:` and shows the style line again, and the
 height is `Specify height <2.5000>:` (non-positive values print `Value must be positive and nonzero.` and ask again). Constant asks `Enter attribute value:` where the others ask the prompt and the default.
-When `Multiple lines` is enabled on an R2000 (`AC1015`) or later drawing (including new R2013 template drawings), -ATTDEF loops `Next line or <done>:` after a non-empty first line (joining lines with `\P`), then asks `Specify location of multiline attribute:` and `Specify opposite corner or [Height/Justify/Line spacing/Rotation/Style/Width]:` (where `Style` resets height to the style's fixed height or `TEXTSIZE`, resets line spacing to At least / 1x, keeps `TEXTSTYLE` unchanged, and updates the chosen variable-height style's last height (group 42) to the height used on commit, matching AutoCAD 2021) to embed an MTEXT definition; on drawings older than R2000 (R12/R14), choosing `Multiple lines` refuses immediately at the mode prompt with GeometryHelper's message (`A DXF older than R2000 (AC1015) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF needs R2000 (AC1015) or later.`) and stays on the mode prompt (this R12/R14 refusal is OpenCAD2D's and GeometryHelper's own limit, not AutoCAD 2021's, which accepts multiline attributes on an open R12/R14 drawing). `-INSERT` prompts multiline attributes by printing `<prompt> - default value:` with each line indented four spaces, `<prompt> <accept default>:` (or `<prompt>:` when empty) and `Next line or <done>:`.
+When `Multiple lines` is enabled on an R2000 (`AC1015`) or later drawing (including new R2013 template drawings), -ATTDEF loops `Next line or <done>:` after a non-empty first line (joining lines with `\P`), then asks `Specify location of multiline attribute:` and `Specify opposite corner or [Height/Justify/Line spacing/Rotation/Style/Width]:` (where `Style` resets height to the style's fixed height or `TEXTSIZE`, resets line spacing to At least / 1x, keeps `TEXTSTYLE` unchanged, updates the chosen variable-height style's last height (group 42) to the height used on commit, and for a fixed-height style keeps both the entity height and `TEXTSIZE` at the style's fixed height even when `Height` is typed, matching AutoCAD 2021) to embed an MTEXT definition; on drawings older than R2000 (R12/R14), choosing `Multiple lines` refuses immediately at the mode prompt with GeometryHelper's message (`A DXF older than R2000 (AC1015) has no attribute of several lines: an MTEXT embedded in an ATTRIB or ATTDEF needs R2000 (AC1015) or later.`) and stays on the mode prompt (this R12/R14 refusal is OpenCAD2D's and GeometryHelper's own limit, not AutoCAD 2021's, which accepts multiline attributes on an open R12/R14 drawing). `-INSERT` prompts multiline attributes by printing `<prompt> - default value:` with each line indented four spaces, `<prompt> <accept default>:` (or `<prompt>:` when empty) and `Next line or <done>:`.
 Annotative is shown, toggled and kept as annotative text is kept: the definition is annotative at the current annotation scale.
 -BLOCK asks the base point as `Specify insertion base point or [Annotative/mOde]:`. Annotative asks `Create annotative block [Yes/No] <Y>:` (setting uniform scaling `281 = 1` when `Yes`) and, whatever the answer, `Orient relative to sheet in paper space viewports [Yes/No] <N>:`, then the base point
 again; mOde asks `Choose mode for selected object conversion [Convert to block/Retain/Delete] <Delete>:` and the base point
@@ -2751,7 +2751,7 @@ takes the whole of a selectable group (skipping frozen/viewport-frozen and other
 what AutoCAD keeps: layer 0, the linetypes ByLayer, ByBlock and Continuous, the styles Standard and the
 current ones (including `CMLSTYLE` for multiline styles), the blocks of the spaces, the plot style Normal and every visual style; unreferenced anonymous blocks (`*D0`, `*U1`) and unreferenced layer `Defpoints` are purged as AutoCAD 2021 purges them, and a group is deleted when the group
 holds nothing, named or unnamed (`Deleting group "*A1".`), whether it was never given a member or its members were all
-erased. `-PURGE Zero-length geometry` removes degenerate `LINE`, `ARC`, `CIRCLE`, `ELLIPSE`, `LWPOLYLINE`, heavy 2D `POLYLINE`, 3D `POLYLINE` and `SPLINE` curves (silent when none are found, as `-PURGE Empty text objects` is), and `-PURGE All` runs zero-length geometry and empty text cleanup before asking for names and verification. With "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`, refusing invalid answers with `Yes or No, please.`) it asks `Purge layer "EMPTY1"? <N>` (also refusing invalid answers with `Yes or No, please.`) in a single pass over objects unreferenced at the start, writing `No unreferenced ... found.` inline per kind and omitting `Deleting ...` and `N ... deleted.` lines, matching AutoCAD 2021. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does, and in `Verify = No` purges pass after pass until nothing more is
+erased. `-PURGE Zero-length geometry` removes degenerate `LINE`, `ARC`, `CIRCLE`, `ELLIPSE`, `LWPOLYLINE`, heavy 2D `POLYLINE`, 3D `POLYLINE` and `SPLINE` curves on unlocked layers (skipping locked layers, silent when none are found, as `-PURGE Empty text objects` is), and `-PURGE All` runs zero-length geometry and empty text cleanup before asking for names and verification. With "Verify each name to be purged?" Yes (`[Yes/No] <Y>:`, refusing invalid answers with `Yes or No, please.`) it asks `Purge layer "EMPTY1"? <N>` (also refusing invalid answers with `Yes or No, please.`) in a single pass over objects unreferenced at the start, writing `No unreferenced ... found.` inline per kind and omitting `Deleting ...` and `N ... deleted.` lines, matching AutoCAD 2021. -PURGE says `Nested items = Off    Orphaned data = Off` first, as AutoCAD 2021 does, and in `Verify = No` purges pass after pass until nothing more is
 unused, so that a block OUTER inserted nowhere, holding the only INSERT of INNER, takes INNER with it, and the layer only
 INNER's circle was on, then prints deleted names in alphabetical order per kind (or `No unreferenced ... found.`) in AutoCAD's order: blocks, layers, linetypes, text styles, shape files, dimension styles, mlinestyles, plotstyles, table styles, materials, visual styles, multileader styles, groups, Detail view styles, Section view styles; `Regapps` (by its own option, left out of `All` as AutoCAD leaves it, and in the PURGE dialog's Registered Applications row) deletes registered applications whose names no extended data in the drawing uses and keeps `ACAD`, listed in AutoCAD 2021's `SORT_STRINGSORT` order across ASCII punctuation (`'`, `-`, spaces and other punctuation, `+<=>`, digits, letters) and non-ASCII letters (folding the accented letters of Latin-1, Latin Extended-A, Romanian `Ș`/`ș` and `Ț`/`ț`, Vietnamese such as `É`, `Ä`, `Ö`, `Đ` and `Ư`, decomposed combining accents such as `E` + U+0301, and fullwidth ASCII digits and Latin letters to their base characters with fixed diacritic and combining-mark tie-breaks (names that differ only in width keep code order; AutoCAD's own order among them follows no sort), and placing non-Latin scripts such as Greek (`Α..Ω`, folding tonos, dialytika, polytonic forms and final sigma `ς` to their base Greek letters with combining-mark tie-breaks, e.g. `ΑA < ΆA < ΑB < ΈA`, `ΑA < άa < ΑB < ΈA`, `Ι < Ί < Ϊ < ΐ`), Cyrillic and CJK after `Z`, while `-LAYER ?` and `VPLAYER` `?` keep their ordinal-class order); Orphaned data says `No orphaned data found.` The presenter purges none of the materials, Detail view styles and Section view styles, which it says it found none of. PURGE shows the Purge dialog where there is a window (the
 typed form otherwise): the named objects nothing uses by kind (including `Multiline Styles`, while leaving anonymous `*...` blocks out of the dialog tree), with Confirm each item (which asks of each object in
@@ -3456,9 +3456,11 @@ the paper, in the viewport after a move into model space, all in one undo step t
 
 BURST (Express Tools) asks `Select objects:` for block references and explodes each as EXPLODE does (associative arrays
 into their item source objects), but its attributes come out as TEXTs of the values they show (an attribute of several
-lines as an MTEXT), placed, styled and on the layer they were, an invisible one too, and a constant attribute of the
+lines as an MTEXT), placed, styled and on the layer they were, an invisible one too (with single-line attribute TEXTs
+getting `ByLayer` transparency and lineweight, as `burst.lsp` omits groups 440 and 370), and a constant attribute of the
 block's definition becomes a TEXT of its value where a variable one is left out. What comes out on layer 0 goes to the
-layer of the reference, and what is ByBlock takes the reference's colour and linetype. External references (`1 was an
+layer of the reference, and what is ByBlock takes the reference's colour and linetype (leaving ByBlock lineweight and
+transparency unchanged, matching `burst.lsp`). External references (`1 was an
 external reference.`), MINSERTs (`1 was minserted.`), non-uniformly or negatively scaled references under `EXPLMODE = 0`
 (`1 was not uniformly and positively scaled.`) and blocks that may not be exploded (`1 could not be exploded.`) are passed
 over without erasing them. One undo step.
@@ -3738,76 +3740,78 @@ errors) with a plain block reference where the DXF has an array.
 
 ### Parametric constraints
 
-The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lines, circles, arcs and the straight segments of
-light polylines, drawn in the plane of the world's XY. A constraint is applied by moving the objects to meet it, the one picked
-first held and the others moved to it, and is one undo step; where no place meets it with the constraints already there nothing
-changes and the history says `Constraints cannot be satisfied.`, and a constraint the others already imply is refused as over-
-constraining (AutoCAD's console says nothing for these). The prompts were read from AutoCAD's console, and the files written here
-were loaded into it.
+The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lines, circles, arcs, straight segments of light
+polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. A constraint is applied by moving the objects
+to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
+constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
+already imply is refused as over-constraining (AutoCAD's console says nothing for these). The prompts were read from AutoCAD's
+console, and the files written here were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
-and an object), GCCOLLINEAR and GCEQUAL (`Select first object or [Multiple]:`), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR,
-GCTANGENT (`Select first object:`, `Select second object:`), GCFIX (`Select point or [Object] <Object>:`; an object is held by
-its ends, a circle by its centre), GCHORIZONTAL and GCVERTICAL (`Select an object or [2Points] <2Points>:`), GCSYMMETRIC
-(`Select first object or [2Points] <2Points>:`, then `Select symmetry line:`, which stays where it is), GCSMOOTH (the presenter
-has no splines to smooth: it asks and says so) and GEOMCONSTRAINT, which asks `Enter constraint type [Horizontal/Vertical/
-Perpendicular/PArallel/Tangent/SMooth/Coincident/CONcentric/COLlinear/Symmetric/Equal/Fix] <Coincident>:`. A point is the end,
-the middle or the centre of the object picked nearest where it was picked. A line of 10 by 1 made horizontal keeps its start and
-becomes 10 along x (AutoCAD turns the line about its start and keeps its length, 10.05); two lines made parallel keep the
-first and turn the second about its start.
+and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
+(`Select object to make collinear to first:` in `Multiple`) and GCEQUAL (`Select object to make equal to first:` in `Multiple`,
+ending with `Length of objects made equal` for lines), GCCONCENTRIC (circles, arcs and ellipses), GCPARALLEL, GCPERPENDICULAR,
+GCTANGENT (`Select first object:`, `Select second object:`), GCFIX (`Select point or [Object] <Object>:`; an object fixes the
+infinite line of a line or polyline segment, or the centre and radius of a circle or arc, as one constraint and one undo step),
+GCHORIZONTAL and GCVERTICAL (`Select an object or [2Points] <2Points>:`, accepting lines, polyline segments, ellipses, `TEXT` and
+`MTEXT`), GCSYMMETRIC (`Select first object or [2Points] <2Points>:`, then `Select symmetry line:`, which stays where it is; two
+lines are constrained as symmetric infinite lines rather than endpoint pairs, preserving segment length and allowing a following
+GCEQUAL), GCSMOOTH (joining two splines or a spline and an arc, line or polyline segment with G2
+position, tangent and curvature continuity) and GEOMCONSTRAINT, which asks `Enter constraint type [Horizontal/Vertical/Perpendicular/PArallel/Tangent/SMooth/
+Coincident/CONcentric/COLlinear/Symmetric/Equal/Fix] <Coincident>:`. A point is the end, the middle or the centre of the object
+picked nearest where it was picked. GCHORIZONTAL, GCVERTICAL, GCPARALLEL, GCPERPENDICULAR and GCCOLLINEAR turn the moved line
+rigidly while preserving its length (a line of 10 by 1 made horizontal becomes 10.0499 along x, pivoting about the end nearer the
+pick point on Horizontal, Vertical, Parallel and Perpendicular, with Start breaking ties).
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
-4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset] <Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
+4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset]<Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
 the ribbon's Show All, Hide All and Show/Hide do; a right click on an icon opens Delete, Hide and Hide All. What is hidden is kept
 with the document for the session, as AutoCAD keeps it; no file holds it. DELCONSTRAINT (`All constraints will be removed from
-selected objects`) takes every constraint of the objects selected away and prints `n constraint(s) removed`; a constraint's
-dimension goes with it.
+selected objects…`) takes every constraint of the objects selected away and prints `n constraint(s) removed` (or `No constraints to
+delete` when none exist); a constraint's dimension goes with it.
 
 **Dimensional constraints.** DCLINEAR (a horizontal or vertical distance using unfixed DIMLINEAR's span rule: vertical when the two points are plumb within 1e-6 or the location lies outside or on the X span and strictly inside the Y span, horizontal otherwise — e.g. (0, 0) to (100, 50) gives horizontal 100 at (200, 60) and vertical 50 at (150, 25) and (100, 25)), DCHORIZONTAL, DCVERTICAL,
-DCALIGNED, DCANGULAR (two lines, the angle from the first to the second), DCRADIUS and DCDIAMETER ask `Specify first constraint
-point or [Object] <Object>:` and the rest as AutoCAD does, then the place of the dimension line, then `Enter name or value
-<d1=10>:` (Enter keeps it; `50` makes the value 50, `width=2*d2` names it and gives it an expression). The parameter is named d1,
-d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries `d1=10.0000`, on the hidden layer
+DCALIGNED (including `Point & line` and `2Lines`), DCANGULAR (two lines, a single `ARC` or `3Point`), DCRADIUS and DCDIAMETER ask `Specify first constraint
+point or [Object] <Object>:` and the rest as AutoCAD does, then `Specify dimension line location:`, write `Dimension text = <value>`, then ask `Enter value or name and value <d1=10>:` (Enter keeps it; `50` makes the value 50, `width=2*d2` names it and gives it an expression). The parameter is named d1,
+d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries `d1=10.0000` (or `d2=d1*2` when an expression is set under `CONSTRAINTNAMEFORMAT = 2`, and `(d1=10.0000)` for reference constraints read from DXF), on the hidden non-plottable layer
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
-form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing. The distance to a
-line (Point & line, 2Lines) and the angle of three points are not solved yet.
+form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops back to the `DIMCONSTRAINT` prompt after updating the form. DCCONVERT filters non-associative selections (`N was/were filtered out`, exiting silently on empty selection) and turns associative dimensions (linear, aligned, angular, radius, diameter) into constraints
+(`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing.
 
-**Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
-`Parameter: d1           Expression: 10                    Value: 10.0000`. An expression may name other parameters
-(`d1*2+3`, `Height/2`) and use + - * / ^ %, brackets, pi and sin, cos, tan, asin, acos, atan (in degrees), sqrt, abs, exp, ln,
-log, floor, ceil, round, min, max and pow; changing one moves everything its constraints hold (d1 from 10 to 20 stretches the
+**Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, validating names immediately with looping prompts (`Enter name for new user parameter:`, `Enter old parameter name:`, `Enter new parameter name:`, `Enter parameter name to delete:`, `Only alphanumeric names, starting with alpha characters, are allowed.`, `Parameter with this name already exists.`, `Parameter with this name does not exist.`), and `?` listing
+`Parameter: d1           Expression: 10                    Value: 10.0000`. Deleting a referenced user parameter collapses dependent expressions to their current constant values while preserving their values. An expression may name other parameters
+(`d1*2+3`, `Height/2`) and use + - * / ^ (left-to-right, unary tighter than `^`) %, brackets, comma or semicolon argument separators, `pi`, `e`, and `sin`, `cos`, `tan`, `asin`, `acos`, `atan` (in degrees), `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `sqrt`, `abs`, `sign`, `exp`, `exp10`, `ln`, `log`, `d2r`, `r2d`, `floor`, `ceil`, `trunc`, `round` (halves toward +∞), `min`, `max` and `pow`; changing one moves everything its constraints hold (d1 from 10 to 20 stretches the
 line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. PARAMETERS
 shows the Parameters Manager palette (name, expression and value of each parameter, edited in the row, New User Parameter and
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
 
 **Editing.** A constrained object edited by a grip, MOVE, STRETCH or Properties carries the others with it in the same undo step:
-what the edit placed is held, the rest moves the least way that keeps the constraints, so that the end of a line given a distance
-of 10 dragged to x = 15 comes back to x = 10 and stays at the cursor's y. Where the constraints cannot be kept the edit is taken
-back with `Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it.
+the points or radius that the edit actually moved are pinned, the rest moves the least way that keeps the constraints, so that
+stretching one end of a horizontal line given a distance of 10 from x = 10 to x = 18 translates the other end to x = 8 rather than
+snapping the dragged end back. Where the constraints cannot be kept the edit is taken back with `Constraints cannot be satisfied.`;
+an object erased takes its constraints and their dimensions with it.
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
-Perpendicular, Parallel, Tangent, Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
+Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
-the others left out; `3 constraint(s) applied.` CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs);
-CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE and PARAMETERCOPYMODE are kept as AutoCAD keeps
-them, PARAMETERSSTATUS and CONSTRAINTRELAX read only; the infer, dynamic mode, solve mode and copy mode are not acted on yet. The name format is: a new dimensional constraint shows the words CONSTRAINTNAMEFORMAT asks, 0 the name (`d1`), 1 the value, 2 the name and the value (`d1=10.0000`), and the Dimension Name Format item of the dimension menu (Value, Name, Name and Expression) gives the ones selected another, one undo step; a drawing opened takes each constraint's format from the words its dimension shows, and a value or a name changed keeps it.
+the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
+`CONSTRAINTINFER` is kept as AutoCAD keeps it (typed command-line points leave no constraints); `DYNCONSTRAINTMODE` is kept without hiding shown dynamic constraints (`DCDISPLAY` hides them, and `*ADSK_CONSTRAINTS` never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with AutoCAD's fresh parameter naming and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints in one undo step when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`. **Left:** interactive viewport constraint inference under `CONSTRAINTINFER` and selection-time display of hidden dynamic constraints under `DYNCONSTRAINTMODE` are not implemented yet, and constraints refuse the arc segments of polylines (`GCSMOOTH` included).
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
-`AcConstrainedBoundedLine`, `AcConstrainedCircle` and `AcConstrainedArc`, each with the `AcConstrainedImplicitPoint` of its ends and
+`AcConstrainedBoundedLine`, `AcConstrainedCircle`, `AcConstrainedArc`, `AcConstrainedEllipse`, `AcConstrainedSpline` and `AcConstrainedPoint`, each with the `AcConstrainedImplicitPoint` of its ends and
 centre and the `AcPointCurveConstraint` or `AcCenterPointConstraint` that holds the point to it, then each constraint:
-`AcHorizontalConstraint` with its datum line, `AcParallelConstraint`, `AcPointCoincidenceConstraint`, `AcDistanceConstraint` and
+`AcHorizontalConstraint` with its datum line, `AcParallelConstraint`, `AcPointCoincidenceConstraint`, `AcDistanceConstraint`, `Ac3PointAngleConstraint`, `AcG2SmoothConstraint` and
 the rest), an `ACDBASSOCGEOMDEPENDENCY` on each object or polyline edge (a persistent reactor of the object; an edge is named by
 the ids of its two vertices, group 91, which the presenter gives a polyline that has none), and for each dimensional constraint an
-`ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
+`ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads (or writes, for reference constraints) it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
 joints are held by coincident constraints AutoCAD marks as its own. AutoCAD 2021 loaded the files written for lines, circles, arcs,
 a polyline segment and every constraint above in DXF and in DWG (AUDIT 0), each listed with its constraints and a status of
 well defined, and re-solved a parameter set to 20 as the presenter does; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
-presenter does not work out (a spline, an ellipse, a smooth or three-point-angle constraint, a layout older than AutoCAD 2018's)
+presenter does not work out (for instance a layout older than AutoCAD 2018's)
 is read as far as it goes and left untouched: nothing writes the space's constraints again.
 
 ### ARRAYPATH and OVERKILL
@@ -4612,12 +4616,12 @@ and set where the presenter keeps it, listed in [`CadCommandRegistry.Variables`]
 |---|---|---|
 | the header of the drawing, written as AutoCAD writes it | CLAYER, CECOLOR, CELTYPE, CELWEIGHT, CETRANSPARENCY, CELTSCALE, LTSCALE (re-prompts on non-positive or non-numeric input), PSLTSCALE (stored per layout in bit 1 of `AcDbLayout` group 70, falling back to `$PSLTSCALE` on R12; scales model-space linetypes inside layout viewports to paper units when 1 and leaves them in model units when 0 on screen and PDF; AutoLISP `setvar` coerces whole numbers outside 0..1 to 0 while command-line prompts require 0 or 1), MSLTSCALE (scales model-space linetypes by `1 / CANNOSCALEVALUE` when 1 without affecting paper space or viewports, redrawing on change; AutoLISP `setvar` coerces whole numbers outside 0..1 to 0 while command-line prompts require 0 or 1), MAXACTVP, DIMSCALE, DIMASSOC, CMLEADERSTYLE, CTABLESTYLE, MLEADERSCALE, TEXTSIZE, TEXTSTYLE (setting the current style to itself is skipped, including headerless `STANDARD` drawings, while a dangling `$TEXTSTYLE` naming a style absent from the table is rewritten), FILLETRAD, CHAMFERA, CHAMFERB, CHAMFERC, CHAMFERD, PDMODE, PDSIZE, MIRRTEXT, SORTENTS, XCLIPFRAME, CANNOSCALE, INSBASE, LIMMIN, LIMMAX (read-only in a layout: read the layout's limits and refuse writes with AutoCAD's paper-margins message) | one undo step |
 | the drawing's named objects dictionary (`ACAD_IMAGE_VARS`, `ACAD_WIPEOUT_VARS`; refused on R12 DXF) | IMAGEFRAME, WIPEOUTFRAME | one undo step |
-| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), INSUNITSDEFSOURCE (0 to 24, default 1 inches), INSUNITSDEFTARGET (0 to 24, default 1 inches), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PSTYLEPOLICY (0 or 1, default 1), PLOTOFFSET (0 or 1, default 0), BACKGROUNDPLOT (0 to 3, default 2), PUBLISHALLSHEETS (0 or 1, default 1), PICKFIRST, PICKADD, ATTREQ, ATTDIA, ATTMULTI, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINECONVERTMODE, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, TRIMMODE, CHAMMODE, OLEHIDE, OLEQUALITY, LISPINIT, TEXTFILL (0 or 1, default 1; OpenCAD2D keeps the value but does not act on it), TEXTEVAL (0 or 1, default 0; 1 evaluates `(` or `!` input as AutoLISP at command-line text prompts such as `-TEXT` and `-MTEXT`), TSPACEFAC (0.25 to 4.0, default 1.0, synced with `-MTEXT` Line spacing), TSPACETYPE (1 At least or 2 Exactly, default 1, synced with `-MTEXT` Line spacing), MTEXTCOLUMN (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), MTEXTFIXED (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), TEXTEDITMODE (0 Multiple or 1 Single, default 0, synced with `TEXTEDIT` Mode) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
+| the document or the session | NOMUTT (0 or 1; AutoCAD's 1 mutes the prompts of a routine's `command`, which the presenter does not: the value is kept, and TE's `(setvar 'nomutt 1)` runs), LAYOUTREGENCTL (0 to 2), CVPORT (1 on paper space, 2+ for the active tiled or floating viewport), INSUNITSDEFSOURCE (0 to 24, default 1 inches), INSUNITSDEFTARGET (0 to 24, default 1 inches), PICKSTYLE, SELECTIONCYCLING, SELECTSIMILARMODE, COPYMODE, SHOWPAGESETUPFORNEWLAYOUTS, PSTYLEPOLICY (0 or 1, default 1; OpenCAD2D keeps the value but does not act on it), PLOTOFFSET (0 or 1, default 0; OpenCAD2D keeps the value but does not act on it), BACKGROUNDPLOT (0 to 3, default 2; OpenCAD2D keeps the value but does not act on it), PUBLISHALLSHEETS (0 or 1, default 1; OpenCAD2D keeps the value but does not act on it), PICKFIRST, PICKADD, GRIPS (0 hides grips, 1 hides polyline and hatch boundary segment midpoints — hiding hatch boundary midpoints is the presenter's reading, not measured — 2 default shows all), GRIPBLOCK (0 or 1, default 0; 1 shows grips of objects inside block references), GRIPOBJLIMIT (0 to 32767, default 100; suppresses all grips when selection count exceeds the limit, 0 always shows grips), GRIPSUBOBJMODE (0 to 3, default 1), GRIPCOLOR (1 to 255, default 150), GRIPHOT (1 to 255, default 12), GRIPHOVER (1 to 255, default 11), GRIPCONTOUR (1 to 255, default 251), GRIPTIPS (0 or 1, default 1; 0 hides hover grip tips), CENTERMT (0 or 1, default 0), ATTREQ, ATTDIA, ATTMULTI, BINDTYPE, FILEDIA, CMDDIA, PDFSHX, PEDITACCEPT, PLINECONVERTMODE, PLINETYPE, DIMCONTINUEMODE, REVCLOUDARCVARIANCE, REVCLOUDCREATEMODE, OFFSETDIST, TRIMMODE, CHAMMODE, OLEHIDE, OLEQUALITY, LISPINIT, TEXTFILL (0 or 1, default 1; OpenCAD2D keeps the value but does not act on it), TEXTEVAL (0 or 1, default 0; 1 evaluates `(` or `!` input as AutoLISP at command-line text prompts such as `-TEXT` and `-MTEXT`), TSPACEFAC (0.25 to 4.0, default 1.0, synced with `-MTEXT` Line spacing), TSPACETYPE (1 At least or 2 Exactly, default 1, synced with `-MTEXT` Line spacing), MTEXTCOLUMN (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), MTEXTFIXED (0 to 2, default 2; OpenCAD2D keeps the value but does not act on it), TEXTEDITMODE (0 Multiple or 1 Single, default 0, synced with `TEXTEDIT` Mode) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged), as AutoCAD 2021 undoes them; registry-stored variables persist in settings |
 | the window: the status bar, the snaps and Global settings | OSMODE, POLARANG (angle in radians in AutoLISP), POLARMODE, POLARADDANG, POLARDIST, SNAPTYPE, GRIDSTYLE, SNAPGRIDLEGACY, AUTOSNAP, DYNMODE, DYNPROMPT, PICKBOX, GRIPSIZE, GRIPMULTIFUNCTIONAL, SELECTIONPREVIEW, APERTURE, ZOOMWHEEL, TABLEINDICATOR, GRIPDYNCOLOR, SMALLTEXTBARS (OpenCAD2D's own, ON or OFF) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except POLARADDANG (not undone in AutoCAD 2021) and SMALLTEXTBARS (OpenCAD2D's own); kept in the settings file |
 | the window's toggles and snap of the drawing shown | ORTHOMODE, SNAPMODE, GRIDMODE, SNAPUNIT, GRIDUNIT, GRIDDISPLAY, SNAPBASE, SNAPANG, GRIDMAJOR, SNAPSTYL, SNAPISOPAIR | written into the drawing, as AutoCAD saves them there, and one undo step that keeps no copy of the drawing (see below) |
 | the window's lineweight toggle (`LWT` on the status bar, right-click for `Lineweight Settings…`) | LWDISPLAY | one lightweight undo step (no drawing copy, marks the drawing modified); written into the drawing |
 | read only | DIMSTYLE, EXTMIN, EXTMAX, PSTYLEMODE (1 colour-dependent CTB or 0 named STB, from `$PSTYLEMODE`), TEXTJUSTIFY (kept in the drawing's `AcDbVariableDictionary`, `"."` until set by `TEXT`/`-TEXT` `Justify`, writable as a string via AutoLISP `setvar`, undone by `U`), UCSNAME, UCSORG, DWGNAME, DWGPREFIX, DATE, CDATE, TDCREATE, TDUCREATE, TDUPDATE, TDUUPDATE, TDINDWG, TDUSRTIMER | |
-| the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, PELLIPSE, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, PLOTROTMODE (0 to 2, default 2), REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
+| the header or drawing dictionary, too | LUNITS, LUPREC, AUNITS, AUPREC, ANGBASE, ANGDIR, INSUNITS, MEASUREMENT, UNITMODE, PLINEWID, PLINEGEN, PELLIPSE, FILLMODE, ELEVATION, THICKNESS, LIMCHECK, SPLFRAME, QTEXTMODE, ATTMODE, SPLINETYPE, SPLINESEGS, USERI1 to USERI5, USERR1 to USERR5, SKETCHINC, SKPOLY (2 survives DXF only; DWG keeps one bit), SKTOLERANCE, MIRRHATCH, PLOTROTMODE (0 to 2 in SETVAR, default 2; AutoLISP `setvar` accepts any signed 16-bit integer including 3; marks the drawing modified with undo but is not persisted in DXF, reopening as 2 as in AutoCAD 2021; OpenCAD2D keeps the value but does not act on it), REVCLOUDAPPROXARCLEN, DIMLAYER, HPLAYER, TEXTLAYER, OLEFRAME, PDFFRAME | one undo step |
 | the document or the session, too | HPNAME, HPSCALE, HPANG, HPSPACE, HPORIGIN, HPASSOC, HPDOUBLE, HPGAPTOL, HPISLANDDETECTION, HPISLANDDETECTIONMODE, HPORIGINMODE, HPDLGMODE, HPBOUND, HPBOUNDRETAIN, HPSEPARATE, HPDRAWORDER, HPTRANSPARENCY, HPBACKGROUNDCOLOR, HPANNOTATIVE, HPCOLOR, GFANG, GFCLR1, GFCLR2, GFCLRLUM, GFCLRSTATE, GFNAME, GFSHIFT (the hatch, boundary and gradient settings), CIRCLERAD, POLYSIDES, DONUTID, DONUTOD, TRIMEXTENDMODE, DELOBJ, EDGEMODE, PROJMODE, EXPLMODE (0 or 1, default 1; 0 blocks exploding non-uniformly or negatively scaled block references in EXPLODE and XPLODE), CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ, LASTPOINT, ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged) except ERRNO, ANNOAUTOSCALE, CONSTRAINTSOLVEMODE (not undone in AutoCAD 2021) |
 | the window's Global settings, too | ARRAYASSOCIATIVITY, SAVETIME, ZOOMFACTOR, ISAVEBAK (1, the start, keeps the file QSAVE, SAVEAS and SAVE replace as `plan.bak`; 0 keeps none) | one lightweight undo step (no drawing copy, leaves `IsModified` unchanged); kept in the settings file |
 | the `*Active` VPORT and each layout or floating viewport's VIEWPORT entity | UCSICON (group 74 in `*Active` / group 90 bits 0x20/0x40 in VIEWPORT; 0 to 3 per space and per layout viewport; 3 at first in model space, 1 in paper space, inherited from model space on new layout viewports), UCSVP (group 65 per `*Active` model tile / group 71 per layout sheet and floating VIEWPORT; 1 by default and on new `MVIEW` viewports), UCSFOLLOW (group 71 bit 8 per `*Active` model tile / group 90 bit 8 per layout sheet and floating VIEWPORT; 0 by default, copied from the active model-space tile on new `MVIEW` viewports); read on open and written on save, creating `*Active` when a minimal DXF had none | one undo step (`UCSICON` shares the UCSICON command's record and marks the drawing modified; `UCSFOLLOW` marks the drawing modified, while `UCSVP` set alone leaves a clean drawing unmodified except on a layout that has no paper-space viewport 1 yet (where creating viewport 1 modifies the drawing) — model-space undo, `UCSFOLLOW` giving `DBMOD = 4` and `UCSVP` alone leaving `DBMOD = 0` are measured in AutoCAD 2021, while undo inside a layout viewport is the presenter's reading as the 2021 console did not take it back); any transparent command that records a variable change, edit or view move (`'SETVAR`, `'VARNAME`, `'ZOOM`, `'PAN`, `'-LAYER`, etc.) lazily opens and joins the running command's single undo step as AutoCAD 2021 does (read-only transparent commands open no group, `UNDO` count/`Back` and `TEXTEDIT`'s `Undo` cancel any transparent change recorded at their own prompt while `UNDO` `Mark`/`BEgin`/`End`/`Control` keep it, and a save typed after a transparent change at one of its prompts writes the file and keeps the change) |
@@ -4898,41 +4902,51 @@ be nonzero.` and asked again.
 [`CadGrips.Of(entity)`](xref:OpenCAD2D.CadGrips) lists the grips of an entity, each a
 [`CadGrip`](xref:OpenCAD2D.CadGrip) with its index, its [`CadGripKind`](xref:OpenCAD2D.CadGripKind)
 and its place; `document.GripDrag(handle, index, point)` drags one, as one undo step.
+[`CadGrips.Shown(document, entity)`](xref:OpenCAD2D.CadGrips) honours `GRIPS` (`0` hides all grips, `1` hides polyline
+segment midpoint grips, `2` shows all) and hides grips on locked-layer objects; on the canvas and model tiles,
+`GRIPOBJLIMIT` (`0`–`32767`, default `100`) suppresses all grips whenever the selection exceeds the limit (`0` always
+shows grips), `GRIPCOLOR`, `GRIPHOT`, `GRIPHOVER` and `GRIPCONTOUR` control grip colours, and `GRIPTIPS` (`0`/`1`)
+toggles hover grip tips.
 
 | Entity | Grips | Dragging |
 |---|---|---|
 | LINE | two ends, the middle | an end moves it; the middle moves the line |
 | CIRCLE | the centre, four quadrants | the centre moves it; a quadrant changes the radius |
 | ARC | two ends, the middle, the centre | the middle bends the arc through the point |
-| polylines | each vertex (a square), the middle of each segment (a bar along the segment) | a vertex moves; the middle of a straight segment moves it, of an arc segment bends it; the cursor resting on either opens a menu (see below) |
-| TEXT, INSERT | the insertion point (and, for a block reference clipped with `XCLIP`, its clip boundary's invert arrow and corners) | moves it (a clip corner reshapes the boundary; clicking the invert arrow toggles inside/outside) |
+| polylines | each vertex (a square), the middle of each segment (a bar along the segment, including the closing segment of a closed two-vertex polyline such as a `DONUT`) | a vertex moves; the middle of a straight segment moves it, of an arc segment bends it; the cursor resting on either opens a menu (see below) |
+| 3DPOLY | each vertex (control-frame vertices only when spline-fitted) | moves the vertex while keeping its Z coordinate, refitting a spline-fitted 3D polyline |
+| TEXT, ATTDEF | one grip at `Position` for Left-Baseline; two grips (`Position` and `AlignmentPoint`) for Aligned, Fit and all other justifications | Left-Baseline and justified text translate whole; Aligned and Fit reshape between the two endpoints, updating rotation and height or width factor |
+| INSERT | the insertion point, any `XCLIP` invert arrow and boundary corners, parameter grips for associative arrays (`ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH`), and grips for visible position-unlocked attributes (`ATTRIB`, honouring `ATTMODE`); when `GRIPBLOCK` is `1`, grips of objects inside the block too | the insertion grip and `GRIPBLOCK 1` sub-entity grips move the whole block reference; an attribute grip moves or reshapes that attribute alone; associative array grips adjust counts, spacings, radius and angles; a clip corner reshapes the boundary and clicking the invert arrow toggles inside/outside |
 | MTEXT | the location and the corners of its box (top left, top right, bottom left, bottom right; the location first where it is at none of them); the location alone for an MTEXT of no width; for columns, the location and the column width, gutter, corner and height grips (see below) | the location moves it; a corner takes its two sides of the box to the point, which sets the defined width and height, the location staying at the point of the new box the attachment names |
-| VIEWPORT | four corners, the middle (the middle alone when clipped by a non-rectangular entity) | a corner resizes the frame, the opposite corner, the scale and the centre of the view kept; the middle moves the viewport (and its clip boundary, refused when the boundary lies on a locked layer) |
-| linear and aligned DIMENSION | the two extension line origins, the two ends of the dimension line, the words | an origin measures anew, the dimension line kept where it is; an end of the line moves the line through the point; the words move as DIMTEDIT moves them |
-| radius, diameter and jogged DIMENSION | the chord point (a diameter's two), the words (and for `DIMJOGGED`, the override centre and jog point) | a chord point goes round the circle towards the point; override centre and jog point reshape the jogged radius |
-| angular DIMENSION | the vertex and the two line points (an angle between two lines: the ends of both lines), the arc, the words | a point measures anew; the arc runs through the point |
-| ordinate DIMENSION | the feature, the leader's end | moves that point |
+| VIEWPORT | four corners, the middle (the middle alone when clipped by a non-rectangular entity) | a corner resizes the frame, the opposite corner, the scale and the centre of the view kept (including when Display Locked is on); the middle moves the viewport (and its clip boundary, refused when the boundary lies on a locked layer) |
+| linear and aligned DIMENSION | the two extension line origins, the two ends of the dimension line, the words (plan dimensions with `Normal.Z < 0` included) | an origin measures anew, the dimension line kept where it is; an end of the line moves the line through the point; the words move as DIMTEDIT moves them |
+| radius, diameter and jogged DIMENSION | the chord point (a diameter's two), the centre on `DIMRADIUS` (override centre and jog point on `DIMJOGGED`), and the words | a chord point goes round the circle towards the point; a radius centre moves keeping the radius and aiming the chord point toward the text; override centre and jog point reshape the jogged radius |
+| angular and arc-length DIMENSION | the vertex/centre and the two line/arc points (an angle between two lines: the ends of both lines), the arc point, the words | a point measures anew; the arc runs through the point |
+| ordinate DIMENSION | the feature, the leader's end, the datum origin, the words | moves that point (dragging the origin re-measures the ordinate; dragging the words moves the leader end with them when `DIMTMOVE` is not `2`) |
 | dynamic INSERT | its custom grips, then the insertion point (and clip boundary grips when clipped with `XCLIP`) | a linear arrow sets the distance along its parameter, a rotation circle the angle about its base, a point, polar or XY square its values (an XY corner the one of its axes the end gives); a flip arrow clicked flips; a visibility, lookup or block table triangle clicked lists its values |
-| SPLINE | each fit point where it has fit data, else each control point | moves the point and refits or bends the spline (hover menu stretches, adds or removes a point) |
-| HATCH | the centre of its loops' box, plus the vertices and segment midpoints (or circle quadrants) of non-associative boundaries | the centre moves the hatch (hover menu changes scale, angle or origin); a boundary grip reshapes the loop |
+| SPLINE | each fit point where it has fit data, else each control point, plus a method-switch triangle at 4 grip sizes right of and below the first point | moves the point and refits or bends the spline (hover menu stretches, adds, removes, sets start/end fit tangent direction, or refines control vertices; clicking or hovering the method triangle switches between fit points and control vertices) |
+| HATCH | the centre of its loops' box, plus the vertices and segment midpoint bars (`SegmentMiddle`) (or circle/ellipse quadrants or spline control points) of non-associative boundaries | the centre moves the hatch (hover menu changes scale/spacing, angle or origin); a boundary grip reshapes the loop (polyline/edge boundaries offer polyline hover menus) |
 | TOLERANCE | its location | moves it |
 | TABLE | the move grip at the top left, column boundary grips on the top edge, stretch grips at top right (width), bottom left (height) and bottom right (both), and the table-breaking grip at bottom middle | moves the table, adjusts a column width or stretches the table width, height or both |
-| OLE2FRAME | its four corners (lower left, upper left, upper right, lower right) | scales the frame about the opposite corner (keeping aspect ratio when Lock aspect is on) |
+| OLE2FRAME | its four corners (lower left, upper left, upper right, lower right) and its centre | a corner scales the frame about the opposite corner (keeping aspect ratio when Lock aspect is on); the centre moves it |
 | MLINE | each vertex of its centerline | moves the vertex and rebuilds the multiline |
 | ELLIPSE | the centre, then the ends of the major axis, the minor axis, the major axis opposite and the minor axis opposite (a circle's quadrants in turn); an elliptical arc also its start and its end | the centre moves it; an axis end sets that axis's length to the distance of the point from the centre, its way and the other axis kept, as a circle's quadrant sets its radius (one stretched past the other becomes the major axis, an arc keeping its ends' eccentric angles); an end of an arc takes the angle of the point from the centre |
 | POINT | its place | moves it |
 | XLINE | the base point, then one grip each side of it along the line, 60 pixels from it | the base point moves the line; either other turns it about the base point to run through the point |
 | RAY | the start, then one grip along it, 60 pixels from it | the start moves it; the other turns it about the start |
-| 2D SOLID | each corner (three for a triangle) | a corner moves, its height kept; a triangle's third corner takes the fourth with it |
+| 2D SOLID, 3DFACE | each corner (three for a triangle) | a corner moves, its height kept; a triangle's third corner takes the fourth with it |
 | LEADER | each vertex | a vertex moves, the others and the annotation staying |
-| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where a straight dogleg with horizontal landing is drawn; then the words' location or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying |
+| MULTILEADER | for each leader the own vertices of its lines (the arrowhead first), the landing (where its lines end), the far end of the landing where a straight dogleg with horizontal landing is drawn; then the words' location (plus a text-width triangle when MText has a defined width) or the block's position | a vertex or the landing moves, the library carrying the lines' ends, the words and the other landings as AutoCAD 2021 does (`DxfMLeader.SetVertex`); the far end of a landing and the words move the content and the landings by the way dragged, the leader lines' own vertices staying; the text-width triangle sets MText wrapping width |
 | WIPEOUT | each corner of its polygon | a corner moves, the polygon written anew in the frame; a rectangular boundary becomes a polygon of four corners |
+| IMAGE, PDFUNDERLAY | four frame corners when unclipped, or the clip boundary's invert arrow and corners/vertices when clipped | an unclipped corner scales uniformly about the opposite corner; a clip corner/vertex reshapes the boundary and clicking the invert arrow toggles inside/outside |
 | anything else | none | |
 
 The grips of the xline and the ray stand 60 pixels from the base point as the canvas shows the line (100 drawing units
 where a caller has no view, as `CadGrips.Of(entity)` gives them), since the line has no end to put them at; zooming moves
 them, and where grips are under the cursor together the nearest is the one it is on. The grips of the multileader are those AutoCAD 2021 shows (the arrowhead, intermediate leader vertices, the landing's two ends, the words);
 the order of the grips is the presenter's, and their hover menus are described in the hover-menu section below.
+For associative arrays (`ARRAYRECT`, `ARRAYPOLAR`, `ARRAYPATH`), the grip positions and visibility are OpenCAD2D's own
+parameter-grip layout and were not measured against AutoCAD 2021's GUI.
 
 The plate's line has `End 0 (0, 0)`, `End 1 (100, 0)` and `Middle 2 (50, 0)`; dragging grip 1 to (120, 0) leaves its end at
 (120, 0, 0). A dimension's grips are AutoCAD 2021's, and dragging one rewrites its points of definition and draws its
@@ -5431,21 +5445,26 @@ A click on a grip makes it hot and starts AutoCAD 2021's grip modes
 `** STRETCH **` and asks `Specify stretch point or [Base point/Copy/Undo/eXit]:`, the hot grip the base point. Enter or Space
 goes on to `** MOVE **` (`Specify move point`), `** ROTATE **` (`Specify rotation angle`, with Reference), `** SCALE **`
 (`Specify scale factor`, with Reference) and `** MIRROR **` (`Specify second point`), and back to STRETCH; STRETCH, MOVE,
-ROTATE, SCALE and MIRROR typed, or ST, MO, RO, SC and MI, go to that mode. STRETCH moves the hot grips; the other modes
-take the objects selected, drawn as a ghost as MOVE draws them. Base point gives another base, Copy leaves the originals
-and asks again until eXit, Enter or Esc (`** MOVE (multiple) **`), Undo takes the last copy back, and a first point picked
-with Ctrl held turns Copy on. Shift+click makes several grips hot, and they stretch together: a line's two ends move it
-whole, and a circle's centre and a quadrant move it keeping its radius. A grip pressed and let go elsewhere is stretched
-there, as before. The whole grip edit is one undo step, named GRIP, and Enter after it runs the command run last. Of two
-lines from (0, 0), the grip at (0, 0) and MO to (10, 20) moves both; RO 90 then turns them a quarter turn about (10, 20).
+ROTATE, SCALE and MIRROR typed, or ST, MO, RO, SC and MI, go to that mode; the command table also registers
+`GRIP_STRETCH`, `GRIP_MOVE`, `GRIP_ROTATE`, `GRIP_SCALE` and `GRIP_MIRROR` (returning `_GRIP_*` from `getcname`;
+invoked on the command line they do nothing — measured in AutoCAD 2021 only without hot grips). STRETCH stretches all
+hot grips of each entity in one step (a circle's centre and quadrant keep its radius regardless of Shift+click order,
+a polyline's vertex and segment midpoint move each affected vertex once, and an arc with both ends hot computes its
+3-point arc once from its original grips) and previews the deformed shapes live at the cursor through the same drag
+code; the other modes take the objects selected, drawn as a ghost as MOVE draws them. Base point gives another base,
+Copy leaves the originals and asks again until eXit, Enter or Esc (`** MOVE (multiple) **`), Undo reverses Base point,
+Copy and placed copies cleanly via group rollback without leaving an empty undo step or dirtying `DBMOD`, and a first
+point picked with Ctrl held turns Copy on. Shift+click makes several grips hot, and they stretch together: a line's two
+ends move it whole, and a circle's centre and a quadrant move it keeping its radius. A grip pressed and let go
+elsewhere is stretched there, as before. The whole grip edit is one undo step, named GRIP, and Enter after it runs the
+command run last. Of two lines from (0, 0), the grip at (0, 0) and MO to (10, 20) moves both; RO 90 then turns them a
+quarter turn about (10, 20).
 
 ### Hover menus
 
 A polyline's grips (a light one's and a 2D POLYLINE's of straight and arc segments) are AutoCAD 2021's multi-functional ones. A vertex is a square, `2 × GRIPSIZE + 5` pixels across (15 at
 the default of 5); the middle of a segment is a bar along it, 22 by 6 at 5 (37 by 10 at 10, 10 by 3 at 1), lying along the
-chord of an arc segment, which is the tangent at the arc's middle; a rotated view turns the bar with its segment. A grip
-under the cursor is pink (`#FF7F7F`, AutoCAD's GRIPHOVER) and a clicked one red, both unedged; the others are the grip
-colour with a 1 pixel dark edge. The grip is hit within its own square, the bar within its length by the square's side. While the cursor is inside that box, with
+chord of an arc segment, which is the tangent at the arc's middle; a rotated view turns the bar with its segment. A grip under the cursor uses `GRIPHOVER` (default `#FF7F7F`, ACI 11) and a clicked one uses `GRIPHOT` (default `#F85149`, ACI 12), both unedged; unselected grips use `GRIPCOLOR` (default `#3D9BFF`, ACI 150) with a 1 pixel `GRIPCONTOUR` edge (default `#5A5A5A`, ACI 251). The grip is hit within its own square, the bar within its length by the square's side. While the cursor is inside that box, with
 no command running and no box or pan under way, the crosshair is drawn with its centre on the grip's point, as AutoCAD pulls it, the
 status bar shows that point, and a click starts the grip edit at exactly it; leaving the box, the crosshair is under the pointer
 again. The pointer of the operating system is not moved.
@@ -5465,10 +5484,11 @@ canvas): a light popup, rows of 22 pixels, the row under the cursor highlighted,
 | middle of an arc segment | Stretch, Add Vertex, Convert to Line |
 | end of a line or an arc | Stretch, Lengthen |
 | middle of an arc | Stretch, Radius |
-| point of a spline | Stretch Fit Point, Add Fit Point, Remove Fit Point (fit data), or Stretch Vertex, Add Vertex, Remove Vertex (control points) |
-| grip of a hatch | Stretch, Hatch Scale, Hatch Angle, Origin Point |
-| extension line origin of a linear dimension | Stretch, Continue Dimension, Baseline Dimension |
-| arrowhead (end of the dimension line) of a linear dimension | Stretch, Continue Dimension, Baseline Dimension, Flip Arrow |
+| point of a spline | Stretch Fit Point, Add Fit Point, Remove Fit Point, plus Tangent Direction on the start and end fit points (fit data); or Stretch Vertex, Add Vertex, Refine Vertices, Remove Vertex (control points) |
+| method-switch triangle of a spline | Show Fit Points, Show Control Vertices (clicking the triangle also opens this menu) |
+| grip of a hatch | Stretch, Hatch Scale (or Hatch Spacing for user-defined), Hatch Angle (also on gradients), Origin Point; non-associative polyline/edge boundary grips and polygonal `REVCLOUD` (`REVCLOUDGRIPS` 1) grips offer the polyline vertex and segment items |
+| extension line origin of a linear or ordinate dimension | Stretch, Continue Dimension, Baseline Dimension |
+| arrowhead / arc grip of a dimension | Stretch, Continue Dimension, Baseline Dimension (linear, angular, arc), Flip Arrow (linear, radial, diametric, jogged, angular, arc) |
 | words of a dimension | Stretch, Move Text Only, Move with Leader, Move with Dim Line, Above Dim Line, Center Vertically, Reset Text Position |
 | landing grip of a multileader | Stretch, Lengthen Landing, Add Leader, Remove Leader |
 | arrowhead (leader end) of a multileader | Stretch, Add Vertex, Remove Vertex, Add Leader, Remove Leader |
@@ -5503,16 +5523,19 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   segments with line": the segment that now joins its neighbours is straight, whether the segment either side of the vertex
   was an arc or not. It is grey on a polyline of two vertices, and a closed polyline of three keeps two. A spline's
   fit point or control vertex goes out at once the same way.
-- Convert to Arc says `** CONVERT TO ARC **` and asks `Specify midpoint of arc segment:`, the polyline drawn bent through the
-  cursor; a chord of 100 with the point 20 off its middle gets a bulge of 0.4 (the sagitta over half the chord), above
-  nought where the point is to the right of the way the segment runs. A point on the line of the segment is refused.
+- Convert to Arc says `** CONVERT TO ARC **` and asks `Specify midpoint of arc segment:`, accepting `Base point`, `Copy`,
+  `Undo`, `eXit` and the mode words (`STretch`/`MOve`/`ROtate`/`SCale`/`MIrror`) as hidden keywords without brackets,
+  the polyline drawn bent through the cursor; a chord of 100 with the point 20 off its middle gets a bulge of 0.4 (the
+  sagitta over half the chord), above nought where the point is to the right of the way the segment runs. A point on the
+  line of the segment is refused.
 - Convert to Line asks nothing, as in AutoCAD 2021: choosing it makes the arc segment straight at once, the bulge 0 and
   the vertices where they were (one undo step), and the polyline stays selected. (Convert to Arc, Add Vertex and Stretch
   do ask for a point.)
 - Lengthen says `** LENGTHEN **` and asks `Specify end point or [Base point/Copy/Undo/eXit]:` (`Specify end point of arc` for an arc),
   the entity drawn with the end at the cursor. A line's end goes to where the point falls along the line's own way, the other
-  end and the way kept: a line from (0, 0) to (100, 0) lengthened at its end by (150, 40) runs to (150, 0); a point behind the
-  other end is refused (the line would turn round). An arc's end goes round the arc to the angle the point has from the centre,
+  end and the way kept: a line from (0, 0) to (100, 0) lengthened at its end by (150, 40) runs to (150, 0), and dragging
+  past the kept end flips the line direction; only a point landing on the kept end (zero length) is refused. An arc's
+  end goes round the arc to the angle the point has from the centre,
   the radius and the other end kept: an arc of radius 20 from 0 to 90 degrees lengthened at its end by a point at (-10, 30)
   from its centre ends at 108.4 degrees; the other end, or the centre, is refused. Base point takes the point as far from the
   base as the grip is from where it stands. With Copy on (the header then says `** LENGTHEN (multiple) **`) each point makes a
@@ -5524,48 +5547,64 @@ undo step named GRIP, and Esc at its prompt changes nothing:
   this presenter's reading, not checked in the GUI.
 - A spline's menu works on its fit points where it has fit data, else on its control points. Stretch moves the point (a fit
   point moved makes the spline fit through it, a control point moved bends the curve); Add puts a fit point after the grip's
-  (after the last it extends the end), or a control point where the nearest point of the curve is, saying `** ADD FIT POINT **`
+  (after the last it extends the end), or a control vertex relative to the grip's control point, saying `** ADD FIT POINT **`
   and `Specify new fit point` or `** ADD CONTROL VERTEX **` and `Specify new vertex point`; Remove takes the point out at once,
-  grey on a spline of two fit points or of a degree and one control points. The small grip AutoCAD puts beside the first
-  point to switch between fit points and control vertices (at 4 grip sizes right of and below it, probed) is not given.
+  grey on a spline of two fit points or of a degree and one control points. The start and end fit points also offer Tangent
+  Direction (`** TANGENT DIRECTION **`, `Specify tangent direction:`), and control vertices offer Refine Vertices (inserting a
+  knot at once from the hover menu, or `** REFINE CONTROL VERTICES **` / `Pick to refine vertices:` when Ctrl-cycled). The
+  method-switch triangle beside the first point (at 4 grip sizes right of and below it, probed) lists Show Fit Points and Show
+  Control Vertices when hovered or clicked; refitting a CV spline into fit points is the presenter's reading, not checked in
+  AutoCAD's console.
 - A hatch has a grip at the middle of the box its loops fill; a hatch that follows no objects (not associative) has the grips
   of its boundary after it, as AutoCAD 2021's `GetGripPoints` gives them (probed on a rectangle 100 by 60, with an arc
-  segment, with edges and with a circle): for each loop a vertex and the middle of the segment leaving it, so that the
-  rectangle has (50, 30), then (0, 0), (50, 0), (100, 0), (100, 30), (100, 60), (50, 60), (0, 60) and (0, 30); a loop that is
-  one circle has its east, west, north and south quadrants. They have no menu, and dragging one is the stretch of a polyline
-  of the same loop: a vertex moves alone, the middle of a straight segment takes both its ends along, that of an arc segment
-  bends the arc through the point (the arc of bulge 0.5 from (100, 0) to (100, 60) dragged to (122, 35) has its middle at
-  (122.4, 30), as AutoCAD gives it), a quadrant sets the radius to the point's distance from the centre; the loop stays a loop of
-  a polyline or of edges. A hatch that follows an object, a loop with an ellipse, a spline or an open polyline among its
-  edges, and a hatch not seen from above have no boundary grips. Stretch moves the hatch; Hatch Scale says `** HATCH SCALE **` and asks `Specify hatch scale:`
-  (a number, or a point whose distance from the grip is the scale), Hatch Angle `** HATCH ANGLE **` and `Specify hatch angle:`
-  (an angle, or a point whose direction from the grip is the angle), Origin Point `** ORIGIN POINT **` and `Specify origin
-  point:`, which lays the pattern from the point as HATCHSETORIGIN does. Scale and angle keep the origin. A solid fill or a
-  gradient has Stretch alone, so no menu; a pattern made by the user has no scale or origin. How AutoCAD turns the cursor into
-  a scale or an angle is not in its strings: this is the presenter's reading, not checked in the GUI.
+  segment, with edges and with a circle): for each loop a vertex and a `SegmentMiddle` bar along the chord at the middle of
+  the segment leaving it, so that the rectangle has (50, 30), then (0, 0), (50, 0), (100, 0), (100, 30), (100, 60), (50, 60),
+  (0, 60) and (0, 30); a loop that is one circle has its east, west, north and south quadrants. Dragging a boundary grip is
+  the stretch of a polyline of the same loop: a vertex moves alone, the middle of a straight segment takes both its ends along,
+  that of an arc segment bends the arc through the point (the arc of bulge 0.5 from (100, 0) to (100, 60) dragged to (122, 35)
+  has its middle at (122.4, 30), as AutoCAD gives it), a quadrant sets the radius to the point's distance from the centre; the
+  loop stays a loop of a polyline or of edges. Polyline and edge boundary grips (and polygonal `REVCLOUD` grips when
+  `REVCLOUDGRIPS` is 1) also offer Stretch, Add Vertex, Remove Vertex (refusing to leave fewer than three vertices), Convert to
+  Arc and Convert to Line. Hatches with `Normal.Z < 0` and single-ellipse or single-spline loops also show boundary grips
+  (the ellipse quadrant and spline control-point grip order is the presenter's reading, not measured in AutoCAD's console);
+  associative hatches and non-plan hatches still have no boundary grips. Stretch moves the hatch; Hatch Scale says
+  `** HATCH SCALE **` and asks `Specify hatch scale:` (a number, or a point whose distance from the base is the scale), Hatch
+  Spacing for user-defined patterns says `** HATCH SPACING **` and asks `Specify hatch spacing:` (the header and prompt wording
+  are the presenter's reading, not in AutoCAD's string tables), Hatch Angle (also offered on
+  gradients) says `** HATCH ANGLE **` and asks `Specify hatch angle:` (an angle, or a point whose direction from the base is
+  the angle), Origin Point says `** HATCH ORIGIN **` and asks `Specify origin point:`, which lays the pattern from the point as
+  HATCHSETORIGIN does. Each accepts `Base point`, `Copy`, `Undo`, `eXit` and the mode words
+  (`STretch`/`MOve`/`ROtate`/`SCale`/`MIrror`) as hidden keywords without brackets (the hatch `Base point`/`Copy`/`Undo`
+  behaviour is not measured against AutoCAD). With `GRIPS` set to `1`, hatch boundary segment-middle grips are hidden like
+  polyline segment midpoints (the presenter's reading, not measured). Scale, spacing and angle keep the origin. A solid fill
+  has Stretch alone, so no menu. How AutoCAD turns the cursor into a scale, spacing or angle is not in its strings: this is the
+  presenter's reading, not checked in the GUI.
 
-- A linear dimension's origins and arrowheads offer Continue Dimension and Baseline Dimension (`** CONTINUE DIMENSION **` or
+- A dimension's origins and arrowheads (linear, aligned, angular, arc and ordinate) offer Continue Dimension and Baseline Dimension (`** CONTINUE DIMENSION **` or
   `** BASELINE DIMENSION **`, then `Specify endpoint of dimension line:`): the row DIMCONTINUE or DIMBASELINE makes, from the
   extension line origin beside the grip (the first for the first origin and the first arrowhead), in the style and overrides of
   the dimension; each point picked makes the next dimension, Undo takes the last back, Enter or Esc ends, and the whole run is
   one undo step. A level dimension of 100 from (0, 0) to (100, 0) with its line 30 below, continued from the second origin to
   (300, 0), gets a dimension of 200 from (100, 0) on the same line; based on its first origin, one of 300 from (0, 0) a DIMDLI
-  further out. Flip Arrow says `** FLIP ARROW**` (the string has no space) and asks `Pick to flip arrowhead:`; a point picked
-  flips that arrowhead (a second time puts it back), writing the flag AutoCAD 2021 keeps in groups 74 and 75 of the dimension,
-  and the dimension is drawn as AutoCAD draws it (probed in its console by reading a DXF with the flags set): an arrowhead
-  inside the extension lines stands outside, with a line an arrowhead long beyond it and the dimension line drawn from its tip
-  to where it began; one outside (a dimension of 3 with arrowheads of 2.5) stands inside, with a line an arrowhead long on
-  inward from its back and the short line it stood on taken away. Ticks, and the arrowheads that take no room, do not move.
-- The words of a dimension offer Move Text Only, Move with Leader and Move with Dim Line (`** MOVE TEXT ONLY **`, `** MOVE WITH
+  further out. Flip Arrow (also on radial, diametric, jogged, angular and arc dimensions; diametric flips group 75 on both
+  chord grips, as probed in `accoreconsole`) flips that arrowhead at once when chosen from the hover menu (or says
+  `** FLIP ARROW**` and asks `Pick to flip arrowhead:` when Ctrl-cycled; a second time puts it back), writing the flag AutoCAD
+  2021 keeps in groups 74 and 75 of the dimension, and the dimension is drawn as AutoCAD draws it (probed in its console by
+  reading a DXF with the flags set): an arrowhead inside the extension lines stands outside, with a line an arrowhead long
+  beyond it and the dimension line drawn from its tip to where it began; one outside (a dimension of 3 with arrowheads of 2.5)
+  stands inside, with a line an arrowhead long on inward from its back and the short line it stood on taken away. Ticks, and
+  the arrowheads that take no room, do not move.
+- The words of a dimension (linear, aligned, radial, diametric, jogged, angular, arc and ordinate) offer Move Text Only, Move with Leader and Move with Dim Line (`** MOVE TEXT ONLY **`, `** MOVE WITH
   LEADER **`, `** MOVE WITH DIM LINE **`, each asking `Specify destination point:`), which put the words at the point as
   DIMTEDIT does under DIMTMOVE 2, 1 and 0 (the dimension line staying, a leader drawn to them, the line moving with them),
   keeping the DIMTMOVE as an override on the dimension where the style's is another; Above Dim Line
-  (`** ABOVE DIMENSION LINE **`, `Pick to place text above dimension line:`) and Center Vertically (`** CENTER VERTICALLY **`,
-  `Pick to center text vertically with dimension line:`), which write DIMTAD 1 or 0 as an override and bring words put by hand
+  (`** ABOVE DIMENSION LINE **`, `Pick to place text above dimension line:` on Ctrl cycling) and Center Vertically (`** CENTER VERTICALLY **`,
+  `Pick to center text vertically with dimension line:` on Ctrl cycling), which write DIMTAD 1 or 0 as an override and bring words put by hand
   along a linear dimension back onto its line; and Reset Text Position (`** RESET TEXT POSITION **`, `Pick to reset text to
-  default location:`), which puts them where the style does. AutoCAD's menu is not in the console, so what each item writes
-  into the dimension is the presenter's reading of the words, not checked in the GUI.
-- A multileader's landing grips (dogleg start and end) offer Stretch, Lengthen Landing (`** LENGTHEN LEADER LANDING **`, `Specify leader landing endpoint or [Base point/eXit]:`), Add Leader (`** ADD LEADER **`, `Specify leader arrowhead location:`) and Remove Leader (`** REMOVE LEADER **`, `Pick to remove leader:`); its leader arrowhead grips offer Stretch, Add Vertex (`** ADD VERTEX **`, `Specify new vertex point or [Base point/eXit]:`), Remove Vertex (`** REMOVE VERTEX **`, `Pick to remove vertex:` on Ctrl cycling, immediate removal from the hover menu, grey on a two-vertex leader line), Add Leader and Remove Leader; and intermediate leader vertex grips offer Stretch, Add Vertex and Remove Vertex. Lengthen Landing projects the picked point along the dogleg direction (keeping the words in place from the landing start and keeping the landing start in place from the landing end) and is grey when the multileader has no dogleg or uses splined leaders; Add Vertex inserts a vertex after the grip's vertex (with live preview, leaving the landing untouched) and Remove Vertex takes that vertex out (grey when the line has only two vertices); Add Leader adds leader lines until Enter or Esc and Remove Leader removes a picked leader line (reusing `MLEADEREDIT`'s helpers, grey when only one leader line remains). All support Ctrl cycling and commit as one undo step named GRIP. AutoCAD's grip menu is not in the console, so the order of Add Vertex and Remove Vertex and where the new vertex goes are the presenter's reading, not checked in the GUI.
+  default location:` on Ctrl cycling), which puts them where the style does. Executing Flip Arrow, Above Dim Line, Center
+  Vertically and Reset Text Position at once from the hover menu (while keeping pick prompts on Ctrl cycling) is the
+  presenter's reading, as AutoCAD's `MultiModesGripPE` is not loaded in the console.
+- A multileader's landing grips (dogleg start and end) offer Stretch, Lengthen Landing (`** LENGTHEN LEADER LANDING **`, `Specify leader landing endpoint or [Base point/eXit]:`), Add Leader (`** ADD LEADER **`, `Specify leader arrowhead location:`) and Remove Leader (`** REMOVE LEADER **`, `Pick to remove leader:`); its leader arrowhead grips offer Stretch, Add Vertex (`** ADD VERTEX **`, `Specify new vertex point or [Base point/eXit]:`), Remove Vertex (`** REMOVE VERTEX **`, `Pick to remove vertex:` on Ctrl cycling, immediate removal from the hover menu, grey on a two-vertex leader line), Add Leader and Remove Leader (removing that leader at once from an arrowhead hover menu, or prompting `Pick to remove leader:` on Ctrl cycling and landing grips — the presenter's reading); and intermediate leader vertex grips offer Stretch, Add Vertex and Remove Vertex. Lengthen Landing projects the picked point along the dogleg direction (keeping the words in place from the landing start and keeping the landing start in place from the landing end) and is grey when the multileader has no dogleg or uses splined leaders; Add Vertex inserts a vertex after the grip's vertex (with live preview, leaving the landing untouched) and Remove Vertex takes that vertex out (grey when the line has only two vertices); Add Leader adds leader lines until Enter or Esc and Remove Leader removes a picked leader line (reusing `MLEADEREDIT`'s helpers, grey when only one leader line remains). Multileaders whose MText content has a defined width (> 0) also show a directional text-width triangle grip (`MLeaderTextWidth`) to adjust wrapping width. All support Ctrl cycling and commit as one undo step named GRIP. AutoCAD's grip menu is not in the console, so the order of Add Vertex and Remove Vertex and where the new vertex goes are the presenter's reading, not checked in the GUI.
 - A 2D POLYLINE fitted with a curve or a spline has a grip on each vertex of its frame alone, as AutoCAD 2021's `GetGripPoints`
   gives them (four for the frame (0, 0), (100, 0), (100, 60), (0, 60), whatever the curve has added), and no menu. Dragging
   one straightens the polyline, moves the vertex and fits it again as AutoCAD does (a curve as before, a spline by SPLINETYPE
@@ -5592,7 +5631,7 @@ the command line texts and the pick prompts of Remove Vertex and Convert to Line
 cycles Remove Vertex as a pick, are not checked in its window.
 
 The static members are `CadGrips.AddVertex`, `RemoveVertex`, `ConvertToArc`, `ConvertToLine`, `Lengthen`, `ChangeRadius`,
-`ChangeHatchScale`, `ChangeHatchAngle` and `SetHatchOrigin`, each one undo step. A spline's fit/control switch has no menu yet.
+`ChangeHatchScale`, `ChangeHatchSpacing`, `ChangeHatchAngle` and `SetHatchOrigin`, each one undo step.
 
 ## Properties
 

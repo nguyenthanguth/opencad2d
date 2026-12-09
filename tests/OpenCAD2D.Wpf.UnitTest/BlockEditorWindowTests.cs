@@ -167,7 +167,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("SAVEAS");
 
             Assert.StartsWith("Enter file format [", model.Prompt, StringComparison.Ordinal);
-            Assert.EndsWith("/Dxf/Template/Standards] <Dxf>:", model.Prompt, StringComparison.Ordinal);
+            Assert.EndsWith("/Standards/DXF/Template] <2013 DXF>:", model.Prompt, StringComparison.Ordinal);
             model.Escape();
             model.OpenCommand.Execute(null);
             model.Execute("BEDIT");

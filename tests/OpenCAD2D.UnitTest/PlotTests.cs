@@ -310,10 +310,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "Y");
             Assert.Equal("Enter a layout name or [?] <Model>:", session.PromptText);
             Run(session, Enter);
-            Assert.Equal("Enter an output device name or [?] <OpenCAD2D PDF>:", session.PromptText);
+            Assert.Equal("Enter an output device name or [?] <None>:", session.PromptText);
             Run(session, "DWG To PDF.pc3");
-            Assert.Contains("not found", session.History.Last());
-            Run(session, Enter);
+            Assert.Equal("<DWG To PDF.pc3> not found.", session.History.Last());
+            Run(session, CadPlotSettings.PdfDevice);
             Assert.StartsWith("Enter paper size or [?] <", session.PromptText);
             Run(session, "ISO A3");
             Assert.Equal("Enter paper units [Inches/Millimeters] <Millimeters>:", session.PromptText);
@@ -432,7 +432,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Enter a page setup name <>:", session.PromptText);
             Run(session, "A3 plan");
             Assert.Equal("<A3 plan> not found.", session.History.Last());
-            Run(session, Enter, Enter, Enter, Enter, Enter);
+            Run(session, Enter, CadPlotSettings.PdfDevice, Enter, Enter, Enter);
             Assert.False(session.IsRunning);
             Assert.Equal(
                 "Plotting to a file needs the window's PDF writer: nothing was written.",

@@ -211,8 +211,62 @@ namespace OpenCAD2D.UnitTest
             DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
             Assert.Equal(DxfTransparency.ByBlock, line.Transparency);
             var texts = All<DxfDBText>(document.ModelSpace).Where(t => t.GetType() == typeof(DxfDBText)).ToList();
-            // burst.lsp builds an attribute's TEXT without groups 440 and 370, so their transparency is not pinned here.
             Assert.Equal(2, texts.Count);
+            // AutoCAD 2021 burst.lsp ATT-TEXT entmakes TEXT without groups 440 or 370, so transparency and lineweight are ByLayer.
+            Assert.All(texts, t =>
+            {
+                Assert.Equal(DxfTransparency.ByLayer, t.Transparency);
+                Assert.Equal(DxfLineWeight.ByLayer, t.LineWeight);
+            });
+        }
+
+        [Fact]
+        public void ByBlockLineWeight_StaysByBlock_AndAttributeTextsGetByLayerLineWeightAndTransparency()
+        {
+            // AutoCAD 2021 Express/burst.lsp: BURST-ONE runs CHPROP on layer 0, colour ByBlock and linetype ByBlock only
+            // (never lineweight 370), and ATT-TEXT entmakes TEXT without groups 440 or 370 (ByLayer).
+            CadDocument document = Blank();
+            DxfDatabase db = document.Database;
+            var block = new DxfBlockTableRecord { Name = "LWBLK" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { LineWeight = DxfLineWeight.ByBlock }
+            );
+            block.AppendEntity(
+                new DxfAttributeDefinition(new GeoPoint3(0, 5, 0), "CONST_LW", "C1", "C1", null)
+                {
+                    Constant = true,
+                    LineWeight = DxfLineWeight.LineWeight050,
+                    Transparency = new DxfTransparency(127),
+                }
+            );
+            var tagDef = new DxfAttributeDefinition(new GeoPoint3(0, 10, 0), "X", "V1", "V1", null);
+            block.AppendEntity(tagDef);
+            var reference = new DxfBlockReference(new GeoPoint3(0, 0, 0), block)
+            {
+                LineWeight = DxfLineWeight.LineWeight070,
+                Transparency = new DxfTransparency(64),
+            };
+            var tag = new DxfAttributeReference();
+            tag.SetAttributeFromBlock(tagDef, reference.BlockTransform);
+            tag.TextString = "VAR_LW";
+            tag.LineWeight = DxfLineWeight.ByBlock;
+            tag.Transparency = DxfTransparency.ByBlock;
+            reference.AttributeCollection.AppendAttribute(tag);
+            document.ApplyEdit("insert", null, s => s.Append(document.ModelSpace, reference));
+            CadCommandSession session = Session(document);
+
+            Run(session, "BURST", new[] { reference.Handle }, Enter);
+
+            DxfLine line = Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Equal(DxfLineWeight.ByBlock, line.LineWeight);
+            var texts = All<DxfDBText>(document.ModelSpace).Where(t => t.GetType() == typeof(DxfDBText)).ToList();
+            Assert.Equal(2, texts.Count);
+            Assert.All(texts, t =>
+            {
+                Assert.Equal(DxfLineWeight.ByLayer, t.LineWeight);
+                Assert.Equal(DxfTransparency.ByLayer, t.Transparency);
+            });
         }
 
         [Fact]

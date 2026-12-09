@@ -174,7 +174,19 @@ namespace OpenCAD2D.UnitTest
             };
 
             Run(session, answers);
-            Answer(session, 60, () => job != null);
+
+            for (int i = 0; i < 60 && session.IsRunning && job == null; i++)
+            {
+                if (session.PromptText.StartsWith("Enter an output device name", StringComparison.Ordinal))
+                {
+                    Run(session, CadPlotSettings.PdfDevice);
+                }
+                else
+                {
+                    Run(session, Enter);
+                }
+            }
+
             Assert.NotNull(job);
             return job;
         }
@@ -510,7 +522,13 @@ namespace OpenCAD2D.UnitTest
                 Assert.StartsWith("Enter a layout name", session.PromptText, StringComparison.Ordinal);
                 Run(session, layout);
             }
+            else
+            {
+                Run(session, Enter);
+            }
 
+            Assert.StartsWith("Enter an output device name", session.PromptText, StringComparison.Ordinal);
+            Run(session, CadPlotSettings.PdfDevice);
             Answer(session, 40, () => session.PromptText.StartsWith("Enter plot area", StringComparison.Ordinal));
             Run(session, "Window");
             Assert.StartsWith("Enter lower left corner of window", session.PromptText, StringComparison.Ordinal);
@@ -591,7 +609,7 @@ namespace OpenCAD2D.UnitTest
             // The prompt's base point is the model point picked, where the canvas draws the rubber band from, not the paper
             // point it stands at (115, 70 at 1:20).
             LayoutWithViewport(out CadCommandSession session, 20.0);
-            Run(session, "-PLOT", "Yes");
+            Run(session, "-PLOT", "Yes", Enter, CadPlotSettings.PdfDevice);
             Answer(session, 40, () => session.PromptText.StartsWith("Enter plot area", StringComparison.Ordinal));
             Run(session, "Window");
             Run(session, P(100, 200));

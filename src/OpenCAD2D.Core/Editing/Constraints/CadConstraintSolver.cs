@@ -18,6 +18,15 @@ namespace OpenCAD2D
 
         /// <summary>A light polyline of straight segments: x, y of each vertex.</summary>
         Polyline,
+
+        /// <summary>An ELLIPSE: centre x, centre y, major-axis end x, major-axis end y, radius ratio.</summary>
+        Ellipse,
+
+        /// <summary>A TEXT or MTEXT baseline: origin x, origin y, direction end x, direction end y.</summary>
+        Text,
+
+        /// <summary>A SPLINE: x, y of each control point.</summary>
+        Spline,
     }
 
     /// <summary>One object as the solver sees it: its kind and the numbers that place it.</summary>
@@ -48,6 +57,20 @@ namespace OpenCAD2D
 
         /// <summary>The number of segments of a polyline.</summary>
         internal int Segments => Closed ? Vertices : Vertices - 1;
+
+        /// <summary>For a spline, the degree/knot multiplier in the start-endpoint curvature formula.</summary>
+        internal double StartCurvatureFactor { get; set; } = 2.0 / 3.0;
+
+        /// <summary>For a spline, the degree/knot multiplier in the end-endpoint curvature formula.</summary>
+        internal double EndCurvatureFactor { get; set; } = 2.0 / 3.0;
+
+        /// <summary>Returns a copy of this shape with updated coordinate values, keeping metadata such as spline curvature factors.</summary>
+        internal CadShape WithValues(double[] values) =>
+            new CadShape(Handle, Kind, values, Closed)
+            {
+                StartCurvatureFactor = StartCurvatureFactor,
+                EndCurvatureFactor = EndCurvatureFactor,
+            };
     }
 
     /// <summary>What a solve came to.</summary>
@@ -172,12 +195,14 @@ namespace OpenCAD2D
         /// <param name="shapes">Every object a constraint is tied to, by handle, where it stands now.</param>
         /// <param name="parameter">The value of a parameter by name, a length or an angle in degrees; null for none.</param>
         /// <param name="weight">The weight of each number of each object; null for 1 everywhere.</param>
+        /// <param name="keepLengths">Optional temporary segment lengths to preserve while positioning a newly applied constraint.</param>
         /// <returns>The result: the numbers solved, or why there are none.</returns>
         internal static CadSolveResult Solve(
             CadConstraintSet set,
             IReadOnlyDictionary<string, CadShape> shapes,
             Func<string, double?> parameter,
-            Weighter weight
+            Weighter weight,
+            IReadOnlyList<KeyValuePair<CadRef, double>> keepLengths = null
         )
         {
             var result = new CadSolveResult();
@@ -215,6 +240,14 @@ namespace OpenCAD2D
                     AddRound(problem, a, a + 3);
                     AddRound(problem, a, a + 5);
                 }
+                else if (shape.Kind == CadShapeKind.Text)
+                {
+                    // A text baseline keeps unit length so rotating it never shrinks it to a point.
+                    int a = problem.At[handle];
+                    AddRow(problem, new[] { a, a + 1, a + 2, a + 3 }, v =>
+                        Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0
+                    );
+                }
             }
 
             foreach (CadGeoConstraint constraint in set.Geometric)
@@ -245,6 +278,20 @@ namespace OpenCAD2D
                 {
                     result.Message = problem.Failure ?? "A constraint is tied to an object it does not fit.";
                     return result;
+                }
+            }
+
+            if (keepLengths != null)
+            {
+                foreach (KeyValuePair<CadRef, double> keep in keepLengths)
+                {
+                    if (TrySeg(problem, keep.Key, out Seg seg))
+                    {
+                        double targetLength = keep.Value;
+                        AddRow(problem, VarsOf(seg.P, seg.Q), v =>
+                            Math.Sqrt(Sq(seg.Q.X(v) - seg.P.X(v)) + Sq(seg.Q.Y(v) - seg.P.Y(v))) - targetLength
+                        );
+                    }
                 }
             }
 
@@ -328,7 +375,7 @@ namespace OpenCAD2D
             return result;
         }
 
-        /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius: the layout of <see cref="CadShapeKind"/>.</summary>
+        /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius or ratio: the layout of <see cref="CadShapeKind"/>.</summary>
         private static int Axis(CadShapeKind kind, int index) =>
             kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
             : kind == CadShapeKind.Arc
@@ -337,6 +384,7 @@ namespace OpenCAD2D
                     : index == 2 ? -1
                     : (index - 3) % 2
                 )
+            : kind == CadShapeKind.Ellipse ? (index < 4 ? index % 2 : -1)
             : index % 2;
 
         /// <summary>What the origin of the numbers is moved by for a number of an object: the shift of x or of y, nought for a radius.</summary>
@@ -431,6 +479,20 @@ namespace OpenCAD2D
                         }
 
                         break;
+                    case CadShapeKind.Ellipse:
+                        if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7 || x[a + 4] < 1E-6)
+                        {
+                            return "Constraints cannot be satisfied.";
+                        }
+
+                        break;
+                    case CadShapeKind.Text:
+                        if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7)
+                        {
+                            return "Constraints cannot be satisfied.";
+                        }
+
+                        break;
                 }
             }
 
@@ -521,6 +583,29 @@ namespace OpenCAD2D
                     }
 
                     return false;
+                case CadShapeKind.Ellipse:
+                    point = new Pt { A = a, B = -1 };
+                    return r.Part == CadPart.Center;
+                case CadShapeKind.Text:
+                    point = new Pt { A = a, B = -1 };
+                    return r.Part == CadPart.Start;
+                case CadShapeKind.Spline:
+                    if (shape.Values.Length < 4)
+                    {
+                        return false;
+                    }
+
+                    switch (r.Part)
+                    {
+                        case CadPart.Start:
+                            point = new Pt { A = a, B = -1 };
+                            return true;
+                        case CadPart.End:
+                            point = new Pt { A = a + shape.Values.Length - 2, B = -1 };
+                            return true;
+                    }
+
+                    return false;
             }
 
             return false;
@@ -537,7 +622,11 @@ namespace OpenCAD2D
 
             CadShape shape = problem.Shapes[r.Handle];
 
-            if (shape.Kind == CadShapeKind.Line)
+            if (
+                shape.Kind == CadShapeKind.Line
+                || shape.Kind == CadShapeKind.Text
+                || shape.Kind == CadShapeKind.Ellipse
+            )
             {
                 seg = new Seg
                 {
@@ -583,6 +672,26 @@ namespace OpenCAD2D
                 C = new Pt { A = a, B = -1 },
                 R = a + 2,
             };
+            return true;
+        }
+
+        private static bool TryCenter(Problem problem, CadRef r, out Pt center)
+        {
+            center = default;
+
+            if (r.Part != CadPart.Whole || !problem.At.TryGetValue(r.Handle, out int a))
+            {
+                return false;
+            }
+
+            CadShapeKind kind = problem.Shapes[r.Handle].Kind;
+
+            if (kind != CadShapeKind.Circle && kind != CadShapeKind.Arc && kind != CadShapeKind.Ellipse)
+            {
+                return false;
+            }
+
+            center = new Pt { A = a, B = -1 };
             return true;
         }
 
@@ -664,6 +773,43 @@ namespace OpenCAD2D
                         return Fail(problem, bad);
                     }
 
+                    if (
+                        problem.Shapes.TryGetValue(refs[1].Handle, out CadShape elShape)
+                        && elShape.Kind == CadShapeKind.Ellipse
+                        && !refs[1].IsPoint
+                        && problem.At.TryGetValue(refs[1].Handle, out int ea)
+                    )
+                    {
+                        var vars = new List<int>();
+                        p.AddVars(vars);
+                        vars.Add(ea);
+                        vars.Add(ea + 1);
+                        vars.Add(ea + 2);
+                        vars.Add(ea + 3);
+                        vars.Add(ea + 4);
+                        AddRow(problem, vars.ToArray(), v =>
+                        {
+                            double mx = v[ea + 2] - v[ea];
+                            double my = v[ea + 3] - v[ea + 1];
+                            double aLen = Math.Sqrt(mx * mx + my * my);
+                            double bLen = aLen * v[ea + 4];
+
+                            if (aLen < 1E-12 || bLen < 1E-12)
+                            {
+                                return 0.0;
+                            }
+
+                            double ux = mx / aLen;
+                            double uy = my / aLen;
+                            double dx = p.X(v) - v[ea];
+                            double dy = p.Y(v) - v[ea + 1];
+                            double lx = (dx * ux + dy * uy) / aLen;
+                            double ly = (-dx * uy + dy * ux) / bLen;
+                            return Math.Sqrt(lx * lx + ly * ly) - 1.0;
+                        });
+                        return true;
+                    }
+
                     if (TrySeg(problem, refs[1], out Seg s))
                     {
                         OnLine(problem, p, s);
@@ -704,34 +850,71 @@ namespace OpenCAD2D
                 {
                     if (
                         refs.Count != 2
-                        || !TryRound(problem, refs[0], out Round a)
-                        || !TryRound(problem, refs[1], out Round b)
+                        || !TryCenter(problem, refs[0], out Pt ca)
+                        || !TryCenter(problem, refs[1], out Pt cb)
                     )
                     {
                         return Fail(problem, bad);
                     }
 
-                    PointsEqual(problem, a.C, b.C);
+                    PointsEqual(problem, ca, cb);
                     return true;
                 }
 
                 case CadGeoKind.Fix:
                 {
-                    if (
-                        refs.Count != 1
-                        || c.Place == null
-                        || c.Place.Length < 2
-                        || !TryPoint(problem, refs[0], out Pt p)
-                    )
+                    if (refs.Count != 1 || c.Place == null)
                     {
                         return Fail(problem, bad);
                     }
 
-                    double fx = c.Place[0] - problem.ShiftX;
-                    double fy = c.Place[1] - problem.ShiftY;
-                    AddRow(problem, VarsOf(p), v => p.X(v) - fx);
-                    AddRow(problem, VarsOf(p), v => p.Y(v) - fy);
-                    return true;
+                    if (refs[0].IsPoint)
+                    {
+                        if (c.Place.Length < 2 || !TryPoint(problem, refs[0], out Pt p))
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double fx = c.Place[0] - problem.ShiftX;
+                        double fy = c.Place[1] - problem.ShiftY;
+                        AddRow(problem, VarsOf(p), v => p.X(v) - fx);
+                        AddRow(problem, VarsOf(p), v => p.Y(v) - fy);
+                        return true;
+                    }
+
+                    if (TrySeg(problem, refs[0], out Seg s))
+                    {
+                        if (c.Place.Length < 4)
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double px = c.Place[0] - problem.ShiftX;
+                        double py = c.Place[1] - problem.ShiftY;
+                        double dx = c.Place[2];
+                        double dy = c.Place[3];
+                        AddRow(problem, VarsOf(s.P), v => dx * (s.P.Y(v) - py) - dy * (s.P.X(v) - px));
+                        AddRow(problem, VarsOf(s.Q), v => dx * (s.Q.Y(v) - py) - dy * (s.Q.X(v) - px));
+                        return true;
+                    }
+
+                    if (TryRound(problem, refs[0], out Round r))
+                    {
+                        if (c.Place.Length < 3)
+                        {
+                            return Fail(problem, bad);
+                        }
+
+                        double cx = c.Place[0] - problem.ShiftX;
+                        double cy = c.Place[1] - problem.ShiftY;
+                        double rad = c.Place[2];
+                        AddRow(problem, VarsOf(r.C), v => r.C.X(v) - cx);
+                        AddRow(problem, VarsOf(r.C), v => r.C.Y(v) - cy);
+                        AddRow(problem, new[] { r.R }, v => v[r.R] - rad);
+                        return true;
+                    }
+
+                    return Fail(problem, bad);
                 }
 
                 case CadGeoKind.Parallel:
@@ -815,6 +998,9 @@ namespace OpenCAD2D
                     AddRow(problem, new[] { a.R, b.R }, v => v[a.R] - v[b.R]);
                     return true;
                 }
+
+                case CadGeoKind.Smooth:
+                    return AddSmooth(problem, c, bad);
             }
 
             return Fail(problem, bad);
@@ -910,8 +1096,7 @@ namespace OpenCAD2D
 
             if (TrySeg(problem, c.Refs[0], out Seg a) && TrySeg(problem, c.Refs[1], out Seg b))
             {
-                Mirror(problem, a.P, b.P, axis);
-                Mirror(problem, a.Q, b.Q, axis);
+                MirrorLine(problem, a, b, axis);
                 return true;
             }
 
@@ -954,6 +1139,272 @@ namespace OpenCAD2D
             });
         }
 
+        private struct SmoothEnd
+        {
+            internal Pt End;
+            internal Pt Tan;
+            internal Pt Third;
+            internal Pt Center;
+            internal int RadiusVar;
+            internal double CurvFactor;
+            internal bool IsArc;
+            internal bool IsSpline;
+            internal bool Ccw;
+            internal bool Leaving;
+
+            internal void Tangent(double[] v, out double tx, out double ty)
+            {
+                if (IsArc)
+                {
+                    double rx = End.X(v) - Center.X(v);
+                    double ry = End.Y(v) - Center.Y(v);
+                    tx = Ccw ? -ry : ry;
+                    ty = Ccw ? rx : -rx;
+                    return;
+                }
+
+                if (Leaving)
+                {
+                    tx = End.X(v) - Tan.X(v);
+                    ty = End.Y(v) - Tan.Y(v);
+                }
+                else
+                {
+                    tx = Tan.X(v) - End.X(v);
+                    ty = Tan.Y(v) - End.Y(v);
+                }
+            }
+
+            internal double Curvature(double[] v)
+            {
+                if (IsArc)
+                {
+                    double r = v[RadiusVar];
+                    return r < 1E-12 ? 0.0 : (Ccw ? 1.0 / r : -1.0 / r);
+                }
+
+                if (!IsSpline || CurvFactor <= 0.0)
+                {
+                    return 0.0;
+                }
+
+                Tangent(v, out double tx, out double ty);
+                double len = Math.Sqrt(tx * tx + ty * ty);
+
+                if (len < 1E-12)
+                {
+                    return 0.0;
+                }
+
+                double sx = Third.X(v) - Tan.X(v);
+                double sy = Third.Y(v) - Tan.Y(v);
+                return CurvFactor * (tx * sy - ty * sx) / (len * len * len);
+            }
+
+            internal int[] Vars()
+            {
+                if (IsArc)
+                {
+                    var list = new List<int>(5) { End.A, End.A + 1, Center.A, Center.A + 1, RadiusVar };
+                    return list.ToArray();
+                }
+
+                if (IsSpline)
+                {
+                    return VarsOf(End, Tan, Third);
+                }
+
+                return VarsOf(End, Tan);
+            }
+        }
+
+        private static bool AddSmooth(Problem problem, CadGeoConstraint c, string bad)
+        {
+            if (
+                c.Refs.Count != 2
+                || !TrySmoothEnd(problem, c.Refs[0], leaving: true, out SmoothEnd a)
+                || !TrySmoothEnd(problem, c.Refs[1], leaving: false, out SmoothEnd b)
+            )
+            {
+                return Fail(problem, bad);
+            }
+
+            // G0 position continuity: the two joined endpoints coincide.
+            PointsEqual(problem, a.End, b.End);
+
+            var tanVars = new SortedSet<int>();
+
+            foreach (int i in a.Vars())
+            {
+                tanVars.Add(i);
+            }
+
+            foreach (int i in b.Vars())
+            {
+                tanVars.Add(i);
+            }
+
+            int[] allVars = new int[tanVars.Count];
+            tanVars.CopyTo(allVars);
+
+            // G1 tangent continuity: leaving unit tangent of curve 1 matches entering unit tangent of curve 2.
+            AddRow(problem, allVars, v =>
+            {
+                a.Tangent(v, out double ux, out double uy);
+                b.Tangent(v, out double wx, out double wy);
+                double n = Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy));
+                return n < 1E-14 ? 0.0 : (ux * wy - uy * wx) / n;
+            });
+
+            // G2 curvature continuity: signed curvatures match at the join (AcG2SmoothConstraint).
+            AddRow(problem, allVars, v => a.Curvature(v) - b.Curvature(v));
+            return true;
+        }
+
+        private static bool TrySmoothEnd(Problem problem, CadRef r, bool leaving, out SmoothEnd end)
+        {
+            end = default;
+            end.Leaving = leaving;
+
+            if (!problem.At.TryGetValue(r.Handle, out int a) || !TryPoint(problem, r, out Pt pt))
+            {
+                return false;
+            }
+
+            end.End = pt;
+            CadShape shape = problem.Shapes[r.Handle];
+
+            switch (shape.Kind)
+            {
+                case CadShapeKind.Spline:
+                    if (shape.Values.Length < 6)
+                    {
+                        return false;
+                    }
+
+                    end.IsSpline = true;
+
+                    if (r.Part == CadPart.Start)
+                    {
+                        end.Tan = new Pt { A = a + 2, B = -1 };
+                        end.Third = new Pt { A = a + 4, B = -1 };
+                        end.CurvFactor = shape.StartCurvatureFactor;
+                        return true;
+                    }
+
+                    if (r.Part == CadPart.End)
+                    {
+                        end.Tan = new Pt { A = a + shape.Values.Length - 4, B = -1 };
+                        end.Third = new Pt { A = a + shape.Values.Length - 6, B = -1 };
+                        end.CurvFactor = shape.EndCurvatureFactor;
+                        return true;
+                    }
+
+                    return false;
+                case CadShapeKind.Arc:
+                    if (r.Part != CadPart.Start && r.Part != CadPart.End)
+                    {
+                        return false;
+                    }
+
+                    end.IsArc = true;
+                    end.Center = new Pt { A = a, B = -1 };
+                    end.RadiusVar = a + 2;
+                    // Arc runs CCW from Start to End: leaving End or entering Start travels CCW (+1/R).
+                    end.Ccw = (leaving && r.Part == CadPart.End) || (!leaving && r.Part == CadPart.Start);
+                    return true;
+                case CadShapeKind.Line:
+                    if (r.Part == CadPart.Start)
+                    {
+                        end.Tan = new Pt { A = a + 2, B = -1 };
+                        return true;
+                    }
+
+                    if (r.Part == CadPart.End)
+                    {
+                        end.Tan = new Pt { A = a, B = -1 };
+                        return true;
+                    }
+
+                    return false;
+                case CadShapeKind.Polyline:
+                    if (r.Segment < 0 || r.Segment >= shape.Segments)
+                    {
+                        return false;
+                    }
+
+                    int first = a + 2 * r.Segment;
+                    int second = a + 2 * ((r.Segment + 1) % shape.Vertices);
+
+                    if (r.Part == CadPart.Start)
+                    {
+                        end.Tan = new Pt { A = second, B = -1 };
+                        return true;
+                    }
+
+                    if (r.Part == CadPart.End)
+                    {
+                        end.Tan = new Pt { A = first, B = -1 };
+                        return true;
+                    }
+
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
+        private static void MirrorLine(Problem problem, Seg a, Seg b, Seg axis)
+        {
+            // Symmetry between two lines is symmetry of the infinite lines (2 equations), not of each endpoint pair:
+            // both endpoints of b lie on the reflection of the infinite line of a across axis.
+            AddRow(problem, VarsOf(new[] { a.P, a.Q, b.P, axis.P, axis.Q }), v =>
+                DistanceToReflectedLine(v, a, axis, b.P)
+            );
+            AddRow(problem, VarsOf(new[] { a.P, a.Q, b.Q, axis.P, axis.Q }), v =>
+                DistanceToReflectedLine(v, a, axis, b.Q)
+            );
+        }
+
+        private static double DistanceToReflectedLine(double[] v, Seg a, Seg axis, Pt point)
+        {
+            double ax = axis.Q.X(v) - axis.P.X(v);
+            double ay = axis.Q.Y(v) - axis.P.Y(v);
+            double aLen2 = ax * ax + ay * ay;
+
+            if (aLen2 < 1E-28)
+            {
+                return 0.0;
+            }
+
+            double ox = axis.P.X(v);
+            double oy = axis.P.Y(v);
+            ReflectPoint(a.P.X(v), a.P.Y(v), ox, oy, ax, ay, aLen2, out double rx1, out double ry1);
+            ReflectPoint(a.Q.X(v), a.Q.Y(v), ox, oy, ax, ay, aLen2, out double rx2, out double ry2);
+
+            double dx = rx2 - rx1;
+            double dy = ry2 - ry1;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            return len < 1E-14 ? 0.0 : (dx * (point.Y(v) - ry1) - dy * (point.X(v) - rx1)) / len;
+        }
+
+        private static void ReflectPoint(
+            double x,
+            double y,
+            double ox,
+            double oy,
+            double ax,
+            double ay,
+            double aLen2,
+            out double rx,
+            out double ry
+        )
+        {
+            double scale = 2.0 * (ax * (y - oy) - ay * (x - ox)) / aLen2;
+            rx = x + scale * ay;
+            ry = y - scale * ax;
+        }
+
         private static bool AddDimensional(Problem problem, CadDimConstraint c, double target)
         {
             string bad = "A " + c.Kind + " dimensional constraint is tied to objects it does not fit.";
@@ -965,16 +1416,72 @@ namespace OpenCAD2D
                 case CadDimKind.Vertical:
                 case CadDimKind.Aligned:
                 {
-                    if (
-                        refs.Count != 2
-                        || !TryPoint(problem, refs[0], out Pt p)
-                        || !TryPoint(problem, refs[1], out Pt q)
-                    )
+                    if (refs.Count != 2)
                     {
                         return Fail(problem, bad);
                     }
 
                     int sign = c.Direction >= 0 ? 1 : -1;
+
+                    if (
+                        c.Kind == CadDimKind.Aligned
+                        && TryPoint(problem, refs[0], out Pt pt)
+                        && TrySeg(problem, refs[1], out Seg seg)
+                    )
+                    {
+                        AddRow(problem, VarsOf(new[] { pt, seg.P, seg.Q }), v =>
+                        {
+                            double dx = seg.Q.X(v) - seg.P.X(v);
+                            double dy = seg.Q.Y(v) - seg.P.Y(v);
+                            double len = Math.Sqrt(dx * dx + dy * dy);
+                            return len < 1E-14
+                                ? Math.Sqrt(Sq(pt.X(v) - seg.P.X(v)) + Sq(pt.Y(v) - seg.P.Y(v))) - target
+                                : sign * ((dx * (pt.Y(v) - seg.P.Y(v)) - dy * (pt.X(v) - seg.P.X(v))) / len) - target;
+                        });
+                        return true;
+                    }
+
+                    if (
+                        c.Kind == CadDimKind.Aligned
+                        && TrySeg(problem, refs[0], out Seg lineA)
+                        && TrySeg(problem, refs[1], out Seg lineB)
+                    )
+                    {
+                        int[] vars = VarsOf(lineA, lineB);
+                        // Parallel condition between the two lines.
+                        AddRow(problem, vars, v =>
+                        {
+                            double ux = lineA.Q.X(v) - lineA.P.X(v);
+                            double uy = lineA.Q.Y(v) - lineA.P.Y(v);
+                            double wx = lineB.Q.X(v) - lineB.P.X(v);
+                            double wy = lineB.Q.Y(v) - lineB.P.Y(v);
+                            double n = Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy));
+                            return n < 1E-14 ? 0.0 : (ux * wy - uy * wx) / n;
+                        });
+                        // Signed perpendicular distance from line B's start point to line A.
+                        AddRow(problem, vars, v =>
+                        {
+                            double ux = lineA.Q.X(v) - lineA.P.X(v);
+                            double uy = lineA.Q.Y(v) - lineA.P.Y(v);
+                            double uLen = Math.Sqrt(ux * ux + uy * uy);
+
+                            if (uLen < 1E-14)
+                            {
+                                return 0.0;
+                            }
+
+                            double signed =
+                                (ux * (lineB.P.Y(v) - lineA.P.Y(v)) - uy * (lineB.P.X(v) - lineA.P.X(v))) / uLen;
+                            return sign * signed - target;
+                        });
+                        return true;
+                    }
+
+                    if (!TryPoint(problem, refs[0], out Pt p) || !TryPoint(problem, refs[1], out Pt q))
+                    {
+                        return Fail(problem, bad);
+                    }
+
                     CadDimKind kind = c.Kind;
                     AddRow(problem, VarsOf(p, q), v =>
                     {
@@ -993,14 +1500,50 @@ namespace OpenCAD2D
 
                 case CadDimKind.Angular:
                 {
+                    double radians = target * Math.PI / 180.0;
+                    double cosTarget = Math.Cos(radians);
+                    double sinTarget = Math.Sin(radians);
+
+                    if (
+                        refs.Count == 3
+                        && TryPoint(problem, refs[0], out Pt vtx)
+                        && TryPoint(problem, refs[1], out Pt p1)
+                        && TryPoint(problem, refs[2], out Pt p2)
+                    )
+                    {
+                        AddRow(
+                            problem,
+                            VarsOf(vtx, p1, p2),
+                            v =>
+                            {
+                                double ux = p1.X(v) - vtx.X(v);
+                                double uy = p1.Y(v) - vtx.Y(v);
+                                double wx = p2.X(v) - vtx.X(v);
+                                double wy = p2.Y(v) - vtx.Y(v);
+                                double uLen = Math.Sqrt(ux * ux + uy * uy);
+                                double wLen = Math.Sqrt(wx * wx + wy * wy);
+
+                                if (uLen < 1E-14 || wLen < 1E-14)
+                                {
+                                    return 0.0;
+                                }
+
+                                double rx = (ux * cosTarget - uy * sinTarget) / uLen;
+                                double ry = (ux * sinTarget + uy * cosTarget) / uLen;
+                                double qx = wx / wLen;
+                                double qy = wy / wLen;
+                                return Math.Atan2(rx * qy - ry * qx, rx * qx + ry * qy);
+                            },
+                            isAngle: true
+                        );
+                        return true;
+                    }
+
                     if (refs.Count != 2 || !TrySeg(problem, refs[0], out Seg a) || !TrySeg(problem, refs[1], out Seg b))
                     {
                         return Fail(problem, bad);
                     }
 
-                    double radians = target * Math.PI / 180.0;
-                    double cosTarget = Math.Cos(radians);
-                    double sinTarget = Math.Sin(radians);
                     AddRow(
                         problem,
                         VarsOf(a, b),
@@ -1197,39 +1740,12 @@ namespace OpenCAD2D
                 double reach = Math.Max(baseReach, maxResidual);
                 double[,] j = Jacobian(rows, r, x, local, n);
 
-                // The least change of the numbers (by weight) that meets the equations as they are linear here:
-                // (J W^-1 J^T) lambda = r, and x_new = x - W^-1 J^T lambda.
-                var a = new double[m, m];
-                var rhs = new double[m];
+                // The least change of the numbers (by weight) that meets the linearised equations:
+                // min ||W^(1/2) dx||_2 s.t. J dx = r, solved via pivoted Gram-Schmidt QR on B = J W^(-1/2)
+                // so that large weight ratios never square the condition number or lose precision.
+                double[] stepDx = SolveWeightedStep(j, r, w, vars, m, n);
 
-                for (int p = 0; p < m; p++)
-                {
-                    rhs[p] = r[p];
-
-                    for (int q = p; q < m; q++)
-                    {
-                        double sum = 0.0;
-
-                        for (int k = 0; k < n; k++)
-                        {
-                            sum += j[p, k] * j[q, k] / w[vars[k]];
-                        }
-
-                        a[p, q] = sum;
-                        a[q, p] = sum;
-                    }
-                }
-
-                // A speck of each row's own size is added to its diagonal, so that rows that repeat one another can be solved and
-                // a row that only heavy numbers can meet is not drowned by the lighter rows.
-                for (int p = 0; p < m; p++)
-                {
-                    a[p, p] += 1E-11 * Math.Max(a[p, p], 1E-300);
-                }
-
-                double[] lambda = SolveLinear(a, rhs, m);
-
-                if (lambda == null)
+                if (stepDx == null)
                 {
                     return false;
                 }
@@ -1238,14 +1754,7 @@ namespace OpenCAD2D
 
                 for (int k = 0; k < n; k++)
                 {
-                    double back = 0.0;
-
-                    for (int p = 0; p < m; p++)
-                    {
-                        back += j[p, k] * lambda[p];
-                    }
-
-                    next[k] = x[vars[k]] - back / w[vars[k]];
+                    next[k] = x[vars[k]] - stepDx[k];
                 }
 
                 // A step is kept short of the size of what it moves, so that the objects are brought to the equations by the
@@ -1443,77 +1952,156 @@ namespace OpenCAD2D
                 }
             }
 
+            // A difference of a few ULPs when a coordinate does not affect f would be amplified by 1/(2h)
+            // and could rival heavily weighted real derivatives in the QR step; treat ULP noise as zero.
+            if (Math.Abs(delta) <= 1E-14 * Math.Max(1.0, Math.Abs(up) + Math.Abs(down)))
+            {
+                return 0.0;
+            }
+
             return delta / (2.0 * h);
         }
 
-        /// <summary>Solves a x = b by Gaussian elimination with the largest pivot of each column; null where it is singular.</summary>
-        private static double[] SolveLinear(double[,] a, double[] b, int m)
+        /// <summary>
+        /// Computes the minimum-weighted-norm step <c>dx</c> solving <c>J dx = r</c> (minimising <c>||W^(1/2) dx||_2</c>)
+        /// via row-pivoted re-orthogonalised Modified Gram-Schmidt QR on <c>B = J W^(-1/2)</c>. Dependent rows are skipped
+        /// without diagonal perturbation so heavy variables are never drowned when a lighter variable is fixed.
+        /// </summary>
+        private static double[] SolveWeightedStep(double[,] j, double[] r, double[] w, List<int> vars, int m, int n)
         {
-            var x = new double[m];
-            var rhs = (double[])b.Clone();
+            var invSqrtW = new double[n];
 
-            for (int c = 0; c < m; c++)
+            for (int k = 0; k < n; k++)
             {
-                int best = c;
+                invSqrtW[k] = 1.0 / Math.Sqrt(w[vars[k]]);
+            }
 
-                for (int r = c + 1; r < m; r++)
+            var v = new double[m][];
+            var origNorm = new double[m];
+
+            for (int p = 0; p < m; p++)
+            {
+                var row = new double[n];
+                double sumSq = 0.0;
+
+                for (int k = 0; k < n; k++)
                 {
-                    if (Math.Abs(a[r, c]) > Math.Abs(a[best, c]))
-                    {
-                        best = r;
-                    }
+                    double val = j[p, k] * invSqrtW[k];
+                    row[k] = val;
+                    sumSq += val * val;
                 }
 
-                if (!(Math.Abs(a[best, c]) >= 1E-300))
+                v[p] = row;
+                origNorm[p] = Math.Sqrt(sumSq);
+            }
+
+            var used = new bool[m];
+            var qBasis = new List<double[]>();
+            var rFactors = new double[m, m];
+            var y = new double[m];
+
+            for (int step = 0; step < m; step++)
+            {
+                int best = -1;
+                double bestNorm = 0.0;
+
+                for (int p = 0; p < m; p++)
                 {
-                    return null;
-                }
-
-                if (best != c)
-                {
-                    for (int k = 0; k < m; k++)
-                    {
-                        double t = a[c, k];
-                        a[c, k] = a[best, k];
-                        a[best, k] = t;
-                    }
-
-                    double s = rhs[c];
-                    rhs[c] = rhs[best];
-                    rhs[best] = s;
-                }
-
-                for (int r = c + 1; r < m; r++)
-                {
-                    double f = a[r, c] / a[c, c];
-
-                    if (f == 0.0)
+                    if (used[p] || origNorm[p] <= 1E-300)
                     {
                         continue;
                     }
 
-                    for (int k = c; k < m; k++)
+                    double norm = Norm(v[p]);
+
+                    if (norm > bestNorm && norm > 1E-13 * origNorm[p])
                     {
-                        a[r, k] -= f * a[c, k];
+                        bestNorm = norm;
+                        best = p;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    break;
+                }
+
+                used[best] = true;
+                int rankIndex = qBasis.Count;
+                double[] vec = v[best];
+                var q = new double[n];
+
+                for (int k = 0; k < n; k++)
+                {
+                    q[k] = vec[k] / bestNorm;
+                }
+
+                qBasis.Add(q);
+                double rhs = r[best];
+
+                for (int prev = 0; prev < rankIndex; prev++)
+                {
+                    rhs -= rFactors[prev, best] * y[prev];
+                }
+
+                y[rankIndex] = rhs / bestNorm;
+
+                // Two-pass Modified Gram-Schmidt orthogonalisation of all remaining rows against q.
+                for (int p = 0; p < m; p++)
+                {
+                    if (used[p])
+                    {
+                        continue;
                     }
 
-                    rhs[r] -= f * rhs[c];
+                    double[] rem = v[p];
+                    double totalDot = 0.0;
+
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        double dot = 0.0;
+
+                        for (int k = 0; k < n; k++)
+                        {
+                            dot += rem[k] * q[k];
+                        }
+
+                        totalDot += dot;
+
+                        for (int k = 0; k < n; k++)
+                        {
+                            rem[k] -= dot * q[k];
+                        }
+                    }
+
+                    rFactors[rankIndex, p] = totalDot;
                 }
             }
 
-            for (int r = m - 1; r >= 0; r--)
+            if (qBasis.Count == 0)
             {
-                double sum = rhs[r];
-
-                for (int k = r + 1; k < m; k++)
-                {
-                    sum -= a[r, k] * x[k];
-                }
-
-                x[r] = sum / a[r, r];
+                return null;
             }
 
-            return x;
+            var dx = new double[n];
+
+            for (int i = 0; i < qBasis.Count; i++)
+            {
+                double yi = y[i];
+                double[] qi = qBasis[i];
+
+                for (int k = 0; k < n; k++)
+                {
+                    dx[k] += yi * qi[k];
+                }
+            }
+
+            for (int k = 0; k < n; k++)
+            {
+                dx[k] *= invSqrtW[k];
+            }
+
+            return dx;
         }
 
         /// <summary>

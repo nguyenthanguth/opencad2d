@@ -19,7 +19,7 @@ namespace OpenCAD2D
         /// <summary>Two circles or arcs about one centre: GCCONCENTRIC.</summary>
         Concentric,
 
-        /// <summary>A point held where it is: GCFIX.</summary>
+        /// <summary>A point or object held where it is: GCFIX.</summary>
         Fix,
 
         /// <summary>Two lines with one direction: GCPARALLEL.</summary>
@@ -45,6 +45,9 @@ namespace OpenCAD2D
 
         /// <summary>Two circles or arcs of one radius: GCEQUAL.</summary>
         EqualRadius,
+
+        /// <summary>A spline joined smoothly (G2) to a spline, line, arc or polyline: GCSMOOTH.</summary>
+        Smooth,
     }
 
     /// <summary>The dimensional constraints of AutoCAD 2021's Parametric tab that the presenter solves.</summary>
@@ -156,7 +159,10 @@ namespace OpenCAD2D
         /// </summary>
         internal List<CadRef> Refs { get; }
 
-        /// <summary>The place a Fix holds its point at, x then y; null for every other kind.</summary>
+        /// <summary>
+        /// Where a Fix holds its target: x then y for a point; a point (px, py) and unit direction (dx, dy) for a line or
+        /// polyline segment; centre (cx, cy) and radius r for a circle or arc; null for every other kind.
+        /// </summary>
         internal double[] Place { get; set; }
 
         /// <summary>
@@ -308,6 +314,13 @@ namespace OpenCAD2D
 
         /// <summary>The handle of the network the set was read from; null for a set made here and not yet written.</summary>
         internal string Network { get; set; }
+
+        /// <summary>
+        /// The shape numbers cached in the constraint group before the current edit, by handle and variable index, used
+        /// to tell which parts of an edited entity actually moved.
+        /// </summary>
+        internal Dictionary<string, Dictionary<int, double>> Cached { get; } =
+            new Dictionary<string, Dictionary<int, double>>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>Whether the set holds nothing.</summary>
         internal bool IsEmpty => Geometric.Count == 0 && Dimensional.Count == 0 && Parameters.Count == 0;

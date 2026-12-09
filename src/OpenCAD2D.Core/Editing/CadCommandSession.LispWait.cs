@@ -516,6 +516,11 @@ namespace OpenCAD2D
                 case LispAskKind.Corner:
                     built = CadPrompt.ForPoint(text, basePoint, shown, null, anyText).AsRaw();
 
+                    if ((ask.Flags & 8) == 0)
+                    {
+                        built = built.CheckingLimits();
+                    }
+
                     if (ask.Kind == LispAskKind.Corner)
                     {
                         built = built.AsCorner();
@@ -532,24 +537,28 @@ namespace OpenCAD2D
                         .ForDistance(text, basePoint, shown)
                         .AsRaw()
                         .RefusingNumbers(ask.Flags);
+                    distance =
+                        (ask.Flags & 64) != 0
+                            ? distance.Planar()
+                            : distance.In3D(
+                                ask.BasePoint.HasValue ? Ucs.Origin.Z + ask.BasePoint.Value.Z : (double?)null
+                            );
 
                     if (dashedBand)
                     {
                         distance = distance.WithDashedBand();
                     }
-
                     built = anyText ? distance.AcceptingText() : distance;
                     break;
                 case LispAskKind.Angle:
                 case LispAskKind.Orient:
                     CadPrompt angle = CadPrompt.ForAngle(text, basePoint, shown).AsRaw().RefusingNumbers(ask.Flags);
-                    angle = ask.Kind == LispAskKind.Orient ? angle.Plain() : angle;
+                    angle = ask.Kind == LispAskKind.Orient ? angle.FromEast() : angle;
 
                     if (dashedBand)
                     {
                         angle = angle.WithDashedBand();
                     }
-
                     built = anyText ? angle.AcceptingText() : angle;
                     break;
                 case LispAskKind.Integer:
@@ -603,16 +612,34 @@ namespace OpenCAD2D
                 return true;
             }
 
-            // A keyword of initget is the answer whatever kind asked, except getint/getreal prefer a valid number over a numeric keyword.
+            // A keyword of initget is the answer whatever kind asked, except numeric/angle get functions prefer a valid value over a matching keyword.
             if (input.Kind == CadInputKind.Keyword)
             {
+                string raw = input.Typed ?? input.Text;
+
                 if (
                     (ask.Kind == LispAskKind.Integer || ask.Kind == LispAskKind.Real)
-                    && TryLispNumber(ask, input.Typed ?? input.Text, out object number)
+                    && TryLispNumber(ask, raw, out object number)
                 )
                 {
                     answer = number;
                     return !NumberRefused(ask.Flags, Convert.ToDouble(number, CultureInfo.InvariantCulture));
+                }
+
+                if (ask.Kind == LispAskKind.Distance && TryLength(raw, out double distance))
+                {
+                    answer = distance;
+                    return !NumberRefused(ask.Flags, distance);
+                }
+
+                if (
+                    (ask.Kind == LispAskKind.Angle || ask.Kind == LispAskKind.Orient)
+                    && TryAngle(raw, prompt, out double radians)
+                )
+                {
+                    double measured = MeasuredAngle(prompt, radians, raw);
+                    answer = measured;
+                    return !NumberRefused(ask.Flags, measured);
                 }
 
                 answer = input.Text;
@@ -625,7 +652,7 @@ namespace OpenCAD2D
                 case LispAskKind.Corner:
                     if (input.IsPoint)
                     {
-                        answer = LispPointOf(ask, input);
+                        answer = LispPointOf(input);
                         return true;
                     }
 
@@ -648,7 +675,9 @@ namespace OpenCAD2D
                     if (input.Kind == CadInputKind.Number)
                     {
                         double value =
-                            ask.Kind == LispAskKind.Distance ? input.Number : MeasuredAngle(prompt, input.Number);
+                            ask.Kind == LispAskKind.Distance
+                                ? input.Number
+                                : MeasuredAngle(prompt, input.Number, input.Text);
                         answer = value;
                         return !NumberRefused(flags, value);
                     }
@@ -759,17 +788,51 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (
-                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
-                && !double.IsNaN(real)
-                && !double.IsInfinity(real)
-            )
+            if (TryLispReal(typed, out double real))
             {
                 value = real;
                 return true;
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Parses a real for <c>getreal</c> as AutoCAD 2021 does: decimal, scientific (exponent in <c>[-99, 99]</c>), or
+        /// integer/mixed fraction (<c>1/2</c>, <c>-1/2</c>, <c>1-1/2</c>), never feet/inches regardless of <c>LUNITS</c>.
+        /// </summary>
+        private static bool TryLispReal(string text, out double value)
+        {
+            value = 0.0;
+            string typed = (text ?? string.Empty).Trim();
+
+            if (typed.Length == 0 || typed.IndexOf(' ') >= 0)
+            {
+                return false;
+            }
+
+            int expIndex = typed.IndexOfAny(new[] { 'e', 'E' });
+
+            if (expIndex >= 0)
+            {
+                string expPart = typed.Substring(expIndex + 1);
+
+                if (
+                    !int.TryParse(
+                        expPart,
+                        NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture,
+                        out int exponent
+                    )
+                    || exponent < -99
+                    || exponent > 99
+                )
+                {
+                    return false;
+                }
+            }
+
+            return CadUnits.TryLength(typed, 2, out value);
         }
 
         /// <summary>getint and getreal: the text typed read as a number, with the refusals of AutoCAD 2021 for text, for an integer out of range and for the bits of <c>initget</c>.</summary>
@@ -831,11 +894,7 @@ namespace OpenCAD2D
                 return !NumberRefused(ask.Flags, whole);
             }
 
-            if (
-                !double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double real)
-                || double.IsNaN(real)
-                || double.IsInfinity(real)
-            )
+            if (!TryLispReal(typed, out double real))
             {
                 return AnyTextOr(ask, typed, NumberValueRefusal(integer: false, hasKeywords), out answer);
             }
@@ -909,58 +968,13 @@ namespace OpenCAD2D
         private double CurrentElevation =>
             Document.WorkingSpace.IsModel ? Document.Database.Elevation : Document.Database.Pelevation;
 
-        /// <summary>The point a prompt was answered with, in the UCS, as a list of three reals; a third coordinate typed is kept, else the base Z for relative input or the current elevation.</summary>
-        private LispCons LispPointOf(LispAsk ask, CadInput input)
+        /// <summary>The point a prompt was answered with, in the UCS, as a list of three reals.</summary>
+        private LispCons LispPointOf(CadInput input)
         {
-            GeoPoint2 inUcs = Ucs.ToUcs(input.Point);
-            double elevation = CurrentElevation;
-            double z = elevation;
-            string typed = input.Text;
-
-            if (typed != null)
-            {
-                string text = typed.Trim();
-                bool relative = text.StartsWith("@", StringComparison.Ordinal);
-
-                if (relative)
-                {
-                    text = text.Substring(1).Trim();
-                }
-
-                bool world = text.StartsWith("*", StringComparison.Ordinal);
-
-                if (world)
-                {
-                    text = text.Substring(1).Trim();
-                }
-
-                if (relative && text.Length == 0)
-                {
-                    z = ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : elevation;
-                }
-                else if (text.IndexOf('<') >= 0)
-                {
-                    z = relative && ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : elevation;
-                }
-                else
-                {
-                    string[] parts = text.Split(',');
-
-                    if (parts.Length == 3 && TryLength(parts[2], out double height))
-                    {
-                        z =
-                            relative ? (ask.BasePoint.HasValue ? ask.BasePoint.Value.Z : elevation) + height
-                            : world ? height - Ucs.Origin.Z
-                            : height;
-                    }
-                    else if (relative && ask.BasePoint.HasValue)
-                    {
-                        z = ask.BasePoint.Value.Z;
-                    }
-                }
-            }
-
-            return (LispCons)LispInterpreter.ListOf(new object[] { inUcs.X, inUcs.Y, z });
+            GeoPoint3 inUcs = Ucs.ToUcs(
+                new GeoPoint3(input.Point.X, input.Point.Y, CadCommands.PointElevation(this, input))
+            );
+            return (LispCons)LispInterpreter.ListOf(new object[] { inUcs.X, inUcs.Y, inUcs.Z });
         }
 
         /// <summary>What entsel gives for the object picked: <c>(ename (x y z))</c>, the point the object was picked at in the UCS.</summary>

@@ -269,7 +269,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>How long the cursor rests on a point before it is acquired for tracking, Extension or Parallel: half a second.</summary>
         private const int RestMilliseconds = 500;
         private const double GripHoverDelay = 400.0;
-        private const int GripLimit = 100;
 
         /// <summary>The most entities highlighted during live selection-box preview, kept first by ordinal handle.</summary>
         internal const int PreviewLimit = 2000;
@@ -395,10 +394,16 @@ namespace OpenCAD2D.Wpf
         private string _typed;
         private Point? _mouse;
         private double _crosshairPercent;
-        private int _gripRgb = 0x3D9BFF;
+        private int _gripRgb = GripShapes.DefaultGripRgb;
         private Brush _gripBrush = GripShapes.DefaultBrush;
         private int _customGripRgb = -1;
         private Brush _customGripBrush;
+        private int _hotGripRgb = GripShapes.DefaultHotRgb;
+        private Brush _hotGripBrush = GripShapes.HotBrush;
+        private int _hoverGripRgb = GripShapes.DefaultHoverRgb;
+        private Brush _hoverGripBrush = GripShapes.HoverBrush;
+        private int _contourGripRgb = GripShapes.DefaultContourRgb;
+        private Pen _contourGripPen = GripShapes.Contour;
         private CadSnapResult _snapped;
         private DispatcherTimer _rest;
         private GeoPoint2? _restAt;
@@ -881,6 +886,7 @@ namespace OpenCAD2D.Wpf
                 {
                     _gripSize = value;
                     CloseGripMenu();
+                    FindGrips();
                     InvalidateVisual();
                 }
             }
@@ -971,12 +977,52 @@ namespace OpenCAD2D.Wpf
         /// <summary>The cursor while nothing is dragged: none where the crosshair is drawn, else the system's cross.</summary>
         private Cursor IdleCursor => _crosshairPercent > 0.0 ? Cursors.None : Cursors.Cross;
 
-        /// <summary>The brush of the grips, in the colour of <see cref="CanvasOptions.GripColor"/>.</summary>
-        private Brush GripBrush => GripShapes.BrushOf(Options.GripColor, ref _gripRgb, ref _gripBrush);
+        /// <summary>The brush of the grips, in the colour of GRIPCOLOR or <see cref="CanvasOptions.GripColor"/>.</summary>
+        private Brush GripBrush =>
+            GripShapes.BrushOf(
+                GripShapes.ColorOf(Document?.GripColor ?? 150, 150, Options.GripColor),
+                ref _gripRgb,
+                ref _gripBrush
+            );
 
-        /// <summary>The brush of a dynamic block's custom grips, in the colour of <see cref="CanvasOptions.CustomGripColor"/>.</summary>
+        /// <summary>The brush of a dynamic block's custom grips, in the colour of GRIPDYNCOLOR or <see cref="CanvasOptions.CustomGripColor"/>.</summary>
         private Brush CustomGripBrush =>
-            GripShapes.BrushOf(Options.CustomGripColor, ref _customGripRgb, ref _customGripBrush);
+            GripShapes.BrushOf(
+                GripShapes.ColorOf(Document?.GripDynamicColor ?? 140, 140, Options.CustomGripColor),
+                ref _customGripRgb,
+                ref _customGripBrush
+            );
+
+        /// <summary>The brush of hot (selected) grips, in the colour of GRIPHOT or <see cref="CanvasOptions.GripHotColor"/>.</summary>
+        private Brush HotGripBrush =>
+            GripShapes.BrushOf(
+                GripShapes.ColorOf(Document?.GripHot ?? 12, 12, Options.GripHotColor),
+                ref _hotGripRgb,
+                ref _hotGripBrush
+            );
+
+        /// <summary>The brush of hovered grips, in the colour of GRIPHOVER or <see cref="CanvasOptions.GripHoverColor"/>.</summary>
+        private Brush HoverGripBrush =>
+            GripShapes.BrushOf(
+                GripShapes.ColorOf(Document?.GripHover ?? 11, 11, Options.GripHoverColor),
+                ref _hoverGripRgb,
+                ref _hoverGripBrush
+            );
+
+        /// <summary>The pen of the outline round a plain grip, in the colour of GRIPCONTOUR or <see cref="CanvasOptions.GripContourColor"/>.</summary>
+        private Pen ContourGripPen =>
+            GripShapes.PenOf(
+                GripShapes.ColorOf(Document?.GripContour ?? 251, 251, Options.GripContourColor),
+                ref _contourGripRgb,
+                ref _contourGripPen
+            );
+
+        /// <summary>Recomputes the grips shown for the current selection and schedules a redraw (called when GRIPS, GRIPOBJLIMIT, GRIPTIPS or grip colours change).</summary>
+        internal void RefreshGrips()
+        {
+            FindGrips();
+            InvalidateVisual();
+        }
 
         /// <summary>
         /// Gets the spacing the grid is drawn at: the spacing asked, times 5, 10, 50, 100 and on, the first whose lines lie at
@@ -2227,6 +2273,13 @@ namespace OpenCAD2D.Wpf
                         _swallowUp = true;
                         CustomGripClicked?.Invoke(this, new CadGripEventArgs(grip.Key, grip.Value));
                     }
+                    else if ((Modifiers & ModifierKeys.Shift) == 0 && kind == CadGripKind.SplineMethod)
+                    {
+                        // A spline's method-switch triangle lists its method menu when clicked rather than starting a STRETCH.
+                        _hot.Clear();
+                        _swallowUp = true;
+                        OpenGripMenuNow(onClick: true);
+                    }
                     else if ((Modifiers & ModifierKeys.Shift) != 0)
                     {
                         if (!_hot.Remove(grip))
@@ -2643,7 +2696,16 @@ namespace OpenCAD2D.Wpf
             document.RefEditChanged -= OnDocumentRefEditChanged;
         }
 
-        private void OnDocumentEdited(object sender, CadDocumentChangedEventArgs e) => ClearRefEditLockedCache();
+        private void OnDocumentEdited(object sender, CadDocumentChangedEventArgs e)
+        {
+            ClearRefEditLockedCache();
+
+            if (Document != null && Document.Selection.Count > 0)
+            {
+                _markedDirty = true;
+                InvalidateVisual();
+            }
+        }
 
         private void OnDocumentRefEditChanged(object sender, EventArgs e) => ClearRefEditLockedCache();
 
@@ -5186,7 +5248,7 @@ namespace OpenCAD2D.Wpf
             if (hot != _hotGrip)
             {
                 _hotGrip = hot;
-                _gripTip = hot >= 0 ? GripTip(document, _grips[hot]) : null;
+                _gripTip = hot >= 0 && document.GripTips != 0 ? GripTip(document, _grips[hot]) : null;
                 CloseGripMenu();
                 WaitForGripMenu();
                 InvalidateVisual();
@@ -6393,18 +6455,32 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The grips of the first <see cref="GripLimit"/> of the entities of a list of handles, each with the handle of its entity,
-        /// in the order of the list: those the canvas draws, and those the tiles of model space draw for the selection.
+        /// The grips of the entities of a list of handles, each with the handle of its entity, in the order of the list:
+        /// those the canvas draws, and those the tiles of model space draw for the selection. Returns empty when GRIPS is 0
+        /// or when GRIPOBJLIMIT is positive and <paramref name="handles"/> exceeds it (AutoCAD 2021 parity); objects on
+        /// locked layers yield no grips.
         /// </summary>
         internal static List<KeyValuePair<string, CadGrip>> ShownGrips(
             CadDocument document,
             IReadOnlyList<string> handles,
-            double unitsPerPixel = 0.0
+            double unitsPerPixel = 0.0,
+            int gripSize = 5
         )
         {
             var grips = new List<KeyValuePair<string, CadGrip>>();
 
-            for (int i = 0; i < handles.Count && i < GripLimit; i++)
+            if (
+                document == null
+                || handles == null
+                || handles.Count == 0
+                || document.Grips == 0
+                || (document.GripObjLimit > 0 && handles.Count > document.GripObjLimit)
+            )
+            {
+                return grips;
+            }
+
+            for (int i = 0; i < handles.Count; i++)
             {
                 DxfEntity entity = document.FindEntity(handles[i]);
 
@@ -6414,7 +6490,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel))
+                foreach (CadGrip grip in CadGrips.ShownAt(document, entity, unitsPerPixel, gripSize))
                 {
                     grips.Add(new KeyValuePair<string, CadGrip>(handles[i], grip));
                 }
@@ -6431,7 +6507,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal static IReadOnlyList<string> FirstHandles(
             IReadOnlyCollection<string> handles,
-            int limit = GripLimit,
+            int limit = 100,
             IComparer<string> comparer = null
         ) => FirstHandles(handles, limit, comparer, null);
 
@@ -6564,8 +6640,6 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            IReadOnlyList<string> handles = FirstHandles(document.Selection.Handles, GripLimit);
-
             // The grips of an xline and a ray stand a fixed number of pixels off their base point, as this view shows them.
             CadView shown = WorkView;
             double unit = shown == null || !(shown.PixelsPerUnit > 0.0) ? 0.0 : PixelScale / shown.PixelsPerUnit;
@@ -6573,11 +6647,21 @@ namespace OpenCAD2D.Wpf
             if (Session != null)
             {
                 Session.GripUnitsPerPixel = unit;
+                Session.GripSize = _gripSize;
             }
 
-            foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit))
+            // AutoCAD 2021: GRIPS = 0 hides all grips; GRIPOBJLIMIT > 0 suppresses all grips when selection count exceeds it;
+            // GRIPOBJLIMIT = 0 always shows grips for every selected object.
+            int limit = document.GripObjLimit;
+
+            if (document.Grips > 0 && (limit == 0 || document.Selection.Count <= limit))
             {
-                _grips.Add(new GripAt(grip.Key, grip.Value));
+                IReadOnlyList<string> handles = FirstHandles(document.Selection.Handles, document.Selection.Count);
+
+                foreach (KeyValuePair<string, CadGrip> grip in ShownGrips(document, handles, unit, _gripSize))
+                {
+                    _grips.Add(new GripAt(grip.Key, grip.Value));
+                }
             }
 
             if (!WorkSpace.IsModel)
@@ -6638,8 +6722,8 @@ namespace OpenCAD2D.Wpf
 
             KeepGripMenuIfSame();
 
-            // The tip reads the values anew, as an edit may have changed them.
-            _gripTip = _hotGrip >= 0 ? GripTip(document, _grips[_hotGrip]) : null;
+            // The tip reads the values anew, as an edit may have changed them; GRIPTIPS = 0 hides tips.
+            _gripTip = _hotGrip >= 0 && document.GripTips != 0 ? GripTip(document, _grips[_hotGrip]) : null;
         }
 
         private static string ScaleText(double scale)
@@ -7188,6 +7272,11 @@ namespace OpenCAD2D.Wpf
         private void DrawGrips(DrawingContext dc, CadView view, double scale)
         {
             IReadOnlyList<KeyValuePair<string, int>> sessionHot = Session?.HotGrips;
+            Brush gripBrush = GripBrush;
+            Brush customGripBrush = CustomGripBrush;
+            Brush hotBrush = HotGripBrush;
+            Brush hoverBrush = HoverGripBrush;
+            Pen contourPen = ContourGripPen;
 
             for (int i = 0; i < _grips.Count; i++)
             {
@@ -7201,17 +7290,25 @@ namespace OpenCAD2D.Wpf
                     default,
                     _gripSize,
                     _grips[i].Grip,
-                    GripBrush,
-                    CustomGripBrush,
+                    gripBrush,
+                    customGripBrush,
                     clicked,
-                    i == _hotGrip
+                    i == _hotGrip,
+                    hotBrush,
+                    hoverBrush,
+                    contourPen
                 );
             }
 
             DrawGripMenu(dc);
 
             // The tip of a custom grip hovered, beside it, as the design shows: the values it drives and the steps they snap to.
-            if (_gripTip != null && _hotGrip >= 0 && _hotGrip < _grips.Count)
+            if (
+                _gripTip != null
+                && (Document == null || Document.GripTips != 0)
+                && _hotGrip >= 0
+                && _hotGrip < _grips.Count
+            )
             {
                 Point at = ToScreen(view, _grips[_hotGrip].Grip.Point, scale);
                 double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;

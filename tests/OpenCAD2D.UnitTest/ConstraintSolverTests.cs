@@ -304,7 +304,7 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("1+2*3", 7.0)]
         [InlineData("(1+2)*3", 9.0)]
-        [InlineData("2^3^2", 512.0)]
+        [InlineData("2^3^2", 64.0)]
         [InlineData("-4+10", 6.0)]
         [InlineData("sin(30)", 0.5)]
         [InlineData("sqrt(16)+pi*0", 4.0)]

@@ -352,15 +352,27 @@ namespace OpenCAD2D
     public sealed partial class CadDocument
     {
         private CadConstraintBars _constraintBars;
+        private CadConstraintSettings _constraintSettings;
 
         /// <summary>Gets the constraint bars of the document: which are shown, and the icons of each.</summary>
         public CadConstraintBars ConstraintBars => _constraintBars ?? (_constraintBars = new CadConstraintBars(this));
+
+        /// <summary>Gets or sets the single source of truth for the constraint settings of this document and its command session.</summary>
+        internal CadConstraintSettings ConstraintSettings
+        {
+            get => _constraintSettings ?? (_constraintSettings = new CadConstraintSettings());
+            set => _constraintSettings = value ?? new CadConstraintSettings();
+        }
     }
 
     public sealed partial class CadCommandSession
     {
-        /// <summary>Gets or sets the settings of the Constraint Settings dialog and of the constraint variables, which stay with the session.</summary>
-        public CadConstraintSettings Constraints { get; set; } = new CadConstraintSettings();
+        /// <summary>Gets or sets the settings of the Constraint Settings dialog and of the constraint variables, kept on the document.</summary>
+        public CadConstraintSettings Constraints
+        {
+            get => Document.ConstraintSettings;
+            set => Document.ConstraintSettings = value ?? new CadConstraintSettings();
+        }
 
         /// <summary>Gets or sets whether the Parameters Manager palette is shown, which PARAMETERSSTATUS reads; the window sets it as it shows or closes the palette.</summary>
         public bool ParametersShown { get; set; }

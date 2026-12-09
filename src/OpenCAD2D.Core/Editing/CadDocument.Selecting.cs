@@ -42,6 +42,42 @@ namespace OpenCAD2D
         /// <summary>Gets or sets OSOPTIONS (0..7, default 7): bit 1 ignores hatch objects for object snaps.</summary>
         internal int OsnapOptions { get; set; } = 7;
 
+        /// <summary>Gets or sets GRIPS (0..2, default 2): 0 hides grips, 1 shows grips without polyline segment midpoints, 2 shows all.</summary>
+        internal int Grips { get; set; } = 2;
+
+        /// <summary>Gets or sets GRIPOBJLIMIT (0..32767, default 100): suppresses all grips when selection count exceeds this; 0 always shows grips.</summary>
+        internal int GripObjLimit { get; set; } = 100;
+
+        /// <summary>Gets or sets GRIPSUBOBJMODE (0..3, default 1): bitcode controlling whether grips become hot on subobject selection.</summary>
+        internal int GripSubobjMode { get; set; } = 1;
+
+        /// <summary>Gets or sets GRIPMULTIFUNCTIONAL (0..3, default 3): bit 1 Ctrl-cycling, bit 2 hover menu.</summary>
+        internal int GripMultifunctional { get; set; } = 3;
+
+        /// <summary>Gets or sets GRIPSIZE (1..255, default 5): grip box size in device-independent pixels.</summary>
+        internal int GripSize { get; set; } = 5;
+
+        /// <summary>Gets or sets GRIPCOLOR (1..255, default 150): ACI colour index of unselected grips.</summary>
+        internal int GripColor { get; set; } = 150;
+
+        /// <summary>Gets or sets GRIPHOT (1..255, default 12): ACI colour index of hot (selected) grips.</summary>
+        internal int GripHot { get; set; } = 12;
+
+        /// <summary>Gets or sets GRIPHOVER (1..255, default 11): ACI colour index of hovered grips.</summary>
+        internal int GripHover { get; set; } = 11;
+
+        /// <summary>Gets or sets GRIPCONTOUR (1..255, default 251): ACI colour index of grip outlines.</summary>
+        internal int GripContour { get; set; } = 251;
+
+        /// <summary>Gets or sets GRIPDYNCOLOR (1..255, default 140): ACI colour index of dynamic block custom grips.</summary>
+        internal int GripDynamicColor { get; set; } = 140;
+
+        /// <summary>Gets or sets GRIPTIPS (0..1, default 1): 1 shows grip tips on hover, 0 hides them.</summary>
+        internal int GripTips { get; set; } = 1;
+
+        /// <summary>Gets or sets CENTERMT (0..1, default 0): controls how grips stretch horizontally centred MTEXT.</summary>
+        internal int CenterMText { get; set; }
+
         /// <summary>
         /// Gets or sets ANNOAUTOSCALE, as AutoCAD's: whether the annotative objects of model space are shown at the scale CANNOSCALE is
         /// changed to, which they are given as OBJECTSCALE gives it. Positive switches it on, negative off, and the size says which

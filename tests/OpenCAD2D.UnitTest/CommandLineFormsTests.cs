@@ -761,7 +761,10 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(document, "-LAYOUT", "SA", "Layout1");
             string file = Path.Combine(_folder, "sa3.dxf");
             Run(session, file);
-            Assert.Equal("Enter decimal places of accuracy (0 to 16) or [Version] <16>:", session.PromptText);
+            Assert.Equal(
+                "Enter decimal places of accuracy (0 to 16) or [Binary/select Objects/Preview/Version] <16>:",
+                session.PromptText
+            );
             Run(session, Enter);
 
             DxfDatabase template = DxfDatabase.Open(file);
@@ -1126,7 +1129,7 @@ namespace OpenCAD2D.UnitTest
             // The file is there now: AutoCAD asks before it is written over, and No leaves it.
             Run(session, "SAVE", Enter);
             Assert.Contains("A drawing with this name already exists.", session.History);
-            Assert.Equal("Do you want to replace it? <N>:", session.PromptText);
+            Assert.Equal("Do you want to replace it? <N>", session.PromptText);
             File.WriteAllText(other + ".dxf", "kept");
             Run(session, Enter);
             Assert.False(session.IsRunning);

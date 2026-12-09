@@ -2176,7 +2176,7 @@ namespace OpenCAD2D
                 Linetype = record.LinetypeName ?? "Continuous";
                 Alpha = resolveAlpha && record.Transparency.IsByAlpha ? record.Transparency.Alpha : (byte)255;
                 Record = record;
-                Plottable = record.IsPlottable && !IsDefpoints(record.Name);
+                Plottable = record.IsPlottable && !IsNonPlottedLayer(record.Name);
                 Overrides = record.IsDependent ? CadXrefLayers.Overrides(record) : null;
             }
 
@@ -3033,11 +3033,22 @@ namespace OpenCAD2D
                 || name.EndsWith("|Defpoints", StringComparison.OrdinalIgnoreCase)
             );
 
-        /// <summary>Whether what is on a layer is plotted: its Plot is on; a layer with no record is, but for Defpoints, which a dimension's points are on before the drawing has a record of it.</summary>
+        /// <summary>Whether a layer's name is AutoCAD's dynamic constraint layer (<c>*ADSK_CONSTRAINTS</c> or a reference's).</summary>
+        private static bool IsConstraintLayer(string name) =>
+            name != null
+            && (
+                string.Equals(name, CadConstraintStore.DynamicLayer, StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith("|" + CadConstraintStore.DynamicLayer, StringComparison.OrdinalIgnoreCase)
+            );
+
+        /// <summary>Whether a layer is never plotted regardless of its layer record's plot flag (Defpoints and *ADSK_CONSTRAINTS).</summary>
+        private static bool IsNonPlottedLayer(string name) => IsDefpoints(name) || IsConstraintLayer(name);
+
+        /// <summary>Whether what is on a layer is plotted: its Plot is on; a layer with no record is, except Defpoints and *ADSK_CONSTRAINTS.</summary>
         private bool Plots(string layerName)
         {
             LayerState state = LayerNamed(layerName);
-            return state == null ? !IsDefpoints(layerName) : state.Plottable;
+            return state == null ? !IsNonPlottedLayer(layerName) : state.Plottable;
         }
 
         /// <summary>
@@ -3060,7 +3071,7 @@ namespace OpenCAD2D
             {
                 LayerSlot slot = LayerSlotOf(entity, frame);
 
-                if (slot.State == null ? !IsDefpoints(slot.Shared) : slot.State.Plottable)
+                if (slot.State == null ? !IsNonPlottedLayer(slot.Shared) : slot.State.Plottable)
                 {
                     return;
                 }

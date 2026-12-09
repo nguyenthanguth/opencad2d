@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GeometryHelper;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
 {
@@ -155,12 +156,24 @@ namespace OpenCAD2D
                 )
             )
             {
+                // AutoCAD 2021: a transparent built-in ('ID) wins over c:id, whereas a non-transparent built-in
+                // ('CIRCLE) yields to a user-defined (defun c:circle ...) when invoked transparently.
+                if (CanRunTransparentLisp(named))
+                {
+                    return RunTransparentLispCommand(typed, named);
+                }
+
                 Write(CannotInvokeTransparently);
                 return false;
             }
 
             if (command == null)
             {
+                if (CanRunTransparentLisp(named))
+                {
+                    return RunTransparentLispCommand(typed, named);
+                }
+
                 return false;
             }
 
@@ -251,7 +264,48 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>The name of PAN or ZOOM typed with an apostrophe at the Command prompt without it, ZOOM for 'ZOOM; null for any other text.</summary>
+        /// <summary>Whether a user-defined <c>defun c:</c> command may run transparently right now (not reentering LISP).</summary>
+        private bool CanRunTransparentLisp(string named) =>
+            !_refeeding && !_lispFeeding && _lisp != null && !_lisp.IsEvaluating && _lisp.IsCommand(named);
+
+        /// <summary>
+        /// Runs a <c>defun c:name</c> transparently inside an active command (<c>'name</c>), matching AutoCAD 2021:
+        /// runs with the outer command still active (no <c>Resuming</c> line, <c>CMDACTIVE=1</c>), supports interactive
+        /// <c>get*</c> waits via <see cref="StartLispWait"/>, and feeds any returned point/number/string/selection back to
+        /// the interrupted prompt.
+        /// </summary>
+        private bool RunTransparentLispCommand(string typed, string named)
+        {
+            Write(Prompt.Echo(typed));
+            _lispStep = false;
+            _lispStepName = named.ToUpperInvariant();
+            _lispPrefix = null;
+
+            CadCommand interrupted = Current;
+            _lispAnswers = true;
+            _lispTyped = true;
+            RaiseLispStarts("(C:" + named.ToUpperInvariant() + ")");
+            LispResult result = Lisp.RunCommand(named);
+            _lispTyped = false;
+
+            LispContinue(result, RaiseLispEnds);
+
+            if (result.IsWaiting)
+            {
+                return true;
+            }
+
+            Changed();
+
+            if (!result.Failed && Prompt != null && ReferenceEquals(Current, interrupted))
+            {
+                FeedLispAnswer(result.Value);
+            }
+
+            return true;
+        }
+
+        /// <summary>The name of PAN or ZOOM (or a <c>defun c:</c> command) typed with an apostrophe at the Command prompt without it, ZOOM for 'ZOOM; null for any other text.</summary>
         private string WithoutApostrophe(string name)
         {
             if (name.Length < 2 || name[0] != '\'')
@@ -261,7 +315,11 @@ namespace OpenCAD2D
 
             // The _ and . that menus and routines put in front of the name ('_.ZOOM) are taken off.
             string named = WithoutPrefixes(name.Substring(1));
-            return IsTransparentName(Registry, named) ? named : null;
+            return
+                IsTransparentName(Registry, named)
+                || (_lisp != null && _lisp.IsCommand(named) && Registry.FindByName(named) == null)
+                ? named
+                : null;
         }
 
         /// <summary>
@@ -272,13 +330,13 @@ namespace OpenCAD2D
         {
             Suspended outer = _suspended.Pop();
             CadCommand ended = Current;
+            bool resumes = _lispPause && _pauseCommand != null && ReferenceEquals(ended, _pauseCommand);
 
             // A form of AutoLISP typed at a prompt that waited for the user ends by answering the prompt with its value, as
             // L1's decision 9 says; the command it interrupted does not end with it, nor does it say it is resuming.
             object lispValue = outer.ForLisp ? _lispValue : null;
-            string result = outer.Nested || outer.ForLisp ? null : _context?.TransparentResult;
-            IReadOnlyList<string> transparentSelection =
-                outer.Nested || outer.ForLisp ? null : _context?.TransparentSelection;
+            string result = outer.Silent ? null : _context?.TransparentResult;
+            IReadOnlyList<string> transparentSelection = outer.Silent ? null : _context?.TransparentSelection;
             _lispValue = null;
 
             if (outer.Nested)
@@ -326,6 +384,11 @@ namespace OpenCAD2D
             }
 
             Changed();
+
+            if (resumes)
+            {
+                ResumePause(outcome);
+            }
 
             // The wait of a routine that this one carried ended with it: the routine is told once the command it interrupted is back.
             RunLispCancel();
@@ -447,6 +510,7 @@ namespace OpenCAD2D
             private readonly bool _lockedSeen;
             private readonly bool _rejectedSeen;
             private readonly List<KeyValuePair<List<string>, List<string>>> _steps;
+            private readonly CadCommand _lispStarted;
             private bool _outerGatheringCleared;
 
             /// <summary>Gets the command that was running.</summary>
@@ -479,6 +543,7 @@ namespace OpenCAD2D
                 _lastPoint = session.LastPoint;
                 _lastPointZ = session.LastPointZ;
                 Grouped = session._grouped;
+                _lispStarted = session._lispStarted;
                 _saveGathering = saveGathering;
 
                 if (saveGathering)
@@ -521,11 +586,14 @@ namespace OpenCAD2D
             /// <summary>Gets or sets whether what interrupted the command is a command its host nested in it (<see cref="BeginNested"/>).</summary>
             internal bool Nested { get; set; }
 
+            /// <summary>Gets or sets whether what interrupted the command is a <c>command-s</c> call running inside the same evaluation.</summary>
+            internal bool ForStack { get; set; }
+
             /// <summary>Gets or sets whether the host ended the nested command itself, so that its Esc is not the user's.</summary>
             internal bool Abandoned { get; set; }
 
             /// <summary>Gets whether the command it interrupted gives its prompt back with no <c>&gt;&gt;</c> and no "Resuming" line.</summary>
-            internal bool Silent => ForLisp || Nested;
+            internal bool Silent => ForLisp || Nested || ForStack;
 
             /// <summary>Puts the command and its prompt back, the last point (LASTPOINT) as it was before the transparent command.</summary>
             internal void Restore(CadCommandSession session)
@@ -557,6 +625,11 @@ namespace OpenCAD2D
                 session.CustomSnapOverride = _customSnapOverride;
                 session.SetLastPoint(new GeoPoint3(_lastPoint.X, _lastPoint.Y, _lastPointZ));
                 session._grouped = Grouped;
+
+                if (ForStack)
+                {
+                    session._lispStarted = _lispStarted;
+                }
 
                 if (_saveGathering)
                 {
