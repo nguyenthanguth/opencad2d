@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** AutoLISP `getpoint` without a base point now accepts direct distance from `LASTPOINT` (including over ambiguous numeric `initget` prefixes such as `(initget "10 12")` with `1`) (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `(initget 129)` returns `""` on Enter across `get*`, and `(initget 128)` on `getpoint`/`getcorner` returns numeric text instead of direct distance (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `initget` keyword matching handles first-capital runs, short prefixes, ambiguity prompts, display-only `,` tails, bad comma abbreviations and mid-word `_` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `getint`, `getreal`, `getpoint`, `getcorner`, `getangle` and `getorient` re-prompt messages match AutoCAD 2021 with and without keywords or base points (`docs/presenter/lisp.md`).

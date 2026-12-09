@@ -516,6 +516,11 @@ namespace OpenCAD2D
                 case LispAskKind.Corner:
                     built = CadPrompt.ForPoint(text, basePoint, shown, null, anyText).AsRaw();
 
+                    if (ask.Kind == LispAskKind.Point)
+                    {
+                        built = built.MeasuringFromLastPoint();
+                    }
+
                     if ((ask.Flags & 8) == 0)
                     {
                         built = built.CheckingLimits();
