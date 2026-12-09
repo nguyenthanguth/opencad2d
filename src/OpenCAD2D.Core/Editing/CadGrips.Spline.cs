@@ -12,7 +12,7 @@ namespace OpenCAD2D
         internal static int SplineGripCount(DxfSpline spline) =>
             spline.HasFitData ? spline.NumFitPoints : spline.NumControlPoints;
 
-        private static GeoPoint3 SplinePoint(DxfSpline spline, int index) =>
+        internal static GeoPoint3 SplinePoint(DxfSpline spline, int index) =>
             spline.HasFitData ? spline.GetFitPointAt(index) : spline.GetControlPointAt(index);
 
         /// <summary>Whether a spline has more points than it can do without: more than two fit points, or more control points than its degree.</summary>

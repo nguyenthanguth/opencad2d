@@ -263,6 +263,8 @@ namespace OpenCAD2D
             ["TRIMMODE"] = "1 trims the selected edges to the fillet arc or chamfer line, 0 leaves them as they are.",
             ["OFFSETDIST"] =
                 "The distance OFFSET offers as its default, in drawing units. A negative value makes it ask for a through point.",
+            ["OFFSETGAPTYPE"] =
+                "How OFFSET closes gaps at polyline corners: 0 extends the segments, 1 rounds them with an arc, 2 chamfers them.",
             ["TRIMEXTENDMODE"] =
                 "How TRIM and EXTEND start: 1 Quick, where every object is an edge and you just pick what to cut or lengthen; 0 Standard, where you choose the edges first.",
             ["EDGEMODE"] =

@@ -273,6 +273,7 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("EXPLMODE", 0, 1, "explmode", 1));
             registry.AddVariable(KeptWhole("DELOBJ", -3, 3, DelobjKey, 3).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("OFFSETGAPTYPE", 0, 2, OffsetGapTypeKey, 0).KeptIn(CadVariableStorage.App));
 
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));

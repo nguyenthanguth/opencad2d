@@ -452,6 +452,7 @@ namespace OpenCAD2D.UnitTest
                     "NOMUTT",
                     "OBJECTISOLATIONMODE",
                     "OFFSETDIST",
+                    "OFFSETGAPTYPE",
                     "OLEFRAME",
                     "OLEHIDE",
                     "OLEQUALITY",
