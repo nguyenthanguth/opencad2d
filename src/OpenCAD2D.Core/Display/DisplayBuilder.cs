@@ -3445,7 +3445,9 @@ namespace OpenCAD2D
                     return;
                 case DxfUnknownEntity mline
                     when mline.DxfName == "MLINE" && TryExplode(mline, out IReadOnlyList<DxfEntity> mlineParts):
-                    // A multiline is drawn as AutoCAD breaks it: a line for each element along each segment, its caps and joints.
+                    // A multiline is drawn as AutoCAD draws it: its style fill behind the lines of each element, its caps and joints.
+                    DrawMlineFill(mline, frame, layerState, style, list, handle, layerName);
+
                     foreach (DxfEntity part in mlineParts)
                     {
                         Draw(part, frame, list, handle, shown);

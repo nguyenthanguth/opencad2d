@@ -73,12 +73,14 @@ namespace OpenCAD2D
                     if (c.Input.Is("Undo"))
                     {
                         MlineUndo(c, steps);
+
+                        if (steps.Count == 0)
+                        {
+                            c.Write("Command has been completely undone.");
+                            tried = false;
+                        }
+
                         undone = true;
-                    }
-                    else if (c.Input.IsNone && !tried)
-                    {
-                        // AutoCAD 2021 takes no Enter before the first edit.
-                        c.Write("2D point or option keyword required.");
                     }
                     else if (c.Input.Kind != CadInputKind.Selection)
                     {

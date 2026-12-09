@@ -4,6 +4,11 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Added the `-MLEDIT` command-line command (always prompting for `CC/OC/MC/CT/OT/MT/CJ/AV/DV/CS/CA/WA` even when a window is attached), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `MLINE` display now fills multilines whose `MLINESTYLE` has fill enabled (bit 1, `FillColor`) across segments and active outer round end caps behind the element lines when `FILLMODE` is on (`docs/presenter/editing.md`).
+- **FIXED.** `MLEDIT` / `-MLEDIT` `CJ` (Corner Joint) now joins multilines with different element counts across the bend, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+- **FIXED.** `MLEDIT` / `-MLEDIT` now exits cleanly on Enter before the first edit, writes `Command has been completely undone.` and removes `[Undo]` from the prompt once no edits remain (`docs/presenter/editing.md`).
+- **FIXED.** `MLINE` now accepts `_U`/`U`/`Undo` silently at `Specify next point:` (when only the start point is placed) and repeats the prompt while keeping the start point (`docs/presenter/editing.md`).
 - **FIXED.** `COPY`, `MIRROR`, `ROTATE` Copy and `SCALE` Copy now create a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description and preserved member order whenever every member of a selectable group is copied together (`docs/presenter/editing.md`).
 - **FIXED.** `GROUP` now asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects, writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
 - **FIXED.** `UNGROUP` and `GROUPEDIT` now write `Object is not a member of a group.`, loop `Select group or [Name]:` on non-member picks, accept hidden `Previous` (`Expects a point or ALL/Previous` / `Expects a point or Previous`), omit the trailing colon on `[Accept/Next] <Accept>`, and omit `<*A...>` when renaming an anonymous group (`docs/presenter/editing.md`).
