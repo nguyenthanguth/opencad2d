@@ -318,9 +318,9 @@ namespace OpenCAD2D.UnitTest
             Run(session, "PLINE", P(0, 0), P(100, 0), P(100, 50), P(0, 80), "C");
             string handle = Light(document).Handle;
 
-            Run(session, "PEDIT", P(50, 0), "E", "N", "B", "G");
+            Run(session, "PEDIT", P(50, 0), "E", "B", "G");
             Assert.Contains("*Invalid*", session.History);
-            Run(session, "B", "N", "G", "X", "X");
+            Run(session, "N", "B", "N", "G", "X", "X");
 
             List<DxfPolyline> pieces = All<DxfPolyline>(document.ModelSpace);
             Assert.Equal(2, pieces.Count);

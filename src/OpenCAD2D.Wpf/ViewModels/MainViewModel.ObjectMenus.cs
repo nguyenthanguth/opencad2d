@@ -430,9 +430,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Spline of the spline menu: SPLINEDIT run on the spline selected with the options AutoCAD's macros give it, in the
-        /// words of the presenter's SPLINEDIT (its Fit data, Refine, rEverse and convert to Polyline), a semicolon ending the
+        /// words of AutoCAD 2021's SPLINEDIT (its Fit data, Edit vertex, Reverse and convert to Polyline), a semicolon ending the
         /// command where the macro does: Display Fit Points is Fit data and eXit, Display Control Vertices Fit data and Purge, Add
-        /// Fit Point and Add Fit Kink Fit data's Add and Kink, Add Control Vertex, Delete Control Vertex and Elevate Order Refine's
+        /// Fit Point and Add Fit Kink Fit data's Add and Kink, Add Control Vertex, Delete Control Vertex and Elevate Order Edit vertex's
         /// Add, Delete and Elevate order. 3D Edit Bar is grey, the presenter having no 3DEDITBAR.
         /// </summary>
         private CadMenuItemViewModel SplineMenu() =>
@@ -446,14 +446,14 @@ namespace OpenCAD2D.Wpf
                     OnSelection("Add Fit Point", "SPLINEDIT F A", 'P'),
                     OnSelection("Add Fit Kink", "SPLINEDIT F K", 'K'),
                     CadMenuItemViewModel.Separator(),
-                    OnSelection("Add Control Vertex", "SPLINEDIT R A", 'V'),
-                    OnSelection("Delete Control Vertex", "SPLINEDIT R D", 'D'),
-                    OnSelection("Elevate Order", "SPLINEDIT R E", 'E'),
+                    OnSelection("Add Control Vertex", "SPLINEDIT E A", 'V'),
+                    OnSelection("Delete Control Vertex", "SPLINEDIT E D", 'D'),
+                    OnSelection("Elevate Order", "SPLINEDIT E E", 'E'),
                     CadMenuItemViewModel.Separator(),
                     NotBuilt("3D Edit Bar", 'B'),
                     OnSelection("Convert to Polyline", "SPLINEDIT P ;", 'P'),
                     OnSelection("Join", "SPLINEDIT J", 'J'),
-                    OnSelection("Reverse Direction", "SPLINEDIT E ;", 'R'),
+                    OnSelection("Reverse Direction", "SPLINEDIT R ;", 'R'),
                     OnSelection("Close", "SPLINEDIT C ;", 'o'),
                 },
                 'S'

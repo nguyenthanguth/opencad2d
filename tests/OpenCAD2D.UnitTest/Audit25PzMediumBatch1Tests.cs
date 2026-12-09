@@ -222,8 +222,8 @@ namespace OpenCAD2D.UnitTest
             DxfSpline spline = Assert.Single(All<DxfSpline>(document.ModelSpace));
             Assert.True(spline.HasFitData);
 
-            // Refine -> Add at (-5,0) projects to StartParam (not strictly inside): must keep HasFitData!
-            Run(session, "SPLINEDIT", new[] { spline.Handle }, "R", "A", P(-5, 0), Enter, "X", "X");
+            // Edit vertex -> Add at (-5,0) projects to StartParam (not strictly inside): must keep HasFitData!
+            Run(session, "SPLINEDIT", new[] { spline.Handle }, "E", "A", P(-5, 0), Enter, "X", "X");
             Assert.False(session.IsRunning);
             Assert.True(((DxfSpline)document.FindEntity(spline.Handle)).HasFitData);
 

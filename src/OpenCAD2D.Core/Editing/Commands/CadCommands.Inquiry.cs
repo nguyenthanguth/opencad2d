@@ -980,7 +980,7 @@ namespace OpenCAD2D
                 GeoPoint3 pt = polyline.GetPoint3dAt(i);
                 yield return "          at point  " + At(c, pt);
 
-                if (!constantWidth)
+                if (!constantWidth && (polyline.Closed || i < count - 1))
                 {
                     yield return "    starting width " + c.FormatLength(polyline.GetStartWidthAt(i)).PadLeft(9);
                     yield return "      ending width " + c.FormatLength(polyline.GetEndWidthAt(i)).PadLeft(9);
@@ -1339,7 +1339,9 @@ namespace OpenCAD2D
 
                 yield return Labelled(
                     "Fit point tolerance",
-                    spline.FitTolerance.ToString("0.0000E+00", CultureInfo.InvariantCulture)
+                    spline.FitTolerance != 0.0 && Math.Abs(spline.FitTolerance) < 1E-4
+                        ? spline.FitTolerance.ToString("0.0000E-00", CultureInfo.InvariantCulture)
+                        : c.FormatLength(spline.FitTolerance).PadLeft(9)
                 );
 
                 if (spline.StartFitTangent.Length > tol.EqualVector)

@@ -272,6 +272,7 @@ namespace OpenCAD2D.Wpf
             "PICKDRAG",
             "PICKFIRST",
             "PICKSTYLE",
+            "PLINECONVERTMODE",
             "PLINETYPE",
             "QPLOCATION",
             "QPMODE",

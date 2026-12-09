@@ -8,23 +8,23 @@ using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
-    /// <summary>SPLINEDIT in AutoCAD's words: Fit data, Close and Open, Join, Move vertex, Refine, rEverse, convert to Polyline, Undo and eXit.</summary>
+    /// <summary>SPLINEDIT in AutoCAD 2021's words: Close/Open, Join, Fit data, Edit vertex, convert to Polyline, Reverse, Undo and eXit.</summary>
     internal static partial class CadCommands
     {
         /// <summary>
-        /// SPLINEDIT: "Select spline:" (a pick that is no spline asks again), then "Enter an option [Fit data/Close/Join/Move
-        /// vertex/Refine/rEverse/convert to Polyline/Undo/eXit] &lt;eXit&gt;:" until Enter, Fit data offered for a spline of fit
-        /// points, Open in place of Close for a closed one and Join only for an open one. Fit data asks "Enter a fit data option
-        /// [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit]" (see <see cref="SplineFitData"/>). Close makes a spline of
-        /// fit points the periodic cubic AutoCAD makes through its points (<see cref="DxfFitData.Periodic"/>) and one of control
-        /// points the periodic one of those points with uniform knots; Open gives the open cubic back. Join asks "Select any
-        /// open curves to join to source:", takes what meets the spline end to end and says "1 object joined to source". Move
-        /// vertex moves a control vertex, a spline of fit points losing its fit data, as AutoCAD's does, and asks "Specify new
-        /// location or [Next/Previous/Select point/eXit] &lt;N&gt;:". Refine asks "Enter a vertex editing option
-        /// [Add/Delete/Elevate order/Move/Weight/eXit]" (see <see cref="SplineRefine"/>). rEverse turns the spline round,
-        /// "Spline has been reversed.". convert to Polyline asks "Specify a precision &lt;10&gt;:", replaces the spline by the
-        /// polyline of lines within it and ends the command. Undo takes back the last change. Each change is a step of undo
-        /// within the command, the whole one step.
+        /// SPLINEDIT: "Select spline:" (a pick that is no spline asks again), then "Enter an option
+        /// [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] &lt;eXit&gt;:" until Enter, Open in place
+        /// of Close and without Join for a closed spline, Fit data offered for both fit and CV splines. Fit data asks "Enter a
+        /// fit data option [Add/Close/Delete/Kink/Move/Purge/Tangents/toLerance/eXit]" (see <see cref="SplineFitData"/>). Close
+        /// makes a spline of fit points the periodic cubic through its points (<see cref="DxfFitData.Periodic"/>) and one of
+        /// control points the periodic one of those points with uniform knots; Open on a closed fit spline purges fit data and
+        /// splits off the closing span at the last interior knot (<see cref="SplineClosed"/>), and on a CV spline gives the open
+        /// uniform cubic back. Join asks "Select any open curves to join to source:", takes what meets the spline end to end and
+        /// says "1 object joined to source". Edit vertex asks "Enter a vertex editing option
+        /// [Add/Delete/Elevate order/Move/Weight/eXit]" (see <see cref="SplineRefine"/>). Reverse turns the spline round,
+        /// "Spline has been reversed.". convert to Polyline asks "Specify a precision &lt;10&gt;:" (sharing PEDIT's remembered
+        /// precision and loop, honouring PLINECONVERTMODE and PLINETYPE), replaces the spline and ends the command. Undo takes
+        /// back the last change. Each change is a step of undo within the command, the whole one step.
         /// </summary>
         private static IEnumerable<CadPrompt> SplineEdit(CadCommandContext c)
         {
@@ -72,21 +72,14 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                var options = new List<string>();
-
-                if (spline.HasFitData)
-                {
-                    options.Add("Fit data");
-                }
-
-                options.Add(spline.Closed ? "Open" : "Close");
+                var options = new List<string> { spline.Closed ? "Open" : "Close" };
 
                 if (!spline.Closed)
                 {
                     options.Add("Join");
                 }
 
-                options.AddRange(new[] { "Move vertex", "Refine", "rEverse", "convert to Polyline", "Undo", "eXit" });
+                options.AddRange(new[] { "Fit data", "Edit vertex", "convert to Polyline", "Reverse", "Undo", "eXit" });
                 yield return CadPrompt.ForKeyword("Enter an option", options, "eXit");
 
                 if (c.Input.IsNone || c.Input.Is("eXit"))
@@ -118,39 +111,30 @@ namespace OpenCAD2D
                         SplineJoin(c, handle, marks, c.Input.Handles);
                     }
                 }
-                else if (c.Input.Is("Refine"))
+                else if (c.Input.Is("Edit vertex"))
                 {
                     foreach (CadPrompt prompt in SplineRefine(c, handle, marks))
                     {
                         yield return prompt;
                     }
                 }
-                else if (c.Input.Is("rEverse"))
+                else if (c.Input.Is("Reverse"))
                 {
                     if (PeditEach(c, new[] { handle }, "Reverse", marks, (s, curve) => curve.ReverseCurve()))
                     {
                         c.Write("Spline has been reversed.");
                     }
                 }
-                else if (c.Input.Is("Move vertex"))
+                else if (c.Input.Is("convert to Polyline"))
                 {
-                    foreach (CadPrompt prompt in SplineVertices(c, handle, marks, SplineVertexKind.MoveControl))
+                    var precision = new Ref<int> { Value = 10 };
+
+                    foreach (CadPrompt prompt in PeditPrecision(c, new[] { spline }, "Specify a precision", precision))
                     {
                         yield return prompt;
                     }
-                }
-                else if (c.Input.Is("convert to Polyline"))
-                {
-                    yield return CadPrompt.ForInteger("Specify a precision", null, "10");
-                    int precision = c.Input.Kind == CadInputKind.Number ? (int)c.Input.Number : 10;
 
-                    if (precision < 0 || precision > 99)
-                    {
-                        c.Write("Requires an integer between 0 and 99.");
-                        continue;
-                    }
-
-                    SplineToPolyline(c, handle, precision);
+                    SplineToPolyline(c, handle, precision.Value);
                     yield break;
                 }
                 else
@@ -202,9 +186,9 @@ namespace OpenCAD2D
             };
 
         /// <summary>
-        /// A spline of fit points closed through its first point, the periodic cubic AutoCAD makes (its first point again as
-        /// the last), or opened again: the cubic through the points without that last one, as AutoCAD gives back (the library
-        /// keeps a closed spline closed, so the open one is fitted on a spline of its own and its data given to this one).
+        /// Closes a fit spline through its first point (periodic cubic, <see cref="DxfFitData.Periodic"/>), or opens a closed
+        /// fit spline as AutoCAD 2021 does: purges fit data and drops the closing span by splitting at the largest interior knot
+        /// strictly below <see cref="DxfCurve.EndParam"/> (falling back to <see cref="DxfSpline.OpenPeriodic"/> if none exists).
         /// </summary>
         private static void SplineClosed(DxfSpline spline, bool close, Tolerance tolerance)
         {
@@ -218,20 +202,37 @@ namespace OpenCAD2D
                 return;
             }
 
-            List<GeoPoint3> points = data.GetFitPoints().ToList();
+            // AutoCAD 2021 opens a closed fit spline by purging fit data and dropping the closing span
+            // (splitting at the largest interior knot strictly below EndParam).
+            IReadOnlyList<double> knots = spline.Knots;
+            double start = spline.StartParam;
+            double end = spline.EndParam;
+            double knotTol = Math.Max(1E-9, (end - start) * 1E-9);
+            double splitAt = double.NaN;
 
-            if (points.Count > 2 && points[0].DistanceTo(points[points.Count - 1]) <= tolerance.EqualPoint)
+            for (int i = knots.Count - 1; i >= 0; i--)
             {
-                points.RemoveAt(points.Count - 1);
+                if (knots[i] < end - knotTol && knots[i] > start + knotTol)
+                {
+                    splitAt = knots[i];
+                    break;
+                }
             }
 
-            var open = new DxfSpline();
-            open.FitData = new DxfFitData(points, data.Degree, data.FitTolerance)
+            if (!double.IsNaN(splitAt))
             {
-                KnotParam = WritableKnotParam(data.KnotParam),
-            };
-            spline.NurbsData = open.NurbsData;
-            spline.FitData = open.FitData;
+                IReadOnlyList<DxfCurve> pieces = spline.GetSplitCurves(new[] { start, splitAt });
+
+                if (pieces.Count > 0 && pieces[0] is DxfSpline opened)
+                {
+                    spline.PurgeFitData();
+                    spline.NurbsData = opened.NurbsData;
+                    return;
+                }
+            }
+
+            spline.PurgeFitData();
+            spline.OpenPeriodic();
         }
 
         /// <summary>
@@ -362,7 +363,7 @@ namespace OpenCAD2D
         {
             while (true)
             {
-                if (!(c.Document.FindEntity(handle) is DxfSpline spline) || !spline.HasFitData)
+                if (!(c.Document.FindEntity(handle) is DxfSpline spline))
                 {
                     yield break;
                 }
@@ -464,7 +465,14 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Move"))
                 {
-                    foreach (CadPrompt prompt in SplineVertices(c, handle, marks, SplineVertexKind.MoveFit))
+                    foreach (
+                        CadPrompt prompt in SplineVertices(
+                            c,
+                            handle,
+                            marks,
+                            spline.HasFitData ? SplineVertexKind.MoveFit : SplineVertexKind.MoveControl
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -483,24 +491,36 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("toLerance"))
                 {
-                    yield return CadPrompt.ForDistance(
-                        "Enter fit tolerance",
-                        null,
-                        null,
-                        SplineNumber(spline.FitTolerance)
-                    );
+                    double currentTol = spline.HasFitData ? spline.FitTolerance : DefaultSplineFitTolerance;
 
-                    if (c.Input.Kind == CadInputKind.Number && c.Input.Number >= 0.0)
+                    while (true)
                     {
-                        double tolerance = c.Input.Number;
-                        PeditEach(c, new[] { handle }, "Fit tolerance", marks, (s, curve) =>
+                        yield return CadPrompt.ForDistance("Enter fit tolerance", null, null, SplineNumber(currentTol));
+
+                        if (c.Input.Kind == CadInputKind.Number)
                         {
-                            var fit = (DxfSpline)curve;
-                            DxfFitData data = fit.FitData;
-                            data.KnotParam = WritableKnotParam(data.KnotParam);
-                            data.FitTolerance = tolerance;
-                            fit.FitData = data;
-                        });
+                            if (c.Input.Number < 0.0)
+                            {
+                                c.Write("Value must be positive.");
+                                continue;
+                            }
+
+                            double tolerance = c.Input.Number;
+
+                            if (spline.HasFitData)
+                            {
+                                PeditEach(c, new[] { handle }, "Fit tolerance", marks, (s, curve) =>
+                                {
+                                    var fit = (DxfSpline)curve;
+                                    DxfFitData data = fit.FitData;
+                                    data.KnotParam = WritableKnotParam(data.KnotParam);
+                                    data.FitTolerance = tolerance;
+                                    fit.FitData = data;
+                                });
+                            }
+                        }
+
+                        break;
                     }
                 }
             }
@@ -782,8 +802,10 @@ namespace OpenCAD2D
         )
         {
             var spline = (DxfSpline)c.Document.FindEntity(handle);
-            GeoPoint3 startAt = spline.GetFitPointAt(0);
-            GeoPoint3 endAt = spline.GetFitPointAt(spline.NumFitPoints - 1);
+            GeoPoint3 startAt = spline.HasFitData ? spline.GetFitPointAt(0) : spline.GetControlPointAt(0);
+            GeoPoint3 endAt = spline.HasFitData
+                ? spline.GetFitPointAt(spline.NumFitPoints - 1)
+                : spline.GetControlPointAt(spline.NumControlPoints - 1);
             GeoVector3 start = default;
             GeoVector3 end = default;
             yield return CadPrompt.ForPoint("Specify start tangent", null, new[] { "System default" });
@@ -812,6 +834,11 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            if (!spline.HasFitData)
+            {
+                yield break;
+            }
+
             PeditEach(c, new[] { handle }, "Tangents", marks, (s, curve) =>
             {
                 var tangent = (DxfSpline)curve;
@@ -825,13 +852,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Refine: "Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] &lt;eXit&gt;:" until eXit. The
+        /// Edit vertex: "Enter a vertex editing option [Add/Delete/Elevate order/Move/Weight/eXit] &lt;eXit&gt;:" until eXit. The
         /// fit data go with the first change (a spline asked and left alone keeps them). Add asks "Specify a point on the
         /// spline &lt;exit&gt;:" and puts a knot in at the nearest point of the curve, the curve kept and a control point
-        /// more; Delete asks "Specify control vertex to delete:" and takes the vertex picked out ("Not a control vertex." for
-        /// a pick that is none); Elevate order asks "Enter new order &lt;4&gt;:", the degree and one, up to 26 as in AutoCAD;
-        /// Move is Move vertex; Weight says "Spline is not rational. Will make it so." for one that is not and
-        /// asks "Enter new weight (current = 1.0000) or [Next/Previous/Select point/eXit] &lt;N&gt;:" of each vertex.
+        /// more; Delete asks "Specify control vertex to delete:" and takes the vertex picked out (lowering degree by 1 when
+        /// NumControlPoints == Degree + 1 down to degree 1 / 2 vertices, "Cannot delete beyond this." at the minimum,
+        /// "Not a control vertex." for a pick that is none); Elevate order asks "Enter new order &lt;4&gt;:", the degree and
+        /// one, up to 26 as in AutoCAD; Move moves control vertices; Weight says "Spline is not rational. Will make it so."
+        /// for one that is not and asks "Enter new weight (current = 1.0000) or [Next/Previous/Select point/eXit] &lt;N&gt;:"
+        /// of each vertex.
         /// </summary>
         private static IEnumerable<CadPrompt> SplineRefine(CadCommandContext c, string handle, List<CadGroupMark> marks)
         {
@@ -898,6 +927,14 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
+                        spline = (DxfSpline)c.Document.FindEntity(handle);
+
+                        if (spline.NumControlPoints <= 2)
+                        {
+                            c.Write("Cannot delete beyond this.");
+                            break;
+                        }
+
                         yield return CadPrompt.ForPoint("Specify control vertex to delete");
 
                         if (!c.Input.IsPoint)
@@ -919,6 +956,34 @@ namespace OpenCAD2D
                                 var refined = (DxfSpline)curve;
                                 refined.PurgeFitData();
                                 refined.RemoveControlPointAt(index);
+                            });
+                        }
+                        else if (spline.Degree > 1)
+                        {
+                            // AutoCAD 2021 lowers degree by 1 when deleting a control vertex with NumControlPoints == Degree + 1.
+                            PeditEach(c, new[] { handle }, "Delete control vertex", marks, (s, curve) =>
+                            {
+                                var refined = (DxfSpline)curve;
+                                DxfNurbsData data = refined.NurbsData;
+                                List<GeoPoint3> pts = data.GetControlPoints().ToList();
+                                List<double> knots = data.GetKnots().ToList();
+                                List<double> weights = data.Rational ? data.GetWeights().ToList() : null;
+                                pts.RemoveAt(index);
+                                weights?.RemoveAt(index);
+                                knots.RemoveAt(knots.Count - 1);
+                                knots.RemoveAt(0);
+                                refined.PurgeFitData();
+                                refined.NurbsData = new DxfNurbsData(
+                                    data.Degree - 1,
+                                    data.Rational,
+                                    data.Closed,
+                                    data.Periodic,
+                                    pts,
+                                    knots,
+                                    weights,
+                                    data.ControlPointTolerance,
+                                    data.KnotTolerance
+                                );
                             });
                         }
                     }
@@ -1185,7 +1250,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        c.Write("Requires numeric value or option keyword.");
+                        c.Write("Value must be positive and nonzero.");
                     }
                 }
                 else if (c.Input.IsNone || c.Input.Is("Next"))
@@ -1227,15 +1292,21 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Replaces the spline by the polyline of lines that runs along it within a precision, with the spline's look, as one change.</summary>
+        /// <summary>Replaces the spline by the polyline that runs along it within a precision, honoring PLINECONVERTMODE and PLINETYPE, as one change.</summary>
         private static void SplineToPolyline(CadCommandContext c, string handle, int precision)
         {
             c.OpenUndoStep();
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Erased, handle) }, s =>
             {
                 var spline = (DxfSpline)s.Document.FindEntity(handle);
-                DxfCurve polyline = spline.ToPolylineWithPrecision(precision, false, true);
+                DxfCurve polyline = SplineAsPolyline(c, spline, precision, false);
                 polyline.SetPropertiesFrom(spline);
+
+                if (polyline is DxfPolyline lw)
+                {
+                    polyline = OfPlineType(c, lw);
+                }
+
                 CadSpace where = s.Document.FindSpace(handle);
                 spline.Erase();
                 s.Append(where, polyline);

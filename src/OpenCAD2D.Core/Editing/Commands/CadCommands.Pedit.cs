@@ -93,12 +93,19 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Multiple"))
                 {
-                    foreach (CadPrompt prompt in PeditMany(c))
+                    var finished = new Ref<bool>();
+
+                    foreach (CadPrompt prompt in PeditMany(c, finished))
                     {
                         yield return prompt;
                     }
 
-                    yield break;
+                    if (finished.Value)
+                    {
+                        yield break;
+                    }
+
+                    continue;
                 }
 
                 // Enter asks again, as AutoCAD asks; Esc ends the command.
@@ -183,6 +190,7 @@ namespace OpenCAD2D
             }
 
             var marks = new List<CadGroupMark>();
+            var pendingTangents = new Dictionary<int, double>();
 
             while (true)
             {
@@ -211,6 +219,7 @@ namespace OpenCAD2D
                 if (c.Input.Is("Undo"))
                 {
                     PeditUndo(c, marks);
+                    pendingTangents.Clear();
                 }
                 else if (c.Input.Is("Join"))
                 {
@@ -225,6 +234,7 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Selection)
                     {
                         PeditJoin(c, handle, c.Input.Handles, marks);
+                        pendingTangents.Clear();
                     }
                 }
                 else if (c.Input.Is("Width"))
@@ -243,7 +253,7 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Edit vertex"))
                 {
-                    foreach (CadPrompt prompt in PeditVertex(c, handle, marks))
+                    foreach (CadPrompt prompt in PeditVertex(c, handle, marks, pendingTangents))
                     {
                         yield return prompt;
                     }
@@ -264,7 +274,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    PeditPlain(c, new[] { handle }, c.Input.Text, marks);
+                    PeditPlain(c, new[] { handle }, c.Input.Text, marks, pendingTangents);
                 }
             }
 
@@ -272,7 +282,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>PEDIT Multiple: the objects selected, lines and arcs among them made polylines where asked, edited together.</summary>
-        private static IEnumerable<CadPrompt> PeditMany(CadCommandContext c)
+        private static IEnumerable<CadPrompt> PeditMany(CadCommandContext c, Ref<bool> finished)
         {
             foreach (CadPrompt prompt in c.SelectObjects())
             {
@@ -337,8 +347,15 @@ namespace OpenCAD2D
 
             if (handles.Count == 0)
             {
+                if (others.Count == 0 && c.Selected.Count > 0)
+                {
+                    c.Write("No valid objects selected.");
+                }
+
                 yield break;
             }
+
+            finished.Value = true;
 
             // In the order the handles were given out, a shorter one first, as AutoCAD joins into the oldest.
             handles.Sort(
@@ -549,7 +566,7 @@ namespace OpenCAD2D
             {
                 var curve = (DxfCurve)c.Document.FindEntity(handle);
                 DxfPolyline polyline = curve is DxfSpline spline
-                    ? spline.PeditPolyline(precision) as DxfPolyline
+                    ? SplineAsPolyline(c, spline, precision, true) as DxfPolyline
                     : PolylineOf(curve);
 
                 if (polyline != null)
@@ -616,7 +633,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                int limit = PeditPrecisionLimit(splines, precision);
+                int limit = PeditPrecisionLimit(c, splines, precision);
 
                 if (limit < precision)
                 {
@@ -664,13 +681,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>The largest precision up to one that gives the splines no more than 10 000 vertices, as AutoCAD 2021 allows without asking.</summary>
-        private static int PeditPrecisionLimit(IReadOnlyList<DxfSpline> splines, int precision)
+        private static int PeditPrecisionLimit(CadCommandContext c, IReadOnlyList<DxfSpline> splines, int precision)
         {
             int limit = precision;
 
             foreach (DxfSpline spline in splines)
             {
-                if (PeditVertices(spline, limit) <= 10000)
+                if (PeditVertices(c, spline, limit) <= 10000)
                 {
                     continue;
                 }
@@ -683,7 +700,7 @@ namespace OpenCAD2D
                 {
                     int middle = (low + high + 1) / 2;
 
-                    if (PeditVertices(spline, middle) <= 10000)
+                    if (PeditVertices(c, spline, middle) <= 10000)
                     {
                         low = middle;
                     }
@@ -699,8 +716,18 @@ namespace OpenCAD2D
             return limit;
         }
 
-        private static int PeditVertices(DxfSpline spline, int precision) =>
-            spline.PeditPolyline(precision) is DxfPolyline polyline ? polyline.NumberOfVertices : 0;
+        private static bool PlineConvertAsArcs(CadCommandContext c) => c.Remembered("plineconvertmode", 0.0) != 0.0;
+
+        private static DxfCurve SplineAsPolyline(CadCommandContext c, DxfSpline spline, int precision, bool forPedit)
+        {
+            bool asArcs = PlineConvertAsArcs(c);
+            return forPedit && !asArcs
+                ? spline.PeditPolyline(precision)
+                : spline.ToPolylineWithPrecision(precision, asArcs, true);
+        }
+
+        private static int PeditVertices(CadCommandContext c, DxfSpline spline, int precision) =>
+            SplineAsPolyline(c, spline, precision, true) is DxfPolyline polyline ? polyline.NumberOfVertices : 0;
 
         /// <summary>Makes one change to each of the polylines, one step of the run that Undo takes back.</summary>
         private static bool PeditEach(
@@ -746,7 +773,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             IReadOnlyList<string> handles,
             string option,
-            List<CadGroupMark> marks
+            List<CadGroupMark> marks,
+            Dictionary<int, double> pendingTangents = null
         )
         {
             switch (option)
@@ -772,6 +800,7 @@ namespace OpenCAD2D
                             PeditWrite(p, PeditFrame(p), closed, PeditType(p));
                         }
                     });
+                    pendingTangents?.Clear();
                     break;
 
                 case "Fit":
@@ -780,7 +809,27 @@ namespace OpenCAD2D
                     {
                         if (!(p is DxfPolyline3d) && PeditFrame(p).Count >= 2)
                         {
-                            PeditHeavy(p).CurveFit();
+                            DxfPolyline2d heavy = PeditHeavy(p);
+
+                            if (pendingTangents != null && pendingTangents.Count > 0)
+                            {
+                                int idx = 0;
+
+                                foreach (DxfVertex2d vertex in heavy)
+                                {
+                                    if (pendingTangents.TryGetValue(idx, out double angle))
+                                    {
+                                        vertex.Tangent = angle;
+                                        vertex.TangentUsed = true;
+                                    }
+
+                                    idx++;
+                                }
+
+                                pendingTangents.Clear();
+                            }
+
+                            heavy.CurveFit();
                         }
                     });
                     break;
@@ -790,7 +839,7 @@ namespace OpenCAD2D
                     {
                         if (p is DxfPolyline3d three)
                         {
-                            if (Pedit3dFrame(three).Count >= (three.Closed ? 3 : 2))
+                            if (Pedit3dFrame(three).Count >= 3)
                             {
                                 three.SplineFit();
                             }
@@ -798,7 +847,7 @@ namespace OpenCAD2D
                             return;
                         }
 
-                        if (PeditFrame(p).Count >= (p.Closed ? 3 : 2))
+                        if (PeditFrame(p).Count >= 3)
                         {
                             PeditHeavy(p).SplineFit();
                         }
@@ -834,10 +883,12 @@ namespace OpenCAD2D
                             }
                         }
                     });
+                    pendingTangents?.Clear();
                     break;
 
                 case "Reverse":
                     PeditEach(c, handles, option, marks, (s, p) => ReverseOneWay(p));
+                    pendingTangents?.Clear();
                     break;
             }
         }
@@ -1480,7 +1531,12 @@ namespace OpenCAD2D
         /// straightens it; Insert, Move, Tangent and Width change at the marked vertex. A fitted polyline is edited on its frame
         /// and fitted again. The whole of it is one step of the run that Undo takes back.
         /// </summary>
-        private static IEnumerable<CadPrompt> PeditVertex(CadCommandContext c, string handle, List<CadGroupMark> marks)
+        private static IEnumerable<CadPrompt> PeditVertex(
+            CadCommandContext c,
+            string handle,
+            List<CadGroupMark> marks,
+            Dictionary<int, double> pendingTangents
+        )
         {
             var polyline = (DxfCurve)c.Document.FindEntity(handle);
             List<PeditPoint> frame = PeditFrame(polyline);
@@ -1537,49 +1593,85 @@ namespace OpenCAD2D
                 }
                 else if (c.Input.Is("Width"))
                 {
-                    yield return CadPrompt.ForDistance(
-                        "Specify starting width for next segment",
-                        null,
-                        null,
-                        Length(frame[at].Start)
-                    );
-                    double start = c.Input.Kind == CadInputKind.Number ? c.Input.Number : frame[at].Start;
-                    yield return CadPrompt.ForDistance(
-                        "Specify ending width for next segment",
-                        null,
-                        null,
-                        Length(start)
-                    );
-                    double end = c.Input.Kind == CadInputKind.Number ? c.Input.Number : start;
+                    double start = frame[at].Start;
 
-                    if (start >= 0.0 && end >= 0.0)
+                    while (true)
                     {
-                        frame[at].Start = start;
-                        frame[at].End = end;
-                        PeditVertexChange(c, handle, state, frame, polyline.Closed);
+                        yield return CadPrompt.ForDistance(
+                            "Specify starting width for next segment",
+                            null,
+                            null,
+                            Length(frame[at].Start)
+                        );
+
+                        if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            if (c.Input.Number < 0.0)
+                            {
+                                c.Write("Value must be positive.");
+                                continue;
+                            }
+
+                            start = c.Input.Number;
+                        }
+
+                        break;
                     }
-                    else
+
+                    double end = start;
+
+                    while (true)
                     {
-                        c.Write("Value must be positive.");
+                        yield return CadPrompt.ForDistance(
+                            "Specify ending width for next segment",
+                            null,
+                            null,
+                            Length(start)
+                        );
+
+                        if (c.Input.Kind == CadInputKind.Number)
+                        {
+                            if (c.Input.Number < 0.0)
+                            {
+                                c.Write("Value must be positive.");
+                                continue;
+                            }
+
+                            end = c.Input.Number;
+                        }
+
+                        break;
                     }
+
+                    frame[at].Start = start;
+                    frame[at].End = end;
+                    PeditVertexChange(c, handle, state, frame, polyline.Closed);
                 }
                 else if (c.Input.Is("Tangent"))
                 {
                     yield return CadPrompt.ForAngle("Specify direction of vertex tangent", here);
 
-                    // A LWPOLYLINE keeps no tangent, as AutoCAD's keeps none; a POLYLINE's vertex keeps it for the next Fit.
-                    if (c.Input.Kind == CadInputKind.Number && polyline is DxfPolyline2d && frame[at].Source != null)
+                    if (c.Input.Kind == CadInputKind.Number)
                     {
                         double angle = c.Session.Ucs.AngleToWorld(c.Input.Number);
-                        string vertex = frame[at].Source.Handle;
-                        PeditVertexApply(c, handle, state, s =>
+
+                        if (polyline is DxfPolyline2d && frame[at].Source != null)
                         {
-                            DxfVertex2d own = ((DxfPolyline2d)s.Document.FindEntity(handle)).First(v =>
-                                string.Equals(v.Handle, vertex, StringComparison.OrdinalIgnoreCase)
-                            );
-                            own.Tangent = angle;
-                            own.TangentUsed = true;
-                        });
+                            string vertex = frame[at].Source.Handle;
+                            PeditVertexApply(c, handle, state, s =>
+                            {
+                                DxfVertex2d own = ((DxfPolyline2d)s.Document.FindEntity(handle)).First(v =>
+                                    string.Equals(v.Handle, vertex, StringComparison.OrdinalIgnoreCase)
+                                );
+                                own.Tangent = angle;
+                                own.TangentUsed = true;
+                            });
+                        }
+                        else if (polyline is DxfPolyline)
+                        {
+                            // AutoCAD 2021 keeps vertex tangents during a LWPOLYLINE PEDIT session and applies them on Fit.
+                            pendingTangents[at] = angle;
+                        }
                     }
                 }
                 else if (c.Input.Is("Move") || c.Input.Is("Insert"))
@@ -1609,6 +1701,18 @@ namespace OpenCAD2D
                                 End = frame[at].End,
                             }
                         );
+
+                        if (pendingTangents.Count > 0)
+                        {
+                            foreach (
+                                int k in pendingTangents.Keys.Where(k => k >= at + 1).OrderByDescending(k => k).ToList()
+                            )
+                            {
+                                pendingTangents[k + 1] = pendingTangents[k];
+                                pendingTangents.Remove(k);
+                            }
+                        }
+
                         at++;
                     }
                     else
@@ -1653,13 +1757,19 @@ namespace OpenCAD2D
 
                     if (breaking)
                     {
-                        if (a == b || (!polyline.Closed && a == 0 && b == frame.Count - 1))
+                        bool invalid =
+                            a == b
+                                ? (a == 0 || a == frame.Count - 1)
+                                : (!polyline.Closed && a == 0 && b == frame.Count - 1);
+
+                        if (invalid)
                         {
                             c.Write("*Invalid*");
                             continue;
                         }
 
                         PeditBreak(c, handle, state, a, b);
+                        pendingTangents.Clear();
                         at = a;
                     }
                     else
@@ -1671,8 +1781,33 @@ namespace OpenCAD2D
                         }
                         else
                         {
-                            frame.RemoveRange(a + 1, b - a - 1);
+                            int removed = b - a - 1;
+                            frame.RemoveRange(a + 1, removed);
                             frame[a].Bulge = 0.0;
+
+                            if (removed > 0 && pendingTangents.Count > 0)
+                            {
+                                var shifted = new Dictionary<int, double>();
+
+                                foreach (KeyValuePair<int, double> entry in pendingTangents)
+                                {
+                                    if (entry.Key <= a)
+                                    {
+                                        shifted[entry.Key] = entry.Value;
+                                    }
+                                    else if (entry.Key >= b)
+                                    {
+                                        shifted[entry.Key - removed] = entry.Value;
+                                    }
+                                }
+
+                                pendingTangents.Clear();
+
+                                foreach (KeyValuePair<int, double> entry in shifted)
+                                {
+                                    pendingTangents[entry.Key] = entry.Value;
+                                }
+                            }
                         }
 
                         PeditVertexChange(c, handle, state, frame, polyline.Closed);
@@ -1741,6 +1876,13 @@ namespace OpenCAD2D
                 if (polyline.Closed)
                 {
                     tail.Add(points[0].Copy());
+                }
+
+                // When breaking at a single interior vertex (ia == ib), head and tail share the same PeditPoint reference;
+                // copy head's last vertex so zeroing its bulge does not wipe tail[0].Bulge.
+                if (ia == ib)
+                {
+                    head[head.Count - 1] = head[head.Count - 1].Copy();
                 }
 
                 head[head.Count - 1].Bulge = 0.0;

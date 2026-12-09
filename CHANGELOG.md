@@ -59,6 +59,21 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 - **FIXED.** `SUBTRACT` now excludes source-set regions from the subtract set (`docs/presenter/editing.md`).
 - **FIXED.** `LIST` on fit/spline heavy 2D polylines now prints `Open/Closed spline`, all vertices with fit/control labels, accurate bulge arcs, and `Curve direction:` (`docs/presenter/editing.md`).
 - **FIXED.** `MASSPROP` now filters non-coplanar regions (`N region(s) ignored.`) and prints a 3D summary for off-XY or tilted regions (`docs/presenter/editing.md`).
+- **FIXED.** `SPLINEDIT` now uses AutoCAD 2021's top-level options (`Close`/`Open`, `Join`, `Fit data` on both fit and CV splines, `Edit vertex`, `convert to Polyline`, `Reverse`, `Undo`, `eXit`) and updates the canvas Spline context menu macros (`docs/presenter/editing.md`).
+- **FIXED.** `SPLINEDIT` `Open` on a closed fit spline now purges fit data and splits off the closing span (`docs/presenter/editing.md`).
+- **FIXED.** `SPLINEDIT` `Edit vertex -> Delete` now lowers degree down to degree 1 / 2 vertices (`Cannot delete beyond this.`), `Weight <= 0` writes `Value must be positive and nonzero.`, and negative `Fit data -> toLerance` re-prompts (`docs/presenter/editing.md`).
+- **FIXED.** Registered `PLINECONVERTMODE` (`0` lines, `1` arcs) and wired it into `PEDIT` and `SPLINEDIT -> convert to Polyline`; `SPLINEDIT -> convert to Polyline` now shares remembered precision with `PEDIT`, re-prompts on out-of-range values, and honours `PLINETYPE = 0` (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` now supports single-source mode prompts (`Select arcs / elliptical arcs to join to source or [cLose]:`, `Select lines to join to source:`, `Select objects to join to source:`, `Select any open curves to join to source:`) and re-prompts on unsupported sources (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` `cLose` on an elliptical arc now preserves its start parameter (`EndParam = StartParam + 2π`) (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` now combines joined and discarded counts on one line (`docs/presenter/editing.md`).
+- **FIXED.** `JOIN` now follows selection pick order so an elliptical arc picked first with a touching `SPLINE` writes `2 objects converted to 1 spline` (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Edit vertex -> Break` now splits open and closed polylines at a single interior vertex (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` now retains `LWPOLYLINE` vertex tangents during a session to apply on `Fit` (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Multiple` now returns to `Select polyline or [Multiple]:` when no polylines remain (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Edit vertex -> Width` now re-prompts immediately on negative widths (`docs/presenter/editing.md`).
+- **FIXED.** `PEDIT` `Spline` now leaves 2-vertex open polylines unchanged (`docs/presenter/editing.md`).
+- **FIXED.** `LIST` now omits width lines on the last vertex of an open variable-width `LWPOLYLINE` and formats `SPLINE` `Fit point tolerance` without scientific notation on `0.0`; new fit splines from `SPLINE` default to `1.0000E-10` (`docs/presenter/editing.md`).
+- **FIXED.** `-BOUNDARY -> Advanced -> Island detection` (and `BOUNDARY`) now synchronize with `HPISLANDDETECTIONMODE` and reject invalid input with `Yes or No, please.` (`docs/presenter/editing.md`).
 - **FIXED.** `FILLET` and `CHAMFER` `Polyline` now report `N was/were parallel` for collinear vertices, and `CHAMFER` on two segments of one curve-fit polyline writes `Cannot chamfer polyline arc segments.` (`docs/presenter/editing.md`).
 - **CHANGED.** `CadUnits.Length` now formats lengths through `LispUnits.Rtos` (matching AutoCAD 2021 `rtos`, e.g. `0.125` at 2 places rounds half away from zero to `0.13`, and command defaults follow `UNITMODE`).
 - **FIXED.** `ZOOM Extents`/`All` now preserve 3D Z extents for tilted block references (including bulged `LWPOLYLINE` arcs) and external references attached at non-zero Z or tilted normals, and `-XREF` keeps typed 3D insertion Z (`docs/presenter/editing.md`).

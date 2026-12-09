@@ -478,6 +478,7 @@ namespace OpenCAD2D.UnitTest
                     "PICKFIRST",
                     "PICKSTYLE",
                     "PLATFORM",
+                    "PLINECONVERTMODE",
                     "PLINEGEN",
                     "PLINETYPE",
                     "PLINEWID",

@@ -500,6 +500,18 @@ namespace OpenCAD2D
             registry.AddVariable(
                 CadSystemVariable
                     .Whole(
+                        "PLINECONVERTMODE",
+                        false,
+                        0,
+                        1,
+                        s => (int)Kept(s, "plineconvertmode", 0.0),
+                        (c, v) => c.Remember("plineconvertmode", v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
                         "PLINETYPE",
                         false,
                         0,
