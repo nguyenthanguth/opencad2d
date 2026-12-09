@@ -10,7 +10,7 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class GroupEditSeveralGroupsTests
     {
-        private const string Question = "Object is a member of more than one group [Accept/Next] <Accept>:";
+        private const string Question = "Object is a member of more than one group [Accept/Next] <Accept>";
 
         /// <summary>A plan with G2 holding A1 and A3 made first, then G1 holding A1 and A2: A1 is in both, G1 sorting first.</summary>
         private static CadDocument WithTwoGroups()

@@ -49,6 +49,7 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind != CadInputKind.Selection || c.Input.Handles.Count == 0)
                 {
+                    c.Write("Nothing selected, no group created.");
                     yield break;
                 }
 
@@ -56,6 +57,24 @@ namespace OpenCAD2D
             }
 
             c.ClearsSelection = true;
+
+            if (HasGroupWithSameObjects(c, handles))
+            {
+                yield return CadPrompt
+                    .ForKeyword(
+                        "A group with same objects already exists.  Create a new group anyway?",
+                        new[] { "Yes", "No" },
+                        "N"
+                    )
+                    .WithWordsAfterKeywords(":")
+                    .Refusing("Yes or No, please.");
+
+                if (!c.Input.Is("Yes"))
+                {
+                    yield break;
+                }
+            }
+
             MakeGroup(c, name, description, handles);
         }
 
@@ -115,10 +134,19 @@ namespace OpenCAD2D
             if (c.PreSelected.Count > 0)
             {
                 groups.AddRange(GroupsToUngroup(c, NewestFirst(c.PreSelected), out onePicked));
+
+                if (groups.Count == 0)
+                {
+                    c.Write("Object is not a member of a group.");
+                }
             }
-            else
+
+            while (groups.Count == 0)
             {
-                yield return CadPrompt.ForEntity("Select group", new[] { "Name" }).Hiding("All");
+                yield return CadPrompt
+                    .ForEntity("Select group", new[] { "Name" })
+                    .Hiding("All", "Previous")
+                    .Expecting("ALL/Previous");
 
                 if (c.Input.Is("All"))
                 {
@@ -171,20 +199,33 @@ namespace OpenCAD2D
                     }
 
                     groups.Add(named.Name);
+                    break;
                 }
-                else if (c.Input.Kind == CadInputKind.Selection)
+
+                if (c.Input.Is("Previous"))
+                {
+                    groups.AddRange(GroupsFromPrevious(c, out onePicked));
+
+                    if (groups.Count == 0)
+                    {
+                        c.Write("Object is not a member of a group.");
+                    }
+
+                    continue;
+                }
+
+                if (c.Input.Kind == CadInputKind.Selection)
                 {
                     groups.AddRange(GroupsToUngroup(c, c.Input.Handles, out onePicked));
-                }
-                else
-                {
-                    yield break;
-                }
-            }
 
-            if (groups.Count == 0)
-            {
-                c.Write("Object is not a member of any group.");
+                    if (groups.Count == 0)
+                    {
+                        c.Write("Object is not a member of a group.");
+                    }
+
+                    continue;
+                }
+
                 yield break;
             }
 
@@ -224,11 +265,9 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForKeyword(
-                    "Object is a member of more than one group",
-                    new[] { "Accept", "Next" },
-                    "Accept"
-                );
+                yield return CadPrompt
+                    .ForKeyword("Object is a member of more than one group", new[] { "Accept", "Next" }, "Accept")
+                    .WithoutColon();
 
                 if (c.Input.Is("Next"))
                 {
@@ -250,7 +289,8 @@ namespace OpenCAD2D
             string message,
             Action<string> take,
             string defaultName = null,
-            bool spaceBeforeColon = false
+            bool spaceBeforeColon = false,
+            bool exitOnExisting = false
         )
         {
             while (true)
@@ -266,7 +306,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    WriteGroups(c, "*");
+                    foreach (CadPrompt listPrompt in ListGroups(c))
+                    {
+                        yield return listPrompt;
+                    }
+
                     continue;
                 }
 
@@ -291,7 +335,12 @@ namespace OpenCAD2D
 
                 if (FindGroup(c, typed) != null)
                 {
-                    c.Write("Group \"" + typed + "\" already exists.");
+                    if (exitOnExisting)
+                    {
+                        yield break;
+                    }
+
+                    c.Write("Group " + typed + " already exists.");
                     continue;
                 }
 
@@ -312,7 +361,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    WriteGroups(c, "*");
+                    foreach (CadPrompt listPrompt in ListGroups(c))
+                    {
+                        yield return listPrompt;
+                    }
+
                     continue;
                 }
 
@@ -393,7 +446,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in RenameKnownGroup(c, group.Name, null, defaultName: null))
+            foreach (CadPrompt prompt in RenameKnownGroup(c, group.Name, null, defaultName: null, exitOnExisting: true))
             {
                 yield return prompt;
             }
@@ -404,7 +457,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string old,
             Action<string> renamed,
-            string defaultName = null
+            string defaultName = null,
+            bool exitOnExisting = false
         )
         {
             string name = null;
@@ -415,7 +469,8 @@ namespace OpenCAD2D
                     "Enter a new name for group or",
                     n => name = n,
                     defaultName: defaultName,
-                    spaceBeforeColon: string.IsNullOrEmpty(defaultName)
+                    spaceBeforeColon: string.IsNullOrEmpty(defaultName),
+                    exitOnExisting: exitOnExisting
                 )
             )
             {
@@ -512,29 +567,28 @@ namespace OpenCAD2D
         private static IEnumerable<CadPrompt> PickMembers(CadCommandContext c, string name, bool add)
         {
             c.Write(add ? "Select objects to add to group..." : "Select objects to remove from group...");
+            DxfGroup target = FindGroup(c, name);
+            var inGroup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            if (target != null)
+            {
+                foreach (DxfEntity member in target.GetAllEntityIds())
+                {
+                    if (member.Handle != null)
+                    {
+                        inGroup.Add(member.Handle);
+                    }
+                }
+            }
 
             if (add)
             {
-                // AutoCAD 2021 keeps PICKSTYLE bit 1 active while adding objects to a group.
-                yield return CadPrompt.ForSelection("Select objects");
+                // AutoCAD 2021 keeps PICKSTYLE bit 1 active while adding objects to a group and counts existing members as duplicates immediately.
+                yield return CadPrompt.ForSelection("Select objects").AddingToGroup(inGroup);
             }
             else
             {
                 // Removing picks individual members (PICKSTYLE bit 1 cleared) and filters out non-members per pick.
-                DxfGroup target = FindGroup(c, name);
-                var inGroup = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                if (target != null)
-                {
-                    foreach (DxfEntity member in target.GetAllEntityIds())
-                    {
-                        if (member.Handle != null)
-                        {
-                            inGroup.Add(member.Handle);
-                        }
-                    }
-                }
-
                 int pickStyle = c.Document.PickStyle;
                 c.Document.PickStyle = pickStyle & ~1;
 
@@ -543,7 +597,7 @@ namespace OpenCAD2D
                     yield return CadPrompt
                         .ForSelection("Remove objects")
                         .FilteringFound(found => found.FindAll(h => inGroup.Contains(h)))
-                        .RemovingFromGroup();
+                        .RemovingFromGroup(inGroup);
                 }
                 finally
                 {
@@ -745,7 +799,11 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("?"))
                 {
-                    WriteGroups(c, "*");
+                    foreach (CadPrompt listPrompt in ListGroups(c))
+                    {
+                        yield return listPrompt;
+                    }
+
                     continue;
                 }
 
@@ -828,8 +886,144 @@ namespace OpenCAD2D
 
             if (result.Succeeded && announce)
             {
-                c.Write("Group \"" + made + "\" has been created.");
+                c.Write(name == null ? "Unnamed group has been created." : "Group \"" + made + "\" has been created.");
             }
+        }
+
+        /// <summary>
+        /// Creates a new anonymous selectable group (<c>*A1</c>, <c>*A2</c>, ...) with an empty description for every
+        /// selectable group whose entire non-empty member set was copied together, preserving member order (matching
+        /// AutoCAD 2021 for COPY, MIRROR, ROTATE Copy and SCALE Copy).
+        /// </summary>
+        internal static void TieCopiedGroups(CadEditScope s, IReadOnlyDictionary<string, DxfEntity> copies)
+        {
+            if (copies == null || copies.Count == 0)
+            {
+                return;
+            }
+
+            DxfDBDictionary dictionary = s.Database.GroupDictionary;
+
+            if (dictionary == null)
+            {
+                return;
+            }
+
+            List<DxfGroup> sourceGroups = s.Document.Groups();
+            sourceGroups.Sort(
+                (a, b) =>
+                {
+                    int byHandle = HandleNumber(a.Handle).CompareTo(HandleNumber(b.Handle));
+
+                    if (byHandle != 0)
+                    {
+                        return byHandle;
+                    }
+
+                    int byName = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
+                    return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
+                }
+            );
+
+            foreach (DxfGroup source in sourceGroups)
+            {
+                if (!source.Selectable)
+                {
+                    continue;
+                }
+
+                DxfEntity[] members = source.GetAllEntityIds();
+
+                if (members.Length == 0)
+                {
+                    continue;
+                }
+
+                var copiedMembers = new List<DxfEntity>(members.Length);
+                bool allCopied = true;
+
+                foreach (DxfEntity member in members)
+                {
+                    if (
+                        member != null
+                        && !string.IsNullOrEmpty(member.Handle)
+                        && copies.TryGetValue(member.Handle, out DxfEntity copied)
+                        && copied != null
+                        && !copied.IsErased
+                    )
+                    {
+                        copiedMembers.Add(copied);
+                    }
+                    else
+                    {
+                        allCopied = false;
+                        break;
+                    }
+                }
+
+                if (!allCopied)
+                {
+                    continue;
+                }
+
+                var group = new DxfGroup(string.Empty, selectable: true);
+                dictionary.SetAt("*", group);
+                group.Append(copiedMembers);
+            }
+        }
+
+        /// <summary>Whether any existing group in the drawing holds the exact same set of live entities as <paramref name="handles"/>.</summary>
+        private static bool HasGroupWithSameObjects(CadCommandContext c, IReadOnlyList<string> handles)
+        {
+            var wanted = new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfGroup group in c.Document.Groups())
+            {
+                DxfEntity[] members = group.GetAllEntityIds();
+
+                if (members.Length != wanted.Count)
+                {
+                    continue;
+                }
+
+                bool match = true;
+
+                foreach (DxfEntity member in members)
+                {
+                    if (member.Handle == null || !wanted.Contains(member.Handle))
+                    {
+                        match = false;
+                        break;
+                    }
+                }
+
+                if (match)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Resolves the <c>Previous</c> hidden option for <c>UNGROUP</c> and <c>GROUPEDIT</c>: takes the first live handle in
+        /// the previous selection that belongs to a group and returns its group(s) with <paramref name="onePick"/> set true.
+        /// </summary>
+        private static List<string> GroupsFromPrevious(CadCommandContext c, out bool onePick)
+        {
+            foreach (string handle in c.Session.PreviousWorkingSpaceHandles())
+            {
+                List<string> held = GroupsToUngroup(c, new[] { handle }, out onePick);
+
+                if (held.Count > 0)
+                {
+                    return held;
+                }
+            }
+
+            onePick = false;
+            return new List<string>();
         }
 
         private static void ExplodeGroups(

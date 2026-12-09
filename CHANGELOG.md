@@ -4,6 +4,10 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `COPY`, `MIRROR`, `ROTATE` Copy and `SCALE` Copy now create a new selectable anonymous group (`*A1`, `*A2`, ...) with an empty description and preserved member order whenever every member of a selectable group is copied together (`docs/presenter/editing.md`).
+- **FIXED.** `GROUP` now asks `A group with same objects already exists.  Create a new group anyway? [Yes/No]: <N>:` when an existing group holds the exact same objects, writes `Unnamed group has been created.` for unnamed groups and `Nothing selected, no group created.` on empty selection (`docs/presenter/editing.md`).
+- **FIXED.** `UNGROUP` and `GROUPEDIT` now write `Object is not a member of a group.`, loop `Select group or [Name]:` on non-member picks, accept hidden `Previous` (`Expects a point or ALL/Previous` / `Expects a point or Previous`), omit the trailing colon on `[Accept/Next] <Accept>`, and omit `<*A...>` when renaming an anonymous group (`docs/presenter/editing.md`).
+- **FIXED.** `?` at group-name prompts (`GROUP`, `-GROUP`, `GROUPEDIT`, `UNGROUP`) now asks `Enter group name(s) to list <*>:`, `GROUP`/`GROUPEDIT` write `Group <name> already exists.` without quotes, `-GROUP REName` exits silently on existing names, and `-GROUP`/`GROUPEDIT` `Add`/`Remove` report existing-member duplicates and multi-pick member totals (`docs/presenter/editing.md`).
 - **FIXED.** `FILLET` and `CHAMFER` `Polyline` now report `N was/were parallel` for collinear vertices, and `CHAMFER` on two segments of one curve-fit polyline writes `Cannot chamfer polyline arc segments.` (`docs/presenter/editing.md`).
 - **CHANGED.** `CadUnits.Length` now formats lengths through `LispUnits.Rtos` (matching AutoCAD 2021 `rtos`, e.g. `0.125` at 2 places rounds half away from zero to `0.13`, and command defaults follow `UNITMODE`).
 - **NEW.** Added `DBLIST`, `DIST` `Multiple points` (`Arc`/`Close`/`Length`/`Undo`/`Total`), `AREA` point-picking `Arc`/`Length`/`CLose` segments and `MEASUREGEOM` `Volume` (`Object`/`Add volume`/`Subtract volume`/`eXit`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
