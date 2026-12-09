@@ -382,5 +382,92 @@ namespace OpenCAD2D.UnitTest
             Run(session, Enter);
             Assert.False(session.IsRunning);
         }
+
+        private static CadDocument HeaderlessStandardDrawing()
+        {
+            const string dxf =
+                "0\nSECTION\n2\nTABLES\n"
+                + "0\nTABLE\n2\nLTYPE\n70\n1\n0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0\n0\nENDTAB\n"
+                + "0\nTABLE\n2\nLAYER\n70\n1\n0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS\n0\nENDTAB\n"
+                + "0\nTABLE\n2\nSTYLE\n70\n1\n0\nSTYLE\n2\nSTANDARD\n70\n0\n40\n0\n41\n1\n50\n0\n71\n0\n42\n2.5\n3\ntxt\n4\n\n0\nENDTAB\n"
+                + "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n";
+            return CadDocument.From(DxfDatabase.Parse(dxf), "headerless.dxf");
+        }
+
+        [Fact]
+        public void StyleCommand_HeaderlessStandard_SkipsTextstyleSetterWhenAlreadyCurrent()
+        {
+            CadDocument document = HeaderlessStandardDrawing();
+            string before = document.Database.ToText();
+
+            CadCommandSession session = Session(document);
+            Run(session, "STYLE", Enter, Enter, Enter, Enter, Enter, Enter, Enter, Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.False(document.CanUndo);
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void DashStyleCommand_HeaderlessStandard_SkipsTextstyleSetterWhenAlreadyCurrent()
+        {
+            CadDocument document = HeaderlessStandardDrawing();
+            string before = document.Database.ToText();
+
+            CadCommandSession session = Session(document);
+            Run(session, "-STYLE", "STANDARD", Enter, Enter, Enter, Enter, Enter, Enter, Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain(session.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.False(document.CanUndo);
+            Assert.Equal(before, document.Database.ToText());
+        }
+
+        [Fact]
+        public void TextStyleVariableAndTextStyleOption_HeaderlessStandard_SkipTextstyleSetterWhenAlreadyCurrent()
+        {
+            CadDocument varDoc = HeaderlessStandardDrawing();
+            string varBefore = varDoc.Database.ToText();
+            CadCommandSession varSession = Session(varDoc);
+            Run(varSession, "SETVAR", "TEXTSTYLE", "STANDARD");
+
+            Assert.False(varSession.IsRunning);
+            Assert.DoesNotContain(varSession.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.False(varDoc.CanUndo);
+            Assert.Equal(varBefore, varDoc.Database.ToText());
+
+            CadDocument textDoc = HeaderlessStandardDrawing();
+            string textBefore = textDoc.Database.ToText();
+            CadCommandSession textSession = Session(textDoc);
+            Run(textSession, "TEXT", "S", "STANDARD", Esc);
+
+            Assert.False(textSession.IsRunning);
+            Assert.DoesNotContain(textSession.History, line => line.StartsWith("*Error*", StringComparison.Ordinal));
+            Assert.False(textDoc.CanUndo);
+            Assert.Equal(textBefore, textDoc.Database.ToText());
+        }
+
+        [Fact]
+        public void CadTemplate_CreateImperial_KeepsStandardPriorSizeInStepWithTextsize_AndSkipsCurrentSetter()
+        {
+            DxfDatabase database = CadTemplate.CreateImperial();
+            Assert.Equal(0.2, database.Textsize, 6);
+            Assert.Equal(0.2, database.TextStyleTable["Standard"].PriorSize, 6);
+
+            CadDocument document = CadDocument.From(database, "imperial.dxf");
+            string before = document.Database.ToText();
+            CadEditResult same = CadTextStyleEditor.SetCurrent(document, "Standard");
+            Assert.True(same.Succeeded);
+            Assert.Empty(same.Records);
+            Assert.False(document.CanUndo);
+            Assert.Equal(before, document.Database.ToText());
+
+            // Switching to Annotative and back to Standard keeps TEXTSIZE at 0.2 rather than jumping to 2.5.
+            database.Textstyle = "Annotative";
+            Assert.Equal(0.2, database.Textsize, 6);
+            database.Textstyle = "Standard";
+            Assert.Equal(0.2, database.Textsize, 6);
+        }
     }
 }

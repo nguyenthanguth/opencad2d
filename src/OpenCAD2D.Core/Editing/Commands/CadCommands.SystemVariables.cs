@@ -1125,16 +1125,7 @@ namespace OpenCAD2D
                 return "Cannot find text style \"" + typed + "\".";
             }
 
-            string old = c.Database.Textstyle;
-
-            if (!string.Equals(old, name, StringComparison.Ordinal))
-            {
-                c.Apply(
-                    new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$TEXTSTYLE", old, name) },
-                    s => s.Database.Textstyle = name
-                );
-            }
-
+            SetTextStyleTyped(c, name);
             return null;
         }
 

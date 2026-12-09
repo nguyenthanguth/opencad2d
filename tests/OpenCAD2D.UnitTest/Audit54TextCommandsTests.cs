@@ -541,8 +541,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void M2_DashMTextStyleWithHeightZero_ResetsHeightToTextSize_AndSetsFlowDirectionByStyle()
         {
-            // AutoCAD 2021 (02-mtext.utf8.txt:52-120; probe1.utf8.txt:654-711):
-            // TEXTSIZE=10, style S_ZERO (TextSize=0), _.-MTEXT 0,0 _H 15 _S S_ZERO _W 80 -> 40=10.0 and 72=5 (ByStyle).
+            // AutoCAD 2021 (accoreconsole probe1/probe3): TEXTSIZE=10 on Standard, style S_ZERO (40=0, 42=2.5),
+            // _.-MTEXT 0,0 _H 15 _S S_ZERO _W 80 -> 40=10.0, 72=5 (ByStyle), TEXTSTYLE=S_ZERO, TEXTSIZE=2.5, S_ZERO 42=2.5.
             CadDocument document = Blank();
             document.Database.TextStyleTable.Add(
                 new DxfTextStyleTableRecord
@@ -559,6 +559,35 @@ namespace OpenCAD2D.UnitTest
             DxfMText mtext = Assert.Single(All<DxfMText>(document.ModelSpace));
             Assert.Equal(10.0, mtext.TextHeight, 6);
             Assert.Equal(DxfFlowDirection.ByStyle, mtext.FlowDirection);
+            Assert.Equal("S_ZERO", mtext.TextStyleName);
+            Assert.Equal("S_ZERO", document.Database.Textstyle);
+            Assert.Equal(2.5, document.Database.Textsize, 6);
+            Assert.Equal(2.5, document.Database.TextStyleTable["S_ZERO"].PriorSize, 6);
+            Assert.Equal(10.0, document.Database.TextStyleTable["Standard"].PriorSize, 6);
+
+            // AutoCAD 2021 (accoreconsole probe3 Case B): _H after _S writes TEXTSIZE before switching TEXTSTYLE,
+            // updating the old current style's group 42 and then syncing TEXTSIZE from the new style's group 42.
+            document.Database.Textstyle = "Standard";
+            document.Database.Textsize = 10.0;
+            document.Database.TextStyleTable.Add(
+                new DxfTextStyleTableRecord
+                {
+                    Name = "S_ZERO2",
+                    FileName = "txt.shx",
+                    TextSize = 0.0,
+                }
+            );
+            document.Database.Textsize = 6.0;
+
+            Start(document, "-MTEXT", "0,50", "H", "15", "S", "S_ZERO2", "H", "12", "W", "80", "StyleZero2Test", Enter);
+
+            DxfMText second = All<DxfMText>(document.ModelSpace).Last();
+            Assert.Equal(12.0, second.TextHeight, 6);
+            Assert.Equal("S_ZERO2", second.TextStyleName);
+            Assert.Equal("S_ZERO2", document.Database.Textstyle);
+            Assert.Equal(10.0, document.Database.Textsize, 6);
+            Assert.Equal(12.0, document.Database.TextStyleTable["Standard"].PriorSize, 6);
+            Assert.Equal(10.0, document.Database.TextStyleTable["S_ZERO2"].PriorSize, 6);
         }
     }
 }
