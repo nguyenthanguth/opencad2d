@@ -152,10 +152,38 @@ namespace OpenCAD2D
             && !r.IsPoint
             && (work.Shapes[r.Handle].Kind == CadShapeKind.Line || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline);
 
+        private static bool IsAxis(CadConstraints.Work work, CadRef r) =>
+            r != null
+            && !r.IsPoint
+            && (
+                work.Shapes[r.Handle].Kind == CadShapeKind.Line
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Text
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Ellipse
+            );
+
         private static bool IsRound(CadConstraints.Work work, CadRef r) =>
             r != null
             && !r.IsPoint
             && (work.Shapes[r.Handle].Kind == CadShapeKind.Circle || work.Shapes[r.Handle].Kind == CadShapeKind.Arc);
+
+        private static bool IsCenterable(CadConstraints.Work work, CadRef r) =>
+            r != null
+            && !r.IsPoint
+            && (
+                work.Shapes[r.Handle].Kind == CadShapeKind.Circle
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Arc
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Ellipse
+            );
+
+        private static bool IsSmoothCurve(CadConstraints.Work work, CadRef r) =>
+            r != null
+            && !r.IsPoint
+            && (
+                work.Shapes[r.Handle].Kind == CadShapeKind.Spline
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Line
+                || work.Shapes[r.Handle].Kind == CadShapeKind.Polyline
+            );
 
         private static readonly string[] LineWords = { "Select a line segment or polyline segment." };
 
@@ -167,10 +195,11 @@ namespace OpenCAD2D
             CadCommandContext c,
             CadConstraints.Work work,
             CadGeoConstraint constraint,
-            bool allowPartialRank = false
+            bool allowPartialRank = false,
+            string anchorOverride = null
         )
         {
-            string anchor = constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null;
+            string anchor = anchorOverride ?? (constraint.Refs.Count > 0 ? constraint.Refs[0].Handle : null);
             var held =
                 constraint.Kind == CadGeoKind.Symmetric
                     ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { constraint.Refs[2].Handle }
@@ -320,29 +349,49 @@ namespace OpenCAD2D
                     }
                 }
 
-                CadRef onIt;
+                bool multiple = false;
 
                 while (true)
                 {
-                    yield return CadPrompt.ForEntity("Select point");
+                    yield return multiple
+                        ? CadPrompt.ForEntity("Select Point")
+                        : CadPrompt.ForEntity("Select point", new[] { "Multiple" });
+
+                    if (!multiple && c.Input.Is("Multiple"))
+                    {
+                        multiple = true;
+                        continue;
+                    }
 
                     if (c.Input.Kind != CadInputKind.Selection)
                     {
                         yield break;
                     }
 
-                    if (PickedRef(c, work, true, out onIt))
+                    if (!PickedRef(c, work, true, out CadRef onIt) || !onIt.IsPoint)
                     {
-                        break;
+                        continue;
+                    }
+
+                    ApplyGeometric(
+                        c,
+                        work,
+                        new CadGeoConstraint(CadGeoKind.PointOnCurve, new[] { onIt, curve }),
+                        anchorOverride: curve.Handle
+                    );
+
+                    if (!multiple)
+                    {
+                        yield break;
+                    }
+
+                    work = ConstraintWork(c, beginCommand: false);
+
+                    if (work == null || !work.Take(curve.Handle))
+                    {
+                        yield break;
                     }
                 }
-
-                if (onIt.IsPoint)
-                {
-                    ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.PointOnCurve, new[] { onIt, curve }));
-                }
-
-                yield break;
             }
 
             if (c.Input.Kind != CadInputKind.Selection || !PickedRef(c, work, true, out CadRef first))
@@ -477,13 +526,25 @@ namespace OpenCAD2D
         }
 
         private static IEnumerable<CadPrompt> GcParallel(CadCommandContext c) =>
-            Pair(c, CadGeoKind.Parallel, "Parallel", IsLine, "Select a line segment or polyline segment.");
+            Pair(
+                c,
+                CadGeoKind.Parallel,
+                "Parallel",
+                IsAxis,
+                "Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+            );
 
         private static IEnumerable<CadPrompt> GcPerpendicular(CadCommandContext c) =>
-            Pair(c, CadGeoKind.Perpendicular, "Perpendicular", IsLine, "Select a line segment or polyline segment.");
+            Pair(
+                c,
+                CadGeoKind.Perpendicular,
+                "Perpendicular",
+                IsAxis,
+                "Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+            );
 
         private static IEnumerable<CadPrompt> GcConcentric(CadCommandContext c) =>
-            Pair(c, CadGeoKind.Concentric, "Concentric", IsRound, "Select a circle or arc.");
+            Pair(c, CadGeoKind.Concentric, "Concentric", IsCenterable, "Select a circle, arc or ellipse.");
 
         private static IEnumerable<CadPrompt> GcTangent(CadCommandContext c) =>
             Pair(
@@ -497,18 +558,108 @@ namespace OpenCAD2D
 
         private static IEnumerable<CadPrompt> GcSmooth(CadCommandContext c)
         {
-            yield return CadPrompt.ForEntity("Select first spline curve");
+            CadConstraints.Work work = ConstraintWork(c);
 
-            if (c.Input.Kind == CadInputKind.Selection)
+            if (work == null)
             {
-                c.Write(
-                    "Invalid selection for Smooth. Select a spline curve: the presenter does not solve splines yet."
-                );
+                yield break;
             }
+
+            CadRef first = null;
+
+            while (first == null)
+            {
+                yield return CadPrompt.ForEntity("Select first spline curve");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                if (!PickedRef(c, work, false, out CadRef picked))
+                {
+                    continue;
+                }
+
+                if (work.Shapes[picked.Handle].Kind != CadShapeKind.Spline)
+                {
+                    c.Write("Invalid selection for Smooth. Select a spline.");
+                    continue;
+                }
+
+                first = picked;
+            }
+
+            CadRef second = null;
+
+            while (second == null)
+            {
+                yield return CadPrompt.ForEntity("Select second curve");
+
+                if (c.Input.Kind != CadInputKind.Selection)
+                {
+                    yield break;
+                }
+
+                if (!PickedRef(c, work, false, out CadRef picked))
+                {
+                    continue;
+                }
+
+                if (!IsSmoothCurve(work, picked) || picked.SameObject(first))
+                {
+                    c.Write("Invalid selection for Smooth. Select a spline, line or polyline segment.");
+                    continue;
+                }
+
+                second = picked;
+            }
+
+            // Join the nearest pair of endpoints between the two curves.
+            CadRef bestA = first.Of(CadPart.End);
+            CadRef bestB = second.Of(CadPart.Start);
+            double bestDist = double.MaxValue;
+
+            foreach (CadPart pa in new[] { CadPart.Start, CadPart.End })
+            {
+                GeoPoint2? pA = CadConstraintShapes.PointOf(work.Shapes[first.Handle], first.Of(pa));
+
+                if (!pA.HasValue)
+                {
+                    continue;
+                }
+
+                foreach (CadPart pb in new[] { CadPart.Start, CadPart.End })
+                {
+                    GeoPoint2? pB = CadConstraintShapes.PointOf(work.Shapes[second.Handle], second.Of(pb));
+
+                    if (!pB.HasValue)
+                    {
+                        continue;
+                    }
+
+                    double d = (pA.Value - pB.Value).Length;
+
+                    if (d < bestDist)
+                    {
+                        bestDist = d;
+                        bestA = first.Of(pa);
+                        bestB = second.Of(pb);
+                    }
+                }
+            }
+
+            ApplyGeometric(c, work, new CadGeoConstraint(CadGeoKind.Smooth, new[] { bestA, bestB }));
         }
 
         private static IEnumerable<CadPrompt> GcCollinear(CadCommandContext c) =>
-            Multi(c, CadGeoKind.Collinear, "Collinear", IsLine, "Select a line segment or polyline segment.");
+            Multi(
+                c,
+                CadGeoKind.Collinear,
+                "Collinear",
+                IsAxis,
+                "Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+            );
 
         private static IEnumerable<CadPrompt> GcEqual(CadCommandContext c)
         {
@@ -600,12 +751,23 @@ namespace OpenCAD2D
                 first = picked;
             }
 
+            bool anyLengthEqual = false;
+            string multiPrompt =
+                kind == CadGeoKind.Collinear
+                    ? "Select object to make collinear to first"
+                    : "Select object to make equal to first";
+
             while (true)
             {
-                yield return CadPrompt.ForEntity(multiple ? "Select object to make equal" : "Select second object");
+                yield return CadPrompt.ForEntity(multiple ? multiPrompt : "Select second object");
 
                 if (c.Input.Kind != CadInputKind.Selection)
                 {
+                    if (multiple && anyLengthEqual)
+                    {
+                        c.Write("Length of objects made equal");
+                    }
+
                     yield break;
                 }
 
@@ -633,7 +795,13 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                ApplyGeometric(c, work, new CadGeoConstraint(made, new[] { first, second }));
+                if (
+                    ApplyGeometric(c, work, new CadGeoConstraint(made, new[] { first, second }))
+                    && made == CadGeoKind.EqualLength
+                )
+                {
+                    anyLengthEqual = true;
+                }
 
                 if (!multiple)
                 {
@@ -645,6 +813,11 @@ namespace OpenCAD2D
 
                 if (work == null || !work.Take(first.Handle))
                 {
+                    if (anyLengthEqual)
+                    {
+                        c.Write("Length of objects made equal");
+                    }
+
                     yield break;
                 }
             }
@@ -743,9 +916,13 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (!IsLine(work, line))
+                    if (!IsAxis(work, line))
                     {
-                        c.Write("Invalid selection for " + name + ". Select a line segment or polyline segment.");
+                        c.Write(
+                            "Invalid selection for "
+                                + name
+                                + ". Select a line segment, polyline segment, text, MText, major or minor axis of ellipse or elliptical arc."
+                        );
                         continue;
                     }
 

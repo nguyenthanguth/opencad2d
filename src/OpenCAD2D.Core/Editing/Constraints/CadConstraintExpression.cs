@@ -6,9 +6,10 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// The expressions of parameters, as AutoCAD 2021's Parameters Manager takes them: numbers, the names of other parameters,
-    /// the operators + - * / ^ and % (the remainder), brackets, and the functions sin, cos, tan, asin, acos, atan (angles in
-    /// degrees), sqrt, abs, exp, ln, log (base 10), floor, ceil, round, min, max, pow and the constant pi. "d1*2+3" with d1 at
-    /// 10 comes to 23.
+    /// the operators + - * / ^ (left-to-right, unary tighter than ^) and % (the remainder), brackets, and the functions sin,
+    /// cos, tan, asin, acos, atan (angles in degrees), sinh, cosh, tanh, asinh, acosh, atanh, sqrt, abs, sign, exp, exp10,
+    /// ln, log (base 10), d2r, r2d, floor, ceil, trunc, round (halves up), min, max, pow (arguments separated by comma or
+    /// semicolon) and the constants pi and e. "d1*2+3" with d1 at 10 comes to 23.
     /// </summary>
     internal static class CadConstraintExpression
     {
@@ -121,13 +122,24 @@ namespace OpenCAD2D
                 case "asin":
                 case "acos":
                 case "atan":
+                case "sinh":
+                case "cosh":
+                case "tanh":
+                case "asinh":
+                case "acosh":
+                case "atanh":
                 case "sqrt":
                 case "abs":
+                case "sign":
                 case "exp":
+                case "exp10":
                 case "ln":
                 case "log":
+                case "d2r":
+                case "r2d":
                 case "floor":
                 case "ceil":
+                case "trunc":
                 case "round":
                 case "min":
                 case "max":
@@ -284,10 +296,17 @@ namespace OpenCAD2D
                 {
                     double value = Unary();
 
-                    if (Take('^'))
+                    // AutoCAD 2021 evaluates ^ left to right (2^3^2 = 64) with unary sign binding tighter (-2^2 = 4).
+                    int steps = 0;
+
+                    while (Take('^'))
                     {
-                        // Right to left: 2^3^2 is 2^9.
-                        return Math.Pow(value, Power());
+                        if (++steps > MaxDepth)
+                        {
+                            throw new FormatException("The expression is too deeply nested.");
+                        }
+
+                        value = Math.Pow(value, Unary());
                     }
 
                     return value;
@@ -404,7 +423,7 @@ namespace OpenCAD2D
                         _at++;
                         var arguments = new List<double> { Sum() };
 
-                        while (Take(','))
+                        while (Take(',') || Take(';'))
                         {
                             arguments.Add(Sum());
                         }
@@ -426,6 +445,11 @@ namespace OpenCAD2D
 
                     if (!found.HasValue)
                     {
+                        if (string.Equals(name, "e", StringComparison.OrdinalIgnoreCase))
+                        {
+                            return Math.E;
+                        }
+
                         throw new FormatException("\"" + name + "\" is not a parameter.");
                     }
 
@@ -454,22 +478,50 @@ namespace OpenCAD2D
                         return Math.Acos(a[0]) / Rad;
                     case "atan" when a.Count == 1:
                         return Math.Atan(a[0]) / Rad;
+                    case "sinh" when a.Count == 1:
+                        return Math.Sinh(a[0]);
+                    case "cosh" when a.Count == 1:
+                        return Math.Cosh(a[0]);
+                    case "tanh" when a.Count == 1:
+                        return Math.Tanh(a[0]);
+                    case "asinh" when a.Count == 1:
+                    {
+                        double x = a[0];
+                        double abs = Math.Abs(x);
+                        double y =
+                            abs > 1E8 ? Math.Log(abs) + Math.Log(2.0) : Math.Log(abs + Math.Sqrt(abs * abs + 1.0));
+                        return x < 0.0 ? -y : y;
+                    }
+                    case "acosh" when a.Count == 1:
+                        return a[0] < 1.0 ? double.NaN : Math.Log(a[0] + Math.Sqrt(a[0] * a[0] - 1.0));
+                    case "atanh" when a.Count == 1:
+                        return Math.Abs(a[0]) >= 1.0 ? double.NaN : 0.5 * Math.Log((1.0 + a[0]) / (1.0 - a[0]));
                     case "sqrt" when a.Count == 1:
                         return Math.Sqrt(a[0]);
                     case "abs" when a.Count == 1:
                         return Math.Abs(a[0]);
+                    case "sign" when a.Count == 1:
+                        return double.IsNaN(a[0]) ? double.NaN : Math.Sign(a[0]);
                     case "exp" when a.Count == 1:
                         return Math.Exp(a[0]);
+                    case "exp10" when a.Count == 1:
+                        return Math.Pow(10.0, a[0]);
                     case "ln" when a.Count == 1:
                         return Math.Log(a[0]);
                     case "log" when a.Count == 1:
                         return Math.Log10(a[0]);
+                    case "d2r" when a.Count == 1:
+                        return a[0] * Rad;
+                    case "r2d" when a.Count == 1:
+                        return a[0] / Rad;
                     case "floor" when a.Count == 1:
                         return Math.Floor(a[0]);
                     case "ceil" when a.Count == 1:
                         return Math.Ceiling(a[0]);
+                    case "trunc" when a.Count == 1:
+                        return Math.Truncate(a[0]);
                     case "round" when a.Count == 1:
-                        return Math.Round(a[0], MidpointRounding.AwayFromZero);
+                        return Math.Floor(a[0] + 0.5);
                     case "min" when two:
                         return Math.Min(a[0], a[1]);
                     case "max" when two:

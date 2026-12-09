@@ -18,6 +18,15 @@ namespace OpenCAD2D
 
         /// <summary>A light polyline of straight segments: x, y of each vertex.</summary>
         Polyline,
+
+        /// <summary>An ELLIPSE: centre x, centre y, major-axis end x, major-axis end y, radius ratio.</summary>
+        Ellipse,
+
+        /// <summary>A TEXT or MTEXT baseline: origin x, origin y, direction end x, direction end y.</summary>
+        Text,
+
+        /// <summary>A SPLINE: x, y of each control point.</summary>
+        Spline,
     }
 
     /// <summary>One object as the solver sees it: its kind and the numbers that place it.</summary>
@@ -215,6 +224,14 @@ namespace OpenCAD2D
                     AddRound(problem, a, a + 3);
                     AddRound(problem, a, a + 5);
                 }
+                else if (shape.Kind == CadShapeKind.Text)
+                {
+                    // A text baseline keeps unit length so rotating it never shrinks it to a point.
+                    int a = problem.At[handle];
+                    AddRow(problem, new[] { a, a + 1, a + 2, a + 3 }, v =>
+                        Math.Sqrt(Sq(v[a + 2] - v[a]) + Sq(v[a + 3] - v[a + 1])) - 1.0
+                    );
+                }
             }
 
             foreach (CadGeoConstraint constraint in set.Geometric)
@@ -328,7 +345,7 @@ namespace OpenCAD2D
             return result;
         }
 
-        /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius: the layout of <see cref="CadShapeKind"/>.</summary>
+        /// <summary>The coordinates of an object that are an x (0) or a y (1) of a point, and -1 for a radius or ratio: the layout of <see cref="CadShapeKind"/>.</summary>
         private static int Axis(CadShapeKind kind, int index) =>
             kind == CadShapeKind.Circle ? (index < 2 ? index : -1)
             : kind == CadShapeKind.Arc
@@ -337,6 +354,7 @@ namespace OpenCAD2D
                     : index == 2 ? -1
                     : (index - 3) % 2
                 )
+            : kind == CadShapeKind.Ellipse ? (index < 4 ? index % 2 : -1)
             : index % 2;
 
         /// <summary>What the origin of the numbers is moved by for a number of an object: the shift of x or of y, nought for a radius.</summary>
@@ -431,6 +449,20 @@ namespace OpenCAD2D
                         }
 
                         break;
+                    case CadShapeKind.Ellipse:
+                        if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7 || x[a + 4] < 1E-6)
+                        {
+                            return "Constraints cannot be satisfied.";
+                        }
+
+                        break;
+                    case CadShapeKind.Text:
+                        if (Math.Abs(x[a + 2] - x[a]) + Math.Abs(x[a + 3] - x[a + 1]) < 1E-7)
+                        {
+                            return "Constraints cannot be satisfied.";
+                        }
+
+                        break;
                 }
             }
 
@@ -521,6 +553,29 @@ namespace OpenCAD2D
                     }
 
                     return false;
+                case CadShapeKind.Ellipse:
+                    point = new Pt { A = a, B = -1 };
+                    return r.Part == CadPart.Center;
+                case CadShapeKind.Text:
+                    point = new Pt { A = a, B = -1 };
+                    return r.Part == CadPart.Start;
+                case CadShapeKind.Spline:
+                    if (shape.Values.Length < 4)
+                    {
+                        return false;
+                    }
+
+                    switch (r.Part)
+                    {
+                        case CadPart.Start:
+                            point = new Pt { A = a, B = -1 };
+                            return true;
+                        case CadPart.End:
+                            point = new Pt { A = a + shape.Values.Length - 2, B = -1 };
+                            return true;
+                    }
+
+                    return false;
             }
 
             return false;
@@ -537,7 +592,11 @@ namespace OpenCAD2D
 
             CadShape shape = problem.Shapes[r.Handle];
 
-            if (shape.Kind == CadShapeKind.Line)
+            if (
+                shape.Kind == CadShapeKind.Line
+                || shape.Kind == CadShapeKind.Text
+                || shape.Kind == CadShapeKind.Ellipse
+            )
             {
                 seg = new Seg
                 {
@@ -583,6 +642,26 @@ namespace OpenCAD2D
                 C = new Pt { A = a, B = -1 },
                 R = a + 2,
             };
+            return true;
+        }
+
+        private static bool TryCenter(Problem problem, CadRef r, out Pt center)
+        {
+            center = default;
+
+            if (r.Part != CadPart.Whole || !problem.At.TryGetValue(r.Handle, out int a))
+            {
+                return false;
+            }
+
+            CadShapeKind kind = problem.Shapes[r.Handle].Kind;
+
+            if (kind != CadShapeKind.Circle && kind != CadShapeKind.Arc && kind != CadShapeKind.Ellipse)
+            {
+                return false;
+            }
+
+            center = new Pt { A = a, B = -1 };
             return true;
         }
 
@@ -664,6 +743,43 @@ namespace OpenCAD2D
                         return Fail(problem, bad);
                     }
 
+                    if (
+                        problem.Shapes.TryGetValue(refs[1].Handle, out CadShape elShape)
+                        && elShape.Kind == CadShapeKind.Ellipse
+                        && !refs[1].IsPoint
+                        && problem.At.TryGetValue(refs[1].Handle, out int ea)
+                    )
+                    {
+                        var vars = new List<int>();
+                        p.AddVars(vars);
+                        vars.Add(ea);
+                        vars.Add(ea + 1);
+                        vars.Add(ea + 2);
+                        vars.Add(ea + 3);
+                        vars.Add(ea + 4);
+                        AddRow(problem, vars.ToArray(), v =>
+                        {
+                            double mx = v[ea + 2] - v[ea];
+                            double my = v[ea + 3] - v[ea + 1];
+                            double aLen = Math.Sqrt(mx * mx + my * my);
+                            double bLen = aLen * v[ea + 4];
+
+                            if (aLen < 1E-12 || bLen < 1E-12)
+                            {
+                                return 0.0;
+                            }
+
+                            double ux = mx / aLen;
+                            double uy = my / aLen;
+                            double dx = p.X(v) - v[ea];
+                            double dy = p.Y(v) - v[ea + 1];
+                            double lx = (dx * ux + dy * uy) / aLen;
+                            double ly = (-dx * uy + dy * ux) / bLen;
+                            return Math.Sqrt(lx * lx + ly * ly) - 1.0;
+                        });
+                        return true;
+                    }
+
                     if (TrySeg(problem, refs[1], out Seg s))
                     {
                         OnLine(problem, p, s);
@@ -704,14 +820,14 @@ namespace OpenCAD2D
                 {
                     if (
                         refs.Count != 2
-                        || !TryRound(problem, refs[0], out Round a)
-                        || !TryRound(problem, refs[1], out Round b)
+                        || !TryCenter(problem, refs[0], out Pt ca)
+                        || !TryCenter(problem, refs[1], out Pt cb)
                     )
                     {
                         return Fail(problem, bad);
                     }
 
-                    PointsEqual(problem, a.C, b.C);
+                    PointsEqual(problem, ca, cb);
                     return true;
                 }
 
@@ -815,6 +931,9 @@ namespace OpenCAD2D
                     AddRow(problem, new[] { a.R, b.R }, v => v[a.R] - v[b.R]);
                     return true;
                 }
+
+                case CadGeoKind.Smooth:
+                    return AddSmooth(problem, c, bad);
             }
 
             return Fail(problem, bad);
@@ -954,6 +1073,109 @@ namespace OpenCAD2D
             });
         }
 
+        private static bool AddSmooth(Problem problem, CadGeoConstraint c, string bad)
+        {
+            if (
+                c.Refs.Count != 2
+                || !TryPoint(problem, c.Refs[0], out Pt endA)
+                || !TryPoint(problem, c.Refs[1], out Pt endB)
+                || !TryEndTangent(problem, c.Refs[0], out Pt tanA)
+                || !TryEndTangent(problem, c.Refs[1], out Pt tanB)
+            )
+            {
+                return Fail(problem, bad);
+            }
+
+            // G0 position continuity: the two joined endpoints coincide.
+            PointsEqual(problem, endA, endB);
+
+            // G1 tangent continuity: the leaving tangent of curve 1 and entering tangent of curve 2 are collinear.
+            AddRow(problem, VarsOf(endA, tanA, endB, tanB), v =>
+            {
+                double ux = endA.X(v) - tanA.X(v);
+                double uy = endA.Y(v) - tanA.Y(v);
+                double wx = tanB.X(v) - endB.X(v);
+                double wy = tanB.Y(v) - endB.Y(v);
+                double n = Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy));
+                return n < 1E-14 ? 0.0 : (ux * wy - uy * wx) / n;
+            });
+            return true;
+        }
+
+        /// <summary>The adjacent point defining the end tangent of a spline, line or polyline segment at Start or End.</summary>
+        private static bool TryEndTangent(Problem problem, CadRef r, out Pt adjacent)
+        {
+            adjacent = default;
+
+            if (!problem.At.TryGetValue(r.Handle, out int a))
+            {
+                return false;
+            }
+
+            CadShape shape = problem.Shapes[r.Handle];
+
+            switch (shape.Kind)
+            {
+                case CadShapeKind.Spline:
+                    if (shape.Values.Length < 4)
+                    {
+                        return false;
+                    }
+
+                    if (r.Part == CadPart.Start)
+                    {
+                        adjacent = new Pt { A = a + 2, B = -1 };
+                        return true;
+                    }
+
+                    if (r.Part == CadPart.End)
+                    {
+                        adjacent = new Pt { A = a + shape.Values.Length - 4, B = -1 };
+                        return true;
+                    }
+
+                    return false;
+                case CadShapeKind.Line:
+                    if (r.Part == CadPart.Start)
+                    {
+                        adjacent = new Pt { A = a + 2, B = -1 };
+                        return true;
+                    }
+
+                    if (r.Part == CadPart.End)
+                    {
+                        adjacent = new Pt { A = a, B = -1 };
+                        return true;
+                    }
+
+                    return false;
+                case CadShapeKind.Polyline:
+                    if (r.Segment < 0 || r.Segment >= shape.Segments)
+                    {
+                        return false;
+                    }
+
+                    int first = a + 2 * r.Segment;
+                    int second = a + 2 * ((r.Segment + 1) % shape.Vertices);
+
+                    if (r.Part == CadPart.Start)
+                    {
+                        adjacent = new Pt { A = second, B = -1 };
+                        return true;
+                    }
+
+                    if (r.Part == CadPart.End)
+                    {
+                        adjacent = new Pt { A = first, B = -1 };
+                        return true;
+                    }
+
+                    return false;
+                default:
+                    return false;
+            }
+        }
+
         private static bool AddDimensional(Problem problem, CadDimConstraint c, double target)
         {
             string bad = "A " + c.Kind + " dimensional constraint is tied to objects it does not fit.";
@@ -965,16 +1187,72 @@ namespace OpenCAD2D
                 case CadDimKind.Vertical:
                 case CadDimKind.Aligned:
                 {
-                    if (
-                        refs.Count != 2
-                        || !TryPoint(problem, refs[0], out Pt p)
-                        || !TryPoint(problem, refs[1], out Pt q)
-                    )
+                    if (refs.Count != 2)
                     {
                         return Fail(problem, bad);
                     }
 
                     int sign = c.Direction >= 0 ? 1 : -1;
+
+                    if (
+                        c.Kind == CadDimKind.Aligned
+                        && TryPoint(problem, refs[0], out Pt pt)
+                        && TrySeg(problem, refs[1], out Seg seg)
+                    )
+                    {
+                        AddRow(problem, VarsOf(new[] { pt, seg.P, seg.Q }), v =>
+                        {
+                            double dx = seg.Q.X(v) - seg.P.X(v);
+                            double dy = seg.Q.Y(v) - seg.P.Y(v);
+                            double len = Math.Sqrt(dx * dx + dy * dy);
+                            return len < 1E-14
+                                ? Math.Sqrt(Sq(pt.X(v) - seg.P.X(v)) + Sq(pt.Y(v) - seg.P.Y(v))) - target
+                                : sign * ((dx * (pt.Y(v) - seg.P.Y(v)) - dy * (pt.X(v) - seg.P.X(v))) / len) - target;
+                        });
+                        return true;
+                    }
+
+                    if (
+                        c.Kind == CadDimKind.Aligned
+                        && TrySeg(problem, refs[0], out Seg lineA)
+                        && TrySeg(problem, refs[1], out Seg lineB)
+                    )
+                    {
+                        int[] vars = VarsOf(lineA, lineB);
+                        // Parallel condition between the two lines.
+                        AddRow(problem, vars, v =>
+                        {
+                            double ux = lineA.Q.X(v) - lineA.P.X(v);
+                            double uy = lineA.Q.Y(v) - lineA.P.Y(v);
+                            double wx = lineB.Q.X(v) - lineB.P.X(v);
+                            double wy = lineB.Q.Y(v) - lineB.P.Y(v);
+                            double n = Math.Sqrt((ux * ux + uy * uy) * (wx * wx + wy * wy));
+                            return n < 1E-14 ? 0.0 : (ux * wy - uy * wx) / n;
+                        });
+                        // Signed perpendicular distance from line B's start point to line A.
+                        AddRow(problem, vars, v =>
+                        {
+                            double ux = lineA.Q.X(v) - lineA.P.X(v);
+                            double uy = lineA.Q.Y(v) - lineA.P.Y(v);
+                            double uLen = Math.Sqrt(ux * ux + uy * uy);
+
+                            if (uLen < 1E-14)
+                            {
+                                return 0.0;
+                            }
+
+                            double signed =
+                                (ux * (lineB.P.Y(v) - lineA.P.Y(v)) - uy * (lineB.P.X(v) - lineA.P.X(v))) / uLen;
+                            return sign * signed - target;
+                        });
+                        return true;
+                    }
+
+                    if (!TryPoint(problem, refs[0], out Pt p) || !TryPoint(problem, refs[1], out Pt q))
+                    {
+                        return Fail(problem, bad);
+                    }
+
                     CadDimKind kind = c.Kind;
                     AddRow(problem, VarsOf(p, q), v =>
                     {
@@ -993,14 +1271,50 @@ namespace OpenCAD2D
 
                 case CadDimKind.Angular:
                 {
+                    double radians = target * Math.PI / 180.0;
+                    double cosTarget = Math.Cos(radians);
+                    double sinTarget = Math.Sin(radians);
+
+                    if (
+                        refs.Count == 3
+                        && TryPoint(problem, refs[0], out Pt vtx)
+                        && TryPoint(problem, refs[1], out Pt p1)
+                        && TryPoint(problem, refs[2], out Pt p2)
+                    )
+                    {
+                        AddRow(
+                            problem,
+                            VarsOf(vtx, p1, p2),
+                            v =>
+                            {
+                                double ux = p1.X(v) - vtx.X(v);
+                                double uy = p1.Y(v) - vtx.Y(v);
+                                double wx = p2.X(v) - vtx.X(v);
+                                double wy = p2.Y(v) - vtx.Y(v);
+                                double uLen = Math.Sqrt(ux * ux + uy * uy);
+                                double wLen = Math.Sqrt(wx * wx + wy * wy);
+
+                                if (uLen < 1E-14 || wLen < 1E-14)
+                                {
+                                    return 0.0;
+                                }
+
+                                double rx = (ux * cosTarget - uy * sinTarget) / uLen;
+                                double ry = (ux * sinTarget + uy * cosTarget) / uLen;
+                                double qx = wx / wLen;
+                                double qy = wy / wLen;
+                                return Math.Atan2(rx * qy - ry * qx, rx * qx + ry * qy);
+                            },
+                            isAngle: true
+                        );
+                        return true;
+                    }
+
                     if (refs.Count != 2 || !TrySeg(problem, refs[0], out Seg a) || !TrySeg(problem, refs[1], out Seg b))
                     {
                         return Fail(problem, bad);
                     }
 
-                    double radians = target * Math.PI / 180.0;
-                    double cosTarget = Math.Cos(radians);
-                    double sinTarget = Math.Sin(radians);
                     AddRow(
                         problem,
                         VarsOf(a, b),

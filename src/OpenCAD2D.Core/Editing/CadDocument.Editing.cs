@@ -533,6 +533,7 @@ namespace OpenCAD2D
                     records.AddRange(scope.Records);
                     records.AddRange(followed);
                     KeepHandlesLocked(records, scope);
+                    CadConstraints.Infer(this, name, scope.Records);
                     EndLayerCapture(layersBefore);
                     _entityCount = null;
 

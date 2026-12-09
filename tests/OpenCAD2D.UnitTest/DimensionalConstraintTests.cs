@@ -463,7 +463,7 @@ namespace OpenCAD2D.UnitTest
             string dimension = SetOf(document).Dimensional[0].DimensionHandle;
 
             CadCommandSession again = Start(document, "DELCONSTRAINT");
-            Assert.Contains(again.History, h => h == "All constraints will be removed from selected objects");
+            Assert.Contains(again.History, h => h == "All constraints will be removed from selected objects\u2026");
             Run(again, new[] { line }, Enter);
 
             Assert.True(SetOf(document).IsEmpty);
@@ -490,7 +490,7 @@ namespace OpenCAD2D.UnitTest
 
             CadCommandSession session = Start(document, "CONSTRAINTBAR");
             Run(session, new[] { handle }, Enter);
-            Assert.Equal("Enter an option [Show/Hide/Reset] <Show>:", session.PromptText);
+            Assert.Equal("Enter an option [Show/Hide/Reset]<Show>:", session.PromptText);
             Run(session, "Hide");
             Assert.Empty(document.ConstraintBars.BarsFor(document.ModelSpace, new[] { handle }, settings));
             Assert.True(document.ConstraintBars.IsHidden(handle));

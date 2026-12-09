@@ -15,30 +15,51 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// The words of a dimensional constraint in the format its name format asks: its parameter's name (0), the value in the
-        /// precision the dimension reads (1), or the name, an equals sign and the value (2).
+        /// precision the dimension reads (1), or the name, an equals sign and either the expression (when non-trivial) or the
+        /// formatted value (2), wrapped in parentheses for a reference constraint.
         /// </summary>
         internal static string ConstraintWords(
             DxfDimension dimension,
             CadDimKind kind,
             string name,
             double value,
-            int format
+            int format,
+            string expression = null,
+            bool isReference = false
         )
         {
+            string words;
+
             if (format == 0)
             {
-                return name;
+                words = name;
+            }
+            else
+            {
+                bool angle = kind == CadDimKind.Angular;
+                int places = angle
+                    ? Math.Max(0, dimension.Dimadec < 0 ? dimension.Dimdec : dimension.Dimadec)
+                    : Math.Max(0, dimension.Dimdec);
+                string number = value.ToString(
+                    "F" + places.ToString(CultureInfo.InvariantCulture),
+                    CultureInfo.InvariantCulture
+                );
+
+                if (format == 1)
+                {
+                    words = number;
+                }
+                else
+                {
+                    string trimmed = expression?.Trim();
+                    bool hasFormula =
+                        !string.IsNullOrEmpty(trimmed)
+                        && !double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
+                    words = hasFormula ? name + "=" + trimmed : name + "=" + number;
+                }
             }
 
-            bool angle = kind == CadDimKind.Angular;
-            int places = angle
-                ? Math.Max(0, dimension.Dimadec < 0 ? dimension.Dimdec : dimension.Dimadec)
-                : Math.Max(0, dimension.Dimdec);
-            string number = value.ToString(
-                "F" + places.ToString(CultureInfo.InvariantCulture),
-                CultureInfo.InvariantCulture
-            );
-            return format == 1 ? number : name + "=" + number;
+            return isReference ? "(" + words + ")" : words;
         }
 
         /// <summary>
@@ -117,6 +138,56 @@ namespace OpenCAD2D
             return p ?? default;
         }
 
+        private static GeoPoint2 FootOnLine(GeoPoint2 point, GeoPoint2 a, GeoPoint2 b)
+        {
+            GeoVector2 ab = b - a;
+            double len2 = ab.X * ab.X + ab.Y * ab.Y;
+
+            if (len2 <= 1E-18)
+            {
+                return a;
+            }
+
+            double t = ((point.X - a.X) * ab.X + (point.Y - a.Y) * ab.Y) / len2;
+            return new GeoPoint2(a.X + ab.X * t, a.Y + ab.Y * t);
+        }
+
+        private static void DistanceEndpoints(
+            CadConstraints.Work work,
+            CadDimConstraint constraint,
+            out GeoPoint2 p1,
+            out GeoPoint2 p2
+        )
+        {
+            CadRef r0 = constraint.Refs[0];
+            CadRef r1 = constraint.Refs[1];
+
+            if (r0.IsPoint && r1.IsPoint)
+            {
+                p1 = P2Of(work, r0);
+                p2 = P2Of(work, r1);
+                return;
+            }
+
+            if (r0.IsPoint && !r1.IsPoint)
+            {
+                p1 = P2Of(work, r0);
+                p2 = FootOnLine(p1, P2Of(work, r1.Of(CadPart.Start)), P2Of(work, r1.Of(CadPart.End)));
+                return;
+            }
+
+            if (!r0.IsPoint && r1.IsPoint)
+            {
+                p2 = P2Of(work, r1);
+                p1 = FootOnLine(p2, P2Of(work, r0.Of(CadPart.Start)), P2Of(work, r0.Of(CadPart.End)));
+                return;
+            }
+
+            // Two parallel lines: midpoint of first line to its foot on the second line.
+            p1 = P2Of(work, r0.Of(CadPart.Mid));
+            p2 = FootOnLine(p1, P2Of(work, r1.Of(CadPart.Start)), P2Of(work, r1.Of(CadPart.End)));
+        }
+
         /// <summary>
         /// Builds and appends the DIMENSION of a dimensional constraint inside an active <see cref="CadEditScope"/>.
         /// </summary>
@@ -128,6 +199,31 @@ namespace OpenCAD2D
             double value,
             GeoPoint2 location,
             DxfDimStyleTableRecord style
+        ) =>
+            AddConstraintDimension(
+                s,
+                c.Space,
+                work,
+                constraint,
+                value,
+                location,
+                style != null && s.Database.DimStyleTable.Has(style.Name)
+                    ? s.Database.DimStyleTable[style.Name]
+                    : NamedDimStyle(c)
+            );
+
+        /// <summary>
+        /// Builds and appends the DIMENSION of a dimensional constraint in <paramref name="space"/> inside an active
+        /// <see cref="CadEditScope"/>.
+        /// </summary>
+        internal static string AddConstraintDimension(
+            CadEditScope s,
+            CadSpace space,
+            CadConstraints.Work work,
+            CadDimConstraint constraint,
+            double value,
+            GeoPoint2 location,
+            DxfDimStyleTableRecord named
         )
         {
             DxfDimension made;
@@ -138,8 +234,7 @@ namespace OpenCAD2D
                 case CadDimKind.Vertical:
                 case CadDimKind.Aligned:
                 {
-                    GeoPoint2 p1 = P2Of(work, constraint.Refs[0]);
-                    GeoPoint2 p2 = P2Of(work, constraint.Refs[1]);
+                    DistanceEndpoints(work, constraint, out GeoPoint2 p1, out GeoPoint2 p2);
                     double angle =
                         constraint.Kind == CadDimKind.Aligned
                             ? Math.Atan2(p2.Y - p1.Y, p2.X - p1.X)
@@ -183,9 +278,16 @@ namespace OpenCAD2D
 
                 default:
                 {
+                    if (constraint.Refs.Count == 3)
+                    {
+                        GeoPoint2 vtx = P2Of(work, constraint.Refs[0]);
+                        GeoPoint2 p1 = P2Of(work, constraint.Refs[1]);
+                        GeoPoint2 p2 = P2Of(work, constraint.Refs[2]);
+                        made = new DxfPoint3AngularDimension(P3(vtx), P3(p1), P3(p2), P3(location), string.Empty, null);
+                        break;
+                    }
+
                     // AutoCAD 2021 draws the angle from the second line of the constraint to its first: its dimension lists them so.
-                    CadShape s1 = work.Shapes[constraint.Refs[0].Handle];
-                    CadShape s2 = work.Shapes[constraint.Refs[1].Handle];
                     GeoPoint2 a0 = P2Of(work, constraint.Refs[1].Of(CadPart.Start));
                     GeoPoint2 a1 = P2Of(work, constraint.Refs[1].Of(CadPart.End));
                     GeoPoint2 b0 = P2Of(work, constraint.Refs[0].Of(CadPart.Start));
@@ -204,7 +306,6 @@ namespace OpenCAD2D
             }
 
             string layer = constraint.Dynamic ? CadConstraintStore.DynamicLayer : null;
-            CadSpace space = c.Space;
 
             if (layer != null)
             {
@@ -213,15 +314,32 @@ namespace OpenCAD2D
 
             var block = new DxfBlockTableRecord { Name = "*D" };
             s.Database.BlockTable.Add(block);
-            DxfDimStyleTableRecord named = s.Database.DimStyleTable.Has(style.Name)
-                ? s.Database.DimStyleTable[style.Name]
-                : NamedDimStyle(c);
-            made.DimensionStyle = named;
+            DxfDimStyleTableRecord resolved = named;
+
+            if (resolved == null)
+            {
+                string current = s.Database.Dimstyle;
+                resolved =
+                    !string.IsNullOrEmpty(current) && s.Database.DimStyleTable.Has(current)
+                        ? s.Database.DimStyleTable[current]
+                        : s.Database.DimStyleTable["Standard"];
+            }
+
+            made.DimensionStyle = resolved;
             made.DimBlock = block;
             made.Layer = s.Database.Clayer;
             space.Block.AppendEntity(made);
             made.SetDatabaseDefaults(s.Database);
-            made.DimensionText = ConstraintWords(made, constraint.Kind, constraint.Name, value, constraint.NameFormat);
+            CadParameter parameter = work.Set.Parameter(constraint.Name);
+            made.DimensionText = ConstraintWords(
+                made,
+                constraint.Kind,
+                constraint.Name,
+                value,
+                constraint.NameFormat,
+                parameter?.Expression,
+                constraint.IsReference
+            );
 
             if (layer != null)
             {
@@ -251,8 +369,7 @@ namespace OpenCAD2D
                 case DxfRotatedDimension rotated:
                 {
                     GeoPoint3 before = rotated.XLine1Point;
-                    GeoPoint2 p1 = P2Of(work, constraint.Refs[0]);
-                    GeoPoint2 p2 = P2Of(work, constraint.Refs[1]);
+                    DistanceEndpoints(work, constraint, out GeoPoint2 p1, out GeoPoint2 p2);
                     GeoVector2 move = p1 - new GeoPoint2(before.X, before.Y);
                     rotated.XLine1Point = P3(p1);
                     rotated.XLine2Point = P3(p2);
@@ -267,8 +384,7 @@ namespace OpenCAD2D
                 case DxfAlignedDimension aligned:
                 {
                     GeoPoint3 before = aligned.XLine1Point;
-                    GeoPoint2 p1 = P2Of(work, constraint.Refs[0]);
-                    GeoPoint2 p2 = P2Of(work, constraint.Refs[1]);
+                    DistanceEndpoints(work, constraint, out GeoPoint2 p1, out GeoPoint2 p2);
                     GeoVector2 move = p1 - new GeoPoint2(before.X, before.Y);
                     aligned.XLine1Point = P3(p1);
                     aligned.XLine2Point = P3(p2);
@@ -312,6 +428,12 @@ namespace OpenCAD2D
                     angular.XLine2Start = P3(P2Of(work, constraint.Refs[0].Of(CadPart.Start)));
                     angular.XLine2End = P3(P2Of(work, constraint.Refs[0].Of(CadPart.End)));
                     break;
+
+                case DxfPoint3AngularDimension three when constraint.Refs.Count == 3:
+                    three.CenterPoint = P3(P2Of(work, constraint.Refs[0]));
+                    three.XLine1Point = P3(P2Of(work, constraint.Refs[1]));
+                    three.XLine2Point = P3(P2Of(work, constraint.Refs[2]));
+                    break;
             }
 
             dimension.DimensionText = ConstraintWords(
@@ -319,7 +441,9 @@ namespace OpenCAD2D
                 constraint.Kind,
                 constraint.Name,
                 value,
-                constraint.NameFormat
+                constraint.NameFormat,
+                parameter?.Expression,
+                constraint.IsReference
             );
             Redraw(dimension);
         }

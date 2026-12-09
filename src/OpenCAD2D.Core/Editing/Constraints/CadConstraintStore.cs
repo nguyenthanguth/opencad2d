@@ -187,7 +187,27 @@ namespace OpenCAD2D
             List<DxfTypedValue> head = DxfDynamicProperties.Section(group.Groups, "AcDbAssocAction");
             int first = head.FindIndex(g => g.TypeCode == 1);
 
-            if (first < 0 || first + 1 >= head.Count || head[first + 1].TypeCode != 90)
+            if (first < 0)
+            {
+                // An empty constraint group has node count 0 right after the 290 flag and no node class entries.
+                int lastFlag = head.FindLastIndex(g => g.TypeCode == 290);
+
+                if (
+                    lastFlag >= 0
+                    && lastFlag + 1 < head.Count
+                    && head[lastFlag + 1].TypeCode == 90
+                    && Whole(head[lastFlag + 1], out int nodeCount)
+                    && nodeCount == 0
+                )
+                {
+                    return;
+                }
+
+                Refuse(set, "a group of an older layout");
+                return;
+            }
+
+            if (first + 1 >= head.Count || head[first + 1].TypeCode != 90)
             {
                 Refuse(set, "a group of an older layout");
                 return;
@@ -359,10 +379,15 @@ namespace OpenCAD2D
                 case "AcConstrainedBoundedLine":
                 case "AcConstrainedCircle":
                 case "AcConstrainedArc":
+                case "AcConstrainedEllipse":
+                case "AcConstrainedBoundedEllipse":
+                case "AcConstrainedSpline":
+                case "AcConstrainedPoint":
                     break;
                 case "AcConstrainedImplicitPoint":
                 case "AcConstrainedDatumLine":
                 case "AcConstrained2PointsConstructionLine":
+                case "AcHelpParameter":
                     return true;
                 default:
                     Refuse(set, "an " + node.Class);
@@ -463,6 +488,29 @@ namespace OpenCAD2D
             {
                 node.Cached = new[] { p[0][0], p[0][1], Radius(node.Body), p[3][0], p[3][1], p[4][0], p[4][1] };
             }
+            else if (
+                (node.Class == "AcConstrainedEllipse" || node.Class == "AcConstrainedBoundedEllipse")
+                && p.Count >= 2
+            )
+            {
+                node.Cached = new[] { p[0][0], p[0][1], p[0][0] + p[1][0], p[0][1] + p[1][1], Radius(node.Body) };
+            }
+            else if (node.Class == "AcConstrainedSpline" && p.Count >= 2)
+            {
+                var ctrl = new double[p.Count * 2];
+
+                for (int i = 0; i < p.Count; i++)
+                {
+                    ctrl[2 * i] = p[i][0];
+                    ctrl[2 * i + 1] = p[i][1];
+                }
+
+                node.Cached = ctrl;
+            }
+            else if (node.Class == "AcConstrainedPoint" && p.Count >= 1)
+            {
+                node.Cached = new[] { p[0][0], p[0][1] };
+            }
             else
             {
                 Refuse(set, "an object it cannot read");
@@ -544,6 +592,12 @@ namespace OpenCAD2D
                 case 3:
                     part = CadPart.Center;
                     break;
+                case 4:
+                {
+                    int idx = Whole(b[3], out int pointIdx) ? pointIdx : 0;
+                    part = idx == 0 ? CadPart.Start : CadPart.End;
+                    break;
+                }
                 default:
                     Refuse(set, "a point of a kind it does not work out");
                     return false;
@@ -608,6 +662,8 @@ namespace OpenCAD2D
             {
                 case "AcCenterPointConstraint":
                 case "AcMidPointConstraint":
+                case "AcHelpParameter":
+                case "AcEqualCurvatureConstraint":
                     return;
                 case "AcPointCurveConstraint":
                     if (own || linked.Count != 2)
@@ -693,8 +749,59 @@ namespace OpenCAD2D
                     return;
                 }
 
+                case "AcG2SmoothConstraint":
+                {
+                    if (linked.Count == 2 && linked[0].Ref != null && linked[1].Ref != null)
+                    {
+                        set.Geometric.Add(
+                            new CadGeoConstraint(CadGeoKind.Smooth, new[] { linked[0].Ref, linked[1].Ref })
+                        );
+                        return;
+                    }
+
+                    // AutoCAD composite AcG2SmoothConstraint links child constraint IDs in its body (coincident/tangent/curvature).
+                    var subIds = new List<int>();
+                    bool seen90 = false;
+
+                    foreach (DxfTypedValue group in node.Body)
+                    {
+                        if (group.TypeCode == 90 && Whole(group, out int val))
+                        {
+                            if (!seen90)
+                            {
+                                seen90 = true;
+                            }
+                            else
+                            {
+                                subIds.Add(val);
+                            }
+                        }
+                    }
+
+                    // First extra 90 is count, followed by child constraint node IDs; find the AcPointCoincidenceConstraint child.
+                    for (int idx = 1; idx < subIds.Count; idx++)
+                    {
+                        if (
+                            byId.TryGetValue(subIds[idx], out Raw child)
+                            && child.Class == "AcPointCoincidenceConstraint"
+                            && child.Links.Count == 2
+                            && byId.TryGetValue(child.Links[0], out Raw a)
+                            && byId.TryGetValue(child.Links[1], out Raw b)
+                            && a.Ref != null
+                            && b.Ref != null
+                        )
+                        {
+                            set.Geometric.Add(new CadGeoConstraint(CadGeoKind.Smooth, new[] { a.Ref, b.Ref }));
+                            return;
+                        }
+                    }
+
+                    return;
+                }
+
                 case "AcDistanceConstraint":
                 case "AcAngleConstraint":
+                case "Ac3PointAngleConstraint":
                 case "AcRadiusDiameterConstraint":
                     ReadDimension(file, node, linked, set, variables, entityOf);
                     return;
@@ -867,7 +974,7 @@ namespace OpenCAD2D
             switch (node.Class)
             {
                 case "AcDistanceConstraint":
-                    if (refs.Count != 2 || !refs[0].IsPoint || !refs[1].IsPoint)
+                    if (refs.Count != 2)
                     {
                         Refuse(set, "a distance it cannot read");
                         return;
@@ -875,7 +982,50 @@ namespace OpenCAD2D
 
                     if (kind == 0)
                     {
+                        // Normalize [Line, Point] to [Point, Line] for Point & line aligned distance.
+                        if (!refs[0].IsPoint && refs[1].IsPoint)
+                        {
+                            CadRef swap = refs[0];
+                            refs[0] = refs[1];
+                            refs[1] = swap;
+                        }
+
                         dimKind = CadDimKind.Aligned;
+
+                        if (refs[0].IsPoint && !refs[1].IsPoint)
+                        {
+                            double[] pt = CachedPoint(linked[0].Ref.IsPoint ? linked[0] : linked[1]);
+                            Raw ln = linked[0].Ref.IsPoint ? linked[1] : linked[0];
+
+                            if (pt != null && ln.Cached != null && ln.Cached.Length >= 4)
+                            {
+                                double dx = ln.Cached[2] - ln.Cached[0];
+                                double dy = ln.Cached[3] - ln.Cached[1];
+                                direction = (dx * (pt[1] - ln.Cached[1]) - dy * (pt[0] - ln.Cached[0])) >= 0.0 ? 1 : -1;
+                            }
+                        }
+                        else if (!refs[0].IsPoint && !refs[1].IsPoint)
+                        {
+                            if (
+                                linked[0].Cached != null
+                                && linked[0].Cached.Length >= 4
+                                && linked[1].Cached != null
+                                && linked[1].Cached.Length >= 4
+                            )
+                            {
+                                double dx = linked[0].Cached[2] - linked[0].Cached[0];
+                                double dy = linked[0].Cached[3] - linked[0].Cached[1];
+                                double bx = (linked[1].Cached[0] + linked[1].Cached[2]) / 2.0;
+                                double by = (linked[1].Cached[1] + linked[1].Cached[3]) / 2.0;
+                                direction =
+                                    (dx * (by - linked[0].Cached[1]) - dy * (bx - linked[0].Cached[0])) >= 0.0 ? 1 : -1;
+                            }
+                        }
+                    }
+                    else if (!refs[0].IsPoint || !refs[1].IsPoint)
+                    {
+                        Refuse(set, "a distance it cannot read");
+                        return;
                     }
                     else if (vector != null && Math.Abs(vector[1]) < 1E-9 && Math.Abs(Math.Abs(vector[0]) - 1.0) < 1E-9)
                     {
@@ -903,6 +1053,15 @@ namespace OpenCAD2D
 
                     dimKind = CadDimKind.Angular;
                     break;
+                case "Ac3PointAngleConstraint":
+                    if (refs.Count != 3 || !refs[0].IsPoint || !refs[1].IsPoint || !refs[2].IsPoint)
+                    {
+                        Refuse(set, "a three-point angle it cannot read");
+                        return;
+                    }
+
+                    dimKind = CadDimKind.Angular;
+                    break;
                 default:
                     if (refs.Count != 1 || refs[0].IsPoint || kind < 0 || kind > 1)
                     {
@@ -914,6 +1073,8 @@ namespace OpenCAD2D
                     break;
             }
 
+            bool isReference =
+                (Flag(node, 1, out int activeFlag) && activeFlag == 0) || IsWriteValueDependency(file, handles[0]);
             DxfEntity shown = dimension == null ? null : entityOf(dimension);
             set.Dimensional.Add(
                 new CadDimConstraint(dimKind, refs, parameter.Name)
@@ -923,23 +1084,71 @@ namespace OpenCAD2D
                     Dynamic =
                         shown == null || string.Equals(shown.Layer, DynamicLayer, StringComparison.OrdinalIgnoreCase),
                     NameFormat = NameFormatOf((shown as DxfDimension)?.DimensionText, parameter.Name),
+                    IsReference = isReference,
                     Source = node.Id.ToString(CultureInfo.InvariantCulture),
                 }
             );
         }
 
+        private static bool IsWriteValueDependency(DxfFile file, string dependencyHandle)
+        {
+            DxfItem item = file.ObjectItem(dependencyHandle);
+
+            if (item == null)
+            {
+                return false;
+            }
+
+            int at = CadCenterMarks.Start(item.Groups, "AcDbAssocDependency");
+
+            if (at < 0)
+            {
+                return false;
+            }
+
+            // In AcDbAssocDependency: 90 version, 90 status, 290 isReadDependency, 290 isWriteDependency.
+            int seen290 = 0;
+
+            for (int i = at + 1; i < item.Groups.Count && item.Groups[i].TypeCode != 100; i++)
+            {
+                if (item.Groups[i].TypeCode == 290)
+                {
+                    if (seen290 == 1)
+                    {
+                        return Whole(item.Groups[i], out int writeFlag) && writeFlag != 0;
+                    }
+
+                    seen290++;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>
         /// The name format a dimension's words show: 2 where they hold an equals sign or are none (d1=10.0000), 0 where they are
-        /// the name alone, 1 where they are anything else, the value.
+        /// the name alone, 1 where they are anything else, the value. Outer parentheses of a reference constraint are ignored.
         /// </summary>
         internal static int NameFormatOf(string text, string name)
         {
-            if (string.IsNullOrEmpty(text) || text.IndexOf('=') >= 0)
+            if (string.IsNullOrEmpty(text))
             {
                 return 2;
             }
 
-            return string.Equals(text.Trim(), name, StringComparison.OrdinalIgnoreCase) ? 0 : 1;
+            string trimmed = text.Trim();
+
+            if (trimmed.Length >= 2 && trimmed[0] == '(' && trimmed[trimmed.Length - 1] == ')')
+            {
+                trimmed = trimmed.Substring(1, trimmed.Length - 2).Trim();
+            }
+
+            if (string.IsNullOrEmpty(trimmed) || trimmed.IndexOf('=') >= 0)
+            {
+                return 2;
+            }
+
+            return string.Equals(trimmed, name, StringComparison.OrdinalIgnoreCase) ? 0 : 1;
         }
 
         /// <summary>The layer AutoCAD 2021 draws dynamic dimensional constraints on.</summary>

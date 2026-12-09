@@ -3689,47 +3689,46 @@ errors) with a plain block reference where the DXF has an array.
 
 ### Parametric constraints
 
-The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lines, circles, arcs and the straight segments of
-light polylines, drawn in the plane of the world's XY. A constraint is applied by moving the objects to meet it, the one picked
-first held and the others moved to it, and is one undo step; where no place meets it with the constraints already there nothing
-changes and the history says `Constraints cannot be satisfied.`, and a constraint the others already imply is refused as over-
-constraining (AutoCAD's console says nothing for these). The prompts were read from AutoCAD's console, and the files written here
-were loaded into it.
+The Parametric tab of AutoCAD 2021, for the objects a small solver can move: lines, circles, arcs, straight segments of light
+polylines, ellipses, texts, mtexts and splines, drawn in the plane of the world's XY. A constraint is applied by moving the objects
+to meet it, the one picked first held and the others moved to it, and is one undo step; where no place meets it with the
+constraints already there nothing changes and the history says `Constraints cannot be satisfied.`, and a constraint the others
+already imply is refused as over-constraining (AutoCAD's console says nothing for these). The prompts were read from AutoCAD's
+console, and the files written here were loaded into it.
 
 **Geometric constraints.** GCCOINCIDENT (`Select first point or [Object/Autoconstrain] <Object>:`, a point and a point, or a point
-and an object), GCCOLLINEAR and GCEQUAL (`Select first object or [Multiple]:`), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR,
+and an object, with `Object` offering `Select point or [Multiple]:` and `Select Point:` in multiple mode), GCCOLLINEAR
+(`Select object to make collinear to first:` in `Multiple`) and GCEQUAL (`Select object to make equal to first:` in `Multiple`,
+ending with `Length of objects made equal` for lines), GCCONCENTRIC (circles, arcs and ellipses), GCPARALLEL, GCPERPENDICULAR,
 GCTANGENT (`Select first object:`, `Select second object:`), GCFIX (`Select point or [Object] <Object>:`; an object is held by
-its ends, a circle by its centre), GCHORIZONTAL and GCVERTICAL (`Select an object or [2Points] <2Points>:`), GCSYMMETRIC
-(`Select first object or [2Points] <2Points>:`, then `Select symmetry line:`, which stays where it is), GCSMOOTH (the presenter
-has no splines to smooth: it asks and says so) and GEOMCONSTRAINT, which asks `Enter constraint type [Horizontal/Vertical/
-Perpendicular/PArallel/Tangent/SMooth/Coincident/CONcentric/COLlinear/Symmetric/Equal/Fix] <Coincident>:`. A point is the end,
-the middle or the centre of the object picked nearest where it was picked. A line of 10 by 1 made horizontal keeps its start and
-becomes 10 along x (AutoCAD turns the line about its start and keeps its length, 10.05); two lines made parallel keep the
-first and turn the second about its start.
+its ends, a circle by its centre), GCHORIZONTAL and GCVERTICAL (`Select an object or [2Points] <2Points>:`, accepting lines,
+polyline segments, ellipses, `TEXT` and `MTEXT`), GCSYMMETRIC (`Select first object or [2Points] <2Points>:`, then `Select symmetry
+line:`, which stays where it is), GCSMOOTH (joining two splines or a spline and a line/arc/polyline segment with G0/G1 continuity)
+and GEOMCONSTRAINT, which asks `Enter constraint type [Horizontal/Vertical/Perpendicular/PArallel/Tangent/SMooth/Coincident/
+CONcentric/COLlinear/Symmetric/Equal/Fix] <Coincident>:`. A point is the end, the middle or the centre of the object picked nearest
+where it was picked. A line of 10 by 1 made horizontal keeps its start and becomes 10 along x (AutoCAD turns the line about its
+start and keeps its length, 10.05); two lines made parallel keep the first and turn the second about its start.
 
 **Constraint bars.** A bar of small icons stands by each object whose bar is shown, one icon for each geometric constraint on it
 (CONSTRAINTBARDISPLAY: 1 the objects selected, 2 those a constraint was just made on, 3 both; CONSTRAINTBARMODE the types shown,
-4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset] <Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
+4095 for all twelve). CONSTRAINTBAR (`Enter an option [Show/Hide/Reset]<Show>:`, and hidden `Showall`/`Hideall` at `Select objects:`) shows or hides the bars of objects for good, as
 the ribbon's Show All, Hide All and Show/Hide do; a right click on an icon opens Delete, Hide and Hide All. What is hidden is kept
 with the document for the session, as AutoCAD keeps it; no file holds it. DELCONSTRAINT (`All constraints will be removed from
-selected objects`) takes every constraint of the objects selected away and prints `n constraint(s) removed`; a constraint's
-dimension goes with it.
+selected objects…`) takes every constraint of the objects selected away and prints `n constraint(s) removed` (or `No constraints to
+delete` when none exist); a constraint's dimension goes with it.
 
 **Dimensional constraints.** DCLINEAR (a horizontal or vertical distance using unfixed DIMLINEAR's span rule: vertical when the two points are plumb within 1e-6 or the location lies outside or on the X span and strictly inside the Y span, horizontal otherwise — e.g. (0, 0) to (100, 50) gives horizontal 100 at (200, 60) and vertical 50 at (150, 25) and (100, 25)), DCHORIZONTAL, DCVERTICAL,
-DCALIGNED, DCANGULAR (two lines, the angle from the first to the second), DCRADIUS and DCDIAMETER ask `Specify first constraint
-point or [Object] <Object>:` and the rest as AutoCAD does, then the place of the dimension line, then `Enter name or value
-<d1=10>:` (Enter keeps it; `50` makes the value 50, `width=2*d2` names it and gives it an expression). The parameter is named d1,
-d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries `d1=10.0000`, on the hidden layer
+DCALIGNED (including `Point & line` and `2Lines`), DCANGULAR (two lines, a single `ARC` or `3Point`), DCRADIUS and DCDIAMETER ask `Specify first constraint
+point or [Object] <Object>:` and the rest as AutoCAD does, then `Specify dimension line location:`, write `Dimension text = <value>`, then ask `Enter value or name and value <d1=10>:` (Enter keeps it; `50` makes the value 50, `width=2*d2` names it and gives it an expression). The parameter is named d1,
+d2 ... for a distance, ang1, rad1 and dia1; the dimension that shows it carries `d1=10.0000` (or `d2=d1*2` when an expression is set under `CONSTRAINTNAMEFORMAT = 2`, and `(d1=10.0000)` for reference constraints read from DXF), on the hidden non-plottable layer
 `*ADSK_CONSTRAINTS` in the dynamic form and on the current layer in the annotational form (CCONSTRAINTFORM 0 and 1, DCFORM), and
 is drawn by the style's variables; a value typed moves the objects at once. DIMCONSTRAINT shows `Current settings:  Constraint
-form = Dynamic` and asks which. DCCONVERT turns associative dimensions (linear, aligned, radius, diameter) into constraints
-(`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing. The distance to a
-line (Point & line, 2Lines) and the angle of three points are not solved yet.
+form = Dynamic` and asks which; `DCFORM` (and `DIMCONSTRAINT` -> `Form`) loops back to the `DIMCONSTRAINT` prompt after updating the form. DCCONVERT filters non-associative selections (`N was/were filtered out`, exiting silently on empty selection) and turns associative dimensions (linear, aligned, angular, radius, diameter) into constraints
+(`1 associative dimensions converted`, followed by `0 associative dimension(s) could not be converted`). DCDISPLAY (`Enter an option [Show/Hide]<Show>:`, and hidden `Showall`/`Hideall` at both `Select objects:` and `Enter an option [Show/Hide]<Show>:`) shows or hides the dynamic ones of the objects selected, or — for `Showall`/`Hideall` — all dynamic constraints of the drawing.
 
-**Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, with `?` listing
-`Parameter: d1           Expression: 10                    Value: 10.0000`. An expression may name other parameters
-(`d1*2+3`, `Height/2`) and use + - * / ^ %, brackets, pi and sin, cos, tan, asin, acos, atan (in degrees), sqrt, abs, exp, ln,
-log, floor, ceil, round, min, max and pow; changing one moves everything its constraints hold (d1 from 10 to 20 stretches the
+**Parameters.** `-PARAMETERS` is AutoCAD's: `Enter a parameter option [New/Edit/Rename/Delete/?]:`, validating names immediately with looping prompts (`Enter name for new user parameter:`, `Enter old parameter name:`, `Enter new parameter name:`, `Enter parameter name to delete:`, `Only alphanumeric names, starting with alpha characters, are allowed.`, `Parameter with this name already exists.`, `Parameter with this name does not exist.`), and `?` listing
+`Parameter: d1           Expression: 10                    Value: 10.0000`. Deleting a referenced user parameter collapses dependent expressions to their current constant values while preserving their values. An expression may name other parameters
+(`d1*2+3`, `Height/2`) and use + - * / ^ (left-to-right, unary tighter than `^`) %, brackets, comma or semicolon argument separators, `pi`, `e`, and `sin`, `cos`, `tan`, `asin`, `acos`, `atan` (in degrees), `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `sqrt`, `abs`, `sign`, `exp`, `exp10`, `ln`, `log`, `d2r`, `r2d`, `floor`, `ceil`, `trunc`, `round` (halves toward +∞), `min`, `max` and `pow`; changing one moves everything its constraints hold (d1 from 10 to 20 stretches the
 line from (0, 0) to (10, 0) to (20, 0), as AutoCAD 2021 does), and parameters that name one another in a ring are refused. PARAMETERS
 shows the Parameters Manager palette (name, expression and value of each parameter, edited in the row, New User Parameter and
 Delete; PARAMETERSCLOSE closes it); each edit is one undo step through `CadParameters`.
@@ -3740,25 +3739,24 @@ of 10 dragged to x = 15 comes back to x = 10 and stays at the cursor's y. Where 
 back with `Constraints cannot be satisfied.`; an object erased takes its constraints and their dimensions with it.
 
 **AUTOCONSTRAIN** (`Select objects or [Settings]:`) applies the constraints the objects nearly meet: Horizontal, Vertical,
-Perpendicular, Parallel, Tangent, Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
+Perpendicular, Parallel, Tangent (honouring `TangentAtIntersection`), Coincident, Concentric, Collinear and Equal, in the order of the AutoConstrain tab and as
 the boxes there allow (Fix is listed unchecked in the AutoConstrain tab but is not applied by AUTOCONSTRAIN), within a distance of 0.01 and an angle of 1 degree (the tolerances of the tab), the ones that conflict with
-the others left out; `3 constraint(s) applied.` CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs);
-CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE and PARAMETERCOPYMODE are kept as AutoCAD keeps
-them, PARAMETERSSTATUS and CONSTRAINTRELAX read only; the infer, dynamic mode, solve mode and copy mode are not acted on yet. The name format is: a new dimensional constraint shows the words CONSTRAINTNAMEFORMAT asks, 0 the name (`d1`), 1 the value, 2 the name and the value (`d1=10.0000`), and the Dimension Name Format item of the dimension menu (Value, Name, Name and Expression) gives the ones selected another, one undo step; a drawing opened takes each constraint's format from the words its dimension shows, and a value or a name changed keeps it.
+the others left out; `3 constraint(s) applied to 2 object(s)`. CONSTRAINTSETTINGS shows the dialog (Geometric, Dimensional, AutoConstrain tabs).
+`CONSTRAINTINFER` automatically infers geometric constraints (`Horizontal`, `Vertical`, `Coincident`, `Concentric`) on newly drawn geometry; `DYNCONSTRAINTMODE` shows (`1`) or hides (`0`) dynamic constraints on `*ADSK_CONSTRAINTS` (which never plots); `PARAMETERCOPYMODE` controls whether `COPY`/`MIRROR` skips (`0`) or copies (`1`–`4`) dimensional constraints with fresh names and remapped references; `CONSTRAINTNAMEFORMAT` (`0` name, `1` value, `2` name and expression) updates all existing dimensional constraints immediately when changed; `CONSTRAINTSOLVEMODE` is kept as AutoCAD keeps it; `PARAMETERSSTATUS` is read-only; and `CONSTRAINTRELAX` is read-only at `SETVAR` while writable (`0` or `1`) via AutoLISP `(setvar)`.
 
 **What is written.** The constraints of a space live in the associative network of its block record, as AutoCAD 2021 keeps them
 (`ACAD_ASSOCNETWORK` of the block record's extension dictionary): an `ACDBASSOC2DCONSTRAINTGROUP` listing the nodes (the geometry,
-`AcConstrainedBoundedLine`, `AcConstrainedCircle` and `AcConstrainedArc`, each with the `AcConstrainedImplicitPoint` of its ends and
+`AcConstrainedBoundedLine`, `AcConstrainedCircle`, `AcConstrainedArc`, `AcConstrainedEllipse`, `AcConstrainedSpline` and `AcConstrainedPoint`, each with the `AcConstrainedImplicitPoint` of its ends and
 centre and the `AcPointCurveConstraint` or `AcCenterPointConstraint` that holds the point to it, then each constraint:
-`AcHorizontalConstraint` with its datum line, `AcParallelConstraint`, `AcPointCoincidenceConstraint`, `AcDistanceConstraint` and
+`AcHorizontalConstraint` with its datum line, `AcParallelConstraint`, `AcPointCoincidenceConstraint`, `AcDistanceConstraint`, `Ac3PointAngleConstraint`, `AcG2SmoothConstraint` and
 the rest), an `ACDBASSOCGEOMDEPENDENCY` on each object or polyline edge (a persistent reactor of the object; an edge is named by
 the ids of its two vertices, group 91, which the presenter gives a polyline that has none), and for each dimensional constraint an
-`ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
+`ACDBASSOCVARIABLE`, the `ACDBASSOCVALUEDEPENDENCY` that reads (or writes, for reference constraints) it and the `ASSOCDIMDEPENDENCYBODY` on its DIMENSION. A polyline's
 joints are held by coincident constraints AutoCAD marks as its own. AutoCAD 2021 loaded the files written for lines, circles, arcs,
 a polyline segment and every constraint above in DXF and in DWG (AUDIT 0), each listed with its constraints and a status of
 well defined, and re-solved a parameter set to 20 as the presenter does; it drops a group whose constraints the geometry does not
 meet to the last digits, so the solver brings every number to 1E-13 and puts back exactly what it did not move. A group the
-presenter does not work out (a spline, an ellipse, a smooth or three-point-angle constraint, a layout older than AutoCAD 2018's)
+presenter does not work out (for instance a layout older than AutoCAD 2018's)
 is read as far as it goes and left untouched: nothing writes the space's constraints again.
 
 ### ARRAYPATH and OVERKILL

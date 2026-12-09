@@ -149,9 +149,9 @@ namespace OpenCAD2D.UnitTest
         public void AnObjectThatCannotBeConstrained_IsRefusedAndAskedAgain()
         {
             CadDocument document = Blank();
-            Start(document, "LINE", P(0, 0), P(10, 1), Enter, "TEXT", P(0, 20), "2.5", "0", "Hi", Enter);
+            Start(document, "LINE", P(0, 0), P(10, 1), Enter, "POINT", P(0, 20));
             CadCommandSession session = Start(document, "GCHORIZONTAL");
-            Run(session, P(1, 21));
+            Run(session, P(0, 20));
 
             Assert.True(session.IsRunning);
             Assert.Contains(session.History, h => h.Contains("Invalid selection", StringComparison.Ordinal));

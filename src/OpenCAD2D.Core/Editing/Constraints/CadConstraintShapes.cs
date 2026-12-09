@@ -92,6 +92,95 @@ namespace OpenCAD2D
                     }
 
                     return new CadShape(handle, CadShapeKind.Polyline, values, polyline.Closed);
+                case DxfEllipse ellipse:
+                    if (
+                        !Flat3(ellipse.Normal)
+                        || !Level(ellipse.Center.Z)
+                        || !Level(ellipse.MajorAxis.Z)
+                        || !(ellipse.RadiusRatio > 0.0)
+                        || double.IsInfinity(ellipse.RadiusRatio)
+                    )
+                    {
+                        return null;
+                    }
+
+                    double majorLen = Math.Sqrt(
+                        ellipse.MajorAxis.X * ellipse.MajorAxis.X + ellipse.MajorAxis.Y * ellipse.MajorAxis.Y
+                    );
+
+                    if (!(majorLen > 1E-9) || double.IsInfinity(majorLen))
+                    {
+                        return null;
+                    }
+
+                    return new CadShape(
+                        handle,
+                        CadShapeKind.Ellipse,
+                        new[]
+                        {
+                            ellipse.Center.X,
+                            ellipse.Center.Y,
+                            ellipse.Center.X + ellipse.MajorAxis.X,
+                            ellipse.Center.Y + ellipse.MajorAxis.Y,
+                            ellipse.RadiusRatio,
+                        }
+                    );
+                case DxfDBText text:
+                    if (!Flat3(text.Normal) || !Level(text.Position.Z))
+                    {
+                        return null;
+                    }
+
+                    return new CadShape(
+                        handle,
+                        CadShapeKind.Text,
+                        new[]
+                        {
+                            text.Position.X,
+                            text.Position.Y,
+                            text.Position.X + Math.Cos(text.Rotation),
+                            text.Position.Y + Math.Sin(text.Rotation),
+                        }
+                    );
+                case DxfMText mtext:
+                    if (!Flat3(mtext.Normal) || !Level(mtext.Location.Z))
+                    {
+                        return null;
+                    }
+
+                    return new CadShape(
+                        handle,
+                        CadShapeKind.Text,
+                        new[]
+                        {
+                            mtext.Location.X,
+                            mtext.Location.Y,
+                            mtext.Location.X + Math.Cos(mtext.Rotation),
+                            mtext.Location.Y + Math.Sin(mtext.Rotation),
+                        }
+                    );
+                case DxfSpline spline:
+                    if (spline.IsNull || spline.NumControlPoints < 2)
+                    {
+                        return null;
+                    }
+
+                    var ctrl = new double[spline.NumControlPoints * 2];
+
+                    for (int i = 0; i < spline.NumControlPoints; i++)
+                    {
+                        GeoPoint3 p = spline.GetControlPointAt(i);
+
+                        if (!Level(p.Z))
+                        {
+                            return null;
+                        }
+
+                        ctrl[2 * i] = p.X;
+                        ctrl[2 * i + 1] = p.Y;
+                    }
+
+                    return new CadShape(handle, CadShapeKind.Spline, ctrl, spline.Closed);
             }
 
             return null;
@@ -142,6 +231,37 @@ namespace OpenCAD2D
                     for (int i = 0; i < polyline.NumberOfVertices; i++)
                     {
                         polyline.SetPointAt(i, new GeoPoint2(values[2 * i], values[2 * i + 1]));
+                    }
+
+                    break;
+                case DxfEllipse ellipse:
+                    ellipse.Set(
+                        new GeoPoint3(values[0], values[1], ellipse.Center.Z),
+                        ellipse.Normal,
+                        new GeoVector3(values[2] - values[0], values[3] - values[1], 0.0),
+                        Math.Max(1E-6, Math.Min(1.0, values[4])),
+                        ellipse.StartAngle,
+                        ellipse.EndAngle
+                    );
+                    break;
+                case DxfDBText text:
+                    text.Position = new GeoPoint3(values[0], values[1], text.Position.Z);
+                    text.Rotation = Normalised(Math.Atan2(values[3] - values[1], values[2] - values[0]));
+                    break;
+                case DxfMText mtext:
+                    mtext.Location = new GeoPoint3(values[0], values[1], mtext.Location.Z);
+                    mtext.Rotation = Normalised(Math.Atan2(values[3] - values[1], values[2] - values[0]));
+                    break;
+                case DxfSpline spline:
+                    if (spline.HasFitData)
+                    {
+                        spline.PurgeFitData();
+                    }
+
+                    for (int i = 0; i < spline.NumControlPoints && 2 * i + 1 < values.Length; i++)
+                    {
+                        GeoPoint3 was = spline.GetControlPointAt(i);
+                        spline.SetControlPointAt(i, new GeoPoint3(values[2 * i], values[2 * i + 1], was.Z));
                     }
 
                     break;
@@ -208,6 +328,25 @@ namespace OpenCAD2D
                             return new GeoPoint2(v[b], v[b + 1]);
                         case CadPart.Mid:
                             return new GeoPoint2((v[a] + v[b]) / 2.0, (v[a + 1] + v[b + 1]) / 2.0);
+                    }
+
+                    return null;
+                case CadShapeKind.Ellipse:
+                    return r.Part == CadPart.Center ? new GeoPoint2(v[0], v[1]) : (GeoPoint2?)null;
+                case CadShapeKind.Text:
+                    return r.Part == CadPart.Start ? new GeoPoint2(v[0], v[1]) : (GeoPoint2?)null;
+                case CadShapeKind.Spline:
+                    if (v.Length < 4)
+                    {
+                        return null;
+                    }
+
+                    switch (r.Part)
+                    {
+                        case CadPart.Start:
+                            return new GeoPoint2(v[0], v[1]);
+                        case CadPart.End:
+                            return new GeoPoint2(v[v.Length - 2], v[v.Length - 1]);
                     }
 
                     return null;

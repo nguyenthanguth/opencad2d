@@ -45,6 +45,9 @@ namespace OpenCAD2D
 
         /// <summary>Two circles or arcs of one radius: GCEQUAL.</summary>
         EqualRadius,
+
+        /// <summary>A spline joined smoothly (G2) to a spline, line, arc or polyline: GCSMOOTH.</summary>
+        Smooth,
     }
 
     /// <summary>The dimensional constraints of AutoCAD 2021's Parametric tab that the presenter solves.</summary>

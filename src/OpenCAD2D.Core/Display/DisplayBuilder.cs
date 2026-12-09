@@ -209,6 +209,9 @@ namespace OpenCAD2D
         /// <summary>Whether this builder is producing a plot display list rather than a screen display list.</summary>
         private readonly bool _isPlot;
 
+        /// <summary>Whether dynamic dimensional constraints on <c>*ADSK_CONSTRAINTS</c> are drawn (DYNCONSTRAINTMODE != 0).</summary>
+        private readonly bool _showDynamicConstraints;
+
         /// <summary>Whether this build follows <see cref="DxfDrawOrderTable"/> according to AutoCAD's <c>SORTENTS</c> bits (16 for REGENs, 32 for plotting).</summary>
         private bool UsesDrawOrder => _database == null || (_database.SortEnts & (_isPlot ? 32 : 16)) != 0;
 
@@ -238,6 +241,8 @@ namespace OpenCAD2D
             _folder = folder;
             _resolveAlpha = resolveAlpha;
             _isPlot = isPlot;
+            _showDynamicConstraints =
+                host == null ? (document?.ShowDynamicConstraints ?? true) : host._showDynamicConstraints;
             _defaultWeight = document?.DefaultLineWeight ?? 0.25;
             double scale = 1.0;
 
@@ -2176,7 +2181,7 @@ namespace OpenCAD2D
                 Linetype = record.LinetypeName ?? "Continuous";
                 Alpha = resolveAlpha && record.Transparency.IsByAlpha ? record.Transparency.Alpha : (byte)255;
                 Record = record;
-                Plottable = record.IsPlottable && !IsDefpoints(record.Name);
+                Plottable = record.IsPlottable && !IsNonPlottedLayer(record.Name);
                 Overrides = record.IsDependent ? CadXrefLayers.Overrides(record) : null;
             }
 
@@ -3023,11 +3028,22 @@ namespace OpenCAD2D
                 || name.EndsWith("|Defpoints", StringComparison.OrdinalIgnoreCase)
             );
 
-        /// <summary>Whether what is on a layer is plotted: its Plot is on; a layer with no record is, but for Defpoints, which a dimension's points are on before the drawing has a record of it.</summary>
+        /// <summary>Whether a layer's name is AutoCAD's dynamic constraint layer (<c>*ADSK_CONSTRAINTS</c> or a reference's).</summary>
+        private static bool IsConstraintLayer(string name) =>
+            name != null
+            && (
+                string.Equals(name, CadConstraintStore.DynamicLayer, StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith("|" + CadConstraintStore.DynamicLayer, StringComparison.OrdinalIgnoreCase)
+            );
+
+        /// <summary>Whether a layer is never plotted regardless of its layer record's plot flag (Defpoints and *ADSK_CONSTRAINTS).</summary>
+        private static bool IsNonPlottedLayer(string name) => IsDefpoints(name) || IsConstraintLayer(name);
+
+        /// <summary>Whether what is on a layer is plotted: its Plot is on; a layer with no record is, except Defpoints and *ADSK_CONSTRAINTS.</summary>
         private bool Plots(string layerName)
         {
             LayerState state = LayerNamed(layerName);
-            return state == null ? !IsDefpoints(layerName) : state.Plottable;
+            return state == null ? !IsNonPlottedLayer(layerName) : state.Plottable;
         }
 
         /// <summary>
@@ -3050,7 +3066,7 @@ namespace OpenCAD2D
             {
                 LayerSlot slot = LayerSlotOf(entity, frame);
 
-                if (slot.State == null ? !IsDefpoints(slot.Shared) : slot.State.Plottable)
+                if (slot.State == null ? !IsNonPlottedLayer(slot.Shared) : slot.State.Plottable)
                 {
                     return;
                 }
@@ -3124,7 +3140,11 @@ namespace OpenCAD2D
             // switched off or frozen never needs.
             LayerState layerState = slot.State;
 
-            if ((layerState != null && !layerState.Visible) || (!shown && !entity.Visible))
+            if (
+                (layerState != null && !layerState.Visible)
+                || (!_showDynamicConstraints && IsConstraintLayer(layerName))
+                || (!shown && !entity.Visible)
+            )
             {
                 return;
             }
