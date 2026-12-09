@@ -4,6 +4,8 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Registered the six missing plot system variables (`PSTYLEMODE`, `PSTYLEPOLICY`, `PLOTOFFSET`, `PLOTROTMODE`, `BACKGROUNDPLOT` and `PUBLISHALLSHEETS`) with AutoCAD 2021 defaults, ranges, refusals, undo and storage (`docs/presenter/editing.md`).
+- **FIXED.** Added `CONVERTCTB` (converting `.ctb` files into colour-mapped `.stb` tables with `aci_table`) and `CONVERTPSTYLES` (converting drawings between CTB and STB plot style modes with layer/entity mapping and undo) (`docs/presenter/plot.md`).
 - **FIXED.** `-ATTDEF` `Multiple lines` now works on R2000 (`AC1015`) through R2018 (`AC1032`) drawings (including R2013 templates) and refuses up front on R12/R14 drawings with GeometryHelper's R2000 message (`docs/presenter/editing.md`).
 - **FIXED.** `MTEXT` and `-MTEXT` `Style` now apply `TEXTSTYLE` after `TEXTSIZE` on commit so choosing a variable-height style resets height to the current `TEXTSIZE` before switching styles, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** `STYLE`, `-STYLE`, the Text Style dialog, `TEXTSTYLE` and `TEXT`/`MTEXT` `Style` skip the `Textstyle` setter when the style is already current (including headerless drawings with `STANDARD`), and `CadTemplate.CreateImperial` keeps `Standard`'s `PriorSize` at `0.2` (`docs/presenter/editing.md`).

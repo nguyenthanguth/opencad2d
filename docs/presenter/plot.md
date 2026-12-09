@@ -173,8 +173,15 @@ Save As… writes another; a value typed that a property cannot take is dropped 
 
 **STYLESMANAGER** shows the Plot Styles folder: every `.ctb` and `.stb` file with its kind, description and the time it
 was written, Edit… (or a double-click), New…, Delete and Open Folder. With no window it names the tables on the command line.
-Not done: Edit Lineweights, the Add-A-Plot-Style-Table wizard's other sources (PCP and PC2 files), CONVERTCTB and
-CONVERTPSTYLES, and the fill style of a filled area.
+**CONVERTCTB** converts a colour-dependent plot style table (`.ctb`) into a named table (`.stb`), grouping ACI colours 1 to
+255 that share identical plot properties into `Style 1`, `Style 2`, ... beside `Normal` and writing the `aci_table` colour-mapping
+table (`aci_table_available=TRUE`) needed to migrate drawings. **CONVERTPSTYLES** converts the current drawing (R2000 or later)
+between colour-dependent (`$PSTYLEMODE = 1`) and named (`$PSTYLEMODE = 0`) plot style modes as one undo step: CTB to STB
+requires a colour-mapped `.stb` file (refusing tables without a colour-mapping table), registers its styles in
+`ACAD_PLOTSTYLENAME`, maps each layer and explicit-ACI entity to its mapped style (true-colour objects to `Normal`, `ByBlock`
+to `ByBlock`), and attaches the `.stb` to layouts and named page setups; STB to CTB converts directly without prompting,
+resets layers, entities and viewport plot-style overrides, clears `.stb` attachments, and removes non-`Normal` placeholders.
+Not done: Edit Lineweights, the Add-A-Plot-Style-Table wizard's other sources (PCP and PC2 files), and the fill style of a filled area.
 
 **The colours of the three first tables.** [`CadPlotStyles.Map`](xref:OpenCAD2D.CadPlotStyles) gives the
 colour an object plots in with each of the three tables first made in code, which a table not found falls back to, and
@@ -237,6 +244,8 @@ pages of a small plan is 30.0 ms where it was 35.3 ms (the less it writes, the l
 | PLOT, Ctrl+P | the Plot dialog, expanded, on the space's page setup; OK asks for the file and writes the PDF, or the PNG or JPEG of a raster device; with no window, -PLOT's prompts |
 | PAGESETUP | the Page Setup Manager, [below](#named-page-setups); where a host shows none, the same dialog titled Page Setup, whose OK writes the page setup to the layout |
 | STYLESMANAGER | the Plot Styles folder: the plot style tables to edit, make and delete, [below](#plot-style-tables) |
+| CONVERTCTB | converts a `.ctb` plot style table into a colour-mapped `.stb` table |
+| CONVERTPSTYLES | converts the current drawing between colour-dependent (CTB) and named (STB) plot style modes |
 | PREVIEW | the plot preview of the space's page setup over the whole window; its Plot asks for the file and writes the PDF |
 | -PLOT | AutoCAD's plot on the command line |
 
