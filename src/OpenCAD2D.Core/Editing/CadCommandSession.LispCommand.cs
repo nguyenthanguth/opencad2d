@@ -794,6 +794,11 @@ namespace OpenCAD2D
             LispResult result =
                 outcome == CadCommandOutcome.Cancelled && !noCancelError ? Lisp.CancelWait() : Lisp.Resume(null);
             LispContinue(result, finished);
+
+            if (!result.IsWaiting)
+            {
+                Changed();
+            }
         }
     }
 }

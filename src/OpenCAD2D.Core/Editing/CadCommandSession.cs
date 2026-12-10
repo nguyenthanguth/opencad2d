@@ -2938,6 +2938,7 @@ namespace OpenCAD2D
                 && !_keepsSelection;
             _keepsSelection = false;
             CadCommand ended = Current;
+            bool wasLispWait = ReferenceEquals(ended, _lispCommand);
             _body = null;
             _context = null;
             Current = null;
@@ -2962,6 +2963,7 @@ namespace OpenCAD2D
                 Document.Selection.Clear();
             }
 
+            FlushDeferredLispNotices(wasLispWait ? "Command:" : null);
             Changed();
             RaiseCommandEnds(ended, outcome);
             RunQueuedScript(outcome);

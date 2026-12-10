@@ -420,13 +420,42 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, points.Count);
             Near(new GeoPoint3(-2.50087, -4.16916, -1.1678), points[2].Position, 1E-3);
 
-            // LINE + TT point modifier changes LASTPOINT to (50,60,2) while LINE's prompt keeps base (10,20) at Z=7. AutoCAD C2
-            // moved LASTPOINT with a transparent 'SETVAR instead; the TT result below is not probed in AutoCAD (a distance typed
-            // after TT may run along the tracking line there).
-            Run(session, "LINE", "10,20,7", "TT", "50,60,2", "5", Enter);
-            DxfLine line = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
-            Near(new GeoPoint3(10.0, 20.0, 7.0), line.StartPoint, 1E-6);
-            Near(new GeoPoint3(7.49913, 15.8308, 5.8322), line.EndPoint, 1E-3);
+            // C2: LINE from 10,20,7 -> transparent 'SETVAR LASTPOINT 50,60,2 -> direct distance 5 -> (7.49913 15.8308 5.8322).
+            Run(session, "LINE", "10,20,7", "'_SETVAR", "LASTPOINT", "50,60,2", "5", Enter);
+            DxfLine lineC2 = Assert.Single(All<DxfLine>(session.Document.ModelSpace));
+            Near(new GeoPoint3(10.0, 20.0, 7.0), lineC2.StartPoint, 1E-6);
+            Near(new GeoPoint3(7.49913, 15.8308, 5.8322), lineC2.EndPoint, 1E-3);
+
+            // AutoCAD 2021: LINE 10,20,7 -> TT 50,60,2 keeps LASTPOINT at (10, 20, 7), then direct distance 5 draws to
+            // (7.49913 15.8308 5.8322) and leaves LASTPOINT at (7.49913 15.8308 5.8322); relative @5,0 after TT 50,60,2
+            // draws to (15, 20, 7) and leaves LASTPOINT at (15, 20, 7).
+            Run(session, "LINE", "10,20,7", "TT", "50,60,2");
+            Near(
+                new GeoPoint3(10.0, 20.0, 7.0),
+                new GeoPoint3(session.LastPoint.X, session.LastPoint.Y, session.LastPointZ),
+                1E-6
+            );
+            Run(session, "5", Enter);
+            List<DxfLine> lines = All<DxfLine>(session.Document.ModelSpace);
+            Assert.Equal(2, lines.Count);
+            Near(new GeoPoint3(10.0, 20.0, 7.0), lines[1].StartPoint, 1E-6);
+            Near(new GeoPoint3(7.49913, 15.8308, 5.8322), lines[1].EndPoint, 1E-3);
+            Near(
+                new GeoPoint3(7.49913, 15.8308, 5.8322),
+                new GeoPoint3(session.LastPoint.X, session.LastPoint.Y, session.LastPointZ),
+                1E-3
+            );
+
+            Run(session, "LINE", "10,20,7", "TT", "50,60,2", "@5,0", Enter);
+            lines = All<DxfLine>(session.Document.ModelSpace);
+            Assert.Equal(3, lines.Count);
+            Near(new GeoPoint3(10.0, 20.0, 7.0), lines[2].StartPoint, 1E-6);
+            Near(new GeoPoint3(15.0, 20.0, 7.0), lines[2].EndPoint, 1E-6);
+            Near(
+                new GeoPoint3(15.0, 20.0, 7.0),
+                new GeoPoint3(session.LastPoint.X, session.LastPoint.Y, session.LastPointZ),
+                1E-6
+            );
 
             // Nit 2: session.Tolerance (not Tolerance.Default) decides whether a prompt base point matches LASTPOINT.
             var loose = new CadCommandSession(Blank()) { Tolerance = new Tolerance(1E-2, 1E-6), Cursor = acadCursor };

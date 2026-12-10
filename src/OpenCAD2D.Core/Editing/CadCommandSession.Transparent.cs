@@ -403,6 +403,8 @@ namespace OpenCAD2D
                 {
                     FeedLispAnswer(lispValue);
                 }
+
+                FlushDeferredLispNoticesAfterPrompt();
             }
             else if (result != null)
             {

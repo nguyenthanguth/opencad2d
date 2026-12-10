@@ -172,6 +172,66 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Captures the handles of closed polylines (<see cref="DxfPolyline"/> and <see cref="DxfPolyline2d"/> whose
+        /// <c>Closed</c> flag is set) targeted by a geometric edit so <see cref="Follow"/> drops hatch associativity
+        /// only when the closed flag transitions from set to clear (not for unclosed polylines whose endpoints merely
+        /// met when the hatch was created, matching AutoCAD 2021).
+        /// </summary>
+        internal static HashSet<string> CaptureClosedPolylines(
+            CadDocument document,
+            IReadOnlyList<CadEditRecord> planned
+        )
+        {
+            if (!document.HasHatch || planned == null || planned.Count == 0)
+            {
+                return null;
+            }
+
+            HashSet<string> captured = null;
+
+            for (int r = 0; r < planned.Count; r++)
+            {
+                CadEditRecord record = planned[r];
+
+                if (record.Handle == null)
+                {
+                    continue;
+                }
+
+                bool maybePolylineEdit =
+                    record.Kind == CadEditRecordKind.Reshaped
+                    || record.Kind == CadEditRecordKind.Transformed
+                    || (record.Kind == CadEditRecordKind.PropertyChanged && !IsNonGeometricProperty(record.Property));
+
+                if (!maybePolylineEdit)
+                {
+                    continue;
+                }
+
+                DxfEntity entity = document.FindEntity(record.Handle);
+
+                if (
+                    entity != null
+                    && !entity.IsErased
+                    && (
+                        (entity is DxfPolyline polyline && polyline.Closed)
+                        || (entity is DxfPolyline2d polyline2d && polyline2d.Closed)
+                    )
+                )
+                {
+                    if (captured == null)
+                    {
+                        captured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    captured.Add(entity.Handle);
+                }
+            }
+
+            return captured;
+        }
+
+        /// <summary>
         /// Follows an edit: updates every associative hatch whose boundary objects changed, drops deleted island loops, and
         /// disassociates hatches whose outer boundary was erased/opened or that were transformed alone.
         /// </summary>
@@ -180,7 +240,8 @@ namespace OpenCAD2D
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
             List<string> notices,
-            Dictionary<string, GeoTransform3> insertBefore = null
+            Dictionary<string, GeoTransform3> insertBefore = null,
+            HashSet<string> closedPolylinesBefore = null
         )
         {
             var followed = new List<CadEditRecord>();
@@ -338,7 +399,8 @@ namespace OpenCAD2D
                         transforms,
                         reshaped,
                         erased,
-                        geoPropChanged
+                        geoPropChanged,
+                        closedPolylinesBefore
                     );
 
                     if (outcome == FollowResult.Disassociated)
@@ -404,7 +466,8 @@ namespace OpenCAD2D
             Dictionary<string, GeoTransform3> transforms,
             HashSet<string> reshaped,
             HashSet<string> erased,
-            HashSet<string> geoPropChanged
+            HashSet<string> geoPropChanged,
+            HashSet<string> closedPolylinesBefore
         )
         {
             List<List<string>> rawLoopSources = ReadLoopSourceHandles(hatch);
@@ -586,7 +649,8 @@ namespace OpenCAD2D
                     wasPolyline,
                     flags,
                     tolerance,
-                    commonTransform
+                    commonTransform,
+                    closedPolylinesBefore
                 );
 
                 if (rebuilt == null)
@@ -877,7 +941,8 @@ namespace OpenCAD2D
             bool wasPolyline,
             DxfHatchLoopTypes flags,
             Tolerance tolerance,
-            GeoTransform3 commonTransform
+            GeoTransform3 commonTransform,
+            HashSet<string> closedPolylinesBefore
         )
         {
             if (liveEntities.Count == 1)
@@ -913,6 +978,18 @@ namespace OpenCAD2D
                 if (found.Count == 1)
                 {
                     CadBoundaryLoop loop = found[0];
+                    bool wasClosedFlag = closedPolylinesBefore != null && closedPolylinesBefore.Contains(single.Handle);
+                    bool isClosedFlag =
+                        (single is DxfPolyline polyline && polyline.Closed)
+                        || (single is DxfPolyline2d polyline2d && polyline2d.Closed);
+
+                    // Drop associativity only when a polyline's Closed flag goes from set to clear (e.g. entmod 70 = 0
+                    // or PEDIT Open), keeping hatches on unclosed polylines whose ends merely met associative (AutoCAD 2021).
+                    if (loop.IsOpen && wasClosedFlag && !isClosedFlag)
+                    {
+                        return null;
+                    }
+
                     loop.Flags = flags;
                     loop.Selected = !wasPolyline;
                     return loop;
