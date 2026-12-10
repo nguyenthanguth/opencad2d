@@ -842,11 +842,7 @@ namespace OpenCAD2D.Lisp
             return string.IsNullOrEmpty(ownerHandle) ? null : FindRecord(ownerHandle) as DxfBlockTableRecord;
         }
 
-        private List<LispVlaObject> AppendEntitiesToOwner(
-            LispVlaObject ownerSource,
-            IReadOnlyList<DxfEntity> entities,
-            Action<CadEditScope, DxfEntity> afterAppend = null
-        )
+        private List<LispVlaObject> AppendEntitiesToOwner(LispVlaObject ownerSource, IReadOnlyList<DxfEntity> entities)
         {
             DxfItem item = ItemOf(ownerSource);
             CadSpace space = Document.FindSpace(item.Handle);
@@ -882,7 +878,6 @@ namespace OpenCAD2D.Lisp
                             liveBlock.AppendEntity(piece);
                         }
 
-                        afterAppend?.Invoke(s, piece);
                         addedHandles.Add(piece.Handle);
                     }
                 }
@@ -903,6 +898,47 @@ namespace OpenCAD2D.Lisp
             return wrapped;
         }
 
+        private LispVlaObject CopyInBlock(
+            LispVlaObject target,
+            GeoTransform3 transform,
+            CadCommands.ReadableMirror kept
+        )
+        {
+            DxfItem item = ItemOf(target);
+            DxfBlockTableRecord block = OwnerBlockOf(target);
+
+            if (block == null)
+            {
+                throw Automation("Invalid owner");
+            }
+
+            string handle = item.Handle;
+            string blockName = block.Name;
+            string addedHandle = null;
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = Session.Apply(
+                "ACTIVEX",
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) },
+                s =>
+                {
+                    DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
+                    DxfEntity liveSource = DxfEntity.Of(LispDrawing.FindItem(s.Document, handle));
+                    var redraw = new List<DxfDimension>();
+                    DxfEntity added = CadCommands.AppendCopy(s, liveSource, null, liveBlock, transform, kept, redraw);
+                    CadCommands.RedrawDimensions(s.Database, redraw);
+                    addedHandle = added.Handle;
+                }
+            );
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+
+            return WrapEntity(LispDrawing.FindItem(Document, addedHandle));
+        }
+
         private LispVlaObject CopyEntity(LispVlaObject target)
         {
             DxfItem item = ItemOf(target);
@@ -914,8 +950,7 @@ namespace OpenCAD2D.Lisp
                 return WrapEntity(LispDrawing.FindItem(Document, plan.Copies[0]));
             }
 
-            DxfEntity clone = EntityOf(target).Clone();
-            return AppendEntitiesToOwner(target, new[] { clone })[0];
+            return CopyInBlock(target, GeoTransform3.Identity, null);
         }
 
         private LispVlaObject MirrorEntity(LispVlaObject target, GeoPoint3 first, GeoPoint3 second)
@@ -945,25 +980,7 @@ namespace OpenCAD2D.Lisp
                 kept = CadCommands.MirrorReadable(Session, mirror)(source);
             }
 
-            GeoTransform3 applied = kept?.Transform ?? mirror;
-            DxfEntity copy;
-
-            using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
-            {
-                copy = source.GetTransformedCopy(applied);
-            }
-
-            return AppendEntitiesToOwner(target, new[] { copy }, (s, added) =>
-            {
-                kept?.Finish(added);
-
-                if (kept == null)
-                {
-                    var redraw = new List<DxfDimension>();
-                    CadCommands.CollectTurnedDimension(added, applied, Tolerance.Default, redraw);
-                    CadCommands.RedrawDimensions(s.Database, redraw);
-                }
-            })[0];
+            return CopyInBlock(target, kept?.Transform ?? mirror, kept);
         }
 
         private LispVariant OffsetEntity(LispVlaObject target, double distance)

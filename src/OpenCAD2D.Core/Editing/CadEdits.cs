@@ -143,25 +143,16 @@ namespace OpenCAD2D
                             // fitted to it afterwards, as a turn or a mirror cannot move a viewport.
                             bool paired = entity is DxfViewport shown && CadViewportClips.IsPaired(shown, together);
                             GeoTransform3 applied = paired ? GeoTransform3.Identity : kept?.Transform ?? transform;
-                            DxfEntity copied;
-
-                            using (Mirroring(kept))
-                            {
-                                copied = CadCommands.AppendCopy(s, handle, applied);
-                            }
-
-                            kept?.Finish(copied);
-
-                            if (kept == null)
-                            {
-                                CadCommands.CollectTurnedDimension(
-                                    copied,
-                                    applied,
-                                    Tolerance.Default,
-                                    redrawDimensions
-                                );
-                            }
-
+                            CadSpace space = s.Document.FindSpace(handle);
+                            DxfEntity copied = CadCommands.AppendCopy(
+                                s,
+                                entity,
+                                space,
+                                space.Block,
+                                applied,
+                                kept,
+                                redrawDimensions
+                            );
                             copies[handle] = copied;
                         }
                         else if (entity is DxfViewport clipped && clipped.NonRectClipEntity != null)
