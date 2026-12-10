@@ -854,6 +854,8 @@ namespace OpenCAD2D.UnitTest
                 Value(session, "(equal (vlax-get mMs 'InsertionPoint) (vlax-get mBlk 'InsertionPoint) 1e-9)")
             );
             Assert.Equal("T", Value(session, "(equal (vla-get-Rotation mMs) (vla-get-Rotation mBlk) 1e-9)"));
+            // Pin the readable result itself (the MIRROR command's value), not only that both paths agree.
+            Assert.Equal("T", Value(session, "(equal (vlax-get mBlk 'InsertionPoint) '(-7.00169 3.0 0.0) 1e-4)"));
         }
 
         [Fact]
