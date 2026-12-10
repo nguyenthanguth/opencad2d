@@ -69,7 +69,7 @@ namespace OpenCAD2D.Lisp
 
             foreach (string name in Names)
             {
-                if (Find(target, name, m => m.Get != null) != null)
+                if (Find(target, name, m => m.Get != null || m.GetIndexed != null) != null)
                 {
                     properties.Add(name);
                 }
@@ -85,7 +85,18 @@ namespace OpenCAD2D.Lisp
 
             foreach (string name in properties)
             {
-                LispAxMember member = Find(target, name, m => m.Get != null);
+                LispAxMember member = Find(target, name, m => m.Get != null || m.GetIndexed != null);
+
+                if (member.Get == null)
+                {
+                    // Unmeasured in AutoCAD 2021 GUI: indexed properties (such as IAcadLWPolyline.Coordinate) print this placeholder.
+                    text.Append(";   ")
+                        .Append(name)
+                        .Append(member.PutIndexed == null ? " (RO)" : string.Empty)
+                        .Append(" = ...Indexed contents not shown...\n");
+                    continue;
+                }
+
                 object value;
 
                 try

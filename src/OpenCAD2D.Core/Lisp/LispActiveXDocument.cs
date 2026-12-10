@@ -884,6 +884,21 @@ namespace OpenCAD2D.Lisp
             Method("Add", OfInterfaces("IAcadSelectionSets"), 1, new[] { LispAxType.String }, (o, a) =>
                 AddSet((string)a[0])
             );
+            Method("Add", OfInterfaces("IAcadLayers"), 1, new[] { LispAxType.String }, (o, a) =>
+                AddLayer((string)a[0])
+            );
+            Method("Add", OfInterfaces("IAcadBlocks"), 2, new[] { LispAxType.Point, LispAxType.String }, (o, a) =>
+                AddBlock(ToPoint(a[0]), (string)a[1])
+            );
+            Method("Add", OfInterfaces("IAcadTextStyles"), 1, new[] { LispAxType.String }, (o, a) =>
+                AddTextStyle((string)a[0])
+            );
+            Method("Add", OfInterfaces("IAcadLineTypes"), 1, new[] { LispAxType.String }, (o, a) =>
+                AddLinetype((string)a[0])
+            );
+            Method("Add", OfInterfaces("IAcadDimStyles"), 1, new[] { LispAxType.String }, (o, a) =>
+                AddDimStyle((string)a[0])
+            );
 
             // A table has an ObjectName and a Handle; a document and the selection sets have none (AutoCAD 2021, GUI g2).
             Func<LispVlaObject, bool> table = OfInterfaces(
@@ -896,7 +911,35 @@ namespace OpenCAD2D.Lisp
             Property("ObjectName", table, o => ObjectNameOfTable(o));
             Property("Handle", table, o => TableOf(o).Handle ?? "");
 
-            Property("Name", OfKinds(LispVlaKind.Block, LispVlaKind.Record), o => RecordOf(o).Name);
+            Property(
+                "Name",
+                OfInterfaces("IAcadLayer"),
+                o => RecordOf(o).Name,
+                LispAxType.String,
+                (o, v) => RunTableEdit(() => CadLayerEditor.Rename(Document, RecordOf(o).Name, (string)v))
+            );
+            Property(
+                "Name",
+                OfKinds(LispVlaKind.Block),
+                o => RecordOf(o).Name,
+                LispAxType.String,
+                (o, v) => RunTableEdit(() => CadBlocks.Rename(Document, RecordOf(o).Name, (string)v))
+            );
+            Property(
+                "Name",
+                OfInterfaces("IAcadLineType"),
+                o => RecordOf(o).Name,
+                LispAxType.String,
+                (o, v) => RunTableEdit(() => CadLinetypes.Rename(Document, RecordOf(o).Name, (string)v))
+            );
+            Property(
+                "Name",
+                OfInterfaces("IAcadDimStyle"),
+                o => RecordOf(o).Name,
+                LispAxType.String,
+                (o, v) => RunTableEdit(() => CadDimStyleEditor.Rename(Document, RecordOf(o).Name, (string)v))
+            );
+            Property("Name", OfKinds(LispVlaKind.Record), o => RecordOf(o).Name);
             Property("Name", OfKinds(LispVlaKind.SelectionSet), o => SetOf(o).Name);
 
             RegisterBlockMembers();
@@ -947,11 +990,294 @@ namespace OpenCAD2D.Lisp
             Property("IsLayout", block, o => BlockOf(o).IsLayout);
             Property("IsXRef", block, o => BlockOf(o).IsFromExternalReference);
             Property("IsDynamicBlock", block, o => BlockOf(o).IsDynamicBlock);
-            Property("Origin", block, o =>
+            Property(
+                "Origin",
+                block,
+                o =>
+                {
+                    GeoPoint3 origin = BlockOf(o).Origin;
+                    return LispVariant.Point(origin.X, origin.Y, origin.Z);
+                },
+                LispAxType.Point,
+                (o, v) =>
+                {
+                    GeoPoint3 origin = ToPoint(v);
+                    ChangeBlockRecord(o, "Block", b => b.Origin = origin);
+                }
+            );
+
+            Method("AddLine", block, 2, new[] { LispAxType.Point, LispAxType.Point }, (o, a) =>
+                AddLine(o, ToPoint(a[0]), ToPoint(a[1]))
+            );
+            Method("AddCircle", block, 2, new[] { LispAxType.Point, LispAxType.Double }, (o, a) =>
+                AddCircle(o, ToPoint(a[0]), Positive(a[1]))
+            );
+            Method(
+                "AddArc",
+                block,
+                4,
+                new[] { LispAxType.Point, LispAxType.Double, LispAxType.Double, LispAxType.Double },
+                (o, a) => AddArc(o, ToPoint(a[0]), Positive(a[1]), Finite(a[2]), Finite(a[3]))
+            );
+            Method("AddLightWeightPolyline", block, 1, new[] { LispAxType.Coordinates }, (o, a) =>
+                AddLightWeightPolyline(o, (double[])a[0])
+            );
+            Method("AddText", block, 3, new[] { LispAxType.String, LispAxType.Point, LispAxType.Double }, (o, a) =>
+                AddText(o, (string)a[0], ToPoint(a[1]), Positive(a[2]))
+            );
+            Method("AddMText", block, 3, new[] { LispAxType.Point, LispAxType.Double, LispAxType.String }, (o, a) =>
+                AddMText(o, ToPoint(a[0]), NonNegative(a[1]), (string)a[2])
+            );
+            Method("AddPoint", block, 1, new[] { LispAxType.Point }, (o, a) => AddPoint(o, ToPoint(a[0])));
+            Method(
+                "InsertBlock",
+                block,
+                6,
+                new[]
+                {
+                    LispAxType.Point,
+                    LispAxType.String,
+                    LispAxType.Double,
+                    LispAxType.Double,
+                    LispAxType.Double,
+                    LispAxType.Double,
+                    LispAxType.Any,
+                },
+                (o, a) =>
+                    InsertBlock(
+                        o,
+                        ToPoint(a[0]),
+                        (string)a[1],
+                        NonZeroFinite(a[2]),
+                        NonZeroFinite(a[3]),
+                        NonZeroFinite(a[4]),
+                        Finite(a[5])
+                    )
+            );
+        }
+
+        private static double NonZeroFinite(object value)
+        {
+            double number = Finite(value);
+
+            if (number == 0.0)
             {
-                GeoPoint3 origin = BlockOf(o).Origin;
-                return LispVariant.Point(origin.X, origin.Y, origin.Z);
+                throw Automation("Invalid argument");
+            }
+
+            return number;
+        }
+
+        private static CadSpace SpaceOfBlock(CadDocument document, DxfBlockTableRecord block)
+        {
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (ReferenceEquals(space.Block, block))
+                {
+                    return space;
+                }
+            }
+
+            return null;
+        }
+
+        private LispVlaObject AppendToBlock<T>(
+            LispVlaObject target,
+            Func<DxfDatabase, T> create,
+            Action<CadEditScope, CadSpace, T> afterAppend = null
+        )
+            where T : DxfEntity
+        {
+            DxfBlockTableRecord block = BlockOf(target);
+            string blockName = block.Name;
+            CadSpace space = SpaceOfBlock(Document, block);
+            string addedHandle = null;
+            string failure = null;
+
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = Session.Apply(
+                "ACTIVEX",
+                space == null
+                    ? new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) }
+                    : null,
+                s =>
+                {
+                    DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
+                    CadSpace liveSpace = SpaceOfBlock(s.Document, liveBlock);
+
+                    try
+                    {
+                        T entity = create(s.Database);
+
+                        if (liveSpace != null)
+                        {
+                            s.Append(liveSpace, entity);
+                        }
+                        else
+                        {
+                            liveBlock.AppendEntity(entity);
+                        }
+
+                        afterAppend?.Invoke(s, liveSpace, entity);
+                        addedHandle = entity.Handle;
+                    }
+                    catch (Exception exception)
+                        when (exception is ArgumentException
+                            || exception is InvalidOperationException
+                            || exception is KeyNotFoundException
+                        )
+                    {
+                        failure = exception.Message;
+                    }
+                }
+            );
+
+            if (failure != null)
+            {
+                throw Automation(failure);
+            }
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+
+            return WrapEntity(LispDrawing.FindItem(Document, addedHandle));
+        }
+
+        private static T WithDefaults<T>(T entity, DxfDatabase database)
+            where T : DxfEntity
+        {
+            entity.SetDatabaseDefaults(database);
+            return entity;
+        }
+
+        private LispVlaObject AddLine(LispVlaObject target, GeoPoint3 start, GeoPoint3 end) =>
+            AppendToBlock(target, db => WithDefaults(new DxfLine(start, end), db));
+
+        private LispVlaObject AddCircle(LispVlaObject target, GeoPoint3 center, double radius) =>
+            AppendToBlock(target, db => WithDefaults(new DxfCircle(center, new GeoVector3(0.0, 0.0, 1.0), radius), db));
+
+        private LispVlaObject AddArc(
+            LispVlaObject target,
+            GeoPoint3 center,
+            double radius,
+            double startAngle,
+            double endAngle
+        ) => AppendToBlock(target, db => WithDefaults(new DxfArc(center, radius, startAngle, endAngle), db));
+
+        private LispVlaObject AddLightWeightPolyline(LispVlaObject target, double[] coordinates) =>
+            AppendToBlock(target, db =>
+            {
+                DxfPolyline polyline = WithDefaults(new DxfPolyline(), db);
+                SetCoordinates(polyline, coordinates);
+                return polyline;
             });
+
+        private LispVlaObject AddText(LispVlaObject target, string words, GeoPoint3 position, double height) =>
+            AppendToBlock(
+                target,
+                db =>
+                {
+                    DxfDBText text = WithDefaults(new DxfDBText(), db);
+                    text.Position = position;
+                    text.Height = height;
+
+                    if (!string.IsNullOrEmpty(db.Textstyle) && db.TextStyleTable.Has(db.Textstyle))
+                    {
+                        text.TextStyleName = db.TextStyleTable[db.Textstyle].Name;
+                    }
+
+                    return text;
+                },
+                (s, sp, text) =>
+                    CadFields.Set(
+                        text,
+                        words ?? string.Empty,
+                        CadCommands.FieldContext(Session, CadFieldContexts.Demand)
+                    )
+            );
+
+        private LispVlaObject AddMText(LispVlaObject target, GeoPoint3 location, double width, string words) =>
+            AppendToBlock(
+                target,
+                db =>
+                {
+                    DxfMText mtext = WithDefaults(new DxfMText(), db);
+                    mtext.Location = location;
+                    mtext.Width = width;
+                    mtext.TextHeight = db.Textsize > 0.0 ? db.Textsize : 2.5;
+                    mtext.Attachment = DxfAttachmentPoint.TopLeft;
+
+                    if (!string.IsNullOrEmpty(db.Textstyle) && db.TextStyleTable.Has(db.Textstyle))
+                    {
+                        mtext.TextStyleName = db.TextStyleTable[db.Textstyle].Name;
+                    }
+
+                    return mtext;
+                },
+                (s, sp, mtext) =>
+                    CadFields.Set(
+                        mtext,
+                        words ?? string.Empty,
+                        CadCommands.FieldContext(Session, CadFieldContexts.Demand)
+                    )
+            );
+
+        private LispVlaObject AddPoint(LispVlaObject target, GeoPoint3 position) =>
+            AppendToBlock(target, db => WithDefaults(new DxfDBPoint(position), db));
+
+        private LispVlaObject InsertBlock(
+            LispVlaObject target,
+            GeoPoint3 position,
+            string name,
+            double xScale,
+            double yScale,
+            double zScale,
+            double rotation
+        )
+        {
+            DxfDatabase database = Document.Database;
+
+            if (string.IsNullOrEmpty(name) || !database.BlockTable.Has(name))
+            {
+                throw Automation("Key not found");
+            }
+
+            DxfBlockTableRecord source = database.BlockTable[name];
+
+            if (source.IsLayout)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            DxfBlockTableRecord destination = BlockOf(target);
+
+            if (
+                CadCommands.Places(
+                    database,
+                    source.Name,
+                    destination.Name,
+                    new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                )
+            )
+            {
+                throw Automation("Block references itself");
+            }
+
+            string sourceName = source.Name;
+            return AppendToBlock(
+                target,
+                db => WithDefaults(new DxfBlockReference(position, db.BlockTable[sourceName]), db),
+                (s, sp, insert) =>
+                {
+                    DxfBlockTableRecord liveSource = s.Database.BlockTable[sourceName];
+                    insert.ScaleFactors = new GeoVector3(xScale, yScale, zScale);
+                    insert.Rotation = rotation;
+                    CadCommands.FillInsert(s, sp ?? s.Document.ModelSpace, insert, liveSource, null);
+                }
+            );
         }
 
         private void RegisterRecordMembers()
@@ -959,47 +1285,339 @@ namespace OpenCAD2D.Lisp
             Func<LispVlaObject, bool> layer = OfInterfaces("IAcadLayer");
             DxfLayerTableRecord Layer(LispVlaObject o) => (DxfLayerTableRecord)RecordOf(o);
 
-            LispException Refused(string name) =>
-                new LispException("vla-put-" + name + ": changing a table record is not supported by OpenCAD2D yet");
-
-            Property("Color", layer, o => Layer(o).ColorIndex, LispAxType.Int, (o, v) => throw Refused("Color"));
+            Property(
+                "Color",
+                layer,
+                o => Layer(o).ColorIndex,
+                LispAxType.Int,
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetColor(Document, Layer(o).Name, (int)v))
+            );
             Property(
                 "TrueColor",
                 layer,
                 o => ColorObject(Layer(o).Color),
                 LispAxType.Object,
-                (o, v) => throw Refused("TrueColor")
+                (o, v) =>
+                {
+                    var given = (LispVlaObject)v;
+
+                    if (given.Kind != LispVlaKind.Color)
+                    {
+                        throw Mismatch();
+                    }
+
+                    EnsureLive(given);
+                    DxfColor color = ((LispAxColor)given.State).Color;
+                    RunTableEdit(() => CadLayerEditor.SetColor(Document, Layer(o).Name, color));
+                }
             );
             Property(
                 "Linetype",
                 layer,
                 o => Layer(o).LinetypeName,
                 LispAxType.String,
-                (o, v) => throw Refused("Linetype")
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetLinetype(Document, Layer(o).Name, (string)v))
             );
             Property(
                 "Lineweight",
                 layer,
                 o => (int)Layer(o).LineWeight,
                 LispAxType.Int,
-                (o, v) => throw Refused("Lineweight")
+                (o, v) =>
+                    RunTableEdit(() => CadLayerEditor.SetLineWeight(Document, Layer(o).Name, (DxfLineWeight)(int)v))
             );
-            Property("LayerOn", layer, o => !Layer(o).IsOff);
-            Property("Freeze", layer, o => Layer(o).IsFrozen);
-            Property("Lock", layer, o => Layer(o).IsLocked);
-            Property("Plottable", layer, o => Layer(o).IsPlottable);
-            Property("Description", layer, o => Layer(o).Description ?? "");
+            Property(
+                "LayerOn",
+                layer,
+                o => !Layer(o).IsOff,
+                LispAxType.Bool,
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetOn(Document, Layer(o).Name, (bool)v))
+            );
+            Property(
+                "Freeze",
+                layer,
+                o => Layer(o).IsFrozen,
+                LispAxType.Bool,
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetFrozen(Document, Layer(o).Name, (bool)v))
+            );
+            Property(
+                "Lock",
+                layer,
+                o => Layer(o).IsLocked,
+                LispAxType.Bool,
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetLocked(Document, Layer(o).Name, (bool)v))
+            );
+            Property(
+                "Plottable",
+                layer,
+                o => Layer(o).IsPlottable,
+                LispAxType.Bool,
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetPlottable(Document, Layer(o).Name, (bool)v))
+            );
+            Property(
+                "Description",
+                layer,
+                o => Layer(o).Description ?? "",
+                LispAxType.String,
+                (o, v) => RunTableEdit(() => CadLayerEditor.SetDescription(Document, Layer(o).Name, (string)v))
+            );
 
             Func<LispVlaObject, bool> style = OfInterfaces("IAcadTextStyle");
             DxfTextStyleTableRecord Style(LispVlaObject o) => (DxfTextStyleTableRecord)RecordOf(o);
-            Property("FontFile", style, o => Style(o).FileName ?? "");
-            Property("Height", style, o => Style(o).TextSize);
-            Property("Width", style, o => Style(o).XScale);
-            Property("ObliqueAngle", style, o => Style(o).ObliquingAngle);
+            Property(
+                "FontFile",
+                style,
+                o => Style(o).FileName ?? "",
+                LispAxType.String,
+                (o, v) =>
+                {
+                    string file = ((string)v ?? string.Empty).Trim();
 
-            Property("Description", OfInterfaces("IAcadLineType"), o =>
-                ((DxfLinetypeTableRecord)RecordOf(o)).AsciiDescription ?? ""
+                    if (file.Length == 0)
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
+                    ChangeTextStyle(o, s =>
+                    {
+                        s.FileName = file;
+                        s.Font = default;
+                    });
+                }
             );
+            Property(
+                "Height",
+                style,
+                o => Style(o).TextSize,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double height = NonNegative(v);
+                    ChangeTextStyle(o, s => s.Height = height);
+                }
+            );
+            Property(
+                "Width",
+                style,
+                o => Style(o).XScale,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double width = Positive(v);
+                    ChangeTextStyle(o, s => s.WidthFactor = width);
+                }
+            );
+            Property(
+                "ObliqueAngle",
+                style,
+                o => Style(o).ObliquingAngle,
+                LispAxType.Double,
+                (o, v) =>
+                {
+                    double angle = Finite(v);
+                    ChangeTextStyle(o, s => s.ObliqueAngle = angle);
+                }
+            );
+
+            Property(
+                "Description",
+                OfInterfaces("IAcadLineType"),
+                o => ((DxfLinetypeTableRecord)RecordOf(o)).AsciiDescription ?? "",
+                LispAxType.String,
+                (o, v) =>
+                {
+                    string name = RecordOf(o).Name;
+                    string description = (string)v ?? string.Empty;
+                    ApplyTableChange("Linetype", name, s =>
+                        s.Database.LinetypeTable[name].AsciiDescription = description
+                    );
+                }
+            );
+        }
+
+        private void RunTableEdit(Func<CadEditResult> edit)
+        {
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = edit();
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+        }
+
+        private void ApplyTableChange(string label, string name, Action<CadEditScope> action)
+        {
+            string failure = null;
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = Session.Apply(
+                "ACTIVEX",
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, label, null, name) },
+                s =>
+                {
+                    try
+                    {
+                        action(s);
+                    }
+                    catch (Exception exception)
+                        when (exception is ArgumentException
+                            || exception is InvalidOperationException
+                            || exception is KeyNotFoundException
+                        )
+                    {
+                        failure = exception.Message;
+                    }
+                }
+            );
+
+            if (failure != null)
+            {
+                throw Automation(failure);
+            }
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+        }
+
+        private void ChangeBlockRecord(LispVlaObject target, string label, Action<DxfBlockTableRecord> change)
+        {
+            string name = BlockOf(target).Name;
+            ApplyTableChange(label, name, s => change(s.Database.BlockTable[name]));
+        }
+
+        private void ChangeTextStyle(LispVlaObject target, Action<CadTextStyleSettings> change)
+        {
+            var style = (DxfTextStyleTableRecord)RecordOf(target);
+            CadTextStyleSettings settings = CadTextStyleSettings.Of(style);
+            change(settings);
+            RunTableEdit(() => CadTextStyleEditor.Apply(Document, style.Name, settings));
+        }
+
+        private static string ValidSymbolName(string name)
+        {
+            string trimmed = (name ?? string.Empty).Trim();
+
+            if (!CadLayerEditor.IsLayerName(trimmed))
+            {
+                throw Automation("Invalid input");
+            }
+
+            return trimmed;
+        }
+
+        private LispVlaObject AddLayer(string name)
+        {
+            string trimmed = ValidSymbolName(name);
+
+            if (!Document.Database.LayerTable.Has(trimmed))
+            {
+                RunTableEdit(() => CadLayerEditor.Add(Document, trimmed));
+            }
+
+            return WrapRecord(Document.Database.LayerTable[trimmed]);
+        }
+
+        private LispVlaObject AddBlock(GeoPoint3 origin, string name)
+        {
+            string trimmed = ValidSymbolName(name);
+            DxfBlockTable blocks = Document.Database.BlockTable;
+
+            if (blocks.Has(trimmed))
+            {
+                DxfBlockTableRecord existing = blocks[trimmed];
+
+                if (existing.IsLayout)
+                {
+                    throw Automation("Invalid argument");
+                }
+
+                // ActiveX reference (unmeasured in AutoCAD GUI): Blocks.Add on an existing name returns that block unchanged.
+                return WrapRecord(existing);
+            }
+
+            ApplyTableChange("New block", trimmed, s =>
+                s.Database.BlockTable.Add(new DxfBlockTableRecord { Name = trimmed, Origin = origin })
+            );
+            return WrapRecord(Document.Database.BlockTable[trimmed]);
+        }
+
+        private LispVlaObject AddTextStyle(string name)
+        {
+            string trimmed = ValidSymbolName(name);
+
+            if (!Document.Database.TextStyleTable.Has(trimmed))
+            {
+                RunTableEdit(() => CadTextStyleEditor.Add(Document, trimmed, null));
+            }
+
+            return WrapRecord(Document.Database.TextStyleTable[trimmed]);
+        }
+
+        private LispVlaObject AddLinetype(string name)
+        {
+            string trimmed = ValidSymbolName(name);
+
+            if (
+                string.Equals(trimmed, "ByLayer", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(trimmed, "ByBlock", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                throw Automation("Invalid input");
+            }
+
+            if (!Document.Database.LinetypeTable.Has(trimmed))
+            {
+                ApplyTableChange("New linetype", trimmed, s =>
+                    s.Database.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = trimmed })
+                );
+            }
+
+            return WrapRecord(Document.Database.LinetypeTable[trimmed]);
+        }
+
+        private LispVlaObject AddDimStyle(string name)
+        {
+            string trimmed = ValidSymbolName(name);
+
+            if (trimmed.IndexOf('$') >= 0)
+            {
+                throw Automation("Invalid input");
+            }
+
+            if (!Document.Database.DimStyleTable.Has(trimmed))
+            {
+                DxfDatabase database = Document.Database;
+                string source =
+                    !string.IsNullOrEmpty(database.Dimstyle) && database.DimStyleTable.Has(database.Dimstyle)
+                        ? database.Dimstyle
+                        : null;
+
+                if (source == null)
+                {
+                    foreach (DxfDimStyleTableRecord candidate in database.DimStyleTable)
+                    {
+                        source = candidate.Name;
+                        break;
+                    }
+                }
+
+                if (source != null)
+                {
+                    RunTableEdit(() => CadDimStyleEditor.Add(Document, trimmed, source, null));
+                }
+                else
+                {
+                    ApplyTableChange("New dimension style", trimmed, s =>
+                        s.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = trimmed })
+                    );
+                }
+            }
+
+            return WrapRecord(Document.Database.DimStyleTable[trimmed]);
         }
 
         private void RegisterSetMembers()

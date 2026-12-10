@@ -235,7 +235,7 @@ namespace OpenCAD2D.Lisp
         /// open, in its own plane (probe a4: 55.9017 for three vertices in a tilted plane; the spline's is ours, as AutoCAD was not
         /// asked, and good to a millionth of the area). Returns null for rays, xlines, non-planar 3D curves, or degenerate curves.
         /// </summary>
-        private static double? AreaOf(DxfCurve curve)
+        internal static double? AreaOf(DxfCurve curve)
         {
             if (curve is DxfRay || curve is DxfXline)
             {
@@ -302,7 +302,7 @@ namespace OpenCAD2D.Lisp
         /// Whether the curve lies in one plane. The class of a spline reads a flag of its record that a spline made by the SPLINE
         /// command does not carry, so a spline is judged by its control points.
         /// </summary>
-        private static bool IsPlanarCurve(DxfCurve curve)
+        internal static bool IsPlanarCurve(DxfCurve curve)
         {
             if (!(curve is DxfSpline spline))
             {

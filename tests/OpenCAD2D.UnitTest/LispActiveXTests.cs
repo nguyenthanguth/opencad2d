@@ -465,21 +465,18 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ALayerIsReadOnly_AndAPutOfAnEntityPropertyOnItIsRefused()
+        public void ALayerIsWritable_AndInvalidLayerValuesAreRefused()
         {
             CadCommandSession session = Loaded();
             Value(session, "(setq lay (vla-Item (vla-get-Layers doc) \"Steel\"))");
 
-            // ours: D225 (the Part C rule: refused, never ignored); the record-only setters are not defined (D229).
-            Assert.Equal(
-                "vla-put-Color: changing a table record is not supported by OpenCAD2D yet",
-                Error(session, "(vla-put-Color lay 5)")
-            );
-            Assert.Equal("nil", Value(session, "(type vla-put-LayerOn)"));
-            Assert.Equal(
-                "ActiveX Server returned an error: Type mismatch",
-                Error(session, "(vlax-put-property lay 'LayerOn :vlax-false)")
-            );
+            // ActiveX reference (IAcadLayer properties are [RW], confirmed by Interop reflection; out-of-range error wording is OpenCAD2D's own choice).
+            Assert.Equal("nil", Value(session, "(vla-put-Color lay 5)"));
+            Assert.Equal("5", Value(session, "(vla-get-Color lay)"));
+            Assert.Equal("SUBR", Value(session, "(type vla-put-LayerOn)"));
+            Assert.Equal("nil", Value(session, "(vlax-put-property lay 'LayerOn :vlax-false)"));
+            Assert.Equal(":vlax-false", Value(session, "(vla-get-LayerOn lay)"));
+            Assert.Equal("Automation Error. A layer's colour is 1 to 255.", Error(session, "(vla-put-Color lay 256)"));
         }
 
         [Fact]

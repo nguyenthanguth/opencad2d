@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -513,11 +514,57 @@ namespace OpenCAD2D.Lisp
             );
 
             Method("Delete", entity, 0, NoParameters, (o, a) => Delete(o));
+            Method("Erase", entity, 0, NoParameters, (o, a) => Delete(o));
             Method("Update", entity, 0, NoParameters, (o, a) => null);
             Method("Highlight", entity, 1, new[] { LispAxType.Bool }, (o, a) => null);
             Method("GetBoundingBox", entity, 2, new[] { LispAxType.Symbol, LispAxType.Symbol }, (o, a) =>
                 BoundingBox(o, (LispSymbol)a[0], (LispSymbol)a[1])
             );
+            Method("Move", entity, 2, new[] { LispAxType.Point, LispAxType.Point }, (o, a) =>
+                MoveEntity(o, ToPoint(a[0]), ToPoint(a[1]))
+            );
+            Method("Copy", entity, 0, NoParameters, (o, a) => CopyEntity(o));
+            Method("Rotate", entity, 2, new[] { LispAxType.Point, LispAxType.Double }, (o, a) =>
+                RotateEntity(o, ToPoint(a[0]), Finite(a[1]))
+            );
+            Method("ScaleEntity", entity, 2, new[] { LispAxType.Point, LispAxType.Double }, (o, a) =>
+                ScaleEntity(o, ToPoint(a[0]), Positive(a[1]))
+            );
+            Method("Mirror", entity, 2, new[] { LispAxType.Point, LispAxType.Point }, (o, a) =>
+                MirrorEntity(o, ToPoint(a[0]), ToPoint(a[1]))
+            );
+            Method("TransformBy", entity, 1, new[] { LispAxType.Matrix }, (o, a) =>
+                TransformEntity(o, (GeoTransform3)a[0], "Transform", null)
+            );
+            Method("IntersectWith", entity, 2, new[] { LispAxType.Object, LispAxType.Int }, (o, a) =>
+                IntersectEntity(o, (LispVlaObject)a[0], (int)a[1])
+            );
+
+            Func<LispVlaObject, bool> offsettable = OfInterfaces(
+                "IAcadArc",
+                "IAcadCircle",
+                "IAcadEllipse",
+                "IAcadLine",
+                "IAcadLWPolyline",
+                "IAcadPolyline",
+                "IAcadSpline",
+                "IAcadXline"
+            );
+            Method("Offset", offsettable, 1, new[] { LispAxType.Double }, (o, a) =>
+                OffsetEntity(o, NonZeroFinite(a[0]))
+            );
+
+            Func<LispVlaObject, bool> explodable = OfInterfaces(
+                "IAcad3DPolyline",
+                "IAcadBlockReference",
+                "IAcadExternalReference",
+                "IAcadLWPolyline",
+                "IAcadMInsertBlock",
+                "IAcadPolygonMesh",
+                "IAcadPolyline",
+                "IAcadRegion"
+            );
+            Method("Explode", explodable, 0, NoParameters, (o, a) => ExplodeEntity(o));
         }
 
         private string HandleOf(LispVlaObject target) =>
@@ -625,6 +672,404 @@ namespace OpenCAD2D.Lisp
             || entity is DxfBlockReference
             || entity is DxfDimension
             || entity is DxfMLeader;
+
+        #endregion
+
+        #region Entity transforms, offset, explode and intersect
+
+        private static GeoTransform3 MatrixFrom(object value, object held, bool legacy)
+        {
+            var matrix = new double[4, 4];
+
+            if (held is LispSafeArray array)
+            {
+                if (
+                    array.Rank != 2
+                    || array.Upper[0] - array.Lower[0] + 1 != 4
+                    || array.Upper[1] - array.Lower[1] + 1 != 4
+                )
+                {
+                    throw Automation("Invalid argument");
+                }
+
+                for (int r = 0; r < 4; r++)
+                {
+                    for (int c = 0; c < 4; c++)
+                    {
+                        matrix[r, c] = FiniteNumber(array.Items[r * 4 + c]);
+                    }
+                }
+            }
+            else if (held is LispCons)
+            {
+                if (!legacy)
+                {
+                    throw new LispException(
+                        "lisp value has no coercion to VARIANT with this type:  " + LispInterpreter.Print(value, true)
+                    );
+                }
+
+                List<object> rows = ProperListOrMismatch(held);
+
+                if (rows.Count != 4)
+                {
+                    throw Automation("Invalid argument");
+                }
+
+                for (int r = 0; r < 4; r++)
+                {
+                    List<object> cols = ProperListOrMismatch(rows[r]);
+
+                    if (cols.Count != 4)
+                    {
+                        throw Automation("Invalid argument");
+                    }
+
+                    for (int c = 0; c < 4; c++)
+                    {
+                        matrix[r, c] = FiniteNumber(cols[c]);
+                    }
+                }
+            }
+            else
+            {
+                throw Mismatch();
+            }
+
+            try
+            {
+                return new GeoTransform3(matrix);
+            }
+            catch (ArgumentException exception)
+            {
+                throw Automation(exception.Message);
+            }
+        }
+
+        private static double FiniteNumber(object raw)
+        {
+            object item = raw is LispVariant inner ? inner.Value : raw;
+            double value =
+                item is double real ? real
+                : item is int whole ? whole
+                : throw Mismatch();
+
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                throw Automation("Invalid argument");
+            }
+
+            return value;
+        }
+
+        private void ApplyPlan(CadEditPlan plan)
+        {
+            string failure = null;
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = Session.Apply("ACTIVEX", plan.Planned, s =>
+            {
+                try
+                {
+                    plan.Write(s);
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    failure = exception.Message;
+                }
+            });
+
+            if (failure != null)
+            {
+                throw Automation(failure);
+            }
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+        }
+
+        private object MoveEntity(LispVlaObject target, GeoPoint3 from, GeoPoint3 to)
+        {
+            var displacement = new GeoVector3(to.X - from.X, to.Y - from.Y, to.Z - from.Z);
+            return TransformEntity(
+                target,
+                GeoTransform3.Translation(displacement),
+                "Move",
+                CadCommands.Values(displacement.X, displacement.Y)
+            );
+        }
+
+        private object RotateEntity(LispVlaObject target, GeoPoint3 basePoint, double angle) =>
+            TransformEntity(
+                target,
+                CadEdits.Rotation(new GeoPoint2(basePoint.X, basePoint.Y), angle),
+                "Rotate",
+                CadCommands.Values(basePoint.X, basePoint.Y, angle)
+            );
+
+        private object ScaleEntity(LispVlaObject target, GeoPoint3 basePoint, double factor) =>
+            TransformEntity(
+                target,
+                GeoTransform3.Scaling(basePoint, factor),
+                "Scale",
+                CadCommands.Values(basePoint.X, basePoint.Y, factor)
+            );
+
+        private object TransformEntity(LispVlaObject target, GeoTransform3 transform, string how, string value)
+        {
+            DxfItem item = ItemOf(target);
+            RefuseLocked(item);
+
+            if (Document.FindSpace(item.Handle) != null)
+            {
+                ApplyPlan(CadEdits.Transform(new[] { item.Handle }, transform, copy: false, how: how, value: value));
+                return null;
+            }
+
+            ChangeEntity(target, how, e => e.TransformBy(transform));
+            return null;
+        }
+
+        private DxfBlockTableRecord OwnerBlockOf(LispVlaObject target)
+        {
+            string ownerHandle = OwnerHandleOf(target);
+            return string.IsNullOrEmpty(ownerHandle) ? null : FindRecord(ownerHandle) as DxfBlockTableRecord;
+        }
+
+        private List<LispVlaObject> AppendEntitiesToOwner(
+            LispVlaObject ownerSource,
+            IReadOnlyList<DxfEntity> entities,
+            Action<CadEditScope, DxfEntity> afterAppend = null
+        )
+        {
+            DxfItem item = ItemOf(ownerSource);
+            CadSpace space = Document.FindSpace(item.Handle);
+            DxfBlockTableRecord block = space != null ? space.Block : OwnerBlockOf(ownerSource);
+
+            if (block == null)
+            {
+                throw Automation("Invalid owner");
+            }
+
+            string blockName = block.Name;
+            var addedHandles = new List<string>(entities.Count);
+            Session.OpenLispStep();
+            Session.HoldLispStep();
+            CadEditResult result = Session.Apply(
+                "ACTIVEX",
+                space == null
+                    ? new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) }
+                    : null,
+                s =>
+                {
+                    DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
+                    CadSpace liveSpace = SpaceOfBlock(s.Document, liveBlock);
+
+                    foreach (DxfEntity piece in entities)
+                    {
+                        if (liveSpace != null)
+                        {
+                            s.Append(liveSpace, piece);
+                        }
+                        else
+                        {
+                            liveBlock.AppendEntity(piece);
+                        }
+
+                        afterAppend?.Invoke(s, piece);
+                        addedHandles.Add(piece.Handle);
+                    }
+                }
+            );
+
+            if (!result.Succeeded)
+            {
+                throw Automation(result.Message);
+            }
+
+            var wrapped = new List<LispVlaObject>(addedHandles.Count);
+
+            foreach (string handle in addedHandles)
+            {
+                wrapped.Add(WrapEntity(LispDrawing.FindItem(Document, handle)));
+            }
+
+            return wrapped;
+        }
+
+        private LispVlaObject CopyEntity(LispVlaObject target)
+        {
+            DxfItem item = ItemOf(target);
+
+            if (Document.FindSpace(item.Handle) != null)
+            {
+                CadEditPlan plan = CadEdits.Transform(new[] { item.Handle }, GeoTransform3.Identity, copy: true);
+                ApplyPlan(plan);
+                return WrapEntity(LispDrawing.FindItem(Document, plan.Copies[0]));
+            }
+
+            DxfEntity clone = EntityOf(target).Clone();
+            return AppendEntitiesToOwner(target, new[] { clone })[0];
+        }
+
+        private LispVlaObject MirrorEntity(LispVlaObject target, GeoPoint3 first, GeoPoint3 second)
+        {
+            DxfItem item = ItemOf(target);
+            var a = new GeoPoint2(first.X, first.Y);
+            var b = new GeoPoint2(second.X, second.Y);
+            GeoTransform3 mirror = CadEdits.MirrorAcross(a, b, Session.Tolerance);
+
+            if (mirror == null)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            if (Document.FindSpace(item.Handle) != null)
+            {
+                CadEditPlan plan = CadEdits.Mirror(Session, new[] { item.Handle }, a, b, eraseSource: false);
+                ApplyPlan(plan);
+                return WrapEntity(LispDrawing.FindItem(Document, plan.Copies[0]));
+            }
+
+            DxfEntity source = EntityOf(target);
+            CadCommands.ReadableMirror kept;
+
+            using (source is DxfDBText || source is DxfBlockReference ? Measuring() : null)
+            {
+                kept = CadCommands.MirrorReadable(Session, mirror)(source);
+            }
+
+            GeoTransform3 applied = kept?.Transform ?? mirror;
+            DxfEntity copy;
+
+            using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
+            {
+                copy = source.GetTransformedCopy(applied);
+            }
+
+            return AppendEntitiesToOwner(target, new[] { copy }, (s, added) =>
+            {
+                kept?.Finish(added);
+
+                if (kept == null)
+                {
+                    var redraw = new List<DxfDimension>();
+                    CadCommands.CollectTurnedDimension(added, applied, Tolerance.Default, redraw);
+                    CadCommands.RedrawDimensions(s.Database, redraw);
+                }
+            })[0];
+        }
+
+        private LispVariant OffsetEntity(LispVlaObject target, double distance)
+        {
+            if (!(EntityOf(target) is DxfCurve curve))
+            {
+                throw Automation(CadEdits.CannotOffset);
+            }
+
+            IReadOnlyList<DxfCurve> made;
+
+            try
+            {
+                made = curve.GetOffsetCurves(distance);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                throw Automation(CadEdits.CannotOffset);
+            }
+
+            if (made == null || made.Count == 0)
+            {
+                throw Automation(CadEdits.CannotOffset);
+            }
+
+            List<DxfCurve> copies = CadCommands.OffsetCopies(made, null);
+            var entities = new List<DxfEntity>(copies.Count);
+
+            foreach (DxfCurve copy in copies)
+            {
+                entities.Add(copy);
+            }
+
+            return LispVariant.OfArray(LispSafeArray.Objects(AppendEntitiesToOwner(target, entities)));
+        }
+
+        private LispVariant ExplodeEntity(LispVlaObject target)
+        {
+            DxfEntity source = EntityOf(target);
+            IReadOnlyList<DxfEntity> pieces;
+
+            try
+            {
+                pieces = source.Explode();
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                throw Automation(exception.Message);
+            }
+
+            if (pieces == null || pieces.Count == 0)
+            {
+                throw Automation("Cannot explode that object.");
+            }
+
+            return LispVariant.OfArray(LispSafeArray.Objects(AppendEntitiesToOwner(target, pieces)));
+        }
+
+        private LispVariant IntersectEntity(LispVlaObject target, LispVlaObject other, int option)
+        {
+            if (other.Kind != LispVlaKind.Entity)
+            {
+                throw Mismatch();
+            }
+
+            EnsureLive(other);
+
+            if (option < 0 || option > 3)
+            {
+                throw Automation("Invalid argument");
+            }
+
+            IReadOnlyList<GeoPoint3> points;
+
+            try
+            {
+                points = EntityOf(target).IntersectWith(EntityOf(other), (DxfIntersect)option);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is InvalidOperationException
+                    || exception is NotSupportedException
+                )
+            {
+                throw Automation(exception.Message);
+            }
+
+            var coords = new double[points.Count * 3];
+
+            for (int i = 0; i < points.Count; i++)
+            {
+                coords[3 * i] = points[i].X + 0.0;
+                coords[3 * i + 1] = points[i].Y + 0.0;
+                coords[3 * i + 2] = points[i].Z + 0.0;
+            }
+
+            return LispVariant.OfArray(LispSafeArray.Doubles(coords));
+        }
 
         #endregion
     }
