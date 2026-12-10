@@ -2166,7 +2166,7 @@ axis measured alone, (100, -40) to (110, -40) for a point moved by (10, 5); an a
 the vertex and at the same share of the angle. Erasing tied objects, or moving/stretching/grip-dragging a dimension off one
 or more tied origins, drops only the affected ties (keeping any remaining origins tied) and writes `Dimension disassociated.`
 when no ties remain, `Dimension extension disassociated.` when one drops while others remain, or `<N> dimension extensions disassociated.`
-when several drop while others remain (matching AutoCAD 2021; when triggered by AutoLISP `entmod`, the notice prints after the idle `Command:` prompt once evaluation finishes, or after the active command ends if evaluated at a command prompt). Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
+when several drop while others remain (matching AutoCAD 2021; when triggered by AutoLISP `entmod`, the notice prints after the idle `Command:` prompt once evaluation finishes, or after the active command's next prompt if evaluated at a command prompt). Under `DIMASSOC 0`, dimension creation commands (`DIMLINEAR`,
 `DIMALIGNED`, `DIMRADIUS`, `DIMDIAMETER`, `DIMJOGGED`, `DIMANGULAR`, `DIMARC`, `DIMORDINATE`, `DIMCONTINUE` and
 `DIMBASELINE`) prompt `Enter dimension text <...>:` (plus `Enter text location (or press ENTER):` on `DIMANGULAR` and
 `DIMARC`, keeping the measured sector or arc span from the dimension-line point while taking the radius and text position from the text location—drawing one whole arc when the text falls outside—and omitting `Dimension text = ...`) and insert exploded entities directly into the current space on `DIMLAYER`

@@ -465,7 +465,9 @@ namespace OpenCAD2D
             }
 
             // At the prompt of a command the value answers it, with no echo of its own: the line above was the echo.
-            return !result.Failed && FeedLispAnswer(result.Value);
+            bool took = !result.Failed && FeedLispAnswer(result.Value);
+            FlushDeferredLispNoticesAfterPrompt();
+            return took;
         }
 
         /// <summary>

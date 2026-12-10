@@ -130,8 +130,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Holds edit notices produced inside an AutoLISP call (such as <c>entmod</c>) so they are written to the command
-        /// history after the idle <c>Command:</c> prompt once the LISP evaluation finishes (or after the active command
-        /// ends if evaluated at a command prompt), matching AutoCAD 2021.
+        /// history after the idle <c>Command:</c> prompt once the LISP evaluation finishes (or after the active command's
+        /// next prompt when evaluated at a command prompt), matching AutoCAD 2021.
         /// </summary>
         internal void DeferLispNotices(IReadOnlyList<string> notices)
         {
@@ -144,28 +144,39 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes and clears any notices held by <see cref="DeferLispNotices"/> once no command or waiting LISP evaluation
-        /// is active; when <paramref name="afterCommandPrompt"/> is true, writes the idle <c>Command:</c> line first as
-        /// AutoCAD 2021 does after an AutoLISP evaluation returns.
+        /// Writes and clears any notices held by <see cref="DeferLispNotices"/> once no LISP command feed or wait is
+        /// active; when <paramref name="promptLine"/> is non-null, writes that prompt line first (the idle <c>Command:</c>
+        /// line, or an active command's next prompt), matching AutoCAD 2021.
         /// </summary>
-        private void FlushDeferredLispNotices(bool afterCommandPrompt)
+        private bool FlushDeferredLispNotices(string promptLine)
         {
-            if (_deferredLispNotices.Count == 0 || _lispFeeding || IsLispWaiting || Current != null || Prompt != null)
+            if (_deferredLispNotices.Count == 0 || _lispFeeding || IsLispWaiting)
             {
-                return;
+                return false;
             }
 
             string[] held = _deferredLispNotices.ToArray();
             _deferredLispNotices.Clear();
 
-            if (afterCommandPrompt)
+            if (promptLine != null)
             {
-                Write("Command:");
+                Write(promptLine);
             }
 
             foreach (string notice in held)
             {
                 Write(notice);
+            }
+
+            return true;
+        }
+
+        /// <summary>Flushes deferred notices after the active command's next prompt, notifying listeners if any were written.</summary>
+        private void FlushDeferredLispNoticesAfterPrompt()
+        {
+            if (Prompt != null && FlushDeferredLispNotices(Prompt.Text))
+            {
+                Changed();
             }
         }
 
@@ -339,7 +350,11 @@ namespace OpenCAD2D
 
             finished?.Invoke(result);
             CloseLispStep();
-            FlushDeferredLispNotices(afterCommandPrompt: true);
+
+            if (Current == null && Prompt == null)
+            {
+                FlushDeferredLispNotices("Command:");
+            }
         }
 
         /// <summary>

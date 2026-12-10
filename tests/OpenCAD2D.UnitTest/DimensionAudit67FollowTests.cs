@@ -1060,7 +1060,8 @@ namespace OpenCAD2D.UnitTest
             List<string> cCmdLines = CaptureOutput(session, () => Run(session, "testem"));
             Assert.Equal(new[] { "Command: testem", "Command:", "Dimension disassociated." }, cCmdLines);
 
-            // 5. entmod typed at an active command's prompt holds the notice until that command ends.
+            // 5a. entmod typed at an active command's prompt prints after that command's next prompt, before the next input
+            // (AutoCAD 2021: Specify next point or [Undo]: / Dimension disassociated. before 20,0).
             Run(session, "CIRCLE", P(90, 20), "5");
             Run(session, "DIMDIAMETER", P(90, 25), P(90, 30));
             Run(session, "(setq dd4 (entlast) dld4 (entget dd4))");
@@ -1071,27 +1072,83 @@ namespace OpenCAD2D.UnitTest
                 "0,0",
                 "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld4))) (assoc 15 dld4) dld4)) '(10.0 0.0 0.0))"
             );
-            Assert.DoesNotContain("Dimension disassociated.", session.History.Skip(beforeLine));
-            Run(session, Enter);
+            List<string> lineMid = session.History.Skip(beforeLine).ToList();
+            int midVal = lineMid.FindIndex(l => l == "(10.0 0.0 0.0)");
+            int midPrompt = lineMid.FindIndex(midVal + 1, l => l == "Specify next point or [Undo]:");
+            int midNotice = lineMid.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(midVal >= 0, "Expected LISP point return value in LINE history.");
+            Assert.Equal(midVal + 1, midPrompt);
+            Assert.Equal(midPrompt + 1, midNotice);
+            Run(session, "20,0", "30,0", Enter);
             List<string> lineLines = session.History.Skip(beforeLine).ToList();
-            Assert.Equal("Dimension disassociated.", lineLines[lineLines.Count - 1]);
-            Assert.DoesNotContain("Command:", lineLines);
+            int nextPtIndex = lineLines.FindIndex(l => l == "Specify next point or [Undo]: 20,0");
+            Assert.True(nextPtIndex > midNotice, "Expected 'Dimension disassociated.' before next point '20,0'.");
             Assert.Single(lineLines, l => l == "Dimension disassociated.");
 
-            // 6. Associative hatch boundary opened by entmod on one boundary line.
-            Run(session, "LINE", P(100, 0), P(120, 0), Enter);
-            Run(session, "LINE", P(120, 0), P(120, 20), Enter);
-            Run(session, "LINE", P(120, 20), P(100, 20), Enter);
-            Run(session, "LINE", P(100, 20), P(100, 0), Enter);
-            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, P(110, 10), Enter);
+            // 5b. getpoint wait with entmod inside LINE holds notice during Pick:, then prints after LINE's next prompt, before 20,10.
+            Run(session, "CIRCLE", P(120, 20), "5");
+            Run(session, "DIMDIAMETER", P(120, 25), P(120, 30));
+            Run(session, "(setq dd5 (entlast) dld5 (entget dd5))");
+            int beforeWaitLine = session.History.Count;
+            Run(
+                session,
+                "LINE",
+                "0,10",
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld5))) (assoc 15 dld5) dld5)) (getpoint \"\\nPick: \"))"
+            );
+            Assert.DoesNotContain("Dimension disassociated.", session.History.Skip(beforeWaitLine));
+            Run(session, "10,10");
+            List<string> waitLineMid = session.History.Skip(beforeWaitLine).ToList();
+            int wlVal = waitLineMid.FindIndex(l => l == "(10.0 10.0 0.0)");
+            int wlPrompt = waitLineMid.FindIndex(wlVal + 1, l => l == "Specify next point or [Undo]:");
+            int wlNotice = waitLineMid.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(wlVal >= 0, "Expected getpoint return value in LINE history.");
+            Assert.Equal(wlVal + 1, wlPrompt);
+            Assert.Equal(wlPrompt + 1, wlNotice);
+            Run(session, "20,10", "30,10", Enter);
+            List<string> waitLineAll = session.History.Skip(beforeWaitLine).ToList();
+            int wlNextPt = waitLineAll.FindIndex(l => l == "Specify next point or [Undo]: 20,10");
+            Assert.True(wlNextPt > wlNotice, "Expected 'Dimension disassociated.' before '20,10'.");
+            Assert.Single(waitLineAll, l => l == "Dimension disassociated.");
+
+            // 5c. entmod at LINE prompt followed by _U prints after LINE's next prompt, before _U.
+            Run(session, "CIRCLE", P(150, 20), "5");
+            Run(session, "DIMDIAMETER", P(150, 25), P(150, 30));
+            Run(session, "(setq dd6 (entlast) dld6 (entget dd6))");
+            int beforeUndoLine = session.History.Count;
+            Run(
+                session,
+                "LINE",
+                "0,20",
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld6))) (assoc 15 dld6) dld6)) '(10.0 20.0 0.0))",
+                "_U",
+                "15,20",
+                Enter
+            );
+            List<string> undoLineAll = session.History.Skip(beforeUndoLine).ToList();
+            int ulVal = undoLineAll.FindIndex(l => l == "(10.0 20.0 0.0)");
+            int ulPrompt = undoLineAll.FindIndex(ulVal + 1, l => l == "Specify next point or [Undo]:");
+            int ulNotice = undoLineAll.FindIndex(l => l == "Dimension disassociated.");
+            int ulUndo = undoLineAll.FindIndex(l => l == "Specify next point or [Undo]: _U");
+            Assert.True(ulVal >= 0, "Expected LISP return value in LINE/_U history.");
+            Assert.Equal(ulVal + 1, ulPrompt);
+            Assert.Equal(ulPrompt + 1, ulNotice);
+            Assert.Equal(ulNotice + 1, ulUndo);
+            Assert.Single(undoLineAll, l => l == "Dimension disassociated.");
+
+            // 6. Associative hatch on a closed LWPOLYLINE opened by entmod (70 . 0): AutoCAD 2021 drops associativity
+            // (71: 1 -> 0) and writes "Command:" followed by "Hatch boundary associativity removed.".
+            Run(session, "RECTANG", "100,0", "120,20");
+            string rectHandle = All<DxfPolyline>(document.ModelSpace).Last().Handle;
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { rectHandle }, Enter, Enter);
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.True(hatch.Associative);
-            string edgeHandle = All<DxfLine>(document.ModelSpace).Last().Handle;
-            Run(session, $"(setq el (entget (handent \"{edgeHandle}\")))");
+            Run(session, $"(setq rl (entget (handent \"{rectHandle}\")))");
 
             List<string> hatchLines = CaptureOutput(session, () =>
-                Run(session, "(entmod (subst '(11 150.0 50.0 0.0) (assoc 11 el) el))")
+                Run(session, "(entmod (subst '(70 . 0) (assoc 70 rl) rl))")
             );
+            Assert.False(hatch.Associative);
             int hatchListIndex = hatchLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
             int hatchCommandIndex = hatchLines.FindIndex(hatchListIndex + 1, l => l == "Command:");
             int hatchNoticeIndex = hatchLines.FindIndex(l => l == "Hatch boundary associativity removed.");

@@ -913,6 +913,14 @@ namespace OpenCAD2D
                 if (found.Count == 1)
                 {
                     CadBoundaryLoop loop = found[0];
+
+                    // Opening a previously closed polyline boundary (e.g. entmod 70 = 0) drops hatch associativity,
+                    // matching AutoCAD 2021.
+                    if (loop.IsOpen && (flags & DxfHatchLoopTypes.NotClosed) == 0)
+                    {
+                        return null;
+                    }
+
                     loop.Flags = flags;
                     loop.Selected = !wasPolyline;
                     return loop;

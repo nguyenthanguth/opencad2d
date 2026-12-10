@@ -2963,7 +2963,7 @@ namespace OpenCAD2D
                 Document.Selection.Clear();
             }
 
-            FlushDeferredLispNotices(afterCommandPrompt: wasLispWait);
+            FlushDeferredLispNotices(wasLispWait ? "Command:" : null);
             Changed();
             RaiseCommandEnds(ended, outcome);
             RunQueuedScript(outcome);
