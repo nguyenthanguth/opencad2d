@@ -1849,9 +1849,12 @@ that holds a safearray of three doubles. `(type v)` of either is the symbol `VAR
 as AutoCAD prints it, and a value prints as `#<variant 3 5>` (the type number, then the value), as `#<variant 1 ...>` for
 `vlax-vbNull`, as `#<variant 8197 ...>` for an array and `#<safearray...>` for a safearray. Doubles and singles follow OLE
 formatting: fixed-point up to 15 (double) or 7 (single) integer or fractional digits (`0.00001` and `1e-15` stay decimal;
-`1.5e-15`, `1e-16` and `1e15` use `E`). `equal` compares type and value exactly (ignoring its fuzz argument inside variants
-and safearrays) and distinguishes released VLA-OBJECTs and distinct `IAcadAcCmColor` copies; `eq` compares identity. The
-types are numbers, and `vlax-vbArray`, 8192, is added to the type of an element: 8197 is an array of doubles.
+`1.5e-15`, `1e-16` and `1e15` use `E`). `equal` compares scalar variants and safearrays by type and exact value (ignoring
+its fuzz argument, as in AutoCAD 2021); AutoCAD 2021 returns `T` for two array variants of the same type whatever they hold,
+and stops with an access violation on `vlax-vbVariant` arrays, whereas OpenCAD2D compares their elements exactly. On
+VLA-OBJECTs, `equal` distinguishes released objects from live ones and distinct `IAcadAcCmColor` copies from one another
+(unmeasured in AutoCAD GUI; follows COM pointer identity); `eq` compares identity. The types are numbers, and `vlax-vbArray`,
+8192, is added to the type of an element: 8197 is an array of doubles.
 
 | Constant | Type | Constant | Type |
 |---|---|---|---|

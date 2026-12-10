@@ -96,6 +96,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row10_EqualOnVlaObjects_DistinguishesTrueColorCopiesAndReleasedObjects()
         {
+            // Follows COM pointer identity (unmeasured in AutoCAD GUI; accoreconsole has no VLA-OBJECTs).
             CadCommandSession session = DrawnSession();
             session.Feed("(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (62 . 1)))");
             session.Feed("(setq eRed (entlast) redObj (vlax-ename->vla-object eRed))");
@@ -184,6 +185,26 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Out(expression));
         }
 
+        [Fact]
+        public void Row14_MakeVariantAndChangeType_VlaObjectToEmptyOrNull_FollowsOleVariantChangeType()
+        {
+            // Follows OLE VariantChangeType (accoreconsole has no VLA-OBJECTs, so not measured in AutoCAD).
+            LispInterpreter lisp = Loaded();
+            lisp.SetValue("o", new LispVlaObject(LispVlaKind.Entity, "IAcadLine", "2A"));
+
+            Assert.Equal("#<variant 0 >", lisp.Run("(vlax-make-variant o vlax-vbEmpty)").Output);
+            Assert.Equal("#<variant 1 ...>", lisp.Run("(vlax-make-variant o vlax-vbNull)").Output);
+            Assert.Equal(
+                "#<variant 0 >",
+                lisp.Run("(vlax-variant-change-type (vlax-make-variant o) vlax-vbEmpty)").Output
+            );
+            Assert.Equal(
+                "#<variant 1 ...>",
+                lisp.Run("(vlax-variant-change-type (vlax-make-variant o) vlax-vbNull)").Output
+            );
+            Assert.Equal("nil", lisp.Run("(vlax-variant-change-type (vlax-make-variant o) vlax-vbString)").Output);
+        }
+
         #endregion
 
         #region Row 15: TryBoolean rejects whitespace around True/False
@@ -252,6 +273,14 @@ namespace OpenCAD2D.UnitTest
         [InlineData(
             "(vlax-variant-value (vlax-variant-change-type (vlax-make-variant 1e-7 vlax-vbSingle) vlax-vbString))",
             "\"0.0000001\""
+        )]
+        [InlineData(
+            "(vlax-safearray->list (vlax-safearray-fill (vlax-make-safearray vlax-vbString '(0 . 0)) (list (vlax-make-variant 0.1 vlax-vbSingle))))",
+            "(\"0.1\")"
+        )]
+        [InlineData(
+            "(vlax-safearray->list (progn (setq a (vlax-make-safearray vlax-vbString '(0 . 0))) (vlax-safearray-put-element a 0 (vlax-make-variant 0.1 vlax-vbSingle)) a))",
+            "(\"0.1\")"
         )]
         public void Row16_VariantPrinting_MatchesAutoCad2021NullAndDecimalThresholds(string expression, string expected)
         {
@@ -368,6 +397,9 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(vlax-make-variant \"1,000\" vlax-vbLong)", "#<variant 3 1000>")]
         [InlineData("(vlax-make-variant \"1,000\" vlax-vbInteger)", "#<variant 2 1000>")]
         [InlineData("(vlax-make-variant \"1,000.5\" vlax-vbDouble)", "#<variant 5 1000.5>")]
+        [InlineData("(vlax-make-variant \"1.2,3\" vlax-vbDouble)", "#<variant 5 1.23>")]
+        [InlineData("(vlax-make-variant \"1,,0\" vlax-vbDouble)", "#<variant 5 10>")]
+        [InlineData("(vlax-make-variant \"1,\" vlax-vbDouble)", "#<variant 5 1>")]
         [InlineData("(vlax-make-variant \"1,234,567\" vlax-vbLong)", "#<variant 3 1234567>")]
         [InlineData("(vlax-make-variant \"1,000\" vlax-vbBoolean)", "#<variant 11 -1>")]
         [InlineData(

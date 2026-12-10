@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Text;
 
 namespace OpenCAD2D.Lisp
 {
@@ -124,12 +125,7 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            if (
-                variant.Type == Null
-                || variant.Value is LispSafeArray
-                || variant.Value is LispVlaObject
-                || variant.Type >= 8192
-            )
+            if (variant.Type == Null || variant.Value is LispSafeArray || variant.Type >= 8192)
             {
                 return false;
             }
@@ -138,6 +134,11 @@ namespace OpenCAD2D.Lisp
             {
                 result = Scalar(type, null);
                 return true;
+            }
+
+            if (variant.Value is LispVlaObject)
+            {
+                return false;
             }
 
             if (variant.Type == Single && type == String)
@@ -326,24 +327,58 @@ namespace OpenCAD2D.Lisp
 
         private static bool TryParseDecimal(string text, out double number)
         {
-            const NumberStyles style = NumberStyles.Float | NumberStyles.AllowThousands;
+            string cleaned = StripGroupCommas(text);
 
-            if (double.TryParse(text, style, CultureInfo.InvariantCulture, out number))
+            if (double.TryParse(cleaned, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
             {
                 return !double.IsNaN(number) && !double.IsInfinity(number);
             }
 
-            if ((text.IndexOf('d') >= 0 || text.IndexOf('D') >= 0) && text.IndexOf('e') < 0 && text.IndexOf('E') < 0)
+            if (
+                (cleaned.IndexOf('d') >= 0 || cleaned.IndexOf('D') >= 0)
+                && cleaned.IndexOf('e') < 0
+                && cleaned.IndexOf('E') < 0
+            )
             {
-                string withE = text.Replace('d', 'E').Replace('D', 'E');
+                string withE = cleaned.Replace('d', 'E').Replace('D', 'E');
 
-                if (double.TryParse(withE, style, CultureInfo.InvariantCulture, out number))
+                if (double.TryParse(withE, NumberStyles.Float, CultureInfo.InvariantCulture, out number))
                 {
                     return !double.IsNaN(number) && !double.IsInfinity(number);
                 }
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Drops commas following a digit or another comma (OLE ignores group separators before and after the decimal point,
+        /// while still rejecting a leading comma such as <c>",5"</c>).
+        /// </summary>
+        private static string StripGroupCommas(string text)
+        {
+            if (text.IndexOf(',') < 0)
+            {
+                return text;
+            }
+
+            var builder = new StringBuilder(text.Length);
+            bool afterDigit = false;
+
+            for (int i = 0; i < text.Length; i++)
+            {
+                char ch = text[i];
+
+                if (ch == ',' && afterDigit)
+                {
+                    continue;
+                }
+
+                builder.Append(ch);
+                afterDigit = ch >= '0' && ch <= '9';
+            }
+
+            return builder.ToString();
         }
 
         private static bool TryVbRadix(string text, out uint raw)

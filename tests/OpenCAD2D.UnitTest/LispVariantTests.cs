@@ -346,7 +346,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(equal (vlax-make-variant T) (vlax-make-variant :vlax-false))", "nil")] // ours: D203
         [InlineData("(equal (vlax-make-variant nil) (vlax-make-variant))", "T")] // ours: D203, two empty variants
         [InlineData("(equal (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 4))", "nil")] // ours: D203
-        [InlineData("(equal (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 3.04) 0.05)", "nil")] // AutoCAD 2021 (vx69c): equal ignores fuzz inside variants and safearrays
+        [InlineData("(equal (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 3.04) 0.05)", "nil")] // ours: D203 (AutoCAD 2021 gives T for any two array variants, vx69c r11b)
         [InlineData("(eq (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 3))", "nil")] // ours: D203, eq is by reference
         [InlineData("(equal (vlax-make-safearray 5 '(0 . 2)) (vlax-make-safearray 5 '(0 . 2)))", "T")] // ours: D203, two arrays of the same elements
         [InlineData("(equal (vlax-make-safearray 5 '(0 . 2)) (vlax-make-safearray 5 '(1 . 3)))", "nil")] // ours: D203, the bounds

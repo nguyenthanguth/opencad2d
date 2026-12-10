@@ -98,9 +98,6 @@ namespace OpenCAD2D.Lisp
                 case double _:
                 case string _:
                     return true;
-                case LispVariant variant when variant.Type < 8192 && variant.Type != 9 && variant.Type != 1:
-                    scalar = variant.Value;
-                    return true;
             }
 
             if (IsTrueSymbol(value))
@@ -257,6 +254,13 @@ namespace OpenCAD2D.Lisp
                     break;
                 default:
                     throw NoCoercion(value);
+            }
+
+            if (value is LispVariant variant)
+            {
+                return LispVariantConversion.TryChangeType(variant, elementType, out LispVariant converted)
+                    ? converted.Value
+                    : throw NoCoercion(value);
             }
 
             if (
