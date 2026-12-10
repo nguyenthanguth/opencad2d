@@ -189,7 +189,14 @@ namespace OpenCAD2D.Lisp
             {
                 if (x is LispVlaObject vx && y is LispVlaObject vy)
                 {
-                    return vx.Kind == vy.Kind && string.Equals(vx.Key, vy.Key, StringComparison.Ordinal);
+                    if (vx.IsReleased || vy.IsReleased)
+                    {
+                        return vx.IsReleased && vy.IsReleased;
+                    }
+
+                    return vx.Kind == vy.Kind
+                        && string.Equals(vx.Key, vy.Key, StringComparison.Ordinal)
+                        && ReferenceEquals(vx.State, vy.State);
                 }
 
                 if (x is LispCons a && y is LispCons b)
@@ -215,12 +222,12 @@ namespace OpenCAD2D.Lisp
 
                 if (x is LispVariant v && y is LispVariant w)
                 {
-                    return LispVariantConversion.Equal(v, w, fuzz);
+                    return LispVariantConversion.Equal(v, w);
                 }
 
                 if (x is LispSafeArray r && y is LispSafeArray s)
                 {
-                    return LispVariantConversion.Equal(r, s, fuzz);
+                    return LispVariantConversion.Equal(r, s);
                 }
 
                 return Eq(x, y);

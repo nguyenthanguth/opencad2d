@@ -93,6 +93,7 @@ namespace OpenCAD2D.Lisp
 
             switch (value)
             {
+                case null:
                 case int _:
                 case double _:
                 case string _:
@@ -131,7 +132,7 @@ namespace OpenCAD2D.Lisp
                 case string s:
                     return LispVariantConversion.Scalar(8, s);
                 case LispVariant variant:
-                    return variant;
+                    return variant.Copy();
                 case LispSafeArray array:
                     return LispVariant.OfArray(array);
                 case LispVlaObject _:
@@ -187,33 +188,8 @@ namespace OpenCAD2D.Lisp
             }
 
             int type = Int(a[1]);
-
-            if (value is LispSafeArray array)
-            {
-                return type == 8192 + array.ElementType ? LispVariant.OfArray(array) : throw NoCoercion(value);
-            }
-
-            if (value is LispVariant sourceVariant && sourceVariant.Type == 1)
-            {
-                return type == 1 ? sourceVariant : throw NoCoercion(value);
-            }
-
-            if (type == 0 || type == 1)
-            {
-                return LispVariantConversion.Scalar(type, null);
-            }
-
-            if (type == 9)
-            {
-                if (value is LispVariant wrapped && wrapped.Type == 9)
-                {
-                    return wrapped;
-                }
-
-                return value is LispVlaObject ? LispVariantConversion.Scalar(9, value) : throw NoCoercion(value);
-            }
-
-            return LispVariantConversion.TryChangeType(VariantOfValue(value), type, out LispVariant converted)
+            LispVariant source = VariantOfValue(value);
+            return LispVariantConversion.TryChangeType(source, type, out LispVariant converted)
                 ? converted
                 : throw NoCoercion(value);
         }
@@ -222,29 +198,6 @@ namespace OpenCAD2D.Lisp
         {
             LispVariant variant = Variant(a[0]);
             int target = Int(a[1]);
-
-            if (variant.Type >= 8192)
-            {
-                if (target == 0 || target == 1)
-                {
-                    return null;
-                }
-
-                return LispVariantConversion.TryChangeType(variant, target, out LispVariant convertedArray)
-                    ? convertedArray
-                    : null;
-            }
-
-            if (target == 0 || target == 1)
-            {
-                return LispVariantConversion.Scalar(target, null);
-            }
-
-            if (variant.Type == 1)
-            {
-                return null;
-            }
-
             return LispVariantConversion.TryChangeType(variant, target, out LispVariant converted) ? converted : null;
         }
 
@@ -262,7 +215,7 @@ namespace OpenCAD2D.Lisp
 
             for (int i = 0; i < rank; i++)
             {
-                if (!(a[i + 1] is LispCons pair) || pair.Cdr == null || pair.Cdr is LispCons)
+                if (!(a[i + 1] is LispCons pair))
                 {
                     throw new LispException("Array specification (bounds) is not a dotted pair.");
                 }
@@ -294,19 +247,13 @@ namespace OpenCAD2D.Lisp
                 case 12:
                     return VariantOfValue(value);
                 case 9:
-                    return value == null || value is LispVlaObject ? value : throw NoCoercion(value);
-                case 11:
-                    if (value == null)
-                    {
-                        return false;
-                    }
-
-                    break;
+                    return value is LispVlaObject ? value : throw NoCoercion(value);
                 case 2:
                 case 3:
                 case 4:
                 case 5:
                 case 8:
+                case 11:
                     break;
                 default:
                     throw NoCoercion(value);
@@ -326,12 +273,6 @@ namespace OpenCAD2D.Lisp
         private object SafeArrayFill(object[] a)
         {
             LispSafeArray array = SafeArray(a[0]);
-
-            if (a[1] != null && !(a[1] is LispCons))
-            {
-                throw TypeError("listp", a[1]);
-            }
-
             var flat = new List<object>();
 
             if (!Flatten(array, 0, a[1], flat) || flat.Count != array.Items.Length)
@@ -358,27 +299,34 @@ namespace OpenCAD2D.Lisp
         /// <summary>Walks a nested list that has to fit the dimensions of an array exactly, one level a dimension.</summary>
         private static bool Flatten(LispSafeArray array, int dimension, object list, List<object> flat)
         {
-            int size = array.Upper[dimension] - array.Lower[dimension] + 1;
-            int count = 0;
-            object rest = list;
-
-            while (rest is LispCons cell)
+            if (list != null && !(list is LispCons))
             {
-                count++;
+                return false;
+            }
 
-                if (dimension == array.Rank - 1)
-                {
-                    flat.Add(cell.Car);
-                }
-                else if (!(cell.Car == null || cell.Car is LispCons) || !Flatten(array, dimension + 1, cell.Car, flat))
+            List<object> items = ItemsOf(list);
+            int size = array.Upper[dimension] - array.Lower[dimension] + 1;
+
+            if (items.Count != size)
+            {
+                return false;
+            }
+
+            if (dimension == array.Rank - 1)
+            {
+                flat.AddRange(items);
+                return true;
+            }
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (!Flatten(array, dimension + 1, items[i], flat))
                 {
                     return false;
                 }
-
-                rest = cell.Cdr;
             }
 
-            return rest == null && count == size;
+            return true;
         }
 
         private object SafeArrayToList(LispSafeArray array)
@@ -392,13 +340,11 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>The place of an element in <see cref="LispSafeArray.Items"/>, from one index per dimension.</summary>
-        private static int OffsetOf(LispSafeArray array, object[] a, string name, int first, int count)
+        private static int OffsetOf(LispSafeArray array, object[] a, string wrongCountError, int first, int count)
         {
             if (count != array.Rank)
             {
-                throw new LispException(
-                    name + " failed. Wrong count of indexes: " + count.ToString(CultureInfo.InvariantCulture)
-                );
+                throw new LispException(wrongCountError);
             }
 
             long offset = 0;
@@ -421,13 +367,16 @@ namespace OpenCAD2D.Lisp
         private object SafeArrayGetElement(object[] a)
         {
             LispSafeArray array = SafeArray(a[0]);
-            return ItemValue(array.Items[OffsetOf(array, a, "safearray-get-element", 1, a.Length - 1)]);
+            int count = a.Length - 1;
+            string error =
+                "safearray-get-element failed. Wrong count of indexes: " + count.ToString(CultureInfo.InvariantCulture);
+            return ItemValue(array.Items[OffsetOf(array, a, error, 1, count)]);
         }
 
         private object SafeArrayPutElement(object[] a)
         {
             LispSafeArray array = SafeArray(a[0]);
-            int offset = OffsetOf(array, a, "safearray-put-element", 1, a.Length - 2);
+            int offset = OffsetOf(array, a, "Illegal count of array indices. ", 1, a.Length - 2);
             object value = a[a.Length - 1];
             array.Items[offset] = ItemFor(array.ElementType, value);
             return value;
@@ -456,21 +405,14 @@ namespace OpenCAD2D.Lisp
 
             if (a.Length == 1)
             {
-                if (a[0] != null && !(a[0] is LispCons))
+                if (!(a[0] is LispCons))
                 {
                     throw new LispException("bad 3D point: " + Print(a[0], true));
                 }
 
-                var items = new List<object>();
-                object rest = a[0];
+                List<object> items = ItemsOf(a[0]);
 
-                while (rest is LispCons cell)
-                {
-                    items.Add(cell.Car);
-                    rest = cell.Cdr;
-                }
-
-                if (rest != null || items.Count < 2 || items.Count > 3)
+                if (items.Count < 2 || items.Count > 3)
                 {
                     throw new LispException("bad 3D point list: " + Print(a[0], true));
                 }
@@ -493,38 +435,31 @@ namespace OpenCAD2D.Lisp
 
         private object TransformMatrix(object[] a)
         {
+            List<object> rows = ListArgument(a[0]);
+
+            if (rows.Count != 4)
+            {
+                throw BadMatrix(a[0]);
+            }
+
             var matrix = new LispSafeArray(5, new[] { 0, 0 }, new[] { 3, 3 });
-            object rows = a[0];
 
             for (int r = 0; r < 4; r++)
             {
-                if (!(rows is LispCons row))
+                List<object> cells = ListArgument(rows[r]);
+
+                if (cells.Count != 4)
                 {
                     throw BadMatrix(a[0]);
                 }
-
-                object cells = row.Car;
 
                 for (int c = 0; c < 4; c++)
                 {
-                    if (!(cells is LispCons cell) || !(cell.Car is int || cell.Car is double))
-                    {
-                        throw BadMatrix(a[0]);
-                    }
-
-                    matrix.Items[r * 4 + c] = ToDouble(cell.Car);
-                    cells = cell.Cdr;
+                    matrix.Items[r * 4 + c] = ToDouble(Number(cells[c]));
                 }
-
-                if (cells != null)
-                {
-                    throw BadMatrix(a[0]);
-                }
-
-                rows = row.Cdr;
             }
 
-            return rows == null ? LispVariant.OfArray(matrix) : throw BadMatrix(a[0]);
+            return LispVariant.OfArray(matrix);
         }
 
         private static LispException BadMatrix(object list) =>

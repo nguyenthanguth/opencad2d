@@ -21,6 +21,13 @@ namespace OpenCAD2D.Lisp
             PrintForm = "#<variant " + type.ToString(CultureInfo.InvariantCulture) + " " + text + ">";
         }
 
+        private LispVariant(LispVariant source)
+        {
+            Type = source.Type;
+            Value = source.Value;
+            PrintForm = source.PrintForm;
+        }
+
         /// <summary>Gets the VARTYPE.</summary>
         internal int Type { get; }
 
@@ -29,6 +36,10 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>Gets how prin1 and princ write it: <c>#&lt;variant 8 abc&gt;</c>.</summary>
         internal string PrintForm { get; }
+
+        /// <summary>Returns a distinct variant with the same type, value and print form.</summary>
+        /// <returns>The copy.</returns>
+        internal LispVariant Copy() => new LispVariant(this);
 
         /// <summary>A variant of an array: its type is 8192 plus the element type, and it prints with <c>...</c>.</summary>
         /// <param name="array">The array.</param>

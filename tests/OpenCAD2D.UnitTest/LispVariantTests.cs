@@ -176,17 +176,17 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(vlax-make-variant 1.0e20)", "#<variant 5 1E+20>")] // AutoCAD 2021: #<variant 5 1E+20> (a3)
         [InlineData("(vlax-make-variant 0.333333333)", "#<variant 5 0.333333333>")] // AutoCAD 2021: #<variant 5 0.333333333> (a3)
         [InlineData("(vlax-make-variant -2147483648)", "#<variant 5 -2147483648>")] // AutoCAD 2021: #<variant 5 -2147483648>, the reader makes a real (a3)
-        [InlineData("(vlax-make-variant 1.0e-7)", "#<variant 5 1E-07>")] // ours: D204, E-07 in the exponent form
-        [InlineData("(vlax-make-variant 0.00001)", "#<variant 5 1E-05>")] // ours: D204, the exponent form below 1E-4 as Visual Basic writes a Double
-        [InlineData("(vlax-make-variant 0.0001)", "#<variant 5 0.0001>")] // ours: D204, not yet in exponent form
-        [InlineData("(vlax-make-variant 1.0e15)", "#<variant 5 1E+15>")] // ours: D204, past 1E15
+        [InlineData("(vlax-make-variant 1.0e-7)", "#<variant 5 0.0000001>")] // AutoCAD 2021 (vx69c): stays decimal up to 15 fractional digits
+        [InlineData("(vlax-make-variant 0.00001)", "#<variant 5 0.00001>")] // AutoCAD 2021 (vx69c): decimal form
+        [InlineData("(vlax-make-variant 0.0001)", "#<variant 5 0.0001>")] // AutoCAD 2021 (vx69c)
+        [InlineData("(vlax-make-variant 1.0e15)", "#<variant 5 1E+15>")] // AutoCAD 2021 (vx69c), past 1E15
         [InlineData("(vlax-make-variant 123456789012345.0)", "#<variant 5 123456789012345>")] // ours: D204, 15 digits
         [InlineData("(vlax-make-variant 0.1234567890123456789)", "#<variant 5 0.123456789012346>")] // ours: D204, at most 15 digits
         [InlineData("(vlax-make-variant -0.5)", "#<variant 5 -0.5>")] // ours: D204
         [InlineData("(vlax-make-variant 0.0)", "#<variant 5 0>")] // ours: D204
         [InlineData("(vlax-make-variant 2.5 4)", "#<variant 4 2.5>")] // ours: D204, a single prints with 7 digits
-        [InlineData("(vlax-make-variant 0 0)", "#<variant 0 >")] // ours: D204, the empty type keeps no value
-        [InlineData("(vlax-make-variant 0 1)", "#<variant 1 >")] // ours: D204, the null type keeps no value
+        [InlineData("(vlax-make-variant 0 0)", "#<variant 0 >")] // AutoCAD 2021 (vx69c), the empty type keeps no value
+        [InlineData("(vlax-make-variant 0 1)", "#<variant 1 ...>")] // AutoCAD 2021 (vx69c), null prints ...
         public void MakingAVariant_GivesWhatAutoCadGives(string expression, string output)
         {
             Assert.Equal(output, Out(expression));
@@ -302,7 +302,8 @@ namespace OpenCAD2D.UnitTest
             lisp.Run("(setq v (vlax-make-variant 7))");
             lisp.Run("(vlax-variant-change-type v vlax-vbString)");
             Assert.Equal("#<variant 3 7>", lisp.Run("v").Output); // ours: a variant is a value
-            Assert.Equal("T", lisp.Run("(eq v (vlax-variant-change-type v vlax-vbLong))").Output); // ours: the same type gives the same value
+            Assert.Equal("nil", lisp.Run("(eq v (vlax-variant-change-type v vlax-vbLong))").Output); // AutoCAD 2021 (vx69c): change-type returns a fresh copy
+            Assert.Equal("T", lisp.Run("(equal v (vlax-variant-change-type v vlax-vbLong))").Output);
         }
 
         [Theory]
@@ -345,7 +346,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(equal (vlax-make-variant T) (vlax-make-variant :vlax-false))", "nil")] // ours: D203
         [InlineData("(equal (vlax-make-variant nil) (vlax-make-variant))", "T")] // ours: D203, two empty variants
         [InlineData("(equal (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 4))", "nil")] // ours: D203
-        [InlineData("(equal (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 3.04) 0.05)", "T")] // ours: D203, within the fuzz
+        [InlineData("(equal (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 3.04) 0.05)", "nil")] // AutoCAD 2021 (vx69c): equal ignores fuzz inside variants and safearrays
         [InlineData("(eq (vlax-3d-point 1 2 3) (vlax-3d-point 1 2 3))", "nil")] // ours: D203, eq is by reference
         [InlineData("(equal (vlax-make-safearray 5 '(0 . 2)) (vlax-make-safearray 5 '(0 . 2)))", "T")] // ours: D203, two arrays of the same elements
         [InlineData("(equal (vlax-make-safearray 5 '(0 . 2)) (vlax-make-safearray 5 '(1 . 3)))", "nil")] // ours: D203, the bounds
@@ -376,9 +377,9 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(vlax-3d-point \"a\" 1)", "; error: bad argument type: numberp: \"a\"")] // AutoCAD 2021 (a3)
         [InlineData("(vlax-3d-point '(1 \"a\"))", "; error: bad argument type: numberp: \"a\"")] // AutoCAD 2021 (a3)
         [InlineData("(vlax-3d-point '(1))", "; error: bad 3D point list: (1)")] // ours: D206
-        [InlineData("(vlax-3d-point nil)", "; error: bad 3D point list: nil")] // ours: D206, nil is the empty list
+        [InlineData("(vlax-3d-point nil)", "; error: bad 3D point: nil")] // AutoCAD 2021 (vx69c): nil is not a cons
         [InlineData("(vlax-3d-point \"a\")", "; error: bad 3D point: \"a\"")] // ours: D206
-        [InlineData("(vlax-3d-point '(1 . 2))", "; error: bad 3D point list: (1 . 2)")] // ours: D206, a dotted pair is no list of numbers
+        [InlineData("(vlax-3d-point '(1 . 2))", "; error: bad list: 2")] // AutoCAD 2021 (vx69c): a dotted pair fails with bad list
         [InlineData("(vlax-3d-point 1 2 3 4)", "; error: too many arguments")] // ours: L1 D16
         [InlineData("(vlax-3d-point)", "; error: too few arguments")] // ours: L1 D16
         public void The3dPoint_IsAVariantOfThreeDoubles(string expression, string output)
@@ -411,9 +412,9 @@ namespace OpenCAD2D.UnitTest
         )] // ours: D207, five rows
         [InlineData(
             "(vlax-tmatrix '((1 0 0 0) (0 1 0 0) (0 0 1 0) (0 0 0 \"a\")))",
-            "; error: bad transform matrix list: ((1 0 0 0) (0 1 0 0) (0 0 1 0) (0 0 0 \"a\"))"
-        )] // ours: D207, a non-number
-        [InlineData("(vlax-tmatrix 5)", "; error: bad transform matrix list: 5")] // ours: D207
+            "; error: bad argument type: numberp: \"a\""
+        )] // AutoCAD 2021 (vx69c): a non-number cell
+        [InlineData("(vlax-tmatrix 5)", "; error: bad argument type: listp 5")] // AutoCAD 2021 (vx69c): non-list argument
         [InlineData("(vlax-tmatrix nil)", "; error: bad transform matrix list: nil")] // ours: D207
         public void TheTransformMatrix_IsAVariantOfA4By4Array(string expression, string output)
         {
@@ -500,21 +501,21 @@ namespace OpenCAD2D.UnitTest
         )] // ours: D205, a short row
         [InlineData(
             "(vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 1)) '(1 . 2))",
-            "; error: vlax-safearray-fill failed.  Invalid initialization list. #<safearray...> (1 . 2)"
-        )] // ours: D205, a dotted list
+            "; error: bad list: 2"
+        )] // AutoCAD 2021 (vx69c): a dotted list
         [InlineData(
             "(vlax-safearray-fill (vlax-make-safearray vlax-vbDouble '(0 . 1)) 5)",
-            "; error: bad argument type: listp 5"
-        )] // ours: D205
+            "; error: vlax-safearray-fill failed.  Invalid initialization list. #<safearray...> 5"
+        )] // AutoCAD 2021 (vx69c)
         [InlineData("(vlax-safearray-fill 5 '(1 2))", "; error: bad argument type: safearrayp 5")] // AutoCAD 2021: safearrayp (a2, a3)
         [InlineData(
             "(vlax-safearray-fill (vlax-make-safearray vlax-vbObject '(0 . 1)) '(1 nil))",
             "; error: lisp value has no coercion to VARIANT with this type:  1"
         )] // ours: D205, an integer is no object
         [InlineData(
-            "(vlax-safearray->list (vlax-safearray-fill (vlax-make-safearray vlax-vbObject '(0 . 1)) '(nil nil)))",
-            "(nil nil)"
-        )] // ours: D205
+            "(vlax-safearray-fill (vlax-make-safearray vlax-vbObject '(0 . 1)) '(nil nil))",
+            "; error: lisp value has no coercion to VARIANT with this type:  nil"
+        )] // AutoCAD 2021 (vx69c): nil cannot coerce into vbObject
         public void FillingASafearray_GivesWhatAutoCadGives(string expression, string output)
         {
             Assert.Equal(output, Out(expression));
@@ -557,10 +558,7 @@ namespace OpenCAD2D.UnitTest
             "(vlax-make-safearray vlax-vbDouble 5)",
             "; error: Array specification (bounds) is not a dotted pair."
         )] // AutoCAD 2021 (a3)
-        [InlineData(
-            "(vlax-make-safearray vlax-vbDouble '(0 1))",
-            "; error: Array specification (bounds) is not a dotted pair."
-        )] // ours: D205, a list is no dotted pair
+        [InlineData("(vlax-make-safearray vlax-vbDouble '(0 1))", "; error: bad argument type: fixnump: (1)")] // AutoCAD 2021 (vx69c): cdr of (0 1) is (1), not a fixnum
         [InlineData(
             "(vlax-make-safearray vlax-vbDouble '(0 . 1) 7)",
             "; error: Array specification (bounds) is not a dotted pair."
@@ -661,9 +659,9 @@ namespace OpenCAD2D.UnitTest
                 lisp.Run("(vlax-safearray-get-element g 2 1 0)").Output
             ); // ours: D205
             Assert.Equal(
-                "; error: safearray-put-element failed. Wrong count of indexes: 1",
+                "; error: Illegal count of array indices. ",
                 lisp.Run("(vlax-safearray-put-element g 2 7)").Output
-            ); // ours: D205
+            ); // AutoCAD 2021 (vx69c)
             Assert.Equal("((0.0 0.0 0.0) (0.0 7.0 0.0))", lisp.Run("(vlax-safearray->list g)").Output); // AutoCAD 2021 (a3)
         }
 
@@ -711,10 +709,7 @@ namespace OpenCAD2D.UnitTest
             "(vlax-safearray-put-element (vlax-make-safearray 5 '(0 . 1)) 0 \"a\")",
             "; error: lisp value has no coercion to VARIANT with this type:  \"a\""
         )] // ours: D205, as the fill
-        [InlineData(
-            "(vlax-safearray-put-element (vlax-make-safearray 5 '(0 . 1)) 0 nil)",
-            "; error: lisp value has no coercion to VARIANT with this type:  nil"
-        )] // ours: D205, nil is no number
+        [InlineData("(vlax-safearray-put-element (vlax-make-safearray 5 '(0 . 1)) 0 nil)", "nil")] // AutoCAD 2021 (vx69c): nil coerces to 0.0 and returns nil
         [InlineData(
             "(vlax-safearray-put-element (vlax-make-safearray 5 '(0 . 1)) 0 '(1))",
             "; error: lisp value has no coercion to VARIANT with this type:  (1)"
@@ -768,7 +763,7 @@ namespace OpenCAD2D.UnitTest
             var one = new LispVlaObject(LispVlaKind.Entity, "IAcadLine", "2A");
             lisp.SetValue("o", one);
             lisp.Run("(setq a (vlax-make-safearray vlax-vbObject '(0 . 1)))");
-            Assert.Equal("#<safearray...>", lisp.Run("(vlax-safearray-fill a (list o nil))").Output); // ours: D205
+            Assert.Equal(one.PrintForm, lisp.Run("(vlax-safearray-put-element a 0 o)").Output); // AutoCAD 2021 (vx69c): vbObject rejects nil, slot 1 stays nil
             Assert.Equal(one.PrintForm, lisp.Run("(vlax-safearray-get-element a 0)").Output);
             Assert.Equal("nil", lisp.Run("(vlax-safearray-get-element a 1)").Output);
             Assert.Equal("8201", lisp.Run("(vlax-variant-type (vlax-make-variant a))").Output); // ours: D204, 8192 plus the element type

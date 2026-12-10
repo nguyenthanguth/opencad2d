@@ -1846,9 +1846,12 @@ SUBR
 
 A variant is a value with a type, a safearray an array with bounds; the ActiveX functions take and give a point as a variant
 that holds a safearray of three doubles. `(type v)` of either is the symbol `VARIANT` or `SAFEARRAY`, printed in lower case
-as AutoCAD prints it, and a value prints as `#<variant 3 5>` (the type number, then the value), as `#<variant 8197 ...>` for
-an array and `#<safearray...>` for a safearray. `equal` compares type and value, `eq` the value itself. The types are
-numbers, and `vlax-vbArray`, 8192, is added to the type of an element: 8197 is an array of doubles.
+as AutoCAD prints it, and a value prints as `#<variant 3 5>` (the type number, then the value), as `#<variant 1 ...>` for
+`vlax-vbNull`, as `#<variant 8197 ...>` for an array and `#<safearray...>` for a safearray. Doubles and singles follow OLE
+formatting: fixed-point up to 15 (double) or 7 (single) integer or fractional digits (`0.00001` and `1e-15` stay decimal;
+`1.5e-15`, `1e-16` and `1e15` use `E`). `equal` compares type and value exactly (ignoring its fuzz argument inside variants
+and safearrays) and distinguishes released VLA-OBJECTs and distinct `IAcadAcCmColor` copies; `eq` compares identity. The
+types are numbers, and `vlax-vbArray`, 8192, is added to the type of an element: 8197 is an array of doubles.
 
 | Constant | Type | Constant | Type |
 |---|---|---|---|
@@ -1861,12 +1864,15 @@ numbers, and `vlax-vbArray`, 8192, is added to the type of an element: 8197 is a
 
 `(vlax-make-variant [value [type]])` gives a variant of the value's own type, an integer 3, a real 5, a string 8, `nil` 0 and
 `T` or `:vlax-true` 11 (`:vlax-false` is 11 too, with 0), and an array 8192 plus the type of its elements; given a type it
-converts the value to it. A symbol, an entity name or a list is `lisp value has no coercion to VARIANT with this type:`
-and the value, with two spaces after the colon. `(vlax-variant-change-type v type)` converts: a real to 2 or 3 rounds half to
-even, so 2.5 is 2 and 3.5 is 4; a string is read as a number; a number to 8 is its text, with the exponent as AutoCAD
-writes it; a string that is no number, and an array to a scalar type, give `nil`. `vlax-variant-type` is the type and
+validates the source value and converts it (even for `vlax-vbEmpty` and `vlax-vbNull`). A symbol, an entity name or a list
+is `lisp value has no coercion to VARIANT with this type:` and the value, with two spaces after the colon.
+`(vlax-variant-change-type v type)` converts and returns a fresh copy even when the type is unchanged: a real to 2 or 3
+rounds half to even, so 2.5 is 2 and 3.5 is 4; a numeric string accepts thousands commas (`"1,000"`), VB `&H` hex and `&O`
+octal literals, and `D` exponents; a Boolean string matches `"True"`/`"False"` (and `"#TRUE#"`/`"#FALSE#"`) without
+trimming whitespace; a number to 8 is its text, with the exponent as AutoCAD writes it; a string that is no number, a
+`vlax-vbNull` to another type, and an array to a scalar type give `nil`. `vlax-variant-type` is the type and
 `vlax-variant-value` the value as LISP: integers and reals, strings, `:vlax-true` and `:vlax-false` for a Boolean, `nil` for
-an empty variant, and the safearray for an array.
+an empty or null variant, and the safearray for an array.
 
 ```text
 Command: (setq p (vlax-3d-point 1 2 3))
@@ -1912,20 +1918,23 @@ Command: (princ (vlax-make-variant "a b"))
 ```
 
 `(vlax-3d-point x y [z])`, or a list of two or three numbers, is a variant of three doubles, with Z 0.0 when it is left out.
-`(vlax-3d-point 1)` is `bad 3D point: 1` and `'(1 2 3 4)` is `bad 3D point list: (1 2 3 4)`. `(vlax-tmatrix list)` takes four
-lists of four numbers and gives a variant of a 4 by 4 array of doubles; anything else is `bad transform matrix list:` and
-the list.
+`(vlax-3d-point 1)` and `(vlax-3d-point nil)` give `bad 3D point:`, a dotted list gives `bad list:`, and `'(1 2 3 4)` gives
+`bad 3D point list: (1 2 3 4)`. `(vlax-tmatrix list)` takes four lists of four numbers and gives a variant of a 4 by 4 array
+of doubles; non-lists give `bad argument type: listp`, dotted lists give `bad list:`, non-number cells give `bad argument
+type: numberp:`, and wrong row/column counts give `bad transform matrix list:`.
 
 `(vlax-make-safearray type '(lower . upper) ...)` makes an array of that element type, with one pair of bounds for each
 dimension. Its elements start as 0.0 for doubles, 0 for the integer types, `""` for strings, `:vlax-false` for Booleans, an
 empty variant for variants and `nil` for objects. `(vlax-safearray-fill a list)` takes exactly one value for each element,
 nested by dimension, and converts each to the element type: a 1 given to an array of strings is `"1"`, a 1.6 given to
-integers is 2, a `"a"` given to doubles is the coercion error above. `vlax-safearray->list` gives the elements, nested by
-dimension. `vlax-safearray-get-element` and `-put-element` take one index for each dimension; `-get-dim`, `-get-l-bound`,
-`-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the `vlax-` prefix are
-aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`, `safearray-value` (for
-`vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
-`safearray-put-element` and `safearray-type`.
+integers is 2, `nil` coerces to 0, 0.0, `""` or `:vlax-false` for scalar types and fails for `vlax-vbObject`, and `"a"`
+given to doubles is the coercion error above. `vlax-safearray->list` gives the elements, nested by dimension.
+`vlax-safearray-get-element` and `-put-element` take one index for each dimension (wrong index count gives
+`safearray-get-element failed. Wrong count of indexes:` for get and `Illegal count of array indices. ` for put); `-get-dim`,
+`-get-l-bound`, `-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the
+`vlax-` prefix are lowercase aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`,
+`safearray-value` (for `vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`,
+`safearray-get-element`, `safearray-put-element` and `safearray-type`.
 
 ```text
 Command: (setq a (vlax-make-safearray vlax-vbDouble '(0 . 2)))
