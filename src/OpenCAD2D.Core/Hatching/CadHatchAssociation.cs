@@ -8,9 +8,11 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// Keeps associative hatches (<c>HPASSOC = 1</c>) in sync with edits to their boundary objects and drops associativity
-    /// with AutoCAD 2021's <c>Hatch boundary associativity removed.</c> notice when an outer boundary is erased, a multi-object
-    /// boundary opens up, or the hatch itself is transformed without all of its boundaries.
+    /// Keeps associative hatches (<c>HPASSOC = 1</c>) in sync with edits to their boundary objects: updates selected
+    /// multi-object loops even when opened (flagging <see cref="DxfHatchLoopTypes.NotClosed"/> and clearing it when re-closed,
+    /// matching AutoCAD 2021), and drops associativity with <c>Hatch boundary associativity removed.</c> when an outer boundary
+    /// is erased, a picked (derived/polyline) multi-object outer boundary opens, or the hatch itself is transformed without all
+    /// of its boundaries.
     /// </summary>
     internal static class CadHatchAssociation
     {
@@ -489,7 +491,13 @@ namespace OpenCAD2D
                 DxfHatchLoopTypes originalType = hatch.LoopTypeAt(i);
                 bool isTextbox = (originalType & DxfHatchLoopTypes.Textbox) != 0;
                 bool isExternal = (!isTextbox && (originalType & DxfHatchLoopTypes.External) != 0) || loopCount == 1;
+                bool wasPolyline = (originalType & DxfHatchLoopTypes.Polyline) != 0;
                 List<string> sourceHandles = rawLoopSources[i];
+                bool isSelectedMultiObject =
+                    !isTextbox
+                    && !wasPolyline
+                    && (originalType & DxfHatchLoopTypes.Derived) == 0
+                    && sourceHandles.Count > 1;
                 var liveEntities = new List<DxfEntity>(sourceHandles.Count);
                 bool anyMissingOrErased = false;
                 bool loopSourceTouched = false;
@@ -521,6 +529,25 @@ namespace OpenCAD2D
                         return FollowResult.Disassociated;
                     }
 
+                    // Select-objects multi-object island with remaining open curves (AutoCAD 2021): keep the island loop
+                    // flagged NotClosed with its remaining edges and source handles while staying associative.
+                    if (isSelectedMultiObject && liveEntities.Count > 0 && AllOpenBoundaryCurves(liveEntities))
+                    {
+                        DxfHatchLoop openIsland = BuildOpenMultiObjectLoop(
+                            hatch,
+                            liveEntities,
+                            (originalType & ~DxfHatchLoopTypes.Polyline) | DxfHatchLoopTypes.NotClosed,
+                            tolerance
+                        );
+
+                        if (openIsland != null)
+                        {
+                            anyLoopChanged = true;
+                            rebuiltEntries.Add(new RebuiltLoop(openIsland, null, liveEntities, isExternal, null, null));
+                            continue;
+                        }
+                    }
+
                     // Island boundary erased while outer boundary remains intact: drop the island loop and stay associative.
                     anyLoopChanged = true;
                     continue;
@@ -535,7 +562,6 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool wasPolyline = (originalType & DxfHatchLoopTypes.Polyline) != 0;
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
                 GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
 
@@ -577,6 +603,72 @@ namespace OpenCAD2D
                     }
                 }
 
+                if (isSelectedMultiObject && AllOpenBoundaryCurves(liveEntities))
+                {
+                    CadBoundaryLoop closedSelected = TryRebuildSelectedMultiObjectClosed(
+                        document,
+                        liveEntities,
+                        flags,
+                        tolerance
+                    );
+
+                    if (closedSelected != null)
+                    {
+                        List<DxfEntity> orderedSources = OrderSources(liveEntities, closedSelected.Sources);
+
+                        if (
+                            !anyDirectGeometricChange
+                            && (originalType & DxfHatchLoopTypes.NotClosed) == 0
+                            && LoopMatchesExisting(existingLoop, closedSelected, tolerance)
+                        )
+                        {
+                            rebuiltEntries.Add(
+                                new RebuiltLoop(existingLoop, null, orderedSources, isExternal, null, oldShape)
+                            );
+                            continue;
+                        }
+
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(null, closedSelected, orderedSources, isExternal, commonTransform, oldShape)
+                        );
+                        continue;
+                    }
+
+                    DxfHatchLoop openLoop = BuildOpenMultiObjectLoop(
+                        hatch,
+                        liveEntities,
+                        flags | DxfHatchLoopTypes.NotClosed,
+                        tolerance
+                    );
+
+                    if (openLoop != null)
+                    {
+                        if (!anyDirectGeometricChange && LoopGroupsMatch(existingLoop, openLoop))
+                        {
+                            rebuiltEntries.Add(
+                                new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape)
+                            );
+                            continue;
+                        }
+
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(openLoop, null, liveEntities, isExternal, commonTransform, oldShape)
+                        );
+                        continue;
+                    }
+
+                    if (!isExternal)
+                    {
+                        anyLoopChanged = true;
+                        continue;
+                    }
+
+                    hatch.Associative = false;
+                    return FollowResult.Disassociated;
+                }
+
                 CadBoundaryLoop rebuilt = RebuildLoop(
                     document,
                     space,
@@ -591,6 +683,13 @@ namespace OpenCAD2D
 
                 if (rebuilt == null)
                 {
+                    if (!isExternal)
+                    {
+                        // Picked multi-object island opened: drop the island loop and keep the outer hatch associative.
+                        anyLoopChanged = true;
+                        continue;
+                    }
+
                     hatch.Associative = false;
                     return FollowResult.Disassociated;
                 }
@@ -862,6 +961,271 @@ namespace OpenCAD2D
                     {
                         return false;
                     }
+                }
+            }
+
+            return true;
+        }
+
+        private static bool AllOpenBoundaryCurves(List<DxfEntity> entities)
+        {
+            for (int i = 0; i < entities.Count; i++)
+            {
+                switch (entities[i])
+                {
+                    case DxfLine _:
+                    case DxfArc _:
+                        break;
+                    case DxfPolyline pl when !pl.Closed:
+                        break;
+                    case DxfPolyline2d pl2d when !pl2d.Closed:
+                        break;
+                    case DxfEllipse ell when !ell.Closed:
+                        break;
+                    case DxfSpline sp when !sp.Closed:
+                        break;
+                    default:
+                        return false;
+                }
+            }
+
+            return entities.Count > 0;
+        }
+
+        /// <summary>
+        /// Rebuilds a Select-objects multi-object loop when its open curve sources still chain end-to-end into a single
+        /// closed loop (ignoring <c>HPGAPTOL</c> and crossing trim, matching AutoCAD 2021) by reusing
+        /// <see cref="CadBoundaryFinder.FromObjects"/>.
+        /// </summary>
+        private static CadBoundaryLoop TryRebuildSelectedMultiObjectClosed(
+            CadDocument document,
+            List<DxfEntity> liveEntities,
+            DxfHatchLoopTypes flags,
+            Tolerance tolerance
+        )
+        {
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+                document,
+                liveEntities.Select(e => e.Handle),
+                tolerance,
+                out int passed
+            );
+
+            if (found.Count == 1 && !found[0].IsOpen && passed == 0)
+            {
+                CadBoundaryLoop loop = found[0];
+
+                if (loop.Sources != null && loop.Sources.Count == liveEntities.Count)
+                {
+                    loop.Flags = flags & ~DxfHatchLoopTypes.NotClosed;
+                    loop.Selected = true;
+                    return loop;
+                }
+            }
+
+            return null;
+        }
+
+        private static List<DxfEntity> OrderSources(List<DxfEntity> liveEntities, IReadOnlyList<string> orderedHandles)
+        {
+            if (orderedHandles == null || orderedHandles.Count != liveEntities.Count)
+            {
+                return liveEntities;
+            }
+
+            var byHandle = new Dictionary<string, DxfEntity>(liveEntities.Count, StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in liveEntities)
+            {
+                byHandle[entity.Handle] = entity;
+            }
+
+            var ordered = new List<DxfEntity>(liveEntities.Count);
+
+            foreach (string handle in orderedHandles)
+            {
+                if (!byHandle.TryGetValue(handle, out DxfEntity entity))
+                {
+                    return liveEntities;
+                }
+
+                ordered.Add(entity);
+            }
+
+            return ordered;
+        }
+
+        /// <summary>
+        /// Builds a <see cref="DxfHatchLoopTypes.NotClosed"/> edge loop directly from the current geometry of each open
+        /// curve in <paramref name="liveEntities"/> (matching AutoCAD 2021 when a Select-objects multi-object boundary opens),
+        /// reusing <see cref="CadHatchBoundaries.BuildEdgeLoop"/>.
+        /// </summary>
+        private static DxfHatchLoop BuildOpenMultiObjectLoop(
+            DxfHatch hatch,
+            List<DxfEntity> liveEntities,
+            DxfHatchLoopTypes openType,
+            Tolerance tolerance
+        )
+        {
+            GeoVector3 normal = hatch.Normal;
+            double elevation = hatch.Elevation;
+            GeoPlane3 plane = hatch.GetPlane();
+            bool flatPlan = Math.Abs(normal.X) <= 1E-6 && Math.Abs(normal.Y) <= 1E-6 && normal.Z > 0.0;
+            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
+            var edges = new List<object>(liveEntities.Count);
+
+            GeoPoint3 Project(GeoPoint3 p) =>
+                flatPlan ? new GeoPoint3(p.X, p.Y, elevation) : p - normal * ((p - plane.Origin).DotProduct(normal));
+
+            foreach (DxfEntity entity in liveEntities)
+            {
+                try
+                {
+                    switch (entity)
+                    {
+                        case DxfLine line:
+                        {
+                            GeoPoint3 a = Project(line.StartPoint);
+                            GeoPoint3 b = Project(line.EndPoint);
+
+                            if (a.DistanceTo(b) > tol)
+                            {
+                                edges.Add(new GeoLine3(a, b));
+                            }
+
+                            break;
+                        }
+                        case DxfArc arc:
+                        {
+                            GeoArc2 a2 = arc.ToGeoArc2(tolerance);
+
+                            if (a2.Radius > tol)
+                            {
+                                edges.Add(
+                                    new GeoArc3(
+                                        new GeoPoint3(a2.Center.X, a2.Center.Y, elevation),
+                                        normal,
+                                        a2.Radius,
+                                        a2.StartAngle,
+                                        a2.EndAngle
+                                    )
+                                );
+                            }
+
+                            break;
+                        }
+                        case DxfPolyline pl when pl.NumberOfVertices >= 2:
+                        {
+                            double sign = pl.Normal.Z < 0.0 ? -1.0 : 1.0;
+                            int segCount = pl.NumberOfVertices - 1;
+
+                            for (int s = 0; s < segCount; s++)
+                            {
+                                GeoPoint3 a = Project(pl.GetPoint3dAt(s));
+                                GeoPoint3 b = Project(pl.GetPoint3dAt(s + 1));
+
+                                if (a.DistanceTo(b) <= tol)
+                                {
+                                    continue;
+                                }
+
+                                double bulge = sign * pl.GetBulgeAt(s);
+                                edges.Add(
+                                    Math.Abs(bulge) > 1E-9
+                                        ? (object)new GeoEdge3(a, b, bulge, normal)
+                                        : new GeoLine3(a, b)
+                                );
+                            }
+
+                            break;
+                        }
+                        case DxfPolyline2d pl2d:
+                        {
+                            GeoPolylineArc2 chain = pl2d.ToGeoPolylineArc2(tolerance);
+
+                            for (int s = 0; s < chain.Vertices.Count - 1; s++)
+                            {
+                                var a = new GeoPoint3(chain.Vertices[s].X, chain.Vertices[s].Y, elevation);
+                                var b = new GeoPoint3(chain.Vertices[s + 1].X, chain.Vertices[s + 1].Y, elevation);
+
+                                if (a.DistanceTo(b) <= tol)
+                                {
+                                    continue;
+                                }
+
+                                double bulge = s < chain.Bulges.Count ? chain.Bulges[s] : 0.0;
+                                edges.Add(
+                                    Math.Abs(bulge) > 1E-9
+                                        ? (object)new GeoEdge3(a, b, bulge, normal)
+                                        : new GeoLine3(a, b)
+                                );
+                            }
+
+                            break;
+                        }
+                        case DxfEllipse ellipse:
+                        {
+                            edges.Add(ellipse.ToGeoSpline3());
+                            break;
+                        }
+                        case DxfSpline spline:
+                        {
+                            GeoSpline3 sp = spline.ToGeoSpline3();
+                            double dz = elevation - sp.StartPoint.Z;
+
+                            if (Math.Abs(dz) > tol)
+                            {
+                                sp = sp.Translate(new GeoVector3(0.0, 0.0, dz));
+                            }
+
+                            edges.Add(sp);
+                            break;
+                        }
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            if (edges.Count == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                return CadHatchBoundaries.BuildEdgeLoop(openType, edges, normal, elevation);
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        private static bool LoopGroupsMatch(DxfHatchLoop existing, DxfHatchLoop candidate)
+        {
+            if (existing.LoopType != candidate.LoopType || existing.Groups == null || candidate.Groups == null)
+            {
+                return false;
+            }
+
+            int endExisting = existing.Groups.FindIndex(g => g.Key == 97);
+            int endCandidate = candidate.Groups.FindIndex(g => g.Key == 97);
+            int lenExisting = endExisting >= 0 ? endExisting : existing.Groups.Count;
+            int lenCandidate = endCandidate >= 0 ? endCandidate : candidate.Groups.Count;
+
+            if (lenExisting != lenCandidate)
+            {
+                return false;
+            }
+
+            for (int k = 0; k < lenExisting; k++)
+            {
+                if (
+                    existing.Groups[k].Key != candidate.Groups[k].Key
+                    || !string.Equals(existing.Groups[k].Value, candidate.Groups[k].Value, StringComparison.Ordinal)
+                )
+                {
+                    return false;
                 }
             }
 
