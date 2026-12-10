@@ -20,8 +20,9 @@ namespace OpenCAD2D.Lisp
         // A parameter or a distance is in a non-periodic range within this fraction of (1 + the size of the curve).
         private const double CurveFraction = 1E-9;
 
-        // Measured in AutoCAD 2021: LINE, XLINE and RAY accept points within 1E-10; CIRCLE and ARC within
-        // 1E-10 * max(1, max|coord|); LWPOLYLINE, SPLINE and ELLIPSE within fixed < 1E-6 (applied to 2D/3D POLYLINE too).
+        // Measured in AutoCAD 2021: LINE, XLINE, RAY and 2D/3D POLYLINE accept points within 1E-10;
+        // CIRCLE and ARC within 1E-10 * max(1, max|coord| of the point and its nearest point); LWPOLYLINE, SPLINE and
+        // ELLIPSE within a fixed < 1E-6.
         private const double OnCurveTolerance = 1E-10;
         private const double FixedCurveTolerance = 1E-6;
 
@@ -727,8 +728,9 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// The point of the curve nearest a point, when it is on the curve; null where it is not. Follows AutoCAD 2021
-        /// measurements: LINE, XLINE and RAY use distance &lt;= 1E-10; CIRCLE and ARC use distance &lt;= 1E-10 * max(1,
-        /// max|coord|); LWPOLYLINE, SPLINE, ELLIPSE and 2D/3D POLYLINE use fixed distance &lt; 1E-6.
+        /// measurements: LINE, XLINE, RAY and 2D/3D POLYLINE use distance &lt;= 1E-10; CIRCLE and ARC use distance &lt;=
+        /// 1E-10 * max(1, max|coord| of the point and its nearest point); LWPOLYLINE, SPLINE and ELLIPSE use a fixed
+        /// distance &lt; 1E-6.
         /// </summary>
         private static GeoPoint3? OnTheCurve(DxfCurve curve, GeoPoint3 point)
         {
@@ -746,7 +748,13 @@ namespace OpenCAD2D.Lisp
         {
             double distance = (point - nearest).Length;
 
-            if (curve is DxfLine || curve is DxfXline || curve is DxfRay)
+            if (
+                curve is DxfLine
+                || curve is DxfXline
+                || curve is DxfRay
+                || curve is DxfPolyline2d
+                || curve is DxfPolyline3d
+            )
             {
                 return distance <= OnCurveTolerance;
             }
@@ -757,7 +765,7 @@ namespace OpenCAD2D.Lisp
                 return distance <= OnCurveTolerance * scale;
             }
 
-            // DxfNurbs evaluates world coordinates directly, so at large coordinates nearest can sit ~1 ulp closer than exact.
+            // OpenCAD2D's own allowance for DxfNurbs nearest-point rounding at large coordinates (~1 ulp), not an AutoCAD rule.
             double limit =
                 curve is DxfSpline ? FixedCurveTolerance - 2.5E-16 * MaxAbsCoord(point) : FixedCurveTolerance;
             return distance < limit;

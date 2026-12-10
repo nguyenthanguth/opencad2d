@@ -136,7 +136,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eA1e6 '(1000007.30008 1000000.0 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eA1e6 '(1000007.30012 1000000.0 0.0))"));
 
-            // LWPOLYLINE (straight & bulged), SPLINE, ELLIPSE, and 2D/3D POLYLINE: fixed distance < 1e-6 at origin and 1e6
+            // LWPOLYLINE (straight & bulged), SPLINE, ELLIPSE, fixed distance < 1e-6 at origin and 1e6; 2D/3D POLYLINE: <= 1e-10 as LINE
             V(
                 session,
                 "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 0.001 0.0)))"
@@ -183,7 +183,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 2e-10 0.0))"));
             Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 5e-7 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 1e-6 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.0000005 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.00000000005 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.000001 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.000014 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePlLong1e6 '(50000.0 1000000.000001 0.0))"));
@@ -200,9 +200,9 @@ namespace OpenCAD2D.UnitTest
             V(session, "(setq eSp1e6 (entlast))");
 
             Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 1e-9 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 9e-7 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 9e-11 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 1e-6 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp1e6 '(1000005.0 1000000.0000005 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp1e6 '(1000005.0 1000000.00000000005 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eSp1e6 '(1000005.0 1000000.000001 0.0))"));
 
             V(
@@ -262,14 +262,14 @@ namespace OpenCAD2D.UnitTest
             V(session, "(entmake '((0 . \"SEQEND\")))");
             V(session, "(setq eP31e6 (entlast))");
 
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP20 '(5.0 9e-7 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP20 '(5.0 1.1e-6 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP21e6 '(1000005.0 1000000.0000005 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP21e6 '(1000005.0 1000000.0000011 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP30 '(5.0 9e-7 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP30 '(5.0 1.1e-6 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP31e6 '(1000005.0 1000000.0000005 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP31e6 '(1000005.0 1000000.0000011 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP20 '(5.0 9e-11 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP20 '(5.0 1.1e-10 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP21e6 '(1000005.0 1000000.00000000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP21e6 '(1000005.0 1000000.0000000002 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP30 '(5.0 9e-11 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP30 '(5.0 1.1e-10 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP31e6 '(1000005.0 1000000.00000000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP31e6 '(1000005.0 1000000.0000000002 0.0))"));
 
             V(
                 session,

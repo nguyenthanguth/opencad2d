@@ -1999,8 +1999,8 @@ The parameter is where the curves differ:
 A parameter or distance past an end gives `nil` on bounded non-periodic curves, except `getDistAtParam`,
 `getParamAtDist` and derivatives of a LINE (and `getDistAtParam`/`getParamAtDist` of an ARC), which evaluate directly
 as in AutoCAD 2021. `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: as measured in
-AutoCAD 2021, LINE, XLINE and RAY accept points within `<= 1E-10`, CIRCLE and ARC within `<= 1E-10 * max(1, max|coord|)`,
-and LWPOLYLINE, SPLINE and ELLIPSE within fixed `< 1E-6` (applied to 2D and 3D POLYLINE as well). `getClosestPointTo pt
+AutoCAD 2021, LINE, XLINE, RAY and 2D and 3D POLYLINE accept points within `<= 1E-10`, CIRCLE and ARC within `<= 1E-10 * max(1, max|coord|)` (the largest coordinate of the given point and its nearest point on the curve),
+and LWPOLYLINE, SPLINE and ELLIPSE within a fixed `< 1E-6`. `getClosestPointTo pt
 [extend]` extends a line, an arc and the ends of an open polyline when `extend` is
 true. `getClosestPointToProjection pt normal [extend]` projects the point along `normal` first. `getFirstDeriv` and
 `getSecondDeriv` are per unit of the parameter of the segment, and at a vertex the next segment's. `getArea` is the area

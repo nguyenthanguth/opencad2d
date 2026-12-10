@@ -4,7 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** AutoLISP `vlax-curve-getDistAtPoint` and `vlax-curve-getParamAtPoint` now match AutoCAD 2021's per-curve on-curve thresholds: `<= 1e-10` on `LINE`/`XLINE`/`RAY`, `<= 1e-10 * max(1, max|coord|)` on `CIRCLE`/`ARC`, and `< 1e-6` on `LWPOLYLINE`/`SPLINE`/`ELLIPSE` (and 2D/3D `POLYLINE`) (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vlax-curve-getDistAtPoint` and `vlax-curve-getParamAtPoint` now match AutoCAD 2021's per-curve on-curve thresholds: `<= 1e-10` on `LINE`/`XLINE`/`RAY` and 2D/3D `POLYLINE`, `<= 1e-10 * max(1, max|coord|)` on `CIRCLE`/`ARC` (the largest coordinate of the point and its nearest point), and `< 1e-6` on `LWPOLYLINE`/`SPLINE`/`ELLIPSE` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-curve-*` now wraps negative and `> 2pi` parameters, distances and derivatives on `CIRCLE` and full `ELLIPSE` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-curve-isPeriodic` now returns `T` for closed `LWPOLYLINE` and partial `ELLIPSE`, and partial `ELLIPSE` now evaluates parameters and distances outside `[StartParam, EndParam]` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-curve-*` parameter, distance and derivative ranges on `LINE`, `ARC` (including arcs crossing `0`), `RAY` and `XLINE` now match AutoCAD 2021 (`docs/presenter/lisp.md`).
