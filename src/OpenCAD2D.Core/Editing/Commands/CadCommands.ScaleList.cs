@@ -120,17 +120,12 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt.ForString("Enter scale ratio").AllowingSpaces();
 
-                    if (c.Input.IsNone || TryReadRatio(c.Input.Text, out paper, out drawing))
+                    if (!c.Input.IsNone && TryReadRatio(c.Input.Text, out paper, out drawing))
                     {
                         break;
                     }
 
                     c.Write(InvalidRatio);
-                }
-
-                if (c.Input.IsNone)
-                {
-                    continue;
                 }
 
                 string scaleName = existing?.Name ?? name;

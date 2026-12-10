@@ -77,6 +77,12 @@ namespace OpenCAD2D
             new DxfTypedValue(1002, "}"),
         };
 
+        private static readonly DxfTypedValue[] PaperOrientationOnXData =
+        {
+            new DxfTypedValue(1001, "AcadAnnoPO"),
+            new DxfTypedValue(1070, "1"),
+        };
+
         /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
             entity is DxfDBText && !(entity is DxfAttributeReference)
@@ -115,11 +121,33 @@ namespace OpenCAD2D
                 }
 
                 entity.Annotative = DxfAnnotativeStates.True;
+                ApplyStylePaperOrientation(database, entity);
                 return null;
             }
             catch (Exception e) when (e is InvalidOperationException || e is NotSupportedException)
             {
                 return e.Message;
+            }
+        }
+
+        /// <summary>
+        /// Copies the text style's "Match text orientation to layout" flag (<c>AcadAnnoPO (1070 . 1)</c>) onto an annotative
+        /// TEXT, MTEXT or ATTDEF, matching AutoCAD 2021 when creating entities or making them annotative via CHPROP.
+        /// </summary>
+        private static void ApplyStylePaperOrientation(DxfDatabase database, DxfEntity entity)
+        {
+            string styleName =
+                entity is DxfDBText dbText ? dbText.TextStyleName
+                : entity is DxfMText mtext ? mtext.TextStyleName
+                : null;
+
+            if (
+                !string.IsNullOrEmpty(styleName)
+                && database.TextStyleTable.Has(styleName)
+                && database.TextStyleTable[styleName].PaperOrientation == DxfPaperOrientationStates.True
+            )
+            {
+                entity.XData = PaperOrientationOnXData;
             }
         }
 

@@ -1894,8 +1894,38 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The annotation scale an entity is currently read at: the space's current annotation scale when supported by
+        /// the entity, else the entity's default context scale (matching AutoCAD 2021). Null when the entity has no contexts.
+        /// </summary>
+        internal static DxfAnnotationScale ActiveAnnotationScale(DxfDatabase database, DxfEntity entity)
+        {
+            if (database == null || entity == null)
+            {
+                return null;
+            }
+
+            DxfEntity host =
+                entity is DxfAttributeReference attribute && attribute.Owner is DxfBlockReference owner
+                    ? owner
+                    : entity;
+            bool isModel = !Read(() => host.BlockName, string.Empty)
+                .StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
+            DxfAnnotationScale current = Read(
+                () => CadCommands.ScaleNamed(database, isModel ? database.Cannoscale : "1:1"),
+                null
+            );
+
+            if (current != null && Read(() => entity.HasContext(current), false))
+            {
+                return current;
+            }
+
+            return DefaultContextScale(entity) ?? (ReferenceEquals(host, entity) ? null : DefaultContextScale(host));
+        }
+
+        /// <summary>
         /// Computes the Paper text height, Model text height, read-to-model scale factor and shown-context ratio of an
-        /// annotative TEXT, ATTDEF or MTEXT at the active scale (the space's current annotation scale when supported by
+        /// annotative TEXT, ATTDEF, ATTRIB or MTEXT at the active scale (the space's current annotation scale when supported by
         /// the entity, else the entity's default context scale, matching AutoCAD 2021). Returns false when not annotative.
         /// </summary>
         internal static bool TryAnnotativeTextHeights(
@@ -1936,16 +1966,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            bool isModel = !Read(() => entity.BlockName, string.Empty)
-                .StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
-            DxfAnnotationScale current = Read(
-                () => CadCommands.ScaleNamed(database, isModel ? database.Cannoscale : "1:1"),
-                null
-            );
-            DxfAnnotationScale active =
-                current != null && Read(() => entity.HasContext(current), false)
-                    ? current
-                    : DefaultContextScale(entity);
+            DxfAnnotationScale active = ActiveAnnotationScale(database, entity);
 
             if (active != null && active.Scale > 0.0 && Read(() => entity.HasContext(active), false))
             {
@@ -1957,6 +1978,16 @@ namespace OpenCAD2D
                 return true;
             }
 
+            DxfEntity host =
+                entity is DxfAttributeReference attribute && attribute.Owner is DxfBlockReference owner
+                    ? owner
+                    : entity;
+            bool isModel = !Read(() => host.BlockName, string.Empty)
+                .StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
+            DxfAnnotationScale current = Read(
+                () => CadCommands.ScaleNamed(database, isModel ? database.Cannoscale : "1:1"),
+                null
+            );
             double fallbackScale = current != null && current.Scale > 0.0 ? current.Scale : 1.0;
             factor = 1.0;
             shownRatio = fallbackScale;
