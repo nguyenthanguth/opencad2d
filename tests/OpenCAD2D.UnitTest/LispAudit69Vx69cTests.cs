@@ -401,6 +401,22 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(vlax-make-variant \"1,,0\" vlax-vbDouble)", "#<variant 5 10>")]
         [InlineData("(vlax-make-variant \"1,\" vlax-vbDouble)", "#<variant 5 1>")]
         [InlineData("(vlax-make-variant \"1,234,567\" vlax-vbLong)", "#<variant 3 1234567>")]
+        // Review round 2 (.claude/tmp/ht70-review-acad/r2.utf8.txt): a comma after the exponent letter is refused, a comma
+        // right after a decimal point that follows a digit is dropped.
+        [InlineData("(vlax-make-variant \"1.,5\" vlax-vbDouble)", "#<variant 5 1.5>")]
+        [InlineData("(vlax-make-variant \"1,.5\" vlax-vbDouble)", "#<variant 5 1.5>")]
+        [InlineData("(vlax-make-variant \"1.5,\" vlax-vbDouble)", "#<variant 5 1.5>")]
+        [InlineData("(vlax-make-variant \"1,e2\" vlax-vbDouble)", "#<variant 5 100>")]
+        [InlineData("(vlax-make-variant \"1.2,3,4\" vlax-vbDouble)", "#<variant 5 1.234>")]
+        [InlineData("(vlax-make-variant \"-1,0\" vlax-vbDouble)", "#<variant 5 -10>")]
+        [InlineData(
+            "(vlax-make-variant \"1e1,0\" vlax-vbDouble)",
+            "; error: lisp value has no coercion to VARIANT with this type:  \"1e1,0\""
+        )]
+        [InlineData(
+            "(vlax-make-variant \"1d1,0\" vlax-vbDouble)",
+            "; error: lisp value has no coercion to VARIANT with this type:  \"1d1,0\""
+        )]
         [InlineData("(vlax-make-variant \"1,000\" vlax-vbBoolean)", "#<variant 11 -1>")]
         [InlineData(
             "(vlax-make-variant \",5\" vlax-vbDouble)",

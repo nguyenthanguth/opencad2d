@@ -352,8 +352,9 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Drops commas following a digit or another comma (OLE ignores group separators before and after the decimal point,
-        /// while still rejecting a leading comma such as <c>",5"</c>).
+        /// Drops commas following a digit, another comma or a decimal point that follows a digit, up to the exponent letter
+        /// (AutoCAD 2021: <c>"1.,5"</c> is 1.5, <c>"1,e2"</c> is 100, <c>"1e1,0"</c> is refused, and so is a leading comma such
+        /// as <c>",5"</c>).
         /// </summary>
         private static string StripGroupCommas(string text)
         {
@@ -364,18 +365,20 @@ namespace OpenCAD2D.Lisp
 
             var builder = new StringBuilder(text.Length);
             bool afterDigit = false;
+            bool exponent = false;
 
             for (int i = 0; i < text.Length; i++)
             {
                 char ch = text[i];
 
-                if (ch == ',' && afterDigit)
+                if (ch == ',' && afterDigit && !exponent)
                 {
                     continue;
                 }
 
                 builder.Append(ch);
-                afterDigit = ch >= '0' && ch <= '9';
+                exponent |= ch == 'e' || ch == 'E' || ch == 'd' || ch == 'D';
+                afterDigit = (ch >= '0' && ch <= '9') || (ch == '.' && afterDigit);
             }
 
             return builder.ToString();
