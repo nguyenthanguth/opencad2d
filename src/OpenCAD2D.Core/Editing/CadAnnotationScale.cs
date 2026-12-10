@@ -42,8 +42,16 @@ namespace OpenCAD2D
             }
 
             DxfAnnotationScale scale = CadCommands.ScaleNamed(database, name);
+            return scale == null ? 0 : ApplyAutoScale(database, scale, autoScale);
+        }
 
-            if (scale == null)
+        /// <summary>
+        /// Adds <paramref name="scale"/> to eligible annotative objects of model space according to
+        /// <paramref name="autoScale"/> (1..4), returning how many objects were given the scale.
+        /// </summary>
+        internal static int ApplyAutoScale(DxfDatabase database, DxfAnnotationScale scale, int autoScale)
+        {
+            if (database == null || scale == null || autoScale <= 0)
             {
                 return 0;
             }

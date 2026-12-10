@@ -89,5 +89,84 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.Equal(0, drawnWhenOff);
             }
         }
+
+        [Fact]
+        public void SelectionAnnoDisplay_CachesAlternateScalesAcrossRepaints_AndInvalidatesOnChange()
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            DxfDatabase db = document.Database;
+            db.Cannoscale = "1:50";
+
+            var block = new DxfBlockTableRecord { Name = "SEL_CACHE_BLK" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            block.Annotative = DxfAnnotativeStates.True;
+
+            var insert1 = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            var insert2 = new DxfBlockReference(new GeoPoint3(0, 200, 0), block);
+            db.ModelSpace.AppendEntity(insert1);
+            db.ModelSpace.AppendEntity(insert2);
+            DxfObjectContextCollection scales = db.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
+            insert1.AddContext(scales.GetContext("1:50"));
+            insert1.AddContext(scales.GetContext("1:100"));
+            insert2.AddContext(scales.GetContext("1:50"));
+            insert2.AddContext(scales.GetContext("1:100"));
+
+            var view = new CadView(400, 200);
+            view.ZoomTo(new DisplayBox(-50, -100, 1100, 350));
+            var options = new CanvasOptions { Background = 0x000000, Selected = new[] { insert1.Handle } };
+
+            using (var renderer = new SkiaCanvasRenderer())
+            using (var bmp = new SKBitmap(400, 200, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var canvas = new SKCanvas(bmp))
+            {
+                document.SelectionAnnoDisplay = 1;
+
+                // Two consecutive repaints with the same selection build alternate scales only once.
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(1, renderer.AlternateScaleBuildCount);
+
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(1, renderer.AlternateScaleBuildCount);
+
+                // Highlight overlay repaint with the same selection also reuses the cached items.
+                renderer.RenderHighlight(canvas, document, document.ModelSpace, view, options, options.Selected, false);
+                Assert.Equal(1, renderer.AlternateScaleBuildCount);
+
+                // Changing the current scale invalidates and rebuilds once.
+                db.Cannoscale = "1:100";
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(2, renderer.AlternateScaleBuildCount);
+
+                // Changing selection invalidates and rebuilds once.
+                options.Selected = new[] { insert1.Handle, insert2.Handle };
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(3, renderer.AlternateScaleBuildCount);
+
+                // Same selection in a different order still hits the cache.
+                options.Selected = new[] { insert2.Handle, insert1.Handle };
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(3, renderer.AlternateScaleBuildCount);
+
+                // Switching to another drawing invalidates and rebuilds once.
+                CadDocument other = CadDocument.From(CadTemplate.CreateMetric(), "other.dxf");
+                other.Database.Cannoscale = "1:50";
+                var otherBlock = new DxfBlockTableRecord { Name = "SEL_CACHE_OTHER" };
+                other.Database.BlockTable.Add(otherBlock);
+                otherBlock.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+                otherBlock.Annotative = DxfAnnotativeStates.True;
+                var otherInsert = new DxfBlockReference(new GeoPoint3(0, 0, 0), otherBlock);
+                other.Database.ModelSpace.AppendEntity(otherInsert);
+                DxfObjectContextCollection otherScales = other.Database.ObjectContextManager.GetContextCollection(
+                    "ACDB_ANNOTATIONSCALES"
+                );
+                otherInsert.AddContext(otherScales.GetContext("1:50"));
+                otherInsert.AddContext(otherScales.GetContext("1:100"));
+
+                options.Selected = new[] { otherInsert.Handle };
+                renderer.Render(canvas, other, other.ModelSpace, view, options);
+                Assert.Equal(4, renderer.AlternateScaleBuildCount);
+            }
+        }
     }
 }

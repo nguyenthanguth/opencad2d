@@ -985,11 +985,12 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 Flag(
-                    "ANNOALLVISIBLE",
-                    s => CadLayouts.AnnoAllVisibleOf(s.Document, s.Document.CurrentSpace),
-                    (c, v) => CadLayouts.SetAnnoAllVisible(c.Document, c.Document.CurrentSpace, v),
-                    "ANNOALLVISIBLE"
-                )
+                        "ANNOALLVISIBLE",
+                        s => CadLayouts.AnnoAllVisibleOf(s.Document, s.Document.CurrentSpace),
+                        (c, v) => CadLayouts.SetAnnoAllVisible(c.Document, c.Document.CurrentSpace, v),
+                        "ANNOALLVISIBLE"
+                    )
+                    .StoredInDictionary()
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -1429,29 +1430,41 @@ namespace OpenCAD2D
                     return null;
                 }
 
+                int autoScale = c.Document.AnnoAutoScale;
                 string handle = viewport.Handle;
-                CadEditResult vpResult = c.Apply(
-                    new[]
-                    {
-                        new CadEditRecord(
-                            CadEditRecordKind.PropertyChanged,
-                            handle,
-                            "Annotation scale",
-                            vpOld,
-                            vpScale.Name
-                        ),
-                    },
-                    s =>
-                    {
-                        DxfViewport target = s.Document.FindEntity(handle) as DxfViewport;
+                var records = new List<CadEditRecord>
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.PropertyChanged,
+                        handle,
+                        "Annotation scale",
+                        vpOld,
+                        vpScale.Name
+                    ),
+                };
 
-                        if (target != null)
+                if (autoScale > 0)
+                {
+                    records.Add(
+                        new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", vpOld, vpScale.Name)
+                    );
+                }
+
+                CadEditResult vpResult = c.Apply(records, s =>
+                {
+                    DxfViewport target = s.Document.FindEntity(handle) as DxfViewport;
+
+                    if (target != null)
+                    {
+                        DxfAnnotationScale resolved = ScaleNamed(s.Database, vpScale.Name);
+                        CadAnnotationScale.SetViewportAnnotationScale(s.Database, target, resolved);
+
+                        if (autoScale > 0 && resolved != null)
                         {
-                            DxfAnnotationScale resolved = ScaleNamed(s.Database, vpScale.Name);
-                            CadAnnotationScale.SetViewportAnnotationScale(s.Database, target, resolved);
+                            CadAnnotationScale.ApplyAutoScale(s.Database, resolved, autoScale);
                         }
                     }
-                );
+                });
                 return vpResult.Succeeded ? null : string.Empty;
             }
 

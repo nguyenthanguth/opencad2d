@@ -22,12 +22,35 @@ namespace OpenCAD2D
         {
             public bool HasPosition;
             public GeoPoint3 Position;
+            public double OcsPosX;
+            public double OcsPosY;
             public bool HasAlignment;
             public GeoPoint3 AlignmentPoint;
+            public double OcsAlignX;
+            public double OcsAlignY;
             public bool HasRotation;
             public double Rotation;
             public bool HasHorizontalMode;
             public DxfTextHorizontalMode HorizontalMode;
+        }
+
+        /// <summary>Resolves the <see cref="CadSpace"/> owning <paramref name="space"/> in <see cref="_document"/>, or null when unavailable.</summary>
+        private CadSpace SpaceOf(DxfBlockTableRecord space)
+        {
+            if (_document == null || space == null)
+            {
+                return null;
+            }
+
+            foreach (CadSpace each in _document.Spaces)
+            {
+                if (ReferenceEquals(each.Block, space))
+                {
+                    return each;
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -82,7 +105,7 @@ namespace OpenCAD2D
             if (
                 item == null
                 || at == null
-                || string.IsNullOrEmpty(at.Handle)
+                || (string.IsNullOrEmpty(at.Handle) && string.IsNullOrEmpty(at.Name))
                 || (item.CopiedContexts == null && item.File.ExtensionDictionaryOf(item) == null)
                 || entity.Annotative != DxfAnnotativeStates.True
             )
@@ -100,6 +123,7 @@ namespace OpenCAD2D
             DxfItem matched = null;
             DxfItem fallback = null;
             DxfItem first = null;
+            DxfFile targetFile = at.Item?.File;
 
             for (int i = 0; i < contexts.Count; i++)
             {
@@ -140,14 +164,61 @@ namespace OpenCAD2D
                     fallback = ctx;
                 }
 
-                if (matched == null && string.Equals(scaleHandle, at.Handle, StringComparison.OrdinalIgnoreCase))
+                if (matched == null && !string.IsNullOrEmpty(scaleHandle))
                 {
-                    matched = ctx;
+                    DxfFile ctxSource =
+                        ctx.File != null && ctx.File.IsDetached && ctx.File.Origin != null ? ctx.File.Origin : ctx.File;
+                    bool sameFile = targetFile != null && ReferenceEquals(ctxSource, targetFile);
+                    bool isMatch =
+                        sameFile && string.Equals(scaleHandle, at.Handle, StringComparison.OrdinalIgnoreCase);
+
+                    if (!isMatch && !string.IsNullOrEmpty(at.Name))
+                    {
+                        string scaleName = ScaleNameOf(ctx, scaleHandle);
+                        isMatch =
+                            !string.IsNullOrEmpty(scaleName)
+                            && string.Equals(scaleName, at.Name, StringComparison.OrdinalIgnoreCase);
+                    }
+
+                    if (isMatch)
+                    {
+                        matched = ctx;
+                    }
                 }
             }
 
             target = matched ?? (allVisible ? fallback ?? first : null);
             return target != null;
+        }
+
+        /// <summary>
+        /// Reads the scale name (group 300) of the <c>SCALE</c> object referenced by <paramref name="scaleHandle"/> in
+        /// <paramref name="ctx"/>'s owning or origin DXF file, enabling scale matching for detached clones across databases.
+        /// </summary>
+        private static string ScaleNameOf(DxfItem ctx, string scaleHandle)
+        {
+            if (ctx?.File == null || string.IsNullOrEmpty(scaleHandle))
+            {
+                return null;
+            }
+
+            DxfFile source = ctx.File.IsDetached && ctx.File.Origin != null ? ctx.File.Origin : ctx.File;
+            DxfItem scaleItem = source.ObjectItem(scaleHandle);
+
+            if (scaleItem == null)
+            {
+                return null;
+            }
+
+            foreach (DxfTypedValue group in source.ObjectGroupsOf(scaleItem))
+            {
+                if (group.TypeCode == 300)
+                {
+                    return group.Value?.Trim();
+                }
+            }
+
+            return null;
         }
 
         private static IReadOnlyList<DxfItem> ContextItemsOf(DxfDBObject entity)
@@ -290,6 +361,8 @@ namespace OpenCAD2D
             if (hasX && hasY)
             {
                 result.HasPosition = true;
+                result.OcsPosX = x;
+                result.OcsPosY = y;
                 GeoVector3 world = axes.ToWorld(new GeoVector3(x, y, z));
                 result.Position = new GeoPoint3(world.X, world.Y, world.Z);
             }
@@ -297,6 +370,8 @@ namespace OpenCAD2D
             if (hasAX && hasAY)
             {
                 result.HasAlignment = true;
+                result.OcsAlignX = ax;
+                result.OcsAlignY = ay;
                 GeoVector3 worldAlign = axes.ToWorld(new GeoVector3(ax, ay, z));
                 result.AlignmentPoint = new GeoPoint3(worldAlign.X, worldAlign.Y, worldAlign.Z);
             }
@@ -337,6 +412,46 @@ namespace OpenCAD2D
             if (heightFactor != 1.0)
             {
                 copy.Height = attribute.Height * heightFactor;
+            }
+
+            if (
+                ctx.HasPosition
+                && ctx.HasAlignment
+                && attribute.VerticalMode == DxfTextVerticalMode.TextBase
+                && (
+                    attribute.HorizontalMode == DxfTextHorizontalMode.TextAlign
+                    || attribute.HorizontalMode == DxfTextHorizontalMode.TextFit
+                )
+            )
+            {
+                double cdx = ctx.OcsAlignX - ctx.OcsPosX;
+                double cdy = ctx.OcsAlignY - ctx.OcsPosY;
+                double ctxSpan = Math.Sqrt(cdx * cdx + cdy * cdy);
+                var axes = new DxfOcsTransform.Axes(attribute.Normal);
+                GeoPoint3 ownPos = attribute.Position;
+                GeoPoint3 ownAlign = attribute.AlignmentPoint;
+                GeoVector3 ocsPos = axes.FromWorld(new GeoVector3(ownPos.X, ownPos.Y, ownPos.Z));
+                GeoVector3 ocsAlign = axes.FromWorld(new GeoVector3(ownAlign.X, ownAlign.Y, ownAlign.Z));
+                double sdx = ocsAlign.X - ocsPos.X;
+                double sdy = ocsAlign.Y - ocsPos.Y;
+                double shownSpan = Math.Sqrt(sdx * sdx + sdy * sdy);
+
+                if (ctxSpan > 1E-12)
+                {
+                    copy.Rotation = Math.Atan2(cdy, cdx);
+
+                    if (shownSpan > 1E-12)
+                    {
+                        if (attribute.HorizontalMode == DxfTextHorizontalMode.TextAlign)
+                        {
+                            copy.Height = attribute.Height * (ctxSpan / shownSpan);
+                        }
+                        else
+                        {
+                            copy.WidthFactor = attribute.WidthFactor * (ctxSpan / (shownSpan * heightFactor));
+                        }
+                    }
+                }
             }
 
             return copy;
@@ -730,12 +845,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Builds the alternate scale representations of selected annotative entities in <paramref name="space"/> for every
-        /// scale they support other than <paramref name="activeScaleName"/> (AutoCAD 2021's <c>SELECTIONANNODISPLAY = 1</c>).
+        /// scale they support other than the scale already shown in the main display list (AutoCAD 2021's
+        /// <c>SELECTIONANNODISPLAY = 1</c>): <paramref name="activeScaleName"/> when supported, or the entity's default scale
+        /// when <paramref name="allVisible"/> is on and <paramref name="activeScaleName"/> is unsupported.
         /// </summary>
         internal IReadOnlyList<DisplayItem2> BuildAlternateScales(
             DxfBlockTableRecord space,
             IReadOnlyCollection<string> handles,
-            string activeScaleName
+            string activeScaleName,
+            bool? allVisible = null
         )
         {
             if (space == null || handles == null || handles.Count == 0 || _database == null)
@@ -743,17 +861,75 @@ namespace OpenCAD2D
                 return Array.Empty<DisplayItem2>();
             }
 
-            var selected = handles as ISet<string> ?? new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+            bool effectiveAllVisible = allVisible
+                ?? _allVisibleOverride
+                ?? (
+                    _document != null && SpaceOf(space) is CadSpace cadSpace
+                        ? CadLayouts.AnnoAllVisibleOf(_document, cadSpace)
+                        : CadLayouts.AnnoAllVisibleOf(_database, LayoutOf(space))
+                );
+
+            var candidates = new List<DxfEntity>();
+
+            if (_document != null)
+            {
+                var unique = new List<string>(handles.Count);
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (string handle in handles)
+                {
+                    if (!string.IsNullOrEmpty(handle) && seen.Add(handle))
+                    {
+                        unique.Add(handle);
+                    }
+                }
+
+                unique.Sort(StringComparer.OrdinalIgnoreCase);
+
+                for (int i = 0; i < unique.Count; i++)
+                {
+                    string handle = unique[i];
+                    DxfEntity entity = _document.FindEntity(handle);
+
+                    if (
+                        entity != null
+                        && !entity.IsErased
+                        && ReferenceEquals(_document.FindSpace(handle)?.Block, space)
+                    )
+                    {
+                        candidates.Add(entity);
+                    }
+                }
+            }
+            else
+            {
+                var selected =
+                    handles as ISet<string> ?? new HashSet<string>(handles, StringComparer.OrdinalIgnoreCase);
+                int remaining = selected.Count;
+
+                foreach (DxfEntity entity in space)
+                {
+                    if (!entity.IsErased && !string.IsNullOrEmpty(entity.Handle) && selected.Contains(entity.Handle))
+                    {
+                        candidates.Add(entity);
+
+                        if (--remaining <= 0)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
             var byScale = new Dictionary<string, List<DxfEntity>>(StringComparer.OrdinalIgnoreCase);
             var scaleOrder = new List<string>();
 
-            foreach (DxfEntity entity in space)
+            for (int c = 0; c < candidates.Count; c++)
             {
+                DxfEntity entity = candidates[c];
+
                 if (
-                    entity.IsErased
-                    || string.IsNullOrEmpty(entity.Handle)
-                    || !selected.Contains(entity.Handle)
-                    || entity.Item == null
+                    entity.Item == null
                     || (
                         entity.Item.CopiedContexts == null
                         && entity.Item.File.ExtensionDictionaryOf(entity.Item) == null
@@ -780,11 +956,38 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (DxfAnnotationScale scale in contexts.OfType<DxfAnnotationScale>())
+                var scales = contexts.OfType<DxfAnnotationScale>().ToList();
+
+                if (scales.Count <= 1)
                 {
+                    continue;
+                }
+
+                bool supportsActive = false;
+
+                for (int i = 0; i < scales.Count; i++)
+                {
+                    if (string.Equals(scales[i].Name, activeScaleName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        supportsActive = true;
+                        break;
+                    }
+                }
+
+                if (!supportsActive && !effectiveAllVisible)
+                {
+                    continue;
+                }
+
+                string shownScale = supportsActive ? activeScaleName : DefaultScaleNameOf(entity, scales);
+
+                for (int i = 0; i < scales.Count; i++)
+                {
+                    DxfAnnotationScale scale = scales[i];
+
                     if (
                         string.IsNullOrEmpty(scale.Name)
-                        || string.Equals(scale.Name, activeScaleName, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(scale.Name, shownScale, StringComparison.OrdinalIgnoreCase)
                     )
                     {
                         continue;
@@ -849,6 +1052,59 @@ namespace OpenCAD2D
             }
 
             return items;
+        }
+
+        /// <summary>Returns the scale name of <paramref name="entity"/>'s default scale context (<c>290 = 1</c>), or its first scale.</summary>
+        private static string DefaultScaleNameOf(DxfEntity entity, IReadOnlyList<DxfAnnotationScale> scales)
+        {
+            IReadOnlyList<DxfItem> contexts = ContextItemsOf(entity);
+
+            if (contexts != null)
+            {
+                for (int i = 0; i < contexts.Count; i++)
+                {
+                    DxfItem ctx = contexts[i];
+                    string marker = null;
+                    string scaleHandle = null;
+                    bool isDefault = false;
+
+                    foreach (DxfTypedValue group in ctx.File.ObjectGroupsOf(ctx))
+                    {
+                        if (group.TypeCode == 100)
+                        {
+                            marker = group.Value.Trim();
+                        }
+                        else if (group.TypeCode == 290 && marker == ContextDataMarker)
+                        {
+                            isDefault = group.Value.Trim() == "1";
+                        }
+                        else if (group.TypeCode == 340 && marker == ScaleContextMarker && scaleHandle == null)
+                        {
+                            scaleHandle = group.Value.Trim();
+                        }
+                    }
+
+                    if (isDefault && !string.IsNullOrEmpty(scaleHandle))
+                    {
+                        for (int s = 0; s < scales.Count; s++)
+                        {
+                            if (string.Equals(scales[s].Handle, scaleHandle, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return scales[s].Name;
+                            }
+                        }
+
+                        string byName = ScaleNameOf(ctx, scaleHandle);
+
+                        if (!string.IsNullOrEmpty(byName))
+                        {
+                            return byName;
+                        }
+                    }
+                }
+            }
+
+            return scales.Count > 0 ? scales[0].Name : null;
         }
 
         private static bool TryReadDouble(string text, out double value) =>

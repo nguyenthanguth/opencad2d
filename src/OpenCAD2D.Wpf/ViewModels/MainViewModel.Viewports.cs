@@ -323,45 +323,11 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (viewport.Locked)
-            {
-                Say("The viewport's display is locked.");
-                RaiseViewportScale();
-                return;
-            }
-
-            CadDocument document = _current.Document;
-            string handle = viewport.Handle;
-            string matchedName = CadAnnotationScale.MatchScaleName(document.Database, scale);
-            CadEditResult result = document.ApplyEdit(
-                "Properties",
-                new[]
-                {
-                    new CadEditRecord(
-                        CadEditRecordKind.PropertyChanged,
-                        handle,
-                        "Custom scale",
-                        viewport.CustomScale.ToString("R", System.Globalization.CultureInfo.InvariantCulture),
-                        scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
-                    ),
-                },
-                s =>
-                {
-                    if (s.Document.FindEntity(handle) is DxfViewport target)
-                    {
-                        target.CustomScale = scale;
-
-                        if (matchedName != null)
-                        {
-                            DxfAnnotationScale named = CadCommands.ScaleNamed(s.Database, matchedName);
-
-                            if (named != null)
-                            {
-                                CadAnnotationScale.SetViewportAnnotationScale(s.Database, target, named);
-                            }
-                        }
-                    }
-                }
+            CadEditResult result = CadPropertyEditor.Set(
+                _current.Document,
+                new[] { viewport.Handle },
+                "Custom scale",
+                scale.ToString("R", System.Globalization.CultureInfo.InvariantCulture)
             );
 
             if (!result.Succeeded)

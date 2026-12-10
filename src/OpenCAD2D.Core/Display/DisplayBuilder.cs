@@ -509,11 +509,17 @@ namespace OpenCAD2D
 
             try
             {
-                string name = string.Equals(space?.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase)
-                    ? _scaleOverride ?? _database.Cannoscale
-                    : "1:1";
+                bool isModel = string.Equals(space?.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
+                string name = isModel ? _scaleOverride ?? _database.Cannoscale : "1:1";
                 _annotationScale = DxfObjectContextCollection.Find(_database, name);
-                _allVisible = _allVisibleOverride ?? CadLayouts.AnnoAllVisibleOf(_database, LayoutOf(space));
+                DxfLayout layout = LayoutOf(space);
+                _allVisible = _allVisibleOverride
+                    ?? (
+                        _document != null && SpaceOf(space) is CadSpace cadSpace
+                            ? CadLayouts.AnnoAllVisibleOf(_document, cadSpace)
+                        : isModel ? CadLayouts.AnnoAllVisibleOf(_database, null)
+                        : layout != null && CadLayouts.AnnoAllVisibleOf(_database, layout)
+                    );
             }
             catch (Exception)
             {
@@ -579,7 +585,20 @@ namespace OpenCAD2D
                 return true;
             }
 
-            _sawAnnotative |= entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
+            bool hasCopied = entity.Item.CopiedContexts != null;
+            _sawAnnotative |= hasCopied || entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
+
+            if (hasCopied)
+            {
+                DxfDatabase originDb = entity.Item.File.Origin?.Database;
+
+                if (originDb != null && !ReferenceEquals(originDb, _database))
+                {
+                    DxfAnnotationScale originScale = DxfObjectContextCollection.Find(originDb, _annotationScale.Name);
+                    return originScale != null ? entity.TryFactorAt(originScale, _allVisible, out factor) : _allVisible;
+                }
+            }
+
             return entity.TryFactorAt(_annotationScale, _allVisible, out factor);
         }
 
@@ -737,7 +756,32 @@ namespace OpenCAD2D
             }
 
             double previousMsLtFactor = _msLtFactor;
+            DxfAnnotationScale previousScale = _annotationScale;
+            bool previousAllVisible = _allVisible;
             _msLtFactor = LooseModelSpaceLinetypeScale();
+
+            if (_annotationScale == null && _database != null)
+            {
+                CadSpace activeSpace = _document?.CurrentSpace;
+                bool isModel = activeSpace == null || activeSpace.IsModel;
+
+                try
+                {
+                    string name = isModel ? _scaleOverride ?? _database.Cannoscale : "1:1";
+                    _annotationScale = DxfObjectContextCollection.Find(_database, name);
+                    _allVisible = _allVisibleOverride
+                        ?? (
+                            _document != null
+                                ? CadLayouts.AnnoAllVisibleOf(_document, activeSpace)
+                                : CadLayouts.AnnoAllVisibleOf(_database, null)
+                        );
+                }
+                catch (Exception)
+                {
+                    _annotationScale = null;
+                    _allVisible = true;
+                }
+            }
 
             try
             {
@@ -751,6 +795,8 @@ namespace OpenCAD2D
             finally
             {
                 _msLtFactor = previousMsLtFactor;
+                _annotationScale = previousScale;
+                _allVisible = previousAllVisible;
             }
         }
 
@@ -5240,10 +5286,56 @@ namespace OpenCAD2D
             }
 
             Affine2 m = frame.Matrix;
+            double textHeight = read.Height * heightFactor;
+            double widthFactor = read.WidthFactor;
             double textRotation =
                 contextOverride.HasValue && contextOverride.Value.HasRotation
                     ? contextOverride.Value.Rotation
                     : read.Rotation;
+
+            if (
+                contextOverride.HasValue
+                && (
+                    horizontalMode == DxfTextHorizontalMode.TextAlign || horizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                && read.VerticalMode == DxfTextVerticalMode.TextBase
+            )
+            {
+                TextContextOverride ctx = contextOverride.Value;
+
+                if (ctx.HasPosition && ctx.HasAlignment)
+                {
+                    double cdx = ctx.OcsAlignX - ctx.OcsPosX;
+                    double cdy = ctx.OcsAlignY - ctx.OcsPosY;
+                    double ctxSpan = Math.Sqrt(cdx * cdx + cdy * cdy);
+                    var axes = new DxfOcsTransform.Axes(text.Normal);
+                    GeoPoint3 ownPos = text.Position;
+                    GeoPoint3 ownAlign = text.AlignmentPoint;
+                    GeoVector3 ocsPos = axes.FromWorld(new GeoVector3(ownPos.X, ownPos.Y, ownPos.Z));
+                    GeoVector3 ocsAlign = axes.FromWorld(new GeoVector3(ownAlign.X, ownAlign.Y, ownAlign.Z));
+                    double sdx = ocsAlign.X - ocsPos.X;
+                    double sdy = ocsAlign.Y - ocsPos.Y;
+                    double shownSpan = Math.Sqrt(sdx * sdx + sdy * sdy);
+
+                    if (ctxSpan > 1E-12)
+                    {
+                        textRotation = Math.Atan2(cdy, cdx);
+
+                        if (shownSpan > 1E-12)
+                        {
+                            if (horizontalMode == DxfTextHorizontalMode.TextAlign)
+                            {
+                                textHeight = read.Height * (ctxSpan / shownSpan);
+                            }
+                            else
+                            {
+                                widthFactor = read.WidthFactor * (ctxSpan / (shownSpan * heightFactor));
+                            }
+                        }
+                    }
+                }
+            }
+
             double turn = Orient(m, textRotation, read.IsMirroredInX, read.IsMirroredInY, out bool backward);
             TextFont textStyle = Style(read.TextStyleName);
             CadFontFace face = textStyle.Face;
@@ -5252,9 +5344,9 @@ namespace OpenCAD2D
                 value,
                 m.X(at.X, at.Y),
                 m.Y(at.X, at.Y),
-                read.Height * heightFactor * m.Scale,
+                textHeight * m.Scale,
                 turn,
-                read.WidthFactor,
+                widthFactor,
                 horizontal,
                 vertical,
                 style,

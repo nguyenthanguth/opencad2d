@@ -95,6 +95,16 @@ namespace OpenCAD2D
         public int SelectionAnnoDisplay { get; set; } = 1;
 
         /// <summary>
+        /// Fallback per-space <c>ANNOALLVISIBLE</c> values for drawings without <c>AcDbVariableDictionary</c> or
+        /// <c>LAYOUT</c> objects (such as R12 DXF files), keyed by space name.
+        /// </summary>
+        internal Dictionary<string, bool> FallbackAnnoAllVisible { get; } =
+            new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Gets the underlying DXF edit counter for render-cache invalidation.</summary>
+        internal int DisplayEditCount => Database?.ModelSpace?.Item?.File?.EditCount ?? 0;
+
+        /// <summary>
         /// Gets the objects a pick takes with PICKSTYLE: those given, then (when bit 1 is set) the other eligible members of
         /// each selectable group any of them is in, and (when bit 2 is set) the eligible boundary objects of any associative
         /// hatch among them, in ordinal order of their handles. Members or boundaries on globally frozen or viewport-frozen

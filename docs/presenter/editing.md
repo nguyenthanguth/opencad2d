@@ -4557,7 +4557,7 @@ would be left with none (1:50 here, the second text's only scale); Add… shows 
 list does not show, several picked at once. OK gives every object each scale added and takes each scale deleted, one undo
 step named OBJECTSCALE; Cancel changes nothing. The request is a public
 [`CadObjectScaleRequest`](xref:OpenCAD2D.CadObjectScaleRequest); with no window OBJECTSCALE asks -OBJECTSCALE's
-option once the objects are taken. ANNOALLVISIBLE (0 or 1, also toggled by the status bar's Annotation Visibility icon button) is kept per space and layout as in AutoCAD 2021: Model Space stores it in `AcDbVariableDictionary` (`DICTIONARYVAR ANNOALLVISIBLE`, default `1`), while each Paper Space layout stores it in `AcadAnnoAV` XDATA (`1070 = 1` when on, omitted and defaulting to `0` when off), applied both in Paper Space and in `MSPACE` of viewports on that layout. TEXT and
+option once the objects are taken. ANNOALLVISIBLE (0 or 1, also toggled by the status bar's Annotation Visibility icon button) is kept per space and layout as in AutoCAD 2021: Model Space stores it in `AcDbVariableDictionary` (`DICTIONARYVAR ANNOALLVISIBLE`, default `1`), each Paper Space layout stores it in `AcadAnnoAV` XDATA (`1070 = 1` when on, omitted and defaulting to `0` when off), and R12 drawings without `LAYOUT` objects keep independent in-memory Model (`1`) and Paper Space (`0`) values with undo, applied both in Paper Space and in `MSPACE` of viewports on that layout. TEXT and
 MTEXT drawn in an annotative text style are annotative: the height asked is the sheet's, and the text is that over the
 annotation scale high (2.5 at 1:50 is 125). The Annotative box of the Text Style dialog (`CadTextStyleSettings.Annotative`, the style's extended data AcadAnnotative, live in a drawing of AutoCAD 2007 or later) makes the style so, and the Annotative button of the Style panel of the MTEXT editor makes an MTEXT being made annotative or not, over what its style says, ticked at first for an annotative style; an MTEXT already made keeps its state, its button grey saying that Properties, AIOBJECTSCALEADD and OBJECTSCALE change it. The Edit Drawing Scales list is given the scale an object is first made
 annotative at where it has none.
@@ -4622,16 +4622,20 @@ The display draws an annotative TEXT, MTEXT, attribute, INSERT or hatch of a spa
 CANNOSCALE in model space, 1:1 in paper space, and in a layout viewport the viewport's own annotation scale stored in its
 extension dictionary under `ASDK_XREC_ANNOTATION_SCALE_INFO` (XRECORD group 340 pointing to a `SCALE` in `ACAD_SCALELIST`,
 falling back to matching `CustomScale` on legacy drawings without that record). Each scale representation reads its per-scale
-position, alignment point, rotation, direction, reference width, XYZ scale factors and hatch pattern definition lines directly
-from its `ACDB_*OBJECTCONTEXTDATA_CLASS` / `ACDB_HATCHSCALECONTEXTDATA_CLASS` context. Changing a viewport's `Annotation scale`
-in Properties or setting `CANNOSCALE` inside `MSPACE` of a viewport updates `ASDK_XREC_ANNOTATION_SCALE_INFO` without changing
-`CustomScale` or Model Space's `CANNOSCALE` (even when `Display locked` is `Yes`). In Paper Space (`CVPORT = 1`), `CANNOSCALE`
-is fixed at `"1:1"` and rejects any value with `Cannot set CANNOSCALE to that value.` / `*Invalid*`; read-only `CANNOSCALEVALUE`
-reports the current scale's `PaperUnits / DrawingUnits` ratio. An object that is not shown at the active scale is hidden when
-the space or layout's `ANNOALLVISIBLE` is `0`, and drawn at its default context when `1`. When `SELECTIONANNODISPLAY` is `1`
-(the default; `0` or `1`, persisted in app settings with undo), selecting a multi-scale annotative object also draws its other
-supported scale representations faded on the canvas. An annotative dimension is drawn by the picture of the scale of the space,
-and a multileader by the context data of it.
+position, alignment point (including Align and Fit `TEXT` baseline span, angle, height and width factor), rotation, direction,
+reference width, XYZ scale factors and hatch pattern definition lines directly from its `ACDB_*OBJECTCONTEXTDATA_CLASS` /
+`ACDB_HATCHSCALECONTEXTDATA_CLASS` context (resolving detached cross-database clones by scale name). Setting `CANNOSCALE`
+inside `MSPACE` of a viewport updates `ASDK_XREC_ANNOTATION_SCALE_INFO` without changing `CustomScale` or Model Space's
+`CANNOSCALE` (even when `Display locked` is `Yes`) and applies `ANNOAUTOSCALE` when positive; Properties `Annotation scale`
+follows the same locked-viewport rule (inferred from `CANNOSCALE`; AutoCAD's Properties UI was not measured interactively),
+while the status bar viewport scale list sets `CustomScale` without overwriting `ASDK_XREC_ANNOTATION_SCALE_INFO`. In Paper
+Space (`CVPORT = 1`), `CANNOSCALE` is fixed at `"1:1"` and rejects any value with `Cannot set CANNOSCALE to that value.` /
+`*Invalid*`; read-only `CANNOSCALEVALUE` reports the current scale's `PaperUnits / DrawingUnits` ratio. An object that is not
+shown at the active scale is hidden when the space or layout's `ANNOALLVISIBLE` is `0`, and drawn at its default context when
+`1`. When `SELECTIONANNODISPLAY` is `1` (the default; `0` or `1`, persisted in app settings with undo), selecting a multi-scale
+annotative object also draws its other supported scale representations faded on the canvas (cached across repaints and
+skipping the already-drawn default representation when `ANNOALLVISIBLE` is `1` and the active scale is unsupported). An
+annotative dimension is drawn by the picture of the scale of the space, and a multileader by the context data of it.
 
 ### Aliases and keys
 

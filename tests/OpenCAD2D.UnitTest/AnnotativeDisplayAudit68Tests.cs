@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -281,10 +283,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\"1:20\"", canno.GetValue(session));
             Assert.Equal("1:50", db.Cannoscale);
             Assert.Equal(0.015, vp.CustomScale, 9);
-            Assert.Equal(new[] { "1:50" }, text.GetContexts().Select(c => c.Name).ToArray());
+            // AutoCAD 2021 (autoscale2.utf8.txt): ANNOAUTOSCALE=4 adds 1:20 to model-space annotative objects when
+            // CANNOSCALE changes inside a viewport's MSPACE.
+            Assert.Equal(new[] { "1:50", "1:20" }, text.GetContexts().Select(c => c.Name).ToArray());
 
             Assert.True(document.Undo());
             Assert.Equal("\"1:50\"", canno.GetValue(session));
+            Assert.Equal(
+                new[] { "1:50" },
+                Entity<DxfDBText>(document, text.Handle).GetContexts().Select(c => c.Name).ToArray()
+            );
         }
 
         [Fact]
@@ -597,6 +605,238 @@ namespace OpenCAD2D.UnitTest
             );
             DisplayText2 altText = Assert.Single(alternates.OfType<DisplayText2>());
             Assert.Equal(250.0, altText.Height, 6);
+        }
+
+        [Fact]
+        public void Round2_Finding2_BuildAlternateScales_DoesNotDuplicateDefaultWhenAnnoAllVisibleAndScaleUnsupported()
+        {
+            CadDocument document = MetricDrawing();
+            DxfDatabase db = document.Database;
+            db.Cannoscale = "1:50";
+
+            var twoScales = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                TextString = "TWO",
+                Height = 125.0,
+            };
+            db.ModelSpace.AppendEntity(twoScales);
+            twoScales.Annotative = DxfAnnotativeStates.True;
+            twoScales.AddContext(Scale(document, "1:100"));
+
+            var oneScale = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 300, 0),
+                TextString = "ONE",
+                Height = 125.0,
+            };
+            db.ModelSpace.AppendEntity(oneScale);
+            oneScale.Annotative = DxfAnnotativeStates.True;
+
+            // At unsupported scale 1:2 with ANNOALLVISIBLE=1, both texts are already drawn at their default (1:50);
+            // BuildAlternateScales must NOT draw 1:50 again, returning only 1:100 for twoScales and nothing for oneScale.
+            db.Cannoscale = "1:2";
+            db.AnnoAllVisible = true;
+            IReadOnlyList<DisplayItem2> alternates = new DisplayBuilder(db, document).BuildAlternateScales(
+                db.ModelSpace,
+                new[] { twoScales.Handle, oneScale.Handle },
+                "1:2"
+            );
+            DisplayText2 onlyAlt = Assert.Single(alternates.OfType<DisplayText2>());
+            Assert.Equal(twoScales.Handle, onlyAlt.Handle);
+            Assert.Equal(250.0, onlyAlt.Height, 6);
+        }
+
+        [Fact]
+        public void Round2_Finding4_BuildLoose_OnClonedAnnotativeTextAcrossDatabases_ResolvesContextByScaleName()
+        {
+            CadDocument docA = MetricDrawing();
+            DxfDatabase dbA = docA.Database;
+            dbA.Cannoscale = "1:50";
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                TextString = "COPIED",
+                Height = 125.0,
+                Rotation = 0.0,
+            };
+            dbA.ModelSpace.AppendEntity(text);
+            text.Annotative = DxfAnnotativeStates.True;
+            text.AddContext(Scale(docA, "1:100"));
+            string ctxHandle = ContextHandleFor(dbA, text, "1:100");
+            string dxfA = PatchDxfObjectGroups(
+                dbA.ToText(),
+                ctxHandle,
+                "AcDbAnnotScaleObjectContextData",
+                (10, "999"),
+                (20, "888"),
+                (50, "30")
+            );
+            CadDocument reloadedA = CadDocument.From(DxfDatabase.Parse(dxfA), "a.dxf");
+            DxfDBText source = reloadedA.Database.ModelSpace.OfType<DxfDBText>().Single();
+            var clone = (DxfDBText)source.Clone();
+
+            // Build a second drawing where 1:100 has a different SCALE handle than in docA.
+            CadDocument docB = Blank();
+            DxfDatabase dbB = docB.Database;
+            for (int i = 0; i < 20; i++)
+            {
+                dbB.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 10, 0)));
+            }
+
+            DxfObjectContextCollection scalesB = dbB.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
+            scalesB.AddContext(
+                new DxfAnnotationScale
+                {
+                    Name = "1:1",
+                    PaperUnits = 1,
+                    DrawingUnits = 1,
+                }
+            );
+            scalesB.AddContext(
+                new DxfAnnotationScale
+                {
+                    Name = "1:50",
+                    PaperUnits = 1,
+                    DrawingUnits = 50,
+                }
+            );
+            scalesB.AddContext(
+                new DxfAnnotationScale
+                {
+                    Name = "1:100",
+                    PaperUnits = 1,
+                    DrawingUnits = 100,
+                }
+            );
+            Assert.NotEqual(ScaleHandle(reloadedA.Database, "1:100"), ScaleHandle(dbB, "1:100"));
+
+            dbB.Cannoscale = "1:100";
+            IReadOnlyList<DisplayItem2> loose = new DisplayBuilder(dbB, docB).BuildLoose(new[] { clone });
+            DisplayText2 drawn = Assert.Single(loose.OfType<DisplayText2>());
+            Assert.Equal(999.0, drawn.X, 6);
+            Assert.Equal(888.0, drawn.Y, 6);
+            Assert.Equal(250.0, drawn.Height, 6);
+            Assert.Equal(Math.PI / 6.0, drawn.Rotation, 6);
+        }
+
+        [Fact]
+        public void Round2_Finding5_AlignAndFitTextAtNonDefaultScale_UseContextSecondPointAndWidthFactor()
+        {
+            CadDocument document = MetricDrawing();
+            DxfDatabase db = document.Database;
+            db.Cannoscale = "1:50";
+            DxfAnnotationScale s100 = Scale(document, "1:100");
+
+            // Fit text (72=5): 1:50 spans (0,0)-(500,0) (span=500, H=125, W=0.6); 1:100 spans (100,50)-(400,50) (span=300).
+            var fit = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                AlignmentPoint = new GeoPoint3(500, 0, 0),
+                HorizontalMode = DxfTextHorizontalMode.TextFit,
+                TextString = "FITTEXT",
+                Height = 125.0,
+                WidthFactor = 0.6,
+            };
+            db.ModelSpace.AppendEntity(fit);
+            fit.Annotative = DxfAnnotativeStates.True;
+            fit.AddContext(s100);
+            string fitCtx = ContextHandleFor(db, fit, "1:100");
+
+            // Align text (72=3): 1:50 spans (0,0)-(500,0) (span=500, H=60, W=1.0); 1:100 spans (100,50)-(100,300) (span=250, 90 deg).
+            var align = new DxfDBText
+            {
+                Position = new GeoPoint3(0, 0, 0),
+                AlignmentPoint = new GeoPoint3(500, 0, 0),
+                HorizontalMode = DxfTextHorizontalMode.TextAlign,
+                TextString = "ALIGNTEXT",
+                Height = 60.0,
+                WidthFactor = 1.0,
+            };
+            db.ModelSpace.AppendEntity(align);
+            align.Annotative = DxfAnnotativeStates.True;
+            align.AddContext(s100);
+            string alignCtx = ContextHandleFor(db, align, "1:100");
+
+            string dxf = db.ToText();
+            dxf = PatchDxfObjectGroups(
+                dxf,
+                fitCtx,
+                "AcDbAnnotScaleObjectContextData",
+                (10, "100"),
+                (20, "50"),
+                (11, "400"),
+                (21, "50"),
+                (50, "0")
+            );
+            dxf = PatchDxfObjectGroups(
+                dxf,
+                alignCtx,
+                "AcDbAnnotScaleObjectContextData",
+                (10, "100"),
+                (20, "50"),
+                (11, "100"),
+                (21, "300"),
+                (50, "90")
+            );
+
+            CadDocument reloaded = CadDocument.From(DxfDatabase.Parse(dxf), "metric.dxf");
+            reloaded.Database.Cannoscale = "1:100";
+            DisplayList2 list = new DisplayBuilder(reloaded.Database, reloaded).Build(
+                reloaded.Database.ModelSpace,
+                true
+            );
+
+            DisplayText2 drawnFit = list.Items.OfType<DisplayText2>().Single(t => t.Handle == fit.Handle);
+            Assert.Equal(100.0, drawnFit.X, 6);
+            Assert.Equal(50.0, drawnFit.Y, 6);
+            Assert.Equal(250.0, drawnFit.Height, 6);
+            Assert.Equal(0.18, drawnFit.WidthFactor, 6);
+            Assert.Equal(0.0, drawnFit.Rotation, 6);
+
+            DisplayText2 drawnAlign = list.Items.OfType<DisplayText2>().Single(t => t.Handle == align.Handle);
+            Assert.Equal(100.0, drawnAlign.X, 6);
+            Assert.Equal(50.0, drawnAlign.Y, 6);
+            Assert.Equal(30.0, drawnAlign.Height, 6);
+            Assert.Equal(1.0, drawnAlign.WidthFactor, 6);
+            Assert.Equal(Math.PI / 2.0, drawnAlign.Rotation, 6);
+        }
+
+        [Fact]
+        public void Round2_Finding6_AnnoAllVisible_OnR12DrawingWithoutLayouts_KeepsIndependentModelAndPaperSpaceValues()
+        {
+            string minimalR12 =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1009\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n  0\nEOF\n";
+
+            DxfDatabase db;
+            using (var ms = new MemoryStream(Encoding.ASCII.GetBytes(minimalR12)))
+            {
+                db = DxfDatabase.Open(ms);
+            }
+
+            CadDocument document = CadDocument.From(db, "r12.dxf");
+            CadSpace model = document.ModelSpace;
+            var layoutlessPaper = new CadSpace(document, "Layout1", false, db.PaperSpace, null);
+            Assert.Null(layoutlessPaper.Layout);
+
+            CadCommandSession session = Session(document);
+            CadSystemVariable annoAv = session.Registry.FindVariable("ANNOALLVISIBLE");
+
+            // AutoCAD 2021 (verify5-r12.utf8.txt): R12 Model defaults to 1, Paper Space defaults to 0, independent.
+            Assert.Equal("1", annoAv.GetValue(session));
+            Run(session, "ANNOALLVISIBLE", "0");
+            Assert.Equal("0", annoAv.GetValue(session));
+
+            Assert.False(CadLayouts.AnnoAllVisibleOf(document, layoutlessPaper));
+            CadLayouts.SetAnnoAllVisible(document, layoutlessPaper, true);
+            Assert.True(CadLayouts.AnnoAllVisibleOf(document, layoutlessPaper));
+            Assert.False(CadLayouts.AnnoAllVisibleOf(document, model));
+
+            // Undo on R12 restores Model Space ANNOALLVISIBLE back to 1 without altering the paper space flag.
+            Assert.True(document.Undo());
+            Assert.Equal("1", annoAv.GetValue(session));
+            Assert.True(CadLayouts.AnnoAllVisibleOf(document, layoutlessPaper));
         }
     }
 }
