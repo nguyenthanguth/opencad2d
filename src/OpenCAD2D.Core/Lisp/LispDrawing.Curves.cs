@@ -20,11 +20,10 @@ namespace OpenCAD2D.Lisp
         // A parameter or a distance is in a non-periodic range within this fraction of (1 + the size of the curve).
         private const double CurveFraction = 1E-9;
 
-        // Measured in AutoCAD 2021: a LINE accepts points within 1E-10 across small (1E-3) and large (1E5) lengths,
-        // while circles/arcs/ellipses and polylines/splines accept a margin that grows with coordinate magnitude.
+        // Measured in AutoCAD 2021: LINE, XLINE and RAY accept points within 1E-10; CIRCLE and ARC within
+        // 1E-10 * max(1, max|coord|); LWPOLYLINE, SPLINE and ELLIPSE within fixed < 1E-6 (applied to 2D/3D POLYLINE too).
         private const double OnCurveTolerance = 1E-10;
-        private const double ConicOnCurveScale = 5E-11;
-        private const double GeneralOnCurveScale = 1.5E-11;
+        private const double FixedCurveTolerance = 1E-6;
 
         private const double Turn = 2.0 * Math.PI;
 
@@ -727,9 +726,9 @@ namespace OpenCAD2D.Lisp
         #region A point of the curve
 
         /// <summary>
-        /// The point of the curve nearest a point, when it is on the curve; null where it is not. AutoCAD 2021 uses an
-        /// absolute 1E-10 threshold for LINE across lengths (1E-3 to 1E5), while circles, arcs, ellipses, polylines and
-        /// splines accept a margin that grows with coordinate magnitude so points returned by the curve round-trip cleanly.
+        /// The point of the curve nearest a point, when it is on the curve; null where it is not. Follows AutoCAD 2021
+        /// measurements: LINE, XLINE and RAY use distance &lt;= 1E-10; CIRCLE and ARC use distance &lt;= 1E-10 * max(1,
+        /// max|coord|); LWPOLYLINE, SPLINE, ELLIPSE and 2D/3D POLYLINE use fixed distance &lt; 1E-6.
         /// </summary>
         private static GeoPoint3? OnTheCurve(DxfCurve curve, GeoPoint3 point)
         {
@@ -740,22 +739,32 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            double tolerance = OnCurveMargin(curve, point);
-            return (point - nearest.Value).Length <= tolerance ? nearest : null;
+            return IsOnCurve(curve, point, nearest.Value) ? nearest : null;
         }
 
-        private static double OnCurveMargin(DxfCurve curve, GeoPoint3 point)
+        private static bool IsOnCurve(DxfCurve curve, GeoPoint3 point, GeoPoint3 nearest)
         {
-            if (curve is DxfLine)
+            double distance = (point - nearest).Length;
+
+            if (curve is DxfLine || curve is DxfXline || curve is DxfRay)
             {
-                return OnCurveTolerance;
+                return distance <= OnCurveTolerance;
             }
 
-            double coordMagnitude = Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
-            double scale =
-                curve is DxfCircle || curve is DxfArc || curve is DxfEllipse ? ConicOnCurveScale : GeneralOnCurveScale;
-            return OnCurveTolerance + scale * coordMagnitude;
+            if (curve is DxfCircle || curve is DxfArc)
+            {
+                double scale = Math.Max(1.0, Math.Max(MaxAbsCoord(point), MaxAbsCoord(nearest)));
+                return distance <= OnCurveTolerance * scale;
+            }
+
+            // DxfNurbs evaluates world coordinates directly, so at large coordinates nearest can sit ~1 ulp closer than exact.
+            double limit =
+                curve is DxfSpline ? FixedCurveTolerance - 2.5E-16 * MaxAbsCoord(point) : FixedCurveTolerance;
+            return distance < limit;
         }
+
+        private static double MaxAbsCoord(GeoPoint3 point) =>
+            Math.Max(Math.Abs(point.X), Math.Max(Math.Abs(point.Y), Math.Abs(point.Z)));
 
         private static double? ParamAtPoint(DxfCurve curve, GeoPoint3 point)
         {

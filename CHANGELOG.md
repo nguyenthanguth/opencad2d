@@ -4,12 +4,13 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** AutoLISP `vlax-curve-getDistAtPoint` and `vlax-curve-getParamAtPoint` now use an absolute `1e-10` on-curve tolerance on `LINE` (matching AutoCAD 2021 across small and large lengths) and a coordinate-scaled margin on other curves so points returned by `vlax-curve-getPointAtParam` round-trip cleanly at large coordinates (`docs/presenter/lisp.md`).
+- **FIXED.** AutoLISP `vlax-curve-getDistAtPoint` and `vlax-curve-getParamAtPoint` now match AutoCAD 2021's per-curve on-curve thresholds: `<= 1e-10` on `LINE`/`XLINE`/`RAY`, `<= 1e-10 * max(1, max|coord|)` on `CIRCLE`/`ARC`, and `< 1e-6` on `LWPOLYLINE`/`SPLINE`/`ELLIPSE` (and 2D/3D `POLYLINE`) (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-curve-*` now wraps negative and `> 2pi` parameters, distances and derivatives on `CIRCLE` and full `ELLIPSE` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-curve-isPeriodic` now returns `T` for closed `LWPOLYLINE` and partial `ELLIPSE`, and partial `ELLIPSE` now evaluates parameters and distances outside `[StartParam, EndParam]` (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-curve-*` parameter, distance and derivative ranges on `LINE`, `ARC` (including arcs crossing `0`), `RAY` and `XLINE` now match AutoCAD 2021 (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-erased-p`, `vlax-read-enabled-p` and `vlax-write-enabled-p` now accept non-entity drawing objects such as dictionaries and xrecords (`docs/presenter/lisp.md`).
-- **FIXED.** ActiveX `vla-Update` now applies to `IAcadApplication` and `IAcadSelectionSet`, and `IAcadDocument.ActiveSpace` is now writable via `vla-put-ActiveSpace` (`docs/presenter/lisp.md`).
+- **FIXED.** ActiveX `vla-Update` now applies to `IAcadApplication` and `IAcadSelectionSet` (`docs/presenter/lisp.md`).
+- **FIXED.** ActiveX `IAcadDocument.ActiveSpace` is now writable via `vla-put-ActiveSpace` (`docs/presenter/lisp.md`).
 - **FIXED.** `FROM` point modifier `<Offset>:` now preserves Z for 3D direct distance entry (stepping from the base point's Z toward the cursor on `ELEVATION`, or staying planar at the base point's Z under `ORTHOMODE = 1`) and typed offsets (`@dx,dy`, `@dx,dy,dz`, `x,y,z`), including nested `FROM` and AutoLISP `getpoint`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
 - **FIXED.** Copying or renumbering an associative dimension tied to an xref object now preserves DXF groups 301 and 302 (xref handles) on its `DIMASSOC` point references (`docs/presenter/editing.md`).
 - **FIXED.** Direct distance entry at command point prompts (`LINE`, `COPY`, `MOVE`, etc.) and AutoLISP `getpoint` now steps in 3D from the origin's Z (the base point's own Z, or `LASTPOINT`'s Z when no base point is set) toward the cursor on the current `ELEVATION` plane (staying planar at the origin's Z under `ORTHOMODE = 1` with a base point or with no cursor), matching AutoCAD 2021 (`docs/presenter/editing.md`, `docs/presenter/lisp.md`).

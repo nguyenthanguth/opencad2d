@@ -25,7 +25,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row6_OnCurveTolerance_UsesAbsolute1e10ForLineRegardlessOfLength()
+        public void Row6_OnCurveTolerance_UsesAbsolute1e10ForLineXlineAndRayAtOriginAnd1e6()
         {
             CadCommandSession session = LoadedSession();
             V(session, "(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0)))");
@@ -34,35 +34,76 @@ namespace OpenCAD2D.UnitTest
             V(session, "(setq eL100k (entlast))");
             V(session, "(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 0.001 0.0 0.0)))");
             V(session, "(setq eLSmall (entlast))");
+            V(session, "(entmake '((0 . \"LINE\") (10 1000000.0 1000000.0 0.0) (11 1000010.0 1000000.0 0.0)))");
+            V(session, "(setq eL1e6 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"XLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbXline\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0)))"
+            );
+            V(session, "(setq eXl0 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"XLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbXline\") (10 1000000.0 1000000.0 0.0) (11 1.0 0.0 0.0)))"
+            );
+            V(session, "(setq eXl1e6 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"RAY\") (100 . \"AcDbEntity\") (100 . \"AcDbRay\") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0)))"
+            );
+            V(session, "(setq eRay0 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"RAY\") (100 . \"AcDbEntity\") (100 . \"AcDbRay\") (10 1000000.0 1000000.0 0.0) (11 1.0 0.0 0.0)))"
+            );
+            V(session, "(setq eRay1e6 (entlast))");
 
-            // AutoCAD 2021: LINE uses absolute 1e-10 tolerance (5e-11 accepted, 2e-10 refused across scales)
+            // AutoCAD 2021: LINE, XLINE and RAY use absolute 1e-10 tolerance (5e-11 accepted, 2e-10 refused at origin and 1e6)
             Assert.Equal("5.0", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 5e-11 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 2e-10 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 1e-8 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eL10 '(5.0 1e-8 0.0))"));
-
             Assert.Equal("50000.0", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 5e-11 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 2e-10 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 1e-9 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 1e-6 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eL100k '(50000.0 1e-6 0.0))"));
-
             Assert.Equal("0.0005", V(session, "(vlax-curve-getDistAtPoint eLSmall '(0.0005 5e-11 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eLSmall '(0.0005 2e-10 0.0))"));
+            Assert.Equal("5.0", V(session, "(vlax-curve-getParamAtPoint eL1e6 '(1000005.0 1000000.00000000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eL1e6 '(1000005.0 1000000.0000000002 0.0))"));
+
+            Assert.Equal("5.0", V(session, "(vlax-curve-getParamAtPoint eXl0 '(5.0 5e-11 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eXl0 '(5.0 2e-10 0.0))"));
+            Assert.Equal("5.0", V(session, "(vlax-curve-getParamAtPoint eXl1e6 '(1000005.0 1000000.00000000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eXl1e6 '(1000005.0 1000000.0000000002 0.0))"));
+
+            Assert.Equal("5.0", V(session, "(vlax-curve-getParamAtPoint eRay0 '(5.0 5e-11 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eRay0 '(5.0 2e-10 0.0))"));
+            Assert.Equal(
+                "5.0",
+                V(session, "(vlax-curve-getParamAtPoint eRay1e6 '(1000005.0 1000000.00000000005 0.0))")
+            );
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eRay1e6 '(1000005.0 1000000.0000000002 0.0))"));
         }
 
         [Fact]
-        public void Row6_OnCurveTolerance_ScalesForNonLineCurvesAndRoundTripsAtLargeCoordinates()
+        public void Row6_OnCurveTolerance_MatchesAutoCadPerCurveRulesAtOriginAnd1e6_AndRoundTrips50Points()
         {
             CadCommandSession session = LoadedSession();
+
+            // CIRCLE & ARC: <= 1e-10 * max(1, max|coord|) (AutoCAD 2021)
             V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 0.001)))");
             V(session, "(setq eCSmall (entlast))");
             V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 5.0)))");
             V(session, "(setq eC5z (entlast))");
             V(session, "(entmake '((0 . \"CIRCLE\") (10 10.0 20.0 0.0) (40 . 5.0)))");
             V(session, "(setq eC5 (entlast))");
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 100.0)))");
+            V(session, "(setq eC100 (entlast))");
             V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 100000.0)))");
             V(session, "(setq eC100k (entlast))");
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 1000000.0 1000000.0 0.0) (40 . 0.01)))");
+            V(session, "(setq eCt1e6 (entlast))");
+            V(session, "(entmake '((0 . \"ARC\") (10 0.0 0.0 0.0) (40 . 10.0) (50 . 0.0) (51 . 1.5707963267948966)))");
+            V(session, "(setq eA10 (entlast))");
             V(
                 session,
                 "(entmake '((0 . \"ARC\") (10 0.0 0.0 0.0) (40 . 100000.0) (50 . 0.0) (51 . 1.5707963267948966)))"
@@ -70,30 +111,192 @@ namespace OpenCAD2D.UnitTest
             V(session, "(setq eA100k (entlast))");
             V(
                 session,
-                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 100000.0 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
+                "(entmake '((0 . \"ARC\") (10 1000000.0 1000000.0 0.0) (40 . 7.3) (50 . 0.0) (51 . 1.5707963267948966)))"
             );
-            V(session, "(setq eE100k (entlast))");
+            V(session, "(setq eA1e6 (entlast))");
+
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eCSmall '(0.00100000005 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eCSmall '(0.0010000002 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC5z '(5.0000000004 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC5z '(5.0000000005 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC5 '(15.000000001 20.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC5 '(15.000000002 20.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC100 '(100.000000008 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC100 '(100.000000012 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.000007 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.000009 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.00001 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eCt1e6 '(1000000.0101 1000000.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eCt1e6 '(1000000.0102 1000000.0 0.0))"));
+
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eA10 '(10.0000000008 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eA10 '(10.0000000012 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eA100k '(100000.000009 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eA100k '(100000.00001 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eA1e6 '(1000007.30008 1000000.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eA1e6 '(1000007.30012 1000000.0 0.0))"));
+
+            // LWPOLYLINE (straight & bulged), SPLINE, ELLIPSE, and 2D/3D POLYLINE: fixed distance < 1e-6 at origin and 1e6
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 0.001 0.0)))"
+            );
+            V(session, "(setq ePlSmall (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 10.0 0.0)))"
+            );
+            V(session, "(setq ePl10 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (42 . 1.0) (10 10.0 0.0)))"
+            );
+            V(session, "(setq ePlBulge (entlast))");
             V(
                 session,
                 "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 100000.0 0.0)))"
             );
             V(session, "(setq ePl100k (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 1000000.0 1000000.0) (10 1000010.0 1000000.0)))"
+            );
+            V(session, "(setq ePl1e6 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 1000000.0) (10 100000.0 1000000.0)))"
+            );
+            V(session, "(setq ePlLong1e6 (entlast))");
 
-            // AutoCAD 2021 measured non-LINE accept/reject cases across scales
-            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eCSmall '(0.00100000005 0.0 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eCSmall '(0.0010000002 0.0 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC5z '(5.0000000005 0.0 0.0))"));
-            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC5 '(15.000000001 20.0 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC5 '(15.000000002 20.0 0.0))"));
-            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.000001 0.0 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.00001 0.0 0.0))"));
-            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eA100k '(100000.000001 0.0 0.0))"));
-            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eA100k '(100000.00001 0.0 0.0))"));
-            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE100k '(100000.000001 0.0 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePlSmall '(0.0005 1e-9 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePlSmall '(0.0005 9e-7 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePlSmall '(0.0005 1e-6 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl10 '(5.0 2e-10 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl10 '(5.0 1e-9 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl10 '(5.0 1e-8 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl10 '(5.0 5e-7 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl10 '(5.0 9.9e-7 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl10 '(5.0 1e-6 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePlBulge '(5.0 -5.000000001 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePlBulge '(5.0 -5.0000009 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePlBulge '(5.0 -5.0000011 0.0))"));
             Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 2e-10 0.0))"));
-            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 1e-9 0.0))"));
             Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 5e-7 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 1e-6 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.0000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.000001 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl1e6 '(1000005.0 1000000.000014 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePlLong1e6 '(50000.0 1000000.000001 0.0))"));
+
+            V(
+                session,
+                "(entmake '((0 . \"SPLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbSpline\") (70 . 8) (71 . 3) (72 . 8) (73 . 4) (74 . 0) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (10 0.0 0.0 0.0) (10 3.0 0.0 0.0) (10 7.0 0.0 0.0) (10 10.0 0.0 0.0)))"
+            );
+            V(session, "(setq eSp10 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"SPLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbSpline\") (70 . 8) (71 . 3) (72 . 8) (73 . 4) (74 . 0) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 0.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (40 . 1.0) (10 1000000.0 1000000.0 0.0) (10 1000003.0 1000000.0 0.0) (10 1000007.0 1000000.0 0.0) (10 1000010.0 1000000.0 0.0)))"
+            );
+            V(session, "(setq eSp1e6 (entlast))");
+
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 1e-9 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 9e-7 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eSp10 '(5.0 1e-6 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eSp1e6 '(1000005.0 1000000.0000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eSp1e6 '(1000005.0 1000000.000001 0.0))"));
+
+            V(
+                session,
+                "(entmake '((0 . \"POLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDb2dPolyline\") (66 . 1) (70 . 0)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb2dVertex\") (10 0.0 0.0 0.0)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb2dVertex\") (10 10.0 0.0 0.0)))"
+            );
+            V(session, "(entmake '((0 . \"SEQEND\")))");
+            V(session, "(setq eP20 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"POLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDb2dPolyline\") (66 . 1) (70 . 0)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb2dVertex\") (10 1000000.0 1000000.0 0.0)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb2dVertex\") (10 1000010.0 1000000.0 0.0)))"
+            );
+            V(session, "(entmake '((0 . \"SEQEND\")))");
+            V(session, "(setq eP21e6 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"POLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDb3dPolyline\") (66 . 1) (70 . 8)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb3dPolylineVertex\") (10 0.0 0.0 0.0) (70 . 32)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb3dPolylineVertex\") (10 10.0 0.0 0.0) (70 . 32)))"
+            );
+            V(session, "(entmake '((0 . \"SEQEND\")))");
+            V(session, "(setq eP30 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"POLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDb3dPolyline\") (66 . 1) (70 . 8)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb3dPolylineVertex\") (10 1000000.0 1000000.0 0.0) (70 . 32)))"
+            );
+            V(
+                session,
+                "(entmake '((0 . \"VERTEX\") (100 . \"AcDbEntity\") (100 . \"AcDbVertex\") (100 . \"AcDb3dPolylineVertex\") (10 1000010.0 1000000.0 0.0) (70 . 32)))"
+            );
+            V(session, "(entmake '((0 . \"SEQEND\")))");
+            V(session, "(setq eP31e6 (entlast))");
+
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP20 '(5.0 9e-7 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP20 '(5.0 1.1e-6 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP21e6 '(1000005.0 1000000.0000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP21e6 '(1000005.0 1000000.0000011 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP30 '(5.0 9e-7 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP30 '(5.0 1.1e-6 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint eP31e6 '(1000005.0 1000000.0000005 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eP31e6 '(1000005.0 1000000.0000011 0.0))"));
+
+            V(
+                session,
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
+            );
+            V(session, "(setq eE10 (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 100000.0 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
+            );
+            V(session, "(setq eE100k (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 1000000.0 1000000.0 0.0) (11 7.3 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
+            );
+            V(session, "(setq eE1e6 (entlast))");
+
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE10 '(10.000000001 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE10 '(10.00000001 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE10 '(10.0000009 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eE10 '(10.0000011 0.0 0.0))"));
+            Assert.Equal("1.5708", V(session, "(vlax-curve-getParamAtPoint eE10 '(0.0 5.0000009 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eE10 '(0.0 5.000001 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE100k '(100000.000001 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eE100k '(100000.0000015 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE1e6 '(1000007.3000009 1000000.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eE1e6 '(1000007.300001 1000000.0 0.0))"));
 
             // Round-trip 50 getPointAtParam points back into getParamAtPoint at (1e6, 1e6) (AutoCAD 2021: 50/50)
             V(
@@ -109,11 +312,8 @@ namespace OpenCAD2D.UnitTest
                 "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 3) (70 . 0) (10 1000000.0 1000000.0) (42 . 0.6) (10 1000010.0 1000000.0) (10 1000015.0 1000008.0)))"
             );
             Assert.Equal("50", V(session, "(rt50 (entlast))"));
-            V(
-                session,
-                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 1000000.0 1000000.0 0.0) (11 7.3 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
-            );
-            Assert.Equal("50", V(session, "(rt50 (entlast))"));
+            Assert.Equal("50", V(session, "(rt50 eE1e6)"));
+            Assert.Equal("50", V(session, "(rt50 eSp1e6)"));
         }
 
         [Fact]
