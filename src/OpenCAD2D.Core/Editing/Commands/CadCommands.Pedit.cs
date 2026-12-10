@@ -741,7 +741,9 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             CadGroupMark mark = c.Document.MarkGroup();
             var spaces = handles.Select(h => c.Document.FindSpace(h)?.Name).ToList();
-            CadEditResult result = c.Apply(
+            bool deferNotices = string.Equals(how, "Open", StringComparison.OrdinalIgnoreCase);
+            CadEditResult result = c.Session.Apply(
+                c.Command.Name,
                 handles.Select(h => new CadEditRecord(CadEditRecordKind.Reshaped, h, how)).ToList(),
                 s =>
                 {
@@ -757,11 +759,17 @@ namespace OpenCAD2D
                             s.Record(new CadEditRecord(CadEditRecordKind.Added, handles[i]) { Space = spaces[i] });
                         }
                     }
-                }
+                },
+                deferNotices: deferNotices
             );
 
             if (result.Succeeded)
             {
+                if (deferNotices)
+                {
+                    c.Session.DeferLispNotices(result.Notices);
+                }
+
                 marks.Add(mark);
             }
 

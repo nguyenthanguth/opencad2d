@@ -514,6 +514,7 @@ namespace OpenCAD2D
                         this,
                         planned
                     );
+                    HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
                     apply(scope);
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
@@ -546,7 +547,9 @@ namespace OpenCAD2D
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
-                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore));
+                    followed.AddRange(
+                        CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore, closedPolylinesBefore)
+                    );
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);

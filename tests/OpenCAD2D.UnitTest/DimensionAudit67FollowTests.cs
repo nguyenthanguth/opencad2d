@@ -1157,5 +1157,73 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(hatchCommandIndex + 1, hatchNoticeIndex);
             Assert.Single(hatchLines, l => l == "Hatch boundary associativity removed.");
         }
+
+        [Fact]
+        public void Row8_UnclosedPolylineWhoseEndsMeet_KeepsHatchAssociativeWhenLastVertexMoves()
+        {
+            // AutoCAD 2021 (rv2 R2): PLINE 30,0 50,0 50,20 30,20 30,0 <Enter> (group 70 = 0), -HATCH Select objects,
+            // then entmod moving the last vertex to (25, -5) keeps the hatch associative (71 = 1), prints no notice,
+            // and updates the hatched area from 400 to 375.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "PLINE", "30,0", "50,0", "50,20", "30,20", "30,0", Enter);
+            DxfPolyline unclosed = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.False(unclosed.Closed);
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { unclosed.Handle }, Enter, Enter);
+            DxfHatch hatchR2 = Assert.Single(All<DxfHatch>(document.ModelSpace));
+            Assert.True(hatchR2.Associative);
+            Assert.Equal(400.0, hatchR2.Area, 3);
+
+            Run(
+                session,
+                "(defun rep1 (old new lst / done) (mapcar '(lambda (x) (if (and (not done) (equal x old)) (progn (setq done T) new) x)) lst))"
+            );
+            Run(
+                session,
+                $"(setq p2 (reverse (rep1 '(10 30.0 0.0) '(10 25.0 -5.0) (reverse (entget (handent \"{unclosed.Handle}\"))))))"
+            );
+            List<string> r2Lines = CaptureOutput(session, () => Run(session, "(entmod p2)"));
+            Assert.True(hatchR2.Associative);
+            Assert.Equal(375.0, hatchR2.Area, 3);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", r2Lines);
+        }
+
+        [Fact]
+        public void Row8_PeditOpenOnClosedPolylineHatchBoundary_DefersNoticeUntilPeditEnds()
+        {
+            // AutoCAD 2021 (rv2 R1): PEDIT Open on a closed RECTANG hatch boundary drops associativity (70=0, 71=0)
+            // and writes "Hatch boundary associativity removed." after PEDIT ends, not after the O prompt.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "RECTANG", "0,0", "20,20");
+            DxfPolyline closedRect = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.True(closedRect.Closed);
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { closedRect.Handle }, Enter, Enter);
+            DxfHatch hatchR1 = Assert.Single(All<DxfHatch>(document.ModelSpace));
+            Assert.True(hatchR1.Associative);
+
+            int beforePedit = session.History.Count;
+            Run(session, "PEDIT", new[] { closedRect.Handle }, "O");
+            Assert.True(session.IsRunning);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", session.History.Skip(beforePedit));
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(closedRect.Closed);
+            Assert.False(hatchR1.Associative);
+
+            List<string> peditLines = session.History.Skip(beforePedit).ToList();
+            int openEchoIndex = peditLines.FindIndex(l => l.EndsWith(": O", StringComparison.Ordinal));
+            int exitPromptIndex = peditLines.FindIndex(openEchoIndex + 1, l =>
+                l.StartsWith("Enter an option [Close/", StringComparison.Ordinal)
+            );
+            int noticeIndex = peditLines.FindIndex(l => l == "Hatch boundary associativity removed.");
+            Assert.True(openEchoIndex >= 0, "Expected PEDIT Open echo in history.");
+            Assert.True(exitPromptIndex > openEchoIndex, "Expected PEDIT exit prompt after Open.");
+            Assert.Equal(exitPromptIndex + 1, noticeIndex);
+            Assert.Single(peditLines, l => l == "Hatch boundary associativity removed.");
+        }
     }
 }
