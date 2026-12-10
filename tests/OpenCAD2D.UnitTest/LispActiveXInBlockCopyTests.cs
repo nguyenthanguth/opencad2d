@@ -318,6 +318,37 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void VlaCopyAndVlaMirrorOfDimensionInsideBlock_GiveEachCopyItsOwnAnonymousPicture()
+        {
+            // Review of vx70m: before the fix the in-block copy and mirror kept the original's *D picture, so a mirrored
+            // dimension inside a block drew the original's unmirrored picture (OpenCAD2D consistency with the space path;
+            // unmeasured in AutoCAD, which has no ActiveX headless).
+            var db = new DxfDatabase("AC1032");
+            CadDocument document = CadDocument.From(db, "in-block-dimension.dxf");
+            var session = new CadCommandSession(document);
+            session.Feed("(vl-load-com)");
+            RunValue(session, "(command \"_.DIMLINEAR\" '(0 0) '(100 0) '(50 20))");
+            RunValue(session, "(command \"_.-BLOCK\" \"DB\" '(0 0) (entlast) \"\")");
+            RunValue(session, "(setq doc (vla-get-ActiveDocument (vlax-get-acad-object)))");
+            RunValue(session, "(setq dimInBlk (vla-Item (vla-Item (vla-get-Blocks doc) \"DB\") 0))");
+            Assert.Equal("\"AcDbRotatedDimension\"", RunValue(session, "(vla-get-ObjectName dimInBlk)"));
+
+            string original = RunValue(session, "(cdr (assoc 2 (entget (vlax-vla-object->ename dimInBlk))))");
+            string copied = RunValue(session, "(cdr (assoc 2 (entget (vlax-vla-object->ename (vla-Copy dimInBlk)))))");
+            string mirrored = RunValue(
+                session,
+                "(cdr (assoc 2 (entget (vlax-vla-object->ename (vla-Mirror dimInBlk (vlax-3d-point '(0 50 0)) (vlax-3d-point '(100 50 0)))))))"
+            );
+
+            Assert.StartsWith("\"*D", original);
+            Assert.StartsWith("\"*D", copied);
+            Assert.StartsWith("\"*D", mirrored);
+            Assert.NotEqual(original, copied);
+            Assert.NotEqual(original, mirrored);
+            Assert.NotEqual(copied, mirrored);
+        }
+
+        [Fact]
         public void UndoAfterInBlockVlaCopyAndVlaMirror_RemovesAddedInsertsAndLeavesOriginalsIntact()
         {
             CadCommandSession session = Scene(
