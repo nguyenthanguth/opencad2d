@@ -32,18 +32,88 @@ namespace OpenCAD2D.UnitTest
             V(session, "(setq eL10 (entlast))");
             V(session, "(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 100000.0 0.0 0.0)))");
             V(session, "(setq eL100k (entlast))");
+            V(session, "(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 0.001 0.0 0.0)))");
+            V(session, "(setq eLSmall (entlast))");
 
-            // AutoCAD 2021: absolute 1e-10 tolerance (AcGeContext::gTol.equalPoint())
-            Assert.Equal("5.0", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 1e-10 0.0))"));
+            // AutoCAD 2021: LINE uses absolute 1e-10 tolerance (5e-11 accepted, 2e-10 refused across scales)
+            Assert.Equal("5.0", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 5e-11 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 2e-10 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL10 '(5.0 1e-8 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eL10 '(5.0 1e-8 0.0))"));
 
-            Assert.Equal("50000.0", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 1e-10 0.0))"));
+            Assert.Equal("50000.0", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 5e-11 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 2e-10 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 1e-9 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eL100k '(50000.0 1e-6 0.0))"));
             Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eL100k '(50000.0 1e-6 0.0))"));
+
+            Assert.Equal("0.0005", V(session, "(vlax-curve-getDistAtPoint eLSmall '(0.0005 5e-11 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getDistAtPoint eLSmall '(0.0005 2e-10 0.0))"));
+        }
+
+        [Fact]
+        public void Row6_OnCurveTolerance_ScalesForNonLineCurvesAndRoundTripsAtLargeCoordinates()
+        {
+            CadCommandSession session = LoadedSession();
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 0.001)))");
+            V(session, "(setq eCSmall (entlast))");
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 5.0)))");
+            V(session, "(setq eC5z (entlast))");
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 10.0 20.0 0.0) (40 . 5.0)))");
+            V(session, "(setq eC5 (entlast))");
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 0.0 0.0 0.0) (40 . 100000.0)))");
+            V(session, "(setq eC100k (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"ARC\") (10 0.0 0.0 0.0) (40 . 100000.0) (50 . 0.0) (51 . 1.5707963267948966)))"
+            );
+            V(session, "(setq eA100k (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 0.0 0.0 0.0) (11 100000.0 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
+            );
+            V(session, "(setq eE100k (entlast))");
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 2) (70 . 0) (10 0.0 0.0) (10 100000.0 0.0)))"
+            );
+            V(session, "(setq ePl100k (entlast))");
+
+            // AutoCAD 2021 measured non-LINE accept/reject cases across scales
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eCSmall '(0.00100000005 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eCSmall '(0.0010000002 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC5z '(5.0000000005 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC5 '(15.000000001 20.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC5 '(15.000000002 20.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.000001 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eC100k '(100000.00001 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eA100k '(100000.000001 0.0 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint eA100k '(100000.00001 0.0 0.0))"));
+            Assert.Equal("0.0", V(session, "(vlax-curve-getParamAtPoint eE100k '(100000.000001 0.0 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 2e-10 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 1e-9 0.0))"));
+            Assert.Equal("0.5", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 5e-7 0.0))"));
+            Assert.Equal("nil", V(session, "(vlax-curve-getParamAtPoint ePl100k '(50000.0 1e-6 0.0))"));
+
+            // Round-trip 50 getPointAtParam points back into getParamAtPoint at (1e6, 1e6) (AutoCAD 2021: 50/50)
+            V(
+                session,
+                "(defun rt50 (e / s f i n ok p) (setq s (vlax-curve-getStartParam e) f (vlax-curve-getEndParam e) i 0 n 50 ok 0) (while (< i n) (setq p (vlax-curve-getPointAtParam e (+ s (* (- f s) (/ (+ i 0.5) n))))) (if (vlax-curve-getParamAtPoint e p) (setq ok (1+ ok))) (setq i (1+ i))) ok)"
+            );
+            V(session, "(entmake '((0 . \"CIRCLE\") (10 1000000.0 1000000.0 0.0) (40 . 7.3)))");
+            Assert.Equal("50", V(session, "(rt50 (entlast))"));
+            V(session, "(entmake '((0 . \"ARC\") (10 1000000.0 1000000.0 0.0) (40 . 7.3) (50 . 0.3) (51 . 2.9)))");
+            Assert.Equal("50", V(session, "(rt50 (entlast))"));
+            V(
+                session,
+                "(entmake '((0 . \"LWPOLYLINE\") (100 . \"AcDbEntity\") (100 . \"AcDbPolyline\") (90 . 3) (70 . 0) (10 1000000.0 1000000.0) (42 . 0.6) (10 1000010.0 1000000.0) (10 1000015.0 1000008.0)))"
+            );
+            Assert.Equal("50", V(session, "(rt50 (entlast))"));
+            V(
+                session,
+                "(entmake '((0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 1000000.0 1000000.0 0.0) (11 7.3 0.0 0.0) (210 0.0 0.0 1.0) (40 . 0.5) (41 . 0.0) (42 . 6.283185307179586)))"
+            );
+            Assert.Equal("50", V(session, "(rt50 (entlast))"));
         }
 
         [Fact]
@@ -269,7 +339,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", V(session, "(vlax-erased-p d)"));
             Assert.Equal("T", V(session, "(vlax-read-enabled-p d)"));
             Assert.Equal("T", V(session, "(vlax-write-enabled-p d)"));
-            Assert.Equal("; error: bad argument value: AcDbCurve *", V(session, "(vlax-curve-getStartPoint d)"));
+            // HasHandle stays narrowed so vlax-ldata-* on a dictionary VLA-object keeps its previous refusal (unmeasured in accoreconsole)
+            Assert.StartsWith(
+                "; error: bad argument type: must be VLA-OBJECT/lentity or dictionary name:",
+                V(session, "(vlax-ldata-put d \"vx69b\" 1)")
+            );
 
             V(session, "(setq xr (entmakex '((0 . \"XRECORD\") (100 . \"AcDbXrecord\") (1 . \"hi\"))))");
             V(session, "(dictadd (namedobjdict) \"VX69B_XR\" xr)");
@@ -292,7 +366,7 @@ namespace OpenCAD2D.UnitTest
             V(session, "(setq doc (vla-get-ActiveDocument app))");
             V(session, "(setq ss (vla-Add (vla-get-SelectionSets doc) \"VX69B_SS\"))");
 
-            // AutoCAD 2021 COM interop: Update on IAcadApplication and IAcadSelectionSet; ActiveSpace [RW] on IAcadDocument
+            // AutoCAD 2021 COM interop & accoreconsole: Update on IAcadApplication/IAcadSelectionSet; ActiveSpace [RW], vla-put-ActiveSpace is SUBR
             Assert.Equal("T", V(session, "(vlax-method-applicable-p app 'Update)"));
             Assert.Equal("T", V(session, "(vlax-method-applicable-p ss 'Update)"));
             Assert.Equal("nil", V(session, "(vla-Update app)"));
@@ -302,6 +376,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("T", V(session, "(vlax-property-available-p doc 'ActiveSpace T)"));
             Assert.Equal("1", V(session, "(vla-get-ActiveSpace doc)"));
 
+            // ours: runtime vla-put-ActiveSpace delegates to TILEMODE (unmeasured in headless accoreconsole) and refuses values outside 0/1
             Assert.Equal("nil", V(session, "(vla-put-ActiveSpace doc acPaperSpace)"));
             Assert.Equal("0", V(session, "(vla-get-ActiveSpace doc)"));
             Assert.Equal("0", V(session, "(getvar \"TILEMODE\")"));

@@ -126,10 +126,14 @@ namespace OpenCAD2D.Lisp
             DefineMemberFunctions(lisp, ax);
         }
 
-        /// <summary>The object an argument has to be where AutoCAD asks for its ObjectID: <c>unable to get ObjectID: nil</c> for anything else, and for a released value (AutoCAD 2021, a2 and GUI g2).</summary>
+        /// <summary>The object an argument has to be where AutoCAD asks for its ObjectID: <c>unable to get ObjectID: nil</c> for anything else, and for a released value (AutoCAD 2021, a2 and GUI g2). Includes non-entity drawing objects (<see cref="LispVlaKind.Object"/>) alongside entities, blocks and table records.</summary>
         private static LispVlaObject ObjectWithId(object value)
         {
-            if (value is LispVlaObject target && !target.IsReleased && HasHandle(target))
+            if (
+                value is LispVlaObject target
+                && !target.IsReleased
+                && (HasHandle(target) || target.Kind == LispVlaKind.Object)
+            )
             {
                 return target;
             }

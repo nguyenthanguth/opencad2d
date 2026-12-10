@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 143 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 144 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -1996,7 +1996,13 @@ The parameter is where the curves differ:
 | XLINE | no start and no end (`nil`), and the parameter is the signed distance from its base point (`getDistAtParam` and `getDistAtPoint` return the absolute distance, while `getPointAtDist` and `getParamAtDist` accept negative values) |
 | RAY | from 0, with no end; negative parameters and distances evaluate along the reverse direction (with absolute `getDistAtParam`), while `getParamAtPoint` and `getDistAtPoint` return `nil` behind the base point |
 
-A parameter or distance past an end gives `nil` on bounded non-periodic curves, except `getDistAtParam`, `getParamAtDist` and derivatives of a LINE (and `getDistAtParam`/`getParamAtDist` of an ARC), which evaluate directly as in AutoCAD 2021. `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: a point is on the curve when it lies within AutoCAD's absolute `1E-10` tolerance (`AcGeContext::gTol.equalPoint()`). `getClosestPointTo pt [extend]` extends a line, an arc and the ends of an open polyline when `extend` is
+A parameter or distance past an end gives `nil` on bounded non-periodic curves, except `getDistAtParam`,
+`getParamAtDist` and derivatives of a LINE (and `getDistAtParam`/`getParamAtDist` of an ARC), which evaluate directly
+as in AutoCAD 2021. `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: on a LINE a
+point is accepted within an absolute `1E-10` tolerance across small and large lengths (measured in AutoCAD 2021), while
+circles, arcs, ellipses, polylines and splines use a margin that grows with coordinate magnitude so points returned by
+`getPointAtParam` round-trip cleanly at large coordinates. `getClosestPointTo pt [extend]` extends a line, an arc and
+the ends of an open polyline when `extend` is
 true. `getClosestPointToProjection pt normal [extend]` projects the point along `normal` first. `getFirstDeriv` and
 `getSecondDeriv` are per unit of the parameter of the segment, and at a vertex the next segment's. `getArea` is the area
 the curve and its chord close: 50.0 for an open L of two segments of 10, 7.13495 for a quarter circle of radius 5, 0.0 for
@@ -2116,7 +2122,9 @@ Command: (vla-get-Name 5)
 ; error: bad argument type: VLA-OBJECT 5
 ```
 
-The document's `ActiveSpace` is 1 (`acModelSpace`) in model space and 0 (`acPaperSpace`) in a layout and is writable (`vla-put-ActiveSpace` switches spaces as `TILEMODE` does), and `PaperSpace` is the block of the current layout.
+The document's `ActiveSpace` is 1 (`acModelSpace`) in model space and 0 (`acPaperSpace`) in a layout and is writable
+(in OpenCAD2D, `vla-put-ActiveSpace` delegates to `TILEMODE` and leaves a floating viewport when set to 0, refusing
+values other than 0 and 1 as the presenter's own choice), and `PaperSpace` is the block of the current layout.
 Its `Name` is the file name with its extension, `FullName` the path with the name, and `Path` the folder with no
 separator at its end. Setting `ActiveLayer` to a layer's object makes it the current layer, as SETVAR of CLAYER does.
 

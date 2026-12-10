@@ -490,7 +490,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("(vlax-curve-getPointAtParam eL 10.0000000001)", "(10.0 100.0 0.0)")] // ours: D210, a value that close to the end is the end
         [InlineData("(vlax-curve-getPointAtParam eL -0.0001)", "nil")] // AutoCAD 2021
         [InlineData("(vlax-curve-getParamAtDist eL -0.0001)", "-0.0001")] // AutoCAD 2021: a line gives the distance as it is
-        public void ALine_TakesAValueAtItsEndWithinAThousandMillionthOfItsSize(string form, string expected)
+        public void ALine_MatchesOnCurveToleranceAndEndRange(string form, string expected)
         {
             CadCommandSession session = Session(Blank());
             V(session, "(vl-load-com)");
