@@ -1808,7 +1808,7 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 143 `vla-` functions (84 `vla-get-`, 42 `vla-put-` and 17 for methods), 57 `vlax-` functions in the ActiveX stage
+There are 193 `vla-` functions (96 `vla-get-`, 57 `vla-put-` and 40 for methods), 57 `vlax-` functions in the ActiveX stage
 (18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
 the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
 `variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
@@ -2208,7 +2208,7 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | an attribute of a reference | `TagString`, `TextString`, `Height`, `Rotation`, `InsertionPoint`, `StyleName`, `Invisible` (all writable), `Constant` | |
 | an attribute definition | the same, and `PromptString` (writable) | |
 
-Table collections (`Layers`, `Blocks`, `TextStyles`, `Linetypes` and `DimStyles`) support `vla-Add` (returning an existing record when a layer, text style, linetype or dimension style of that name is already present, and redefining a non-layout block), and the properties of layers, text styles, linetypes, dimension styles and blocks are writable through the drawing's undo step, enforcing AutoCAD's rules (layer `0` cannot be renamed, the current layer cannot be frozen, and `IAcadTextStyle.Name` stays read only). A member the table does not list is not defined as a `vla-` function. `vlax-dump-object` [lists the members it does](#vlax-dump-object).
+Table collections (`Layers`, `Blocks`, `TextStyles`, `Linetypes` and `DimStyles`) support `vla-Add` (following the ActiveX reference, unmeasured in AutoCAD GUI: returning an existing record unchanged when one of that name is already present, including `Blocks`), and the properties of layers, text styles, linetypes, dimension styles and blocks are writable through the drawing's undo step, reusing the presenter's table editors (`CadLayerEditor`, `CadBlocks`, `CadLinetypes`, `CadTextStyleEditor`, `CadDimStyleEditor`) and their refusal rules (layer `0` cannot be renamed, the current layer cannot be frozen, `Continuous`/`ByLayer`/`ByBlock` and xref-dependent linetypes cannot be renamed, and `IAcadTextStyle.Name` stays read only). The entity creation (`Add*`, `InsertBlock`), transform (`Move`, `Copy`, `Rotate`, `ScaleEntity`, `Mirror`, `TransformBy`), `Offset`, `Explode`, `IntersectWith`, `Erase` and `IAcadPoint`/`IAcadEllipse`/`IAcadSpline`/`IAcadLWPolyline` members follow the ActiveX reference and OpenCAD2D's own choices (unmeasured in AutoCAD GUI: `vla-Mirror` honours `MIRRTEXT` alike in spaces and block definitions, and error messages are OpenCAD2D's own). A member the table does not list is not defined as a `vla-` function. `vlax-dump-object` [lists the members it does](#vlax-dump-object) (showing `...Indexed contents not shown...` for indexed properties such as `Coordinate`, unmeasured in AutoCAD GUI).
 
 ```text
 Command: (setq ly (vla-Add lays "Walls"))

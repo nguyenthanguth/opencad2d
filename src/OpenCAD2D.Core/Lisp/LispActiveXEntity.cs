@@ -842,7 +842,11 @@ namespace OpenCAD2D.Lisp
             return string.IsNullOrEmpty(ownerHandle) ? null : FindRecord(ownerHandle) as DxfBlockTableRecord;
         }
 
-        private List<LispVlaObject> AppendEntitiesToOwner(LispVlaObject ownerSource, IReadOnlyList<DxfEntity> entities)
+        private List<LispVlaObject> AppendEntitiesToOwner(
+            LispVlaObject ownerSource,
+            IReadOnlyList<DxfEntity> entities,
+            Action<CadEditScope, DxfEntity> afterAppend = null
+        )
         {
             DxfItem item = ItemOf(ownerSource);
             CadSpace space = Document.FindSpace(item.Handle);
@@ -878,6 +882,7 @@ namespace OpenCAD2D.Lisp
                             liveBlock.AppendEntity(piece);
                         }
 
+                        afterAppend?.Invoke(s, piece);
                         addedHandles.Add(piece.Handle);
                     }
                 }
@@ -932,8 +937,33 @@ namespace OpenCAD2D.Lisp
                 return WrapEntity(LispDrawing.FindItem(Document, plan.Copies[0]));
             }
 
-            DxfEntity copy = EntityOf(target).GetTransformedCopy(mirror);
-            return AppendEntitiesToOwner(target, new[] { copy })[0];
+            DxfEntity source = EntityOf(target);
+            CadCommands.ReadableMirror kept;
+
+            using (source is DxfDBText || source is DxfBlockReference ? Measuring() : null)
+            {
+                kept = CadCommands.MirrorReadable(Session, mirror)(source);
+            }
+
+            GeoTransform3 applied = kept?.Transform ?? mirror;
+            DxfEntity copy;
+
+            using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
+            {
+                copy = source.GetTransformedCopy(applied);
+            }
+
+            return AppendEntitiesToOwner(target, new[] { copy }, (s, added) =>
+            {
+                kept?.Finish(added);
+
+                if (kept == null)
+                {
+                    var redraw = new List<DxfDimension>();
+                    CadCommands.CollectTurnedDimension(added, applied, Tolerance.Default, redraw);
+                    CadCommands.RedrawDimensions(s.Database, redraw);
+                }
+            })[0];
         }
 
         private LispVariant OffsetEntity(LispVlaObject target, double distance)
@@ -955,7 +985,7 @@ namespace OpenCAD2D.Lisp
                     || exception is NotSupportedException
                 )
             {
-                throw Automation(exception.Message);
+                throw Automation(CadEdits.CannotOffset);
             }
 
             if (made == null || made.Count == 0)

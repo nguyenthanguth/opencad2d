@@ -88,6 +88,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row1_AddMethodsOnModelSpace_CreateEntitiesWithExpectedGeometryAndUndo()
         {
+            // ActiveX reference (parameter orders and return types; runtime values and undo joining are OpenCAD2D's own choices, unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out CadDocument doc);
 
             Assert.Equal(
@@ -161,6 +162,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row1_AddMethodsWorkOnPaperSpaceAndBlockDefinitions_AndViaVlaxInvoke()
         {
+            // ActiveX reference (Add* on PaperSpace and IAcadBlock; vlax-invoke list coercion is OpenCAD2D's own choice, unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
 
             Assert.Equal("#<VLA-OBJECT IAcadLine @>", Value(session, "(vlax-invoke ps 'AddLine '(0 0 0) '(5 0 0))"));
@@ -177,26 +179,39 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row1_AddMethods_ValidateInvalidArgumentsAndCircularBlocks()
         {
+            // OpenCAD2D's own refusal messages (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
 
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-AddCircle ms (vlax-3d-point 0 0 0) 0.0)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-AddCircle ms (vlax-3d-point 0 0 0) -2.0)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-AddArc ms (vlax-3d-point 0 0 0) 0.0 0.0 1.0)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-AddText ms \"hi\" (vlax-3d-point 0 0 0) 0.0)"));
-            Assert.StartsWith(
-                "Automation Error.",
+            Assert.Equal(
+                "Automation Error. Invalid argument",
+                Error(session, "(vla-AddCircle ms (vlax-3d-point 0 0 0) 0.0)")
+            );
+            Assert.Equal(
+                "Automation Error. Invalid argument",
+                Error(session, "(vla-AddCircle ms (vlax-3d-point 0 0 0) -2.0)")
+            );
+            Assert.Equal(
+                "Automation Error. Invalid argument",
+                Error(session, "(vla-AddArc ms (vlax-3d-point 0 0 0) 0.0 0.0 1.0)")
+            );
+            Assert.Equal(
+                "Automation Error. Invalid argument",
+                Error(session, "(vla-AddText ms \"hi\" (vlax-3d-point 0 0 0) 0.0)")
+            );
+            Assert.Equal(
+                "Automation Error. Invalid argument",
                 Error(session, "(vla-AddMText ms (vlax-3d-point 0 0 0) -1.0 \"hi\")")
             );
-            Assert.StartsWith(
-                "Automation Error.",
+            Assert.Equal(
+                "Automation Error. Key not found",
                 Error(session, "(vla-InsertBlock ms (vlax-3d-point 0 0 0) \"NOSUCH\" 1 1 1 0)")
             );
-            Assert.StartsWith(
-                "Automation Error.",
+            Assert.Equal(
+                "Automation Error. Invalid argument",
                 Error(session, "(vla-InsertBlock ms (vlax-3d-point 0 0 0) \"TAGGED\" 0 1 1 0)")
             );
-            Assert.StartsWith(
-                "Automation Error.",
+            Assert.Equal(
+                "Automation Error. Block references itself",
                 Error(session, "(vla-InsertBlock blk (vlax-3d-point 0 0 0) \"EMPTYBLK\" 1 1 1 0)")
             );
         }
@@ -240,6 +255,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row2_MoveRotateScaleTransformBy_ModifyEntityInPlaceAndRefuseLockedLayer()
         {
+            // ActiveX reference for signatures and transforms; error texts are OpenCAD2D's own choices (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq ln (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 10 0 0)))");
             session.Feed("(setq ci (vla-AddCircle ms (vlax-3d-point 10 0 0) 5.0))");
@@ -259,7 +275,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(vla-ScaleEntity ci (vlax-3d-point 0 0 0) 2.0)"));
             Assert.Equal("(20.0 0.0 0.0)", Value(session, "(vlax-get ci 'Center)"));
             Assert.Equal("10.0", Value(session, "(vla-get-Radius ci)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-ScaleEntity ci (vlax-3d-point 0 0 0) 0.0)"));
+            Assert.Equal(
+                "Automation Error. Invalid argument",
+                Error(session, "(vla-ScaleEntity ci (vlax-3d-point 0 0 0) 0.0)")
+            );
 
             // TransformBy translation matrix
             Assert.Equal(
@@ -276,8 +295,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row2_CopyMirrorOffsetExplodeErase_BehaveAsAutoCad()
+        public void Row2_CopyMirrorOffsetExplodeErase_CreateAndRemoveEntities()
         {
+            // ActiveX reference (Copy/Mirror/Offset/Explode keep the source; Offset and Explode return variant 8201 object arrays);
+            // refusal wordings are OpenCAD2D's own choices (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq ln (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 10 0 0)))");
             session.Feed("(setq ci (vla-AddCircle ms (vlax-3d-point 0 0 0) 5.0))");
@@ -295,8 +316,8 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("(10.0 0.0 0.0)", Value(session, "(vlax-get ln 'EndPoint)"));
             Assert.Equal("T", Value(session, "(equal (vlax-get mr 'EndPoint) '(-10.0 0.0 0.0) 1e-9)"));
-            Assert.StartsWith(
-                "Automation Error.",
+            Assert.Equal(
+                "Automation Error. Invalid argument",
                 Error(session, "(vla-Mirror ln (vlax-3d-point 0 0 0) (vlax-3d-point 0 0 0))")
             );
 
@@ -307,8 +328,8 @@ namespace OpenCAD2D.UnitTest
                 Value(session, "(vla-get-Radius (car (vlax-safearray->list (vlax-variant-value offv))))")
             );
             Assert.Equal("3.0", Value(session, "(vla-get-Radius (car (vlax-invoke ci 'Offset -2.0)))"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-Offset ci 0.0)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-Offset ci -10.0)"));
+            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-Offset ci 0.0)"));
+            Assert.Equal("Automation Error. Cannot offset that object.", Error(session, "(vla-Offset ci -10.0)"));
 
             // Explode keeps original polyline and returns variant array of exploded lines
             Assert.Equal("#<variant 8201 ...>", Value(session, "(setq expv (vla-Explode pl))"));
@@ -323,6 +344,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row2_IntersectWith_ReturnsPointsForExtendModes()
         {
+            // ActiveX reference (IntersectWith returns a variant double safearray, empty upper bound -1 when disjoint);
+            // invalid-option wording is OpenCAD2D's own choice (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq a (vla-AddLine ms (vlax-3d-point 0 0 0) (vlax-3d-point 3 0 0)))");
             session.Feed("(setq b (vla-AddLine ms (vlax-3d-point 5 -5 0) (vlax-3d-point 5 5 0)))");
@@ -343,7 +366,7 @@ namespace OpenCAD2D.UnitTest
                 "T",
                 Value(session, "(equal (vlax-invoke a 'IntersectWith b acExtendBoth) '(5.0 0.0 0.0) 1e-9)")
             );
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-IntersectWith a b 99)"));
+            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-IntersectWith a b 99)"));
         }
 
         #endregion
@@ -353,6 +376,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row3_TableCollectionAdd_CreatesAndReturnsRecordsAcrossAllFiveTables()
         {
+            // ActiveX reference (Add signatures from Interop reflection; fetch-or-create and error wordings are OpenCAD2D's own choices, unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
 
             // Layers.Add: creates new layer and returns existing on duplicate name
@@ -393,14 +417,21 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("\"DS1\"", Value(session, "(vla-get-Name ds1)"));
 
-            // Invalid names are refused
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-Add (vla-get-Layers doc) \"bad|name\")"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-Add (vla-get-DimStyles doc) \"bad$name\")"));
+            // Invalid names are refused (OpenCAD2D's own wording)
+            Assert.Equal(
+                "Automation Error. Invalid input",
+                Error(session, "(vla-Add (vla-get-Layers doc) \"bad|name\")")
+            );
+            Assert.Equal(
+                "Automation Error. Invalid input",
+                Error(session, "(vla-Add (vla-get-DimStyles doc) \"bad$name\")")
+            );
         }
 
         [Fact]
         public void Row3_LayerProperties_AreWritableAndValidateRules()
         {
+            // Writable flags from Interop reflection (com-interfaces.txt); refusal wordings come from CadLayerEditor (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq lay (vla-Add (vla-get-Layers doc) \"Walls\"))");
 
@@ -441,17 +472,27 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("nil", Value(session, "(vla-put-Name lay \"ExtWalls\")"));
             Assert.Equal("\"ExtWalls\"", Value(session, "(vla-get-Name lay)"));
 
-            // Cannot freeze current layer "0" or rename layer "0"
+            // Cannot freeze current layer "0" or rename layer "0" (CadLayerEditor wordings)
             session.Feed("(setq l0 (vla-Item (vla-get-Layers doc) \"0\"))");
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Freeze l0 :vlax-true)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Name l0 \"Renamed0\")"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Color lay 256)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Linetype lay \"NoSuchLT\")"));
+            Assert.Equal(
+                "Automation Error. Cannot freeze layer \"0\".  It is the CURRENT layer.",
+                Error(session, "(vla-put-Freeze l0 :vlax-true)")
+            );
+            Assert.Equal(
+                "Automation Error. Cannot rename layer \"0\".",
+                Error(session, "(vla-put-Name l0 \"Renamed0\")")
+            );
+            Assert.Equal("Automation Error. A layer's colour is 1 to 255.", Error(session, "(vla-put-Color lay 256)"));
+            Assert.Equal(
+                "Automation Error. The drawing has no linetype \"NoSuchLT\": load it into the drawing first.",
+                Error(session, "(vla-put-Linetype lay \"NoSuchLT\")")
+            );
         }
 
         [Fact]
         public void Row3_TextStyleLinetypeDimStyleAndBlockProperties_AreWritable()
         {
+            // RW/RO flags from Interop reflection (IAcadTextStyle.Name is [RO]); refusal wordings come from CadBlocks/CadLinetypes (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq st (vla-Add (vla-get-TextStyles doc) \"S1\"))");
             session.Feed("(setq lt (vla-Add (vla-get-Linetypes doc) \"LT1\"))");
@@ -483,7 +524,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("(5.0 6.0 7.0)", Value(session, "(vlax-get blk 'Origin)"));
             Assert.Equal("nil", Value(session, "(vla-put-Name blk \"RENAMEDBLK\")"));
             Assert.Equal("\"RENAMEDBLK\"", Value(session, "(vla-get-Name blk)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Name ms \"BadMS\")"));
+            Assert.Equal(
+                "Automation Error. Cannot find block \"*Model_Space\".",
+                Error(session, "(vla-put-Name ms \"BadMS\")")
+            );
         }
 
         #endregion
@@ -522,6 +566,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row4_IAcadPoint_CoordinatesReadsAndWritesPosition()
         {
+            // ActiveX reference (IAcadPoint.Coordinates is [RW] 3D point; unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq pt (vla-AddPoint ms (vlax-3d-point 3 4 5)))");
 
@@ -537,6 +582,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row4_IAcadEllipse_ReadsAndWritesMembers()
         {
+            // Member RW/RO flags from Interop reflection; MajorRadius/MinorRadius keeping the other radius and error wording are OpenCAD2D's own choices (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out CadDocument doc);
             var ell = new DxfEllipse(
                 new GeoPoint3(10, 20, 0),
@@ -584,8 +630,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("T", Value(session, "(equal (vla-get-StartAngle ell) 0.25 1e-9)"));
             Assert.Equal("T", Value(session, "(equal (vla-get-EndAngle ell) 1.25 1e-9)"));
 
-            // Validation & RO checks
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-RadiusRatio ell 1.5)"));
+            // Validation & RO checks (error wording is OpenCAD2D's own choice)
+            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-put-RadiusRatio ell 1.5)"));
             Assert.Equal("nil", Value(session, "(vlax-property-available-p ell 'MinorAxis T)"));
             Assert.Equal("nil", Value(session, "(vlax-property-available-p ell 'StartPoint T)"));
         }
@@ -593,6 +639,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row4_IAcadSpline_ReadsAndWritesMembers()
         {
+            // Member RW/RO flags from Interop reflection; spline planar/area checks reuse LispDrawing.Curves (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out CadDocument doc);
             var planar = new DxfSpline(
                 3,
@@ -669,6 +716,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row4_IAcadLWPolyline_SupportsBulgeWidthAddVertexConstantWidthAndCoordinate()
         {
+            // Member signatures and indexed Coordinate from Interop reflection; refusal wordings are OpenCAD2D's own choices (unmeasured in AutoCAD GUI).
             CadCommandSession session = Scene(out _);
             session.Feed("(setq pl (vlax-invoke ms 'AddLightWeightPolyline '(0 0 10 0 10 10)))");
 
@@ -676,13 +724,13 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("0.0", Value(session, "(vla-GetBulge pl 0)"));
             Assert.Equal("nil", Value(session, "(vla-SetBulge pl 0 0.5)"));
             Assert.Equal("0.5", Value(session, "(vla-GetBulge pl 0)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-GetBulge pl 9)"));
+            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-GetBulge pl 9)"));
 
             // GetWidth / SetWidth
             Assert.Equal("nil", Value(session, "(vla-SetWidth pl 1 1.5 2.5)"));
             Assert.Equal("nil", Value(session, "(vla-GetWidth pl 1 'sw 'ew)"));
             Assert.Equal("(1.5 2.5)", Value(session, "(list sw ew)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-SetWidth pl 0 -1.0 1.0)"));
+            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-SetWidth pl 0 -1.0 1.0)"));
 
             // ConstantWidth
             Assert.Equal("nil", Value(session, "(vla-put-ConstantWidth pl 3.0)"));
@@ -733,7 +781,90 @@ namespace OpenCAD2D.UnitTest
                 "(7.0 3.0)",
                 Value(session, "(vlax-safearray->list (vlax-variant-value (vla-get-Coordinate pl 1)))")
             );
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-get-Coordinate pl 99)"));
+            Assert.Equal("Automation Error. Invalid argument", Error(session, "(vla-get-Coordinate pl 99)"));
+        }
+
+        #endregion
+
+        #region Round 2 review regressions
+
+        [Fact]
+        public void Round2_BlocksAddOnExistingName_ReturnsExistingBlockUnchanged()
+        {
+            // ActiveX reference (unmeasured in AutoCAD GUI): Blocks.Add on an existing name returns that block intact.
+            CadCommandSession session = Scene(out _);
+            session.Feed("(vla-InsertBlock ms (vlax-3d-point 10 20 0) \"TAGGED\" 1 1 1 0)");
+            Assert.Equal("2", Value(session, "(vla-get-Count (vla-Item blks \"TAGGED\"))"));
+
+            Assert.Equal(
+                "#<VLA-OBJECT IAcadBlock @>",
+                Value(session, "(setq again (vla-Add blks (vlax-3d-point 7 7 0) \"TAGGED\"))")
+            );
+            Assert.Equal("2", Value(session, "(vla-get-Count again)"));
+            Assert.Equal("(0.0 0.0 0.0)", Value(session, "(vlax-get again 'Origin)"));
+        }
+
+        [Fact]
+        public void Round2_BlockAndLinetypeRename_ReuseSharedValidatorsAndRefuseInvalidTargets()
+        {
+            // OpenCAD2D's own error wording from CadBlocks.Rename and CadLinetypes.Rename (unmeasured in AutoCAD GUI).
+            CadCommandSession session = Scene(out CadDocument doc);
+            var depLt = new DxfLinetypeTableRecord { Name = "X|DASH" };
+            depLt.SetDependent(true, true);
+            doc.Database.LinetypeTable.Add(depLt);
+            session.Feed("(setq lt (vla-Add (vla-get-Linetypes doc) \"MYLT\"))");
+            session.Feed("(setq cont (vla-Item (vla-get-Linetypes doc) \"Continuous\"))");
+            session.Feed("(setq deplt (vla-Item (vla-get-Linetypes doc) \"X|DASH\"))");
+
+            Assert.Equal(
+                "Automation Error. Cannot find block \"*Model_Space\".",
+                Error(session, "(vla-put-Name ms \"BadMS\")")
+            );
+            Assert.Equal(
+                "Automation Error. Block \"TAGGED\" already exists.",
+                Error(session, "(vla-put-Name blk \"TAGGED\")")
+            );
+            Assert.Equal(
+                "Automation Error. Cannot rename linetype \"Continuous\".",
+                Error(session, "(vla-put-Name cont \"RenamedCont\")")
+            );
+            Assert.Equal(
+                "Automation Error. Cannot rename linetype to \"ByLayer\".",
+                Error(session, "(vla-put-Name lt \"ByLayer\")")
+            );
+            Assert.Equal(
+                "Automation Error. Cannot rename linetype \"X|DASH\".",
+                Error(session, "(vla-put-Name deplt \"RenamedDep\")")
+            );
+        }
+
+        [Fact]
+        public void Round2_MirrorInsideBlockDefinition_MatchesModelSpaceReadabilityUnderMirrtext0()
+        {
+            // OpenCAD2D's own choice: vla-Mirror honours MIRRTEXT alike in model space and inside block definitions (unmeasured in AutoCAD GUI).
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setvar \"MIRRTEXT\" 0)");
+            session.Feed("(setq tMs (vla-AddText ms \"AB\" (vlax-3d-point 2 3 0) 2.5))");
+            session.Feed("(setq tBlk (vla-AddText blk \"AB\" (vlax-3d-point 2 3 0) 2.5))");
+            session.Feed("(setq mMs (vla-Mirror tMs (vlax-3d-point 0 0 0) (vlax-3d-point 0 10 0)))");
+            session.Feed("(setq mBlk (vla-Mirror tBlk (vlax-3d-point 0 0 0) (vlax-3d-point 0 10 0)))");
+
+            Assert.Equal(
+                "T",
+                Value(session, "(equal (vlax-get mMs 'InsertionPoint) (vlax-get mBlk 'InsertionPoint) 1e-9)")
+            );
+            Assert.Equal("T", Value(session, "(equal (vla-get-Rotation mMs) (vla-get-Rotation mBlk) 1e-9)"));
+        }
+
+        [Fact]
+        public void Round2_DumpObjectOnLWPolyline_ListsIndexedCoordinatePlaceholder()
+        {
+            // Unmeasured in AutoCAD 2021 GUI: indexed properties print AutoCAD's standard placeholder line.
+            CadCommandSession session = Scene(out _);
+            session.Feed("(setq pl (vlax-invoke ms 'AddLightWeightPolyline '(0 0 10 0 10 10)))");
+            string[] lines = session.Lisp.Run("(vlax-dump-object pl)").Output.Split('\n');
+
+            Assert.Contains(lines, l => l.TrimEnd() == ";   Coordinate = ...Indexed contents not shown...");
         }
 
         #endregion

@@ -470,13 +470,13 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Loaded();
             Value(session, "(setq lay (vla-Item (vla-get-Layers doc) \"Steel\"))");
 
-            // AutoCAD 2021: IAcadLayer properties (Color, LayerOn, ...) are writable; out-of-range values fail.
+            // ActiveX reference (IAcadLayer properties are [RW], confirmed by Interop reflection; out-of-range error wording is OpenCAD2D's own choice).
             Assert.Equal("nil", Value(session, "(vla-put-Color lay 5)"));
             Assert.Equal("5", Value(session, "(vla-get-Color lay)"));
             Assert.Equal("SUBR", Value(session, "(type vla-put-LayerOn)"));
             Assert.Equal("nil", Value(session, "(vlax-put-property lay 'LayerOn :vlax-false)"));
             Assert.Equal(":vlax-false", Value(session, "(vla-get-LayerOn lay)"));
-            Assert.StartsWith("Automation Error.", Error(session, "(vla-put-Color lay 256)"));
+            Assert.Equal("Automation Error. A layer's colour is 1 to 255.", Error(session, "(vla-put-Color lay 256)"));
         }
 
         [Fact]

@@ -923,14 +923,14 @@ namespace OpenCAD2D.Lisp
                 OfKinds(LispVlaKind.Block),
                 o => RecordOf(o).Name,
                 LispAxType.String,
-                (o, v) => RenameBlock(o, (string)v)
+                (o, v) => RunTableEdit(() => CadBlocks.Rename(Document, RecordOf(o).Name, (string)v))
             );
             Property(
                 "Name",
                 OfInterfaces("IAcadLineType"),
                 o => RecordOf(o).Name,
                 LispAxType.String,
-                (o, v) => RenameLinetype(o, (string)v)
+                (o, v) => RunTableEdit(() => CadLinetypes.Rename(Document, RecordOf(o).Name, (string)v))
             );
             Property(
                 "Name",
@@ -1535,26 +1535,8 @@ namespace OpenCAD2D.Lisp
                     throw Automation("Invalid argument");
                 }
 
-                ApplyTableChange("Block", existing.Name, s =>
-                {
-                    DxfBlockTableRecord live = s.Database.BlockTable[existing.Name];
-                    live.Origin = origin;
-                    var toErase = new List<DxfEntity>();
-
-                    foreach (DxfEntity entity in live)
-                    {
-                        if (!entity.IsErased)
-                        {
-                            toErase.Add(entity);
-                        }
-                    }
-
-                    foreach (DxfEntity entity in toErase)
-                    {
-                        entity.Erase();
-                    }
-                });
-                return WrapRecord(Document.Database.BlockTable[existing.Name]);
+                // ActiveX reference (unmeasured in AutoCAD GUI): Blocks.Add on an existing name returns that block unchanged.
+                return WrapRecord(existing);
             }
 
             ApplyTableChange("New block", trimmed, s =>
@@ -1636,65 +1618,6 @@ namespace OpenCAD2D.Lisp
             }
 
             return WrapRecord(Document.Database.DimStyleTable[trimmed]);
-        }
-
-        private void RenameBlock(LispVlaObject target, string newName)
-        {
-            DxfBlockTableRecord block = BlockOf(target);
-
-            if (block.IsLayout || block.IsFromExternalReference)
-            {
-                throw Automation("Invalid argument");
-            }
-
-            string wanted = ValidSymbolName(newName);
-
-            if (string.Equals(wanted, block.Name, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            if (
-                !string.Equals(wanted, block.Name, StringComparison.OrdinalIgnoreCase)
-                && Document.Database.BlockTable.Has(wanted)
-            )
-            {
-                throw Automation("Duplicate record name");
-            }
-
-            ChangeBlockRecord(target, "Rename block", b => b.Name = wanted);
-        }
-
-        private void RenameLinetype(LispVlaObject target, string newName)
-        {
-            DxfLinetypeTableRecord linetype = (DxfLinetypeTableRecord)RecordOf(target);
-
-            if (
-                string.Equals(linetype.Name, "Continuous", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(linetype.Name, "ByLayer", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(linetype.Name, "ByBlock", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                throw Automation("Invalid argument");
-            }
-
-            string wanted = ValidSymbolName(newName);
-
-            if (string.Equals(wanted, linetype.Name, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            if (
-                !string.Equals(wanted, linetype.Name, StringComparison.OrdinalIgnoreCase)
-                && Document.Database.LinetypeTable.Has(wanted)
-            )
-            {
-                throw Automation("Duplicate record name");
-            }
-
-            string current = linetype.Name;
-            ApplyTableChange("Rename linetype", wanted, s => s.Database.LinetypeTable[current].Name = wanted);
         }
 
         private void RegisterSetMembers()
