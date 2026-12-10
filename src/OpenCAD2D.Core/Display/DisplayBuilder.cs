@@ -546,12 +546,34 @@ namespace OpenCAD2D
             return Math.Abs(normalized) < 1E-12 ? 0.0 : normalized;
         }
 
-        private bool ShouldMatchPaperOrientation(DxfEntity entity, Frame frame) =>
-            _viewportTwist != 0.0
-            && frame.Depth == 0
-            && frame.RootHandle == null
-            && entity != null
+        private static bool IsPaperOriented(DxfEntity entity) =>
+            entity != null
+            && entity.Annotative == DxfAnnotativeStates.True
             && entity.PaperOrientation == DxfPaperOrientationStates.True;
+
+        /// <summary>
+        /// Whether an entity should be counter-rotated by <c>-_viewportTwist</c> so its orientation matches the layout paper
+        /// (counter-rotation sign is reasoned from <see cref="DisplayViewport2.ModelToPaper"/> applying <c>+Twist</c>, not
+        /// measured visually in headless accoreconsole): applies to top-level annotative entities with
+        /// <see cref="DxfPaperOrientationStates.True"/> and to annotative ATTRIBs with their own PaperOrientation flag whose
+        /// owning block reference is not itself paper-oriented.
+        /// </summary>
+        private bool ShouldMatchPaperOrientation(DxfEntity entity, Frame frame)
+        {
+            if (_viewportTwist == 0.0 || !IsPaperOriented(entity))
+            {
+                return false;
+            }
+
+            if (frame.Depth == 0 && frame.RootHandle == null)
+            {
+                return true;
+            }
+
+            return entity is DxfAttributeReference attribute
+                && frame.Depth == 1
+                && !(attribute.Owner is DxfBlockReference owner && IsPaperOriented(owner));
+        }
 
         private static double ScaleRatioOf(DxfAnnotationScale scale)
         {
@@ -608,11 +630,21 @@ namespace OpenCAD2D
                 return true;
             }
 
-            _sawAnnotative |= entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
+            if (entity.Item.File.ExtensionDictionaryOf(entity.Item) != null)
+            {
+                _sawAnnotative = true;
+
+                if (IsPaperOriented(entity))
+                {
+                    _sawPaperOrientation = true;
+                }
+            }
+
             return entity.TryFactorAt(_annotationScale, _allVisible, out factor);
         }
 
         private bool _sawAnnotative;
+        private bool _sawPaperOrientation;
 
         /// <summary>
         /// The name of the scale a viewport shows model space at, where annotative objects were met and it is another than the
@@ -850,6 +882,7 @@ namespace OpenCAD2D
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
             _sawAnnotative = false;
+            _sawPaperOrientation = false;
             _lastNamed = null;
             _lastState = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
@@ -898,6 +931,7 @@ namespace OpenCAD2D
                     {
                         list.EndPatch(older);
                         list.AnnotativeSeen = _sawAnnotative || older.AnnotativeSeen;
+                        list.PaperOrientationSeen = _sawPaperOrientation || older.PaperOrientationSeen;
 
                         if (isModel)
                         {
@@ -1065,6 +1099,7 @@ namespace OpenCAD2D
             Cancellation.ThrowIfCancellationRequested();
 
             list.AnnotativeSeen = _sawAnnotative || (older != null && older.AnnotativeSeen);
+            list.PaperOrientationSeen = _sawPaperOrientation || (older != null && older.PaperOrientationSeen);
 
             // A list made whole grew by doubling: up to half of its arrays empty. A patch is sized as the list it patches.
             if (older == null)
@@ -3759,9 +3794,12 @@ namespace OpenCAD2D
 
             if (!read && _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
             {
+                bool blockPaperOriented =
+                    block.Annotative == DxfAnnotativeStates.True
+                    && block.PaperOrientation == DxfPaperOrientationStates.True;
                 _sawAnnotative |=
-                    reference.Item.File.ExtensionDictionaryOf(reference.Item) != null
-                    || block.PaperOrientation == DxfPaperOrientationStates.True;
+                    reference.Item.File.ExtensionDictionaryOf(reference.Item) != null || blockPaperOriented;
+                _sawPaperOrientation |= blockPaperOriented;
 
                 if (!reference.TryInsertFactorAt(_annotationScale, _allVisible, out scaled))
                 {
@@ -3952,7 +3990,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    DrawAttributes(reference, frame, list, handle, layerName, style, scaled, paperUntwist);
+                    DrawInsertAttributes(reference, frame, list, handle, layerName, style, scaled, paperUntwist);
                 }
                 finally
                 {
@@ -3967,7 +4005,37 @@ namespace OpenCAD2D
                 return;
             }
 
-            DrawAttributes(reference, frame, list, handle, layerName, style, scaled, paperUntwist);
+            DrawInsertAttributes(reference, frame, list, handle, layerName, style, scaled, paperUntwist);
+        }
+
+        private void DrawInsertAttributes(
+            DxfBlockReference reference,
+            Frame frame,
+            DisplayList2 list,
+            string handle,
+            string layerName,
+            DisplayStyle style,
+            double scaled,
+            Affine2? paperUntwist
+        )
+        {
+            if (!paperUntwist.HasValue)
+            {
+                DrawAttributes(reference, frame, list, handle, layerName, style, scaled);
+                return;
+            }
+
+            Affine2 previous = frame.Matrix;
+            frame.Matrix = paperUntwist.Value.Then(previous);
+
+            try
+            {
+                DrawAttributes(reference, frame, list, handle, layerName, style, scaled);
+            }
+            finally
+            {
+                frame.Matrix = previous;
+            }
         }
 
         /// <summary>
@@ -4576,14 +4644,10 @@ namespace OpenCAD2D
             string handle,
             string layerName,
             DisplayStyle style,
-            double scaled = 1.0,
-            Affine2? attributeTransform = null
+            double scaled = 1.0
         )
         {
-            Affine2 attrMatrix = attributeTransform.HasValue
-                ? attributeTransform.Value.Then(frame.Matrix)
-                : frame.Matrix;
-            Frame inner = ChildFrame(frame, attrMatrix, reference, handle, layerName, LayerNamed(layerName), style);
+            Frame inner = ChildFrame(frame, frame.Matrix, reference, handle, layerName, LayerNamed(layerName), style);
             int count = 0;
 
             foreach (DxfAttributeReference attribute in reference.AttributeCollection)
@@ -4597,6 +4661,15 @@ namespace OpenCAD2D
 
                     if (!attribute.IsErased && (_attmode == 2 || (_attmode == 1 && !attribute.Invisible)))
                     {
+                        if (
+                            frame.Depth == 0
+                            && attribute.Item.File.ExtensionDictionaryOf(attribute.Item) != null
+                            && IsPaperOriented(attribute)
+                        )
+                        {
+                            _sawPaperOrientation = true;
+                        }
+
                         Draw(
                             scaled == 1.0 ? attribute : AttributeAt(attribute, reference.Position, scaled),
                             inner,
@@ -4846,7 +4919,9 @@ namespace OpenCAD2D
 
             string scaleName = ViewportScale(viewport);
             double twist =
-                _modelCache != null && _modelCache.AnnotativeSeen ? NormalizeViewportTwist(viewport.TwistAngle) : 0.0;
+                _modelCache != null && _modelCache.PaperOrientationSeen
+                    ? NormalizeViewportTwist(viewport.TwistAngle)
+                    : 0.0;
 
             if (projection != null && _database.ModelSpace != null)
             {

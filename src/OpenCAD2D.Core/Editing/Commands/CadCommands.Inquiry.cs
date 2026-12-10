@@ -1432,9 +1432,9 @@ namespace OpenCAD2D
 
             if (text is DxfAttributeDefinition attdef)
             {
-                yield return "            default " + (attdef.TextString ?? string.Empty);
-                yield return "             prompt " + (attdef.Prompt ?? string.Empty);
-                yield return "                tag " + (attdef.Tag ?? string.Empty);
+                yield return "           default " + (attdef.TextString ?? string.Empty);
+                yield return "            prompt " + (attdef.Prompt ?? string.Empty);
+                yield return "               tag " + (attdef.Tag ?? string.Empty);
             }
             else if (text is DxfAttributeReference attr)
             {
@@ -2284,78 +2284,29 @@ namespace OpenCAD2D
         {
             IReadOnlyList<DxfTypedValue> xdata = leader.GetXDataForApplication("ACAD");
 
-            if (xdata == null || xdata.Count == 0)
+            if (!TryFindDstyleBlock(xdata, out int open, out int close))
             {
                 yield break;
             }
 
             var lines = new List<KeyValuePair<string, string>>();
-            bool inDstyle = false;
-            int depth = 0;
 
-            for (int i = 0; i < xdata.Count; i++)
+            foreach (KeyValuePair<int, int> entry in DstyleOverrideEntries(xdata, open, close))
             {
-                DxfTypedValue group = xdata[i];
+                string raw = xdata[entry.Value + 1].Value;
+                DxfDimVariable variable = DxfDimVariable.OfCode(entry.Key, false);
 
-                if (group.TypeCode == 1000 && string.Equals(group.Value?.Trim(), "DSTYLE", StringComparison.Ordinal))
+                if (variable != null)
                 {
-                    inDstyle = true;
-                    continue;
-                }
-
-                if (!inDstyle)
-                {
-                    continue;
-                }
-
-                if (group.TypeCode == 1002)
-                {
-                    string brace = group.Value?.Trim();
-
-                    if (brace == "{")
-                    {
-                        depth++;
-                    }
-                    else if (brace == "}")
-                    {
-                        depth--;
-
-                        if (depth <= 0)
-                        {
-                            inDstyle = false;
-                        }
-                    }
-
-                    continue;
-                }
-
-                if (
-                    depth > 0
-                    && group.TypeCode == 1070
-                    && i + 1 < xdata.Count
-                    && int.TryParse(
-                        group.Value?.Trim(),
-                        NumberStyles.Integer,
-                        CultureInfo.InvariantCulture,
-                        out int code
-                    )
-                )
-                {
-                    string raw = xdata[++i].Value;
-                    DxfDimVariable variable = DxfDimVariable.OfCode(code, false);
-
-                    if (variable != null)
-                    {
-                        object value = variable.IsReference
-                            ? DxfDimStyleTableRecord.Resolve(leader.Item.File, variable, raw)
-                            : variable.FromOverride(raw);
-                        lines.Add(
-                            new KeyValuePair<string, string>(
-                                DimVariableDisplayName(variable),
-                                Overridden(c, variable, value)
-                            )
-                        );
-                    }
+                    object value = variable.IsReference
+                        ? DxfDimStyleTableRecord.Resolve(leader.Item.File, variable, raw)
+                        : variable.FromOverride(raw);
+                    lines.Add(
+                        new KeyValuePair<string, string>(
+                            DimVariableDisplayName(variable),
+                            Overridden(c, variable, value)
+                        )
+                    );
                 }
             }
 

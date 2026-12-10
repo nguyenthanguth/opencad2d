@@ -1897,8 +1897,17 @@ namespace OpenCAD2D
         /// The annotation scale an entity is currently read at: the space's current annotation scale when supported by
         /// the entity, else the entity's default context scale (matching AutoCAD 2021). Null when the entity has no contexts.
         /// </summary>
-        internal static DxfAnnotationScale ActiveAnnotationScale(DxfDatabase database, DxfEntity entity)
+        internal static DxfAnnotationScale ActiveAnnotationScale(DxfDatabase database, DxfEntity entity) =>
+            ActiveAnnotationScale(database, entity, out _);
+
+        private static DxfAnnotationScale ActiveAnnotationScale(
+            DxfDatabase database,
+            DxfEntity entity,
+            out DxfAnnotationScale current
+        )
         {
+            current = null;
+
             if (database == null || entity == null)
             {
                 return null;
@@ -1910,14 +1919,15 @@ namespace OpenCAD2D
                     : entity;
             bool isModel = !Read(() => host.BlockName, string.Empty)
                 .StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
-            DxfAnnotationScale current = Read(
+            DxfAnnotationScale spaceCurrent = Read(
                 () => CadCommands.ScaleNamed(database, isModel ? database.Cannoscale : "1:1"),
                 null
             );
+            current = spaceCurrent;
 
-            if (current != null && Read(() => entity.HasContext(current), false))
+            if (spaceCurrent != null && Read(() => entity.HasContext(spaceCurrent), false))
             {
-                return current;
+                return spaceCurrent;
             }
 
             return DefaultContextScale(entity) ?? (ReferenceEquals(host, entity) ? null : DefaultContextScale(host));
@@ -1966,7 +1976,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            DxfAnnotationScale active = ActiveAnnotationScale(database, entity);
+            DxfAnnotationScale active = ActiveAnnotationScale(database, entity, out DxfAnnotationScale current);
 
             if (active != null && active.Scale > 0.0 && Read(() => entity.HasContext(active), false))
             {
@@ -1978,16 +1988,6 @@ namespace OpenCAD2D
                 return true;
             }
 
-            DxfEntity host =
-                entity is DxfAttributeReference attribute && attribute.Owner is DxfBlockReference owner
-                    ? owner
-                    : entity;
-            bool isModel = !Read(() => host.BlockName, string.Empty)
-                .StartsWith("*Paper_Space", StringComparison.OrdinalIgnoreCase);
-            DxfAnnotationScale current = Read(
-                () => CadCommands.ScaleNamed(database, isModel ? database.Cannoscale : "1:1"),
-                null
-            );
             double fallbackScale = current != null && current.Scale > 0.0 ? current.Scale : 1.0;
             factor = 1.0;
             shownRatio = fallbackScale;

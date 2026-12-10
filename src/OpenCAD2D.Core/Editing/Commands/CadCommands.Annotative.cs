@@ -83,6 +83,29 @@ namespace OpenCAD2D
             new DxfTypedValue(1070, "1"),
         };
 
+        private static readonly DxfTypedValue[] PaperOrientationOffXData = { new DxfTypedValue(1001, "AcadAnnoPO") };
+
+        /// <summary>
+        /// Sets or clears the "Match orientation to layout" extended data (<c>AcadAnnoPO (1070 . 1)</c>) on
+        /// <paramref name="target"/>.
+        /// </summary>
+        internal static void SetPaperOrientation(DxfDBObject target, bool match)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (match)
+            {
+                target.XData = PaperOrientationOnXData;
+            }
+            else if (target.GetXDataForApplication("AcadAnnoPO") != null)
+            {
+                target.XData = PaperOrientationOffXData;
+            }
+        }
+
         /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
             entity is DxfDBText && !(entity is DxfAttributeReference)
@@ -147,7 +170,7 @@ namespace OpenCAD2D
                 && database.TextStyleTable[styleName].PaperOrientation == DxfPaperOrientationStates.True
             )
             {
-                entity.XData = PaperOrientationOnXData;
+                SetPaperOrientation(entity, true);
             }
         }
 

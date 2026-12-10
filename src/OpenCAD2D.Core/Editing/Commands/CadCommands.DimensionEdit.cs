@@ -1165,25 +1165,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Locates a DXF group code inside ACAD's <c>DSTYLE { ... }</c> override list, stepping in code/value pairs from
-        /// the opening brace so a <c>1070</c> override value (such as a <c>DIMDSEP</c> character of 280) is never
-        /// mistaken for a group code. Returns the index of the matching <c>1070</c> code entry (its value is at
-        /// <c>index + 1</c>), or <c>-1</c> when absent, and reports the brace indices <paramref name="open"/> and
-        /// <paramref name="close"/>.
+        /// Locates the opening and closing brace indices of ACAD's <c>DSTYLE { ... }</c> override block in
+        /// <paramref name="xdata"/>; returns false when absent.
         /// </summary>
-        internal static int FindDstyleOverride(
-            IReadOnlyList<DxfTypedValue> xdata,
-            int targetCode,
-            out int open,
-            out int close
-        )
+        internal static bool TryFindDstyleBlock(IReadOnlyList<DxfTypedValue> xdata, out int open, out int close)
         {
             open = -1;
             close = -1;
 
             if (xdata == null || xdata.Count == 0)
             {
-                return -1;
+                return false;
             }
 
             bool inAcad = false;
@@ -1212,40 +1204,83 @@ namespace OpenCAD2D
                 )
                 {
                     open = i + 1;
-                    int found = -1;
 
                     for (int j = open + 1; j < xdata.Count; j++)
                     {
-                        DxfTypedValue entry = xdata[j];
-
-                        if (entry.TypeCode == 1002 && entry.Value?.Trim() == "}")
+                        if (xdata[j].TypeCode == 1002 && xdata[j].Value?.Trim() == "}")
                         {
                             close = j;
-                            return found;
-                        }
-
-                        if (entry.TypeCode == 1070 && j + 1 < xdata.Count && xdata[j + 1].TypeCode != 1002)
-                        {
-                            if (
-                                found < 0
-                                && entry.Value != null
-                                && int.TryParse(
-                                    entry.Value.Trim(),
-                                    NumberStyles.Integer,
-                                    CultureInfo.InvariantCulture,
-                                    out int code
-                                )
-                                && code == targetCode
-                            )
-                            {
-                                found = j;
-                            }
-
-                            j++;
+                            break;
                         }
                     }
 
-                    return found;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Iterates the <c>(code, codeIndex)</c> pairs inside a <c>DSTYLE { ... }</c> block located by
+        /// <see cref="TryFindDstyleBlock"/>, stepping in code/value pairs so a <c>1070</c> value is never mistaken for a code.
+        /// </summary>
+        internal static IEnumerable<KeyValuePair<int, int>> DstyleOverrideEntries(
+            IReadOnlyList<DxfTypedValue> xdata,
+            int open,
+            int close
+        )
+        {
+            int end = close >= 0 ? close : xdata.Count;
+
+            for (int j = open + 1; j < end; j++)
+            {
+                DxfTypedValue entry = xdata[j];
+
+                if (entry.TypeCode == 1070 && j + 1 < end && xdata[j + 1].TypeCode != 1002)
+                {
+                    if (
+                        entry.Value != null
+                        && int.TryParse(
+                            entry.Value.Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out int code
+                        )
+                    )
+                    {
+                        yield return new KeyValuePair<int, int>(code, j);
+                    }
+
+                    j++;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Locates a DXF group code inside ACAD's <c>DSTYLE { ... }</c> override list, stepping in code/value pairs from
+        /// the opening brace so a <c>1070</c> override value (such as a <c>DIMDSEP</c> character of 280) is never
+        /// mistaken for a group code. Returns the index of the matching <c>1070</c> code entry (its value is at
+        /// <c>index + 1</c>), or <c>-1</c> when absent, and reports the brace indices <paramref name="open"/> and
+        /// <paramref name="close"/>.
+        /// </summary>
+        internal static int FindDstyleOverride(
+            IReadOnlyList<DxfTypedValue> xdata,
+            int targetCode,
+            out int open,
+            out int close
+        )
+        {
+            if (!TryFindDstyleBlock(xdata, out open, out close))
+            {
+                return -1;
+            }
+
+            foreach (KeyValuePair<int, int> entry in DstyleOverrideEntries(xdata, open, close))
+            {
+                if (entry.Key == targetCode)
+                {
+                    return entry.Value;
                 }
             }
 

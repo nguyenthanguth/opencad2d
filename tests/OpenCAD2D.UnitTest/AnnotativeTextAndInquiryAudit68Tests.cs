@@ -157,6 +157,34 @@ namespace OpenCAD2D.UnitTest
                 "Invisible=N  Constant=N  Verify=N  Preset=N  Lock position=Y  Annotative=N  Multiple line=N",
                 session.History.Last()
             );
+
+            // AutoCAD 2021 (p4-round2.utf8.txt:251-267): non-annotative fixed-height style NFIX (height 4.0) skips height
+            // prompt, creates non-annotative ATTDEF with Height = 4.0, updates TEXTSIZE = 4.0, and LISTs exact ATTDEF spacing.
+            var nfix = new DxfTextStyleTableRecord
+            {
+                Name = "NFIX",
+                FileName = "txt.shx",
+                TextSize = 4.0,
+            };
+            document.Database.TextStyleTable.Add(nfix);
+            document.Database.Textstyle = "NFIX";
+            document.Database.Textsize = 2.5;
+
+            CadCommandSession nfixSession = Start(document, "-ATTDEF", Enter, "TNFIX", "PNFIX", "DNFIX");
+            Assert.Equal(
+                "Current text style:  \"NFIX\"  Text height:  4.0000  Justify:  Left",
+                nfixSession.History.Last()
+            );
+            Run(nfixSession, P(200, 0));
+            Assert.Equal("Specify rotation angle of text <0>:", nfixSession.PromptText);
+            Run(nfixSession, "0");
+            Assert.False(nfixSession.IsRunning);
+
+            DxfAttributeDefinition fixedPlain = All<DxfAttributeDefinition>(document.ModelSpace)
+                .Single(a => a.Tag == "TNFIX");
+            Assert.Equal(DxfAnnotativeStates.False, fixedPlain.Annotative);
+            Assert.Equal(4.0, fixedPlain.Height, 6);
+            Assert.Equal(4.0, document.Database.Textsize, 6);
         }
 
         #endregion
@@ -231,7 +259,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Line spacing:    Multiple (1x =    4.1667)", mtextLines);
             Assert.DoesNotContain(mtextLines, l => l.StartsWith("Text height:", StringComparison.Ordinal));
 
-            // LIST ATTDEF at 1:50 (AutoCAD 2021 p1-verify.utf8.txt:736-750).
+            // LIST ATTDEF at 1:50 (AutoCAD 2021 p1-verify.utf8.txt:736-750; p4-round2.utf8.txt:288-295: 11/12/15 leading spaces).
             mark = session.History.Count;
             Run(session, "LIST", new[] { attdef.Handle }, Enter);
             List<string> attdefLines = session.History.Skip(mark).ToList();
@@ -239,9 +267,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("  Annotative scale:  1:50", attdefLines);
             Assert.Contains(" paper text height    2.5000", attdefLines);
             Assert.Contains(" model text height  125.0000", attdefLines);
-            Assert.Contains("            default ADef", attdefLines);
-            Assert.Contains("             prompt APrompt", attdefLines);
-            Assert.Contains("                tag ATAG", attdefLines);
+            Assert.Contains("           default ADef", attdefLines);
+            Assert.Contains("            prompt APrompt", attdefLines);
+            Assert.Contains("               tag ATAG", attdefLines);
             Assert.Contains("             flags normal", attdefLines);
 
             // Switch CANNOSCALE to 1:100 -> LIST shows active scale 1:100 and model height 250.0000.
@@ -311,6 +339,8 @@ namespace OpenCAD2D.UnitTest
             DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
             Run(session, "-OBJECTSCALE", new[] { insert.Handle }, Enter, "A", "1:100", Enter);
 
+            // AutoCAD 2021 (p4-round2.utf8.txt:125-217): INSERT at user scale 2 with ATTDEF height 2.5 lists
+            // 0.1000/5.0000 at 1:50 and 0.1000/10.0000 at 1:100.
             mark = session.History.Count;
             Run(session, "LIST", new[] { insert.Handle }, Enter);
             List<string> insLines = session.History.Skip(mark).ToList();
@@ -322,6 +352,16 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("   Z scale factor:    2.0000", insLines);
             Assert.Contains(" paper text height    0.1000", insLines);
             Assert.Contains(" model text height    5.0000", insLines);
+
+            document.Database.Cannoscale = "1:100";
+            mark = session.History.Count;
+            Run(session, "LIST", new[] { insert.Handle }, Enter);
+            List<string> insLines100 = session.History.Skip(mark).ToList();
+            Assert.Contains("  Annotative scale:  1:100", insLines100);
+            Assert.Contains("   X scale factor:    2.0000", insLines100);
+            Assert.Contains(" paper text height    0.1000", insLines100);
+            Assert.Contains(" model text height   10.0000", insLines100);
+            document.Database.Cannoscale = "1:50";
 
             // LEADER LIST (AutoCAD 2021 p2-list-and-po.utf8.txt:168-179).
             var leader = new DxfLeader();
@@ -566,6 +606,35 @@ namespace OpenCAD2D.UnitTest
             DxfMText poM30 = Assert.Single(All<DxfMText>(document.ModelSpace));
             DxfBlockReference poInsert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
 
+            // Annotative block with Orient=No whose ATTRIB carries its own AcadAnnoPO (PaperOrientation = True).
+            var attrOnlyBlock = new DxfBlockTableRecord
+            {
+                Name = "ABLK_ATTR_PO",
+                Units = DxfUnits.Millimeters,
+                BlockScaling = DxfBlockScaling.Uniform,
+            };
+            document.Database.BlockTable.Add(attrOnlyBlock);
+            attrOnlyBlock.AppendEntity(new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 5.0));
+            attrOnlyBlock.AppendEntity(
+                new DxfAttributeDefinition
+                {
+                    Tag = "POT1",
+                    Prompt = "POP1",
+                    TextString = "POV1",
+                    Position = new GeoPoint3(10, 0, 0),
+                    Height = 2.5,
+                    TextStyleName = "ATXTPO",
+                }
+            );
+            attrOnlyBlock.Annotative = DxfAnnotativeStates.True;
+            Run(session, "-INSERT", "ABLK_ATTR_PO", P(800, 0), "1", "0", "POV1");
+            DxfBlockReference attrOnlyInsert = All<DxfBlockReference>(document.ModelSpace)
+                .Single(r => r.Name == "ABLK_ATTR_PO");
+            DxfAttributeReference poAttrib = Assert.Single(attrOnlyInsert.AttributeCollection);
+            CadCommands.SetPaperOrientation(poAttrib, true);
+            Assert.Equal(DxfPaperOrientationStates.False, attrOnlyInsert.PaperOrientation);
+            Assert.Equal(DxfPaperOrientationStates.True, poAttrib.PaperOrientation);
+
             CadSpace paper = document.Spaces.First(s => !s.IsModel);
             var viewport = new DxfViewport
             {
@@ -580,23 +649,29 @@ namespace OpenCAD2D.UnitTest
             viewport.On = true;
 
             var builder = new DisplayBuilder(document.Database, document);
-            builder.Build(document.Database.ModelSpace, true);
+            DisplayList2 modelList = builder.Build(document.Database.ModelSpace, true);
+            Assert.True(modelList.PaperOrientationSeen);
             DisplayList2 paperList = builder.Build(paper.Block, false);
             DisplayViewport2 drawnVp = paperList
                 .Items.OfType<DisplayViewport2>()
                 .Single(v => v.Handle == viewport.Handle);
             Assert.Equal(fortyFive, drawnVp.Twist, 6);
 
-            // Net rotation on paper = drawn.Rotation + viewport.Twist.
+            // Counter-rotation sign (-twist) is reasoned from DisplayViewport2.ModelToPaper (+twist), not measured visually
+            // in headless accoreconsole: net rotation on paper = drawn.Rotation + viewport.Twist.
             DisplayText2 drawnPo0 = drawnVp.Model.Items.OfType<DisplayText2>().Single(t => t.Handle == po0.Handle);
             DisplayText2 drawnPo30 = drawnVp.Model.Items.OfType<DisplayText2>().Single(t => t.Handle == po30.Handle);
             DisplayText2 drawnNoPo = drawnVp.Model.Items.OfType<DisplayText2>().Single(t => t.Handle == noPo.Handle);
             DisplayText2 drawnPoM30 = drawnVp.Model.Items.OfType<DisplayText2>().Single(t => t.Handle == poM30.Handle);
+            DisplayText2 drawnPoAttr = drawnVp
+                .Model.Items.OfType<DisplayText2>()
+                .Single(t => t.Handle == attrOnlyInsert.Handle && t.Text == "POV1");
 
             Assert.Equal(0.0, NormalizeAngle(drawnPo0.Rotation + drawnVp.Twist), 6);
             Assert.Equal(thirty, NormalizeAngle(drawnPo30.Rotation + drawnVp.Twist), 6);
             Assert.Equal(fortyFive, NormalizeAngle(drawnNoPo.Rotation + drawnVp.Twist), 6);
             Assert.Equal(thirty, NormalizeAngle(drawnPoM30.Rotation + drawnVp.Twist), 6);
+            Assert.Equal(0.0, NormalizeAngle(drawnPoAttr.Rotation + drawnVp.Twist), 6);
 
             DisplayText2 mtextPart = drawnPoM30.Parts.OfType<DisplayText2>().First();
             Assert.Equal(thirty, NormalizeAngle(mtextPart.Rotation + drawnVp.Twist), 6);
@@ -610,6 +685,34 @@ namespace OpenCAD2D.UnitTest
             double dx = toPaper.X(xy[2], xy[3]) - toPaper.X(xy[0], xy[1]);
             double dy = toPaper.Y(xy[2], xy[3]) - toPaper.Y(xy[0], xy[1]);
             Assert.Equal(0.0, NormalizeAngle(Math.Atan2(dy, dx)), 6);
+
+            // Drawing with annotative text but NO PaperOrientation reuses the shared model cache in a twisted viewport.
+            CadDocument noPoDoc = MetricAt1To50();
+            AddAnnotativeStyle(noPoDoc, "ATXT", matchOrientation: false);
+            noPoDoc.Database.Textstyle = "ATXT";
+            Start(noPoDoc, "TEXT", P(0, 0), "2.5", "0", "ONLY_ANNO", Enter);
+            CadSpace noPoPaper = noPoDoc.Spaces.First(s => !s.IsModel);
+            var noPoVp = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(150, 100, 0),
+                Width = 200.0,
+                Height = 150.0,
+            };
+            noPoPaper.Block.AppendEntity(noPoVp);
+            noPoVp.ViewCenter = new GeoPoint2(0, 0);
+            noPoVp.ViewHeight = 7500.0;
+            noPoVp.TwistAngle = fortyFive;
+            noPoVp.On = true;
+
+            var noPoBuilder = new DisplayBuilder(noPoDoc.Database, noPoDoc);
+            DisplayList2 noPoModel = noPoBuilder.Build(noPoDoc.Database.ModelSpace, true);
+            Assert.True(noPoModel.AnnotativeSeen);
+            Assert.False(noPoModel.PaperOrientationSeen);
+            DisplayList2 noPoPaperList = noPoBuilder.Build(noPoPaper.Block, false);
+            DisplayViewport2 drawnNoPoVp = noPoPaperList
+                .Items.OfType<DisplayViewport2>()
+                .Single(v => v.Handle == noPoVp.Handle);
+            Assert.Same(noPoModel, drawnNoPoVp.Model);
         }
 
         #endregion
