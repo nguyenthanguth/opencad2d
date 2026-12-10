@@ -937,6 +937,19 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(400.0, liveText.AlignmentPoint.Y, 6);
             Assert.Equal(DxfTextHorizontalMode.TextCenter, liveText.HorizontalMode);
 
+            // AutoCAD 2021 recomputes 10/20 of non-current contexts from 11/21 and the text box at that scale
+            // (probe4.utf8.txt:298 gives (70.8333, 337.5) for MC "JTXT" height 125 at 11=(300, 400) with txt.shx
+            // width 458.3333; OpenCAD2D's fallback font measures 4 chars at 0.6*height = 300.0 -> 300 - 150 = 150.0,
+            // while y = 400 - 125/2 = 337.5 matches AutoCAD exactly).
+            double textCtx50X = ReadContextGroup(document.Database, textCtx50, "AcDbAnnotScaleObjectContextData", 10);
+            double textCtx50Y = ReadContextGroup(document.Database, textCtx50, "AcDbAnnotScaleObjectContextData", 20);
+            Assert.Equal(337.5, textCtx50Y, 6);
+            Assert.Equal(337.5, ReadContextGroup(document.Database, textHandle, "AcDbText", 20), 6);
+            Assert.Equal(337.5, liveText.Position.Y, 6);
+            Assert.Equal(150.0, textCtx50X, 6);
+            Assert.Equal(150.0, ReadContextGroup(document.Database, textHandle, "AcDbText", 10), 6);
+            Assert.Equal(150.0, liveText.Position.X, 6);
+
             DxfAttributeDefinition liveAtt = Entity<DxfAttributeDefinition>(document, attHandle);
             string attCtx50 = ContextHandleForScale(document.Database, liveAtt, "1:50");
             Assert.Equal(
@@ -955,6 +968,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(350.0, liveAtt.AlignmentPoint.X, 6);
             Assert.Equal(450.0, liveAtt.AlignmentPoint.Y, 6);
             Assert.Equal(DxfTextHorizontalMode.TextCenter, liveAtt.HorizontalMode);
+
+            // ATTDEF draws its TextString ("V", width 75.0 at height 125.0) in DisplayBuilder -> 10 = 350 - 75/2 = 312.5,
+            // 20 = 450 - 125/2 = 387.5 (not the 1:100 origin (-100, 320)).
+            double attCtx50X = ReadContextGroup(document.Database, attCtx50, "AcDbAnnotScaleObjectContextData", 10);
+            double attCtx50Y = ReadContextGroup(document.Database, attCtx50, "AcDbAnnotScaleObjectContextData", 20);
+            Assert.Equal(387.5, attCtx50Y, 6);
+            Assert.Equal(387.5, ReadContextGroup(document.Database, attHandle, "AcDbText", 20), 6);
+            Assert.Equal(387.5, liveAtt.Position.Y, 6);
+            Assert.Equal(312.5, attCtx50X, 6);
+            Assert.Equal(attCtx50X, ReadContextGroup(document.Database, attHandle, "AcDbText", 10), 6);
+            Assert.Equal(attCtx50X, liveAtt.Position.X, 6);
         }
 
         [Fact]
@@ -988,6 +1012,8 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-OBJECTSCALE", new[] { mlHandle }, Enter, "A", "1:100", Enter);
 
             string mlCtx100 = ContextHandleForScale(document.Database, Entity<DxfMLeader>(document, mlHandle), "1:100");
+            // Pins OpenCAD2D's multileader layout (12 x = 70 at 1:100, 60 at 1:50); AutoCAD 2021 writes
+            // 50.9 at 1:100 and 50.45 at 1:50 (probe4.utf8.txt:220, 219) due to default dogleg/landing metrics.
             double expectedMlTextX = ReadContextGroup(
                 document.Database,
                 mlCtx100,
@@ -1037,6 +1063,74 @@ namespace OpenCAD2D.UnitTest
                 ReadContextGroup(document.Database, mlAfter, "AcDbAnnotScaleObjectContextData", 22),
                 6
             );
+        }
+
+        [Fact]
+        public void Row5_AnnoReset_MultileaderAtNonDefaultScale_KeepsDefaultFlagAndHandles()
+        {
+            CadDocument document = MetricScaled("1:50");
+            CadCommandSession session = Start(document, "MLEADER", P(0, 200), P(50, 250), "ML1");
+            DxfMLeader mleader = All<DxfMLeader>(document.ModelSpace).Single();
+            string mlHandle = mleader.Handle;
+            Run(session, "CHPROP", new[] { mlHandle }, Enter, "A", "Y", Enter);
+            Run(session, "-OBJECTSCALE", new[] { mlHandle }, Enter, "A", "1:100", Enter);
+
+            DxfMLeader beforeMl = Entity<DxfMLeader>(document, mlHandle);
+            string ctx50Before = ContextHandleForScale(document.Database, beforeMl, "1:50");
+            string ctx100Before = ContextHandleForScale(document.Database, beforeMl, "1:100");
+            Assert.Equal(1.0, ReadContextGroup(document.Database, ctx50Before, "AcDbObjectContextData", 290), 6);
+            Assert.Equal(0.0, ReadContextGroup(document.Database, ctx100Before, "AcDbObjectContextData", 290), 6);
+
+            double orig50X = ReadContextGroup(document.Database, ctx50Before, "AcDbAnnotScaleObjectContextData", 12);
+            double orig50Y = ReadContextGroup(document.Database, ctx50Before, "AcDbAnnotScaleObjectContextData", 22);
+            double orig100X = ReadContextGroup(document.Database, ctx100Before, "AcDbAnnotScaleObjectContextData", 12);
+            double orig100Y = ReadContextGroup(document.Database, ctx100Before, "AcDbAnnotScaleObjectContextData", 22);
+
+            // Shift the 1:100 representation's text location by (+100, +40), then run ANNORESET at CANNOSCALE=1:100.
+            // AutoCAD 2021 (probe5.utf8.txt:117-147) keeps the default flag (290=1) on 1:50 and preserves both context handles.
+            string mutated = document.Database.ToText();
+            mutated = ReplaceContextGroup(
+                mutated,
+                ctx100Before,
+                "AcDbAnnotScaleObjectContextData",
+                12,
+                orig100X + 100.0
+            );
+            mutated = ReplaceContextGroup(
+                mutated,
+                ctx100Before,
+                "AcDbAnnotScaleObjectContextData",
+                22,
+                orig100Y + 40.0
+            );
+
+            document = CadDocument.From(DxfDatabase.Parse(mutated), "an68b.dxf");
+            document.Database.Cannoscale = "1:100";
+            session = Start(document, "ANNORESET", new[] { mlHandle }, Enter);
+            Assert.Contains("1 found", session.History);
+            Assert.DoesNotContain(session.History, l => l.Contains("not annotative"));
+
+            DxfMLeader afterMl = Entity<DxfMLeader>(document, mlHandle);
+            string ctx50After = ContextHandleForScale(document.Database, afterMl, "1:50");
+            string ctx100After = ContextHandleForScale(document.Database, afterMl, "1:100");
+            Assert.Equal(ctx50Before, ctx50After);
+            Assert.Equal(ctx100Before, ctx100After);
+            Assert.Equal(1.0, ReadContextGroup(document.Database, ctx50After, "AcDbObjectContextData", 290), 6);
+            Assert.Equal(0.0, ReadContextGroup(document.Database, ctx100After, "AcDbObjectContextData", 290), 6);
+
+            // Re-laid out from 1:100 to 1:50 (factor 0.5): (+100, +40) offset scales to (+50, +20).
+            Assert.Equal(
+                orig50X + 50.0,
+                ReadContextGroup(document.Database, ctx50After, "AcDbAnnotScaleObjectContextData", 12),
+                6
+            );
+            Assert.Equal(
+                orig50Y + 20.0,
+                ReadContextGroup(document.Database, ctx50After, "AcDbAnnotScaleObjectContextData", 22),
+                6
+            );
+            Assert.Equal(orig50X + 50.0, afterMl.TextLocation.X, 6);
+            Assert.Equal(orig50Y + 20.0, afterMl.TextLocation.Y, 6);
         }
 
         [Fact]

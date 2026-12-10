@@ -3505,16 +3505,10 @@ namespace OpenCAD2D
                     return;
                 }
 
-                case DxfLeader leader:
-                    if (
-                        !AnnotativeVisible(leader, frame)
-                        || !ReadAnnotation(leader)
-                        || !TryExplode(leader, out IReadOnlyList<DxfEntity> parts)
-                    )
-                    {
-                        return;
-                    }
-
+                case DxfLeader leader when !AnnotativeVisible(leader, frame):
+                    return;
+                case DxfLeader leader
+                    when ReadAnnotation(leader) && TryExplode(leader, out IReadOnlyList<DxfEntity> parts):
                     // A leader is drawn as AutoCAD breaks it: its arrowhead, then its line or spline.
                     foreach (DxfEntity part in parts)
                     {

@@ -775,6 +775,25 @@ namespace OpenCAD2D
 
             if (resettable.Count > 0)
             {
+                // Measure justified TEXT/ATTDEF frames at the current annotation scale before mutating contexts so
+                // alternate-scale 10/20 origins can be recomputed from 11/21 and the scaled box.
+                var textFrames = new Dictionary<string, TextFrame>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (string handle in resettable)
+                {
+                    DxfEntity entity = c.Document.FindEntity(handle);
+
+                    if (entity is DxfDBText && !(entity is DxfAttributeReference))
+                    {
+                        TextFrame frame = FrameOf(c.Document, entity);
+
+                        if (frame != null)
+                        {
+                            textFrames[handle] = frame;
+                        }
+                    }
+                }
+
                 string scaleName = current.Name;
                 var planned = resettable
                     .Select(h => new CadEditRecord(CadEditRecordKind.PropertyChanged, h, "ANNORESET", null, scaleName))
@@ -789,7 +808,8 @@ namespace OpenCAD2D
 
                         if (entity != null && ownScale != null)
                         {
-                            ResetAlternateScales(s.Database, entity, ownScale);
+                            textFrames.TryGetValue(handle, out TextFrame frame);
+                            ResetAlternateScales(s.Database, entity, ownScale, frame);
                         }
                     }
                 });
@@ -830,7 +850,12 @@ namespace OpenCAD2D
             || entity is DxfDimension
             || entity is DxfMLeader;
 
-        private static void ResetAlternateScales(DxfDatabase database, DxfEntity entity, DxfAnnotationScale current)
+        private static void ResetAlternateScales(
+            DxfDatabase database,
+            DxfEntity entity,
+            DxfAnnotationScale current,
+            TextFrame currentFrame
+        )
         {
             if (entity is DxfDimension dimension)
             {
@@ -840,11 +865,11 @@ namespace OpenCAD2D
 
             if (entity is DxfMLeader mleader)
             {
-                ResetMLeaderAlternateScales(mleader, current);
+                ResetMLeaderAlternateScales(database, mleader, current);
                 return;
             }
 
-            ResetEntityContexts(entity, current);
+            ResetEntityContexts(database, entity, current, currentFrame);
 
             if (entity is DxfBlockReference)
             {
@@ -859,7 +884,7 @@ namespace OpenCAD2D
                         if (item.File.RecordType(item, r) == "ATTRIB")
                         {
                             DxfEntity attribute = DxfEntity.Of(item.File.FollowerOf(item, r));
-                            ResetEntityContexts(attribute, current);
+                            ResetEntityContexts(database, attribute, current, null);
                         }
                     }
                 }
@@ -867,44 +892,25 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Resets alternate scale contexts of an annotative MULTILEADER by removing every scale other than
-        /// <paramref name="current"/> (promoting <paramref name="current"/> to the record if needed) and re-adding each
-        /// via <see cref="DxfDBObject.AddContext"/> so GeometryHelper lays them out cleanly from the current scale.
+        /// Resets alternate scale contexts of an annotative MULTILEADER in place from the current scale representation
+        /// using <see cref="DxfDBObject.MLeaderLaidOut"/>, preserving every context's handle and default (290) flag and
+        /// syncing the entity record when the default context is rewritten (matching AutoCAD 2021).
         /// </summary>
-        private static void ResetMLeaderAlternateScales(DxfMLeader mleader, DxfAnnotationScale current)
+        private static void ResetMLeaderAlternateScales(
+            DxfDatabase database,
+            DxfMLeader mleader,
+            DxfAnnotationScale current
+        )
         {
-            List<DxfAnnotationScale> others = mleader
-                .GetContexts()
-                .OfType<DxfAnnotationScale>()
-                .Where(s => !string.Equals(s.Handle, current.Handle, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            if (others.Count == 0)
-            {
-                return;
-            }
-
-            foreach (DxfAnnotationScale other in others)
-            {
-                mleader.RemoveContext(other);
-            }
-
-            foreach (DxfAnnotationScale other in others)
-            {
-                mleader.AddContext(other);
-            }
-        }
-
-        private static void ResetEntityContexts(DxfEntity entity, DxfAnnotationScale current)
-        {
-            List<AnnotationScaleContextInfo> items = ReadAnnotationScaleContexts(entity);
+            List<AnnotationScaleContextInfo> items = ReadAnnotationScaleContexts(mleader);
 
             if (items.Count <= 1)
             {
                 return;
             }
 
-            DxfItem source = null;
+            AnnotationScaleContextInfo sourceInfo = default;
+            bool foundSource = false;
 
             foreach (AnnotationScaleContextInfo info in items)
             {
@@ -913,16 +919,167 @@ namespace OpenCAD2D
                     && string.Equals(info.ScaleHandle, current.Handle, StringComparison.OrdinalIgnoreCase)
                 )
                 {
-                    source = info.Item;
+                    sourceInfo = info;
+                    foundSource = true;
                     break;
                 }
             }
 
-            if (source == null)
+            if (!foundSource)
             {
-                source = items.FirstOrDefault(p => p.IsDefault).Item ?? items[0].Item;
+                sourceInfo = items.FirstOrDefault(p => p.IsDefault);
+
+                if (sourceInfo.Item == null)
+                {
+                    sourceInfo = items[0];
+                }
             }
 
+            DxfAnnotationScale sourceScale = ScaleByHandle(database, sourceInfo.ScaleHandle) ?? current;
+
+            if (sourceScale == null || sourceScale.Scale <= 0.0)
+            {
+                return;
+            }
+
+            List<KeyValuePair<int, string>> sourceData = ReadMLeaderContextData(sourceInfo.Item);
+
+            if (sourceData.Count == 0)
+            {
+                return;
+            }
+
+            foreach (AnnotationScaleContextInfo entry in items)
+            {
+                if (entry.Item == sourceInfo.Item || entry.ScaleHandle == null)
+                {
+                    continue;
+                }
+
+                DxfAnnotationScale targetScale = ScaleByHandle(database, entry.ScaleHandle);
+
+                if (targetScale == null || targetScale.Scale <= 0.0)
+                {
+                    continue;
+                }
+
+                double factor = sourceScale.Scale / targetScale.Scale;
+                List<KeyValuePair<int, string>> laid = DxfDBObject.MLeaderLaidOut(sourceData, targetScale, factor);
+                ReplaceMLeaderContextData(entry.Item, laid);
+
+                if (entry.IsDefault)
+                {
+                    mleader.SetContextData(laid);
+                }
+            }
+        }
+
+        private static DxfAnnotationScale ScaleByHandle(DxfDatabase database, string handle)
+        {
+            if (string.IsNullOrEmpty(handle))
+            {
+                return null;
+            }
+
+            foreach (DxfAnnotationScale scale in Scales(database))
+            {
+                if (string.Equals(scale.Handle, handle, StringComparison.OrdinalIgnoreCase))
+                {
+                    return scale;
+                }
+            }
+
+            return null;
+        }
+
+        private static List<KeyValuePair<int, string>> ReadMLeaderContextData(DxfItem context)
+        {
+            var groups = new List<KeyValuePair<int, string>>();
+            string marker = null;
+            bool after = false;
+
+            foreach (DxfTypedValue group in context.File.ObjectGroupsOf(context))
+            {
+                if (after)
+                {
+                    groups.Add(new KeyValuePair<int, string>(group.TypeCode, group.Value));
+                }
+                else if (group.TypeCode == 100)
+                {
+                    marker = group.Value.Trim();
+                }
+                else if (group.TypeCode == 340 && marker == "AcDbAnnotScaleObjectContextData")
+                {
+                    after = true;
+                }
+            }
+
+            return groups;
+        }
+
+        private static void ReplaceMLeaderContextData(DxfItem context, List<KeyValuePair<int, string>> groups)
+        {
+            List<DxfTypedValue> tail = context.File.TailOf(context, 0);
+            string marker = null;
+            int from = tail.Count;
+
+            for (int i = 0; i < tail.Count; i++)
+            {
+                if (tail[i].TypeCode == 100)
+                {
+                    marker = tail[i].Value.Trim();
+                }
+                else if (tail[i].TypeCode == 340 && marker == "AcDbAnnotScaleObjectContextData")
+                {
+                    from = i + 1;
+                    break;
+                }
+            }
+
+            context.File.ReplaceTail(context, from, groups);
+        }
+
+        private static void ResetEntityContexts(
+            DxfDatabase database,
+            DxfEntity entity,
+            DxfAnnotationScale current,
+            TextFrame currentFrame
+        )
+        {
+            List<AnnotationScaleContextInfo> items = ReadAnnotationScaleContexts(entity);
+
+            if (items.Count <= 1)
+            {
+                return;
+            }
+
+            AnnotationScaleContextInfo sourceInfo = default;
+            bool foundSource = false;
+
+            foreach (AnnotationScaleContextInfo info in items)
+            {
+                if (
+                    info.ScaleHandle != null
+                    && string.Equals(info.ScaleHandle, current.Handle, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    sourceInfo = info;
+                    foundSource = true;
+                    break;
+                }
+            }
+
+            if (!foundSource)
+            {
+                sourceInfo = items.FirstOrDefault(p => p.IsDefault);
+
+                if (sourceInfo.Item == null)
+                {
+                    sourceInfo = items[0];
+                }
+            }
+
+            DxfItem source = sourceInfo.Item;
             int[] codesToCopy = ContextResetCodes(source.Type);
 
             if (codesToCopy == null)
@@ -935,6 +1092,8 @@ namespace OpenCAD2D
                 "AcDbAnnotScaleObjectContextData",
                 codesToCopy
             );
+            DxfAnnotationScale sourceScale = ScaleByHandle(database, sourceInfo.ScaleHandle) ?? current;
+            DxfDBText justifiedText = entity is DxfDBText dbText && !(entity is DxfAttributeReference) ? dbText : null;
 
             foreach (AnnotationScaleContextInfo entry in items)
             {
@@ -943,13 +1102,124 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                WriteContextValues(entry.Item, "AcDbAnnotScaleObjectContextData", sourceValues);
+                Dictionary<int, string> targetValues = sourceValues;
+
+                if (justifiedText != null && currentFrame != null && sourceScale != null && sourceScale.Scale > 0.0)
+                {
+                    DxfAnnotationScale targetScale = ScaleByHandle(database, entry.ScaleHandle);
+
+                    if (
+                        targetScale != null
+                        && targetScale.Scale > 0.0
+                        && TryRecomputeJustifiedTextOrigin(
+                            justifiedText,
+                            currentFrame,
+                            sourceValues,
+                            sourceScale.Scale / targetScale.Scale,
+                            out double startX,
+                            out double startY
+                        )
+                    )
+                    {
+                        targetValues = new Dictionary<int, string>(sourceValues);
+                        targetValues[10] = (startX + 0.0).ToString("G17", CultureInfo.InvariantCulture);
+                        targetValues[20] = (startY + 0.0).ToString("G17", CultureInfo.InvariantCulture);
+                    }
+                }
+
+                WriteContextValues(entry.Item, "AcDbAnnotScaleObjectContextData", targetValues);
 
                 if (entry.IsDefault)
                 {
-                    SyncRecordFromContext(entity, source.Type, sourceValues);
+                    SyncRecordFromContext(entity, source.Type, targetValues);
                 }
             }
+        }
+
+        /// <summary>
+        /// Recomputes a justified TEXT/ATTDEF context's baseline origin (10, 20) from its alignment point (11, 21),
+        /// rotation (50, in degrees), and text extents scaled from the current representation to the target scale.
+        /// Returns false for Left/Base, Align, and Fit (whose 10/20 are primary anchors copied directly).
+        /// </summary>
+        private static bool TryRecomputeJustifiedTextOrigin(
+            DxfDBText text,
+            TextFrame currentFrame,
+            Dictionary<int, string> sourceValues,
+            double scaleFactor,
+            out double startX,
+            out double startY
+        )
+        {
+            startX = 0.0;
+            startY = 0.0;
+
+            if (text == null || currentFrame == null || scaleFactor <= 0.0)
+            {
+                return false;
+            }
+
+            DxfTextHorizontalMode hMode = text.HorizontalMode;
+
+            if (
+                sourceValues.TryGetValue(70, out string hRaw)
+                && int.TryParse(hRaw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedH)
+            )
+            {
+                hMode = (DxfTextHorizontalMode)parsedH;
+            }
+
+            if (
+                hMode == DxfTextHorizontalMode.TextAlign
+                || hMode == DxfTextHorizontalMode.TextFit
+                || (hMode == DxfTextHorizontalMode.TextLeft && text.VerticalMode == DxfTextVerticalMode.TextBase)
+            )
+            {
+                return false;
+            }
+
+            if (
+                !sourceValues.TryGetValue(11, out string xRaw)
+                || !sourceValues.TryGetValue(21, out string yRaw)
+                || !double.TryParse(xRaw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double alignX)
+                || !double.TryParse(yRaw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double alignY)
+            )
+            {
+                return false;
+            }
+
+            double angleDeg = 0.0;
+
+            if (sourceValues.TryGetValue(50, out string aRaw))
+            {
+                double.TryParse(aRaw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out angleDeg);
+            }
+
+            int across =
+                hMode == DxfTextHorizontalMode.TextCenter || hMode == DxfTextHorizontalMode.TextMid ? 1
+                : hMode == DxfTextHorizontalMode.TextRight ? 2
+                : 0;
+            int level =
+                text.VerticalMode == DxfTextVerticalMode.TextBottom ? 1
+                : text.VerticalMode == DxfTextVerticalMode.TextVerticalMid ? 2
+                : text.VerticalMode == DxfTextVerticalMode.TextTop ? 3
+                : hMode == DxfTextHorizontalMode.TextMid ? 2
+                : 0;
+
+            double w = currentFrame.Width * scaleFactor;
+            double h = currentFrame.Height * scaleFactor;
+            double d = currentFrame.Descent * scaleFactor;
+            double localX = w * across / 2.0;
+            double localY =
+                level == 0 ? 0.0
+                : level == 1 ? -d
+                : level == 2 ? h / 2.0
+                : h;
+            double angle = angleDeg * Math.PI / 180.0;
+            double cos = Math.Cos(angle);
+            double sin = Math.Sin(angle);
+            startX = alignX - (cos * localX - sin * localY);
+            startY = alignY - (sin * localX + cos * localY);
+            return true;
         }
 
         private static int[] ContextResetCodes(string contextType)
