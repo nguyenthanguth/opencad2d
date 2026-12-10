@@ -143,6 +143,18 @@ namespace OpenCAD2D
             _deferredLispNotices.AddRange(notices);
         }
 
+        /// <summary>The number of notices <see cref="DeferLispNotices"/> holds now.</summary>
+        internal int DeferredLispNoticeCount => _deferredLispNotices.Count;
+
+        /// <summary>Drops the held notices after the first <paramref name="count"/> (those of a step taken back).</summary>
+        internal void DropDeferredLispNoticesFrom(int count)
+        {
+            if (count >= 0 && count < _deferredLispNotices.Count)
+            {
+                _deferredLispNotices.RemoveRange(count, _deferredLispNotices.Count - count);
+            }
+        }
+
         /// <summary>
         /// Writes and clears any notices held by <see cref="DeferLispNotices"/> once no LISP command feed or wait is
         /// active; when <paramref name="promptLine"/> is non-null, writes that prompt line first (the idle <c>Command:</c>

@@ -1190,6 +1190,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row8_PeditOpenThenUndoOnHatchBoundary_KeepsHatchAssociativeAndWritesNoNotice()
+        {
+            // AutoCAD 2021 (.claude/tmp/nit41-review3/rv3.utf8.txt R4): PEDIT O, U, Enter on a closed RECTANG hatch
+            // boundary leaves the polyline closed (70 = 1), the hatch associative (71 = 1) and writes no notice.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "RECTANG", "0,0", "20,20");
+            string rect = Assert.Single(All<DxfPolyline>(document.ModelSpace)).Handle;
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { rect }, Enter, Enter);
+            string hatch = Assert.Single(All<DxfHatch>(document.ModelSpace)).Handle;
+
+            int beforePedit = session.History.Count;
+            Run(session, "PEDIT", new[] { rect }, "O", "U", Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.True(((DxfPolyline)document.FindEntity(rect)).Closed);
+            Assert.True(((DxfHatch)document.FindEntity(hatch)).Associative);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", session.History.Skip(beforePedit));
+        }
+
+        [Fact]
         public void Row8_PeditOpenOnClosedPolylineHatchBoundary_DefersNoticeUntilPeditEnds()
         {
             // AutoCAD 2021 (rv2 R1): PEDIT Open on a closed RECTANG hatch boundary drops associativity (70=0, 71=0)
@@ -1211,8 +1233,8 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, Enter);
             Assert.False(session.IsRunning);
-            Assert.False(closedRect.Closed);
-            Assert.False(hatchR1.Associative);
+            Assert.False(((DxfPolyline)document.FindEntity(closedRect.Handle)).Closed);
+            Assert.False(((DxfHatch)document.FindEntity(hatchR1.Handle)).Associative);
 
             List<string> peditLines = session.History.Skip(beforePedit).ToList();
             int openEchoIndex = peditLines.FindIndex(l => l.EndsWith(": O", StringComparison.Ordinal));
