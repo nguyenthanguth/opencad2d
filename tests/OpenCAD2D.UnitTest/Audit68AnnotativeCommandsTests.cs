@@ -685,7 +685,11 @@ namespace OpenCAD2D.UnitTest
 
             before = session.History.Count;
             Run(session, "ANNORESET", new[] { tLocked.Handle }, Enter);
-            Assert.Contains("1 found, 1 was not annotative", session.History.Skip(before));
+            string[] lockedResetLines = session.History.Skip(before).ToArray();
+            Assert.Contains("1 found, 1 was not annotative", lockedResetLines);
+            Assert.DoesNotContain(lockedResetLines, l =>
+                l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0
+            );
 
             // Empty selection exits cleanly without printing a found line.
             before = session.History.Count;
@@ -768,7 +772,9 @@ namespace OpenCAD2D.UnitTest
 
             int before = session.History.Count;
             Run(session, "ANNOUPDATE", new[] { t1.Handle, tLocked.Handle, m1.Handle, a1.Handle, ln.Handle }, Enter);
-            Assert.Contains("5 found 3 were updated", session.History.Skip(before));
+            string[] updateLines = session.History.Skip(before).ToArray();
+            Assert.Contains("5 found 3 were updated", updateLines);
+            Assert.DoesNotContain(updateLines, l => l.IndexOf("locked layer", StringComparison.OrdinalIgnoreCase) >= 0);
 
             Assert.Equal(250.0, Entity<DxfDBText>(document, t1.Handle).Height, 6);
             Assert.Equal(DxfPaperOrientationStates.True, Entity<DxfDBText>(document, t1.Handle).PaperOrientation);
@@ -815,6 +821,435 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ANNOUPDATE");
             Assert.False(session.IsRunning);
             Assert.Contains("** Command only valid in Model space **", session.History.Skip(before));
+        }
+
+        [Fact]
+        public void Row5_AnnoUpdate_Dimension_SyncsAnnotativeStateInBothDirections()
+        {
+            CadDocument document = MetricScaled("1:50");
+            StandardCurrent(document.Database);
+            CadCommandSession session = Start(document, "DIMLINEAR", P(0, 100), P(100, 100), P(50, 120));
+            DxfDimension d1 = All<DxfDimension>(document.ModelSpace).Single();
+            string d1Handle = d1.Handle;
+            Run(session, "CHPROP", new[] { d1Handle }, Enter, "A", "Y", Enter);
+            Assert.Equal(DxfAnnotativeStates.True, Entity<DxfDimension>(document, d1Handle).Annotative);
+
+            int before = session.History.Count;
+            Run(session, "ANNOUPDATE", new[] { d1Handle }, Enter);
+            Assert.Contains("1 found 1 was updated", session.History.Skip(before));
+            DxfDimension d1After = Entity<DxfDimension>(document, d1Handle);
+            Assert.Equal(DxfAnnotativeStates.False, d1After.Annotative);
+            double? d1Scale = DStyleDimscaleOverride(d1After);
+            Assert.NotNull(d1Scale);
+            Assert.Equal(50.0, d1Scale.Value, 6);
+
+            AddAnnotativeDimStyle(document, "ADIM", 0.18);
+            Run(session, "DIMLINEAR", P(0, 200), P(100, 200), P(50, 220));
+            DxfDimension d2 = All<DxfDimension>(document.ModelSpace).Single(d => d.Handle != d1Handle);
+            string d2Handle = d2.Handle;
+            Run(session, "CHPROP", new[] { d2Handle }, Enter, "A", "N", Enter);
+            Assert.Equal(DxfAnnotativeStates.False, Entity<DxfDimension>(document, d2Handle).Annotative);
+
+            before = session.History.Count;
+            Run(session, "ANNOUPDATE", new[] { d2Handle }, Enter);
+            Assert.Contains("1 found 1 was updated", session.History.Skip(before));
+            DxfDimension d2After = Entity<DxfDimension>(document, d2Handle);
+            Assert.Equal(DxfAnnotativeStates.True, d2After.Annotative);
+            double? d2Scale = DStyleDimscaleOverride(d2After);
+            Assert.NotNull(d2Scale);
+            Assert.Equal(0.0, d2Scale.Value, 6);
+        }
+
+        [Fact]
+        public void Row5_AnnoReset_JustifiedTextAndAttdef_AtNonDefaultScale_SyncsAlignmentPointAndHorizontalMode()
+        {
+            CadDocument document = MetricScaled("1:50");
+            AddTextStyle(document, "ATXT", true);
+            document.Database.Textstyle = "ATXT";
+
+            var text = new DxfDBText
+            {
+                HorizontalMode = DxfTextHorizontalMode.TextCenter,
+                VerticalMode = DxfTextVerticalMode.TextVerticalMid,
+                Position = new GeoPoint3(0, 0, 0),
+                AlignmentPoint = new GeoPoint3(10, 20, 0),
+                Height = 125.0,
+                TextString = "JTXT",
+                TextStyleName = "ATXT",
+            };
+            var attdef = new DxfAttributeDefinition
+            {
+                HorizontalMode = DxfTextHorizontalMode.TextCenter,
+                VerticalMode = DxfTextVerticalMode.TextVerticalMid,
+                Position = new GeoPoint3(0, 40, 0),
+                AlignmentPoint = new GeoPoint3(10, 60, 0),
+                Height = 125.0,
+                Tag = "JTAG",
+                Prompt = "P",
+                TextString = "V",
+                TextStyleName = "ATXT",
+            };
+            document.Database.ModelSpace.AppendEntity(text);
+            document.Database.ModelSpace.AppendEntity(attdef);
+            text.Annotative = DxfAnnotativeStates.True;
+            attdef.Annotative = DxfAnnotativeStates.True;
+
+            DxfAnnotationScale scale100 = Scale(document, "1:100");
+            text.AddContext(scale100);
+            attdef.AddContext(scale100);
+
+            string textHandle = text.Handle;
+            string attHandle = attdef.Handle;
+            string textCtx100 = ContextHandleForScale(document.Database, text, "1:100");
+            string attCtx100 = ContextHandleForScale(document.Database, attdef, "1:100");
+
+            string mutated = document.Database.ToText();
+            mutated = ReplaceContextGroup(mutated, textCtx100, "AcDbAnnotScaleObjectContextData", 10, -158.333);
+            mutated = ReplaceContextGroup(mutated, textCtx100, "AcDbAnnotScaleObjectContextData", 20, 275.0);
+            mutated = ReplaceContextGroup(mutated, textCtx100, "AcDbAnnotScaleObjectContextData", 11, 300.0);
+            mutated = ReplaceContextGroup(mutated, textCtx100, "AcDbAnnotScaleObjectContextData", 21, 400.0);
+            mutated = ReplaceContextGroup(mutated, attCtx100, "AcDbAnnotScaleObjectContextData", 10, -100.0);
+            mutated = ReplaceContextGroup(mutated, attCtx100, "AcDbAnnotScaleObjectContextData", 20, 320.0);
+            mutated = ReplaceContextGroup(mutated, attCtx100, "AcDbAnnotScaleObjectContextData", 11, 350.0);
+            mutated = ReplaceContextGroup(mutated, attCtx100, "AcDbAnnotScaleObjectContextData", 21, 450.0);
+
+            document = CadDocument.From(DxfDatabase.Parse(mutated), "an68b.dxf");
+            document.Database.Cannoscale = "1:100";
+            CadCommandSession session = Start(document, "ANNORESET", new[] { textHandle, attHandle }, Enter);
+            Assert.Contains("2 found", session.History);
+
+            DxfDBText liveText = Entity<DxfDBText>(document, textHandle);
+            string textCtx50 = ContextHandleForScale(document.Database, liveText, "1:50");
+            Assert.Equal(
+                300.0,
+                ReadContextGroup(document.Database, textCtx50, "AcDbAnnotScaleObjectContextData", 11),
+                6
+            );
+            Assert.Equal(
+                400.0,
+                ReadContextGroup(document.Database, textCtx50, "AcDbAnnotScaleObjectContextData", 21),
+                6
+            );
+            Assert.Equal(300.0, ReadContextGroup(document.Database, textHandle, "AcDbText", 11), 6);
+            Assert.Equal(400.0, ReadContextGroup(document.Database, textHandle, "AcDbText", 21), 6);
+            Assert.Equal(1.0, ReadContextGroup(document.Database, textHandle, "AcDbText", 72), 6);
+            Assert.Equal(300.0, liveText.AlignmentPoint.X, 6);
+            Assert.Equal(400.0, liveText.AlignmentPoint.Y, 6);
+            Assert.Equal(DxfTextHorizontalMode.TextCenter, liveText.HorizontalMode);
+
+            DxfAttributeDefinition liveAtt = Entity<DxfAttributeDefinition>(document, attHandle);
+            string attCtx50 = ContextHandleForScale(document.Database, liveAtt, "1:50");
+            Assert.Equal(
+                350.0,
+                ReadContextGroup(document.Database, attCtx50, "AcDbAnnotScaleObjectContextData", 11),
+                6
+            );
+            Assert.Equal(
+                450.0,
+                ReadContextGroup(document.Database, attCtx50, "AcDbAnnotScaleObjectContextData", 21),
+                6
+            );
+            Assert.Equal(350.0, ReadContextGroup(document.Database, attHandle, "AcDbText", 11), 6);
+            Assert.Equal(450.0, ReadContextGroup(document.Database, attHandle, "AcDbText", 21), 6);
+            Assert.Equal(1.0, ReadContextGroup(document.Database, attHandle, "AcDbText", 72), 6);
+            Assert.Equal(350.0, liveAtt.AlignmentPoint.X, 6);
+            Assert.Equal(450.0, liveAtt.AlignmentPoint.Y, 6);
+            Assert.Equal(DxfTextHorizontalMode.TextCenter, liveAtt.HorizontalMode);
+        }
+
+        [Fact]
+        public void Row5_AnnoReset_HatchExcludedAndMultileaderResetsAlternateScale()
+        {
+            CadDocument document = MetricScaled("1:50");
+
+            // Annotative hatch with 1:50 and 1:100: AutoCAD excludes HATCH ("1 found, 1 was not annotative")
+            // and leaves its alternate context pattern origin untouched.
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.UserDefined, "_U");
+            hatch.PatternAngle = 0.0;
+            hatch.PatternSpace = 10.0;
+            hatch.AppendLoop(
+                DxfHatchLoopTypes.Default,
+                new[] { new GeoPoint2(0, 0), new GeoPoint2(100, 0), new GeoPoint2(100, 100), new GeoPoint2(0, 100) },
+                new double[4]
+            );
+            document.Database.ModelSpace.AppendEntity(hatch);
+            hatch.Annotative = DxfAnnotativeStates.True;
+            hatch.AddContext(Scale(document, "1:100"));
+            string hatchHandle = hatch.Handle;
+            string hatchCtx100 = ContextHandleForScale(document.Database, hatch, "1:100");
+
+            // Annotative multileader with 1:50 and 1:100: AutoCAD prints "1 found" and resets the alternate scale's
+            // text location (group 12) from the current scale representation.
+            CadCommandSession session = Start(document, "MLEADER", P(0, 200), P(50, 250), "ML1");
+            DxfMLeader mleader = All<DxfMLeader>(document.ModelSpace).Single();
+            string mlHandle = mleader.Handle;
+            Run(session, "CHPROP", new[] { mlHandle }, Enter, "A", "Y", Enter);
+            Run(session, "-OBJECTSCALE", new[] { mlHandle }, Enter, "A", "1:100", Enter);
+
+            string mlCtx100 = ContextHandleForScale(document.Database, Entity<DxfMLeader>(document, mlHandle), "1:100");
+            double expectedMlTextX = ReadContextGroup(
+                document.Database,
+                mlCtx100,
+                "AcDbAnnotScaleObjectContextData",
+                12
+            );
+            double expectedMlTextY = ReadContextGroup(
+                document.Database,
+                mlCtx100,
+                "AcDbAnnotScaleObjectContextData",
+                22
+            );
+
+            string mutated = document.Database.ToText();
+            mutated = ReplaceContextGroup(mutated, hatchCtx100, "AcDbHatchObjectContextData", 43, 777.0);
+            mutated = ReplaceContextGroup(mutated, hatchCtx100, "AcDbHatchObjectContextData", 44, 888.0);
+            mutated = ReplaceContextGroup(mutated, mlCtx100, "AcDbAnnotScaleObjectContextData", 12, 999.0);
+            mutated = ReplaceContextGroup(mutated, mlCtx100, "AcDbAnnotScaleObjectContextData", 22, 888.0);
+
+            document = CadDocument.From(DxfDatabase.Parse(mutated), "an68b.dxf");
+            session = Session(document);
+
+            int before = session.History.Count;
+            Run(session, "ANNORESET", new[] { hatchHandle }, Enter);
+            Assert.Contains("1 found, 1 was not annotative", session.History.Skip(before));
+            string hatchAfter = ContextHandleForScale(
+                document.Database,
+                Entity<DxfHatch>(document, hatchHandle),
+                "1:100"
+            );
+            Assert.Equal(777.0, ReadContextGroup(document.Database, hatchAfter, "AcDbHatchObjectContextData", 43), 6);
+            Assert.Equal(888.0, ReadContextGroup(document.Database, hatchAfter, "AcDbHatchObjectContextData", 44), 6);
+
+            before = session.History.Count;
+            Run(session, "ANNORESET", new[] { mlHandle }, Enter);
+            string[] mlLines = session.History.Skip(before).ToArray();
+            Assert.Contains("1 found", mlLines);
+            Assert.DoesNotContain(mlLines, l => l.Contains("not annotative"));
+            string mlAfter = ContextHandleForScale(document.Database, Entity<DxfMLeader>(document, mlHandle), "1:100");
+            Assert.Equal(
+                expectedMlTextX,
+                ReadContextGroup(document.Database, mlAfter, "AcDbAnnotScaleObjectContextData", 12),
+                6
+            );
+            Assert.Equal(
+                expectedMlTextY,
+                ReadContextGroup(document.Database, mlAfter, "AcDbAnnotScaleObjectContextData", 22),
+                6
+            );
+        }
+
+        [Fact]
+        public void Row7_DisplayFilter_AnnotativeLeaderAndTolerance_HiddenWhenScaleUnsupportedAndAnnoAllVisibleZero()
+        {
+            CadDocument seed = MetricScaled("1:50");
+            var leader = new DxfLeader();
+            leader.AppendVertex(new GeoPoint3(0, 0, 0));
+            leader.AppendVertex(new GeoPoint3(20, 20, 0));
+            var tolerance = new DxfTolerance { Location = new GeoPoint3(50, 0, 0), Text = "%%v0.1" };
+            seed.Database.ModelSpace.AppendEntity(leader);
+            seed.Database.ModelSpace.AppendEntity(tolerance);
+
+            // Attach AutoCAD's AcadAnnotative xdata and 1:50 ACDB_ANNOTATIONSCALES context to LEADER and TOLERANCE
+            // (mirrors a DXF saved by AutoCAD 2021, where GeometryHelper reads HasContext even though it cannot create them).
+            string leaderHandle = leader.Handle;
+            string toleranceHandle = tolerance.Handle;
+            string text = seed.Database.ToText();
+            string scale50 = ScaleHandleInDxf(text, "1:50");
+
+            string AttachAnnotativeContext(
+                string dxf,
+                string entityHandle,
+                string extHandle,
+                string mgrHandle,
+                string scalesHandle,
+                string ctxHandle,
+                string ctxClass
+            )
+            {
+                string[] lines = dxf.Replace("\r\n", "\n").Split('\n');
+                var outLines = new List<string>(lines.Length + 64);
+                bool inEntity = false;
+                bool inObjects = false;
+                bool wroteExt = false;
+                bool wroteXData = false;
+                bool wroteObjects = false;
+
+                for (int i = 0; i < lines.Length; i += 2)
+                {
+                    if (i + 1 >= lines.Length)
+                    {
+                        outLines.Add(lines[i]);
+                        break;
+                    }
+
+                    string code = lines[i].Trim();
+                    string value = lines[i + 1].Trim();
+
+                    if (code == "2" && value == "OBJECTS")
+                    {
+                        inObjects = true;
+                    }
+                    else if (inObjects && code == "0" && value == "ENDSEC" && !wroteObjects)
+                    {
+                        string[] objs =
+                        {
+                            "0",
+                            "DICTIONARY",
+                            "5",
+                            extHandle,
+                            "330",
+                            entityHandle,
+                            "100",
+                            "AcDbDictionary",
+                            "280",
+                            "1",
+                            "281",
+                            "1",
+                            "3",
+                            "AcDbContextDataManager",
+                            "350",
+                            mgrHandle,
+                            "0",
+                            "DICTIONARY",
+                            "5",
+                            mgrHandle,
+                            "330",
+                            extHandle,
+                            "100",
+                            "AcDbDictionary",
+                            "280",
+                            "1",
+                            "281",
+                            "1",
+                            "3",
+                            "ACDB_ANNOTATIONSCALES",
+                            "350",
+                            scalesHandle,
+                            "0",
+                            "DICTIONARY",
+                            "5",
+                            scalesHandle,
+                            "330",
+                            mgrHandle,
+                            "100",
+                            "AcDbDictionary",
+                            "280",
+                            "1",
+                            "281",
+                            "1",
+                            "3",
+                            "*A1",
+                            "350",
+                            ctxHandle,
+                            "0",
+                            ctxClass,
+                            "5",
+                            ctxHandle,
+                            "330",
+                            scalesHandle,
+                            "100",
+                            "AcDbObjectContextData",
+                            "70",
+                            "4",
+                            "290",
+                            "1",
+                            "100",
+                            "AcDbAnnotScaleObjectContextData",
+                            "340",
+                            scale50,
+                        };
+                        outLines.AddRange(objs);
+                        wroteObjects = true;
+                        inObjects = false;
+                    }
+
+                    if (code == "0")
+                    {
+                        if (inEntity && !wroteXData)
+                        {
+                            outLines.Add("1001");
+                            outLines.Add("AcadAnnotative");
+                            outLines.Add("1000");
+                            outLines.Add("AnnotativeData");
+                            outLines.Add("1002");
+                            outLines.Add("{");
+                            outLines.Add("1070");
+                            outLines.Add("1");
+                            outLines.Add("1070");
+                            outLines.Add("1");
+                            outLines.Add("1002");
+                            outLines.Add("}");
+                            wroteXData = true;
+                        }
+
+                        inEntity = false;
+                    }
+
+                    outLines.Add(lines[i]);
+                    outLines.Add(lines[i + 1]);
+
+                    if (code == "5" && string.Equals(value, entityHandle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        inEntity = true;
+                        if (!wroteExt)
+                        {
+                            outLines.Add("102");
+                            outLines.Add("{ACAD_XDICTIONARY");
+                            outLines.Add("360");
+                            outLines.Add(extHandle);
+                            outLines.Add("102");
+                            outLines.Add("}");
+                            wroteExt = true;
+                        }
+                    }
+                }
+
+                return string.Join("\n", outLines);
+            }
+
+            text = AttachAnnotativeContext(
+                text,
+                leaderHandle,
+                "F101",
+                "F102",
+                "F103",
+                "F104",
+                "ACDB_LEADEROBJECTCONTEXTDATA_CLASS"
+            );
+            text = AttachAnnotativeContext(
+                text,
+                toleranceHandle,
+                "F201",
+                "F202",
+                "F203",
+                "F204",
+                "ACDB_FCFOBJECTCONTEXTDATA_CLASS"
+            );
+
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(text), "an68b-r7.dxf");
+            DxfLeader parsedLeader = Entity<DxfLeader>(document, leaderHandle);
+            DxfTolerance parsedTolerance = Entity<DxfTolerance>(document, toleranceHandle);
+            Assert.Equal(DxfAnnotativeStates.True, parsedLeader.Annotative);
+            Assert.Equal(DxfAnnotativeStates.True, parsedTolerance.Annotative);
+            Assert.True(parsedLeader.HasContext(Scale(document, "1:50")));
+            Assert.True(parsedTolerance.HasContext(Scale(document, "1:50")));
+
+            document.Database.AnnoAllVisible = false;
+            document.Database.Cannoscale = "1:50";
+            DisplayList2 at50 = new DisplayBuilder(document.Database).Build(document.Database.ModelSpace, true);
+            Assert.Contains(at50.Items, item => item.Handle == leaderHandle);
+            Assert.Contains(at50.Items, item => item.Handle == toleranceHandle);
+
+            document.Database.Cannoscale = "1:100";
+            DisplayList2 at100Hidden = new DisplayBuilder(document.Database).Build(document.Database.ModelSpace, true);
+            Assert.DoesNotContain(at100Hidden.Items, item => item.Handle == leaderHandle);
+            Assert.DoesNotContain(at100Hidden.Items, item => item.Handle == toleranceHandle);
+
+            document.Database.AnnoAllVisible = true;
+            DisplayList2 at100Visible = new DisplayBuilder(document.Database).Build(document.Database.ModelSpace, true);
+            Assert.Contains(at100Visible.Items, item => item.Handle == leaderHandle);
+            Assert.Contains(at100Visible.Items, item => item.Handle == toleranceHandle);
         }
 
         // --- Row 10: -OBJECTSCALE / AIOBJECTSCALEADD / AIOBJECTSCALEREMOVE ---

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -88,8 +89,93 @@ namespace OpenCAD2D
 
         private static readonly DxfTypedValue[] PaperOrientationOffXData = { new DxfTypedValue(1001, "AcadAnnoPO") };
 
-        private static void SetPaperOrientation(DxfDBObject target, bool match) =>
+        /// <summary>Sets or clears <c>AcadAnnoPO</c> (Match orientation to layout) extended data on an object.</summary>
+        internal static void SetPaperOrientation(DxfDBObject target, bool match) =>
             target.XData = match ? PaperOrientationOnXData : PaperOrientationOffXData;
+
+        /// <summary>One scale context entry under <c>AcDbContextDataManager</c> / <c>ACDB_ANNOTATIONSCALES</c>.</summary>
+        internal readonly struct AnnotationScaleContextInfo
+        {
+            internal AnnotationScaleContextInfo(DxfItem item, string scaleHandle, bool isDefault)
+            {
+                Item = item;
+                ScaleHandle = scaleHandle;
+                IsDefault = isDefault;
+            }
+
+            internal DxfItem Item { get; }
+
+            internal string ScaleHandle { get; }
+
+            internal bool IsDefault { get; }
+        }
+
+        /// <summary>
+        /// Walks an entity's extension dictionary (<c>AcDbContextDataManager</c> / <c>ACDB_ANNOTATIONSCALES</c>) and returns
+        /// each context item with its default flag (group 290 under <c>AcDbObjectContextData</c>) and scale handle (first
+        /// group 340 under <c>AcDbAnnotScaleObjectContextData</c>).
+        /// </summary>
+        internal static List<AnnotationScaleContextInfo> ReadAnnotationScaleContexts(DxfEntity entity)
+        {
+            var result = new List<AnnotationScaleContextInfo>();
+            DxfDBDictionary extension = entity?.ExtensionDictionary;
+
+            if (extension == null || !extension.Contains("AcDbContextDataManager"))
+            {
+                return result;
+            }
+
+            if (!(extension.GetAt("AcDbContextDataManager") is DxfDBDictionary manager))
+            {
+                return result;
+            }
+
+            if (
+                !manager.Contains("ACDB_ANNOTATIONSCALES")
+                || !(manager.GetAt("ACDB_ANNOTATIONSCALES") is DxfDBDictionary dict)
+            )
+            {
+                return result;
+            }
+
+            foreach (DxfDBDictionaryEntry entry in dict)
+            {
+                DxfItem ctx = entry.Value?.Item;
+
+                if (ctx == null)
+                {
+                    continue;
+                }
+
+                string marker = null;
+                bool isDefault = false;
+                string scaleHandle = null;
+
+                foreach (DxfTypedValue group in ctx.File.ObjectGroupsOf(ctx))
+                {
+                    if (group.TypeCode == 100)
+                    {
+                        marker = group.Value.Trim();
+                    }
+                    else if (marker == "AcDbObjectContextData" && group.TypeCode == 290)
+                    {
+                        isDefault = group.Value.Trim() == "1";
+                    }
+                    else if (
+                        marker == "AcDbAnnotScaleObjectContextData"
+                        && group.TypeCode == 340
+                        && scaleHandle == null
+                    )
+                    {
+                        scaleHandle = group.Value.Trim();
+                    }
+                }
+
+                result.Add(new AnnotationScaleContextInfo(ctx, scaleHandle, isDefault));
+            }
+
+            return result;
+        }
 
         /// <summary>Whether the presenter makes an entity annotative: a TEXT, an MTEXT, an attribute definition, a hatch, a multileader or a dimension.</summary>
         internal static bool CanMakeAnnotative(DxfEntity entity) =>
@@ -671,12 +757,13 @@ namespace OpenCAD2D
             DxfAnnotationScale current = CurrentScale(c.Database, true);
             var resettable = new List<string>();
 
-            foreach (string handle in c.Unlocked(picked))
+            foreach (string handle in c.Unlocked(picked, out _, true))
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
                 if (
                     entity != null
+                    && CanAnnoReset(entity)
                     && entity.Annotative == DxfAnnotativeStates.True
                     && current != null
                     && entity.HasContext(current)
@@ -732,11 +819,28 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Whether ANNORESET acts on an entity kind: TEXT, ATTDEF, MTEXT, INSERT, DIMENSION and MULTILEADER;
+        /// HATCH is excluded (AutoCAD 2021 counts annotative hatches as not annotative and leaves them unchanged).
+        /// </summary>
+        private static bool CanAnnoReset(DxfEntity entity) =>
+            (entity is DxfDBText && !(entity is DxfAttributeReference))
+            || entity is DxfMText
+            || entity is DxfBlockReference
+            || entity is DxfDimension
+            || entity is DxfMLeader;
+
         private static void ResetAlternateScales(DxfDatabase database, DxfEntity entity, DxfAnnotationScale current)
         {
             if (entity is DxfDimension dimension)
             {
                 RedrawAnnotative(dimension, database);
+                return;
+            }
+
+            if (entity is DxfMLeader mleader)
+            {
+                ResetMLeaderAlternateScales(mleader, current);
                 return;
             }
 
@@ -762,90 +866,61 @@ namespace OpenCAD2D
             }
         }
 
-        private static DxfDBDictionary AnnotationScaleDictionaryOf(DxfEntity entity)
+        /// <summary>
+        /// Resets alternate scale contexts of an annotative MULTILEADER by removing every scale other than
+        /// <paramref name="current"/> (promoting <paramref name="current"/> to the record if needed) and re-adding each
+        /// via <see cref="DxfDBObject.AddContext"/> so GeometryHelper lays them out cleanly from the current scale.
+        /// </summary>
+        private static void ResetMLeaderAlternateScales(DxfMLeader mleader, DxfAnnotationScale current)
         {
-            DxfDBDictionary extension = entity?.ExtensionDictionary;
+            List<DxfAnnotationScale> others = mleader
+                .GetContexts()
+                .OfType<DxfAnnotationScale>()
+                .Where(s => !string.Equals(s.Handle, current.Handle, StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
-            if (extension == null || !extension.Contains("AcDbContextDataManager"))
-            {
-                return null;
-            }
-
-            if (!(extension.GetAt("AcDbContextDataManager") is DxfDBDictionary manager))
-            {
-                return null;
-            }
-
-            return manager.Contains("ACDB_ANNOTATIONSCALES")
-                ? manager.GetAt("ACDB_ANNOTATIONSCALES") as DxfDBDictionary
-                : null;
-        }
-
-        private static void ResetEntityContexts(DxfEntity entity, DxfAnnotationScale current)
-        {
-            DxfDBDictionary dict = AnnotationScaleDictionaryOf(entity);
-
-            if (dict == null)
+            if (others.Count == 0)
             {
                 return;
             }
 
-            var items = new List<KeyValuePair<DxfItem, bool>>();
-            DxfItem source = null;
-
-            foreach (DxfDBDictionaryEntry entry in dict)
+            foreach (DxfAnnotationScale other in others)
             {
-                DxfItem ctx = entry.Value?.Item;
-
-                if (ctx == null)
-                {
-                    continue;
-                }
-
-                string marker = null;
-                bool isDefault = false;
-                string scaleHandle = null;
-
-                foreach (DxfTypedValue group in ctx.File.ObjectGroupsOf(ctx))
-                {
-                    if (group.TypeCode == 100)
-                    {
-                        marker = group.Value.Trim();
-                    }
-                    else if (marker == "AcDbObjectContextData" && group.TypeCode == 290)
-                    {
-                        isDefault = group.Value.Trim() == "1";
-                    }
-                    else if (
-                        marker == "AcDbAnnotScaleObjectContextData"
-                        && group.TypeCode == 340
-                        && scaleHandle == null
-                    )
-                    {
-                        scaleHandle = group.Value.Trim();
-                    }
-                }
-
-                items.Add(new KeyValuePair<DxfItem, bool>(ctx, isDefault));
-
-                if (
-                    source == null
-                    && scaleHandle != null
-                    && string.Equals(scaleHandle, current.Handle, StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    source = ctx;
-                }
+                mleader.RemoveContext(other);
             }
+
+            foreach (DxfAnnotationScale other in others)
+            {
+                mleader.AddContext(other);
+            }
+        }
+
+        private static void ResetEntityContexts(DxfEntity entity, DxfAnnotationScale current)
+        {
+            List<AnnotationScaleContextInfo> items = ReadAnnotationScaleContexts(entity);
 
             if (items.Count <= 1)
             {
                 return;
             }
 
+            DxfItem source = null;
+
+            foreach (AnnotationScaleContextInfo info in items)
+            {
+                if (
+                    info.ScaleHandle != null
+                    && string.Equals(info.ScaleHandle, current.Handle, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    source = info.Item;
+                    break;
+                }
+            }
+
             if (source == null)
             {
-                source = items.FirstOrDefault(p => p.Value).Key ?? items[0].Key;
+                source = items.FirstOrDefault(p => p.IsDefault).Item ?? items[0].Item;
             }
 
             int[] codesToCopy = ContextResetCodes(source.Type);
@@ -855,18 +930,22 @@ namespace OpenCAD2D
                 return;
             }
 
-            var sourceValues = ReadContextValues(source, "AcDbAnnotScaleObjectContextData", codesToCopy);
+            Dictionary<int, string> sourceValues = ReadContextValues(
+                source,
+                "AcDbAnnotScaleObjectContextData",
+                codesToCopy
+            );
 
-            foreach (KeyValuePair<DxfItem, bool> entry in items)
+            foreach (AnnotationScaleContextInfo entry in items)
             {
-                if (entry.Key == source)
+                if (entry.Item == source)
                 {
                     continue;
                 }
 
-                WriteContextValues(entry.Key, "AcDbAnnotScaleObjectContextData", sourceValues);
+                WriteContextValues(entry.Item, "AcDbAnnotScaleObjectContextData", sourceValues);
 
-                if (entry.Value)
+                if (entry.IsDefault)
                 {
                     SyncRecordFromContext(entity, source.Type, sourceValues);
                 }
@@ -970,6 +1049,24 @@ namespace OpenCAD2D
                 if (sourceValues.TryGetValue(30, out string dz))
                     map[31] = dz;
             }
+            else if (
+                contextType == "ACDB_TEXTOBJECTCONTEXTDATA_CLASS"
+                || contextType == "ACDB_MTEXTATTRIBUTEOBJECTCONTEXTDATA_CLASS"
+            )
+            {
+                foreach (int code in new[] { 10, 20, 30, 11, 21, 31, 50 })
+                {
+                    if (sourceValues.TryGetValue(code, out string value))
+                    {
+                        map[code] = value;
+                    }
+                }
+
+                if (sourceValues.TryGetValue(70, out string hMode))
+                {
+                    map[72] = hMode;
+                }
+            }
             else
             {
                 foreach (int code in new[] { 10, 20, 30, 50 })
@@ -1019,13 +1116,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
+            Tolerance tolerance = c.Session.Tolerance;
             var toUpdate = new List<string>();
 
-            foreach (string handle in c.Unlocked(picked))
+            foreach (string handle in c.Unlocked(picked, out _, true))
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
 
-                if (entity != null && TryUpdateFromStyle(c.Database, entity, false))
+                if (entity != null && TryUpdateFromStyle(c.Database, entity, tolerance, false))
                 {
                     toUpdate.Add(handle);
                 }
@@ -1044,7 +1142,7 @@ namespace OpenCAD2D
                     {
                         DxfEntity entity = s.Document.FindEntity(handle);
 
-                        if (entity != null && TryUpdateFromStyle(s.Database, entity, true))
+                        if (entity != null && TryUpdateFromStyle(s.Database, entity, tolerance, true))
                         {
                             updated++;
                         }
@@ -1066,7 +1164,7 @@ namespace OpenCAD2D
             );
         }
 
-        private static bool TryUpdateFromStyle(DxfDatabase database, DxfEntity entity, bool apply)
+        private static bool TryUpdateFromStyle(DxfDatabase database, DxfEntity entity, Tolerance tolerance, bool apply)
         {
             if (entity is DxfMText || (entity is DxfDBText && !(entity is DxfAttributeReference)))
             {
@@ -1146,7 +1244,7 @@ namespace OpenCAD2D
                         out double ratio
                     )
                     && ratio > 0.0
-                    && Math.Abs(paperHeight - style.TextSize) > 1E-9;
+                    && Math.Abs(paperHeight - style.TextSize) > tolerance.EqualPoint;
                 bool stylePo = style.PaperOrientation == DxfPaperOrientationStates.True;
                 bool entityPo = entity.PaperOrientation == DxfPaperOrientationStates.True;
                 bool poDiffers = stylePo != entityPo;
