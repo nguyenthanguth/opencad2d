@@ -805,13 +805,7 @@ namespace OpenCAD2D
                 }
 
                 bool orient = request.Annotative && request.OrientToLayout;
-                Keep(
-                    () =>
-                        record.XData = orient
-                            ? new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") }
-                            : new[] { new DxfTypedValue(1001, "AcadAnnoPO") },
-                    HasBlockOrientXData(record) != orient
-                );
+                Keep(() => SetPaperOrientation(record, orient), HasBlockOrientXData(record) != orient);
                 List<DxfEntity> entities = handles.Select(h => s.Document.FindEntity(h)).ToList();
 
                 if (entities.Count > 0)

@@ -1995,53 +1995,21 @@ namespace OpenCAD2D
 
         private static string DefaultScaleHandle(DxfEntity entity)
         {
-            DxfDBDictionary xd = Read(() => entity.ExtensionDictionary, null);
-            DxfDBDictionary manager =
-                xd != null && xd.Contains("AcDbContextDataManager")
-                    ? Read(() => xd.GetAt("AcDbContextDataManager") as DxfDBDictionary, null)
-                    : null;
-            DxfDBDictionary scales =
-                manager != null && manager.Contains("ACDB_ANNOTATIONSCALES")
-                    ? Read(() => manager.GetAt("ACDB_ANNOTATIONSCALES") as DxfDBDictionary, null)
-                    : null;
+            List<CadCommands.AnnotationScaleContextInfo> contexts = Read(
+                () => CadCommands.ReadAnnotationScaleContexts(entity),
+                null
+            );
 
-            if (scales == null)
+            if (contexts == null)
             {
                 return null;
             }
 
-            foreach (DxfDBDictionaryEntry entry in scales)
+            foreach (CadCommands.AnnotationScaleContextInfo info in contexts)
             {
-                DxfItem item = entry.Value?.Item;
-
-                if (item == null)
+                if (info.IsDefault && info.ScaleHandle != null)
                 {
-                    continue;
-                }
-
-                string marker = null;
-                bool isDefault = false;
-                string scale = null;
-
-                foreach (DxfTypedValue group in item.File.ObjectGroupsOf(item))
-                {
-                    if (group.TypeCode == 100)
-                    {
-                        marker = group.Value.Trim();
-                    }
-                    else if (group.TypeCode == 290 && marker == "AcDbObjectContextData")
-                    {
-                        isDefault = group.Value.Trim() == "1";
-                    }
-                    else if (group.TypeCode == 340 && marker == "AcDbAnnotScaleObjectContextData" && scale == null)
-                    {
-                        scale = group.Value.Trim();
-                    }
-                }
-
-                if (isDefault && scale != null)
-                {
-                    return scale;
+                    return info.ScaleHandle;
                 }
             }
 

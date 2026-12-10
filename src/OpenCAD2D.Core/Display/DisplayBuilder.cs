@@ -583,6 +583,26 @@ namespace OpenCAD2D
             return entity.TryFactorAt(_annotationScale, _allVisible, out factor);
         }
 
+        /// <summary>
+        /// Whether an annotative LEADER or TOLERANCE read from a file is visible at the space's current annotation scale:
+        /// hidden when annotative, not supporting <see cref="_annotationScale"/> and <c>ANNOALLVISIBLE</c> is off.
+        /// </summary>
+        private bool AnnotativeVisible(DxfEntity entity, Frame frame)
+        {
+            if (_annotationScale == null || frame.Depth != 0 || frame.RootHandle != null)
+            {
+                return true;
+            }
+
+            if (entity.Item == null || entity.Item.File.ExtensionDictionaryOf(entity.Item) == null)
+            {
+                return true;
+            }
+
+            _sawAnnotative = true;
+            return _allVisible || entity.Annotative != DxfAnnotativeStates.True || entity.HasContext(_annotationScale);
+        }
+
         private bool _sawAnnotative;
 
         /// <summary>
@@ -3435,6 +3455,11 @@ namespace OpenCAD2D
                     return;
                 case DxfTolerance tolerance:
                 {
+                    if (!AnnotativeVisible(tolerance, frame))
+                    {
+                        return;
+                    }
+
                     // A feature control frame is drawn by its lines, symbols and words, laid out in the drawing's fonts; the snaps
                     // End and Mid take the rectangles of its rows alone, and Insertion its point, as AutoCAD 2021 gives them.
                     CadToleranceFrame laid = CadToleranceFrame.Of(tolerance, t => LayoutOf(t, null, false));
@@ -3480,6 +3505,8 @@ namespace OpenCAD2D
                     return;
                 }
 
+                case DxfLeader leader when !AnnotativeVisible(leader, frame):
+                    return;
                 case DxfLeader leader
                     when ReadAnnotation(leader) && TryExplode(leader, out IReadOnlyList<DxfEntity> parts):
                     // A leader is drawn as AutoCAD breaks it: its arrowhead, then its line or spline.
