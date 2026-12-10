@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 193 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 194 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -1807,7 +1807,7 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 193 `vla-` functions (96 `vla-get-`, 57 `vla-put-` and 40 for methods), 57 `vlax-` functions in the ActiveX stage
+There are 194 `vla-` functions (96 `vla-get-`, 58 `vla-put-` and 40 for methods), 57 `vlax-` functions in the ActiveX stage
 (18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
 the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
 `variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
@@ -1987,18 +1987,20 @@ The parameter is where the curves differ:
 | Curve | The parameter runs |
 |---|---|
 | LINE | from 0 to its length: the parameter is the distance |
-| CIRCLE | from 0 to 2π, and it is periodic: the parameter 7.0 on a circle of radius 10 is the point at angle 7.0, at distance 70.0 |
-| ARC | from its start angle to its end angle in absolute radians: an arc from 90 to 180 degrees runs from 1.5708 to 3.14159 |
-| ELLIPSE | the ellipse's own parameter (groups 41 and 42): an arc from 45 to 135 degrees of an ellipse with semi-axes 10 and 4 runs from 1.19029 to 1.9513 |
-| LWPOLYLINE, POLYLINE | the number of the vertex, linear in the length on a straight segment and in the angle on a bulge, so 1.5 on a bulged segment is its middle; a closed one ends at the number of its vertices |
+| CIRCLE | from 0 to 2π, and it is periodic in both directions (negative and past 2π): the parameter 7.0 on a circle of radius 10 is the point at angle 7.0, at distance 70.0, and derivatives wrap too |
+| ARC | from its start angle to its end angle in absolute radians: an arc from 90 to 180 degrees runs from 1.5708 to 3.14159; parameters shifted by multiples of 2π (including angles in `[0, EndAngle]` on an arc crossing 0) are accepted, and `getDistAtParam` / `getParamAtDist` scale linearly with the radius |
+| ELLIPSE | the ellipse's own parameter (groups 41 and 42): an arc from 45 to 135 degrees of an ellipse with semi-axes 10 and 4 runs from 1.19029 to 1.9513; both full and partial ellipses report `isPeriodic` `T`, evaluate points and derivatives at any finite parameter, clamp `getDistAtParam` to `[0, length]`, and wrap `getParamAtDist` / `getPointAtDist` by the full perimeter |
+| LWPOLYLINE, POLYLINE | the number of the vertex, linear in the length on a straight segment and in the angle on a bulge, so 1.5 on a bulged segment is its middle; a closed one ends at the number of its vertices (closed `LWPOLYLINE` reports `isPeriodic` `T`, while out-of-range parameters and distances still give `nil`) |
 | SPLINE | its knot parameter: a fit spline through four points a few units apart runs to 42.4264 and is 44.2385 long |
-| XLINE | no start and no end (`nil`), and the parameter is the distance from its base point: the parameter 2 on the line through 0,0 and 10,10 is `(1.41421 1.41421 0.0)` |
-| RAY | from 0, with no end |
+| XLINE | no start and no end (`nil`), and the parameter is the signed distance from its base point (`getDistAtParam` and `getDistAtPoint` return the absolute distance, while `getPointAtDist` and `getParamAtDist` accept negative values) |
+| RAY | from 0, with no end; negative parameters and distances evaluate along the reverse direction (with absolute `getDistAtParam`), while `getParamAtPoint` and `getDistAtPoint` return `nil` behind the base point |
 
-A parameter or distance past an end gives `nil`, except `getDistAtParam` of a LINE, which gives the parameter it was given
-(-0.5 for -0.5). `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: AutoCAD 2021 already
-did for a point 0.0001 off, and the presenter takes a point as on the curve when it is within 1E-9 times one more than the
-curve's size. `getClosestPointTo pt [extend]` extends a line, an arc and the ends of an open polyline when `extend` is
+A parameter or distance past an end gives `nil` on bounded non-periodic curves, except `getDistAtParam`,
+`getParamAtDist` and derivatives of a LINE (and `getDistAtParam`/`getParamAtDist` of an ARC), which evaluate directly
+as in AutoCAD 2021. `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: as measured in
+AutoCAD 2021, LINE, XLINE, RAY and 2D and 3D POLYLINE accept points within `<= 1E-10`, CIRCLE and ARC within `<= 1E-10 * max(1, max|coord|)` (the largest coordinate of the given point and its nearest point on the curve),
+and LWPOLYLINE, SPLINE and ELLIPSE within a fixed `< 1E-6`. `getClosestPointTo pt
+[extend]` extends a line, an arc and the ends of an open polyline when `extend` is
 true. `getClosestPointToProjection pt normal [extend]` projects the point along `normal` first. `getFirstDeriv` and
 `getSecondDeriv` are per unit of the parameter of the segment, and at a vertex the next segment's. `getArea` is the area
 the curve and its chord close: 50.0 for an open L of two segments of 10, 7.13495 for a quarter circle of radius 5, 0.0 for
@@ -2118,7 +2120,9 @@ Command: (vla-get-Name 5)
 ; error: bad argument type: VLA-OBJECT 5
 ```
 
-The document's `ActiveSpace` is 1 in model space and 0 in a layout, and `PaperSpace` is the block of the current layout.
+The document's `ActiveSpace` is 1 (`acModelSpace`) in model space and 0 (`acPaperSpace`) in a layout and is writable
+(in OpenCAD2D, `vla-put-ActiveSpace` delegates to `TILEMODE` and leaves a floating viewport when set to 0, refusing
+values other than 0 and 1 as the presenter's own choice), and `PaperSpace` is the block of the current layout.
 Its `Name` is the file name with its extension, `FullName` the path with the name, and `Path` the folder with no
 separator at its end. Setting `ActiveLayer` to a layer's object makes it the current layer, as SETVAR of CLAYER does.
 
@@ -2184,10 +2188,10 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 
 | Object | Properties | Methods |
 |---|---|---|
-| application | `ActiveDocument`, `Application` | |
-| document | `Application`, `ActiveSpace`, `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark` |
+| application | `ActiveDocument`, `Application` | `Update` |
+| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark` |
 | a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes` and `DimStyles` |
-| a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight` |
+| a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |
 | a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
 | a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` (all writable) | |
@@ -2355,7 +2359,8 @@ Every read gives a new VLA-OBJECT, as AutoCAD 2021 does: `(eq o (vlax-ename->vla
 application, the document and the collections, and `equal` of two values of one object is `T`. A value stands for its
 object, not for what the object was: `vla-Delete` erases the entity and the value then gives `Automation Error. Object was
 erased`, `vlax-erased-p` is `T` and `vlax-vla-object->ename` is `nil`, while `entdel` of the name brings the object back and
-the same value works again. `vlax-ename->vla-object` of an erased entity gives `nil`.
+the same value works again. `vlax-ename->vla-object` of an erased entity gives `nil`. `vlax-erased-p`, `vlax-read-enabled-p`
+and `vlax-write-enabled-p` also accept non-entity drawing objects that carry handles (dictionaries, xrecords, layouts).
 
 `vlax-release-object` gives 0 and the value is released: it prints as `#<VLA-OBJECT 0000000000000000>`,
 `vlax-object-released-p` is `T`, and a read through it is `null interface pointer:` and that print. On a locked layer
