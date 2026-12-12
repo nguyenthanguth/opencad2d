@@ -65,7 +65,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public bool IsAnnotationVisibilityOn
         {
-            get => _current?.Document.Database.AnnoAllVisible ?? false;
+            get => _current != null && CadLayouts.AnnoAllVisibleOf(_current.Document, _current.Document.CurrentSpace);
             set
             {
                 if (_current?.Document == null)
@@ -74,13 +74,15 @@ namespace OpenCAD2D.Wpf
                 }
 
                 CadDocument document = _current.Document;
+                CadSpace space = document.CurrentSpace;
+                bool current = CadLayouts.AnnoAllVisibleOf(document, space);
 
-                if (document.Database.AnnoAllVisible == value)
+                if (current == value)
                 {
                     return;
                 }
 
-                string before = document.Database.AnnoAllVisible ? "1" : "0";
+                string before = current ? "1" : "0";
                 string after = value ? "1" : "0";
                 document.ApplyEdit(
                     "ANNOALLVISIBLE",
@@ -88,7 +90,7 @@ namespace OpenCAD2D.Wpf
                     {
                         new CadEditRecord(CadEditRecordKind.SettingChanged, null, "ANNOALLVISIBLE", before, after),
                     },
-                    s => s.Database.AnnoAllVisible = value
+                    s => CadLayouts.SetAnnoAllVisible(s.Document, space, value)
                 );
                 Raise(nameof(IsAnnotationVisibilityOn));
             }

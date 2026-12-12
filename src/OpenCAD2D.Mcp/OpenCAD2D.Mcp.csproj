@@ -21,6 +21,8 @@
 
     <ItemGroup>
         <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+        <!-- 10.0.16: the first version patched for CVE-2026-128145 and CVE-2026-136570 (NU1903 on 10.0.13). -->
+        <PackageReference Include="System.Text.Json" Version="10.0.16" />
     </ItemGroup>
 
     <!--

@@ -2743,6 +2743,7 @@ namespace OpenCAD2D.Wpf
             // A gesture of the drawing left is not recorded in the one shown.
             canvas._gestureBefore = null;
             canvas.ClearRefEditLockedCache();
+            canvas._renderer.ClearAlternateScaleCache();
             canvas.DetachDocument(e.OldValue as CadDocument);
 
             if (!canvas._unloaded)

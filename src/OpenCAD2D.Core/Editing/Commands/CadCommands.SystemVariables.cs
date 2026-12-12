@@ -944,8 +944,31 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 CadSystemVariable
-                    .Text("CANNOSCALE", true, s => s.Document.Database.Cannoscale, CurrentAnnotationScale)
+                    .Text(
+                        "CANNOSCALE",
+                        true,
+                        s => CadAnnotationScale.CurrentScaleName(s.Document),
+                        CurrentAnnotationScale
+                    )
                     .AllowingSpaces()
+            );
+            registry.AddVariable(
+                CadSystemVariable.ReadOnly(
+                    "CANNOSCALEVALUE",
+                    CadVariableKind.Real,
+                    s =>
+                        CadAnnotationScale
+                            .ScaleValueOf(s.Document.Database, CadAnnotationScale.CurrentScaleName(s.Document))
+                            .ToString("0.000000000", CultureInfo.InvariantCulture),
+                    s =>
+                        new[]
+                        {
+                            CadAnnotationScale.ScaleValueOf(
+                                s.Document.Database,
+                                CadAnnotationScale.CurrentScaleName(s.Document)
+                            ),
+                        }
+                )
             );
             registry.AddVariable(
                 CadSystemVariable
@@ -962,11 +985,24 @@ namespace OpenCAD2D
             );
             registry.AddVariable(
                 Flag(
-                    "ANNOALLVISIBLE",
-                    s => s.Document.Database.AnnoAllVisible,
-                    (c, v) => c.Database.AnnoAllVisible = v,
-                    "ANNOALLVISIBLE"
-                )
+                        "ANNOALLVISIBLE",
+                        s => CadLayouts.AnnoAllVisibleOf(s.Document, s.Document.CurrentSpace),
+                        (c, v) => CadLayouts.SetAnnoAllVisible(c.Document, c.Document.CurrentSpace, v),
+                        "ANNOALLVISIBLE"
+                    )
+                    .StoredInDictionary()
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Whole(
+                        "SELECTIONANNODISPLAY",
+                        false,
+                        0,
+                        1,
+                        s => s.Document.SelectionAnnoDisplay,
+                        (c, v) => c.Document.SelectionAnnoDisplay = v
+                    )
+                    .KeptIn(CadVariableStorage.App)
             );
 
             // The limits, the base point and the extents.
@@ -1368,11 +1404,76 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// CANNOSCALE: a scale of the drawing's list made the annotation scale of model space, one undo step; a name the list does
-        /// not hold is written off with AutoCAD's "Cannot set CANNOSCALE to that value." and "*Invalid*".
+        /// CANNOSCALE: in Model Space sets the drawing's model-space annotation scale (with ANNOAUTOSCALE), in MSPACE of a
+        /// layout viewport sets that viewport's <c>ASDK_XREC_ANNOTATION_SCALE_INFO</c> without altering Model Space or
+        /// <see cref="DxfViewport.CustomScale"/>, and in Paper Space refuses any value with AutoCAD's
+        /// "Cannot set CANNOSCALE to that value." and "*Invalid*".
         /// </summary>
         private static string CurrentAnnotationScale(CadCommandContext c, string typed)
         {
+            if (c.Document.ActiveViewport is DxfViewport viewport)
+            {
+                DxfAnnotationScale vpScale = ScaleNamed(c.Database, typed);
+
+                if (vpScale == null)
+                {
+                    return RefuseInvalidValue(c, "CANNOSCALE");
+                }
+
+                string vpOld = CadAnnotationScale.ViewportScaleName(c.Database, viewport);
+
+                if (
+                    string.Equals(vpOld, vpScale.Name, StringComparison.Ordinal)
+                    && CadAnnotationScale.ViewportAnnotationScale(c.Database, viewport) != null
+                )
+                {
+                    return null;
+                }
+
+                int autoScale = c.Document.AnnoAutoScale;
+                string handle = viewport.Handle;
+                var records = new List<CadEditRecord>
+                {
+                    new CadEditRecord(
+                        CadEditRecordKind.PropertyChanged,
+                        handle,
+                        "Annotation scale",
+                        vpOld,
+                        vpScale.Name
+                    ),
+                };
+
+                if (autoScale > 0)
+                {
+                    records.Add(
+                        new CadEditRecord(CadEditRecordKind.SettingChanged, null, "CANNOSCALE", vpOld, vpScale.Name)
+                    );
+                }
+
+                CadEditResult vpResult = c.Apply(records, s =>
+                {
+                    DxfViewport target = s.Document.FindEntity(handle) as DxfViewport;
+
+                    if (target != null)
+                    {
+                        DxfAnnotationScale resolved = ScaleNamed(s.Database, vpScale.Name);
+                        CadAnnotationScale.SetViewportAnnotationScale(s.Database, target, resolved);
+
+                        if (autoScale > 0 && resolved != null)
+                        {
+                            CadAnnotationScale.ApplyAutoScale(s.Database, resolved, autoScale);
+                        }
+                    }
+                });
+                return vpResult.Succeeded ? null : string.Empty;
+            }
+
+            // In Paper Space (outside any model viewport), CANNOSCALE is fixed at "1:1" and rejects every value.
+            if (c.Document.CurrentSpace != null && !c.Document.CurrentSpace.IsModel)
+            {
+                return RefuseInvalidValue(c, "CANNOSCALE");
+            }
+
             string old = c.Database.Cannoscale;
 
             if (string.Equals(old, typed, StringComparison.Ordinal))

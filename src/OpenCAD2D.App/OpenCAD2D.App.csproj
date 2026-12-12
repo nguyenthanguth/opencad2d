@@ -164,7 +164,7 @@
 
     <!--
     The versions OpenCAD2D.Mcp.exe runs on, for the three packages whose assemblies the app's own runtime pack has too:
-    System.Text.Json and System.Text.Encodings.Web 10.0.13 and System.Diagnostics.DiagnosticSource 10.0.14, which
+    System.Text.Json and System.Text.Encodings.Web 10.0.16 and System.Diagnostics.DiagnosticSource 10.0.14, which
     ModelContextProtocol.Core 2.4.0 and its dependencies name. The self-contained publish puts the runtime pack's files (8.0,
     assembly version 8.0.0.0) in the folder first, and the server's publish after it copies a file only when it is newer than
     the one there: when the pack's file was built later than the package's, the 8.0 file stayed, and the server died at its
@@ -175,8 +175,8 @@
     of the folder is of a lower assembly version than the server asks for.
   -->
     <ItemGroup>
-        <PackageReference Include="System.Text.Json" Version="10.0.13" />
-        <PackageReference Include="System.Text.Encodings.Web" Version="10.0.13" />
+        <PackageReference Include="System.Text.Json" Version="10.0.16" />
+        <PackageReference Include="System.Text.Encodings.Web" Version="10.0.16" />
         <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="10.0.14" />
     </ItemGroup>
 

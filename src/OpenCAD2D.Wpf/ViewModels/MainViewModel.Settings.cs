@@ -293,6 +293,7 @@ namespace OpenCAD2D.Wpf
             "REVCLOUDARCVARIANCE",
             "REVCLOUDCREATEMODE",
             "REVCLOUDGRIPS",
+            "SELECTIONANNODISPLAY",
             "SELECTIONCYCLING",
             "SELECTSIMILARMODE",
             "SETBYLAYERMODE",
