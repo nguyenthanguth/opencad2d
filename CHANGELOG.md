@@ -4,6 +4,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `EXPLODE` of a polyline gives every line and arc it breaks into the polyline's extended data, its hyperlinks among it, as AutoCAD 2021 does: a three-vertex polyline carrying the data of an application came apart into two lines with no data (GeometryHelper after 13.18.0).
+- **FIXED.** `PURGE` and `-PURGE` keep a layer that the extended data of an object names (a `1003` group), as AutoCAD 2021 does: such a layer with no entity on it was purged, leaving the data naming nothing.
+- **FIXED.** `MIRROR` turns extended-data distances (`1041`) and scale factors (`1042`) negative, as AutoCAD 2021 does; a hyperlink read from a file keeps the groups it holds beyond its description and named location when another hyperlink of the object is added or removed.
+- **CHANGED.** A hyperlink to a view of the drawing itself with no description is shown as `#PlanView` (its named location after a `#`, the form of AutoCAD's Insert Hyperlink dialog) in tooltips and in the `-HYPERLINK` Remove list, where it showed `PlanView`; type `#PlanView` to remove it by name.
+
 ## 3.0.0 (2026-12-12)
 
 - **FIXED.** A canvas frame showing thousands of items is now drawn on several threads on a machine with 2, 3 or 4 processors too: the count of items left after culling stopped at 600 a band, at most 2 400 on 4 processors, below the 2 500 a frame needs to be banded, so such a machine always drew on one thread (6 or more processors were not affected, and nothing drawn changes).

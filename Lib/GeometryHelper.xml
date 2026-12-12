@@ -56942,6 +56942,8 @@
             any pointer of the drawing names, a soft one too, as a 330 of an XRECORD's data, is kept, as its own <c>Erase</c>
             refuses it, soft pointers in layer-state XRECORDs (<c>ACAD_LAYERSTATES</c>, view snapshots <c>ACAD_VIEWS_*</c> among
             them) aside, which AutoCAD 2021 ignores when purging and leaves dangling in the state.
+            A layer the extended data of any object names (a 1003 group) is kept too, as AutoCAD 2021 keeps it: a layer XLAY no
+            entity is on, named by a 1003 of a line on layer 0, stays after a purge of layers.
             </summary>
             <remarks>
             <para>
@@ -60081,8 +60083,10 @@
             Moves, turns, scales or mirrors the object's extended data by a transformation, as AutoCAD's <c>XDataTransformBy</c>:
             a position of the world (1011, 1021, 1031) is moved, a displacement (1012) turned and scaled but not moved, a direction
             (1013) turned but kept its length, a distance (1041) and a scale factor (1042) scaled by the transformation's scale, the
-            greatest stretch of its axes; a plain point (1010) and every other group kept, as AutoCAD keeps them. A value the
-            transformation leaves as it was keeps its text, and an object whose data it leaves is not written.
+            greatest stretch of its axes, and made negative by a mirror; a plain point (1010) and every other group kept, as
+            AutoCAD keeps them. A value the transformation leaves as it was keeps its text, and an object whose data it leaves is
+            not written. A distance of 10 and a scale factor of 2 mirrored across the X axis come out as -10 and -2, as AutoCAD's
+            <c>MIRROR</c> gives them, and mirrored and doubled as -20 and -4.
             </summary>
             <param name="transform">The transformation.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
@@ -60093,6 +60097,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.TransformedData(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},GeometryHelper.Geometry.GeoTransform3)">
             <summary>Extended data moved by a transformation, as <see cref="M:GeometryHelper.Dxf.DxfDBObject.XDataTransformBy(GeometryHelper.Geometry.GeoTransform3)"/> moves it; null where it leaves it as it is.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDBObject.ReversesHandedness(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Whether a transformation reverses handedness, as a mirror does: the triple product of its three axes taken as unit
+            vectors is negative. A transformation with an axis of no length, which flattens space, does not.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.Read(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
             <summary>The number of a group of extended data; nought where there is none or it is not a finite number.</summary>
@@ -60133,10 +60143,23 @@
             gives the application GHPROBE a text and a real. An application the file's table of applications does not list is
             added to it, as AutoCAD registers one. Data the same as the object has changes nothing.
             </para>
+            <para>
+            The data given in one setting is limited to 16 383 <c>xdsize</c> units, as AutoCAD limits what one <c>entmod</c>
+            gives (a string of 250 letters costs 503, a 1001 3, a real 9): the applications set in one call, together, of 16 383
+            units are taken, and of 16 384 refused, where AutoCAD says "Too much extended object data - ignored" and leaves the
+            object as it was. Here the setter throws an <see cref="T:System.ArgumentException"/> and leaves it as it was. The limit is on
+            the call, not on what the object holds after it, as AutoCAD 2021 measured: an application of 32 strings of 250
+            (16 099 units) is taken, and a second one of 2 strings of 250 set after it is taken too, leaving 17 108 units on the
+            object. An application given twice in one call counts as its last copy. An application given again with the data
+            the object already has is not counted: that is this library's choice, not measured in AutoCAD 2021. Data a file
+            already holds above the limit is read and kept as it is, and the library's own copies and moves of it do not
+            refuse it.
+            </para>
             </value>
             <exception cref="T:System.ArgumentNullException">Thrown when the groups set are null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the groups set do not begin with a 1001, have a code outside 1000 to
-            1071, or name an application with no name.</exception>
+            1071, name an application with no name, or give data of more than 16 383 <c>xdsize</c> units in one
+            setting.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the object is erased, or is model or paper space of a file
             that has no record of it, as one of R12 with no block of it.</exception>
         </member>
@@ -60144,9 +60167,10 @@
             <summary>
             Writes extended data application by application, as <see cref="P:GeometryHelper.Dxf.DxfDBObject.XData"/> does. When <paramref name="validate"/> is
             true (the public setter), checks DXF extended-data group codes, leading 1001, and for each application changed or
-            added by the caller checks its APPID name, balanced 1002 braces and the 32 767 xdsize-unit cap; when false (the
-            library's own rewrites and copies of file-read data), preserves pre-existing file data such as an unmatched 1002 '{'
-            that AutoCAD 2021 opens.
+            added by the caller checks its APPID name and balanced 1002 braces, and checks the 16 383 xdsize-unit cap on those
+            applications together, as one AutoCAD <c>entmod</c> does, not on the merged data; when false (the library's own
+            rewrites and copies of file-read data), preserves pre-existing file data such as an unmatched 1002 '{' that AutoCAD
+            2021 opens.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.GetXDataForApplication(System.String)">
@@ -60240,7 +60264,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDBObject.XDataSize(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>
-            The size AutoCAD 2021 reports via <c>(xdsize)</c> for an object's extended data against its 32 767 xdsize-unit
+            The size AutoCAD 2021 reports via <c>(xdsize)</c> for an object's extended data against its 16 383 xdsize-unit
             DXF limit (UTF-16 strings count <c>2 * length + 3</c>; per-code costs measured in AutoCAD 2021 <c>accoreconsole</c>).
             </summary>
         </member>
@@ -62382,7 +62406,12 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the place set is null.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHyperLink.DisplayString">
-            <summary>Gets what AutoCAD shows for the hyperlink, as its <c>DisplayString</c>: the description, or the address where there is none.</summary>
+            <summary>
+            Gets what AutoCAD shows for the hyperlink, as its <c>DisplayString</c>: the description, or the address where there is
+            none; for a link to a named location of the drawing itself ("View of This Drawing"), which has neither, the location
+            with a # before it, such as <c>#PlanView</c>. That last form is the library's choice: AutoCAD 2021's own text for such
+            a link was not measured.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfHyperLink.NestedLevel">
             <summary>Gets how deep in blocks the hyperlink's owner is, as AutoCAD's <c>NestedLevel</c>: nought, the hyperlink of the object itself.</summary>
@@ -62393,6 +62422,19 @@
         <member name="M:GeometryHelper.Dxf.DxfHyperLink.ToString">
             <summary>Gives the hyperlink as a line for debugging: what is shown for it and its address.</summary>
             <returns>The line, such as <c>Plate B-12 (https://example.com/B-12.pdf)</c>.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHyperLink.Keep(System.Collections.Generic.List{GeometryHelper.Dxf.DxfTypedValue})">
+            <summary>
+            Keeps the groups a hyperlink read from a file has after its address, with the description and sub-location it was
+            read with, so that <see cref="M:GeometryHelper.Dxf.DxfHyperLink.KeptGroups"/> can give them back as they are, the flags AutoCAD keeps in the braces
+            among them.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfHyperLink.KeptGroups">
+            <summary>
+            The groups the hyperlink had after its address when it was read, where its description and sub-location are still
+            those it was read with; null for a hyperlink made in code or one whose text was changed, which is written afresh.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfHyperLink.Same(GeometryHelper.Dxf.DxfHyperLink,GeometryHelper.Dxf.DxfHyperLink)">
             <summary>Whether two hyperlinks have the same address, description and sub-location, letter for letter.</summary>
@@ -62412,7 +62454,9 @@
             <para>
             A hyperlink read from the collection is a copy: one changed is written by setting it back, <c>links[0] = link</c>.
             The extended data a file gives in braces beyond the description and the sub-location, as AutoCAD's own flags, is read
-            past and not written again.
+            past and kept with the hyperlink: it is written again as it was while the hyperlink's description and sub-location are
+            as they were read (one added or taken out beside it leaves it be), and dropped when either is changed, the hyperlink
+            then being written afresh.
             </para>
             </remarks>
         </member>
@@ -73095,7 +73139,8 @@
             attributes among them, the layer (8), the linetype (6), the text style of a text or of a cell of a table (7), the
             dimension style of a dimension, a leader or a tolerance (3) and the block of an INSERT, a dimension or a table (2),
             outside the groups of the applications, the arrow an override of a dimension of R12 names by name (1070 5, 6 or 7,
-            then 1000 the block's name) and the layers a viewport freezes (331, or 1003 of its extended data before R2000); a
+            then 1000 the block's name), the layers a viewport freezes (331) and each layer the extended data of any record names
+            (1003, which AutoCAD keeps from a purge); a
             layer's and a multiline style's linetype (6), the text style of a table style (7) and the arrow blocks of a
             dimension style, of any version (5, 6, 7); and the records the header names (<c>$CLAYER</c>, <c>$CELTYPE</c>,
             <c>$TEXTSTYLE</c>, <c>$DIMSTYLE</c>, <c>$DIMBLK</c>, <c>$CMLSTYLE</c> and their kin). Apart from the counts, every
@@ -84998,8 +85043,8 @@
             Moves, turns, scales or mirrors the entity by a transformation, as AutoCAD's <c>TransformBy</c> does: its record is
             written anew with the new geometry, its look kept, and its extended data moved with it in the same writing, as
             <see cref="M:GeometryHelper.Dxf.DxfDBObject.XDataTransformBy(GeometryHelper.Geometry.GeoTransform3)"/> moves it: a world position (1011) moved, a displacement (1012) and a
-            direction (1013) turned, a distance (1041) and a scale factor (1042) scaled. An entity with none of those keeps its
-            extended data's bytes. Each class moves its own geometry as its page says.
+            direction (1013) turned, a distance (1041) and a scale factor (1042) scaled, and made negative by a mirror. An entity
+            with none of those keeps its extended data's bytes. Each class moves its own geometry as its page says.
             </summary>
             <param name="transform">The transformation.</param>
             <exception cref="T:System.ArgumentNullException">Thrown when the transformation is null.</exception>
@@ -94223,12 +94268,12 @@
         <member name="M:GeometryHelper.Dxf.DxfPolyline.Explode">
             <summary>
             Gets the lines and arcs the polyline breaks into, as AutoCAD's <c>Explode</c>: a LINE for each straight segment and an
-            ARC for each bulged one, in its order, in the plane of its normal at its elevation, each with its look and thickness;
-            its widths left out, as AutoCAD leaves them out, and a segment of no length too. A closed square of side 10 with one
-            side bulged by 1 comes out as three lines and a half circle, and a donut, two vertices 10 apart each bulged by 1 and
-            closed, as two half circles of radius 5. Each LINE and ARC is on the polyline's
-            <see cref="P:GeometryHelper.Dxf.DxfPolyline.Normal"/>, as AutoCAD gives it the polyline's, so that its wall stands up the same way: on the normal
-            (0, 0, -1) at elevation 5 with a thickness of 2, the walls stand from z = -5 down to -7.
+            ARC for each bulged one, in its order, in the plane of its normal at its elevation, each with its look, thickness and
+            extended data (its hyperlinks among it); its widths left out, as AutoCAD leaves them out, and a segment of no length
+            too. A closed square of side 10 with one side bulged by 1 comes out as three lines and a half circle, and a donut,
+            two vertices 10 apart each bulged by 1 and closed, as two half circles of radius 5. Each LINE and ARC is on the
+            polyline's <see cref="P:GeometryHelper.Dxf.DxfPolyline.Normal"/>, as AutoCAD gives it the polyline's, so that its wall stands up the same way: on the
+            normal (0, 0, -1) at elevation 5 with a thickness of 2, the walls stand from z = -5 down to -7.
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
         </member>
@@ -94890,9 +94935,9 @@
             <summary>
             Gets the lines and arcs the polyline breaks into, as AutoCAD's <c>Explode</c>: a LINE for each straight segment and an
             ARC for each bulged one, in its order, as <see cref="T:GeometryHelper.Dxf.DxfReader"/> draws it (one fitted to a curve or a spline through
-            the vertices it is drawn through), each with its look and thickness; its widths left out, as AutoCAD leaves them out,
-            and a segment of no length too. Each LINE and ARC is on the polyline's <see cref="P:GeometryHelper.Dxf.DxfPolyline2d.Normal"/>, as AutoCAD gives it the
-            polyline's, so that its wall stands up the same way.
+            the vertices it is drawn through), each with its look, thickness and extended data (its hyperlinks among it); its
+            widths left out, as AutoCAD leaves them out, and a segment of no length too. Each LINE and ARC is on the polyline's
+            <see cref="P:GeometryHelper.Dxf.DxfPolyline2d.Normal"/>, as AutoCAD gives it the polyline's, so that its wall stands up the same way.
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
         </member>
@@ -95275,8 +95320,9 @@
         <member name="M:GeometryHelper.Dxf.DxfPolyline3d.Explode">
             <summary>
             Gets the lines the polyline breaks into, as AutoCAD's <c>Explode</c>: a LINE for each segment between two vertices it
-            is drawn through, in its order, the closing one of a closed polyline among them, each with its look; a segment of no
-            length left out. The polyline through (0, 0, 0), (1, 2, 3) and (4, 5, 6) comes out as two lines.
+            is drawn through, in its order, the closing one of a closed polyline among them, each with its look and extended data
+            (its hyperlinks among it); a segment of no length left out. The polyline through (0, 0, 0), (1, 2, 3) and (4, 5, 6)
+            comes out as two lines.
             </summary>
             <returns>The entities, in no file, to be added to a drawing by <see cref="M:GeometryHelper.Dxf.DxfBlockTableRecord.AppendEntity(GeometryHelper.Dxf.DxfEntity)"/>.</returns>
         </member>
