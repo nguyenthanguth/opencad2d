@@ -2809,7 +2809,7 @@ dictionaries are not reported.
 
 A system variable set by the SETVAR command, typed alone or set by the command named after it (`LTSCALE`, `PDMODE`) fires the
 two events one after the other once its value is set, with the value already changed in the first, and only where the value
-changed: AutoCAD fires them for the same value too, which here only `setvar` does. `setvar` and `CadEditor.SetVariable`
+changed: AutoCAD fires them for the same value too, which here `setvar` and `CadEditor.SetVariable` do. `setvar` and `CadEditor.SetVariable`
 check the value first: one the variable refuses fires neither event (`sysVarChanged` is never given `nil`), and the callback of
 `:vlr-sysVarWillChange` of a `setvar` that runs while a form is evaluated is queued, so it reads the value already changed
 (`(getvar "LTSCALE")` gives 3.0 in the callback of `(setvar "LTSCALE" 3.0)`, where AutoCAD 2021 gave 1.0). A variable whose own
