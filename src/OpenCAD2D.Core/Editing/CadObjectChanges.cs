@@ -79,10 +79,16 @@ namespace OpenCAD2D
                     flags.Add(0);
                 }
 
+                // A record of an object put in the place of one of its own handle says nothing of whether it is there: the handle is
+                // listed, so that one with such records alone is modified, and the other records of the handle decide the rest.
+                if (record.ReplacesObject)
+                {
+                    continue;
+                }
+
                 if (record.Kind == CadEditRecordKind.Added)
                 {
-                    // An object put in the place of one of its own handle is there before and after: it is modified.
-                    flags[at] |= record.ReplacesObject ? (byte)4 : (byte)1;
+                    flags[at] |= 1;
                 }
                 else if (record.Kind == CadEditRecordKind.Erased)
                 {
@@ -92,9 +98,8 @@ namespace OpenCAD2D
 
             for (int at = 0; at < names.Count; at++)
             {
-                bool replaced = (flags[at] & 4) != 0;
-                bool added = (flags[at] & 1) != 0 && !replaced;
-                bool erased = (flags[at] & 2) != 0 && !replaced;
+                bool added = (flags[at] & 1) != 0;
+                bool erased = (flags[at] & 2) != 0;
                 bool before = backwards ? !erased : !added;
                 bool after = backwards ? !added : !erased;
 

@@ -498,6 +498,81 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "Modified:" + line + ":Edit" }, log);
         }
 
+        [Fact]
+        public void APlineAtPlinetypeNought_ThenUAndRedo_RaiseErasedAndUnerasedForThePolyline()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "PLINETYPE", "0", "PLINE", P(0, 100), P(100, 100), P(100, 200), Enter);
+            string handle = All<DxfPolyline2d>(document.ModelSpace).Single().Handle;
+            var log = Listen(document);
+
+            Run(session, "U");
+            Assert.Equal(new[] { "Erased:" + handle + ":Undo" }, log);
+            log.Clear();
+
+            Run(session, "REDO");
+            Assert.Equal(new[] { "Unerased:" + handle + ":Redo" }, log);
+        }
+
+        [Fact]
+        public void AResetOverAPeditConversionAndAnErase_RaisesUnerasedForThePolyline()
+        {
+            CadDocument document = HeavyPolylineDrawing(out string handle);
+            CadCommandSession session = Session(document);
+            CadSnapshot snapshot = document.TakeSnapshot();
+            Run(session, "PLINETYPE", "1", "PEDIT", P(50, 100), "W", "1", Enter);
+            Run(session, "ERASE", new[] { handle }, Enter);
+            var log = Listen(document);
+
+            document.Reset(snapshot);
+
+            Assert.Equal(new[] { "Unerased:" + handle + ":Undo" }, log);
+        }
+
+        [Fact]
+        public void AChspaceThenAnEraseOfTheObjectMoved_UndoneTogether_RaiseUnerased()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            string viewport = All<DxfViewport>(document.CurrentSpace).Last().Handle;
+            Assert.True(document.SetViewportView(viewport, P(1000, 500), 1000.0, "ZOOM").Succeeded);
+            Assert.True(document.EnterViewport(viewport));
+            Run(session, "LINE", P(100, 100), P(600, 300), Enter);
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            CadSnapshot snapshot = document.TakeSnapshot();
+            Run(session, "CHSPACE", "ALL", Enter);
+            Run(session, "ERASE", new[] { line }, Enter);
+            var log = Listen(document);
+
+            document.Reset(snapshot);
+
+            Assert.Equal(new[] { "Unerased:" + line + ":Undo" }, log);
+        }
+
+        [Fact]
+        public void AStepThatAddsReplacesAndErasesOneHandle_RaisesNothingForIt()
+        {
+            CadDocument document = Blank();
+            var log = Listen(document);
+
+            CadEditResult result = document.ApplyEdit("TEST", null, s =>
+            {
+                DxfLine line = s.Append(
+                    document.ModelSpace,
+                    new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1, 1, 0))
+                );
+                s.Record(new CadEditRecord(CadEditRecordKind.Added, line.Handle) { ReplacesObject = true });
+                line.Erase();
+                s.Record(new CadEditRecord(CadEditRecordKind.Erased, line.Handle));
+            });
+
+            Assert.True(result.Succeeded);
+            Assert.Empty(log);
+        }
+
         #endregion
 
         #region The members of the group and of the editors

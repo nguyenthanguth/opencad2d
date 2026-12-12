@@ -83,9 +83,10 @@ namespace OpenCAD2D
         public string Space { get; internal set; }
 
         /// <summary>
-        /// Gets or sets whether an <see cref="CadEditRecordKind.Added"/> record is of an object put in the place of one of the same
-        /// handle (a LWPOLYLINE made a POLYLINE and back, an entity moved to another space): the entity is in the drawing before
-        /// and after the step, so that it is told as modified, and the record stays Added for the index of handles to be made again.
+        /// Gets or sets whether an <see cref="CadEditRecordKind.Added"/> or <see cref="CadEditRecordKind.Erased"/> record is of an
+        /// object put in the place of one of the same handle (a LWPOLYLINE made a POLYLINE and back, an entity moved to another
+        /// space): it says nothing of whether the entity is in the drawing, so that the object events leave it to the handle's other
+        /// records, and an entity with such records alone is told as modified. The record keeps its kind for the index of handles.
         /// </summary>
         internal bool ReplacesObject { get; set; }
 

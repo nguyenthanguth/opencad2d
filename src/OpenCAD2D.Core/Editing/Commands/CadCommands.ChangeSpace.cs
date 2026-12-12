@@ -164,7 +164,8 @@ namespace OpenCAD2D
 
             foreach (string handle in movable)
             {
-                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle));
+                // The object stays in the drawing under its own handle (AddedAgain below records it put in the other space).
+                planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle) { ReplacesObject = true });
             }
 
             c.OpenUndoStep();
