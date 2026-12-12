@@ -546,7 +546,6 @@ namespace OpenCAD2D
             CadSpace space = document.FindSpace(hatch.Handle);
             Tolerance tolerance = document.EditTolerance;
             int loopCount = hatch.NumberOfLoops;
-            bool isLegacyPickedHatch = IsLegacyPickedHatch(hatch, tolerance);
             var rebuiltEntries = new List<RebuiltLoop>(loopCount);
             bool anyLoopChanged = false;
 
@@ -581,10 +580,7 @@ namespace OpenCAD2D
                 }
 
                 DxfHatchLoop existingLoop = hatch.GetLoopAt(i);
-                bool isPickedLoop =
-                    wasPolyline
-                    || (originalType & DxfHatchLoopTypes.Derived) != 0
-                    || (!isTextbox && (originalType & DxfHatchLoopTypes.NotClosed) == 0 && isLegacyPickedHatch);
+                bool isPickedLoop = wasPolyline || (originalType & DxfHatchLoopTypes.Derived) != 0;
                 bool isSelectedMultiObject = !isTextbox && !isPickedLoop && sourceHandles.Count > 1;
 
                 if (anyMissingOrErased)
@@ -1078,93 +1074,6 @@ namespace OpenCAD2D
             }
 
             return true;
-        }
-
-        /// <summary>
-        /// Legacy compatibility for pre-ht70 drawings that stored picked loops without <see cref="DxfHatchLoopTypes.Derived"/>:
-        /// when no loop carries <c>Derived</c> or <c>NotClosed</c>, any non-origin OCS seed point lying inside a non-textbox
-        /// loop of <paramref name="hatch"/> marks the whole hatch (outer loops and islands alike) as picked.
-        /// </summary>
-        internal static bool IsLegacyPickedHatch(DxfHatch hatch, Tolerance tolerance)
-        {
-            int seedCount = hatch.NumSeedPoints;
-            int loopCount = hatch.NumberOfLoops;
-
-            if (seedCount == 0 || loopCount == 0)
-            {
-                return false;
-            }
-
-            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
-            bool anyNonOriginSeed = false;
-
-            for (int s = 0; s < seedCount; s++)
-            {
-                GeoPoint2 seed = hatch.GetSeedPointAt(s);
-
-                if (Math.Abs(seed.X) > tol || Math.Abs(seed.Y) > tol)
-                {
-                    anyNonOriginSeed = true;
-                    break;
-                }
-            }
-
-            if (!anyNonOriginSeed)
-            {
-                return false;
-            }
-
-            for (int i = 0; i < loopCount; i++)
-            {
-                DxfHatchLoopTypes loopType = hatch.LoopTypeAt(i);
-
-                if ((loopType & (DxfHatchLoopTypes.Derived | DxfHatchLoopTypes.NotClosed)) != 0)
-                {
-                    return false;
-                }
-            }
-
-            GeoPlane3 plane = hatch.GetPlane();
-            plane.GetAxes(out GeoVector3 xAxis, out GeoVector3 yAxis);
-            var ocs = new DxfOcsTransform.Axes(hatch.Normal);
-            double elevation = hatch.Elevation;
-
-            for (int i = 0; i < loopCount; i++)
-            {
-                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) != 0)
-                {
-                    continue;
-                }
-
-                DxfHatchLoop loop = hatch.GetLoopAt(i);
-                List<GeoPoint2> outline = CadCommands.HatchLoopOutline2d(loop, plane);
-
-                if (outline.Count < 3)
-                {
-                    continue;
-                }
-
-                for (int s = 0; s < seedCount; s++)
-                {
-                    GeoPoint2 seed = hatch.GetSeedPointAt(s);
-
-                    if (Math.Abs(seed.X) <= tol && Math.Abs(seed.Y) <= tol)
-                    {
-                        continue;
-                    }
-
-                    GeoVector3 worldVec = ocs.ToWorld(new GeoVector3(seed.X, seed.Y, elevation));
-                    GeoVector3 v = new GeoPoint3(worldVec.X, worldVec.Y, worldVec.Z) - plane.Origin;
-                    var projected = new GeoPoint2(v.DotProduct(xAxis), v.DotProduct(yAxis));
-
-                    if (PointInPolygon(outline, projected))
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
         }
 
         private static bool AllOpenBoundaryCurves(List<DxfEntity> entities)
