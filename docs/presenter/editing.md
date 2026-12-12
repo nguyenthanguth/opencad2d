@@ -3969,7 +3969,7 @@ it was saved. A DWG of R2004 or later keeps the properties in its `AcDb:SummaryI
 as AutoCAD 2021 lays it out (the bytes are checked against files it saved; see [DWG files](https://github.com/nguyenthanguth/GeometryHelper/blob/main/src/GeometryHelper/docs/dxf/dwg.md)): they survive a save as DXF
 and as DWG.
 
-**HYPERLINK** asks `Select objects:` (those selected before it are taken) and shows Insert Hyperlink; where an object selected has a
+**HYPERLINK** asks `Select objects:` (those selected before it are taken; empty selection writes `No object selected.`) and shows Insert Hyperlink; where an object selected has a
 link it is Edit Hyperlink, which starts from the first link found, OK replaces the links of every object selected with the one made,
 and Remove Link takes all of them out (`1 hyperlink deleted.`). Link to offers Existing File or Web Page (the address, Browse… for a
 file, and the named location in it), View of This Drawing (a view of the drawing, stored as a link with no address and the view as its
@@ -3977,14 +3977,14 @@ place) and E-mail Address (the address and a subject, stored as `mailto:address?
 shows. An address, text or place over 255 characters is refused in AutoCAD's words. The links are the extended data of the application
 PE_URL, as AutoCAD writes them ([`DxfEntity.Hyperlinks`](xref:GeometryHelper.Dxf.DxfEntity.Hyperlinks)). **-HYPERLINK** asks, in the words
 of AutoCAD's own string table, `Enter an option [Remove/Insert] <Insert>:`; Insert asks `Enter hyperlink insert option [Area/Object]
-<Object>:`, then for Object `Select objects:`, `Overwrite existing hyperlinks? [Yes/No] <Yes>:` where an object has one, `Enter hyperlink
-<current drawing>:`, `Enter named location <none>:` and `Enter description <none>:`; Area asks `First corner:` and `Other corner:` and draws the
+<Object>:`, then for Object `Select objects:` (empty selection writes `No object selected.`), `Overwrite existing hyperlinks? [Yes/No] <Yes>:` where an object has one, `Enter hyperlink
+<current drawing>:`, `Enter named location <none>:` and `Enter description <none>:` (all three accept spaces); Area asks `First corner:` and `Other corner:` and draws the
 rectangle as a closed polyline on the layer URLLAYER (made where there is none; `URLLAYER is frozen.  Thaw URLLAYER to use Insert by
 Area.` or locked) carrying the link. Remove takes every link out of the objects, or, for one object with several, asks `Enter number,
-hyperlink, or * for all:`. With the cursor over an object with a link, no command running, a tooltip shows the link's text and
+hyperlink, or * for all:` (accepting spaces and listing view-only links by their named view); removing the last hyperlink of a hyperlink Area deletes the Area entity in the same undo step and writes `Remove, deleting the Area.`. **HYPERLINKBASE** (system variable and command, kept in `$HYPERLINKBASE`, undoable) asks `Enter new value for HYPERLINKBASE, or . for none <"...">:` (accepting spaces; `.` clears it to `""` via both the command and AutoLISP `setvar`). With the cursor over an object with a link, no command running, a tooltip shows the link's text (falling back to the address, then the named view for a view-only link) and
 `CTRL + click to follow link`; Ctrl+click follows it (`MainViewModel.FollowHyperlink`): a web or mail address, or a file other than a
 drawing, opens with the system's program (`OpenLink`), a DXF or DWG opens in the presenter, a link to a view restores it (-VIEW Restore),
-a file not there says `Hyperlink destination cannot be found.`. A relative path starts from the drawing's hyperlink base, or from its
+a file not there says `Hyperlink destination cannot be found.`. A relative path starts from the drawing's hyperlink base (`HYPERLINKBASE`), or from its
 folder where that is empty. The Edit shortcut menu of such an object has Hyperlink: Open "text", Copy Hyperlink and Edit Hyperlink…. (The
 hyperlink cursor and HYPERLINKOPTIONS, which turn the tooltip and menu off, are not built, and Add to Favorites is left out.)
 

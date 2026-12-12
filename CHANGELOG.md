@@ -4,6 +4,12 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Registered the `HYPERLINKBASE` system variable and command (`$HYPERLINKBASE`, with description, undo, space-allowing prompt `Enter new value for HYPERLINKBASE, or . for none <"...">:`, and `.` clearing to `""` in both the command and AutoLISP `setvar`), matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
+- **FIXED.** AutoLISP `entmod`, `entmake` and `entmakex` extended data (`-3`) now match AutoCAD 2021 on size limits and validation: payloads over 16 383 bytes write `Too much extended object data - ignored` and return `nil`; group `1000` strings over 255 characters return `nil`; group `1004` binary chunks over 127 bytes write `Binary data chunk length > 127 was ignored.` while keeping up to 255 bytes (refusing chunks over 255 bytes cleanly with `nil`); group `1002` control strings other than exact `"{"` or `"}"` write `Unrecognized control type`; and duplicate application names (case-insensitive, including via nested `1001` or repeated `-3` groups) return `nil` (`docs/presenter/lisp.md`).
+
+- **FIXED.** `-HYPERLINK` now accepts spaces in `Enter hyperlink`, `Enter named location` and `Enter number, hyperlink, or * for all`, deletes the Area entity (writing `Remove, deleting the Area.` in one undo step) when removing the last hyperlink from a hyperlink Area, shows the named view in tooltips and remove lists for view-only hyperlinks with no description, and writes `No object selected.` on empty selection in `HYPERLINK` and `-HYPERLINK`, matching AutoCAD 2021 (`docs/presenter/editing.md`).
+
 - **FIXED.** The MCP server and the app now ship System.Text.Json 10.0.16, which fixes two .NET denial-of-service vulnerabilities in JSON handling (CVE-2026-128145 and CVE-2026-136570) present in 10.0.13.
 - **FIXED.** AutoLISP `vlax-safearray-fill` and `vlax-safearray-put-element` now coerce `nil` to `0`, `0.0`, `""`, or `:vlax-false` for numeric, string and Boolean safearrays and reject `nil` for `vlax-vbObject` safearrays, matching AutoCAD 2021 (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `equal` now ignores its fuzz argument on scalar variants and safearrays as in AutoCAD 2021 (OpenCAD2D intentionally compares array-variant elements exactly rather than AutoCAD 2021's quirk of returning `T` regardless of contents), and distinguishes released VLA-OBJECTs from live ones and distinct `IAcadAcCmColor` copies following COM pointer identity (unmeasured in AutoCAD GUI) (`docs/presenter/lisp.md`).

@@ -83,7 +83,7 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the keywords (Summary tab).</summary>
         public string Keywords { get; set; }
 
-        /// <summary>Gets or sets the comments (Summary tab); one line, as a group of DXF holds one.</summary>
+        /// <summary>Gets or sets the comments (Summary tab); may span several lines, as AutoCAD writes them in <c>$COMMENTS</c>.</summary>
         public string Comments { get; set; }
 
         /// <summary>Gets or sets the base of the drawing's relative hyperlinks (Summary tab).</summary>

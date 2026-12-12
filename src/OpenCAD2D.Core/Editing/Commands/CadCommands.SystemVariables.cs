@@ -1133,6 +1133,11 @@ namespace OpenCAD2D
                 CadSystemVariable.ReadOnly("DWGPREFIX", CadVariableKind.Text, s => "\"" + Prefix(s.Document) + "\"")
             );
             registry.AddVariable(
+                CadSystemVariable
+                    .Optional("HYPERLINKBASE", "none", s => s.Document.Database.HyperlinkBase, SetHyperlinkBase, true)
+                    .AllowingSpaces()
+            );
+            registry.AddVariable(
                 CadSystemVariable.ReadOnly("DATE", CadVariableKind.Real, s =>
                     CadDocumentTimes.Julian(s.Document.Times.Clock())
                 )
@@ -1682,6 +1687,33 @@ namespace OpenCAD2D
         /// <summary>Refusal sentence when <c>LIMMIN</c> or <c>LIMMAX</c> is written in a layout (paper background always shown), matching AutoCAD 2021.</summary>
         private static string LayoutLimitReadOnlyReason(CadCommandContext c, string name) =>
             c.Space.IsModel ? null : "Cannot set " + name + " when paper margins or background are displayed.";
+
+        /// <summary>HYPERLINKBASE: the drawing's <c>$HYPERLINKBASE</c> path, one undo step; "." clears to empty.</summary>
+        private static string SetHyperlinkBase(CadCommandContext c, string value)
+        {
+            if (SinceR2000(c, "HYPERLINKBASE") is string older)
+            {
+                return older;
+            }
+
+            if (value.IndexOf('\r') >= 0 || value.IndexOf('\n') >= 0)
+            {
+                return "Cannot set HYPERLINKBASE to that value.";
+            }
+
+            string old = c.Database.HyperlinkBase;
+
+            if (string.Equals(old, value, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            CadEditResult result = c.Apply(
+                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$HYPERLINKBASE", old, value) },
+                s => s.Database.HyperlinkBase = value
+            );
+            return result.Succeeded ? null : result.Message;
+        }
 
         /// <summary>The three coordinates of a point, as CAL's getvar takes them.</summary>
         private static double[] CoordinatesOf(GeoPoint3 point) => new[] { point.X, point.Y, point.Z };

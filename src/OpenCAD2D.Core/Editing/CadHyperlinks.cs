@@ -111,14 +111,29 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the text of the tooltip the cursor shows over an object with a hyperlink: what the first hyperlink is shown by (its
-        /// text, else its address), then <see cref="FollowHint"/> on the next line; null for an object with none.
+        /// text, else its address, else its named view), then <see cref="FollowHint"/> on the next line; null for an object with none.
         /// </summary>
         /// <param name="entity">The object.</param>
         /// <returns>The tooltip, such as <c>Plate B-12&#10;CTRL + click to follow link</c>; null for none.</returns>
         public static string Tooltip(DxfEntity entity)
         {
             DxfHyperLink first = First(entity);
-            return first == null ? null : first.DisplayString + "\n" + FollowHint;
+            return first == null ? null : DisplayText(first) + "\n" + FollowHint;
+        }
+
+        /// <summary>
+        /// Gets the non-empty label shown for a hyperlink in tooltips and lists: <see cref="DxfHyperLink.DisplayString"/>
+        /// (description, else address), falling back to <see cref="DxfHyperLink.SubLocation"/> for a view-only hyperlink.
+        /// </summary>
+        internal static string DisplayText(DxfHyperLink link)
+        {
+            if (link == null)
+            {
+                return string.Empty;
+            }
+
+            string display = link.DisplayString;
+            return display.Length > 0 ? display : link.SubLocation;
         }
 
         /// <summary>Gets the first hyperlink of an object, as Ctrl+click follows it; null for an object with none, or none given.</summary>

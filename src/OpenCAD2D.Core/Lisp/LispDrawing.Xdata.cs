@@ -17,6 +17,15 @@ namespace OpenCAD2D.Lisp
         /// <summary>The bytes of extended data an object may hold.</summary>
         private const int XdataLimit = 16383;
 
+        /// <summary>The maximum character length AutoCAD 2021 accepts in an XDATA group 1000 string.</summary>
+        private const int XdataMaxStringLength = 255;
+
+        /// <summary>The byte length above which AutoCAD 2021 writes a warning for an XDATA group 1004 binary chunk.</summary>
+        private const int XdataWarnBinaryBytes = 127;
+
+        /// <summary>The maximum byte length encodable in an XDATA group 1004 binary chunk length byte.</summary>
+        private const int XdataMaxBinaryBytes = 255;
+
         static partial void RegisterXdata(LispInterpreter lisp, CadCommandSession session)
         {
             DrawingState state = StateOf(lisp);
@@ -470,19 +479,26 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    if (!BracesAreShut(application.Value))
+                    if (ValidateBraces(application.Value) is string braceProblem)
                     {
-                        lisp.Write("Improper nesting in application data.");
+                        lisp.Write(braceProblem);
+                        return false;
+                    }
+                }
+
+                // Validate application uniqueness, nested 1001 names, 1000/1004 limits, 1003 layers and 1005 handles
+                // before emitting any 1004 > 127 warning so a rejected -3 writes no stray warning.
+                foreach (KeyValuePair<string, List<KeyValuePair<int, object>>> application in applications)
+                {
+                    if (!ValidateApplication(lisp, document, change, application))
+                    {
                         return false;
                     }
                 }
 
                 foreach (KeyValuePair<string, List<KeyValuePair<int, object>>> application in applications)
                 {
-                    if (!AddApplication(lisp, document, change, application))
-                    {
-                        return false;
-                    }
+                    AddApplication(lisp, document, change, application);
                 }
             }
 
@@ -518,8 +534,12 @@ namespace OpenCAD2D.Lisp
             || code == 1070
             || code == 1071;
 
-        /// <summary>Whether the braces (1002) of each 1001 application segment are only "{" or "}" and shut cleanly without crossing 1001 boundaries.</summary>
-        private static bool BracesAreShut(List<KeyValuePair<int, object>> groups)
+        /// <summary>
+        /// Checks that every group 1002 in an application entry is exactly <c>"{"</c> or <c>"}"</c> (otherwise returning
+        /// AutoCAD's <c>Unrecognized control type</c>) and that braces balance within each 1001 segment (otherwise
+        /// <c>Improper nesting in application data.</c>); null when valid.
+        /// </summary>
+        private static string ValidateBraces(List<KeyValuePair<int, object>> groups)
         {
             int depth = 0;
 
@@ -529,7 +549,7 @@ namespace OpenCAD2D.Lisp
                 {
                     if (depth != 0)
                     {
-                        return false;
+                        return "Improper nesting in application data.";
                     }
 
                     continue;
@@ -540,7 +560,7 @@ namespace OpenCAD2D.Lisp
                     continue;
                 }
 
-                string brace = ((string)group.Value).Trim();
+                string brace = (string)group.Value;
 
                 if (brace == "{")
                 {
@@ -552,34 +572,34 @@ namespace OpenCAD2D.Lisp
                 }
                 else
                 {
-                    return false;
+                    return "Unrecognized control type";
                 }
 
                 if (depth < 0)
                 {
-                    return false;
+                    return "Improper nesting in application data.";
                 }
             }
 
-            return depth == 0;
+            return depth == 0 ? null : "Improper nesting in application data.";
         }
 
         /// <summary>
-        /// Puts the groups of one application of a group -3 into the change, the application of the name the group opens (its old
-        /// data is dropped even where it is given none); a 1001 among its groups starts that application there. A 1001 of an
-        /// application not registered writes the message of <see cref="TryXdata"/>, and a handle (1005) the drawing has no object
-        /// of writes none; both refuse the change, false.
+        /// Validates one application entry of a group -3: rejects duplicate application names (case-insensitive, including
+        /// via nested 1001 groups), unregistered nested 1001 names, group 1000 strings longer than 255 characters, missing
+        /// 1003 layers, group 1004 binary chunks longer than 255 bytes and missing non-zero 1005 handles.
         /// </summary>
-        private static bool AddApplication(
+        private static bool ValidateApplication(
             LispInterpreter lisp,
             CadDocument document,
             XdataChange change,
             KeyValuePair<string, List<KeyValuePair<int, object>>> application
         )
         {
-            change.Named.Add(application.Key.Trim());
-            var groups = new List<DxfTypedValue>();
-            string current = application.Key;
+            if (!change.Named.Add(application.Key.Trim()))
+            {
+                return false;
+            }
 
             foreach (KeyValuePair<int, object> group in application.Value)
             {
@@ -593,17 +613,61 @@ namespace OpenCAD2D.Lisp
                         return false;
                     }
 
-                    FlushApplication(change, current, groups);
-                    change.Named.Add(other.Trim());
-                    current = other;
-                    groups = new List<DxfTypedValue>();
+                    if (!change.Named.Add(other.Trim()))
+                    {
+                        return false;
+                    }
+
                     continue;
+                }
+
+                if (group.Key == 1000 && ((string)group.Value).Length > XdataMaxStringLength)
+                {
+                    return false;
                 }
 
                 if (group.Key == 1003 && !document.Database.LayerTable.Has((string)group.Value))
                 {
                     lisp.Write("Invalid layer name in 1003 group");
                     return false;
+                }
+
+                if (group.Key == 1004 && ((string)group.Value).Trim().Length / 2 > XdataMaxBinaryBytes)
+                {
+                    return false;
+                }
+
+                if (group.Key == 1005 && !TryNormalizeXdataHandle(document, (string)group.Value, out _))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Appends the validated groups of one application entry into the change, splitting on any nested 1001 group and
+        /// writing AutoCAD's warning when a 1004 binary chunk exceeds 127 bytes.
+        /// </summary>
+        private static void AddApplication(
+            LispInterpreter lisp,
+            CadDocument document,
+            XdataChange change,
+            KeyValuePair<string, List<KeyValuePair<int, object>>> application
+        )
+        {
+            var groups = new List<DxfTypedValue>();
+            string current = application.Key;
+
+            foreach (KeyValuePair<int, object> group in application.Value)
+            {
+                if (group.Key == 1001)
+                {
+                    FlushApplication(change, current, groups);
+                    current = (string)group.Value;
+                    groups = new List<DxfTypedValue>();
+                    continue;
                 }
 
                 if (group.Key == 1004)
@@ -615,17 +679,18 @@ namespace OpenCAD2D.Lisp
                         hex = hex.Substring(0, hex.Length - 1);
                     }
 
+                    if (hex.Length / 2 > XdataWarnBinaryBytes)
+                    {
+                        lisp.Write("Binary data chunk length > 127 was ignored.");
+                    }
+
                     groups.Add(new DxfTypedValue(1004, hex));
                     continue;
                 }
 
                 if (group.Key == 1005)
                 {
-                    if (!TryNormalizeXdataHandle(document, (string)group.Value, out string handle))
-                    {
-                        return false;
-                    }
-
+                    TryNormalizeXdataHandle(document, (string)group.Value, out string handle);
                     groups.Add(new DxfTypedValue(1005, handle));
                     continue;
                 }
@@ -637,7 +702,6 @@ namespace OpenCAD2D.Lisp
             }
 
             FlushApplication(change, current, groups);
-            return true;
         }
 
         /// <summary>
@@ -670,7 +734,7 @@ namespace OpenCAD2D.Lisp
             return true;
         }
 
-        /// <summary>Adds an application's groups to the ones to write, opened by its name, where it has any; one of that name written before is dropped, the later one standing.</summary>
+        /// <summary>Adds an application's groups to the ones to write, opened by its name, where it has any.</summary>
         private static void FlushApplication(XdataChange change, string name, List<DxfTypedValue> groups)
         {
             if (groups.Count == 0)
@@ -678,35 +742,21 @@ namespace OpenCAD2D.Lisp
                 return;
             }
 
-            int at = 0;
-
-            while (at < change.Written.Count)
-            {
-                if (
-                    change.Written[at].TypeCode == 1001
-                    && string.Equals(change.Written[at].Value, name, StringComparison.OrdinalIgnoreCase)
-                )
-                {
-                    int end = at + 1;
-
-                    while (end < change.Written.Count && change.Written[end].TypeCode != 1001)
-                    {
-                        end++;
-                    }
-
-                    change.Written.RemoveRange(at, end - at);
-                    continue;
-                }
-
-                at++;
-            }
-
             change.Written.Add(new DxfTypedValue(1001, name));
             change.Written.AddRange(groups);
         }
 
-        /// <summary>Whether a serialized list of extended-data groups exceeds AutoCAD's 16 383-byte limit.</summary>
-        private static bool XdataExceedsLimit(IReadOnlyList<DxfTypedValue> groups) => XdataSize(groups) > XdataLimit;
+        /// <summary>Whether a serialized list of extended-data groups exceeds AutoCAD's 16 383-byte limit, writing AutoCAD's message when it does.</summary>
+        private static bool XdataExceedsLimit(LispInterpreter lisp, IReadOnlyList<DxfTypedValue> groups)
+        {
+            if (XdataSize(groups) <= XdataLimit)
+            {
+                return false;
+            }
+
+            lisp.Write("Too much extended object data - ignored");
+            return true;
+        }
 
         /// <summary>The extended-data groups that result from merging <paramref name="change"/> onto <paramref name="item"/>'s existing extended data.</summary>
         private static List<DxfTypedValue> MergedXdata(DxfFile file, DxfItem item, XdataChange change)

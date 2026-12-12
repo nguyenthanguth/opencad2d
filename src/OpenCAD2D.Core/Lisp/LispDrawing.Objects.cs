@@ -158,7 +158,7 @@ namespace OpenCAD2D.Lisp
                 return true;
             }
 
-            if (xdata != null && XdataExceedsLimit(xdata.Written))
+            if (xdata != null && XdataExceedsLimit(session.Lisp, xdata.Written))
             {
                 return true;
             }
