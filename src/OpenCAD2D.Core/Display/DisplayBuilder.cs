@@ -476,6 +476,7 @@ namespace OpenCAD2D
         private DxfAnnotationScale _annotationScale;
         private bool _allVisible = true;
         private string _scaleOverride;
+        private double _viewportTwist;
         private Dictionary<string, DisplayList2> _scaledModels;
         private Dictionary<string, StaleModelEntry> _staleScaledModels;
 
@@ -509,11 +510,15 @@ namespace OpenCAD2D
 
             try
             {
-                string name = string.Equals(space?.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase)
-                    ? _scaleOverride ?? _database.Cannoscale
-                    : "1:1";
+                bool isModel = string.Equals(space?.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
+                string name = isModel ? _scaleOverride ?? _database.Cannoscale : "1:1";
                 _annotationScale = DxfObjectContextCollection.Find(_database, name);
-                _allVisible = _database.AnnoAllVisible;
+                _allVisible = _allVisibleOverride
+                    ?? (
+                        _document != null && SpaceOf(space) is CadSpace cadSpace
+                            ? CadLayouts.AnnoAllVisibleOf(_document, cadSpace)
+                            : CadLayouts.AnnoAllVisibleOf(_database, LayoutOf(space))
+                    );
             }
             catch (Exception)
             {
@@ -521,8 +526,62 @@ namespace OpenCAD2D
                 _allVisible = true;
             }
 
-            return _annotationScale == null ? null : _annotationScale.Name + (_allVisible ? "|all" : "|only");
+            if (_annotationScale == null)
+            {
+                return _viewportTwist == 0.0
+                    ? null
+                    : "twist=" + _viewportTwist.ToString("R", CultureInfo.InvariantCulture);
+            }
+
+            string key = _annotationScale.Name + (_allVisible ? "|all" : "|only");
+            return _viewportTwist == 0.0
+                ? key
+                : key + "|twist=" + _viewportTwist.ToString("R", CultureInfo.InvariantCulture);
         }
+
+        private static double NormalizeViewportTwist(double angle)
+        {
+            if (double.IsNaN(angle) || double.IsInfinity(angle))
+            {
+                return 0.0;
+            }
+
+            double normalized = Math.IEEERemainder(angle, 2.0 * Math.PI);
+            return Math.Abs(normalized) < 1E-12 ? 0.0 : normalized;
+        }
+
+        private static bool IsPaperOriented(DxfEntity entity) =>
+            entity != null
+            && entity.Annotative == DxfAnnotativeStates.True
+            && entity.PaperOrientation == DxfPaperOrientationStates.True;
+
+        /// <summary>
+        /// Whether an entity should be counter-rotated by <c>-_viewportTwist</c> so its orientation matches the layout paper
+        /// (counter-rotation sign is reasoned from <see cref="DisplayViewport2.ModelToPaper"/> applying <c>+Twist</c>, not
+        /// measured visually in headless accoreconsole): applies to top-level annotative entities with
+        /// <see cref="DxfPaperOrientationStates.True"/> and to annotative ATTRIBs with their own PaperOrientation flag whose
+        /// owning block reference is not itself paper-oriented.
+        /// </summary>
+        private bool ShouldMatchPaperOrientation(DxfEntity entity, Frame frame)
+        {
+            if (_viewportTwist == 0.0)
+            {
+                return false;
+            }
+
+            // An ATTRIB of an INSERT is drawn from a copy (at another scale, or at its own context) that has no owner and none
+            // of the data that makes it annotative, so its answer is the one DrawAttributes read from the ATTRIB itself.
+            if (entity is DxfAttributeReference && frame.Depth == 1)
+            {
+                return _attributeMatchesPaper;
+            }
+
+            return IsPaperOriented(entity) && frame.Depth == 0 && frame.RootHandle == null;
+        }
+
+        // Whether the ATTRIB of an INSERT being drawn is counter-rotated by the viewport's twist: it has its own flag and its
+        // INSERT, which is turned back as a whole, has not.
+        private bool _attributeMatchesPaper;
 
         private static double ScaleRatioOf(DxfAnnotationScale scale)
         {
@@ -570,6 +629,31 @@ namespace OpenCAD2D
         /// of the space (<see cref="DxfDBObject.TryFactorAt"/>); an object of a block, which AutoCAD draws at its INSERT's scale,
         /// is drawn as it is read.
         /// </summary>
+        /// <summary>
+        /// Resolves <see cref="_annotationScale"/> into <paramref name="entity"/>'s origin database when
+        /// <paramref name="entity"/> is a detached clone carrying <c>CopiedContexts</c> from another drawing; returns
+        /// <see cref="_annotationScale"/> directly for same-database entities, or null when the origin drawing lacks the scale.
+        /// </summary>
+        private DxfAnnotationScale ScaleForEntity(DxfDBObject entity)
+        {
+            if (_annotationScale == null || entity?.Item == null)
+            {
+                return _annotationScale;
+            }
+
+            if (entity.Item.CopiedContexts != null)
+            {
+                DxfDatabase originDb = entity.Item.File?.Origin?.Database;
+
+                if (originDb != null && !ReferenceEquals(originDb, _database))
+                {
+                    return DxfObjectContextCollection.Find(originDb, _annotationScale.Name);
+                }
+            }
+
+            return _annotationScale;
+        }
+
         private bool Annotated(DxfEntity entity, Frame frame, out double factor)
         {
             factor = 1.0;
@@ -579,11 +663,41 @@ namespace OpenCAD2D
                 return true;
             }
 
-            _sawAnnotative |= entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
-            return entity.TryFactorAt(_annotationScale, _allVisible, out factor);
+            bool hasCopied = entity.Item.CopiedContexts != null;
+            bool hasContexts = hasCopied || entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
+            _sawAnnotative |= hasContexts;
+
+            if (hasContexts && IsPaperOriented(entity))
+            {
+                _sawPaperOrientation = true;
+            }
+
+            DxfAnnotationScale scale = ScaleForEntity(entity);
+            return scale != null ? entity.TryFactorAt(scale, _allVisible, out factor) : _allVisible;
+        }
+
+        /// <summary>
+        /// Whether an annotative LEADER or TOLERANCE read from a file is visible at the space's current annotation scale:
+        /// hidden when annotative, not supporting <see cref="_annotationScale"/> and <c>ANNOALLVISIBLE</c> is off.
+        /// </summary>
+        private bool AnnotativeVisible(DxfEntity entity, Frame frame)
+        {
+            if (_annotationScale == null || frame.Depth != 0 || frame.RootHandle != null)
+            {
+                return true;
+            }
+
+            if (entity.Item == null || entity.Item.File.ExtensionDictionaryOf(entity.Item) == null)
+            {
+                return true;
+            }
+
+            _sawAnnotative = true;
+            return _allVisible || entity.Annotative != DxfAnnotativeStates.True || entity.HasContext(_annotationScale);
         }
 
         private bool _sawAnnotative;
+        private bool _sawPaperOrientation;
 
         /// <summary>
         /// The name of the scale a viewport shows model space at, where annotative objects were met and it is another than the
@@ -599,7 +713,7 @@ namespace OpenCAD2D
 
             try
             {
-                string matched = CadAnnotationScale.MatchScaleName(_database, viewport.CustomScale);
+                string matched = CadAnnotationScale.ViewportScaleName(_database, viewport);
                 return matched == null || string.Equals(matched, _database.Cannoscale, StringComparison.Ordinal)
                     ? null
                     : matched;
@@ -737,7 +851,30 @@ namespace OpenCAD2D
             }
 
             double previousMsLtFactor = _msLtFactor;
+            DxfAnnotationScale previousScale = _annotationScale;
+            bool previousAllVisible = _allVisible;
             _msLtFactor = LooseModelSpaceLinetypeScale();
+
+            if (_annotationScale == null && _database != null)
+            {
+                try
+                {
+                    string name = _scaleOverride
+                        ?? (_document != null ? CadAnnotationScale.CurrentScaleName(_document) : _database.Cannoscale);
+                    _annotationScale = DxfObjectContextCollection.Find(_database, name);
+                    _allVisible = _allVisibleOverride
+                        ?? (
+                            _document != null
+                                ? CadLayouts.AnnoAllVisibleOf(_document, _document.CurrentSpace)
+                                : CadLayouts.AnnoAllVisibleOf(_database, null)
+                        );
+                }
+                catch (Exception)
+                {
+                    _annotationScale = null;
+                    _allVisible = true;
+                }
+            }
 
             try
             {
@@ -751,6 +888,8 @@ namespace OpenCAD2D
             finally
             {
                 _msLtFactor = previousMsLtFactor;
+                _annotationScale = previousScale;
+                _allVisible = previousAllVisible;
             }
         }
 
@@ -821,6 +960,7 @@ namespace OpenCAD2D
             // The per-build caches are kept for this build only: an edit between two builds may have changed a hatch or a block.
             ClearBuildCaches();
             _sawAnnotative = false;
+            _sawPaperOrientation = false;
             _lastNamed = null;
             _lastState = null;
             Array.Clear(_layerSlots, 0, _layerSlots.Length);
@@ -869,6 +1009,7 @@ namespace OpenCAD2D
                     {
                         list.EndPatch(older);
                         list.AnnotativeSeen = _sawAnnotative || older.AnnotativeSeen;
+                        list.PaperOrientationSeen = _sawPaperOrientation || older.PaperOrientationSeen;
 
                         if (isModel)
                         {
@@ -1036,6 +1177,7 @@ namespace OpenCAD2D
             Cancellation.ThrowIfCancellationRequested();
 
             list.AnnotativeSeen = _sawAnnotative || (older != null && older.AnnotativeSeen);
+            list.PaperOrientationSeen = _sawPaperOrientation || (older != null && older.PaperOrientationSeen);
 
             // A list made whole grew by doubling: up to half of its arrays empty. A patch is sized as the list it patches.
             if (older == null)
@@ -3314,7 +3456,19 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    DrawText(text, frame, list, style, handle, layerName, textFactor);
+                    TextContextOverride? textCtx = null;
+
+                    if (
+                        _annotationScale != null
+                        && frame.Depth == 0
+                        && frame.RootHandle == null
+                        && TryReadTextContext(text, _annotationScale, _allVisible, out TextContextOverride resolvedText)
+                    )
+                    {
+                        textCtx = resolvedText;
+                    }
+
+                    DrawText(text, frame, list, style, handle, layerName, textFactor, textCtx);
                     MarkField(text, before, list);
 
                     // A TEXT of the space and an ATTRIB shown give the snap Insertion the point they are placed by.
@@ -3339,19 +3493,10 @@ namespace OpenCAD2D
                         return;
                     }
 
-                    DxfMText words = mtext;
-
-                    if (wordsFactor != 1.0)
-                    {
-                        // Drawn at the scale of the space on a copy whose height and width are those at that scale.
-                        words = (DxfMText)mtext.Clone();
-                        words.TextHeight = mtext.TextHeight * wordsFactor;
-
-                        if (mtext.Width > 0.0)
-                        {
-                            words.Width = mtext.Width * wordsFactor;
-                        }
-                    }
+                    DxfMText words =
+                        _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null
+                            ? MTextAtScale(mtext, _annotationScale, _allVisible, wordsFactor)
+                            : mtext;
 
                     DrawMText(words, frame, list, style, handle, layerName, mtext);
                     MarkField(mtext, before, list);
@@ -3377,7 +3522,37 @@ namespace OpenCAD2D
 
                     DxfHatch lines = hatch;
 
-                    if (lineFactor != 1.0)
+                    if (_annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
+                    {
+                        bool hasContext =
+                            hatch.Item != null
+                            && (
+                                hatch.Item.CopiedContexts != null
+                                || hatch.Item.File.ExtensionDictionaryOf(hatch.Item) != null
+                            )
+                            && hatch.Annotative == DxfAnnotativeStates.True;
+
+                        if (hasContext)
+                        {
+                            var copy = (DxfHatch)hatch.Clone();
+
+                            if (TryApplyHatchContext(hatch, copy, _annotationScale, _allVisible))
+                            {
+                                lines = copy;
+                            }
+                            else if (lineFactor != 1.0)
+                            {
+                                DxfDBObject.ScaleHatchLines(copy.Item, lineFactor);
+                                lines = copy;
+                            }
+                        }
+                        else if (lineFactor != 1.0)
+                        {
+                            lines = (DxfHatch)hatch.Clone();
+                            DxfDBObject.ScaleHatchLines(lines.Item, lineFactor);
+                        }
+                    }
+                    else if (lineFactor != 1.0)
                     {
                         // Drawn at the scale of the space on a copy whose pattern lines are those at that scale.
                         lines = (DxfHatch)hatch.Clone();
@@ -3435,6 +3610,11 @@ namespace OpenCAD2D
                     return;
                 case DxfTolerance tolerance:
                 {
+                    if (!AnnotativeVisible(tolerance, frame))
+                    {
+                        return;
+                    }
+
                     // A feature control frame is drawn by its lines, symbols and words, laid out in the drawing's fonts; the snaps
                     // End and Mid take the rectangles of its rows alone, and Insertion its point, as AutoCAD 2021 gives them.
                     CadToleranceFrame laid = CadToleranceFrame.Of(tolerance, t => LayoutOf(t, null, false));
@@ -3480,6 +3660,8 @@ namespace OpenCAD2D
                     return;
                 }
 
+                case DxfLeader leader when !AnnotativeVisible(leader, frame):
+                    return;
                 case DxfLeader leader
                     when ReadAnnotation(leader) && TryExplode(leader, out IReadOnlyList<DxfEntity> parts):
                     // A leader is drawn as AutoCAD breaks it: its arrowhead, then its line or spline.
@@ -3724,20 +3906,63 @@ namespace OpenCAD2D
                 return;
             }
 
+            // The point the paper-orientation untwist turns about: the INSERT's own, or its context's where it stands at that.
+            GeoPoint3 turnPoint = reference.Position;
+
             // An INSERT of an annotative block that stands in the space is drawn at the scale of the space: its block, and its
             // attributes out from its point, multiplied by the default's scale over that one.
             double scaled = 1.0;
 
             if (!read && _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
             {
-                _sawAnnotative |= reference.Item.File.ExtensionDictionaryOf(reference.Item) != null;
+                bool hasCopied = reference.Item.CopiedContexts != null;
+                bool blockPaperOriented =
+                    block.Annotative == DxfAnnotativeStates.True
+                    && block.PaperOrientation == DxfPaperOrientationStates.True;
+                _sawAnnotative |=
+                    hasCopied
+                    || reference.Item.File.ExtensionDictionaryOf(reference.Item) != null
+                    || blockPaperOriented;
+                _sawPaperOrientation |= blockPaperOriented;
+                DxfAnnotationScale insertScale = ScaleForEntity(reference);
 
-                if (!reference.TryInsertFactorAt(_annotationScale, _allVisible, out scaled))
+                if (insertScale == null)
+                {
+                    if (!_allVisible)
+                    {
+                        return;
+                    }
+                }
+                else if (!reference.TryInsertFactorAt(insertScale, _allVisible, out scaled))
                 {
                     return;
                 }
 
-                if (scaled != 1.0)
+                if (
+                    TryBuildInsertContextTransform(
+                        reference,
+                        block,
+                        _annotationScale,
+                        _allVisible,
+                        out GeoTransform3 ctxTransform,
+                        out GeoPoint3 contextPosition
+                    )
+                )
+                {
+                    turnPoint = contextPosition;
+                    own = new Affine2(
+                        ctxTransform[0, 0],
+                        ctxTransform[1, 0],
+                        ctxTransform[0, 1],
+                        ctxTransform[1, 1],
+                        ctxTransform[0, 3],
+                        ctxTransform[1, 3]
+                    );
+                    insertZOffset = ctxTransform[2, 3];
+                    insertZScale = ctxTransform[2, 2];
+                    insertTransform3D = ctxTransform[2, 0] != 0.0 || ctxTransform[2, 1] != 0.0 ? ctxTransform : null;
+                }
+                else if (scaled != 1.0)
                 {
                     GeoPoint3 origin = block.Origin;
                     own = new Affine2(
@@ -3767,6 +3992,18 @@ namespace OpenCAD2D
                     insertZOffset += origin.Z * (1.0 - scaled) * insertZScale;
                     insertZScale *= scaled;
                 }
+            }
+
+            Affine2? paperUntwist = null;
+
+            if (!read && ShouldMatchPaperOrientation(reference, frame))
+            {
+                Affine2 untwist = Affine2
+                    .Translation(-turnPoint.X, -turnPoint.Y)
+                    .Then(Affine2.ScaleRotate(1.0, 1.0, -_viewportTwist))
+                    .Then(Affine2.Translation(turnPoint.X, turnPoint.Y));
+                own = own.Then(untwist);
+                paperUntwist = untwist;
             }
 
             int columns = 1;
@@ -3908,7 +4145,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    DrawAttributes(reference, frame, list, handle, layerName, style, scaled);
+                    DrawInsertAttributes(reference, frame, list, handle, layerName, style, scaled, paperUntwist);
                 }
                 finally
                 {
@@ -3923,7 +4160,37 @@ namespace OpenCAD2D
                 return;
             }
 
-            DrawAttributes(reference, frame, list, handle, layerName, style, scaled);
+            DrawInsertAttributes(reference, frame, list, handle, layerName, style, scaled, paperUntwist);
+        }
+
+        private void DrawInsertAttributes(
+            DxfBlockReference reference,
+            Frame frame,
+            DisplayList2 list,
+            string handle,
+            string layerName,
+            DisplayStyle style,
+            double scaled,
+            Affine2? paperUntwist
+        )
+        {
+            if (!paperUntwist.HasValue)
+            {
+                DrawAttributes(reference, frame, list, handle, layerName, style, scaled);
+                return;
+            }
+
+            Affine2 previous = frame.Matrix;
+            frame.Matrix = paperUntwist.Value.Then(previous);
+
+            try
+            {
+                DrawAttributes(reference, frame, list, handle, layerName, style, scaled);
+            }
+            finally
+            {
+                frame.Matrix = previous;
+            }
         }
 
         /// <summary>
@@ -4549,12 +4816,57 @@ namespace OpenCAD2D
 
                     if (!attribute.IsErased && (_attmode == 2 || (_attmode == 1 && !attribute.Invisible)))
                     {
-                        Draw(
-                            scaled == 1.0 ? attribute : AttributeAt(attribute, reference.Position, scaled),
-                            inner,
-                            list,
-                            null
-                        );
+                        if (
+                            frame.Depth == 0
+                            && attribute.Item.File.ExtensionDictionaryOf(attribute.Item) != null
+                            && IsPaperOriented(attribute)
+                        )
+                        {
+                            _sawPaperOrientation = true;
+                        }
+
+                        DxfAttributeReference shownAttribute;
+                        DxfAnnotationScale attrScale =
+                            _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null
+                                ? ScaleForEntity(attribute)
+                                : null;
+                        double attrFactor = 1.0;
+
+                        if (
+                            _annotationScale != null
+                            && frame.Depth == 0
+                            && frame.RootHandle == null
+                            && (
+                                attrScale != null
+                                    ? attribute.TryFactorAt(attrScale, _allVisible, out attrFactor)
+                                    : _allVisible
+                            )
+                            && TryReadTextContext(
+                                attribute,
+                                _annotationScale,
+                                _allVisible,
+                                out TextContextOverride attrCtx
+                            )
+                        )
+                        {
+                            shownAttribute = AttributeFromContext(attribute, attrFactor, attrCtx);
+                        }
+                        else
+                        {
+                            shownAttribute =
+                                scaled == 1.0 ? attribute : AttributeAt(attribute, reference.Position, scaled);
+                        }
+
+                        _attributeMatchesPaper = IsPaperOriented(attribute) && !IsPaperOriented(reference);
+
+                        try
+                        {
+                            Draw(shownAttribute, inner, list, null);
+                        }
+                        finally
+                        {
+                            _attributeMatchesPaper = false;
+                        }
                     }
                 }
                 catch (Exception exception) when (!IsBuildCancellation(exception))
@@ -4751,29 +5063,10 @@ namespace OpenCAD2D
         /// <summary>Reads the owning layout's per-layout PSLTSCALE flag (bit 1 of AcDbLayout group 70) for a paper-space block.</summary>
         private bool LayoutPsltscaleOf(DxfBlockTableRecord space)
         {
-            if (space != null)
-            {
-                if (_document != null)
-                {
-                    foreach (CadSpace each in _document.Spaces)
-                    {
-                        if (!each.IsModel && ReferenceEquals(each.Block, space) && each.Layout != null)
-                        {
-                            return CadLayouts.PaperSpaceLinetypeScaleOf(each.Layout);
-                        }
-                    }
-                }
-
-                foreach (DxfLayout layout in _database.Layouts)
-                {
-                    if (!layout.ModelType && ReferenceEquals(layout.BlockTableRecord, space))
-                    {
-                        return CadLayouts.PaperSpaceLinetypeScaleOf(layout);
-                    }
-                }
-            }
-
-            return _database.Psltscale;
+            DxfLayout layout = LayoutOf(space);
+            return layout != null && !layout.ModelType
+                ? CadLayouts.PaperSpaceLinetypeScaleOf(layout)
+                : _database.Psltscale;
         }
 
         /// <summary>
@@ -4797,18 +5090,35 @@ namespace OpenCAD2D
             }
 
             string scaleName = ViewportScale(viewport);
+            bool visibilityDiffers =
+                _modelCache != null && _modelCache.AnnotativeSeen && _allVisible != _database.AnnoAllVisible;
+            double twist =
+                _modelCache != null && _modelCache.PaperOrientationSeen
+                    ? NormalizeViewportTwist(viewport.TwistAngle)
+                    : 0.0;
 
             if (projection != null && _database.ModelSpace != null)
             {
-                return ModelProjected(viewport, projection, looks, scaleName);
+                return ModelProjected(viewport, projection, looks, scaleName, twist);
             }
 
-            if ((looks == null && scaleName == null) || _database.ModelSpace == null)
+            if (
+                (looks == null && scaleName == null && !visibilityDiffers && twist == 0.0)
+                || _database.ModelSpace == null
+            )
             {
                 return _modelCache;
             }
 
-            string key = looks == null ? scaleName : ModelOverrideKey(scaleName, null, looks);
+            string annoKey = visibilityDiffers
+                ? (scaleName ?? _database.Cannoscale) + (_allVisible ? "|all" : "|only")
+                : scaleName;
+            string twistPrefix = twist == 0.0 ? null : "twist=" + twist.ToString("R", CultureInfo.InvariantCulture);
+            string baseKey =
+                twistPrefix == null ? annoKey
+                : annoKey == null ? twistPrefix
+                : annoKey + "|" + twistPrefix;
+            string key = looks == null ? baseKey : ModelOverrideKey(annoKey, twistPrefix, looks);
             _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
 
             if (_scaledModels.TryGetValue(key, out DisplayList2 cached))
@@ -4819,6 +5129,8 @@ namespace OpenCAD2D
             DisplayBuilder inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
+                _allVisibleOverride = _allVisible,
+                _viewportTwist = twist,
                 Cancellation = Cancellation,
             };
 
@@ -4843,9 +5155,10 @@ namespace OpenCAD2D
                     stale.Layers
                 );
             }
-            else if (looks != null)
+            else if (looks != null && twist == 0.0)
             {
-                DisplayList2 baseList = scaleName == null ? _modelCache : ScaledPlanModel(scaleName);
+                DisplayList2 baseList =
+                    scaleName == null && !visibilityDiffers ? _modelCache : ScaledPlanModel(scaleName, annoKey);
 
                 if (baseList != null)
                 {
@@ -4879,11 +5192,11 @@ namespace OpenCAD2D
             return drawn;
         }
 
-        private DisplayList2 ScaledPlanModel(string scaleName)
+        private DisplayList2 ScaledPlanModel(string scaleName, string cacheKey)
         {
             _scaledModels = _scaledModels ?? new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
 
-            if (_scaledModels.TryGetValue(scaleName, out DisplayList2 scaled))
+            if (_scaledModels.TryGetValue(cacheKey, out DisplayList2 scaled))
             {
                 return scaled;
             }
@@ -4891,10 +5204,11 @@ namespace OpenCAD2D
             var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
+                _allVisibleOverride = _allVisible,
                 Cancellation = Cancellation,
             };
 
-            if (TryClaimStaleModel(scaleName, out StaleModelEntry stale))
+            if (TryClaimStaleModel(cacheKey, out StaleModelEntry stale))
             {
                 scaled = inner.Patch(
                     _database.ModelSpace,
@@ -4910,7 +5224,7 @@ namespace OpenCAD2D
                 scaled = inner.Build(_database.ModelSpace, false);
             }
 
-            _scaledModels[scaleName] = scaled;
+            _scaledModels[cacheKey] = scaled;
             return scaled;
         }
 
@@ -4967,7 +5281,8 @@ namespace OpenCAD2D
             DxfViewport viewport,
             GeoTransform3 projection,
             List<DxfLayerViewportProperties> looks,
-            string scaleName
+            string scaleName,
+            double twist
         )
         {
             // Kept in the table of the scaled models, which a change of model space updates, under a key no scale's name has.
@@ -4977,6 +5292,8 @@ namespace OpenCAD2D
                 "|",
                 "view",
                 scaleName ?? string.Empty,
+                _allVisible ? "all" : "only",
+                twist == 0.0 ? string.Empty : twist.ToString("R", CultureInfo.InvariantCulture),
                 direction.X.ToString("R", CultureInfo.InvariantCulture),
                 direction.Y.ToString("R", CultureInfo.InvariantCulture),
                 direction.Z.ToString("R", CultureInfo.InvariantCulture),
@@ -4999,6 +5316,8 @@ namespace OpenCAD2D
             var inner = new DisplayBuilder(_database, _document, _resolveAlpha, _isPlot)
             {
                 _scaleOverride = scaleName,
+                _allVisibleOverride = _allVisible,
+                _viewportTwist = twist,
                 _projection = projection,
                 Cancellation = Cancellation,
                 _rootMatrix = new Affine2(
@@ -5089,7 +5408,8 @@ namespace OpenCAD2D
             DisplayStyle style,
             string handle,
             string layerName,
-            double heightFactor = 1.0
+            double heightFactor = 1.0,
+            TextContextOverride? contextOverride = null
         )
         {
             // The spaces before and after the words kept: AutoCAD justifies the words by them (mirror-insert GHMI1), "ABC " on the
@@ -5103,15 +5423,43 @@ namespace OpenCAD2D
                 return;
             }
 
-            GeoPoint3 at =
-                read.HorizontalMode == DxfTextHorizontalMode.TextAlign
-                || read.HorizontalMode == DxfTextHorizontalMode.TextFit
-                    ? text.Position
-                    : read.At;
+            DxfTextHorizontalMode horizontalMode =
+                contextOverride.HasValue && contextOverride.Value.HasHorizontalMode
+                    ? contextOverride.Value.HorizontalMode
+                    : read.HorizontalMode;
+            bool simple =
+                horizontalMode == DxfTextHorizontalMode.TextLeft && read.VerticalMode == DxfTextVerticalMode.TextBase;
+            GeoPoint3 at;
+
+            if (contextOverride.HasValue)
+            {
+                TextContextOverride ctx = contextOverride.Value;
+
+                if (
+                    simple
+                    || horizontalMode == DxfTextHorizontalMode.TextAlign
+                    || horizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                {
+                    at = ctx.HasPosition ? ctx.Position : text.Position;
+                }
+                else
+                {
+                    at = ctx.HasAlignment ? ctx.AlignmentPoint : read.At;
+                }
+            }
+            else
+            {
+                at =
+                    horizontalMode == DxfTextHorizontalMode.TextAlign || horizontalMode == DxfTextHorizontalMode.TextFit
+                        ? text.Position
+                        : read.At;
+            }
+
             NotePointZ(at, frame);
             int horizontal;
 
-            switch (read.HorizontalMode)
+            switch (horizontalMode)
             {
                 case DxfTextHorizontalMode.TextCenter:
                 case DxfTextHorizontalMode.TextMid:
@@ -5141,12 +5489,67 @@ namespace OpenCAD2D
                 default:
                     // Middle (72 of 4) holds the text by the middle of its words up and down as well as across, as AutoCAD
                     // 2021's JUSTIFYTEXT writes it: "HELLO" 5 high and 23.33 wide from (10, 10) is held by (21.67, 12.5).
-                    vertical = read.HorizontalMode == DxfTextHorizontalMode.TextMid ? 2 : 0;
+                    vertical = horizontalMode == DxfTextHorizontalMode.TextMid ? 2 : 0;
                     break;
             }
 
             Affine2 m = frame.Matrix;
-            double turn = Orient(m, read.Rotation, read.IsMirroredInX, read.IsMirroredInY, out bool backward);
+            double textHeight = read.Height * heightFactor;
+            double widthFactor = read.WidthFactor;
+            double textRotation =
+                contextOverride.HasValue && contextOverride.Value.HasRotation
+                    ? contextOverride.Value.Rotation
+                    : read.Rotation;
+
+            if (
+                contextOverride.HasValue
+                && (
+                    horizontalMode == DxfTextHorizontalMode.TextAlign || horizontalMode == DxfTextHorizontalMode.TextFit
+                )
+                && read.VerticalMode == DxfTextVerticalMode.TextBase
+            )
+            {
+                TextContextOverride ctx = contextOverride.Value;
+
+                if (ctx.HasPosition && ctx.HasAlignment)
+                {
+                    double cdx = ctx.OcsAlignX - ctx.OcsPosX;
+                    double cdy = ctx.OcsAlignY - ctx.OcsPosY;
+                    double ctxSpan = Math.Sqrt(cdx * cdx + cdy * cdy);
+                    var axes = new DxfOcsTransform.Axes(text.Normal);
+                    GeoPoint3 ownPos = text.Position;
+                    GeoPoint3 ownAlign = text.AlignmentPoint;
+                    GeoVector3 ocsPos = axes.FromWorld(new GeoVector3(ownPos.X, ownPos.Y, ownPos.Z));
+                    GeoVector3 ocsAlign = axes.FromWorld(new GeoVector3(ownAlign.X, ownAlign.Y, ownAlign.Z));
+                    double sdx = ocsAlign.X - ocsPos.X;
+                    double sdy = ocsAlign.Y - ocsPos.Y;
+                    double shownSpan = Math.Sqrt(sdx * sdx + sdy * sdy);
+
+                    if (ctxSpan > 1E-12)
+                    {
+                        textRotation = Math.Atan2(cdy, cdx);
+
+                        if (shownSpan > 1E-12)
+                        {
+                            if (horizontalMode == DxfTextHorizontalMode.TextAlign)
+                            {
+                                textHeight = read.Height * (ctxSpan / shownSpan);
+                            }
+                            else
+                            {
+                                widthFactor = read.WidthFactor * (ctxSpan / (shownSpan * heightFactor));
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (ShouldMatchPaperOrientation(text, frame))
+            {
+                textRotation -= _viewportTwist;
+            }
+
+            double turn = Orient(m, textRotation, read.IsMirroredInX, read.IsMirroredInY, out bool backward);
             TextFont textStyle = Style(read.TextStyleName);
             CadFontFace face = textStyle.Face;
             DisplayText2 shown = Text(
@@ -5154,9 +5557,9 @@ namespace OpenCAD2D
                 value,
                 m.X(at.X, at.Y),
                 m.Y(at.X, at.Y),
-                read.Height * heightFactor * m.Scale,
+                textHeight * m.Scale,
                 turn,
-                read.WidthFactor,
+                widthFactor,
                 horizontal,
                 vertical,
                 style,
@@ -6165,7 +6568,8 @@ namespace OpenCAD2D
                 : attach <= 6 ? 2
                 : 1;
             GeoVector3 direction = text.Direction;
-            double rotation = Math.Atan2(direction.Y, direction.X);
+            double twistOffset = ShouldMatchPaperOrientation(cacheKey ?? text, frame) ? _viewportTwist : 0.0;
+            double rotation = Math.Atan2(direction.Y, direction.X) - twistOffset;
             Affine2 m = frame.Matrix;
             double turn = Orient(m, rotation, false, false, out bool backward);
             string contents = text.Contents;
@@ -6203,7 +6607,7 @@ namespace OpenCAD2D
             };
             CadMTextLayout layout = LayoutOf(text, cacheKey ?? text, true);
             whole.SetMeasure(layout.ActualWidth * m.Scale, 0.0);
-            whole.SetParts(MTextParts(text, layout, frame, style, handle, layerName));
+            whole.SetParts(MTextParts(text, layout, frame, style, handle, layerName, rotationOffset: -twistOffset));
             whole.IsQuick = _quick;
             list.Add(whole);
         }

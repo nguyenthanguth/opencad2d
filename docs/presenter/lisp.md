@@ -89,7 +89,7 @@ session.Feed("(command \"CIRCLE\" '(0 0) 5)");              // Command: (command
 | ActiveX data | `vlax-ldata-put`, `vlax-ldata-get`, `vlax-ldata-delete`, `vlax-ldata-list`, `vlax-ldata-test` (defined from the start; in AutoCAD 2021 after `vl-load-com`) |
 | ActiveX curves | after `vl-load-com`: the eighteen `vlax-curve-` functions, `getStartParam` to `isPlanar` |
 | ActiveX objects | after `vl-load-com`: `vlax-get-acad-object`, `vlax-ename->vla-object`, `vlax-vla-object->ename`, `vlax-get-property`, `vlax-put-property`, `vlax-invoke-method`, `vlax-get`, `vlax-put`, `vlax-invoke`, `vlax-for` (before it too), `vlax-map-collection`, `vlax-dump-object`, `vlax-property-available-p`, `vlax-method-applicable-p`, `vlax-object-released-p`, `vlax-release-object`, `vlax-erased-p`, `vlax-read-enabled-p`, `vlax-write-enabled-p`, `vlax-typeinfo-available-p`; refused with a message: `vlax-create-object`, `vlax-get-object`, `vlax-get-or-create-object`, `vlax-import-type-library` |
-| ActiveX members | after `vl-load-com`: 143 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
+| ActiveX members | after `vl-load-com`: 194 `vla-get-`, `vla-put-` and method functions of the objects of the drawing |
 | Reactors | the 46 `vlr-` functions, the nineteen constructors among them (`vlr-command-reactor`, `vlr-lisp-reactor`, `vlr-sysvar-reactor`, `vlr-dwg-reactor`, `vlr-editor-reactor`, `vlr-object-reactor`, `vlr-acdb-reactor` and twelve more), `vlr-add`, `vlr-remove`, `vlr-reactors`, `vlr-data`, `vlr-owner-add` and the rest, with `vl-load-reactors` and `vlax-queueexpr`: [Reactors](#reactors) |
 | Dialogs | `load_dialog`, `unload_dialog`, `new_dialog`, `start_dialog`, `done_dialog`, `term_dialog`, `action_tile`, `get_tile`, `set_tile`, `mode_tile`, `get_attr`, `client_data_tile`, `start_list`, `add_list`, `end_list`, `start_image`, `fill_image`, `vector_image`, `slide_image`, `end_image`, `dimx_tile`, `dimy_tile`, and the variables `$key`, `$value`, `$reason`, `$data`, `$x` and `$y` inside an action |
 
@@ -1027,8 +1027,7 @@ whose points are so far apart that their distance overflows (a point at `1e200` 
 choice, not something AutoCAD 2021 was seen to do. An associative radius dimension whose chord point (`15`) is put on its
 centre (`10`), or an associative diameter dimension whose `10` and `15` are both put on its circle's centre, stays tied and
 reads 0 (`R0`, `∅0`), moving whole with the circle on `MOVE` and `SCALE` and untying on `ERASE`, as AutoCAD 2021 does
-(moving a diameter dimension's `15` to its rim point `10` puts its midpoint off the circle's centre and unties it, also as
-AutoCAD 2021 does); any other non-zero change of an associative radius dimension, a `SCALE` of the dimension alone about the
+(moving a diameter dimension's `15` to its rim point `10` puts its midpoint off the circle's centre and unties it, printing `Dimension disassociated.` after the idle `Command:` prompt once the LISP evaluation finishes — or after the active command's next prompt when evaluated at a command prompt — as AutoCAD 2021 does); any other non-zero change of an associative radius dimension, a `SCALE` of the dimension alone about the
 circle's centre included, leaves it tied and fits it back to the circle, as AutoCAD 2021 does. A group code the list gives twice has the last value, as in AutoCAD: `(entmod (append (entget e) '((62 . 5) (62 . 6))))`
 makes the colour 6 and leaves one group `62`, which is also how `(entmod (append (entget e) '((62 . 6))))` changes the colour of an entity that
 has one; a code the entity has several of, the vertices of a polyline or the knots of a spline, is not collapsed, and a colour
@@ -1808,7 +1807,7 @@ curve functions, and the errors for a value that is no object. The objects thems
 AutoCAD 2021, 523 forms each written with its value to a file. The 668 tests of the stage say beside each expected value
 whether AutoCAD gave it, the ActiveX reference gives it, or it is the presenter's own choice.
 
-There are 143 `vla-` functions (84 `vla-get-`, 42 `vla-put-` and 17 for methods), 57 `vlax-` functions in the ActiveX stage
+There are 194 `vla-` functions (96 `vla-get-`, 58 `vla-put-` and 40 for methods), 57 `vlax-` functions in the ActiveX stage
 (18 of them `vlax-curve-`; 69 `vlax-` functions in all including `vlax-ldata-*`, `vlax-queueexpr` and the AutoCAD-alone refusals),
 the 11 `vlax-vb` constants and the 11 old variant and safearray names (`variant-value`, `safearray-value`, `variant`,
 `variant-type`, `safearray`, `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
@@ -1846,9 +1845,15 @@ SUBR
 
 A variant is a value with a type, a safearray an array with bounds; the ActiveX functions take and give a point as a variant
 that holds a safearray of three doubles. `(type v)` of either is the symbol `VARIANT` or `SAFEARRAY`, printed in lower case
-as AutoCAD prints it, and a value prints as `#<variant 3 5>` (the type number, then the value), as `#<variant 8197 ...>` for
-an array and `#<safearray...>` for a safearray. `equal` compares type and value, `eq` the value itself. The types are
-numbers, and `vlax-vbArray`, 8192, is added to the type of an element: 8197 is an array of doubles.
+as AutoCAD prints it, and a value prints as `#<variant 3 5>` (the type number, then the value), as `#<variant 1 ...>` for
+`vlax-vbNull`, as `#<variant 8197 ...>` for an array and `#<safearray...>` for a safearray. Doubles and singles follow OLE
+formatting: fixed-point up to 15 (double) or 7 (single) integer or fractional digits (`0.00001` and `1e-15` stay decimal;
+`1.5e-15`, `1e-16` and `1e15` use `E`). `equal` compares scalar variants and safearrays by type and exact value (ignoring
+its fuzz argument, as in AutoCAD 2021); AutoCAD 2021 returns `T` for two array variants of the same type whatever they hold,
+and stops with an access violation on `vlax-vbVariant` arrays, whereas OpenCAD2D compares their elements exactly. On
+VLA-OBJECTs, `equal` distinguishes released objects from live ones and distinct `IAcadAcCmColor` copies from one another
+(unmeasured in AutoCAD GUI; follows COM pointer identity); `eq` compares identity. The types are numbers, and `vlax-vbArray`,
+8192, is added to the type of an element: 8197 is an array of doubles.
 
 | Constant | Type | Constant | Type |
 |---|---|---|---|
@@ -1861,12 +1866,15 @@ numbers, and `vlax-vbArray`, 8192, is added to the type of an element: 8197 is a
 
 `(vlax-make-variant [value [type]])` gives a variant of the value's own type, an integer 3, a real 5, a string 8, `nil` 0 and
 `T` or `:vlax-true` 11 (`:vlax-false` is 11 too, with 0), and an array 8192 plus the type of its elements; given a type it
-converts the value to it. A symbol, an entity name or a list is `lisp value has no coercion to VARIANT with this type:`
-and the value, with two spaces after the colon. `(vlax-variant-change-type v type)` converts: a real to 2 or 3 rounds half to
-even, so 2.5 is 2 and 3.5 is 4; a string is read as a number; a number to 8 is its text, with the exponent as AutoCAD
-writes it; a string that is no number, and an array to a scalar type, give `nil`. `vlax-variant-type` is the type and
+validates the source value and converts it (even for `vlax-vbEmpty` and `vlax-vbNull`). A symbol, an entity name or a list
+is `lisp value has no coercion to VARIANT with this type:` and the value, with two spaces after the colon.
+`(vlax-variant-change-type v type)` converts and returns a fresh copy even when the type is unchanged: a real to 2 or 3
+rounds half to even, so 2.5 is 2 and 3.5 is 4; a numeric string accepts thousands commas (`"1,000"`), VB `&H` hex and `&O`
+octal literals, and `D` exponents; a Boolean string matches `"True"`/`"False"` (and `"#TRUE#"`/`"#FALSE#"`) without
+trimming whitespace; a number to 8 is its text, with the exponent as AutoCAD writes it; a string that is no number, a
+`vlax-vbNull` to another type, and an array to a scalar type give `nil`. `vlax-variant-type` is the type and
 `vlax-variant-value` the value as LISP: integers and reals, strings, `:vlax-true` and `:vlax-false` for a Boolean, `nil` for
-an empty variant, and the safearray for an array.
+an empty or null variant, and the safearray for an array.
 
 ```text
 Command: (setq p (vlax-3d-point 1 2 3))
@@ -1912,20 +1920,23 @@ Command: (princ (vlax-make-variant "a b"))
 ```
 
 `(vlax-3d-point x y [z])`, or a list of two or three numbers, is a variant of three doubles, with Z 0.0 when it is left out.
-`(vlax-3d-point 1)` is `bad 3D point: 1` and `'(1 2 3 4)` is `bad 3D point list: (1 2 3 4)`. `(vlax-tmatrix list)` takes four
-lists of four numbers and gives a variant of a 4 by 4 array of doubles; anything else is `bad transform matrix list:` and
-the list.
+`(vlax-3d-point 1)` and `(vlax-3d-point nil)` give `bad 3D point:`, a dotted list gives `bad list:`, and `'(1 2 3 4)` gives
+`bad 3D point list: (1 2 3 4)`. `(vlax-tmatrix list)` takes four lists of four numbers and gives a variant of a 4 by 4 array
+of doubles; non-lists give `bad argument type: listp`, dotted lists give `bad list:`, non-number cells give `bad argument
+type: numberp:`, and wrong row/column counts give `bad transform matrix list:`.
 
 `(vlax-make-safearray type '(lower . upper) ...)` makes an array of that element type, with one pair of bounds for each
 dimension. Its elements start as 0.0 for doubles, 0 for the integer types, `""` for strings, `:vlax-false` for Booleans, an
 empty variant for variants and `nil` for objects. `(vlax-safearray-fill a list)` takes exactly one value for each element,
 nested by dimension, and converts each to the element type: a 1 given to an array of strings is `"1"`, a 1.6 given to
-integers is 2, a `"a"` given to doubles is the coercion error above. `vlax-safearray->list` gives the elements, nested by
-dimension. `vlax-safearray-get-element` and `-put-element` take one index for each dimension; `-get-dim`, `-get-l-bound`,
-`-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the `vlax-` prefix are
-aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`, `safearray-value` (for
-`vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`,
-`safearray-put-element` and `safearray-type`.
+integers is 2, `nil` coerces to 0, 0.0, `""` or `:vlax-false` for scalar types and fails for `vlax-vbObject`, and `"a"`
+given to doubles is the coercion error above. `vlax-safearray->list` gives the elements, nested by dimension.
+`vlax-safearray-get-element` and `-put-element` take one index for each dimension (wrong index count gives
+`safearray-get-element failed. Wrong count of indexes:` for get and `Illegal count of array indices. ` for put); `-get-dim`,
+`-get-l-bound`, `-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the
+`vlax-` prefix are lowercase aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`,
+`safearray-value` (for `vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`,
+`safearray-get-element`, `safearray-put-element` and `safearray-type`.
 
 ```text
 Command: (setq a (vlax-make-safearray vlax-vbDouble '(0 . 2)))
@@ -1988,18 +1999,20 @@ The parameter is where the curves differ:
 | Curve | The parameter runs |
 |---|---|
 | LINE | from 0 to its length: the parameter is the distance |
-| CIRCLE | from 0 to 2π, and it is periodic: the parameter 7.0 on a circle of radius 10 is the point at angle 7.0, at distance 70.0 |
-| ARC | from its start angle to its end angle in absolute radians: an arc from 90 to 180 degrees runs from 1.5708 to 3.14159 |
-| ELLIPSE | the ellipse's own parameter (groups 41 and 42): an arc from 45 to 135 degrees of an ellipse with semi-axes 10 and 4 runs from 1.19029 to 1.9513 |
-| LWPOLYLINE, POLYLINE | the number of the vertex, linear in the length on a straight segment and in the angle on a bulge, so 1.5 on a bulged segment is its middle; a closed one ends at the number of its vertices |
+| CIRCLE | from 0 to 2π, and it is periodic in both directions (negative and past 2π): the parameter 7.0 on a circle of radius 10 is the point at angle 7.0, at distance 70.0, and derivatives wrap too |
+| ARC | from its start angle to its end angle in absolute radians: an arc from 90 to 180 degrees runs from 1.5708 to 3.14159; parameters shifted by multiples of 2π (including angles in `[0, EndAngle]` on an arc crossing 0) are accepted, and `getDistAtParam` / `getParamAtDist` scale linearly with the radius |
+| ELLIPSE | the ellipse's own parameter (groups 41 and 42): an arc from 45 to 135 degrees of an ellipse with semi-axes 10 and 4 runs from 1.19029 to 1.9513; both full and partial ellipses report `isPeriodic` `T`, evaluate points and derivatives at any finite parameter, clamp `getDistAtParam` to `[0, length]`, and wrap `getParamAtDist` / `getPointAtDist` by the full perimeter |
+| LWPOLYLINE, POLYLINE | the number of the vertex, linear in the length on a straight segment and in the angle on a bulge, so 1.5 on a bulged segment is its middle; a closed one ends at the number of its vertices (closed `LWPOLYLINE` reports `isPeriodic` `T`, while out-of-range parameters and distances still give `nil`) |
 | SPLINE | its knot parameter: a fit spline through four points a few units apart runs to 42.4264 and is 44.2385 long |
-| XLINE | no start and no end (`nil`), and the parameter is the distance from its base point: the parameter 2 on the line through 0,0 and 10,10 is `(1.41421 1.41421 0.0)` |
-| RAY | from 0, with no end |
+| XLINE | no start and no end (`nil`), and the parameter is the signed distance from its base point (`getDistAtParam` and `getDistAtPoint` return the absolute distance, while `getPointAtDist` and `getParamAtDist` accept negative values) |
+| RAY | from 0, with no end; negative parameters and distances evaluate along the reverse direction (with absolute `getDistAtParam`), while `getParamAtPoint` and `getDistAtPoint` return `nil` behind the base point |
 
-A parameter or distance past an end gives `nil`, except `getDistAtParam` of a LINE, which gives the parameter it was given
-(-0.5 for -0.5). `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: AutoCAD 2021 already
-did for a point 0.0001 off, and the presenter takes a point as on the curve when it is within 1E-9 times one more than the
-curve's size. `getClosestPointTo pt [extend]` extends a line, an arc and the ends of an open polyline when `extend` is
+A parameter or distance past an end gives `nil` on bounded non-periodic curves, except `getDistAtParam`,
+`getParamAtDist` and derivatives of a LINE (and `getDistAtParam`/`getParamAtDist` of an ARC), which evaluate directly
+as in AutoCAD 2021. `getParamAtPoint` and `getDistAtPoint` give `nil` for a point that is off the curve: as measured in
+AutoCAD 2021, LINE, XLINE, RAY and 2D and 3D POLYLINE accept points within `<= 1E-10`, CIRCLE and ARC within `<= 1E-10 * max(1, max|coord|)` (the largest coordinate of the given point and its nearest point on the curve),
+and LWPOLYLINE, SPLINE and ELLIPSE within a fixed `< 1E-6`. `getClosestPointTo pt
+[extend]` extends a line, an arc and the ends of an open polyline when `extend` is
 true. `getClosestPointToProjection pt normal [extend]` projects the point along `normal` first. `getFirstDeriv` and
 `getSecondDeriv` are per unit of the parameter of the segment, and at a vertex the next segment's. `getArea` is the area
 the curve and its chord close: 50.0 for an open L of two segments of 10, 7.13495 for a quarter circle of radius 5, 0.0 for
@@ -2119,7 +2132,9 @@ Command: (vla-get-Name 5)
 ; error: bad argument type: VLA-OBJECT 5
 ```
 
-The document's `ActiveSpace` is 1 in model space and 0 in a layout, and `PaperSpace` is the block of the current layout.
+The document's `ActiveSpace` is 1 (`acModelSpace`) in model space and 0 (`acPaperSpace`) in a layout and is writable
+(in OpenCAD2D, `vla-put-ActiveSpace` delegates to `TILEMODE` and leaves a floating viewport when set to 0, refusing
+values other than 0 and 1 as the presenter's own choice), and `PaperSpace` is the block of the current layout.
 Its `Name` is the file name with its extension, `FullName` the path with the name, and `Path` the folder with no
 separator at its end. Setting `ActiveLayer` to a layer's object makes it the current layer, as SETVAR of CLAYER does.
 
@@ -2185,38 +2200,38 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 
 | Object | Properties | Methods |
 |---|---|---|
-| application | `ActiveDocument`, `Application` | |
-| document | `Application`, `ActiveSpace`, `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark` |
-| a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets` |
-| a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight` |
-| a block, model space, a layout | `Name`, `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin`, and what every object has | `Item` |
+| application | `ActiveDocument`, `Application` | `Update` |
+| document | `Application`, `ActiveSpace` (writable), `ActiveLayer` (writable), `ModelSpace`, `PaperSpace`, `Blocks`, `Layers`, `TextStyles`, `Linetypes`, `DimStyles`, `SelectionSets`, `ActiveSelectionSet`, `PickfirstSelectionSet`, `Name`, `FullName`, `Path` | `StartUndoMark`, `EndUndoMark` |
+| a collection | `Count`, `Application`, `ObjectName` and `Handle` of a table | `Item`; `Add` of `SelectionSets`, `Layers`, `Blocks` (`Origin`, `Name`), `TextStyles`, `Linetypes` and `DimStyles` |
+| a selection set | `Name`, `Count`, `Application` | `Item`, `Clear`, `Delete`, `AddItems`, `RemoveItems`, `Select`, `SelectAtPoint`, `Highlight`, `Update` |
+| a block, model space, a layout | `Name` (writable on non-layout blocks), `Count`, `IsLayout`, `IsXRef`, `IsDynamicBlock`, `Origin` (writable), and what every object has | `Item`, `AddLine`, `AddCircle`, `AddArc`, `AddLightWeightPolyline`, `AddText`, `AddMText`, `AddPoint`, `InsertBlock` |
 | every record, block and entity | `Application`, `Document`, `Handle`, `ObjectName`, `ObjectID`, `OwnerID` | |
-| a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` | |
-| a text style, a linetype, a dimension style | `Name`; `FontFile`, `Height`, `Width`, `ObliqueAngle` of a text style; `Description` of a linetype | |
+| a layer | `Name`, `Color`, `TrueColor`, `Linetype`, `Lineweight`, `LayerOn`, `Freeze`, `Lock`, `Plottable`, `Description` (all writable) | |
+| a text style, a linetype, a dimension style | `Name` (writable on a linetype or dimension style, read only on a text style); `FontFile`, `Height`, `Width`, `ObliqueAngle` (all writable) of a text style; `Description` (writable) of a linetype | |
 | a colour | `ColorIndex`, `ColorMethod` and `EntityColor` (writable), `Red`, `Green`, `Blue` | `SetRGB` |
-| every entity | `Layer`, `Color`, `Linetype`, `LinetypeScale`, `Lineweight`, `Visible`, `TrueColor` (all writable) | `Delete`, `GetBoundingBox`, `Update`, `Highlight` |
+| every entity | `Layer`, `Color`, `Linetype`, `LinetypeScale`, `Lineweight`, `Visible`, `TrueColor` (all writable) | `Delete`, `Erase`, `GetBoundingBox`, `Update`, `Highlight`, `Move`, `Copy`, `Rotate`, `ScaleEntity`, `Mirror`, `TransformBy`, `IntersectWith`; `Offset` on offsettable curves; `Explode` on explodable entities |
 | a line | `StartPoint`, `EndPoint`, `Thickness` (writable), `Length`, `Angle`, `Delta` | |
 | a circle | `Center`, `Radius`, `Diameter`, `Circumference`, `Area` (all writable) | |
 | an arc | `Center`, `Radius`, `StartAngle`, `EndAngle` (writable), `StartPoint`, `EndPoint`, `ArcLength`, `TotalAngle`, `Area` | |
-| a light-weight polyline | `Coordinates`, `Closed`, `Elevation` (writable), `Length`, `Area` | |
+| a light-weight polyline | `Coordinates`, `Coordinate` (indexed by vertex), `ConstantWidth`, `Closed`, `Elevation` (all writable), `Length`, `Area` | `GetBulge`, `SetBulge`, `GetWidth`, `SetWidth`, `AddVertex` |
+| a point | `Coordinates` (writable) | |
+| an ellipse | `Center`, `MajorAxis`, `MajorRadius`, `MinorRadius`, `RadiusRatio`, `StartAngle`, `EndAngle` (writable), `MinorAxis`, `StartPoint`, `EndPoint`, `Area` | |
+| a spline | `ControlPoints`, `FitPoints` (writable), `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar` | |
 | a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable) | `FieldCode` |
 | an MText | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `Width`, `AttachmentPoint` (all writable) | `FieldCode` |
 | a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes` |
 | an attribute of a reference | `TagString`, `TextString`, `Height`, `Rotation`, `InsertionPoint`, `StyleName`, `Invisible` (all writable), `Constant` | |
 | an attribute definition | the same, and `PromptString` (writable) | |
 
-The properties of a layer, a text style, a linetype and a dimension style are read only. `vla-put-Color` of a layer is
-`vla-put-Color: changing a table record is not supported by OpenCAD2D yet`, and the setters that only a layer has
-(`LayerOn`, `Freeze`, `Lock`) are not defined; the layer commands change them. A member the table does not list is not
-defined as a `vla-` function. `vlax-dump-object` [lists the members it does](#vlax-dump-object).
+Table collections (`Layers`, `Blocks`, `TextStyles`, `Linetypes` and `DimStyles`) support `vla-Add` (following the ActiveX reference, unmeasured in AutoCAD GUI: returning an existing record unchanged when one of that name is already present, including `Blocks`), and the properties of layers, text styles, linetypes, dimension styles and blocks are writable through the drawing's undo step, reusing the presenter's table editors (`CadLayerEditor`, `CadBlocks`, `CadLinetypes`, `CadTextStyleEditor`, `CadDimStyleEditor`) and their refusal rules (layer `0` cannot be renamed, the current layer cannot be frozen, `Continuous`/`ByLayer`/`ByBlock` and xref-dependent linetypes cannot be renamed, and `IAcadTextStyle.Name` stays read only). The entity creation (`Add*`, `InsertBlock`), transform (`Move`, `Copy`, `Rotate`, `ScaleEntity`, `Mirror`, `TransformBy`), `Offset`, `Explode`, `IntersectWith`, `Erase` and `IAcadPoint`/`IAcadEllipse`/`IAcadSpline`/`IAcadLWPolyline` members follow the ActiveX reference and OpenCAD2D's own choices (unmeasured in AutoCAD GUI: `vla-Mirror` honours `MIRRTEXT` alike in spaces and block definitions, in-block `vla-Copy` and `vla-Mirror` keep dynamic block parameter representations and XCLIP spatial filters through the same copy path as spaces, and error messages are OpenCAD2D's own). A member the table does not list is not defined as a `vla-` function. `vlax-dump-object` [lists the members it does](#vlax-dump-object) (showing `...Indexed contents not shown...` for indexed properties such as `Coordinate`, unmeasured in AutoCAD GUI).
 
 ```text
-Command: (setq ly (vla-Item lays "Off"))
+Command: (setq ly (vla-Add lays "Walls"))
 #<VLA-OBJECT IAcadLayer 000001e4a7f3c180>
 Command: (vla-put-Color ly 2)
-; error: vla-put-Color: changing a table record is not supported by OpenCAD2D yet
-Command: (vla-put-LayerOn ly :vlax-true)
-; error: no function definition: VLA-PUT-LAYERON
+nil
+Command: (vla-put-LayerOn ly :vlax-false)
+nil
 Command: (vla-get-Description (vla-Item (vla-get-Linetypes doc) "Continuous"))
 "Solid line"
 ```
@@ -2356,7 +2371,8 @@ Every read gives a new VLA-OBJECT, as AutoCAD 2021 does: `(eq o (vlax-ename->vla
 application, the document and the collections, and `equal` of two values of one object is `T`. A value stands for its
 object, not for what the object was: `vla-Delete` erases the entity and the value then gives `Automation Error. Object was
 erased`, `vlax-erased-p` is `T` and `vlax-vla-object->ename` is `nil`, while `entdel` of the name brings the object back and
-the same value works again. `vlax-ename->vla-object` of an erased entity gives `nil`.
+the same value works again. `vlax-ename->vla-object` of an erased entity gives `nil`. `vlax-erased-p`, `vlax-read-enabled-p`
+and `vlax-write-enabled-p` also accept non-entity drawing objects that carry handles (dictionaries, xrecords, layouts).
 
 `vlax-release-object` gives 0 and the value is released: it prints as `#<VLA-OBJECT 0000000000000000>`,
 `vlax-object-released-p` is `T`, and a read through it is `null interface pointer:` and that print. On a locked layer
@@ -2717,8 +2733,7 @@ The `vlr-` functions, with `vl-load-reactors` and `vlax-queueexpr`, are [built](
 [built](#data-kept-in-the-drawing). These are not defined, and a call is `; error: no function definition: NAME`: the others
 listed here.
 `vlax-add-cmd`, `vlax-remove-cmd` and the product keys are [defined and refused](#functions-of-autocad-alone). The `Layouts` and `Documents`
-collections, the `Add...` methods of a space and `InsertBlock`, `Layers.Add` and `Blocks.Add`, writes to a table record,
-`Copy`, `Move`, `Rotate`, `Mirror`, `ScaleEntity`, `Explode`, `IntersectWith`, `Offset`, `GetXData` and `SetXData`,
+collections, `GetXData` and `SetXData`,
 `SelectOnScreen`, a selection by fence or polygon, `Utility` and `Preferences` are not there either: a `vla-` function of
 one of them is not defined, or where its name is defined for another object, it is `unknown name`.
 

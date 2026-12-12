@@ -738,6 +738,55 @@ namespace OpenCAD2D
         {
             DxfEntity entity = s.Document.FindEntity(handle);
             CadSpace space = s.Document.FindSpace(handle);
+            return AppendCopy(s, entity, space, space.Block, transform);
+        }
+
+        /// <summary>
+        /// Appends a transformed copy of <paramref name="entity"/> to <paramref name="space"/> (when non-null) or to the
+        /// block definition <paramref name="block"/>, applying <paramref name="kept"/>'s pattern-mirroring scope and
+        /// finish hook and collecting turned dimensions for redraw when <paramref name="kept"/> is null.
+        /// </summary>
+        internal static DxfEntity AppendCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform,
+            ReadableMirror kept,
+            List<DxfDimension> redrawDimensions
+        )
+        {
+            DxfEntity copied;
+
+            using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
+            {
+                copied = AppendCopy(s, entity, space, block, transform);
+            }
+
+            kept?.Finish(copied);
+
+            if (kept == null)
+            {
+                CollectTurnedDimension(copied, transform, Tolerance.Default, redrawDimensions);
+            }
+
+            return copied;
+        }
+
+        /// <summary>
+        /// Appends a transformed copy of <paramref name="entity"/> to <paramref name="space"/> (when non-null) or to the
+        /// block definition <paramref name="block"/>, keeping anonymous dimension pictures, dynamic block parameter
+        /// representations (<c>KeepRepresentationOf</c>), XCLIP spatial filters (<c>KeepClipOf</c>), associative arrays
+        /// (in a space), extension-dictionary data (<c>KeepExtensionOf</c>) and dimension breaks.
+        /// </summary>
+        internal static DxfEntity AppendCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform
+        )
+        {
             DxfBlockTableRecord picture = (entity as DxfDimension)?.DimBlock;
 
             if (picture == null || !picture.IsAnonymous)
@@ -746,7 +795,7 @@ namespace OpenCAD2D
                     ? CadOleFrames.TransformedCopy(ole, transform)
                     : entity.GetTransformedCopy(transform);
                 CadOwnerTag.Remove(copied);
-                DxfEntity added = s.Append(space, copied);
+                DxfEntity added = AppendToOwner(s, space, block, copied);
 
                 // A dynamic block's INSERT keeps the values its parameters are set to, as AutoCAD's COPY and MIRROR keep them.
                 if (entity is DxfBlockReference insert && added is DxfBlockReference made)
@@ -757,7 +806,10 @@ namespace OpenCAD2D
                     made.KeepClipOf(insert);
 
                     // An associative array's copy is an array of its own, with blocks of its own.
-                    CadArrays.Reassociate(s, space, insert, made);
+                    if (space != null)
+                    {
+                        CadArrays.Reassociate(s, space, insert, made);
+                    }
                 }
 
                 // What an application keeps in the extension dictionary is copied with the entity, as AutoCAD's COPY and MIRROR copy it.
@@ -768,12 +820,28 @@ namespace OpenCAD2D
 
             var copy = (DxfDimension)entity.Clone();
             CadOwnerTag.Remove(copy);
-            s.Append(space, copy);
+            AppendToOwner(s, space, block, copy);
             copy.KeepExtensionOf(entity);
             CopyPicture(s.Database, copy, picture);
             copy.TransformBy(transform);
             CopyBreaks(s.Document, entity, copy, transform);
             return copy;
+        }
+
+        private static DxfEntity AppendToOwner(
+            CadEditScope s,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            DxfEntity entity
+        )
+        {
+            if (space != null)
+            {
+                return s.Append(space, entity);
+            }
+
+            block.AppendEntity(entity);
+            return entity;
         }
 
         /// <summary>
@@ -1165,25 +1233,17 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Locates a DXF group code inside ACAD's <c>DSTYLE { ... }</c> override list, stepping in code/value pairs from
-        /// the opening brace so a <c>1070</c> override value (such as a <c>DIMDSEP</c> character of 280) is never
-        /// mistaken for a group code. Returns the index of the matching <c>1070</c> code entry (its value is at
-        /// <c>index + 1</c>), or <c>-1</c> when absent, and reports the brace indices <paramref name="open"/> and
-        /// <paramref name="close"/>.
+        /// Locates the opening and closing brace indices of ACAD's <c>DSTYLE { ... }</c> override block in
+        /// <paramref name="xdata"/>; returns false when absent.
         /// </summary>
-        internal static int FindDstyleOverride(
-            IReadOnlyList<DxfTypedValue> xdata,
-            int targetCode,
-            out int open,
-            out int close
-        )
+        internal static bool TryFindDstyleBlock(IReadOnlyList<DxfTypedValue> xdata, out int open, out int close)
         {
             open = -1;
             close = -1;
 
             if (xdata == null || xdata.Count == 0)
             {
-                return -1;
+                return false;
             }
 
             bool inAcad = false;
@@ -1212,40 +1272,83 @@ namespace OpenCAD2D
                 )
                 {
                     open = i + 1;
-                    int found = -1;
 
                     for (int j = open + 1; j < xdata.Count; j++)
                     {
-                        DxfTypedValue entry = xdata[j];
-
-                        if (entry.TypeCode == 1002 && entry.Value?.Trim() == "}")
+                        if (xdata[j].TypeCode == 1002 && xdata[j].Value?.Trim() == "}")
                         {
                             close = j;
-                            return found;
-                        }
-
-                        if (entry.TypeCode == 1070 && j + 1 < xdata.Count && xdata[j + 1].TypeCode != 1002)
-                        {
-                            if (
-                                found < 0
-                                && entry.Value != null
-                                && int.TryParse(
-                                    entry.Value.Trim(),
-                                    NumberStyles.Integer,
-                                    CultureInfo.InvariantCulture,
-                                    out int code
-                                )
-                                && code == targetCode
-                            )
-                            {
-                                found = j;
-                            }
-
-                            j++;
+                            break;
                         }
                     }
 
-                    return found;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Iterates the <c>(code, codeIndex)</c> pairs inside a <c>DSTYLE { ... }</c> block located by
+        /// <see cref="TryFindDstyleBlock"/>, stepping in code/value pairs so a <c>1070</c> value is never mistaken for a code.
+        /// </summary>
+        internal static IEnumerable<KeyValuePair<int, int>> DstyleOverrideEntries(
+            IReadOnlyList<DxfTypedValue> xdata,
+            int open,
+            int close
+        )
+        {
+            int end = close >= 0 ? close : xdata.Count;
+
+            for (int j = open + 1; j < end; j++)
+            {
+                DxfTypedValue entry = xdata[j];
+
+                if (entry.TypeCode == 1070 && j + 1 < end && xdata[j + 1].TypeCode != 1002)
+                {
+                    if (
+                        entry.Value != null
+                        && int.TryParse(
+                            entry.Value.Trim(),
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out int code
+                        )
+                    )
+                    {
+                        yield return new KeyValuePair<int, int>(code, j);
+                    }
+
+                    j++;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Locates a DXF group code inside ACAD's <c>DSTYLE { ... }</c> override list, stepping in code/value pairs from
+        /// the opening brace so a <c>1070</c> override value (such as a <c>DIMDSEP</c> character of 280) is never
+        /// mistaken for a group code. Returns the index of the matching <c>1070</c> code entry (its value is at
+        /// <c>index + 1</c>), or <c>-1</c> when absent, and reports the brace indices <paramref name="open"/> and
+        /// <paramref name="close"/>.
+        /// </summary>
+        internal static int FindDstyleOverride(
+            IReadOnlyList<DxfTypedValue> xdata,
+            int targetCode,
+            out int open,
+            out int close
+        )
+        {
+            if (!TryFindDstyleBlock(xdata, out open, out close))
+            {
+                return -1;
+            }
+
+            foreach (KeyValuePair<int, int> entry in DstyleOverrideEntries(xdata, open, close))
+            {
+                if (entry.Key == targetCode)
+                {
+                    return entry.Value;
                 }
             }
 

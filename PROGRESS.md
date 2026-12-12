@@ -503,6 +503,28 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     typed @x,y / @x,y,z / x,y,z / @d<a offsets; parked item (b) of int39) (+ review nits at merge: polar offset test).
     F3INT40A: build; unit 22448/22449; wpf 4998/5000; plugins 170 + 135; remote 484; pystubs 77; mcp 862; python 1880
     both runtimes; csharpier green. MERGED to main. Left: DIMARC text fit (int39 item (a)). Gemini weekly quota spent.
+  - (done, 2026-12-12) int41: da68 DIMARC text fit on a short arc, nit41 entmod notice timing + TT probe, audit68
+    annotative scaling and audit69 Visual LISP ActiveX/vlax turned into packages. Merged: da68, vx69a, nit41 (R5 parked:
+    PEDIT Open then Close in one command leaves the hatch disassociated; AutoCAD keeps it, ("R5-AFTER" 1 1)), vx69b,
+    an68b, vx69c, vx70m, an68a (r3), an68c (+ merge fix: ATTRIB paper orientation read from the original), ht70 (picked
+    vs Select-objects loops by the Derived flag only, as AutoCAD 2021), ghac69 (GeometryHelper 78339b6b: DWG read/write
+    of the 13 annotation scale context classes; Lib f010b2b7), System.Text.Json 10.0.16 (NU1903: CVE-2026-128145,
+    CVE-2026-136570), int41 seam fix (paper-orientation INSERT turns about its context position). Parked rows: a
+    model-space ATTDEF draws its default value where AutoCAD 2021 shows the tag (ANNORESET 10 = 312.5 vs 120.833,
+    .claude/tmp/an68bc-review-acad/p1.out.txt); Align/Fit TEXT made annotative where AutoCAD makes them non-annotative;
+    ANNOAUTOSCALE per space and frozen-in-viewport layers; LISP SUBR print names (lower case, separate aliases);
+    GeometryHelper: a hooked LEADER written to DWG keeps the DXF hook vertex so AutoCAD drops the hook (74/75) and
+    rebuilds its default context, and a multiline attribute context in R2018 comes back 2.45 higher (699.95 vs 697.5)
+    (.claude/tmp/ghac69-rv/r2/); AttributeAt scales a non-context attribute about the INSERT's position, not its context
+    position (unmeasured); THIRD-PARTY-NOTICES does not list System.Text.Json / Encodings.Web (MIT).
+  - (running, 2026-12-12) int42: audit70 script/command-line (12 rows) -> a70a, a70b; audit71 hyperlink/DWGPROPS/XDATA
+    (15 rows) -> a71oc (acc2), gha71a (G2), gha71b (GeometryHelper, queued).
+    Feedback .reports/feedback/geometryhelper.md (TeklaDrawing, 2026-12-12): core items -> ghfb (one <summary> per
+    type, 73 of 1072 types had several; GeoPolyline2.TryCreate). IfcConvert/TeklaConvert items wait for a later
+    package (need xBIM/Tekla to verify): null vs new IfcConvertOptions() defaults differ (IncludeAggregatedParts,
+    ApplyVoids; a change is BREAKING), no error when the xBIM engine is missing (IfcEngine.IsAvailable), an engine
+    loader (IfcEngineLoader.Register), GetIfcFilePath returns the revision file (display name), metadata and materials
+    by GlobalId, IfcPropertyValue.TypeName of empty values, progress/cancel on first read, GetIfcGuid in batches.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

@@ -189,7 +189,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ObjectScale_NothingAnnotativeSelected_SaysSoAndShowsNoDialog()
+        public void ObjectScale_NothingAnnotativeSelected_ExitsSilentlyAndShowsNoDialog()
         {
             using (var folder = new TestFolder())
             {
@@ -200,7 +200,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 Run(model, new[] { line.Handle });
 
-                Assert.Contains("No annotative objects found.", model.History);
+                Assert.False(model.IsCommandRunning);
+                Assert.DoesNotContain("No annotative objects found.", model.History);
             }
         }
 

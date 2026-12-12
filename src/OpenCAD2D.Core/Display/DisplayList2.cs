@@ -699,6 +699,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether an annotative object was met when the list was made, which a viewport of another scale draws model space again for.</summary>
         internal bool AnnotativeSeen { get; set; }
 
+        /// <summary>Gets or sets whether an annotative object with Match orientation to layout (<c>AcadAnnoPO</c>) was met when the list was made, which a twisted viewport draws model space again for.</summary>
+        internal bool PaperOrientationSeen { get; set; }
+
         /// <summary>The bit shared in <see cref="RunRecord.Layers"/> by every layer at index 63 or above.</summary>
         internal const ulong OverflowLayerBit = 1UL << 63;
 

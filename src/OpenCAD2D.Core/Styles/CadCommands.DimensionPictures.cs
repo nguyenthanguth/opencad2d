@@ -689,13 +689,29 @@ namespace OpenCAD2D
                 out _
             );
 
-            // Kept for the context of the scale this picture is drawn at, whose arc point depends on whether the words fit.
+            // Kept for Redraw and annotative scale contexts, whose arc point depends on whether the words fit.
             DxfMText words = picture?.OfType<DxfMText>().FirstOrDefault();
 
-            if (words != null)
+            if (words != null && sweep > 1E-12)
             {
+                double oneThirdAngle = from + sweep / 3.0;
+                double twoThirdsAngle = from + sweep * 2.0 / 3.0;
                 ArcFits.Remove(words);
-                ArcFits.Add(words, new ArcFit(vertex, from, sweep, outside));
+                ArcFits.Add(
+                    words,
+                    new ArcFit(
+                        new GeoPoint2(
+                            vertex.X + Math.Cos(oneThirdAngle) * radius,
+                            vertex.Y + Math.Sin(oneThirdAngle) * radius
+                        ),
+                        new GeoPoint2(
+                            vertex.X + Math.Cos(twoThirdsAngle) * radius,
+                            vertex.Y + Math.Sin(twoThirdsAngle) * radius
+                        ),
+                        outside,
+                        Math.Max(1E-6, radius * sweep * 1E-6)
+                    )
+                );
             }
 
             return picture;

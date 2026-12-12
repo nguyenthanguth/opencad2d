@@ -189,10 +189,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Builds a <see cref="DxfHatchLoop"/> from <paramref name="edges"/>, preserving any <see cref="CadEllipticArcEdge"/>
-        /// as an exact DXF <c>72 = 3</c> elliptic arc group in the loop's raw groups while keeping all other loops on the
-        /// standard <see cref="DxfHatchLoop"/> constructor.
+        /// as an exact DXF <c>72 = 3</c> elliptic arc group and supporting disconnected <see cref="DxfHatchLoopTypes.NotClosed"/>
+        /// edge loops in the loop's raw groups while keeping all other loops on the standard <see cref="DxfHatchLoop"/> constructor.
         /// </summary>
-        internal static DxfHatchLoop BuildEdgeLoop(DxfHatchLoopTypes type, IReadOnlyList<object> edges)
+        internal static DxfHatchLoop BuildEdgeLoop(
+            DxfHatchLoopTypes type,
+            IReadOnlyList<object> edges,
+            GeoVector3? normal = null,
+            double elevation = 0.0
+        )
         {
             bool hasEllipticArc = false;
 
@@ -205,18 +210,23 @@ namespace OpenCAD2D
                 }
             }
 
-            if (!hasEllipticArc)
+            bool disconnectedOpen = (type & DxfHatchLoopTypes.NotClosed) != 0 && edges.Count > 1;
+
+            if (!hasEllipticArc && !disconnectedOpen)
             {
                 return new DxfHatchLoop(type, edges);
             }
 
+            GeoVector3 loopNormal = normal ?? GeoVector3.ZAxis;
             DxfHatchLoopTypes cleanType = type & ~DxfHatchLoopTypes.Polyline;
             var curves = new List<object>(edges.Count);
             var groups = new List<KeyValuePair<int, string>>
             {
                 new KeyValuePair<int, string>(92, ((int)cleanType).ToString(CultureInfo.InvariantCulture)),
-                new KeyValuePair<int, string>(93, edges.Count.ToString(CultureInfo.InvariantCulture)),
+                new KeyValuePair<int, string>(93, "0"),
             };
+            var tmp = new DxfHatch { Normal = loopNormal, Elevation = elevation };
+            int edgeCount = 0;
 
             foreach (object edge in edges)
             {
@@ -224,11 +234,17 @@ namespace OpenCAD2D
                 {
                     curves.Add(ellArc.ToGeoSpline3());
                     groups.AddRange(ellArc.ToHatchGroups());
+                    edgeCount++;
                     continue;
                 }
 
                 curves.Add(edge);
-                var tmp = new DxfHatch();
+
+                if (tmp.NumberOfLoops > 0)
+                {
+                    tmp.RemoveLoopAt(0);
+                }
+
                 tmp.AppendLoop(new DxfHatchLoop(DxfHatchLoopTypes.NotClosed, new[] { edge }));
                 DxfHatchLoop encoded = tmp.GetLoopAt(0);
                 List<KeyValuePair<int, string>> raw = encoded.Groups;
@@ -249,13 +265,19 @@ namespace OpenCAD2D
                 {
                     for (int i = start; i < end; i++)
                     {
+                        if (raw[i].Key == 72)
+                        {
+                            edgeCount++;
+                        }
+
                         groups.Add(raw[i]);
                     }
                 }
             }
 
+            groups[1] = new KeyValuePair<int, string>(93, edgeCount.ToString(CultureInfo.InvariantCulture));
             groups.Add(new KeyValuePair<int, string>(97, "0"));
-            return new DxfHatchLoop(cleanType, null, curves.AsReadOnly(), groups, GeoVector3.ZAxis, 0.0);
+            return new DxfHatchLoop(cleanType, null, curves.AsReadOnly(), groups, loopNormal, elevation);
         }
 
         /// <summary>

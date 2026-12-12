@@ -330,5 +330,289 @@ namespace OpenCAD2D.UnitTest
 
             Near(Offset(wordsX, wordsY), Words(dimension), 1E-3);
         }
+
+        [Theory]
+        [InlineData(0.18, 0, 3, 15.0324, 13.1919, 14.1421, 14.1421, 13.5857, 14.0686)]
+        [InlineData(2.5, 0, 3, 13.1919, 15.0324, 26.7578, 10.9779, 19.0301, 9.9568)]
+        [InlineData(5.0, 0, 3, 13.1919, 15.0324, 36.5277, 10.9779, 21.0724, 8.9356)]
+        [InlineData(2.5, 1, 3, 13.1919, 15.0324, 26.7578, 12.3444, 19.0301, 11.3232)]
+        [InlineData(5.0, 1, 3, 13.1919, 15.0324, 36.5277, 13.6208, 21.0724, 11.5785)]
+        [InlineData(2.5, 0, 0, 13.1919, 15.0324, 26.8559, 10.827, 19.1282, 9.8059)]
+        [InlineData(2.5, 0, 1, 13.1919, 15.0324, 26.8559, 10.827, 19.1282, 9.8059)]
+        [InlineData(2.5, 0, 2, 13.1919, 15.0324, 26.7578, 10.9779, 19.0301, 9.9568)]
+        public void ShortArcThirtyDegrees_StandardStyle_MatchesAutoCadGroups10And11AndArcSymbol(
+            double dimtxt,
+            int dimtad,
+            int dimatfit,
+            double arcX,
+            double arcY,
+            double textX,
+            double textY,
+            double symX,
+            double symY
+        )
+        {
+            // AutoCAD 2021 (Standard in arial.ttf, DIMTMOVE=0): arc r=15, 30..60 deg, dim arc r=20.
+            CadDocument document = Styled(s =>
+            {
+                s.Dimtxt = dimtxt;
+                s.Dimtad = dimtad;
+                s.Dimatfit = dimatfit;
+                s.Dimtmove = 0;
+            });
+            DxfArcDimension dimension = Dimension(document, 15.0, 30.0, 30.0, 20.0);
+            DxfArc symbol = dimension
+                .DimBlock.OfType<DxfArc>()
+                .Single(a => !a.IsErased && Math.Abs(a.Radius - 20.0) > 1E-3);
+
+            Near(Offset(arcX, arcY), dimension.ArcPoint, 2E-2);
+            Near(Offset(textX, textY), dimension.TextPosition, 5E-2);
+            Near(Offset(textX, textY), Words(dimension), 5E-2);
+            Near(Offset(symX, symY), symbol.Center, 5E-2);
+        }
+
+        [Theory]
+        [InlineData(2.5, 1, 3, 13.1919, 15.0324, 21.5141, 6.4616, 17.6369, 11.5099)]
+        [InlineData(5.0, 1, 3, 13.1919, 15.0324, 24.3125, 4.2337, 16.5582, 14.3304)]
+        [InlineData(2.5, 0, 3, 13.1919, 15.0324, 19.6125, 5.5077, 15.7354, 10.556)]
+        [InlineData(5.0, 0, 3, 13.1919, 15.0324, 21.068, 2.6062, 13.3138, 12.7029)]
+        [InlineData(2.5, 1, 0, 13.1919, 15.0324, 22.1539, 3.7162, 18.9396, 9.2103)]
+        [InlineData(2.5, 1, 1, 13.1919, 15.0324, 22.1539, 3.7162, 18.9396, 9.2103)]
+        [InlineData(2.5, 1, 2, 13.1919, 15.0324, 21.5141, 6.4616, 17.6369, 11.5099)]
+        [InlineData(5.0, 1, 0, 13.1919, 15.0324, 24.6513, 1.1554, 18.2226, 12.1437)]
+        [InlineData(5.0, 1, 1, 13.1919, 15.0324, 24.6513, 1.1554, 18.2226, 12.1437)]
+        [InlineData(5.0, 1, 2, 13.1919, 15.0324, 24.3125, 4.2337, 16.5582, 14.3304)]
+        public void ShortArcThirtyDegrees_Iso25Style_MatchesAutoCadGroups10And11AndArcSymbol(
+            double dimtxt,
+            int dimtad,
+            int dimatfit,
+            double arcX,
+            double arcY,
+            double textX,
+            double textY,
+            double symX,
+            double symY
+        )
+        {
+            // AutoCAD 2021 (ISO-25 in arial.ttf, DIMTMOVE=0): arc r=15, 30..60 deg, dim arc r=20.
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            DxfDimStyleTableRecord iso = document.Database.DimStyleTable["ISO-25"];
+            iso.Dimtxt = dimtxt;
+            iso.Dimtad = dimtad;
+            iso.Dimatfit = dimatfit;
+            iso.Dimtmove = 0;
+            document.Database.SetDimstyleData(iso);
+            DxfArcDimension dimension = Dimension(document, 15.0, 30.0, 30.0, 20.0);
+            DxfArc symbol = dimension
+                .DimBlock.OfType<DxfArc>()
+                .Single(a => !a.IsErased && Math.Abs(a.Radius - 20.0) > 1E-3);
+
+            Near(Offset(arcX, arcY), dimension.ArcPoint, 2E-2);
+            Near(Offset(textX, textY), dimension.TextPosition, 5E-2);
+            Near(Offset(textX, textY), Words(dimension), 5E-2);
+            Near(Offset(symX, symY), symbol.Center, 5E-2);
+        }
+
+        [Fact]
+        public void ShortArcThirtyDegrees_DimStyleApplyAndDimOverride_UpdateGroups10And11_AsAutoCad()
+        {
+            // AutoCAD 2021 (Standard in arial.ttf): arc r=15, 30..60 deg, dim arc r=20.
+            // Created at DIMTXT=0.18 (fits inside: 10=(15.0324,13.1919), 11=(14.1421,14.1421));
+            // -DIMSTYLE Apply with DIMTXT=5.0 moves 10 to 2/3 (13.1919,15.0324) and 11 outside (36.5277,10.9779);
+            // Apply back to 0.18 restores 10 to 1/3 and 11 inside; DIMOVERRIDE DIMTXT 5.0 / Clear does the same.
+            CadDocument document = Arial();
+            CadCommandSession session = Session(document);
+            DxfArcDimension created = Dimension(document, 15.0, 30.0, 30.0, 20.0);
+            string handle = created.Handle;
+
+            Near(Offset(15.0324, 13.1919), created.ArcPoint, 2E-2);
+            Near(Offset(14.1421, 14.1421), created.TextPosition, 2E-2);
+
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG5");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            DxfArcDimension big = Entity<DxfArcDimension>(document, handle);
+            Near(Offset(13.1919, 15.0324), big.ArcPoint, 2E-2);
+            Near(Offset(36.5277, 10.9779), big.TextPosition, 5E-2);
+
+            Run(session, "-DIMSTYLE", "R", "Standard");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            DxfArcDimension small = Entity<DxfArcDimension>(document, handle);
+            Near(Offset(15.0324, 13.1919), small.ArcPoint, 2E-2);
+            Near(Offset(14.1421, 14.1421), small.TextPosition, 2E-2);
+
+            Run(session, "DIMOVERRIDE", "DIMTXT", "5", Enter, new[] { handle }, Enter);
+            DxfArcDimension over = Entity<DxfArcDimension>(document, handle);
+            Near(Offset(13.1919, 15.0324), over.ArcPoint, 2E-2);
+            Near(Offset(36.5277, 10.9779), over.TextPosition, 5E-2);
+
+            Run(session, "DIMOVERRIDE", "C", new[] { handle }, Enter);
+            DxfArcDimension cleared = Entity<DxfArcDimension>(document, handle);
+            Near(Offset(15.0324, 13.1919), cleared.ArcPoint, 2E-2);
+            Near(Offset(14.1421, 14.1421), cleared.TextPosition, 2E-2);
+        }
+
+        [Fact]
+        public void Semicircle_Iso25DimStyleApplyToDimtxt7_MovesGroup10To120DegAndGroup11Outside_AsAutoCad()
+        {
+            // AutoCAD 2021 (ISO-25 in arial.ttf): arc r=10, 0..180 deg, dim arc r=15.
+            // DIMTXT=2.5 -> fits inside: 10=(7.5, 12.9904) (60 deg), 11=(0, 17.1274).
+            // -DIMSTYLE Apply DIMTXT=5.0 -> still fits: 10=(7.5, 12.9904) (60 deg), 11=(0, 18.6298).
+            // -DIMSTYLE Apply DIMTXT=7.0 -> overflows: 10=(-7.5, 12.9904) (120 deg), 11=(17.4972, -15.5191).
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "metric.dxf");
+            CadCommandSession session = Session(document);
+            DxfArcDimension created = Dimension(document, 10.0, 0.0, 180.0, 15.0);
+            string handle = created.Handle;
+
+            Near(Offset(7.5, 12.9904), created.ArcPoint, 1E-3);
+            Near(Offset(0.0, 17.1274), created.TextPosition, 5E-2);
+
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "ISO50");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            DxfArcDimension five = Entity<DxfArcDimension>(document, handle);
+            Near(Offset(7.5, 12.9904), five.ArcPoint, 1E-3);
+            Near(Offset(0.0, 18.6298), five.TextPosition, 5E-2);
+
+            Run(session, "DIMTXT", "7", "-DIMSTYLE", "S", "ISO70");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            DxfArcDimension seven = Entity<DxfArcDimension>(document, handle);
+            Near(Offset(-7.5, 12.9904), seven.ArcPoint, 1E-3);
+            Near(Offset(17.4972, -15.5191), seven.TextPosition, 5E-2);
+        }
+
+        [Theory]
+        [InlineData(2.5, 0.18, 0, true, false, 2, true)]
+        [InlineData(2.5, 0.18, 0, true, true, 2, true)]
+        [InlineData(2.5, 2.5, 0, true, false, 2, false)]
+        [InlineData(2.5, 2.5, 0, true, true, 0, false)]
+        [InlineData(2.5, 4.5, 0, true, false, 2, false)]
+        [InlineData(2.5, 4.5, 0, true, true, 0, false)]
+        [InlineData(0.18, 4.5, 0, true, false, 2, false)]
+        [InlineData(0.18, 4.5, 0, true, true, 0, false)]
+        [InlineData(2.5, 0.18, 1, true, false, 2, true)]
+        [InlineData(2.5, 0.18, 1, true, true, 2, true)]
+        [InlineData(2.5, 2.5, 1, true, false, 2, false)]
+        [InlineData(2.5, 2.5, 1, true, true, 0, false)]
+        [InlineData(2.5, 2.5, 1, false, false, 2, true)]
+        [InlineData(2.5, 2.5, 1, false, true, 2, true)]
+        [InlineData(2.5, 4.5, 1, false, false, 2, true)]
+        [InlineData(2.5, 4.5, 1, false, true, 0, false)]
+        [InlineData(2.5, 0.18, 0, false, false, 2, false)]
+        [InlineData(2.5, 0.18, 0, false, true, 0, false)]
+        public void ShortArcThirtyDegrees_DimtixAndDimsoxd_MatchAutoCadArrowPlacementAndSuppression(
+            double dimtxt,
+            double dimasz,
+            int dimtad,
+            bool level,
+            bool dimsoxd,
+            int expectedArrows,
+            bool arrowsInside
+        )
+        {
+            // AutoCAD 2021 (Standard in arial.ttf, DIMTIX=1): arc r=15, 30..60 deg, dim r=20 (chord ~7.76).
+            // Arrows stay inside unless they fail to fit (2*DIMASZ > room) or the on-arc text break cuts into them;
+            // DIMSOXD=1 suppresses arrows only when they are pushed outside.
+            CadDocument document = Styled(s =>
+            {
+                s.Dimtxt = dimtxt;
+                s.Dimasz = dimasz;
+                s.Dimtad = dimtad;
+                s.Dimtih = level;
+                s.Dimtoh = level;
+                s.Dimatfit = 3;
+                s.Dimtix = true;
+                s.Dimsoxd = dimsoxd;
+            });
+            DxfArcDimension dimension = Dimension(document, 15.0, 30.0, 30.0, 20.0);
+            var solids = dimension.DimBlock.OfType<DxfSolid>().Where(s => !s.IsErased).ToList();
+            var dimArcs = dimension
+                .DimBlock.OfType<DxfArc>()
+                .Where(a => !a.IsErased && Math.Abs(a.Radius - 20.0) < 1E-3)
+                .ToList();
+
+            Near(Offset(15.0324, 13.1919), dimension.ArcPoint, 2E-2);
+            Assert.Equal(expectedArrows, solids.Count);
+
+            if (expectedArrows == 0)
+            {
+                Assert.Empty(dimArcs);
+            }
+            else if (arrowsInside)
+            {
+                Assert.All(dimArcs, a =>
+                {
+                    double startDeg = a.StartAngle * 180.0 / Math.PI;
+                    Assert.InRange(startDeg, 33.8, 56.2);
+                });
+            }
+            else
+            {
+                Assert.Contains(dimArcs, a => a.StartAngle * 180.0 / Math.PI < 33.8);
+                Assert.Contains(dimArcs, a => a.EndAngle * 180.0 / Math.PI > 56.2);
+            }
+        }
+
+        [Fact]
+        public void ShortArcThirtyDegrees_DimteditJustificationAndManualMove_UpdateOrPreserveGroup10_AsAutoCad()
+        {
+            // AutoCAD 2021 (Standard in arial.ttf): arc r=15, 30..60 deg, dim r=20, DIMTXT=0.18.
+            // DIMTEDIT Left moves 10 to 2/3 (13.1919, 15.0324); Right/Center restores 1/3 (15.0324, 13.1919).
+            // After moving text manually to (18, 18), -DIMSTYLE Apply BIG5 (DIMTXT=5.0) keeps 10 and 11 unchanged.
+            CadDocument document = Arial();
+            CadCommandSession session = Session(document);
+            DxfArcDimension created = Dimension(document, 15.0, 30.0, 30.0, 20.0);
+            string handle = created.Handle;
+
+            Run(session, "DIMTEDIT", new[] { handle }, "L");
+            Near(Offset(13.1919, 15.0324), Entity<DxfArcDimension>(document, handle).ArcPoint, 2E-2);
+
+            Run(session, "DIMTEDIT", new[] { handle }, "R");
+            Near(Offset(15.0324, 13.1919), Entity<DxfArcDimension>(document, handle).ArcPoint, 2E-2);
+
+            Run(session, "DIMTEDIT", new[] { handle }, "C");
+            Near(Offset(15.0324, 13.1919), Entity<DxfArcDimension>(document, handle).ArcPoint, 2E-2);
+
+            Run(session, "DIMTEDIT", new[] { handle }, P(118, 118));
+            DxfArcDimension moved = Entity<DxfArcDimension>(document, handle);
+            GeoPoint3 arcAfterMove = moved.ArcPoint;
+            Near(Offset(18.0, 18.0), moved.TextPosition, 1E-3);
+
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG5");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            DxfArcDimension afterApply = Entity<DxfArcDimension>(document, handle);
+            Near(arcAfterMove, afterApply.ArcPoint, 1E-6);
+            Near(Offset(18.0, 18.0), afterApply.TextPosition, 1E-3);
+            // The block's words stay where they were moved: AutoCAD writes MTEXT 10=(18, 18) from the centre after the Apply.
+            Near(Offset(18.0, 18.0), Words(afterApply), 1E-2);
+        }
+
+        [Fact]
+        public void ShortArcThirtyDegrees_DimAngularApply_UpdatesGroup10BetweenOneThirdAndTwoThirds_AsAutoCad()
+        {
+            // AutoCAD 2021 (Standard in arial.ttf): DIMANGULAR on arc r=15, 30..60 deg, dim r=20.
+            // DIMTXT=0.18 -> 10=(15.3209, 12.8558) (40 deg), 11=(14.1421, 14.1421).
+            // -DIMSTYLE Apply DIMTXT=5.0 -> 10=(12.8558, 15.3209) (50 deg), 11=(22.5826, 9.8437).
+            // -DIMSTYLE Apply back to 0.18 -> 10=(15.3209, 12.8558), 11=(14.1421, 14.1421).
+            CadDocument document = Arial();
+            CadCommandSession session = Session(document);
+            Run(session, "ARC", "C", P(100, 100), Polar(100, 100, 15.0, 30.0), "A", "30");
+            Run(session, "DIMANGULAR", Polar(100, 100, 15.0, 45.0), Polar(100, 100, 20.0, 45.0));
+            DxfPoint3AngularDimension ang = Assert.Single(All<DxfPoint3AngularDimension>(document.ModelSpace));
+            string handle = ang.Handle;
+
+            Near(Offset(15.3209, 12.8558), ang.ArcPoint, 1E-3);
+            Near(Offset(14.1421, 14.1421), ang.TextPosition, 1E-3);
+
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG5");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            ang = Entity<DxfPoint3AngularDimension>(document, handle);
+            Near(Offset(12.8558, 15.3209), ang.ArcPoint, 1E-3);
+            Near(Offset(22.5826, 9.8437), ang.TextPosition, 5E-2);
+
+            Run(session, "-DIMSTYLE", "R", "Standard");
+            Run(session, "-DIMSTYLE", "A", new[] { handle }, Enter);
+            ang = Entity<DxfPoint3AngularDimension>(document, handle);
+            Near(Offset(15.3209, 12.8558), ang.ArcPoint, 1E-3);
+            Near(Offset(14.1421, 14.1421), ang.TextPosition, 1E-3);
+        }
     }
 }

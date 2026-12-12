@@ -562,9 +562,7 @@ namespace OpenCAD2D
 
                 if (match != hasMatch)
                 {
-                    style.XData = match
-                        ? new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") }
-                        : new[] { new DxfTypedValue(1001, "AcadAnnoPO") };
+                    CadCommands.SetPaperOrientation(style, match);
                 }
             }
         }

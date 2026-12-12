@@ -879,6 +879,20 @@ namespace OpenCAD2D
                     }
 
                     yield break;
+                case DxfLeader leader:
+                    foreach (string line in ListedLeader(c, leader))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
+                case DxfMLeader mleader:
+                    foreach (string line in ListedMLeader(c, mleader))
+                    {
+                        yield return line;
+                    }
+
+                    yield break;
             }
 
             foreach (
@@ -1375,8 +1389,20 @@ namespace OpenCAD2D
                 fontFile = "txt";
             }
 
+            bool annotative = text.Annotative == DxfAnnotativeStates.True;
             yield return "             Style = \"" + styleName + "\"";
-            yield return "        Annotative: " + (text.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+            yield return "        Annotative: " + (annotative ? "Yes" : "No");
+
+            if (annotative)
+            {
+                DxfAnnotationScale active = CadProperties.ActiveAnnotationScale(c.Database, text);
+
+                if (active != null)
+                {
+                    yield return "  Annotative scale:  " + active.Name;
+                }
+            }
+
             yield return "             Font file = " + fontFile;
 
             foreach (string ptLine in ListedTextPoints(c, text))
@@ -1384,9 +1410,33 @@ namespace OpenCAD2D
                 yield return ptLine;
             }
 
-            yield return "            height " + c.FormatLength(text.Height).PadLeft(9);
+            if (
+                annotative
+                && CadProperties.TryAnnotativeTextHeights(
+                    c.Database,
+                    text,
+                    out double paperHeight,
+                    out double modelHeight,
+                    out _,
+                    out _
+                )
+            )
+            {
+                yield return " paper text height " + c.FormatLength(paperHeight).PadLeft(9);
+                yield return " model text height " + c.FormatLength(modelHeight).PadLeft(9);
+            }
+            else
+            {
+                yield return "            height " + c.FormatLength(text.Height).PadLeft(9);
+            }
 
-            if (text is DxfAttributeReference attr)
+            if (text is DxfAttributeDefinition attdef)
+            {
+                yield return "           default " + (attdef.TextString ?? string.Empty);
+                yield return "            prompt " + (attdef.Prompt ?? string.Empty);
+                yield return "               tag " + (attdef.Tag ?? string.Empty);
+            }
+            else if (text is DxfAttributeReference attr)
             {
                 yield return "             value " + (attr.TextString ?? string.Empty);
                 yield return "               tag " + (attr.Tag ?? string.Empty);
@@ -1401,9 +1451,25 @@ namespace OpenCAD2D
             yield return "             width scale factor " + FixedScalar(c, text.WidthFactor).PadLeft(9);
             yield return "         obliquing angle " + c.FormatAngle(c.Session.CountAngle(text.Oblique)).PadLeft(6);
 
-            if (text is DxfAttributeReference attrFlags)
+            if (text is DxfAttributeDefinition attdefFlags)
             {
-                yield return "             flags " + AttributeFlagsText(attrFlags);
+                yield return "             flags "
+                    + AttributeFlagsText(
+                        attdefFlags.Invisible,
+                        attdefFlags.Constant,
+                        attdefFlags.Verifiable,
+                        attdefFlags.Preset
+                    );
+            }
+            else if (text is DxfAttributeReference attrFlags)
+            {
+                yield return "             flags "
+                    + AttributeFlagsText(
+                        attrFlags.Invisible,
+                        attrFlags.IsConstant,
+                        attrFlags.IsVerifiable,
+                        attrFlags.IsPreset
+                    );
             }
 
             yield return "        generation " + TextGenerationText(text);
@@ -1464,26 +1530,26 @@ namespace OpenCAD2D
             yield return label.PadLeft(24) + ", " + At(c, point);
         }
 
-        private static string AttributeFlagsText(DxfAttributeReference attr)
+        private static string AttributeFlagsText(bool invisible, bool constant, bool verifiable, bool preset)
         {
             var flags = new List<string>();
 
-            if (attr.Invisible)
+            if (invisible)
             {
                 flags.Add("invisible");
             }
 
-            if (attr.IsConstant)
+            if (constant)
             {
                 flags.Add("constant");
             }
 
-            if (attr.IsVerifiable)
+            if (verifiable)
             {
                 flags.Add("verify");
             }
 
-            if (attr.IsPreset)
+            if (preset)
             {
                 flags.Add("preset");
             }
@@ -1514,18 +1580,56 @@ namespace OpenCAD2D
         private static IEnumerable<string> ListedMText(CadCommandContext c, DxfMText mtext)
         {
             string styleName = string.IsNullOrEmpty(mtext.TextStyleName) ? "Standard" : mtext.TextStyleName;
+            bool annotative = mtext.Annotative == DxfAnnotativeStates.True;
             yield return "             Style = \"" + styleName + "\"";
-            yield return "        Annotative: " + (mtext.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+            yield return "        Annotative: " + (annotative ? "Yes" : "No");
+
+            if (annotative)
+            {
+                DxfAnnotationScale active = CadProperties.ActiveAnnotationScale(c.Database, mtext);
+
+                if (active != null)
+                {
+                    yield return "  Annotative scale:  " + active.Name;
+                }
+            }
+
             yield return "Location:        " + At(c, mtext.Location);
             yield return "Width:           " + c.FormatLength(mtext.Width).PadLeft(9);
             yield return "Normal:          " + AtVector(c, mtext.Normal);
             yield return "Rotation:        "
                 + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(mtext.Rotation))).PadLeft(9);
-            yield return "Text height:     " + c.FormatLength(mtext.TextHeight).PadLeft(9);
+
+            double spacingBaseHeight = mtext.TextHeight;
+            double spacingRatio = 1.0;
+
+            if (
+                annotative
+                && CadProperties.TryAnnotativeTextHeights(
+                    c.Database,
+                    mtext,
+                    out double paperHeight,
+                    out double modelHeight,
+                    out _,
+                    out double shownRatio
+                )
+            )
+            {
+                spacingBaseHeight = paperHeight;
+                spacingRatio = shownRatio;
+                yield return "Paper text height:     " + c.FormatLength(paperHeight).PadLeft(9);
+                yield return "Model text height:     " + c.FormatLength(modelHeight).PadLeft(9);
+            }
+            else
+            {
+                yield return "Text height:     " + c.FormatLength(mtext.TextHeight).PadLeft(9);
+            }
 
             double factor = mtext.LineSpacingFactor > 0.0 ? mtext.LineSpacingFactor : 1.0;
             double distance =
-                mtext.LineSpaceDistance > 0.0 ? mtext.LineSpaceDistance : factor * mtext.TextHeight * 5.0 / 3.0;
+                mtext.LineSpaceDistance > 0.0
+                    ? (annotative ? mtext.LineSpaceDistance * spacingRatio : mtext.LineSpaceDistance)
+                    : factor * spacingBaseHeight * 5.0 / 3.0;
             string spacingKind = mtext.LineSpacingStyle == DxfLineSpacingStyle.Exactly ? "Exactly" : "Multiple";
             string factorText = factor.ToString("0.####", CultureInfo.InvariantCulture);
             yield return "Line spacing:    "
@@ -1655,17 +1759,45 @@ namespace OpenCAD2D
             CadSpace space
         )
         {
+            bool annotative = reference.Annotative == DxfAnnotativeStates.True;
+            DxfAnnotationScale active = annotative ? CadProperties.ActiveAnnotationScale(c.Database, reference) : null;
             yield return "       Block Name: \"" + reference.Name + "\"";
+
+            if (annotative)
+            {
+                yield return "        Annotative: Yes";
+
+                if (active != null)
+                {
+                    yield return "  Annotative scale:  " + active.Name;
+                }
+            }
+
+            GeoVector3 scales = reference.ScaleFactors;
+
+            if (annotative && active != null && active.Scale > 0.0)
+            {
+                reference.TryInsertFactorAt(active, true, out double insertFactor);
+                double paperFactor =
+                    (insertFactor > 0.0 && !double.IsInfinity(insertFactor) ? insertFactor : 1.0) * active.Scale;
+                scales = new GeoVector3(scales.X * paperFactor, scales.Y * paperFactor, scales.Z * paperFactor);
+            }
+
             yield return "                at point, " + At(c, reference.Position);
-            yield return "   X scale factor: " + FixedScalar(c, reference.ScaleFactors.X).PadLeft(9);
-            yield return "   Y scale factor: " + FixedScalar(c, reference.ScaleFactors.Y).PadLeft(9);
+            yield return "   X scale factor: " + FixedScalar(c, scales.X).PadLeft(9);
+            yield return "   Y scale factor: " + FixedScalar(c, scales.Y).PadLeft(9);
             yield return "   rotation angle: "
                 + c.FormatAngle(c.Session.CountAngle(c.Session.Ucs.AngleToUcs(reference.Rotation))).PadLeft(6);
-            yield return "   Z scale factor: " + FixedScalar(c, reference.ScaleFactors.Z).PadLeft(9);
+            yield return "   Z scale factor: " + FixedScalar(c, scales.Z).PadLeft(9);
 
             DxfBlockTableRecord record = reference.DynamicBlockTableRecord ?? reference.BlockTableRecord;
-            yield return "         InsUnits: " + UnitName(reference.BlockUnit);
-            yield return "  Unit conversion: " + FixedScalar(c, reference.UnitFactor).PadLeft(9);
+
+            if (!annotative)
+            {
+                yield return "         InsUnits: " + UnitName(reference.BlockUnit);
+                yield return "  Unit conversion: " + FixedScalar(c, reference.UnitFactor).PadLeft(9);
+            }
+
             yield return "  Scale uniformly: "
                 + (record != null && record.BlockScaling == DxfBlockScaling.Uniform ? "Yes" : "No");
             yield return "  Allow exploding: " + (record == null || record.Explodable ? "Yes" : "No");
@@ -1709,7 +1841,7 @@ namespace OpenCAD2D
             yield return "                            Scale relative to Paper space: "
                 + FixedScalar(c, viewport.CustomScale).PadLeft(9)
                 + "xp";
-            string annoScale = CadAnnotationScale.MatchScaleName(c.Database, viewport.CustomScale)
+            string annoScale = CadAnnotationScale.ViewportScaleName(c.Database, viewport)
                 ?? CadViewports.ScaleName(viewport.CustomScale);
             yield return "                            Annotation Scale: " + annoScale;
 
@@ -2043,7 +2175,189 @@ namespace OpenCAD2D
                 yield return line;
             }
 
-            yield return "Annotative: " + (dimension.Annotative == DxfAnnotativeStates.True ? "Yes" : "No");
+            bool annotative = dimension.Annotative == DxfAnnotativeStates.True;
+            yield return "Annotative: " + (annotative ? "Yes" : "No");
+
+            if (annotative)
+            {
+                DxfAnnotationScale active = CadProperties.ActiveAnnotationScale(c.Database, dimension);
+
+                if (active != null)
+                {
+                    yield return "Annotative scale: " + active.Name;
+                }
+            }
+        }
+
+        /// <summary>Formats a LEADER for LIST / DBLIST matching AutoCAD 2021's exact output.</summary>
+        private static IEnumerable<string> ListedLeader(CadCommandContext c, DxfLeader leader)
+        {
+            yield return "associative: no";
+            yield return "Normal:               " + AtVector(c, leader.Normal);
+            yield return "Horizontal direction: " + AtVector(c, LeaderHorizontalDirection(leader));
+
+            int count = leader.NumVertices;
+
+            for (int i = 0; i < count; i++)
+            {
+                yield return "Vertex:        " + At(c, leader.VertexAt(i));
+            }
+
+            yield return "Hook Line: " + (leader.HasHookLine ? "On" : "Off");
+            yield return "Arrow:     " + (leader.HasArrowHead ? "On" : "Off");
+            yield return "Path type: " + (leader.IsSplined ? "Spline" : "Straight");
+
+            DxfEntity annotation = leader.Annotation;
+
+            if (annotation != null && !annotation.IsErased)
+            {
+                yield return "Associated to:   "
+                    + ListedKind(annotation)
+                    + "    Handle = "
+                    + (annotation.Handle ?? string.Empty).ToUpperInvariant();
+            }
+
+            string styleName = string.IsNullOrEmpty(leader.DimensionStyleName) ? "Standard" : leader.DimensionStyleName;
+            yield return "dimension style: \"" + styleName + "\"";
+
+            foreach (string line in ListedLeaderOverrides(c, leader))
+            {
+                yield return line;
+            }
+
+            bool annotative = leader.Annotative == DxfAnnotativeStates.True;
+            yield return "        Annotative: " + (annotative ? "Yes" : "No");
+
+            if (annotative)
+            {
+                DxfAnnotationScale active = CadProperties.ActiveAnnotationScale(c.Database, leader);
+
+                if (active != null)
+                {
+                    yield return "  Annotative scale:  " + active.Name;
+                }
+            }
+        }
+
+        private static GeoVector3 LeaderHorizontalDirection(DxfLeader leader)
+        {
+            double x = 1.0;
+            double y = 0.0;
+            double z = 0.0;
+            bool found = false;
+
+            if (leader.Item != null)
+            {
+                foreach (DxfTypedValue group in leader.Item.File.ObjectGroupsOf(leader.Item))
+                {
+                    if (
+                        group.TypeCode == 211
+                        && double.TryParse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double gx)
+                    )
+                    {
+                        x = gx;
+                        found = true;
+                    }
+                    else if (
+                        group.TypeCode == 221
+                        && double.TryParse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double gy)
+                    )
+                    {
+                        y = gy;
+                        found = true;
+                    }
+                    else if (
+                        group.TypeCode == 231
+                        && double.TryParse(group.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double gz)
+                    )
+                    {
+                        z = gz;
+                        found = true;
+                    }
+                }
+            }
+
+            return found ? new GeoVector3(x, y, z) : GeoVector3.XAxis;
+        }
+
+        private static IEnumerable<string> ListedLeaderOverrides(CadCommandContext c, DxfLeader leader)
+        {
+            IReadOnlyList<DxfTypedValue> xdata = leader.GetXDataForApplication("ACAD");
+
+            if (!TryFindDstyleBlock(xdata, out int open, out int close))
+            {
+                yield break;
+            }
+
+            var lines = new List<KeyValuePair<string, string>>();
+
+            foreach (KeyValuePair<int, int> entry in DstyleOverrideEntries(xdata, open, close))
+            {
+                string raw = xdata[entry.Value + 1].Value;
+                DxfDimVariable variable = DxfDimVariable.OfCode(entry.Key, false);
+
+                if (variable != null)
+                {
+                    object value = variable.IsReference
+                        ? DxfDimStyleTableRecord.Resolve(leader.Item.File, variable, raw)
+                        : variable.FromOverride(raw);
+                    lines.Add(
+                        new KeyValuePair<string, string>(
+                            DimVariableDisplayName(variable),
+                            Overridden(c, variable, value)
+                        )
+                    );
+                }
+            }
+
+            foreach (string line in FormatOverrideLines(lines))
+            {
+                yield return line;
+            }
+        }
+
+        /// <summary>Formats a MULTILEADER for LIST / DBLIST matching AutoCAD 2021's exact output.</summary>
+        private static IEnumerable<string> ListedMLeader(CadCommandContext c, DxfMLeader mleader)
+        {
+            yield return "Leader Type:        " + mleader.LeaderLineType;
+            yield return "Content Type:       " + mleader.ContentType;
+            yield return "Landing:            " + (mleader.EnableLanding ? "ON" : "OFF");
+
+            foreach (int leaderIndex in mleader.GetLeaderIndexes())
+            {
+                yield return "Leader Number:      " + leaderIndex.ToString(CultureInfo.InvariantCulture);
+
+                foreach (int lineIndex in mleader.GetLeaderLineIndexes(leaderIndex))
+                {
+                    int vertexCount = mleader.VerticesCount(lineIndex);
+
+                    for (int i = 0; i < vertexCount; i++)
+                    {
+                        GeoPoint3 p = ToUcs(c, mleader.GetVertex(lineIndex, i));
+                        yield return "Vertex:             X = "
+                            + c.FormatLength(p.X).PadLeft(9)
+                            + ", Y = "
+                            + c.FormatLength(p.Y).PadLeft(9)
+                            + ", Z = "
+                            + c.FormatLength(p.Z).PadLeft(9);
+                    }
+                }
+            }
+
+            string styleName = string.IsNullOrEmpty(mleader.MLeaderStyle) ? "Standard" : mleader.MLeaderStyle;
+            yield return "Multileader style:  " + styleName;
+            bool annotative = mleader.Annotative == DxfAnnotativeStates.True;
+            yield return "Annotative:         " + (annotative ? "YES" : "NO");
+
+            if (annotative)
+            {
+                DxfAnnotationScale active = CadProperties.ActiveAnnotationScale(c.Database, mleader);
+
+                if (active != null)
+                {
+                    yield return "  Annotative scale:  " + active.Name;
+                }
+            }
         }
 
         // The variables whose real values LIST writes as plain numbers, not as distances in the drawing's units.
@@ -2073,19 +2387,36 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<DxfDimVariable, object> pair in dimension.OverriddenVariables())
             {
-                string name =
-                    pair.Key.Name == "Dimfxlen" ? "DIMFXL"
-                    : pair.Key.Name == "DimfxlenOn" ? "DIMFXLON"
-                    : pair.Key.Name.ToUpperInvariant();
-                lines.Add(new KeyValuePair<string, string>(name, Overridden(c, pair.Key, pair.Value)));
+                lines.Add(
+                    new KeyValuePair<string, string>(
+                        DimVariableDisplayName(pair.Key),
+                        Overridden(c, pair.Key, pair.Value)
+                    )
+                );
             }
 
+            return FormatOverrideLines(lines);
+        }
+
+        private static string DimVariableDisplayName(DxfDimVariable variable) =>
+            variable.Name == "Dimfxlen" ? "DIMFXL"
+            : variable.Name == "DimfxlenOn" ? "DIMFXLON"
+            : variable.Name.ToUpperInvariant();
+
+        private static IEnumerable<string> FormatOverrideLines(List<KeyValuePair<string, string>> lines)
+        {
             if (lines.Count == 0)
             {
                 yield break;
             }
 
-            lines.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            lines.Sort(
+                (a, b) =>
+                {
+                    int byName = string.CompareOrdinal(a.Key, b.Key);
+                    return byName != 0 ? byName : string.CompareOrdinal(a.Value, b.Value);
+                }
+            );
             yield return "dimension style overrides:";
 
             foreach (KeyValuePair<string, string> line in lines)

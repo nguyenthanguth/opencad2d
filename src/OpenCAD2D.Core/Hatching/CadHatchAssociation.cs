@@ -8,9 +8,11 @@ using GeometryHelper.Geometry;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// Keeps associative hatches (<c>HPASSOC = 1</c>) in sync with edits to their boundary objects and drops associativity
-    /// with AutoCAD 2021's <c>Hatch boundary associativity removed.</c> notice when an outer boundary is erased, a multi-object
-    /// boundary opens up, or the hatch itself is transformed without all of its boundaries.
+    /// Keeps associative hatches (<c>HPASSOC = 1</c>) in sync with edits to their boundary objects: updates selected
+    /// multi-object loops even when opened (flagging <see cref="DxfHatchLoopTypes.NotClosed"/> and clearing it when re-closed,
+    /// matching AutoCAD 2021), and drops associativity with <c>Hatch boundary associativity removed.</c> when an outer boundary
+    /// is erased, a picked (derived/polyline) multi-object outer boundary opens, or the hatch itself is transformed without all
+    /// of its boundaries.
     /// </summary>
     internal static class CadHatchAssociation
     {
@@ -172,6 +174,66 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Captures the handles of closed polylines (<see cref="DxfPolyline"/> and <see cref="DxfPolyline2d"/> whose
+        /// <c>Closed</c> flag is set) targeted by a geometric edit so <see cref="Follow"/> drops hatch associativity
+        /// only when the closed flag transitions from set to clear (not for unclosed polylines whose endpoints merely
+        /// met when the hatch was created, matching AutoCAD 2021).
+        /// </summary>
+        internal static HashSet<string> CaptureClosedPolylines(
+            CadDocument document,
+            IReadOnlyList<CadEditRecord> planned
+        )
+        {
+            if (!document.HasHatch || planned == null || planned.Count == 0)
+            {
+                return null;
+            }
+
+            HashSet<string> captured = null;
+
+            for (int r = 0; r < planned.Count; r++)
+            {
+                CadEditRecord record = planned[r];
+
+                if (record.Handle == null)
+                {
+                    continue;
+                }
+
+                bool maybePolylineEdit =
+                    record.Kind == CadEditRecordKind.Reshaped
+                    || record.Kind == CadEditRecordKind.Transformed
+                    || (record.Kind == CadEditRecordKind.PropertyChanged && !IsNonGeometricProperty(record.Property));
+
+                if (!maybePolylineEdit)
+                {
+                    continue;
+                }
+
+                DxfEntity entity = document.FindEntity(record.Handle);
+
+                if (
+                    entity != null
+                    && !entity.IsErased
+                    && (
+                        (entity is DxfPolyline polyline && polyline.Closed)
+                        || (entity is DxfPolyline2d polyline2d && polyline2d.Closed)
+                    )
+                )
+                {
+                    if (captured == null)
+                    {
+                        captured = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    }
+
+                    captured.Add(entity.Handle);
+                }
+            }
+
+            return captured;
+        }
+
+        /// <summary>
         /// Follows an edit: updates every associative hatch whose boundary objects changed, drops deleted island loops, and
         /// disassociates hatches whose outer boundary was erased/opened or that were transformed alone.
         /// </summary>
@@ -180,7 +242,8 @@ namespace OpenCAD2D
             IReadOnlyList<CadEditRecord> planned,
             IReadOnlyList<CadEditRecord> made,
             List<string> notices,
-            Dictionary<string, GeoTransform3> insertBefore = null
+            Dictionary<string, GeoTransform3> insertBefore = null,
+            HashSet<string> closedPolylinesBefore = null
         )
         {
             var followed = new List<CadEditRecord>();
@@ -338,7 +401,8 @@ namespace OpenCAD2D
                         transforms,
                         reshaped,
                         erased,
-                        geoPropChanged
+                        geoPropChanged,
+                        closedPolylinesBefore
                     );
 
                     if (outcome == FollowResult.Disassociated)
@@ -404,7 +468,8 @@ namespace OpenCAD2D
             Dictionary<string, GeoTransform3> transforms,
             HashSet<string> reshaped,
             HashSet<string> erased,
-            HashSet<string> geoPropChanged
+            HashSet<string> geoPropChanged,
+            HashSet<string> closedPolylinesBefore
         )
         {
             List<List<string>> rawLoopSources = ReadLoopSourceHandles(hatch);
@@ -489,6 +554,7 @@ namespace OpenCAD2D
                 DxfHatchLoopTypes originalType = hatch.LoopTypeAt(i);
                 bool isTextbox = (originalType & DxfHatchLoopTypes.Textbox) != 0;
                 bool isExternal = (!isTextbox && (originalType & DxfHatchLoopTypes.External) != 0) || loopCount == 1;
+                bool wasPolyline = (originalType & DxfHatchLoopTypes.Polyline) != 0;
                 List<string> sourceHandles = rawLoopSources[i];
                 var liveEntities = new List<DxfEntity>(sourceHandles.Count);
                 bool anyMissingOrErased = false;
@@ -513,6 +579,10 @@ namespace OpenCAD2D
                     }
                 }
 
+                DxfHatchLoop existingLoop = hatch.GetLoopAt(i);
+                bool isPickedLoop = wasPolyline || (originalType & DxfHatchLoopTypes.Derived) != 0;
+                bool isSelectedMultiObject = !isTextbox && !isPickedLoop && sourceHandles.Count > 1;
+
                 if (anyMissingOrErased)
                 {
                     if (isExternal)
@@ -521,12 +591,30 @@ namespace OpenCAD2D
                         return FollowResult.Disassociated;
                     }
 
+                    // Select-objects multi-object island with remaining open curves (AutoCAD 2021): keep the island loop
+                    // flagged NotClosed with its remaining edges and source handles while staying associative.
+                    if (isSelectedMultiObject && liveEntities.Count > 0 && AllOpenBoundaryCurves(liveEntities))
+                    {
+                        DxfHatchLoop openIsland = BuildOpenEdgeLoop(
+                            hatch,
+                            liveEntities,
+                            (originalType & ~DxfHatchLoopTypes.Polyline) | DxfHatchLoopTypes.NotClosed,
+                            tolerance
+                        );
+
+                        if (openIsland != null)
+                        {
+                            anyLoopChanged = true;
+                            rebuiltEntries.Add(new RebuiltLoop(openIsland, null, liveEntities, isExternal, null, null));
+                            continue;
+                        }
+                    }
+
                     // Island boundary erased while outer boundary remains intact: drop the island loop and stay associative.
                     anyLoopChanged = true;
                     continue;
                 }
 
-                DxfHatchLoop existingLoop = hatch.GetLoopAt(i);
                 CadGrips.HatchBoundary oldShape = CadGrips.BoundaryOf(existingLoop, 0);
 
                 if (!loopSourceTouched || liveEntities.Count == 0)
@@ -535,7 +623,6 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool wasPolyline = (originalType & DxfHatchLoopTypes.Polyline) != 0;
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
                 GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
 
@@ -577,6 +664,66 @@ namespace OpenCAD2D
                     }
                 }
 
+                if (isSelectedMultiObject && AllOpenBoundaryCurves(liveEntities))
+                {
+                    CadBoundaryLoop closedSelected = TryRebuildSelectedMultiObjectClosed(
+                        document,
+                        liveEntities,
+                        flags,
+                        tolerance
+                    );
+
+                    if (closedSelected != null)
+                    {
+                        List<DxfEntity> orderedSources = OrderSources(liveEntities, closedSelected.Sources);
+
+                        if (
+                            !anyDirectGeometricChange
+                            && (originalType & DxfHatchLoopTypes.NotClosed) == 0
+                            && LoopMatchesExisting(existingLoop, closedSelected, tolerance)
+                        )
+                        {
+                            rebuiltEntries.Add(
+                                new RebuiltLoop(existingLoop, null, orderedSources, isExternal, null, oldShape)
+                            );
+                            continue;
+                        }
+
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(null, closedSelected, orderedSources, isExternal, commonTransform, oldShape)
+                        );
+                        continue;
+                    }
+
+                    DxfHatchLoop openLoop = BuildOpenEdgeLoop(
+                        hatch,
+                        liveEntities,
+                        flags | DxfHatchLoopTypes.NotClosed,
+                        tolerance
+                    );
+
+                    if (openLoop != null)
+                    {
+                        if (!anyDirectGeometricChange && LoopGroupsMatch(existingLoop, openLoop))
+                        {
+                            rebuiltEntries.Add(
+                                new RebuiltLoop(existingLoop, null, liveEntities, isExternal, null, oldShape)
+                            );
+                            continue;
+                        }
+
+                        anyLoopChanged = true;
+                        rebuiltEntries.Add(
+                            new RebuiltLoop(openLoop, null, liveEntities, isExternal, commonTransform, oldShape)
+                        );
+                        continue;
+                    }
+
+                    hatch.Associative = false;
+                    return FollowResult.Disassociated;
+                }
+
                 CadBoundaryLoop rebuilt = RebuildLoop(
                     document,
                     space,
@@ -586,11 +733,51 @@ namespace OpenCAD2D
                     wasPolyline,
                     flags,
                     tolerance,
-                    commonTransform
+                    commonTransform,
+                    closedPolylinesBefore
                 );
 
                 if (rebuilt == null)
                 {
+                    if (!isExternal)
+                    {
+                        // Select-objects closed-polyline island opened (AutoCAD 2021 r1 I2): keep as NotClosed (48)
+                        // with its N-1 open edges instead of dropping or disassociating.
+                        if (!isPickedLoop && AllOpenBoundaryCurves(liveEntities))
+                        {
+                            DxfHatchLoop openIsland = BuildOpenEdgeLoop(
+                                hatch,
+                                liveEntities,
+                                flags | DxfHatchLoopTypes.NotClosed,
+                                tolerance
+                            );
+
+                            if (openIsland != null)
+                            {
+                                anyLoopChanged = true;
+                                rebuiltEntries.Add(
+                                    new RebuiltLoop(
+                                        openIsland,
+                                        null,
+                                        liveEntities,
+                                        isExternal,
+                                        commonTransform,
+                                        oldShape
+                                    )
+                                );
+                                continue;
+                            }
+                        }
+
+                        if (isPickedLoop)
+                        {
+                            // Picked island opened (multi-object or closed polyline opened, AutoCAD 2021 D1/I1):
+                            // drop the island loop and keep the outer hatch associative.
+                            anyLoopChanged = true;
+                            continue;
+                        }
+                    }
+
                     hatch.Associative = false;
                     return FollowResult.Disassociated;
                 }
@@ -640,7 +827,7 @@ namespace OpenCAD2D
             }
 
             hatch.SetAssociatedObjects(associated);
-            UpdateSeedPoints(hatch, rebuiltEntries);
+            UpdateSeedPoints(hatch, rebuiltEntries, tolerance);
             return FollowResult.Updated;
         }
 
@@ -676,7 +863,7 @@ namespace OpenCAD2D
             internal CadGrips.HatchBoundary OldShape { get; }
         }
 
-        private static void UpdateSeedPoints(DxfHatch hatch, List<RebuiltLoop> entries)
+        private static void UpdateSeedPoints(DxfHatch hatch, List<RebuiltLoop> entries, Tolerance tolerance)
         {
             int count = hatch.NumSeedPoints;
 
@@ -700,12 +887,33 @@ namespace OpenCAD2D
                 return;
             }
 
+            bool anyDerived = false;
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Derived) != 0)
+                {
+                    anyDerived = true;
+                    break;
+                }
+            }
+
+            double originTol = Math.Max(tolerance.EqualPoint, 1E-12);
             var updated = new List<GeoPoint2>(count);
             bool anyChanged = false;
 
             for (int i = 0; i < count; i++)
             {
                 GeoPoint2 seed = hatch.GetSeedPointAt(i);
+
+                // Select-objects hatches (no Derived loop) keep their (0, 0) seed point unchanged when boundaries move,
+                // matching AutoCAD 2021.
+                if (!anyDerived && Math.Abs(seed.X) <= originTol && Math.Abs(seed.Y) <= originTol)
+                {
+                    updated.Add(seed);
+                    continue;
+                }
+
                 RebuiltLoop owner = FindSeedOwner(externals, seed);
                 GeoPoint2 next = seed;
 
@@ -868,6 +1076,155 @@ namespace OpenCAD2D
             return true;
         }
 
+        private static bool AllOpenBoundaryCurves(List<DxfEntity> entities)
+        {
+            for (int i = 0; i < entities.Count; i++)
+            {
+                switch (entities[i])
+                {
+                    case DxfLine _:
+                    case DxfArc _:
+                        break;
+                    case DxfPolyline pl when !pl.Closed:
+                        break;
+                    case DxfPolyline2d pl2d when !pl2d.Closed:
+                        break;
+                    case DxfEllipse ell when !ell.Closed:
+                        break;
+                    case DxfSpline sp when !sp.Closed:
+                        break;
+                    default:
+                        return false;
+                }
+            }
+
+            return entities.Count > 0;
+        }
+
+        /// <summary>
+        /// Rebuilds a Select-objects multi-object loop when its open curve sources still chain end-to-end into a single
+        /// closed loop (ignoring <c>HPGAPTOL</c> and crossing trim, matching AutoCAD 2021) by reusing
+        /// <see cref="CadBoundaryFinder.FromObjects"/>.
+        /// </summary>
+        private static CadBoundaryLoop TryRebuildSelectedMultiObjectClosed(
+            CadDocument document,
+            List<DxfEntity> liveEntities,
+            DxfHatchLoopTypes flags,
+            Tolerance tolerance
+        )
+        {
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.FromObjects(
+                document,
+                liveEntities.Select(e => e.Handle),
+                tolerance,
+                out int passed
+            );
+
+            if (found.Count == 1 && !found[0].IsOpen && passed == 0)
+            {
+                CadBoundaryLoop loop = found[0];
+
+                if (loop.Sources != null && loop.Sources.Count == liveEntities.Count)
+                {
+                    loop.Flags = flags & ~DxfHatchLoopTypes.NotClosed;
+                    loop.Selected = true;
+                    return loop;
+                }
+            }
+
+            return null;
+        }
+
+        private static List<DxfEntity> OrderSources(List<DxfEntity> liveEntities, IReadOnlyList<string> orderedHandles)
+        {
+            if (orderedHandles == null || orderedHandles.Count != liveEntities.Count)
+            {
+                return liveEntities;
+            }
+
+            var byHandle = new Dictionary<string, DxfEntity>(liveEntities.Count, StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in liveEntities)
+            {
+                byHandle[entity.Handle] = entity;
+            }
+
+            var ordered = new List<DxfEntity>(liveEntities.Count);
+
+            foreach (string handle in orderedHandles)
+            {
+                if (!byHandle.TryGetValue(handle, out DxfEntity entity))
+                {
+                    return liveEntities;
+                }
+
+                ordered.Add(entity);
+            }
+
+            return ordered;
+        }
+
+        /// <summary>
+        /// Builds a <see cref="DxfHatchLoopTypes.NotClosed"/> edge loop directly from the current geometry of each open
+        /// curve in <paramref name="liveEntities"/> (matching AutoCAD 2021 when a Select-objects multi-object boundary or
+        /// closed-polyline island opens), reusing <see cref="CadBoundaryFinder.OpenEdgesOf"/> and
+        /// <see cref="CadHatchBoundaries.BuildEdgeLoop"/>.
+        /// </summary>
+        private static DxfHatchLoop BuildOpenEdgeLoop(
+            DxfHatch hatch,
+            List<DxfEntity> liveEntities,
+            DxfHatchLoopTypes openType,
+            Tolerance tolerance
+        )
+        {
+            List<object> edges = CadBoundaryFinder.OpenEdgesOf(liveEntities, tolerance, hatch.Elevation);
+
+            if (edges.Count == 0)
+            {
+                return null;
+            }
+
+            try
+            {
+                return CadHatchBoundaries.BuildEdgeLoop(openType, edges, hatch.Normal, hatch.Elevation);
+            }
+            catch (Exception e) when (e is ArgumentException || e is InvalidOperationException)
+            {
+                return null;
+            }
+        }
+
+        private static bool LoopGroupsMatch(DxfHatchLoop existing, DxfHatchLoop candidate)
+        {
+            if (existing.LoopType != candidate.LoopType || existing.Groups == null || candidate.Groups == null)
+            {
+                return false;
+            }
+
+            int endExisting = existing.Groups.FindIndex(g => g.Key == 97);
+            int endCandidate = candidate.Groups.FindIndex(g => g.Key == 97);
+            int lenExisting = endExisting >= 0 ? endExisting : existing.Groups.Count;
+            int lenCandidate = endCandidate >= 0 ? endCandidate : candidate.Groups.Count;
+
+            if (lenExisting != lenCandidate)
+            {
+                return false;
+            }
+
+            for (int k = 0; k < lenExisting; k++)
+            {
+                if (
+                    existing.Groups[k].Key != candidate.Groups[k].Key
+                    || !string.Equals(existing.Groups[k].Value, candidate.Groups[k].Value, StringComparison.Ordinal)
+                )
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         private static CadBoundaryLoop RebuildLoop(
             CadDocument document,
             CadSpace space,
@@ -877,7 +1234,8 @@ namespace OpenCAD2D
             bool wasPolyline,
             DxfHatchLoopTypes flags,
             Tolerance tolerance,
-            GeoTransform3 commonTransform
+            GeoTransform3 commonTransform,
+            HashSet<string> closedPolylinesBefore
         )
         {
             if (liveEntities.Count == 1)
@@ -913,7 +1271,19 @@ namespace OpenCAD2D
                 if (found.Count == 1)
                 {
                     CadBoundaryLoop loop = found[0];
-                    loop.Flags = flags;
+                    bool wasClosedFlag = closedPolylinesBefore != null && closedPolylinesBefore.Contains(single.Handle);
+                    bool isClosedFlag =
+                        (single is DxfPolyline polyline && polyline.Closed)
+                        || (single is DxfPolyline2d polyline2d && polyline2d.Closed);
+
+                    // Drop associativity only when a polyline's Closed flag goes from set to clear (e.g. entmod 70 = 0
+                    // or PEDIT Open), keeping hatches on unclosed polylines whose ends merely met associative (AutoCAD 2021).
+                    if (loop.IsOpen && wasClosedFlag && !isClosedFlag)
+                    {
+                        return null;
+                    }
+
+                    loop.Flags = loop.IsOpen ? flags : flags & ~DxfHatchLoopTypes.NotClosed;
                     loop.Selected = !wasPolyline;
                     return loop;
                 }

@@ -179,7 +179,10 @@ namespace OpenCAD2D
                 }
             }
 
-            FlushDeferredLispNotices();
+            if (Current == null && Prompt == null)
+            {
+                FlushDeferredLispNotices("Command:");
+            }
 
             Changed();
         }

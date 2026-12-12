@@ -126,10 +126,14 @@ namespace OpenCAD2D.Lisp
             DefineMemberFunctions(lisp, ax);
         }
 
-        /// <summary>The object an argument has to be where AutoCAD asks for its ObjectID: <c>unable to get ObjectID: nil</c> for anything else, and for a released value (AutoCAD 2021, a2 and GUI g2).</summary>
+        /// <summary>The object an argument has to be where AutoCAD asks for its ObjectID: <c>unable to get ObjectID: nil</c> for anything else, and for a released value (AutoCAD 2021, a2 and GUI g2). Includes non-entity drawing objects (<see cref="LispVlaKind.Object"/>) alongside entities, blocks and table records.</summary>
         private static LispVlaObject ObjectWithId(object value)
         {
-            if (value is LispVlaObject target && !target.IsReleased && HasHandle(target))
+            if (
+                value is LispVlaObject target
+                && !target.IsReleased
+                && (HasHandle(target) || target.Kind == LispVlaKind.Object)
+            )
             {
                 return target;
             }
@@ -244,6 +248,15 @@ namespace OpenCAD2D.Lisp
             LispVlaObject target = LispActiveX.ObjectOf(a[0]);
             string name = LispActiveX.NameOfMember(a[1]);
 
+            if (!legacy && a.Length == 3)
+            {
+                return lisp.OnOwner(() =>
+                    ax.HasIndexedProperty(target, name, false)
+                        ? ax.GetIndexedProperty(target, name, a[2], false, name)
+                        : throw new LispException("Too many actual parameters")
+                );
+            }
+
             // Unmeasured for a valid COM object in accoreconsole (ActiveX unavailable headless); follows vla-get-* wording.
             if (a.Length > 2)
             {
@@ -261,6 +274,22 @@ namespace OpenCAD2D.Lisp
             if (a.Length < 3)
             {
                 throw new LispException("too few arguments");
+            }
+
+            if (!legacy && a.Length == 4)
+            {
+                string indexedName = LispActiveX.NameOfMember(a[1]);
+                lisp.OnOwner(() =>
+                {
+                    if (!ax.HasIndexedProperty(target, indexedName, false))
+                    {
+                        throw new LispException("too many arguments");
+                    }
+
+                    ax.PutIndexedProperty(target, indexedName, a[2], a[3], false, indexedName);
+                    return null;
+                });
+                return null;
             }
 
             if (a.Length > 3)
@@ -308,8 +337,10 @@ namespace OpenCAD2D.Lisp
 
                 foreach (LispAxMember member in members)
                 {
-                    read |= member.Get != null;
-                    write |= member.Get != null && member.Put != null;
+                    read |= member.Get != null || member.GetIndexed != null;
+                    write |=
+                        (member.Get != null && member.Put != null)
+                        || (member.GetIndexed != null && member.PutIndexed != null);
                     call |= member.Call != null;
                 }
 
@@ -318,6 +349,15 @@ namespace OpenCAD2D.Lisp
                     DefineNamed(lisp, "vla-get-" + name, a =>
                     {
                         LispVlaObject target = LispActiveX.ObjectOf(a[0]);
+
+                        if (a.Length == 2)
+                        {
+                            return lisp.OnOwner(() =>
+                                ax.HasIndexedProperty(target, name, false)
+                                    ? ax.GetIndexedProperty(target, name, a[1], false, name)
+                                    : throw new LispException("Too many actual parameters")
+                            );
+                        }
 
                         if (a.Length > 1)
                         {
@@ -337,6 +377,21 @@ namespace OpenCAD2D.Lisp
                         if (a.Length < 2)
                         {
                             throw new LispException("too few actual parameters");
+                        }
+
+                        if (a.Length == 3)
+                        {
+                            lisp.OnOwner(() =>
+                            {
+                                if (!ax.HasIndexedProperty(target, name, false))
+                                {
+                                    throw new LispException("Too many actual parameters");
+                                }
+
+                                ax.PutIndexedProperty(target, name, a[1], a[2], false, name);
+                                return null;
+                            });
+                            return null;
                         }
 
                         if (a.Length > 2)

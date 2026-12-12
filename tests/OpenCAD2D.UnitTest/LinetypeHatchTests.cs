@@ -530,11 +530,16 @@ namespace OpenCAD2D.UnitTest
                 Assert.True(hatch.Associative);
                 Assert.Equal(4, hatch.GetAssociatedObjectsAt(0).Count);
 
-                // No loop is flagged Derived: AutoCAD 2021 then wants the pixel size (47), which the library does not write.
-                Assert.Equal(DxfHatchLoopTypes.External, hatch.LoopTypeAt(0) & ~DxfHatchLoopTypes.Polyline);
-                Assert.All(Enumerable.Range(0, hatch.NumberOfLoops), i =>
-                    Assert.Equal(DxfHatchLoopTypes.Default, hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Derived)
+                // Picked loops are flagged Derived (with DXF group 47 pixel size), matching AutoCAD 2021.
+                Assert.Equal(
+                    DxfHatchLoopTypes.External | DxfHatchLoopTypes.Derived,
+                    hatch.LoopTypeAt(0) & ~DxfHatchLoopTypes.Polyline
                 );
+                Assert.All(Enumerable.Range(0, hatch.NumberOfLoops), i =>
+                    Assert.Equal(DxfHatchLoopTypes.Derived, hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Derived)
+                );
+                int hatchStart = CadHatchOrigin.AcDbHatchStart(hatch, out _, out IReadOnlyList<DxfTypedValue> groups);
+                Assert.Contains(groups.Skip(hatchStart), g => g.TypeCode == 47);
                 Assert.Equal("ANSI31", hatch.PatternName);
                 Assert.Equal(1, hatch.NumberOfPatternDefinitions);
                 Assert.Equal("HATCH", document.NextUndo.Name);

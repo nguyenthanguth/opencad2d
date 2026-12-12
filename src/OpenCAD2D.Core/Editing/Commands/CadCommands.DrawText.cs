@@ -194,9 +194,9 @@ namespace OpenCAD2D
                     "Current text style:  \""
                         + (style ?? "Standard")
                         + "\"  Text height:  "
-                        + Length(height)
+                        + Length(DisplayedTextHeight(c, record, height))
                         + "  Annotative:  "
-                        + (record != null && record.Annotative == DxfAnnotativeStates.True ? "Yes" : "No")
+                        + (IsAnnotativeStyle(record) ? "Yes" : "No")
                         + "  Justify:  "
                         + DTextJustifications[justify]
                 );
@@ -322,7 +322,7 @@ namespace OpenCAD2D
                     do
                     {
                         yield return CadPrompt
-                            .ForDistance("Specify height", at, null, Length(height))
+                            .ForDistance(TextHeightPrompt(record), at, null, Length(height))
                             .Refusing("Requires numeric distance or second point.")
                             .Previewing(
                                 CadPreview.MakingOne(
@@ -772,6 +772,36 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether a text style record is annotative.</summary>
+        private static bool IsAnnotativeStyle(DxfTextStyleTableRecord record) =>
+            record != null && record.Annotative == DxfAnnotativeStates.True;
+
+        /// <summary>
+        /// The height shown in the "Current text style:" header of TEXT, MTEXT/-MTEXT and -ATTDEF: for an annotative style,
+        /// the model height (paper height over the space's current annotation scale); otherwise the raw height.
+        /// </summary>
+        private static double DisplayedTextHeight(
+            CadCommandContext c,
+            DxfTextStyleTableRecord record,
+            double paperHeight
+        )
+        {
+            if (!IsAnnotativeStyle(record))
+            {
+                return paperHeight;
+            }
+
+            DxfAnnotationScale scale = CurrentScale(c.Database, c.Space.IsModel);
+            return scale != null && scale.Scale > 0.0 ? paperHeight / scale.Scale : paperHeight;
+        }
+
+        /// <summary>
+        /// The height prompt text for TEXT, MTEXT/-MTEXT and -ATTDEF: "Specify paper height" when the chosen text style is
+        /// annotative, else "Specify height" (matching AutoCAD 2021).
+        /// </summary>
+        private static string TextHeightPrompt(DxfTextStyleTableRecord record) =>
+            IsAnnotativeStyle(record) ? "Specify paper height" : "Specify height";
+
         private static IEnumerable<CadPrompt> MText(CadCommandContext c) => MTextBody(c, false);
 
         /// <summary>
@@ -787,9 +817,9 @@ namespace OpenCAD2D
                 "Current text style:  \""
                     + (style ?? "Standard")
                     + "\"  Text height:  "
-                    + Length(height)
+                    + Length(DisplayedTextHeight(c, record, height))
                     + "  Annotative:  "
-                    + (record != null && record.Annotative == DxfAnnotativeStates.True ? "Yes" : "No")
+                    + (IsAnnotativeStyle(record) ? "Yes" : "No")
             );
             yield return CadPrompt.ForPoint("Specify first corner");
 
@@ -1121,8 +1151,9 @@ namespace OpenCAD2D
 
                 if (c.Input.Is("Height"))
                 {
+                    DxfTextStyleTableRecord boxRecord = StyleRecord(c, box.Style);
                     yield return CadPrompt
-                        .ForDistance("Specify height", a, null, Length(box.Height))
+                        .ForDistance(TextHeightPrompt(boxRecord), a, null, Length(box.Height))
                         .Refusing("Requires numeric distance or second point.")
                         .PositiveOnly();
 

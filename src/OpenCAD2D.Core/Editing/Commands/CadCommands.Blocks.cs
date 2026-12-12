@@ -805,13 +805,7 @@ namespace OpenCAD2D
                 }
 
                 bool orient = request.Annotative && request.OrientToLayout;
-                Keep(
-                    () =>
-                        record.XData = orient
-                            ? new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") }
-                            : new[] { new DxfTypedValue(1001, "AcadAnnoPO") },
-                    HasBlockOrientXData(record) != orient
-                );
+                Keep(() => SetPaperOrientation(record, orient), HasBlockOrientXData(record) != orient);
                 List<DxfEntity> entities = handles.Select(h => s.Document.FindEntity(h)).ToList();
 
                 if (entities.Count > 0)
@@ -3202,14 +3196,14 @@ namespace OpenCAD2D
                 : new[] { "Invisible", "Constant", "Verify", "Preset", "Lock position", "Annotative" };
 
             // The modes of the last -ATTDEF, each a bit; Lock position on until it is toggled, as AutoCAD's AFLAGS starts.
-            // Multiple line always starts N on each -ATTDEF call, as AutoCAD 2021 does.
+            // Annotative and Multiple line always start N on each -ATTDEF call, as AutoCAD 2021 does.
             int kept = (int)c.Remembered("attdef.modes", 16.0);
             request.Invisible = (kept & 1) != 0;
             request.Constant = (kept & 2) != 0;
             request.Verify = (kept & 4) != 0;
             request.Preset = (kept & 8) != 0;
             request.LockPosition = (kept & 16) != 0;
-            request.Annotative = (kept & 32) != 0;
+            request.Annotative = false;
             request.MultipleLines = false;
 
             while (true)
@@ -3282,7 +3276,6 @@ namespace OpenCAD2D
                     | (request.Verify ? 4 : 0)
                     | (request.Preset ? 8 : 0)
                     | (request.LockPosition ? 16 : 0)
-                    | (request.Annotative ? 32 : 0)
             );
 
             while (true)
@@ -3375,11 +3368,12 @@ namespace OpenCAD2D
 
             while (true)
             {
+                DxfTextStyleTableRecord styleRecord = StyleRecord(c, request.TextStyle);
                 c.Write(
                     "Current text style:  \""
                         + (request.TextStyle ?? "Standard")
                         + "\"  Text height:  "
-                        + Length(request.Height)
+                        + Length(DisplayedTextHeight(c, styleRecord, request.Height))
                         + "  Justify:  "
                         + DTextJustifications[justify]
                 );
@@ -3439,6 +3433,7 @@ namespace OpenCAD2D
                         if (c.Database.TextStyleTable.Has(name))
                         {
                             request.TextStyle = c.Database.TextStyleTable[name].Name;
+                            request.Height = AttributeHeight(c, request.TextStyle);
                         }
                         else
                         {
@@ -3471,9 +3466,18 @@ namespace OpenCAD2D
                 request.Second = P3(c.Input.Point, request.Point.Z);
             }
 
-            if (request.Justification != DxfAttachmentPoint.BaseAlign)
+            DxfTextStyleTableRecord activeStyle = StyleRecord(c, request.TextStyle);
+            bool hasFixedHeight = activeStyle != null && activeStyle.TextSize > 0.0;
+
+            if (hasFixedHeight)
             {
-                yield return CadPrompt.ForDistance("Specify height", at, null, Length(request.Height)).PositiveOnly();
+                request.Height = activeStyle.TextSize;
+            }
+            else if (request.Justification != DxfAttachmentPoint.BaseAlign)
+            {
+                yield return CadPrompt
+                    .ForDistance(TextHeightPrompt(activeStyle), at, null, Length(request.Height))
+                    .PositiveOnly();
 
                 if (c.Input.Kind == CadInputKind.Number)
                 {
@@ -3522,17 +3526,20 @@ namespace OpenCAD2D
                 ? Math.Atan2(request.Second.Value.Y - request.Point.Y, request.Second.Value.X - request.Point.X)
                 : c.Session.Ucs.AngleToWorld(request.Rotation);
 
-            // AutoCAD 2021 (accoreconsole, ATTDEF_A4A/A4C): multiline -ATTDEF with a fixed-height style always uses the
-            // style's fixed height for both the entity (ATTDEF + embedded MTEXT) and TEXTSIZE, even if _H was typed.
-            DxfTextStyleTableRecord fixedStyle =
-                request.MultilineBox && request.TextStyle != null && c.Database.TextStyleTable.Has(request.TextStyle)
+            // AutoCAD 2021 (accoreconsole, ATTDEF_A4A/A4C): a fixed-height style always uses the style's fixed height for
+            // both the entity and TEXTSIZE. An annotative text style prompts paper height and scales to model height
+            // (height / scale.Scale), while the _A mode flag on a non-annotative style makes the ATTDEF annotative without
+            // scaling the typed height.
+            DxfTextStyleTableRecord chosenStyle =
+                request.TextStyle != null && c.Database.TextStyleTable.Has(request.TextStyle)
                     ? c.Database.TextStyleTable[request.TextStyle]
                     : null;
             double effectiveHeight =
-                fixedStyle != null && fixedStyle.TextSize > 0.0 ? fixedStyle.TextSize : request.Height;
+                chosenStyle != null && chosenStyle.TextSize > 0.0 ? chosenStyle.TextSize : request.Height;
 
-            // An annotative one is drawn at the size its scale gives it on the sheet, as annotative text is: 2.5 at 1:50 is 125.
-            DxfAnnotationScale scale = request.Annotative ? CurrentScale(c.Database, c.Space.IsModel) : null;
+            bool styleAnnotative = IsAnnotativeStyle(chosenStyle);
+            bool makeAnnotative = request.Annotative || styleAnnotative;
+            DxfAnnotationScale scale = styleAnnotative ? CurrentScale(c.Database, c.Space.IsModel) : null;
             double drawn = scale == null ? effectiveHeight : effectiveHeight / scale.Scale;
             CadSpace space = c.Space;
             string value = request.MultilineBox
@@ -3611,7 +3618,7 @@ namespace OpenCAD2D
                     }
                 }
 
-                if (scale != null)
+                if (makeAnnotative)
                 {
                     MakeAnnotative(s.Database, definition);
                 }

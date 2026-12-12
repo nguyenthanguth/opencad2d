@@ -670,6 +670,8 @@ namespace OpenCAD2D.Wpf
             ["-SCALELISTEDIT"] = "Edit the list of scales, typed",
             ["AIOBJECTSCALEADD"] = "Add the current scale to annotative objects",
             ["AIOBJECTSCALEREMOVE"] = "Remove the current scale from annotative objects",
+            ["ANNORESET"] = "Reset alternate scale positions to the current scale",
+            ["ANNOUPDATE"] = "Update annotative objects to match their current styles",
             ["-STYLE"] = "Make or change a text style, typed",
             ["-TABLE"] = "Insert a table, asked on the command line",
             ["-TEXT"] = "Write a line of text on the command line",

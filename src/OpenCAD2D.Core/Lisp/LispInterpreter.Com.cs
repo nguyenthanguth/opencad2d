@@ -102,6 +102,9 @@ namespace OpenCAD2D.Lisp
         // exist before the load and stay as they are (VLAX-FOR, TEXTBOX).
         private static readonly string[] RegisteredCase =
         {
+            "vla-get-LineWeight",
+            "vla-put-LineWeight",
+            "vla-get-angle",
             "vlax-curve-getArea",
             "vlax-curve-getClosestPointTo",
             "vlax-curve-getClosestPointToProjection",
@@ -120,6 +123,7 @@ namespace OpenCAD2D.Lisp
             "vlax-curve-isClosed",
             "vlax-curve-isPeriodic",
             "vlax-curve-isPlanar",
+            "vlax-dump-Object",
             "vlax-map-Collection",
             "vlax-vbArray",
             "vlax-vbBoolean",
@@ -133,7 +137,14 @@ namespace OpenCAD2D.Lisp
             "vlax-vbString",
             "vlax-vbVariant",
             "variant-value",
+            "variant-type",
             "safearray-value",
+            "safearray-get-dim",
+            "safearray-get-l-bound",
+            "safearray-get-u-bound",
+            "safearray-get-element",
+            "safearray-put-element",
+            "safearray-type",
         };
 
         /// <summary>
@@ -158,7 +169,15 @@ namespace OpenCAD2D.Lisp
 
             foreach (string registered in RegisteredCase)
             {
-                Registered(registered);
+                LispSymbol symbol = Registered(registered);
+
+                if (
+                    symbol.Value is LispBuiltin builtin
+                    && string.Equals(builtin.Name, registered, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    builtin.Name = registered;
+                }
             }
         }
 

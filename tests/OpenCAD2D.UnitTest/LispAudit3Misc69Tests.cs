@@ -528,7 +528,7 @@ namespace OpenCAD2D.UnitTest
                 lisp.Run("(vlax-variant-change-type (vlax-make-variant 5) vlax-vbEmpty)").Output
             );
             Assert.Equal(
-                "#<variant 1 >",
+                "#<variant 1 ...>",
                 lisp.Run("(vlax-variant-change-type (vlax-make-variant 5) vlax-vbNull)").Output
             );
             Assert.Equal("nil", lisp.Run("(vlax-variant-change-type (vlax-make-variant 0 1) vlax-vbDouble)").Output);

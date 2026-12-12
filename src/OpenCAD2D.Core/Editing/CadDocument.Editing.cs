@@ -514,6 +514,7 @@ namespace OpenCAD2D
                         this,
                         planned
                     );
+                    HashSet<string> closedPolylinesBefore = CadHatchAssociation.CaptureClosedPolylines(this, planned);
                     apply(scope);
 
                     // The objects constraints tie to what the edit changed move to keep them (or the edit is taken back); what they
@@ -546,7 +547,9 @@ namespace OpenCAD2D
                     followed.AddRange(CadBreakFollow.Follow(this, planned, seen));
 
                     // An associative hatch follows edits to its boundary objects, or drops associativity when erased/opened or moved alone.
-                    followed.AddRange(CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore));
+                    followed.AddRange(
+                        CadHatchAssociation.Follow(this, planned, seen, notices, insertBefore, closedPolylinesBefore)
+                    );
 
                     records = new List<CadEditRecord>(planned.Count + scope.Records.Count + followed.Count);
                     records.AddRange(planned);
@@ -3248,6 +3251,7 @@ namespace OpenCAD2D
             || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "MSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "CANNOSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "ANNOALLVISIBLE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)
@@ -3312,6 +3316,12 @@ namespace OpenCAD2D
         internal PackedDrawing State { get; }
 
         internal int Kept { get; }
+
+        /// <summary>
+        /// How many deferred AutoLISP-style notices the session held when the mark was made, or -1 when not recorded; taking
+        /// the step back drops the notices deferred after it (PEDIT Open then U writes none, as AutoCAD 2021).
+        /// </summary>
+        internal int DeferredNotices { get; set; } = -1;
     }
 
     /// <summary>

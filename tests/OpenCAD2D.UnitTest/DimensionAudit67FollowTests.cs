@@ -772,24 +772,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_RefreshesGeometryAndDimlfac()
+        public void Row4_DimStyleApplyOnTransSpatialDimAngularAndDimArcBeforeDimRegen_MatchesAutoCad()
         {
-            // AutoCAD 2021 (nit40-acad/probe-dimarc-unchanged.utf8.txt & probe-ang-apply3.utf8.txt):
+            // AutoCAD 2021 (da68-acad/probe-da68-3.utf8.txt E5 & nit40-acad/probe-ang-apply3.utf8.txt):
             // After zooming a viewport 1:2 -> 1:1 without DIMREGEN, -DIMSTYLE Apply re-places trans-spatial DIMANGULAR
             // (arc and 2-line) and DIMARC against the zoomed viewport identically to DIMREGEN, keeping associativity and
             // updating DIMARC's DIMLFAC from -2 to -1.
             //
-            // DIMARC group 10 (ArcPoint) & group 11 (TextPosition) parity notes:
-            // - With DIMTXT unchanged (probe-dimarc-unchanged.utf8.txt, Standard DIMTXT=0.18 -> SAME_TXT DIMCLRD=1):
-            //   AutoCAD keeps 10 at 60 deg, r 15 from center (80,70) -> (87.5, 82.9904), and 11 at (80, 85), identical
-            //   to DIMREGEN alone. OpenCAD2D matches 10's 60 deg, r 15 from center (30,70) -> (37.5, 82.9904).
-            // - With DIMTXT=5.0 (BIG3, probe-ang-apply3.utf8.txt & probe-dimarc-unchanged.utf8.txt):
-            //   AutoCAD's arc-dimension text fit overflows the arc (even with no viewport zoom, after DIMREGEN) and moves
-            //   10 from 60 deg to 120 deg -> (72.5, 82.9904) and 11 outside right -> (117.602, 69.82) (+37.6, -0.18 from
-            //   center). OpenCAD2D's RefreshTransSpace does not implement that text-fit shift: it keeps 10 at 60 deg
-            //   (37.5, 82.9904) and places 11 above center at (30, 88.63). That text-fit difference is parked outside
-            //   this package; this test pins DIMANGULAR full placement and DIMARC origins, center, 60 deg r 15 arc point,
-            //   DIMLFAC/XDATA, and Apply == DIMREGEN equivalence.
+            // DIMARC group 10 (ArcPoint) & group 11 (TextPosition) in ISO-25 (arial.ttf, DIMDEC=2, DIMTAD=1, DIMTIH=0):
+            // - At 1:2 (DIMTXT=2.5): 10=(52.5, 77.9904) (60 deg, r 15 from (45,65)), 11=(45, 82.1274).
+            // - At 1:1 after Apply BIG3 (DIMTXT=5.0): "31,42" still fits inside -> 10=(37.5, 82.9904) (60 deg, r 15 from
+            //   (30,70)), 11=(30, 88.6298).
+            // - At 1:1 after Apply BIG7 (DIMTXT=7.0, no further zoom): text overflows -> 10 moves from 60 deg to 120 deg
+            //   (22.5, 82.9904) and 11 moves outside to (47.4972, 54.4809).
             CadDocument document = TransSpaceSheet(
                 out CadCommandSession session,
                 out DxfViewport viewport,
@@ -814,6 +809,8 @@ namespace OpenCAD2D.UnitTest
             DxfArcDimension arcDim = Assert.Single(All<DxfArcDimension>(document.CurrentSpace));
             double arcDimRadiusBefore = (arcDim.ArcPoint - arcDim.CenterPoint).Length;
             Assert.Equal(-2.0, arcDim.Dimlfac, 6);
+            Near(new GeoPoint3(52.5, 77.9904, 0), arcDim.ArcPoint, 1E-3);
+            Near(new GeoPoint3(45.0, 82.1274, 0), arcDim.TextPosition, 5E-2);
 
             // Zoom viewport 1:2 -> 1:1 without DIMREGEN, then -DIMSTYLE Apply BIG3 (DIMTXT=5.0).
             Assert.True(document.SetViewportView(viewport.Handle, P(50, 30), 100.0, "ZOOM").Succeeded);
@@ -854,8 +851,8 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 30, 0) + ang2OffsetBefore, ang2.ArcPoint, 1E-6);
             Assert.Equal(Math.PI / 2.0, ang2.Measurement, 6);
 
-            // DIMARC: origins and center move to 1:1 paper positions; arc point keeps 60 deg, r 15 from center (matching
-            // AutoCAD's unchanged-DIMTXT refresh); DIMLFAC & XDATA -> -1.0.
+            // DIMARC: origins and center move to 1:1 paper positions; under ISO-25 DIMTXT=5.0 text still fits inside, so
+            // group 10 stays at 60 deg (37.5, 82.9904) and group 11 stands at (30, 88.6298); DIMLFAC & XDATA -> -1.0.
             arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
             Assert.NotNull(arcDim.DimAssoc);
             Assert.True(arcDim.DimAssoc.IsTransSpace);
@@ -874,6 +871,7 @@ namespace OpenCAD2D.UnitTest
                 arcDim.ArcPoint,
                 1E-6
             );
+            Near(new GeoPoint3(30.0, 88.6298, 0), arcDim.TextPosition, 5E-2);
             Assert.Equal(-1.0, arcDim.Dimlfac, 6);
             IReadOnlyList<DxfTypedValue> arcCalc = arcDim.GetXDataForApplication("ACAD_DIMASSOC_CALC_DIMLFAC");
             IReadOnlyList<DxfTypedValue> arcFac = arcDim.GetXDataForApplication("ACAD_DIMASSOC_DIMLFAC");
@@ -891,6 +889,53 @@ namespace OpenCAD2D.UnitTest
             Near(angArcPt, Entity<DxfPoint3AngularDimension>(document, angArc.Handle).ArcPoint, 1E-6);
             Near(ang2Pt, Entity<DxfLineAngularDimension2>(document, ang2.Handle).ArcPoint, 1E-6);
             Near(arcDimPt, Entity<DxfArcDimension>(document, arcDim.Handle).ArcPoint, 1E-6);
+
+            // Apply BIG7 (DIMTXT=7.0) with no viewport zoom: text overflows, moving group 10 from 60 deg to 120 deg
+            // (22.5, 82.9904) and group 11 outside to (47.4972, 54.4809), matching AutoCAD 2021.
+            Run(session, "DIMTXT", "7", "-DIMSTYLE", "S", "BIG7");
+            Run(session, "-DIMSTYLE", "A", new[] { arcDim.Handle }, Enter);
+            arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
+            Near(
+                new GeoPoint3(
+                    30.0 + arcDimRadiusBefore * Math.Cos(2.0 * Math.PI / 3.0),
+                    70.0 + arcDimRadiusBefore * Math.Sin(2.0 * Math.PI / 3.0),
+                    0.0
+                ),
+                arcDim.ArcPoint,
+                1E-3
+            );
+            Near(new GeoPoint3(47.4972, 54.4809, 0), arcDim.TextPosition, 5E-2);
+        }
+
+        [Fact]
+        public void Row4_DimStyleApplyOnTransSpatialDimArcInStandardStyleWithDimtxt5_MovesGroup10To120DegAndGroup11Outside_AsAutoCad()
+        {
+            // AutoCAD 2021 (Standard in arial.ttf, DIMDEC=4, DIMTIH=1, DIMTAD=0, DIMASZ=0.18, DIMGAP=0.09):
+            // Same trans-spatial sheet (1:2 -> 1:1) with Standard style: applying BIG3 (DIMTXT=5.0) overflows the
+            // semicircle, moving group 10 from 60 deg to 120 deg (22.5, 82.9904) and group 11 outside right to
+            // (66.7897, 69.82) (+36.7897, -0.18 from center (30,70)). The 11 value is the model-space probe D1 in arial
+            // (.claude/tmp/da68-acad); the trans-spatial nit40 probe used the txt font and gave +37.602.
+            CadDocument document = TransSpaceSheet(
+                out CadCommandSession session,
+                out DxfViewport viewport,
+                out _,
+                out _,
+                out _,
+                out _
+            );
+            StandardCurrent(document.Database);
+            Run(session, "DIMARC", P(45, 70), P(45, 80));
+            DxfArcDimension arcDim = Assert.Single(All<DxfArcDimension>(document.CurrentSpace));
+            Near(new GeoPoint3(52.5, 77.9904, 0), arcDim.ArcPoint, 1E-3);
+            Near(new GeoPoint3(45.0, 80.0, 0), arcDim.TextPosition, 1E-3);
+
+            Assert.True(document.SetViewportView(viewport.Handle, P(50, 30), 100.0, "ZOOM").Succeeded);
+            Run(session, "DIMTXT", "5", "-DIMSTYLE", "S", "BIG3");
+            Run(session, "-DIMSTYLE", "A", new[] { arcDim.Handle }, Enter);
+
+            arcDim = Entity<DxfArcDimension>(document, arcDim.Handle);
+            Near(new GeoPoint3(22.5, 82.9904, 0), arcDim.ArcPoint, 1E-3);
+            Near(new GeoPoint3(66.7897, 69.82, 0), arcDim.TextPosition, 5E-2);
         }
 
         [Fact]
@@ -977,13 +1022,12 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void Row8_EntmodDisassociatingDimensionOrHatch_WritesNoticeAfterReturnValue()
         {
-            // AutoCAD 2021 (probe-entmod.utf8.txt:68-72): (entmod ...) returns its modified DXF list first and then
-            // writes "Dimension disassociated." once after returning; hatch boundary disassociation notices must also
-            // be written after entmod returns rather than dropped.
+            // AutoCAD 2021: (entmod ...) returns its modified DXF list first, then prints the idle "Command:" prompt,
+            // and writes "Dimension disassociated." (or "Dimension extension disassociated.") after that "Command:" line.
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            // 1. Dimension disassociated by entmod
+            // 1. Diametric dimension disassociated by entmod at the Command prompt, followed by another command.
             Run(session, "CIRCLE", P(10, 20), "15");
             Run(session, "DIMDIAMETER", P(10, 35), P(10, 45));
             string dimHandle = Assert.Single(All<DxfDiametricDimension>(document.ModelSpace)).Handle;
@@ -991,37 +1035,262 @@ namespace OpenCAD2D.UnitTest
             Run(session, "(setq dd (entlast) dld (entget dd))");
 
             List<string> dimLines = CaptureOutput(session, () =>
-                Run(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))")
-            );
+            {
+                Run(session, "(entmod (subst (cons 15 (cdr (assoc 10 dld))) (assoc 15 dld) dld))");
+                Run(session, "REGEN");
+            });
             Assert.Null(Entity<DxfDiametricDimension>(document, dimHandle).DimAssoc);
+            int dimEchoIndex = dimLines.FindIndex(l => l.StartsWith("Command: (entmod", StringComparison.Ordinal));
             int dimListIndex = dimLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
+            int dimCommandIndex = dimLines.FindIndex(dimListIndex + 1, l => l == "Command:");
             int dimNoticeIndex = dimLines.FindIndex(l => l == "Dimension disassociated.");
-            Assert.True(dimListIndex >= 0, "Expected entmod return list in history.");
-            Assert.True(dimNoticeIndex > dimListIndex, "Expected 'Dimension disassociated.' after entmod return list.");
+            int dimNextCommandIndex = dimLines.FindIndex(l => l == "Command: REGEN");
+            Assert.True(dimEchoIndex >= 0, "Expected entmod echo in history.");
+            Assert.Equal(dimEchoIndex + 1, dimListIndex);
+            Assert.Equal(dimListIndex + 1, dimCommandIndex);
+            Assert.Equal(dimCommandIndex + 1, dimNoticeIndex);
+            Assert.Equal(dimNoticeIndex + 1, dimNextCommandIndex);
             Assert.Single(dimLines, l => l == "Dimension disassociated.");
 
-            // 2. Associative hatch boundary opened by entmod on one boundary line
-            Run(session, "LINE", P(100, 0), P(120, 0), Enter);
-            Run(session, "LINE", P(120, 0), P(120, 20), Enter);
-            Run(session, "LINE", P(120, 20), P(100, 20), Enter);
-            Run(session, "LINE", P(100, 20), P(100, 0), Enter);
-            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, P(110, 10), Enter);
+            // 2. Linear dimension with one extension moved in (progn (entmod ...) ...) prints after "Command:".
+            Run(session, "LINE", P(0, 0), P(20, 0), Enter);
+            Run(session, "DIMLINEAR");
+            Snap(session, P(0.2, 0.1));
+            Snap(session, P(19.8, 0.1));
+            Run(session, P(10, 10));
+            Assert.Equal(3, Assert.Single(All<DxfRotatedDimension>(document.ModelSpace)).DimAssoc.AssociativityFlags);
+            Run(session, "(setq dl (entlast) dll (entget dl))");
+            List<string> extLines = CaptureOutput(session, () =>
+                Run(
+                    session,
+                    "(progn (entmod (subst (cons 13 '(5.0 0.0 0.0)) (assoc 13 dll) dll)) (princ \"\\nIN\\n\") 123)"
+                )
+            );
+            int extValueIndex = extLines.FindIndex(l => l == "123");
+            int extCommandIndex = extLines.FindIndex(extValueIndex + 1, l => l == "Command:");
+            int extNoticeIndex = extLines.FindIndex(l => l == "Dimension extension disassociated.");
+            Assert.True(extValueIndex >= 0, "Expected progn return value in history.");
+            Assert.Equal(extValueIndex + 1, extCommandIndex);
+            Assert.Equal(extCommandIndex + 1, extNoticeIndex);
+            Assert.Single(extLines, l => l == "Dimension extension disassociated.");
+
+            // 3. Routine that waits on (getpoint) after entmod holds the notice until the form returns to "Command:".
+            Run(session, "CIRCLE", P(50, 20), "10");
+            Run(session, "DIMDIAMETER", P(50, 30), P(50, 35));
+            Run(session, "(setq dd2 (entlast) dld2 (entget dd2))");
+            int beforeWait = session.History.Count;
+            Run(
+                session,
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld2))) (assoc 15 dld2) dld2)) (getpoint \"\\nPick pt: \"))"
+            );
+            Assert.DoesNotContain("Dimension disassociated.", session.History.Skip(beforeWait));
+            Run(session, "1,1");
+            List<string> waitLines = session.History.Skip(beforeWait).ToList();
+            int waitValueIndex = waitLines.FindIndex(l => l == "(1.0 1.0 0.0)");
+            int waitCommandIndex = waitLines.FindIndex(waitValueIndex + 1, l => l == "Command:");
+            int waitNoticeIndex = waitLines.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(waitValueIndex >= 0, "Expected getpoint return value in history.");
+            Assert.Equal(waitValueIndex + 1, waitCommandIndex);
+            Assert.Equal(waitCommandIndex + 1, waitNoticeIndex);
+            Assert.Single(waitLines, l => l == "Dimension disassociated.");
+
+            // 4. c: command calling entmod prints "Command:" then "Dimension disassociated." once the command finishes.
+            Run(session, "CIRCLE", P(50, 60), "10");
+            Run(session, "DIMDIAMETER", P(50, 70), P(50, 75));
+            Run(session, "(setq dd3 (entlast) dld3 (entget dd3))");
+            Run(
+                session,
+                "(defun c:testem () (entmod (subst (cons 15 (cdr (assoc 10 dld3))) (assoc 15 dld3) dld3)) (princ))"
+            );
+            List<string> cCmdLines = CaptureOutput(session, () => Run(session, "testem"));
+            Assert.Equal(new[] { "Command: testem", "Command:", "Dimension disassociated." }, cCmdLines);
+
+            // 5a. entmod typed at an active command's prompt prints after that command's next prompt, before the next input
+            // (AutoCAD 2021: Specify next point or [Undo]: / Dimension disassociated. before 20,0).
+            Run(session, "CIRCLE", P(90, 20), "5");
+            Run(session, "DIMDIAMETER", P(90, 25), P(90, 30));
+            Run(session, "(setq dd4 (entlast) dld4 (entget dd4))");
+            int beforeLine = session.History.Count;
+            Run(
+                session,
+                "LINE",
+                "0,0",
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld4))) (assoc 15 dld4) dld4)) '(10.0 0.0 0.0))"
+            );
+            List<string> lineMid = session.History.Skip(beforeLine).ToList();
+            int midVal = lineMid.FindIndex(l => l == "(10.0 0.0 0.0)");
+            int midPrompt = lineMid.FindIndex(midVal + 1, l => l == "Specify next point or [Undo]:");
+            int midNotice = lineMid.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(midVal >= 0, "Expected LISP point return value in LINE history.");
+            Assert.Equal(midVal + 1, midPrompt);
+            Assert.Equal(midPrompt + 1, midNotice);
+            Run(session, "20,0", "30,0", Enter);
+            List<string> lineLines = session.History.Skip(beforeLine).ToList();
+            int nextPtIndex = lineLines.FindIndex(l => l == "Specify next point or [Undo]: 20,0");
+            Assert.True(nextPtIndex > midNotice, "Expected 'Dimension disassociated.' before next point '20,0'.");
+            Assert.Single(lineLines, l => l == "Dimension disassociated.");
+
+            // 5b. getpoint wait with entmod inside LINE holds notice during Pick:, then prints after LINE's next prompt, before 20,10.
+            Run(session, "CIRCLE", P(120, 20), "5");
+            Run(session, "DIMDIAMETER", P(120, 25), P(120, 30));
+            Run(session, "(setq dd5 (entlast) dld5 (entget dd5))");
+            int beforeWaitLine = session.History.Count;
+            Run(
+                session,
+                "LINE",
+                "0,10",
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld5))) (assoc 15 dld5) dld5)) (getpoint \"\\nPick: \"))"
+            );
+            Assert.DoesNotContain("Dimension disassociated.", session.History.Skip(beforeWaitLine));
+            Run(session, "10,10");
+            List<string> waitLineMid = session.History.Skip(beforeWaitLine).ToList();
+            int wlVal = waitLineMid.FindIndex(l => l == "(10.0 10.0 0.0)");
+            int wlPrompt = waitLineMid.FindIndex(wlVal + 1, l => l == "Specify next point or [Undo]:");
+            int wlNotice = waitLineMid.FindIndex(l => l == "Dimension disassociated.");
+            Assert.True(wlVal >= 0, "Expected getpoint return value in LINE history.");
+            Assert.Equal(wlVal + 1, wlPrompt);
+            Assert.Equal(wlPrompt + 1, wlNotice);
+            Run(session, "20,10", "30,10", Enter);
+            List<string> waitLineAll = session.History.Skip(beforeWaitLine).ToList();
+            int wlNextPt = waitLineAll.FindIndex(l => l == "Specify next point or [Undo]: 20,10");
+            Assert.True(wlNextPt > wlNotice, "Expected 'Dimension disassociated.' before '20,10'.");
+            Assert.Single(waitLineAll, l => l == "Dimension disassociated.");
+
+            // 5c. entmod at LINE prompt followed by _U prints after LINE's next prompt, before _U.
+            Run(session, "CIRCLE", P(150, 20), "5");
+            Run(session, "DIMDIAMETER", P(150, 25), P(150, 30));
+            Run(session, "(setq dd6 (entlast) dld6 (entget dd6))");
+            int beforeUndoLine = session.History.Count;
+            Run(
+                session,
+                "LINE",
+                "0,20",
+                "(progn (entmod (subst (cons 15 (cdr (assoc 10 dld6))) (assoc 15 dld6) dld6)) '(10.0 20.0 0.0))",
+                "_U",
+                "15,20",
+                Enter
+            );
+            List<string> undoLineAll = session.History.Skip(beforeUndoLine).ToList();
+            int ulVal = undoLineAll.FindIndex(l => l == "(10.0 20.0 0.0)");
+            int ulPrompt = undoLineAll.FindIndex(ulVal + 1, l => l == "Specify next point or [Undo]:");
+            int ulNotice = undoLineAll.FindIndex(l => l == "Dimension disassociated.");
+            int ulUndo = undoLineAll.FindIndex(l => l == "Specify next point or [Undo]: _U");
+            Assert.True(ulVal >= 0, "Expected LISP return value in LINE/_U history.");
+            Assert.Equal(ulVal + 1, ulPrompt);
+            Assert.Equal(ulPrompt + 1, ulNotice);
+            Assert.Equal(ulNotice + 1, ulUndo);
+            Assert.Single(undoLineAll, l => l == "Dimension disassociated.");
+
+            // 6. Associative hatch on a closed LWPOLYLINE opened by entmod (70 . 0): AutoCAD 2021 drops associativity
+            // (71: 1 -> 0) and writes "Command:" followed by "Hatch boundary associativity removed.".
+            Run(session, "RECTANG", "100,0", "120,20");
+            string rectHandle = All<DxfPolyline>(document.ModelSpace).Last().Handle;
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { rectHandle }, Enter, Enter);
             DxfHatch hatch = Assert.Single(All<DxfHatch>(document.ModelSpace));
             Assert.True(hatch.Associative);
-            string edgeHandle = All<DxfLine>(document.ModelSpace).First().Handle;
-            Run(session, $"(setq el (entget (handent \"{edgeHandle}\")))");
+            Run(session, $"(setq rl (entget (handent \"{rectHandle}\")))");
 
             List<string> hatchLines = CaptureOutput(session, () =>
-                Run(session, "(entmod (subst '(11 150.0 50.0 0.0) (assoc 11 el) el))")
+                Run(session, "(entmod (subst '(70 . 0) (assoc 70 rl) rl))")
             );
+            Assert.False(hatch.Associative);
             int hatchListIndex = hatchLines.FindIndex(l => l.StartsWith("((-1 .", StringComparison.Ordinal));
+            int hatchCommandIndex = hatchLines.FindIndex(hatchListIndex + 1, l => l == "Command:");
             int hatchNoticeIndex = hatchLines.FindIndex(l => l == "Hatch boundary associativity removed.");
             Assert.True(hatchListIndex >= 0, "Expected entmod return list in history.");
-            Assert.True(
-                hatchNoticeIndex > hatchListIndex,
-                "Expected 'Hatch boundary associativity removed.' after entmod return list."
-            );
+            Assert.Equal(hatchListIndex + 1, hatchCommandIndex);
+            Assert.Equal(hatchCommandIndex + 1, hatchNoticeIndex);
             Assert.Single(hatchLines, l => l == "Hatch boundary associativity removed.");
+        }
+
+        [Fact]
+        public void Row8_UnclosedPolylineWhoseEndsMeet_KeepsHatchAssociativeWhenLastVertexMoves()
+        {
+            // AutoCAD 2021 (rv2 R2): PLINE 30,0 50,0 50,20 30,20 30,0 <Enter> (group 70 = 0), -HATCH Select objects,
+            // then entmod moving the last vertex to (25, -5) keeps the hatch associative (71 = 1), prints no notice,
+            // and updates the hatched area from 400 to 375.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "PLINE", "30,0", "50,0", "50,20", "30,20", "30,0", Enter);
+            DxfPolyline unclosed = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.False(unclosed.Closed);
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { unclosed.Handle }, Enter, Enter);
+            DxfHatch hatchR2 = Assert.Single(All<DxfHatch>(document.ModelSpace));
+            Assert.True(hatchR2.Associative);
+            Assert.Equal(400.0, hatchR2.Area, 3);
+
+            Run(
+                session,
+                "(defun rep1 (old new lst / done) (mapcar '(lambda (x) (if (and (not done) (equal x old)) (progn (setq done T) new) x)) lst))"
+            );
+            Run(
+                session,
+                $"(setq p2 (reverse (rep1 '(10 30.0 0.0) '(10 25.0 -5.0) (reverse (entget (handent \"{unclosed.Handle}\"))))))"
+            );
+            List<string> r2Lines = CaptureOutput(session, () => Run(session, "(entmod p2)"));
+            Assert.True(hatchR2.Associative);
+            Assert.Equal(375.0, hatchR2.Area, 3);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", r2Lines);
+        }
+
+        [Fact]
+        public void Row8_PeditOpenThenUndoOnHatchBoundary_KeepsHatchAssociativeAndWritesNoNotice()
+        {
+            // AutoCAD 2021 (.claude/tmp/nit41-review3/rv3.utf8.txt R4): PEDIT O, U, Enter on a closed RECTANG hatch
+            // boundary leaves the polyline closed (70 = 1), the hatch associative (71 = 1) and writes no notice.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "RECTANG", "0,0", "20,20");
+            string rect = Assert.Single(All<DxfPolyline>(document.ModelSpace)).Handle;
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { rect }, Enter, Enter);
+            string hatch = Assert.Single(All<DxfHatch>(document.ModelSpace)).Handle;
+
+            int beforePedit = session.History.Count;
+            Run(session, "PEDIT", new[] { rect }, "O", "U", Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.True(((DxfPolyline)document.FindEntity(rect)).Closed);
+            Assert.True(((DxfHatch)document.FindEntity(hatch)).Associative);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", session.History.Skip(beforePedit));
+        }
+
+        [Fact]
+        public void Row8_PeditOpenOnClosedPolylineHatchBoundary_DefersNoticeUntilPeditEnds()
+        {
+            // AutoCAD 2021 (rv2 R1): PEDIT Open on a closed RECTANG hatch boundary drops associativity (70=0, 71=0)
+            // and writes "Hatch boundary associativity removed." after PEDIT ends, not after the O prompt.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "RECTANG", "0,0", "20,20");
+            DxfPolyline closedRect = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.True(closedRect.Closed);
+            Run(session, "-HATCH", "P", "SOLID", "A", "A", "Y", Enter, "S", new[] { closedRect.Handle }, Enter, Enter);
+            DxfHatch hatchR1 = Assert.Single(All<DxfHatch>(document.ModelSpace));
+            Assert.True(hatchR1.Associative);
+
+            int beforePedit = session.History.Count;
+            Run(session, "PEDIT", new[] { closedRect.Handle }, "O");
+            Assert.True(session.IsRunning);
+            Assert.DoesNotContain("Hatch boundary associativity removed.", session.History.Skip(beforePedit));
+
+            Run(session, Enter);
+            Assert.False(session.IsRunning);
+            Assert.False(((DxfPolyline)document.FindEntity(closedRect.Handle)).Closed);
+            Assert.False(((DxfHatch)document.FindEntity(hatchR1.Handle)).Associative);
+
+            List<string> peditLines = session.History.Skip(beforePedit).ToList();
+            int openEchoIndex = peditLines.FindIndex(l => l.EndsWith(": O", StringComparison.Ordinal));
+            int exitPromptIndex = peditLines.FindIndex(openEchoIndex + 1, l =>
+                l.StartsWith("Enter an option [Close/", StringComparison.Ordinal)
+            );
+            int noticeIndex = peditLines.FindIndex(l => l == "Hatch boundary associativity removed.");
+            Assert.True(openEchoIndex >= 0, "Expected PEDIT Open echo in history.");
+            Assert.True(exitPromptIndex > openEchoIndex, "Expected PEDIT exit prompt after Open.");
+            Assert.Equal(exitPromptIndex + 1, noticeIndex);
+            Assert.Single(peditLines, l => l == "Hatch boundary associativity removed.");
         }
     }
 }

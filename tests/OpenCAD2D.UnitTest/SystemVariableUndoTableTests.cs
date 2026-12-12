@@ -121,6 +121,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "OFFSETDIST", "5", 5.0, true };
             yield return new object[] { "OFFSETGAPTYPE", "1", 1, true };
             yield return new object[] { "PICKSTYLE", "0", 0, true };
+            yield return new object[] { "SELECTIONANNODISPLAY", "0", 0, true };
             yield return new object[] { "SELECTIONCYCLING", "1", 1, true };
             yield return new object[] { "PICKFIRST", "0", 0, true };
             yield return new object[] { "PICKADD", "0", 0, true };

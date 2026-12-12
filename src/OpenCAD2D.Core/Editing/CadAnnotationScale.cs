@@ -42,8 +42,16 @@ namespace OpenCAD2D
             }
 
             DxfAnnotationScale scale = CadCommands.ScaleNamed(database, name);
+            return scale == null ? 0 : ApplyAutoScale(database, scale, autoScale);
+        }
 
-            if (scale == null)
+        /// <summary>
+        /// Adds <paramref name="scale"/> to eligible annotative objects of model space according to
+        /// <paramref name="autoScale"/> (1..4), returning how many objects were given the scale.
+        /// </summary>
+        internal static int ApplyAutoScale(DxfDatabase database, DxfAnnotationScale scale, int autoScale)
+        {
+            if (database == null || scale == null || autoScale <= 0)
             {
                 return 0;
             }
@@ -151,6 +159,185 @@ namespace OpenCAD2D
             {
                 return false;
             }
+        }
+
+        /// <summary>The extension-dictionary entry AutoCAD 2021 stores a layout viewport's annotation scale under.</summary>
+        internal const string ViewportAnnotationScaleKey = "ASDK_XREC_ANNOTATION_SCALE_INFO";
+
+        /// <summary>
+        /// Reads the explicit annotation scale stored on <paramref name="viewport"/> in its extension dictionary
+        /// (<c>ASDK_XREC_ANNOTATION_SCALE_INFO</c> XRECORD group 340 pointing to a <c>SCALE</c> object in
+        /// <c>ACAD_SCALELIST</c>), or null when absent or unresolved.
+        /// </summary>
+        internal static DxfAnnotationScale ViewportAnnotationScale(DxfDatabase database, DxfViewport viewport)
+        {
+            if (database == null || viewport == null || viewport.Item?.File == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                if (viewport.Item.File.ExtensionDictionaryOf(viewport.Item) == null)
+                {
+                    return null;
+                }
+
+                DxfDBDictionary extension = viewport.ExtensionDictionary;
+
+                if (extension == null || !extension.Contains(ViewportAnnotationScaleKey))
+                {
+                    return null;
+                }
+
+                if (!(extension.GetAt(ViewportAnnotationScaleKey) is DxfXrecord record))
+                {
+                    return null;
+                }
+
+                string scaleHandle = null;
+
+                foreach (DxfTypedValue group in record.Data)
+                {
+                    if (group.TypeCode == 340)
+                    {
+                        scaleHandle = group.Value?.Trim();
+                        break;
+                    }
+                }
+
+                if (string.IsNullOrEmpty(scaleHandle))
+                {
+                    return null;
+                }
+
+                foreach (DxfAnnotationScale scale in DxfObjectContextCollection.Scales(database))
+                {
+                    if (string.Equals(scale.Handle, scaleHandle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return scale;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // A malformed extension dictionary or scale list falls back to custom scale matching.
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The annotation scale name of <paramref name="viewport"/>: its explicit <c>ASDK_XREC_ANNOTATION_SCALE_INFO</c>
+        /// scale when present, else the scale in <c>ACAD_SCALELIST</c> matching <see cref="DxfViewport.CustomScale"/>,
+        /// or null when neither resolves.
+        /// </summary>
+        internal static string ViewportScaleName(DxfDatabase database, DxfViewport viewport) =>
+            ViewportAnnotationScale(database, viewport)?.Name
+            ?? (viewport != null ? MatchScaleName(database, viewport.CustomScale) : null);
+
+        /// <summary>
+        /// Writes <paramref name="scale"/> into <paramref name="viewport"/>'s extension dictionary under
+        /// <c>ASDK_XREC_ANNOTATION_SCALE_INFO</c> (groups <c>90 = 1</c> and <c>340 = scale.Handle</c>), without altering
+        /// <see cref="DxfViewport.CustomScale"/>, matching AutoCAD 2021.
+        /// </summary>
+        internal static bool SetViewportAnnotationScale(
+            DxfDatabase database,
+            DxfViewport viewport,
+            DxfAnnotationScale scale
+        )
+        {
+            if (database == null || viewport == null || scale == null || viewport.Number == 1)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(scale.Handle) || !database.File.Supports(1021))
+            {
+                return false;
+            }
+
+            DxfDBDictionary extension = viewport.ExtensionDictionary;
+
+            if (extension == null)
+            {
+                viewport.CreateExtensionDictionary();
+                extension = viewport.ExtensionDictionary;
+            }
+
+            if (extension == null)
+            {
+                return false;
+            }
+
+            DxfTypedValue[] data = { new DxfTypedValue(90, "1"), new DxfTypedValue(340, scale.Handle) };
+
+            if (
+                extension.Contains(ViewportAnnotationScaleKey)
+                && extension.GetAt(ViewportAnnotationScaleKey) is DxfXrecord existing
+            )
+            {
+                existing.Data = data;
+            }
+            else
+            {
+                extension.SetAt(ViewportAnnotationScaleKey, new DxfXrecord { Data = data });
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The current <c>CANNOSCALE</c> name for <paramref name="document"/>: Model Space's <c>Cannoscale</c> on the Model
+        /// tab, the active viewport's annotation scale when in <c>MSPACE</c> of a layout viewport, or <c>"1:1"</c> in Paper
+        /// Space, matching AutoCAD 2021.
+        /// </summary>
+        internal static string CurrentScaleName(CadDocument document)
+        {
+            if (document == null)
+            {
+                return "1:1";
+            }
+
+            if (document.CurrentSpace == null || document.CurrentSpace.IsModel)
+            {
+                return document.Database.Cannoscale;
+            }
+
+            if (document.ActiveViewport is DxfViewport viewport)
+            {
+                return ViewportScaleName(document.Database, viewport) ?? document.Database.Cannoscale;
+            }
+
+            return "1:1";
+        }
+
+        /// <summary>
+        /// The numeric ratio (<c>PaperUnits / DrawingUnits</c>, AutoCAD's <c>CANNOSCALEVALUE</c>) of the named annotation
+        /// scale in <paramref name="database"/>, or <c>1.0</c> when unresolved.
+        /// </summary>
+        internal static double ScaleValueOf(DxfDatabase database, string name)
+        {
+            if (database == null || string.IsNullOrEmpty(name))
+            {
+                return 1.0;
+            }
+
+            try
+            {
+                DxfAnnotationScale scale = CadCommands.ScaleNamed(database, name);
+
+                if (scale != null && scale.Scale > 0.0 && !double.IsInfinity(scale.Scale) && !double.IsNaN(scale.Scale))
+                {
+                    return scale.Scale;
+                }
+            }
+            catch (Exception)
+            {
+                // Fall back to 1.0 when the drawing has no readable scale list.
+            }
+
+            return 1.0;
         }
 
         /// <summary>

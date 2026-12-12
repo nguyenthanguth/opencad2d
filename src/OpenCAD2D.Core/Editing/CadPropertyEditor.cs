@@ -717,29 +717,52 @@ namespace OpenCAD2D
                 }
 
                 case "Annotation scale":
+                {
+                    if (viewport.Number == 1 || !(viewport.Height > 0.0))
+                    {
+                        return "The viewport of the sheet has no scale to set.";
+                    }
+
+                    DxfAnnotationScale named = CadCommands.ScaleNamed(db, text);
+
+                    if (named != null)
+                    {
+                        // AutoCAD 2021 keeps viewport Annotation scale in ASDK_XREC_ANNOTATION_SCALE_INFO independently of
+                        // CustomScale and allows editing it even while Display locked is Yes.
+                        string scaleName = named.Name;
+                        write = e =>
+                        {
+                            DxfAnnotationScale target = CadCommands.ScaleNamed(db, scaleName);
+
+                            if (target != null)
+                            {
+                                CadAnnotationScale.SetViewportAnnotationScale(db, (DxfViewport)e, target);
+                            }
+                        };
+                        return null;
+                    }
+
+                    if (!CadAnnotationScale.HasScales(db) && CadViewports.TryReadScale(text, out double legacyScale))
+                    {
+                        // A pre-R2007 drawing without ACAD_SCALELIST takes a ratio such as 1:50 on CustomScale.
+                        if (viewport.Locked)
+                        {
+                            return "The viewport's display is locked.";
+                        }
+
+                        write = e => ((DxfViewport)e).CustomScale = legacyScale;
+                        return null;
+                    }
+
+                    return "The drawing has no annotation scale \"" + text + "\".";
+                }
+
                 case "Standard scale":
                 case "Custom scale":
                 {
                     double scale;
 
-                    if (label == "Annotation scale")
-                    {
-                        DxfAnnotationScale named = CadCommands.ScaleNamed(db, text);
-
-                        if (named != null)
-                        {
-                            scale = named.Scale;
-                        }
-                        else if (!CadAnnotationScale.HasScales(db) && CadViewports.TryReadScale(text, out scale))
-                        {
-                            // A pre-R2007 drawing without ACAD_SCALELIST takes a ratio such as 1:50.
-                        }
-                        else
-                        {
-                            return "The drawing has no annotation scale \"" + text + "\".";
-                        }
-                    }
-                    else if (label == "Standard scale")
+                    if (label == "Standard scale")
                     {
                         if (!CadViewports.StandardScales.Contains(text) || !CadViewports.TryReadScale(text, out scale))
                         {

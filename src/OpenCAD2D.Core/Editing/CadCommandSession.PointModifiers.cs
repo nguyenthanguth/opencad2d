@@ -92,6 +92,12 @@ namespace OpenCAD2D
             }
 
             var modifier = new PointModifier(kind, filter, Prompt);
+
+            if (kind == ModifierKind.Track)
+            {
+                modifier.SavedLastPoint = LastPoint3;
+            }
+
             _modifiers.Add(modifier);
             Prompt = FirstPrompt(modifier);
             Changed();
@@ -355,6 +361,10 @@ namespace OpenCAD2D
             {
                 _trackPoints.Add(point);
                 _modifiers.RemoveAt(_modifiers.Count - 1);
+
+                // AutoCAD 2021: TT acquires a temporary OTRACK point without modifying LASTPOINT.
+                SetLastPoint(modifier.SavedLastPoint);
+
                 Prompt = modifier.Outer;
                 Changed();
                 return true;
@@ -601,6 +611,9 @@ namespace OpenCAD2D
             public GeoPoint2? First { get; set; }
 
             public double FirstZ { get; set; }
+
+            /// <summary>The <see cref="LastPoint3"/> saved when <see cref="ModifierKind.Track"/> (TT) starts, restored once its track point is acquired.</summary>
+            public GeoPoint3 SavedLastPoint { get; set; }
 
             public bool HasX { get; private set; }
 

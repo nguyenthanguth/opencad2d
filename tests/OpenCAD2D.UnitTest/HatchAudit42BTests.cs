@@ -531,7 +531,12 @@ namespace OpenCAD2D.UnitTest
             Assert.True(hatch.Associative);
             Assert.Equal(15000.0, hatch.Area, 4);
 
-            // MOVE right edge alone away by (50, 0): breaks closure -> disassociates with notice.
+            // MOVE right edge alone away by (50, 0) on a pick-internal-point (derived/polyline) four-LINE hatch:
+            // breaks closure -> disassociates with notice. Measured in AutoCAD 2021 (.claude/tmp/ht70-acad/probe2.utf8.txt
+            // B1, probe3.utf8.txt P2/P3, probe4.utf8.txt Q1 with CONSTRAINTINFER=0: ASSOC=0, "Hatch boundary associativity
+            // removed.", 97=0; earlier nit41 probe-r2 H1/H5 stayed ASSOC=1 only because CONSTRAINTINFER=1 kept LINE.._C
+            // corners coincident so the loop never opened). Select-objects multi-object hatches stay associative with
+            // NotClosed instead (see HatchMultiObjectAssocTests).
             int beforeOpen = session.History.Count;
             Run(session, "MOVE", new[] { l2.Handle }, Enter, P(0, 0), P(50, 0));
             Assert.False(hatch.Associative);
