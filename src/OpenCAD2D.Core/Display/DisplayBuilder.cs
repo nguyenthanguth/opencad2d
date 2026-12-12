@@ -564,20 +564,24 @@ namespace OpenCAD2D
         /// </summary>
         private bool ShouldMatchPaperOrientation(DxfEntity entity, Frame frame)
         {
-            if (_viewportTwist == 0.0 || !IsPaperOriented(entity))
+            if (_viewportTwist == 0.0)
             {
                 return false;
             }
 
-            if (frame.Depth == 0 && frame.RootHandle == null)
+            // An ATTRIB of an INSERT is drawn from a copy (at another scale, or at its own context) that has no owner and none
+            // of the data that makes it annotative, so its answer is the one DrawAttributes read from the ATTRIB itself.
+            if (entity is DxfAttributeReference && frame.Depth == 1)
             {
-                return true;
+                return _attributeMatchesPaper;
             }
 
-            return entity is DxfAttributeReference attribute
-                && frame.Depth == 1
-                && !(attribute.Owner is DxfBlockReference owner && IsPaperOriented(owner));
+            return IsPaperOriented(entity) && frame.Depth == 0 && frame.RootHandle == null;
         }
+
+        // Whether the ATTRIB of an INSERT being drawn is counter-rotated by the viewport's twist: it has its own flag and its
+        // INSERT, which is turned back as a whole, has not.
+        private bool _attributeMatchesPaper;
 
         private static double ScaleRatioOf(DxfAnnotationScale scale)
         {
@@ -4850,7 +4854,16 @@ namespace OpenCAD2D
                                 scaled == 1.0 ? attribute : AttributeAt(attribute, reference.Position, scaled);
                         }
 
-                        Draw(shownAttribute, inner, list, null);
+                        _attributeMatchesPaper = IsPaperOriented(attribute) && !IsPaperOriented(reference);
+
+                        try
+                        {
+                            Draw(shownAttribute, inner, list, null);
+                        }
+                        finally
+                        {
+                            _attributeMatchesPaper = false;
+                        }
                     }
                 }
                 catch (Exception exception) when (!IsBuildCancellation(exception))

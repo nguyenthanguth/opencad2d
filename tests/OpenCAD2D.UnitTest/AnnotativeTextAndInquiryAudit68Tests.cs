@@ -692,6 +692,10 @@ namespace OpenCAD2D.UnitTest
             noPoDoc.Database.Textstyle = "ATXT";
             Start(noPoDoc, "TEXT", P(0, 0), "2.5", "0", "ONLY_ANNO", Enter);
             CadSpace noPoPaper = noPoDoc.Spaces.First(s => !s.IsModel);
+
+            // A layout has its own ANNOALLVISIBLE (0 until set, as AutoCAD 2021), and a viewport in one that differs from model
+            // space's draws model space again; set to model space's 1, the list is shared.
+            CadLayouts.SetAnnoAllVisible(noPoDoc, noPoPaper, true);
             var noPoVp = new DxfViewport
             {
                 CenterPoint = new GeoPoint3(150, 100, 0),
@@ -713,6 +717,73 @@ namespace OpenCAD2D.UnitTest
                 .Items.OfType<DisplayViewport2>()
                 .Single(v => v.Handle == noPoVp.Handle);
             Assert.Same(noPoModel, drawnNoPoVp.Model);
+        }
+
+        [Fact]
+        public void Row16_PaperOrientationAttributeInPaperOrientationBlock_IsCounterRotatedOnceAtAnotherScale()
+        {
+            CadDocument document = MetricAt1To50();
+            AddAnnotativeStyle(document, "ATXTPO", matchOrientation: true);
+
+            // An annotative block with Orient=Yes whose ATTRIB carries its own AcadAnnoPO: both are counter-rotated, so a viewport
+            // twist of 45 degrees must be taken out once, not twice (the attribute, drawn from a copy at the 1:100 context, has no
+            // owner to ask).
+            var block = new DxfBlockTableRecord
+            {
+                Name = "ABLK_BOTH_PO",
+                Units = DxfUnits.Millimeters,
+                BlockScaling = DxfBlockScaling.Uniform,
+            };
+            document.Database.BlockTable.Add(block);
+            block.AppendEntity(new DxfCircle(GeoPoint3.Origin, GeoVector3.ZAxis, 5.0));
+            block.AppendEntity(
+                new DxfAttributeDefinition
+                {
+                    Tag = "BOTH1",
+                    Prompt = "BOTHP1",
+                    TextString = "BOTHV1",
+                    Position = new GeoPoint3(10, 0, 0),
+                    Height = 2.5,
+                    TextStyleName = "ATXTPO",
+                }
+            );
+            block.Annotative = DxfAnnotativeStates.True;
+            block.XData = new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") };
+
+            CadCommandSession session = Start(document, "-INSERT", "ABLK_BOTH_PO", P(500, 0), "1", "0", "BOTHV1");
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            DxfAttributeReference attribute = Assert.Single(insert.AttributeCollection);
+            CadCommands.SetPaperOrientation(attribute, true);
+            Assert.Equal(DxfPaperOrientationStates.True, insert.PaperOrientation);
+            Assert.Equal(DxfPaperOrientationStates.True, attribute.PaperOrientation);
+
+            Run(session, "-OBJECTSCALE", new[] { insert.Handle }, Enter, "A", "1:100", Enter);
+
+            CadSpace paper = document.Spaces.First(s => !s.IsModel);
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(150, 100, 0),
+                Width = 200.0,
+                Height = 150.0,
+            };
+            paper.Block.AppendEntity(viewport);
+            viewport.ViewCenter = new GeoPoint2(0, 0);
+            viewport.ViewHeight = 15000.0;
+            viewport.TwistAngle = 45.0 * Math.PI / 180.0;
+            viewport.On = true;
+
+            var builder = new DisplayBuilder(document.Database, document);
+            builder.Build(document.Database.ModelSpace, true);
+            DisplayList2 paperList = builder.Build(paper.Block, false);
+            DisplayViewport2 drawnVp = paperList
+                .Items.OfType<DisplayViewport2>()
+                .Single(v => v.Handle == viewport.Handle);
+            DisplayText2 drawn = drawnVp
+                .Model.Items.OfType<DisplayText2>()
+                .Single(t => t.Handle == insert.Handle && t.Text == "BOTHV1");
+
+            // Net rotation on paper (as the test above reasons it: drawn rotation plus the twist) is 0, as AutoCAD 2021 keeps it.
+            Assert.Equal(0.0, NormalizeAngle(drawn.Rotation + drawnVp.Twist), 6);
         }
 
         #endregion
