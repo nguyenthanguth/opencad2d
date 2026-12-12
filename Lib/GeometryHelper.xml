@@ -49556,6 +49556,15 @@
         <member name="P:GeometryHelper.Dwg.DwgObject.Viewports">
             <summary>Of a layout from R2004: its viewports in their order; null before R2004.</summary>
         </member>
+        <member name="P:GeometryHelper.Dwg.DwgObject.MTextNotAnnotative">
+            <summary>
+            Of an R2018 MTEXT: the "is not annotative" bit that precedes its inline column/default-context block; null for
+            earlier releases or other object types.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgObject.LeaderHookOnX">
+            <summary>Of a LEADER: the <c>hooklineonxdir</c> bit read from the binary entity; null for other object types.</summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObject.ReserveBody(System.Int32)">
             <summary>
             Makes room in <see cref="P:GeometryHelper.Dwg.DwgObject.Body"/> for <paramref name="groups"/> groups in one array, where an entity knows how many
@@ -51058,6 +51067,13 @@
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteMText(GeometryHelper.Dwg.DwgGroups,System.Boolean)">
             <summary>The data of an MTEXT of <paramref name="text"/>, its own or, <paramref name="embedded"/>, an attribute's.</summary>
         </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.IsAnnotativeMText(GeometryHelper.Dwg.DwgRecord)">
+            <summary>
+            Whether an MTEXT record is annotative (carries written annotation scale context objects or active
+            <c>AcadAnnotative</c> extended data): in R2018 AutoCAD writes <c>isNotAnnotative = false</c> (bit 0) and
+            omits the inline default-context block so the <c>ACDB_MTEXTOBJECTCONTEXTDATA_CLASS</c> objects stay intact.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.LeaderOf(System.UInt64)">
             <summary>The LEADER whose annotation is the object of <paramref name="annotation"/>; null for none.</summary>
         </member>
@@ -51109,6 +51125,9 @@
             format and text. Before R2007 the type and the value alone, a string in 8 bits with its closing zero; a value that
             holds nothing is written as one of the type with nothing in it.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.ExtractLeaderRoots(System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Int32,System.Int32,System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}})">
+            <summary>Splits each <c>302 LEADER{ ... 303 }</c> block out of a multileader context group range.</summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.WriteMultiLeaderContext(GeometryHelper.Dwg.DwgObjectWriter.Cursor,System.Collections.Generic.List{System.Collections.Generic.List{System.Collections.Generic.KeyValuePair{System.Int32,System.String}}})">
             <summary>The context of a multileader: its leaders, its text or block content, its plane and its gaps.</summary>
