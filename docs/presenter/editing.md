@@ -760,10 +760,16 @@ point on the picture picks it, and its grips are not shown, as AutoCAD 2021 says
 frame whose picture is a metafile is drawn as AutoCAD 2021 draws a sheet of Excel: as the raster of the presentation the
 application left in the object (`\2OlePres000`, which `DxfOle2Frame.GetPresentationData` gives; Excel leaves a metafile of the standard
 form, 16 193 by 503 hundredths of a millimetre, 161.9 by 5.0 mm, for a row of cells), and a static metafile or enhanced metafile the
-same. On Windows the metafile is played through GDI (gdi32, no further package), when the picture is first drawn and not when the drawing is opened, into a bitmap over white, at 150 dots an
-inch and no more than 2 048 pixels on its longer side (that row is 956 by 30 pixels), the text in the fonts the system picks, Korean
-included; the bitmap is laid on the frame as a bitmap's picture is, equal pictures sharing one decoded image, and the plot, the PDF
-and the raster writers draw the same picture. An object the presenter cannot draw (one with no presentation, a frame whose compound
+same. On Windows the metafile is played through GDI (gdi32, no further package), when the picture is first drawn and not when the drawing is opened, into a bitmap over white, at the size it is
+shown at: the pixels its longer side is drawn across on the screen (or, in a plot, in the output, a PDF's at 300 dots an inch),
+rounded up to a power of two of 64 to 2 048, and never beyond 150 dots an inch (that row, shown 300 pixels across, is 512 by 16
+pixels, and at most 956 by 30), the text in the fonts the system picks, Korean included. Zooming in plays it again, larger, once
+the view needs more than one and a half times what the picture holds (the picture held is drawn until the new one is ready);
+zooming out keeps the larger one. A drawing of 613 Excel sheets shown whole adds about 35 MB of bitmaps, where playing each at
+150 dots an inch added 2 GB; the bitmap is laid on the frame as a bitmap's picture is, equal pictures sharing one decoded image, and the plot, the PDF
+and the raster writers draw the same picture. A plot (and the plot preview) plays its own bitmap at exactly the size its output
+needs, 256 pixels where the frame is 200 across, apart from the one the canvas holds: it neither enlarges that one nor takes its size
+from it, so a plot gives the same pixels however far the canvas was zoomed before. An object the presenter cannot draw (one with no presentation, a frame whose compound
 file is damaged, a metafile GDI refuses, any platform but Windows) is drawn as its frame alone with its kind
 (`Microsoft Excel Worksheet`, `OLE Package`) written in its corner, a tenth of its shorter side high, as the name of an image not found
 is, the reason said in the log at Debug. OLEHIDE leaves frames out of the display and of every plot: 1 those of model space, 2 those of paper space, 3 all. A plot at

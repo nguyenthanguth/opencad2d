@@ -103,7 +103,7 @@ namespace OpenCAD2D.Wpf
             Fetch(
                 path + "|" + stamp.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 path,
-                () => ReadFile(path),
+                _ => ReadFile(path),
                 wait,
                 scene
             );
@@ -244,18 +244,54 @@ namespace OpenCAD2D.Wpf
         /// where <paramref name="wait"/> is true; else as decoded, null while it is being decoded on a worker thread. Its alpha
         /// is ignored, as a bitmap of 32 bits with no alpha holds none. Null for bytes that cannot be decoded.
         /// </summary>
-        internal static SKImage Get(string key, byte[] bytes, bool wait, Scene scene = null) =>
-            Fetch(
-                key,
-                key,
-                () =>
+        /// <param name="key">The picture's key.</param>
+        /// <param name="bytes">The bytes of the bitmap file or the metafile.</param>
+        /// <param name="wait">True to decode at once; false to decode on a worker thread.</param>
+        /// <param name="scene">The caller's scene; null for the shared one.</param>
+        /// <param name="target">For a metafile, the pixels its longer side is shown across, on the screen or in the plot; it is played
+        /// at that rounded up to a power of two (64 at least, <see cref="CadMetafileBitmap.LongestSide"/> at most), and played again,
+        /// larger, only when a later call asks for more than <see cref="ReplayRatio"/> times the size it was played at, so that zooming
+        /// in sharpens and zooming out keeps the picture it has. Nought, the default, asks for the largest, the size <see cref="CadMetafileBitmap"/> plays
+        /// at with no request. A bitmap file ignores it.</param>
+        /// <param name="exact">True for a plot, a PDF or a raster: a metafile is played at exactly the side <paramref name="target"/> gives,
+        /// 256 for 200, under a key of its own (the key, an at sign and the side), and kept apart from the canvas's picture, so that a plot
+        /// neither enlarges what the canvas holds nor takes its size from it: two plots of one output are the same pixels whatever the
+        /// canvas or an earlier plot held. A bitmap file ignores it.</param>
+        internal static SKImage Get(
+            string key,
+            byte[] bytes,
+            bool wait,
+            Scene scene = null,
+            int target = 0,
+            bool exact = false
+        )
+        {
+            // A metafile is played into pixels now that it is drawn, and not when the display was made.
+            if (key.StartsWith(CadMetafileBitmap.KeyPrefix, StringComparison.Ordinal))
+            {
+                if (exact)
                 {
-                    // A metafile is played into pixels now that it is drawn, and not when the display was made.
-                    if (key.StartsWith(CadMetafileBitmap.KeyPrefix, StringComparison.Ordinal))
-                    {
-                        return PlayMetafile(key, bytes);
-                    }
+                    int exactSide = SideFor(target);
+                    string own = key + "@" + exactSide.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    return Fetch(
+                        own,
+                        key,
+                        side => PlayMetafile(key, bytes, side),
+                        wait,
+                        scene,
+                        exactSide,
+                        MetafileGate
+                    );
+                }
 
+                return Fetch(key, key, side => PlayMetafile(key, bytes, side), wait, scene, target, MetafileGate);
+            }
+
+            return Fetch(
+                key,
+                key,
+                unused =>
+                {
                     using (var codec = SKCodec.Create(new SKMemoryStream(bytes)))
                     {
                         return DecodeCodec(codec, SKAlphaType.Opaque, key, out _);
@@ -264,18 +300,54 @@ namespace OpenCAD2D.Wpf
                 wait,
                 scene
             );
+        }
 
-        // At most two metafiles are played at once: each holds its pixels (4 bytes each, up to 2 048 by 2 048) and the bitmap made of
-        // them, and a view of hundreds of sheets of Excel asks for them all together.
-        private static readonly SemaphoreSlim MetafileGate = new SemaphoreSlim(2, 2);
+        /// <summary>
+        /// How much more a view must need than the metafile has been played at for it to be played again: a picture played at 256
+        /// pixels is played again when 385 are asked for, and not at 384.
+        /// </summary>
+        internal const double ReplayRatio = 1.5;
+
+        // The most that is played at, at the least: a picture shown 20 pixels across is played at 64, as 64 is cheap.
+        private const int LeastSide = 64;
+
+        /// <summary>The side a metafile is played at for a view that shows it <paramref name="target"/> pixels across: the next power of two, 64 to 2 048.</summary>
+        private static int SideFor(int target)
+        {
+            if (target <= 0)
+            {
+                return CadMetafileBitmap.LongestSide;
+            }
+
+            int side = LeastSide;
+
+            while (side < target && side < CadMetafileBitmap.LongestSide)
+            {
+                side *= 2;
+            }
+
+            return Math.Min(side, CadMetafileBitmap.LongestSide);
+        }
+
+        /// <summary>Gets whether a picture played at the size it holds is too small for a view that shows it <paramref name="target"/> pixels across.</summary>
+        private static bool NeedsMore(Entry entry, int target) =>
+            entry.Side > 0
+            && entry.Side < CadMetafileBitmap.LongestSide
+            && (target <= 0 ? CadMetafileBitmap.LongestSide : Math.Min(target, CadMetafileBitmap.LongestSide))
+                > entry.Side * ReplayRatio;
+
+        /// <summary>
+        /// The places to play a metafile in: two at once, as each holds its pixels (4 bytes each, up to 2 048 by 2 048) and the bitmap made of
+        /// them, and a view of hundreds of sheets of Excel asks for them all together. A worker waits for one without holding a thread.
+        /// </summary>
+        internal static readonly SemaphoreSlim MetafileGate = new SemaphoreSlim(2, 2);
 
         // The arrays the two play into, kept for the next: each is 4 MB or more, and one made for each of 600 sheets is 2.4 GB of garbage.
         private static readonly Stack<byte[]> SparePixels = new Stack<byte[]>();
 
-        /// <summary>A metafile played into a bitmap of the pixels GDI drew, with no file made of them between; null, said in the log at Debug, where it is not drawn.</summary>
-        private static SKBitmap PlayMetafile(string key, byte[] metafile)
+        /// <summary>A metafile played into a bitmap of the pixels GDI drew, its longer side no more than <paramref name="side"/>, with no file made of them between; null, said in the log at Debug, where it is not drawn. The caller holds <see cref="MetafileGate"/>.</summary>
+        private static SKBitmap PlayMetafile(string key, byte[] metafile, int side)
         {
-            MetafileGate.Wait();
             byte[] spare;
 
             lock (SparePixels)
@@ -290,7 +362,8 @@ namespace OpenCAD2D.Wpf
                     spare,
                     out int width,
                     out int height,
-                    out string why
+                    out string why,
+                    side
                 );
 
                 if (pixels == null)
@@ -322,15 +395,23 @@ namespace OpenCAD2D.Wpf
                         SparePixels.Push(spare);
                     }
                 }
-
-                MetafileGate.Release();
             }
         }
 
-        private static SKImage Fetch(string key, string name, Func<SKBitmap> read, bool wait, Scene scene)
+        private static SKImage Fetch(
+            string key,
+            string name,
+            Func<int, SKBitmap> read,
+            bool wait,
+            Scene scene,
+            int target = 0,
+            SemaphoreSlim gate = null
+        )
         {
             Entry entry;
             bool start = false;
+            bool replay = false;
+            int side = gate == null ? 0 : SideFor(target);
 
             lock (Lock)
             {
@@ -343,30 +424,42 @@ namespace OpenCAD2D.Wpf
 
                 entry.Used = ++_clock;
                 entry.Pin(scene ?? Shared);
+
+                // A picture played smaller than the view needs is played again, larger; the one it holds is drawn meanwhile.
+                replay =
+                    !start && gate != null && entry.Ready && (wait || !entry.Replaying) && NeedsMore(entry, target);
+
+                if (replay && !wait)
+                {
+                    entry.Replaying = true;
+                }
             }
 
             if (entry.Ready)
             {
+                if (replay)
+                {
+                    if (wait)
+                    {
+                        Announce(Run(name, read, entry, side, target, true, gate));
+                    }
+                    else
+                    {
+                        Start(name, read, entry, side, target, true, gate);
+                    }
+                }
+
                 return entry.Image;
             }
 
             if (wait)
             {
-                bool decoded = false;
+                Announce(Run(name, read, entry, side, target, false, gate));
 
-                lock (entry)
+                // Another call may have played it smaller while this one waited: play it again where the view needs more.
+                if (gate != null && NeedsMore(entry, target))
                 {
-                    if (!entry.Ready)
-                    {
-                        Decode(name, read, entry);
-                        decoded = true;
-                    }
-                }
-
-                if (decoded)
-                {
-                    Interlocked.Increment(ref _version);
-                    Decoded?.Invoke(null, EventArgs.Empty);
+                    Announce(Run(name, read, entry, side, target, true, gate));
                 }
 
                 return entry.Image;
@@ -374,38 +467,129 @@ namespace OpenCAD2D.Wpf
 
             if (start)
             {
-                Task.Run(() =>
-                {
-                    bool decoded = false;
-
-                    lock (entry)
-                    {
-                        if (!entry.Ready)
-                        {
-                            Decode(name, read, entry);
-                            decoded = true;
-                        }
-                    }
-
-                    if (decoded)
-                    {
-                        Interlocked.Increment(ref _version);
-                        Decoded?.Invoke(null, EventArgs.Empty);
-                    }
-                });
+                Start(name, read, entry, side, target, false, gate);
             }
 
             return null;
         }
 
-        private static void Decode(string name, Func<SKBitmap> read, Entry entry)
+        /// <summary>Tells the canvas a picture is ready, where <paramref name="decoded"/> says this call made it.</summary>
+        private static void Announce(bool decoded)
         {
-            SKImage decoded = null;
+            if (decoded)
+            {
+                Interlocked.Increment(ref _version);
+                Decoded?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>
+        /// Decodes on a worker thread. A metafile waits for the gate without holding a thread, so that 600 asked for together are
+        /// 600 waiting tasks and not 600 threads of the pool each blocked.
+        /// </summary>
+        private static void Start(
+            string name,
+            Func<int, SKBitmap> read,
+            Entry entry,
+            int side,
+            int target,
+            bool replay,
+            SemaphoreSlim gate
+        ) =>
+            Task.Run(async () =>
+            {
+                bool decoded = false;
+
+                try
+                {
+                    if (gate != null)
+                    {
+                        await gate.WaitAsync().ConfigureAwait(false);
+                    }
+
+                    try
+                    {
+                        decoded = DecodeOnce(name, read, entry, side, target, replay);
+                    }
+                    finally
+                    {
+                        gate?.Release();
+                    }
+                }
+                finally
+                {
+                    if (replay)
+                    {
+                        entry.Replaying = false;
+                    }
+                }
+
+                Announce(decoded);
+            });
+
+        /// <summary>Decodes on this thread, after the gate where there is one. True where this call made the picture.</summary>
+        private static bool Run(
+            string name,
+            Func<int, SKBitmap> read,
+            Entry entry,
+            int side,
+            int target,
+            bool replay,
+            SemaphoreSlim gate
+        )
+        {
+            // The gate before the entry's lock, as the worker's task takes them, so that the two cannot wait on each other.
+            gate?.Wait();
 
             try
             {
-                using (SKBitmap bitmap = read())
+                return DecodeOnce(name, read, entry, side, target, replay);
+            }
+            finally
+            {
+                gate?.Release();
+            }
+        }
+
+        /// <summary>Decodes unless another call has: a first decode where the picture is not ready, a replay where it is still too small. True where this call decoded.</summary>
+        private static bool DecodeOnce(
+            string name,
+            Func<int, SKBitmap> read,
+            Entry entry,
+            int side,
+            int target,
+            bool replay
+        )
+        {
+            lock (entry)
+            {
+                if (replay ? !NeedsMore(entry, target) : entry.Ready)
                 {
+                    return false;
+                }
+
+                Decode(name, read, entry, side);
+                return true;
+            }
+        }
+
+        private static void Decode(string name, Func<int, SKBitmap> read, Entry entry, int side)
+        {
+            SKImage decoded = null;
+            int played = side;
+
+            try
+            {
+                using (SKBitmap bitmap = read(side))
+                {
+                    // A picture smaller than the side asked for is at its own size, and no larger request makes it more; one that
+                    // cannot be played at all is marked the same, so that no larger request tries again (a failed replay keeps the
+                    // picture already held, see below).
+                    if (side > 0 && (bitmap == null || Math.Max(bitmap.Width, bitmap.Height) < side))
+                    {
+                        played = CadMetafileBitmap.LongestSide;
+                    }
+
                     if (bitmap != null)
                     {
                         double pixels = (double)bitmap.Width * bitmap.Height;
@@ -449,7 +633,13 @@ namespace OpenCAD2D.Wpf
                 decoded = null;
             }
 
-            entry.Image = decoded;
+            // A picture played again that cannot be keeps the one it has.
+            if (decoded != null || !entry.Ready)
+            {
+                entry.Image = decoded;
+            }
+
+            entry.Side = played;
             entry.Ready = true;
             Trim(entry);
         }
@@ -528,6 +718,12 @@ namespace OpenCAD2D.Wpf
         private sealed class Entry
         {
             public volatile bool Ready;
+
+            /// <summary>Gets or sets whether a worker is playing the picture again, larger.</summary>
+            public volatile bool Replaying;
+
+            /// <summary>Gets or sets the longer side a metafile was played at (the size of the whole picture where it is smaller than that); nought for a picture that is not one.</summary>
+            public volatile int Side;
 
             public string Key { get; set; }
 
