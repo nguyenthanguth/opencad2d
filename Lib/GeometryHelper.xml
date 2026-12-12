@@ -47803,6 +47803,13 @@
         <member name="F:GeometryHelper.Dwg.DwgFileWriter.Versions">
             <summary>The versions written: AC1015 (R2000), AC1018 (R2004), AC1021 (R2007), AC1024 (R2010), AC1027 (R2013) and AC1032 (R2018).</summary>
         </member>
+        <member name="F:GeometryHelper.Dwg.DwgFileWriter.AppVersionOverride">
+            <summary>
+            The library version written into the <c>AcDb:AppInfo</c> section of the file the calling thread writes; null
+            (the default) writes the version of this assembly. A test that pins the bytes of a file sets it so a version
+            bump does not change them.
+            </summary>
+        </member>
         <member name="F:GeometryHelper.Dwg.DwgFileWriter.Unnamed">
             <summary>
             The values the specification does not name, as AutoCAD 2021 writes them in every drawing of R2018: by the name
