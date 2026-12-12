@@ -48,7 +48,7 @@ namespace OpenCAD2D.UnitTest
             Near(new GeoPoint3(10, 0, 0), line.EndPoint);
             Assert.Equal(3.0, Assert.Single(All<DxfCircle>(document.ModelSpace)).Radius, 9);
             Assert.False(session.IsRunning);
-            Assert.DoesNotContain(session.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(session.QueueResumeScript());
         }
 
         [Fact]

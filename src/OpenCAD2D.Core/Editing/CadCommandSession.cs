@@ -646,7 +646,7 @@ namespace OpenCAD2D
             {
                 if (command != null)
                 {
-                    if (Array.IndexOf(Transparents, command.Name) >= 0)
+                    if (IsTransparentName(Registry, name))
                     {
                         return command;
                     }
@@ -672,7 +672,7 @@ namespace OpenCAD2D
                 if (
                     byAlias != null
                     && (forceBuiltIn || !IsUndefined(byAlias.Name))
-                    && Array.IndexOf(Transparents, byAlias.Name) >= 0
+                    && IsTransparentName(Registry, name)
                 )
                 {
                     return byAlias;
@@ -3249,32 +3249,15 @@ namespace OpenCAD2D
                 return false;
             }
 
-            List<string> lines = null;
+            // The file is read again, as SCRIPT reads it, so an edit made to it between the two runs is seen.
+            string[] read = string.IsNullOrEmpty(_lastScriptPath)
+                ? null
+                : CadCommands.ReadScriptLines(Document, _lastScriptPath, out _);
+            List<string> lines = read == null ? null : new List<string>(read);
 
-            if (!string.IsNullOrEmpty(_lastScriptPath))
+            if (lines != null)
             {
-                try
-                {
-                    if (File.Exists(_lastScriptPath))
-                    {
-                        lines = new List<string>(File.ReadAllLines(_lastScriptPath));
-                        _lastScriptLines = new List<string>(lines);
-                    }
-                }
-                catch (Exception exception)
-                    when (exception is IOException
-                        || exception is UnauthorizedAccessException
-                        || exception is ArgumentException
-                        || exception is NotSupportedException
-                    )
-                {
-                    GeometryHelperLog.Debug(
-                        "CadCommandSession: the script "
-                            + _lastScriptPath
-                            + " could not be re-read: "
-                            + exception.Message
-                    );
-                }
+                _lastScriptLines = new List<string>(lines);
             }
 
             _script = lines ?? new List<string>(_lastScriptLines);

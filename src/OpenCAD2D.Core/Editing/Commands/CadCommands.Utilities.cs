@@ -939,17 +939,36 @@ namespace OpenCAD2D
             }
 
             string withExt = WithDefaultExtension(name, ".scr", ".scr");
-            string resolved = withExt;
-            string[] lines = null;
+            string[] lines = ReadScriptLines(c.Document, withExt, out string resolved);
+
+            if (lines == null)
+            {
+                c.Write("\"" + SafeLeafName(withExt) + "\": Can't find file.");
+                yield break;
+            }
+
+            c.Session.QueueScript(new List<string>(lines), resolved);
+        }
+
+        /// <summary>
+        /// Reads the lines of a script file, a name that is not rooted taken from the folder of the drawing where it has a file.
+        /// </summary>
+        /// <param name="document">The drawing the script is run in.</param>
+        /// <param name="path">The file's name with its extension, as typed or as SCRIPT resolved it.</param>
+        /// <param name="resolved">The path the file was looked for at.</param>
+        /// <returns>The lines; null where the file cannot be read.</returns>
+        internal static string[] ReadScriptLines(CadDocument document, string path, out string resolved)
+        {
+            resolved = path;
 
             try
             {
-                if (!Path.IsPathRooted(resolved) && c.Document.HasFile)
+                if (!Path.IsPathRooted(resolved) && document.HasFile)
                 {
-                    resolved = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName)), resolved);
+                    resolved = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(document.FileName)), resolved);
                 }
 
-                lines = File.ReadAllLines(resolved);
+                return File.ReadAllLines(resolved);
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -961,15 +980,8 @@ namespace OpenCAD2D
                 GeometryHelperLog.Debug(
                     "CadCommands: the script " + resolved + " could not be read: " + exception.Message
                 );
+                return null;
             }
-
-            if (lines == null)
-            {
-                c.Write("\"" + SafeLeafName(withExt) + "\": Can't find file.");
-                yield break;
-            }
-
-            c.Session.QueueScript(new List<string>(lines), resolved);
         }
 
         /// <summary>RSCRIPT: restarts the current or most recently run script from line 1; writes *Invalid* when no script has run yet.</summary>
@@ -1059,7 +1071,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>REINIT: asks the window to show the Re-initialization dialog, or reloads acad.pgp from the support search path when headless.</summary>
+        /// <summary>REINIT: reloads the command aliases of acad.pgp from the support search path into this drawing's session, as <see cref="ReloadPgp"/> does; no window shows a Re-initialization dialog.</summary>
         private static IEnumerable<CadPrompt> Reinit(CadCommandContext c)
         {
             if (c.Session.Request("REINIT", c.Document, null))
