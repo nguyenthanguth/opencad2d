@@ -269,6 +269,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.NotNull(comments);
                     Assert.True(comments.AcceptsReturn);
+                    Assert.Equal(TextWrapping.Wrap, comments.TextWrapping);
+                    Assert.False(double.IsNaN(comments.Height));
                 }
             });
         }
