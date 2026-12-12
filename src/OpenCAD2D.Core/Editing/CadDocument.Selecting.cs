@@ -95,11 +95,10 @@ namespace OpenCAD2D
         public int SelectionAnnoDisplay { get; set; } = 1;
 
         /// <summary>
-        /// Fallback per-space <c>ANNOALLVISIBLE</c> values for drawings without <c>AcDbVariableDictionary</c> or
-        /// <c>LAYOUT</c> objects (such as R12 DXF files), keyed by space name.
+        /// Fallback Model Space <c>ANNOALLVISIBLE</c> value for drawings without <c>AcDbVariableDictionary</c>
+        /// (such as R12 DXF files); defaults to <c>true</c>.
         /// </summary>
-        internal Dictionary<string, bool> FallbackAnnoAllVisible { get; } =
-            new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        internal bool FallbackModelAnnoAllVisible { get; set; } = true;
 
         /// <summary>Gets the underlying DXF edit counter for render-cache invalidation.</summary>
         internal int DisplayEditCount => Database?.ModelSpace?.Item?.File?.EditCount ?? 0;

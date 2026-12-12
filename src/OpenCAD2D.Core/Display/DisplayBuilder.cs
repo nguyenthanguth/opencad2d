@@ -512,13 +512,11 @@ namespace OpenCAD2D
                 bool isModel = string.Equals(space?.Name, "*Model_Space", StringComparison.OrdinalIgnoreCase);
                 string name = isModel ? _scaleOverride ?? _database.Cannoscale : "1:1";
                 _annotationScale = DxfObjectContextCollection.Find(_database, name);
-                DxfLayout layout = LayoutOf(space);
                 _allVisible = _allVisibleOverride
                     ?? (
                         _document != null && SpaceOf(space) is CadSpace cadSpace
                             ? CadLayouts.AnnoAllVisibleOf(_document, cadSpace)
-                        : isModel ? CadLayouts.AnnoAllVisibleOf(_database, null)
-                        : layout != null && CadLayouts.AnnoAllVisibleOf(_database, layout)
+                            : CadLayouts.AnnoAllVisibleOf(_database, LayoutOf(space))
                     );
             }
             catch (Exception)
@@ -576,6 +574,31 @@ namespace OpenCAD2D
         /// of the space (<see cref="DxfDBObject.TryFactorAt"/>); an object of a block, which AutoCAD draws at its INSERT's scale,
         /// is drawn as it is read.
         /// </summary>
+        /// <summary>
+        /// Resolves <see cref="_annotationScale"/> into <paramref name="entity"/>'s origin database when
+        /// <paramref name="entity"/> is a detached clone carrying <c>CopiedContexts</c> from another drawing; returns
+        /// <see cref="_annotationScale"/> directly for same-database entities, or null when the origin drawing lacks the scale.
+        /// </summary>
+        private DxfAnnotationScale ScaleForEntity(DxfDBObject entity)
+        {
+            if (_annotationScale == null || entity?.Item == null)
+            {
+                return _annotationScale;
+            }
+
+            if (entity.Item.CopiedContexts != null)
+            {
+                DxfDatabase originDb = entity.Item.File?.Origin?.Database;
+
+                if (originDb != null && !ReferenceEquals(originDb, _database))
+                {
+                    return DxfObjectContextCollection.Find(originDb, _annotationScale.Name);
+                }
+            }
+
+            return _annotationScale;
+        }
+
         private bool Annotated(DxfEntity entity, Frame frame, out double factor)
         {
             factor = 1.0;
@@ -587,19 +610,8 @@ namespace OpenCAD2D
 
             bool hasCopied = entity.Item.CopiedContexts != null;
             _sawAnnotative |= hasCopied || entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
-
-            if (hasCopied)
-            {
-                DxfDatabase originDb = entity.Item.File.Origin?.Database;
-
-                if (originDb != null && !ReferenceEquals(originDb, _database))
-                {
-                    DxfAnnotationScale originScale = DxfObjectContextCollection.Find(originDb, _annotationScale.Name);
-                    return originScale != null ? entity.TryFactorAt(originScale, _allVisible, out factor) : _allVisible;
-                }
-            }
-
-            return entity.TryFactorAt(_annotationScale, _allVisible, out factor);
+            DxfAnnotationScale scale = ScaleForEntity(entity);
+            return scale != null ? entity.TryFactorAt(scale, _allVisible, out factor) : _allVisible;
         }
 
         private bool _sawAnnotative;
@@ -762,17 +774,15 @@ namespace OpenCAD2D
 
             if (_annotationScale == null && _database != null)
             {
-                CadSpace activeSpace = _document?.CurrentSpace;
-                bool isModel = activeSpace == null || activeSpace.IsModel;
-
                 try
                 {
-                    string name = isModel ? _scaleOverride ?? _database.Cannoscale : "1:1";
+                    string name = _scaleOverride
+                        ?? (_document != null ? CadAnnotationScale.CurrentScaleName(_document) : _database.Cannoscale);
                     _annotationScale = DxfObjectContextCollection.Find(_database, name);
                     _allVisible = _allVisibleOverride
                         ?? (
                             _document != null
-                                ? CadLayouts.AnnoAllVisibleOf(_document, activeSpace)
+                                ? CadLayouts.AnnoAllVisibleOf(_document, _document.CurrentSpace)
                                 : CadLayouts.AnnoAllVisibleOf(_database, null)
                         );
                 }
@@ -3809,9 +3819,18 @@ namespace OpenCAD2D
 
             if (!read && _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
             {
-                _sawAnnotative |= reference.Item.File.ExtensionDictionaryOf(reference.Item) != null;
+                bool hasCopied = reference.Item.CopiedContexts != null;
+                _sawAnnotative |= hasCopied || reference.Item.File.ExtensionDictionaryOf(reference.Item) != null;
+                DxfAnnotationScale insertScale = ScaleForEntity(reference);
 
-                if (!reference.TryInsertFactorAt(_annotationScale, _allVisible, out scaled))
+                if (insertScale == null)
+                {
+                    if (!_allVisible)
+                    {
+                        return;
+                    }
+                }
+                else if (!reference.TryInsertFactorAt(insertScale, _allVisible, out scaled))
                 {
                     return;
                 }
@@ -4652,12 +4671,21 @@ namespace OpenCAD2D
                     if (!attribute.IsErased && (_attmode == 2 || (_attmode == 1 && !attribute.Invisible)))
                     {
                         DxfAttributeReference shownAttribute;
+                        DxfAnnotationScale attrScale =
+                            _annotationScale != null && frame.Depth == 0 && frame.RootHandle == null
+                                ? ScaleForEntity(attribute)
+                                : null;
+                        double attrFactor = 1.0;
 
                         if (
                             _annotationScale != null
                             && frame.Depth == 0
                             && frame.RootHandle == null
-                            && attribute.TryFactorAt(_annotationScale, _allVisible, out double attrFactor)
+                            && (
+                                attrScale != null
+                                    ? attribute.TryFactorAt(attrScale, _allVisible, out attrFactor)
+                                    : _allVisible
+                            )
                             && TryReadTextContext(
                                 attribute,
                                 _annotationScale,

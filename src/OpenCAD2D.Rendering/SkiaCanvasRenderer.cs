@@ -298,18 +298,48 @@ namespace OpenCAD2D.Wpf
         private readonly CadImageCache.Scene _scene = new CadImageCache.Scene();
 
         // Cached SELECTIONANNODISPLAY alternate-scale display items, rebuilt only when the drawing, space, display list,
-        // edit count, active scale, ANNOALLVISIBLE flag or selected handle set changes.
-        private CadDocument _altDoc;
-        private CadSpace _altSpace;
-        private DisplayList2 _altList;
+        // edit count, active scale, ANNOALLVISIBLE flag or selected handle set changes. Weak references avoid retaining
+        // closed drawings between renders.
+        private WeakReference<CadDocument> _altDoc;
+        private WeakReference<CadSpace> _altSpace;
+        private WeakReference<DisplayList2> _altList;
         private int _altEditCount;
         private string _altScale;
         private bool _altAllVisible;
-        private string[] _altHandles;
+        private bool _altFromSelection;
+        private int _altSelectionVersion;
+        private HashSet<string> _altHandleSet;
         private IReadOnlyList<DisplayItem2> _altItems;
 
         /// <summary>Gets how many times this renderer built faded alternate-scale representations (used by caching tests).</summary>
         internal int AlternateScaleBuildCount { get; private set; }
+
+        /// <summary>Drops any cached alternate-scale items so closed or replaced drawings are not retained.</summary>
+        internal void ClearAlternateScaleCache()
+        {
+            _altDoc = null;
+            _altSpace = null;
+            _altList = null;
+            _altEditCount = 0;
+            _altScale = null;
+            _altAllVisible = false;
+            _altFromSelection = false;
+            _altSelectionVersion = -1;
+            _altHandleSet = null;
+            _altItems = null;
+        }
+
+        /// <summary>Clears cached alternate-scale items whenever this renderer moves to another document.</summary>
+        private void DropStaleAlternateCache(CadDocument document)
+        {
+            if (
+                _altDoc != null
+                && (!_altDoc.TryGetTarget(out CadDocument cached) || !ReferenceEquals(cached, document))
+            )
+            {
+                ClearAlternateScaleCache();
+            }
+        }
 
         /// <summary>
         /// Draws a plot laid on its sheet, as a PDF page or the preview shows it: the space's display list through the page's
@@ -349,6 +379,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            DropStaleAlternateCache(document);
             CadImageCache.BeginPass(_scene);
             Affine2 m = page.DrawingToSheet.Then(sheetToCanvas);
             DisplayBox drawn = DisplayBox.Empty;
@@ -505,6 +536,8 @@ namespace OpenCAD2D.Wpf
             SKPixmap pixels = null
         )
         {
+            DropStaleAlternateCache(document);
+
             if (handles == null || handles.Count == 0)
             {
                 return;
@@ -594,6 +627,8 @@ namespace OpenCAD2D.Wpf
             int? ground = null
         )
         {
+            DropStaleAlternateCache(document);
+
             if (handles == null || handles.Count == 0)
             {
                 return;
@@ -1969,81 +2004,80 @@ namespace OpenCAD2D.Wpf
             IReadOnlyCollection<string> handles
         )
         {
-            string[] sorted = SortedDistinctHandles(handles);
+            bool fromSelection = ReferenceEquals(handles, document.Selection.Handles);
+            int selectionVersion = document.Selection.Version;
 
             if (
                 _altItems != null
-                && ReferenceEquals(_altDoc, document)
-                && ReferenceEquals(_altSpace, space)
-                && ReferenceEquals(_altList, list)
+                && _altDoc != null
+                && _altDoc.TryGetTarget(out CadDocument cachedDoc)
+                && ReferenceEquals(cachedDoc, document)
+                && _altSpace != null
+                && _altSpace.TryGetTarget(out CadSpace cachedSpace)
+                && ReferenceEquals(cachedSpace, space)
+                && _altList != null
+                && _altList.TryGetTarget(out DisplayList2 cachedList)
+                && ReferenceEquals(cachedList, list)
                 && _altEditCount == editCount
                 && _altAllVisible == allVisible
                 && string.Equals(_altScale, activeScale, StringComparison.OrdinalIgnoreCase)
-                && SameHandles(_altHandles, sorted)
+                && MatchesCachedHandles(handles, fromSelection, selectionVersion)
             )
             {
                 return _altItems;
             }
 
+            var handleSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string handle in handles)
+            {
+                if (!string.IsNullOrEmpty(handle))
+                {
+                    handleSet.Add(handle);
+                }
+            }
+
             IReadOnlyList<DisplayItem2> built = new DisplayBuilder(document.Database, document).BuildAlternateScales(
                 space.Block,
-                sorted,
+                handleSet,
                 activeScale,
                 allVisible
             );
-            _altDoc = document;
-            _altSpace = space;
-            _altList = list;
+            _altDoc = new WeakReference<CadDocument>(document);
+            _altSpace = new WeakReference<CadSpace>(space);
+            _altList = new WeakReference<DisplayList2>(list);
             _altEditCount = editCount;
             _altScale = activeScale;
             _altAllVisible = allVisible;
-            _altHandles = sorted;
+            _altFromSelection = fromSelection;
+            _altSelectionVersion = selectionVersion;
+            _altHandleSet = handleSet;
             _altItems = built;
             AlternateScaleBuildCount++;
             return built;
         }
 
-        private static string[] SortedDistinctHandles(IReadOnlyCollection<string> handles)
+        private bool MatchesCachedHandles(IReadOnlyCollection<string> handles, bool fromSelection, int selectionVersion)
         {
-            if (handles.Count == 1)
+            if (fromSelection && _altFromSelection && _altSelectionVersion == selectionVersion)
             {
-                foreach (string only in handles)
-                {
-                    return string.IsNullOrEmpty(only) ? Array.Empty<string>() : new[] { only };
-                }
+                return true;
             }
 
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var list = new List<string>(handles.Count);
-
-            foreach (string handle in handles)
-            {
-                if (!string.IsNullOrEmpty(handle) && seen.Add(handle))
-                {
-                    list.Add(handle);
-                }
-            }
-
-            list.Sort(StringComparer.OrdinalIgnoreCase);
-            return list.ToArray();
-        }
-
-        private static bool SameHandles(string[] a, string[] b)
-        {
-            if (a == null || b == null || a.Length != b.Length)
+            if (_altHandleSet == null)
             {
                 return false;
             }
 
-            for (int i = 0; i < a.Length; i++)
+            if (handles.Count == 1 && _altHandleSet.Count == 1)
             {
-                if (!string.Equals(a[i], b[i], StringComparison.OrdinalIgnoreCase))
+                foreach (string only in handles)
                 {
-                    return false;
+                    return !string.IsNullOrEmpty(only) && _altHandleSet.Contains(only);
                 }
             }
 
-            return true;
+            return _altHandleSet.SetEquals(handles);
         }
 
         /// <summary>A case-insensitive handle set, reusing <paramref name="handles"/> where it already is one.</summary>
@@ -2696,6 +2730,7 @@ namespace OpenCAD2D.Wpf
                 throw new ArgumentNullException(nameof(document));
             }
 
+            DropStaleAlternateCache(document);
             CadImageCache.BeginPass(_scene);
             canvas.Clear(
                 Color(
@@ -2744,12 +2779,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Releases the typefaces, and lets the cache of pictures know the pictures this drew are no one's scene.</summary>
         public void Dispose()
         {
-            _altDoc = null;
-            _altSpace = null;
-            _altList = null;
-            _altScale = null;
-            _altHandles = null;
-            _altItems = null;
+            ClearAlternateScaleCache();
             _scene.Dispose();
 
             foreach (SkiaCanvasRenderer helper in _bandHelpers)

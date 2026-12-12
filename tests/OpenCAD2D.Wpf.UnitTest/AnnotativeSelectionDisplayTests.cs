@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using SkiaSharp;
@@ -138,15 +139,25 @@ namespace OpenCAD2D.Wpf.UnitTest
                 renderer.Render(canvas, document, document.ModelSpace, view, options);
                 Assert.Equal(2, renderer.AlternateScaleBuildCount);
 
-                // Changing selection invalidates and rebuilds once.
-                options.Selected = new[] { insert1.Handle, insert2.Handle };
+                // Changing selection via CadDocument.Selection uses Selection.Version on hits and rebuilds once.
+                document.Selection.Set(new[] { insert1.Handle, insert2.Handle });
+                options.Selected = document.Selection.Handles;
                 renderer.Render(canvas, document, document.ModelSpace, view, options);
                 Assert.Equal(3, renderer.AlternateScaleBuildCount);
 
-                // Same selection in a different order still hits the cache.
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(3, renderer.AlternateScaleBuildCount);
+
+                // Same selection in a different order (separate array) still hits the cache.
                 options.Selected = new[] { insert2.Handle, insert1.Handle };
                 renderer.Render(canvas, document, document.ModelSpace, view, options);
                 Assert.Equal(3, renderer.AlternateScaleBuildCount);
+
+                // Mutating Selection invalidates via Version even though Selected is the same Handles collection.
+                document.Selection.Remove(new[] { insert2.Handle });
+                options.Selected = document.Selection.Handles;
+                renderer.Render(canvas, document, document.ModelSpace, view, options);
+                Assert.Equal(4, renderer.AlternateScaleBuildCount);
 
                 // Switching to another drawing invalidates and rebuilds once.
                 CadDocument other = CadDocument.From(CadTemplate.CreateMetric(), "other.dxf");
@@ -165,7 +176,68 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 options.Selected = new[] { otherInsert.Handle };
                 renderer.Render(canvas, other, other.ModelSpace, view, options);
-                Assert.Equal(4, renderer.AlternateScaleBuildCount);
+                Assert.Equal(5, renderer.AlternateScaleBuildCount);
+                renderer.Render(canvas, other, other.ModelSpace, view, options);
+                Assert.Equal(5, renderer.AlternateScaleBuildCount);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference<CadDocument> RenderTemporaryAnnotativeDocument(
+            SkiaCanvasRenderer renderer,
+            SKCanvas canvas,
+            CadView view
+        )
+        {
+            CadDocument temp = CadDocument.From(CadTemplate.CreateMetric(), "temp-closed.dxf");
+            DxfDatabase db = temp.Database;
+            db.Cannoscale = "1:50";
+
+            var block = new DxfBlockTableRecord { Name = "TEMP_ANNO_BLK" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            block.Annotative = DxfAnnotativeStates.True;
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            db.ModelSpace.AppendEntity(insert);
+            DxfObjectContextCollection scales = db.ObjectContextManager.GetContextCollection("ACDB_ANNOTATIONSCALES");
+            insert.AddContext(scales.GetContext("1:50"));
+            insert.AddContext(scales.GetContext("1:100"));
+
+            temp.Selection.Set(new[] { insert.Handle });
+            temp.SelectionAnnoDisplay = 1;
+            var options = new CanvasOptions { Background = 0x000000, Selected = temp.Selection.Handles };
+            renderer.Render(canvas, temp, temp.ModelSpace, view, options);
+            return new WeakReference<CadDocument>(temp);
+        }
+
+        [Fact]
+        public void Round3_Finding2_AlternateScaleCache_DoesNotKeepClosedDocumentAlive()
+        {
+            var view = new CadView(400, 200);
+            view.ZoomTo(new DisplayBox(-50, -100, 1100, 100));
+
+            using (var renderer = new SkiaCanvasRenderer())
+            using (var bmp = new SKBitmap(400, 200, SKColorType.Bgra8888, SKAlphaType.Premul))
+            using (var canvas = new SKCanvas(bmp))
+            {
+                WeakReference<CadDocument> weakDoc = RenderTemporaryAnnotativeDocument(renderer, canvas, view);
+
+                // Render a different document with no selection (simulating closing the previous drawing tab).
+                CadDocument other = CadDocument.From(CadTemplate.CreateMetric(), "other-empty.dxf");
+                renderer.Render(canvas, other, other.ModelSpace, view, new CanvasOptions { Background = 0x000000 });
+
+                for (int i = 0; i < 4; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                }
+
+                Assert.False(
+                    weakDoc.TryGetTarget(out _),
+                    "Alternate-scale cache kept the closed CadDocument alive after switching to another document."
+                );
             }
         }
     }

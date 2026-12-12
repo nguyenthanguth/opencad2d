@@ -169,15 +169,22 @@ namespace OpenCAD2D
                     DxfFile ctxSource =
                         ctx.File != null && ctx.File.IsDetached && ctx.File.Origin != null ? ctx.File.Origin : ctx.File;
                     bool sameFile = targetFile != null && ReferenceEquals(ctxSource, targetFile);
-                    bool isMatch =
-                        sameFile && string.Equals(scaleHandle, at.Handle, StringComparison.OrdinalIgnoreCase);
+                    bool isMatch;
 
-                    if (!isMatch && !string.IsNullOrEmpty(at.Name))
+                    if (sameFile)
+                    {
+                        isMatch = string.Equals(scaleHandle, at.Handle, StringComparison.OrdinalIgnoreCase);
+                    }
+                    else if (!string.IsNullOrEmpty(at.Name))
                     {
                         string scaleName = ScaleNameOf(ctx, scaleHandle);
                         isMatch =
                             !string.IsNullOrEmpty(scaleName)
                             && string.Equals(scaleName, at.Name, StringComparison.OrdinalIgnoreCase);
+                    }
+                    else
+                    {
+                        isMatch = false;
                     }
 
                     if (isMatch)

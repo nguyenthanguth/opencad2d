@@ -727,23 +727,13 @@ namespace OpenCAD2D
 
             if (space == null || space.IsModel)
             {
-                if (CadCommands.CanWriteDictionaryVariable(document.Database))
-                {
-                    return document.Database.AnnoAllVisible;
-                }
-
-                return !document.FallbackAnnoAllVisible.TryGetValue("*Model_Space", out bool modelFlag) || modelFlag;
+                return CadCommands.CanWriteDictionaryVariable(document.Database)
+                    ? document.Database.AnnoAllVisible
+                    : document.FallbackModelAnnoAllVisible;
             }
 
             DxfLayout layout = space.Layout ?? CadPlotSettings.LayoutOf(document, space);
-
-            if (layout != null)
-            {
-                return AnnoAllVisibleOf(document.Database, layout);
-            }
-
-            string key = space.Name ?? string.Empty;
-            return document.FallbackAnnoAllVisible.TryGetValue(key, out bool paperFlag) && paperFlag;
+            return AnnoAllVisibleOf(document.Database, layout);
         }
 
         /// <summary>
@@ -792,22 +782,14 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    document.FallbackAnnoAllVisible["*Model_Space"] = on;
+                    document.FallbackModelAnnoAllVisible = on;
                 }
 
                 return;
             }
 
             DxfLayout layout = space.Layout ?? CadPlotSettings.LayoutOf(document, space);
-
-            if (layout != null)
-            {
-                SetAnnoAllVisible(document.Database, layout, on);
-            }
-            else
-            {
-                document.FallbackAnnoAllVisible[space.Name ?? string.Empty] = on;
-            }
+            SetAnnoAllVisible(document.Database, layout, on);
         }
 
         /// <summary>
