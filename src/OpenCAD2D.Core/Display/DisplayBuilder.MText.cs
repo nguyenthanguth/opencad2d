@@ -113,14 +113,21 @@ namespace OpenCAD2D
             DisplayStyle style,
             string handle,
             string layerName,
-            int? layerRgb = null
+            int? layerRgb = null,
+            double rotationOffset = 0.0
         )
         {
             var parts = new List<DisplayItem2>(layout.Pieces.Count + layout.Strokes.Count + 2);
             Affine2 m = frame.Matrix;
             double scale = m.Scale;
             GeoVector3 direction = text.Direction;
-            double turn = Orient(m, Math.Atan2(direction.Y, direction.X), false, false, out bool backward);
+            double turn = Orient(
+                m,
+                Math.Atan2(direction.Y, direction.X) + rotationOffset,
+                false,
+                false,
+                out bool backward
+            );
             double cos = Math.Cos(turn);
             double sin = Math.Sin(turn);
             GeoPoint3 at = text.Location;

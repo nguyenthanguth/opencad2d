@@ -89,9 +89,26 @@ namespace OpenCAD2D
 
         private static readonly DxfTypedValue[] PaperOrientationOffXData = { new DxfTypedValue(1001, "AcadAnnoPO") };
 
-        /// <summary>Sets or clears <c>AcadAnnoPO</c> (Match orientation to layout) extended data on an object.</summary>
-        internal static void SetPaperOrientation(DxfDBObject target, bool match) =>
-            target.XData = match ? PaperOrientationOnXData : PaperOrientationOffXData;
+        /// <summary>
+        /// Sets or clears the "Match orientation to layout" extended data (<c>AcadAnnoPO (1070 . 1)</c>) on
+        /// <paramref name="target"/>.
+        /// </summary>
+        internal static void SetPaperOrientation(DxfDBObject target, bool match)
+        {
+            if (target == null)
+            {
+                return;
+            }
+
+            if (match)
+            {
+                target.XData = PaperOrientationOnXData;
+            }
+            else if (target.GetXDataForApplication("AcadAnnoPO") != null)
+            {
+                target.XData = PaperOrientationOffXData;
+            }
+        }
 
         /// <summary>One scale context entry under <c>AcDbContextDataManager</c> / <c>ACDB_ANNOTATIONSCALES</c>.</summary>
         internal readonly struct AnnotationScaleContextInfo
@@ -215,11 +232,33 @@ namespace OpenCAD2D
                 }
 
                 entity.Annotative = DxfAnnotativeStates.True;
+                ApplyStylePaperOrientation(database, entity);
                 return null;
             }
             catch (Exception e) when (e is InvalidOperationException || e is NotSupportedException)
             {
                 return e.Message;
+            }
+        }
+
+        /// <summary>
+        /// Copies the text style's "Match text orientation to layout" flag (<c>AcadAnnoPO (1070 . 1)</c>) onto an annotative
+        /// TEXT, MTEXT or ATTDEF, matching AutoCAD 2021 when creating entities or making them annotative via CHPROP.
+        /// </summary>
+        private static void ApplyStylePaperOrientation(DxfDatabase database, DxfEntity entity)
+        {
+            string styleName =
+                entity is DxfDBText dbText ? dbText.TextStyleName
+                : entity is DxfMText mtext ? mtext.TextStyleName
+                : null;
+
+            if (
+                !string.IsNullOrEmpty(styleName)
+                && database.TextStyleTable.Has(styleName)
+                && database.TextStyleTable[styleName].PaperOrientation == DxfPaperOrientationStates.True
+            )
+            {
+                SetPaperOrientation(entity, true);
             }
         }
 
