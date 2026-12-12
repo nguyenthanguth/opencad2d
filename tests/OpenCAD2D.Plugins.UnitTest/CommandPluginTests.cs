@@ -22,7 +22,7 @@ namespace OpenCAD2D.Plugins.UnitTest
                 new[] { "DRAWLINE", "LAYERTHENFAIL", "MOVE", "STATICCMD", "TESTALIAS" },
                 plugin.Commands.Select(c => c.Name)
             );
-            Assert.Equal("DL", plugin.Commands[0].Alias);
+            Assert.Equal("TDL", plugin.Commands[0].Alias);
             Assert.Equal("Draw a line through two points", plugin.Commands[0].Description);
             Assert.Equal("Test tools", plugin.Name);
             Assert.Equal(new Version(1, 0), plugin.RequiredApiVersion);
@@ -61,7 +61,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             TestPlugin().AddTo(registry);
             CadCommandSession session = PluginFiles.Session(document, registry);
 
-            session.Feed("DL");
+            session.Feed("TDL");
             Assert.Equal("Specify first point:", session.PromptText);
             session.Feed(PluginFiles.P(0, 100));
             Assert.Equal("Specify second point:", session.PromptText);
@@ -131,7 +131,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             Assert.Same(move, registry.Find("MOVE"));
             Assert.Same(move, registry.Find("M"));
             Assert.NotNull(registry.Find("TESTALIAS"));
-            Assert.Equal("DRAWLINE", registry.Find("dl").Name);
+            Assert.Equal("DRAWLINE", registry.Find("tdl").Name);
         }
 
         [Fact]
@@ -145,7 +145,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             Assert.True(plugin.RemoveFrom(registry));
 
             Assert.Null(registry.Find("DRAWLINE"));
-            Assert.Null(registry.Find("DL"));
+            Assert.Null(registry.Find("TDL"));
             Assert.Null(registry.Find("TESTALIAS"));
             Assert.Equal(commands, registry.Commands.Count);
             Assert.Equal(CadShortcuts.Default.Aliases.Keys, registry.Shortcuts.Aliases.Keys);

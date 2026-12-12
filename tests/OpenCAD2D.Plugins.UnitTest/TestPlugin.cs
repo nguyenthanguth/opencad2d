@@ -44,7 +44,7 @@ namespace OpenCAD2D.Plugins.UnitTest
         /// <summary>Asks two points and draws a line between them.</summary>
         /// <param name="c">The context.</param>
         /// <returns>The prompts.</returns>
-        [CadCommand("DRAWLINE", Alias = "DL", Description = "Draw a line through two points")]
+        [CadCommand("DRAWLINE", Alias = "TDL", Description = "Draw a line through two points")]
         public IEnumerable<CadPrompt> DrawLine(CadCommandContext c)
         {
             yield return CadPrompt.ForPoint("Specify first point");
