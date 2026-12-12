@@ -383,7 +383,6 @@ namespace OpenCAD2D
 
                     var copy = new DxfDatabase(document.Database.Version);
                     document.Database.WblockCloneObjects(new[] { entity }, copy.ModelSpace);
-                    SyncPreviewAnnotationScale(copy, document);
                     DxfEntity made = null;
 
                     foreach (DxfEntity e in copy.ModelSpace)
@@ -399,26 +398,6 @@ namespace OpenCAD2D
                     return drawn;
                 },
             };
-        }
-
-        /// <summary>
-        /// Gives a scratch preview database the source document's active annotation scale (<c>CANNOSCALE</c>, or the active
-        /// viewport's annotation scale in <c>MSPACE</c>) when that scale exists in the cloned database's scale list, so grip
-        /// edits and <see cref="DisplayBuilder.BuildLoose(IEnumerable{DxfEntity})"/> match the main display.
-        /// </summary>
-        private static void SyncPreviewAnnotationScale(DxfDatabase copy, CadDocument source)
-        {
-            if (copy == null || source == null || !copy.File.Supports(1021))
-            {
-                return;
-            }
-
-            string scaleName = CadAnnotationScale.CurrentScaleName(source);
-
-            if (!string.IsNullOrEmpty(scaleName) && DxfObjectContextCollection.Find(copy, scaleName) != null)
-            {
-                copy.Cannoscale = scaleName;
-            }
         }
 
         /// <summary>
@@ -511,7 +490,6 @@ namespace OpenCAD2D
 
                         if (cloned.Count == others.Count)
                         {
-                            SyncPreviewAnnotationScale(copy, document);
                             CadDocument scratch = CadDocument.From(copy, document.FileName);
                             scratch.IsPreviewScratch = true;
                             scratch.RevCloudGrips = document.RevCloudGrips;
