@@ -30,10 +30,18 @@ namespace OpenCAD2D.UnitTest
         {
             WaitingRoutines.EndAll();
             LispApplication.Reset();
-            if (Directory.Exists(_folder))
+            try
             {
-                Directory.Delete(_folder, true);
+                if (Directory.Exists(_folder))
+                {
+                    Directory.Delete(_folder, true);
+                }
             }
+            catch (IOException)
+            {
+                // A scanner of the system can hold a file just written for a moment; the folder is in the temp folder.
+            }
+            catch (UnauthorizedAccessException) { }
         }
 
         private static string Out(string expression) => new LispInterpreter().Run(expression).Output;
