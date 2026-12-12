@@ -1176,7 +1176,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 2.4.1`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 3.0.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -1282,7 +1282,7 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-2.4.1.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-3.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### Crashes and the crash log
