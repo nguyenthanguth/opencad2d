@@ -73,6 +73,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
         public CadEditResult OpenBlockEditor(string name)
         {
+            ThrowIfInObjectHandler(nameof(OpenBlockEditor));
+
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));
@@ -176,6 +178,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
         public CadEditResult SetBlockEditorVisibilityState(string state)
         {
+            ThrowIfInObjectHandler(nameof(SetBlockEditorVisibilityState));
+
             if (state == null)
             {
                 throw new ArgumentNullException(nameof(state));
@@ -245,6 +249,8 @@ namespace OpenCAD2D
         /// record where nothing was changed since the block was opened or last saved.</returns>
         public CadEditResult SaveBlock()
         {
+            ThrowIfInObjectHandler(nameof(SaveBlock));
+
             string refused = BlockEditorRefused();
 
             if (refused != null)
@@ -331,6 +337,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
         public CadEditResult SaveBlockAs(string name)
         {
+            ThrowIfInObjectHandler(nameof(SaveBlockAs));
+
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));

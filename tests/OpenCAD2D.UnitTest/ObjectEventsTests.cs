@@ -398,6 +398,221 @@ namespace OpenCAD2D.UnitTest
 
         #endregion
 
+        #region An object put in the place of one of its own handle
+
+        private static CadDocument HeavyPolylineDrawing(out string handle)
+        {
+            var database = new DxfDatabase("AC1027");
+            var heavy = new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[] { new GeoPoint3(0, 100, 0), new GeoPoint3(100, 100, 0), new GeoPoint3(100, 200, 0) },
+                0.0,
+                false,
+                0.0,
+                0.0,
+                new[] { 0.0, 0.0, 0.0 }
+            );
+            database.ModelSpace.AppendEntity(heavy);
+            handle = heavy.Handle;
+            return CadDocument.From(database, "heavy.dxf");
+        }
+
+        [Fact]
+        public void APeditThatMakesAHeavyPolylineLightweight_RaisesModifiedForItAndNeverAppendedOrErased_AlsoForUAndRedo()
+        {
+            CadDocument document = HeavyPolylineDrawing(out string handle);
+            CadCommandSession session = Session(document);
+            var log = Listen(document);
+
+            Run(session, "PLINETYPE", "1", "PEDIT", P(50, 100), "W", "1", Enter);
+
+            Assert.Single(All<DxfPolyline>(document.ModelSpace), p => p.Handle == handle);
+            Assert.NotEmpty(log);
+            Assert.All(log, line => Assert.Equal("Modified:" + handle + ":Edit", line));
+            log.Clear();
+
+            Run(session, "U");
+            Assert.Equal(new[] { "Modified:" + handle + ":Undo" }, log);
+            log.Clear();
+
+            Run(session, "REDO");
+            Assert.Equal(new[] { "Modified:" + handle + ":Redo" }, log);
+        }
+
+        [Fact]
+        public void APlineAtPlinetypeNought_RaisesAppendedOnceForThePolylineAndModifiedForEachVertexAfter()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "PLINETYPE", "0");
+            var log = Listen(document);
+
+            Run(session, "PLINE", P(0, 100), P(100, 100), P(100, 200), Enter);
+
+            string handle = All<DxfPolyline2d>(document.ModelSpace).Single().Handle;
+            Assert.Equal("Appended:" + handle + ":Edit", log[0]);
+            Assert.True(log.Count >= 2);
+            Assert.All(log.Skip(1), line => Assert.Equal("Modified:" + handle + ":Edit", line));
+        }
+
+        [Fact]
+        public void AJoinAtPlinetypeOne_OfALineIntoAHeavyPolyline_RaisesModifiedForThePolylineAndErasedForTheLine()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "PLINETYPE", "0", "PLINE", P(0, 0), P(100, 0), P(100, 50), Enter);
+            Run(session, "LINE", P(100, 50), P(0, 80), Enter);
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            string polyline = All<DxfPolyline2d>(document.ModelSpace).Single().Handle;
+            var log = Listen(document);
+
+            Run(session, "PLINETYPE", "1", "JOIN", P(50, 0), Enter, new[] { line }, Enter);
+
+            Assert.Single(All<DxfPolyline>(document.ModelSpace), p => p.Handle == polyline);
+            Assert.Equal(
+                new[] { "Erased:" + line + ":Edit", "Modified:" + polyline + ":Edit" }.OrderBy(
+                    l => l,
+                    StringComparer.Ordinal
+                ),
+                log.OrderBy(l => l, StringComparer.Ordinal)
+            );
+        }
+
+        [Fact]
+        public void AChspace_RaisesModifiedForTheObjectItMovesToTheOtherSpace()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(210, 110));
+            string viewport = All<DxfViewport>(document.CurrentSpace).Last().Handle;
+            Assert.True(document.SetViewportView(viewport, P(1000, 500), 1000.0, "ZOOM").Succeeded);
+            Assert.True(document.EnterViewport(viewport));
+            Run(session, "LINE", P(100, 100), P(600, 300), Enter);
+            string line = All<DxfLine>(document.ModelSpace).Single().Handle;
+            var log = Listen(document);
+
+            Run(session, "CHSPACE", "ALL", Enter);
+
+            Assert.Equal(line, Assert.Single(All<DxfLine>(document.CurrentSpace)).Handle);
+            Assert.Equal(new[] { "Modified:" + line + ":Edit" }, log);
+        }
+
+        #endregion
+
+        #region The members of the group and of the editors
+
+        [Fact]
+        public void AHandlerThatEndsOrCancelsTheGroupOrOpensAnEditor_IsRefusedAndTheCommandGoesOn()
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "Door" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            CadDocument document = CadDocument.From(database, "g.dxf");
+            CadCommandSession session = Session(document);
+            var refused = new List<string>();
+            document.ObjectAppended += (s, e) =>
+            {
+                var calls = new Action[]
+                {
+                    () => document.EndGroup(),
+                    () => document.CancelGroup(),
+                    () => document.SavingInGroup(() => { }),
+                    () => document.OpenBlockEditor("Door"),
+                    () => document.SetBlockEditorVisibilityState("A"),
+                    () => document.SaveBlock(),
+                    () => document.SaveBlockAs("Other"),
+                    () => document.OpenRefEdit(new[] { "1" }, null),
+                    () => document.AddToRefEdit(new[] { "1" }),
+                    () => document.RemoveFromRefEdit(new[] { "1" }),
+                    () => document.CloseRefEdit(false),
+                    () => document.BeginLayerSet(),
+                    () => document.EndLayerSet(),
+                    () => document.ShowSpace(document.Spaces[1]),
+                    () => session.Documents.Close(document),
+                    () => session.Documents.CloseAndDiscard(document),
+                };
+
+                foreach (Action call in calls)
+                {
+                    try
+                    {
+                        call();
+                        refused.Add("allowed");
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        refused.Add(
+                            exception.Message.Contains("cannot be called from an event handler")
+                                ? "refused"
+                                : exception.Message
+                        );
+                    }
+                }
+            };
+
+            Run(session, "LINE", P(0, 0), P(10, 0), P(10, 5), Enter);
+
+            Assert.Equal(Enumerable.Repeat("refused", 16 * 2), refused);
+            Assert.False(session.IsRunning);
+            Assert.False(document.IsInGroup);
+            Assert.Equal(2, All<DxfLine>(document.ModelSpace).Count);
+            Assert.Null(document.BlockEditor);
+        }
+
+        #endregion
+
+        #region Records taken back
+
+        [Fact]
+        public void AFailedEditAfterAnEarlierOneOfTheCommand_RaisesTheEarlierAppendThenItsEraseAsARollback()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            var log = Listen(document);
+
+            session.Start(new CadCommand("TWICE", AppendThenFailingEdit));
+
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+            string handle = log[0].Split(':')[1];
+            Assert.Equal(new[] { "Appended:" + handle + ":Edit", "Erased:" + handle + ":Rollback" }, log);
+        }
+
+        private static IEnumerable<CadPrompt> AppendThenFailingEdit(CadCommandContext c)
+        {
+            c.Apply(null, s => s.Append(c.Space, new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 5, 0))));
+            c.Apply(null, s => throw new InvalidOperationException("the second edit fails"));
+            yield break;
+        }
+
+        [Fact]
+        public void ARefEditThenARefclose_RaisesAppendedForTheWorkingSetCopiesAndNothingWhenItIsClosed()
+        {
+            var database = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "B" };
+            database.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            var insert = new DxfBlockReference(GeoPoint3.Origin, block);
+            database.ModelSpace.AppendEntity(insert);
+            CadDocument document = CadDocument.From(database, "ref.dxf");
+            CadCommandSession session = Session(document);
+            var log = Listen(document);
+
+            Assert.True(document.OpenRefEdit(new[] { insert.Handle }, null).Succeeded);
+            Assert.Single(log);
+            Assert.StartsWith("Appended:", log[0], StringComparison.Ordinal);
+            Run(session, "LINE", P(0, 50), P(5, 50), Enter);
+            Assert.Equal(2, log.Count);
+            log.Clear();
+
+            Assert.True(document.CloseRefEdit(false).Succeeded);
+
+            Assert.Empty(log);
+        }
+
+        #endregion
+
         #region Handlers
 
         [Fact]

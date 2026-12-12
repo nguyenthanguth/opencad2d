@@ -155,6 +155,7 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown, and nothing changes, where the drawing has no file yet, where a command runs in it, or with no window; also when it cannot be written (the message says why), and it stays open.</exception>
         public void CloseAndSave(CadDocument document)
         {
+            document?.ThrowIfInObjectHandler(nameof(CloseAndSave));
             RequireOpenForClose(document);
             string refusal = CloseRefusal(document, _host.SessionOf(document), true);
 
@@ -224,6 +225,7 @@ namespace OpenCAD2D
 
         private void Close(CadDocument document, bool discard)
         {
+            document?.ThrowIfInObjectHandler(nameof(Close));
             RequireOpenForClose(document);
             string refusal = CloseRefusal(document, _host.SessionOf(document), discard);
 

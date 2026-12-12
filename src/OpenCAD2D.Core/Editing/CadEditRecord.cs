@@ -83,6 +83,13 @@ namespace OpenCAD2D
         public string Space { get; internal set; }
 
         /// <summary>
+        /// Gets or sets whether an <see cref="CadEditRecordKind.Added"/> record is of an object put in the place of one of the same
+        /// handle (a LWPOLYLINE made a POLYLINE and back, an entity moved to another space): the entity is in the drawing before
+        /// and after the step, so that it is told as modified, and the record stays Added for the index of handles to be made again.
+        /// </summary>
+        internal bool ReplacesObject { get; set; }
+
+        /// <summary>
         /// Gets or sets whether the record is of how a layer is drawn and nothing else: switched on or off, frozen or thawed,
         /// locked, or given a colour, linetype or lineweight, so that only the entities that read that layer are drawn again.
         /// </summary>
@@ -340,7 +347,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A failed edit, or edits of a command that did not end, were taken back, the drawing read as it was before them (the
-        /// Undo option inside LINE, a command that failed, BCLOSE discarding what the Block Editor drew). The records taken back
+        /// Undo option inside OFFSET, TRIM or FILLET, a command that failed, BCLOSE discarding what the Block Editor drew). The records taken back
         /// are in <see cref="CadDocumentChangedEventArgs.Records"/> where there were some; with no records it means the drawing
         /// was read again whole, and the program reads it again.
         /// </summary>
@@ -385,7 +392,8 @@ namespace OpenCAD2D
         /// records of the entities that followed the edit (an associative dimension, a hatch). The events
         /// <see cref="CadDocument.ObjectAppended"/>, <see cref="CadDocument.ObjectModified"/> and <see cref="CadDocument.ObjectErased"/>
         /// and the reactors of AutoLISP are told from it; read it where a whole step is wanted at once, or the old and new
-        /// value of a property (<see cref="CadEditRecord.Property"/>, <see cref="CadEditRecord.OldValue"/>).
+        /// value of a property (<see cref="CadEditRecord.Property"/>, <see cref="CadEditRecord.OldValue"/>). The list is not copied:
+        /// read it while the handler runs and do not keep it.
         /// </summary>
         public ReadOnlyCollection<CadEditRecord> Records { get; }
 

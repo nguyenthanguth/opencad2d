@@ -459,7 +459,7 @@ namespace OpenCAD2D
             drawn.ConvertFrom(own, true);
             change(drawn);
             drawn.ConvertTo(true);
-            s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space });
+            s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space, ReplacesObject = true });
         }
 
         /// <summary>The unit tangent leaving a segment of a polyline: along the chord for a line, turned by half the sweep for an arc.</summary>

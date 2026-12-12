@@ -483,8 +483,11 @@ namespace OpenCAD2D
         /// chain names no reference, or the block is an external reference, anonymous (a dynamic block's, a dimension's), an array
         /// or has no object to edit.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the chain is null.</exception>
-        public CadEditResult OpenRefEdit(IReadOnlyList<string> chain, IReadOnlyList<string> objects) =>
-            OpenRefEditCore(chain, objects, arraySource: false);
+        public CadEditResult OpenRefEdit(IReadOnlyList<string> chain, IReadOnlyList<string> objects)
+        {
+            ThrowIfInObjectHandler(nameof(OpenRefEdit));
+            return OpenRefEditCore(chain, objects, arraySource: false);
+        }
 
         /// <summary>Opens in-place source editing for an associative array item (ARRAYEDIT Source), reusing the REFEDIT working-set machinery.</summary>
         internal CadEditResult OpenArraySourceEdit(IReadOnlyList<string> chain) =>
@@ -692,6 +695,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
         public CadEditResult AddToRefEdit(IReadOnlyList<string> handles)
         {
+            ThrowIfInObjectHandler(nameof(AddToRefEdit));
+
             string refused = RefEditRefused(handles);
 
             if (refused != null)
@@ -784,6 +789,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
         public CadEditResult RemoveFromRefEdit(IReadOnlyList<string> handles)
         {
+            ThrowIfInObjectHandler(nameof(RemoveFromRefEdit));
+
             string refused = RefEditRefused(handles);
 
             if (refused != null)
@@ -995,7 +1002,11 @@ namespace OpenCAD2D
         /// <returns>What came of it: refused where no edit is open or a command's group of edits is, or where the file of an
         /// external reference cannot be written (<c>** Failed to Saveback Xref file **</c>); failed, the session still
         /// open, where an object cannot be put back through the reference's placing or the file cannot be written.</returns>
-        public CadEditResult CloseRefEdit(bool save) => CloseRefEditCore(save, arraySource: false);
+        public CadEditResult CloseRefEdit(bool save)
+        {
+            ThrowIfInObjectHandler(nameof(CloseRefEdit));
+            return CloseRefEditCore(save, arraySource: false);
+        }
 
         /// <summary>Closes an active array source edit (ARRAYCLOSE / -ARRAYCLOSE), saving or discarding the working set back into the array's source block.</summary>
         internal CadEditResult CloseArraySourceEdit(bool save) => CloseRefEditCore(save, arraySource: true);

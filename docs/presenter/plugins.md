@@ -984,22 +984,29 @@ the step and after it: neither raises nothing (a line a step adds and erases aga
 (`ObjectErased` with `Erased` false where `U`, `REDO` or a rollback brings it back, as AutoLISP's `objectUnErased` is), only before
 raises `ObjectErased` with `Erased` true, and both times raises `ObjectModified`. The entities of a step come by handle in numeric
 order (`9`, `A`, `10`, `1F`). `Cause` is `Edit`, `Undo`, `Redo` or `Rollback`: a step taken back before it ended (the Undo option
-inside `LINE` or `OFFSET`, a command that fails, `BCLOSE` that discards what the Block Editor drew) raises the undo of what it had
-raised, with `Rollback` as the cause. A save, a regen and a drawing read again whole (`Changed` with `Rollback` and no `Records`: read
+inside `OFFSET`, `TRIM` or `FILLET`, a command that fails, `BCLOSE` that discards what the Block Editor drew) raises the undo of what it had
+raised, with `Rollback` as the cause. The Undo option inside `LINE` is no rollback: it erases the last segment as an edit of its own, so
+that `ObjectErased` comes with `Cause` `Edit`. An object put in the place of one of its own handle (`PEDIT` making a POLYLINE a
+lightweight one and back, `JOIN` at `PLINETYPE` 1 or 2, each vertex of a `PLINE` at `PLINETYPE` 0, `CHSPACE` moving an object to the other
+space) is there before and after: it raises `ObjectModified`, not an erase and an append. A save, a regen and a drawing read again whole (`Changed` with `Rollback` and no `Records`: read
 the drawing again) raise none, and neither does `QSAVE`, where AutoCAD raises many internal ones.
 
 `Entity` is looked for the first time it is read: the entity as the drawing holds it now; for `Erased` true the erased object
 (`IsErased`) where the drawing still holds it, as after an `ERASE`, and null after `U`, which reads the drawing again. It is for
 reading in the handler: do not keep it (`U` and `REDO` give new objects), and do not write to it. A handler may read the drawing, but
 **may not edit it**, as AutoCAD allows none from its object events: `CadEditor.Apply`, `CadDocument.ApplyEdit`, `Undo`, `Redo`,
-`BeginGroup`, `Reset`, `TakeSnapshot`, `SaveAs`, `CloseBlockEditor`, a step of a view or of a recorded system variable, and everything
+`BeginGroup`, `EndGroup`, `CancelGroup`, `SavingInGroup`, `Reset`, `TakeSnapshot`, `SaveAs`, `SaveAsTemplate`, the Block Editor and
+reference edit members (`OpenBlockEditor`, `SetBlockEditorVisibilityState`, `SaveBlock`, `SaveBlockAs`, `CloseBlockEditor`, `OpenRefEdit`,
+`AddToRefEdit`, `RemoveFromRefEdit`, `CloseRefEdit`), `BeginLayerSet`, `EndLayerSet`, `CadDocuments.Close`, `CloseAndDiscard` and
+`CloseAndSave`, a step of a view or of a recorded system variable (`ShowSpace`, `ApplySetting`), and everything
 that starts or feeds a command, including the temporary sessions of `CadMake` and `CadInquiry`, throw `InvalidOperationException`
 (`ApplyEdit cannot be called from an event handler: keep the work for after the event.`). `CadEditor.Check` writes nothing and is
 allowed. A handler that throws is written to the log and, where a session runs the drawing, to the command line as
 `; error in event handler: the message`, and the next is called; the edit is not affected. The events are the same for the
 documents of the MCP server's local mode and of Remote (nothing is sent over Remote yet).
 
-Not raised by EV-2: the entities of a block definition outside the Block Editor (a block redefined, `BATTMAN`, an external reference
+Not raised by EV-2: the working-set copies of `REFEDIT` that `REFCLOSE` erases or writes back (`REFEDIT` raises `ObjectAppended` for each
+copy it makes, and `REFCLOSE` raises nothing, whether it saves or discards), the entities of a block definition outside the Block Editor (a block redefined, `BATTMAN`, an external reference
 reloaded or bound; `Entity` is null for an entity in a block, and an attribute or a vertex that is edited is told as its `INSERT` or
 polyline), the tables and dictionaries (layers, styles, block records: `Changed.TablesChanged` says one changed), the fields worked
 out again, and the entities inside a block just inserted or pasted. `ObjectOpenedForModify`, `ObjectUnappended`, `ObjectReappended`

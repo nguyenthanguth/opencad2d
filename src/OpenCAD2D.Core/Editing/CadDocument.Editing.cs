@@ -925,7 +925,11 @@ namespace OpenCAD2D
 
         /// <summary>Closes the group <see cref="BeginGroup"/> opened; the outermost makes its edits one undo step, if it made any.</summary>
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
-        public void EndGroup() => EndGroup(false);
+        public void EndGroup()
+        {
+            ThrowIfInObjectHandler(nameof(EndGroup));
+            EndGroup(false);
+        }
 
         /// <summary>Gets the step an undo takes back next, whatever the undo control allows; null where no step was made. Read to tell whether a step is still the last.</summary>
         internal CadUndoStep LastStep => _position > 0 ? _steps[_position - 1] : null;
@@ -985,6 +989,8 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
         public void CancelGroup()
         {
+            ThrowIfInObjectHandler(nameof(CancelGroup));
+
             if (_groupDepth == 0)
             {
                 throw new InvalidOperationException("No group of edits is open.");
@@ -1427,6 +1433,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the save is null.</exception>
         public void SavingInGroup(Action save)
         {
+            ThrowIfInObjectHandler(nameof(SavingInGroup));
+
             if (save == null)
             {
                 throw new ArgumentNullException(nameof(save));
@@ -2159,8 +2167,9 @@ namespace OpenCAD2D
         {
             Reload(_states[_position].Bytes, null);
 
-            // The edits of an open group were announced as they were made; the edit that failed was not.
-            List<CadEditRecord> dropped = _groupDepth > 0 ? new List<CadEditRecord>(_groupRecords) : null;
+            // The edits of an open group were announced as they were made; the edit that failed was not. The list is handed on as it
+            // is (the group gets a new one), so that nothing is copied where no handler listens.
+            List<CadEditRecord> dropped = _groupDepth > 0 ? _groupRecords : null;
 
             if (_groupDepth > 0)
             {
@@ -2174,7 +2183,7 @@ namespace OpenCAD2D
                 MoveSpaceAndViewport(_groupRecords, true);
                 MoveViews(_groupRecords, true);
                 _groupFailed = true;
-                _groupRecords.Clear();
+                _groupRecords = new List<CadEditRecord>();
             }
             else
             {
@@ -3644,6 +3653,18 @@ namespace OpenCAD2D
             }
 
             var record = new CadEditRecord(CadEditRecordKind.Added, entity.Handle) { Space = space.Name };
+            _records.Add(record);
+            _added[record] = entity;
+        }
+
+        /// <summary>Records an entity that was in the drawing already as put in a space, under its own handle (CHSPACE moves it from one space to the other): it is told as modified, not as appended.</summary>
+        internal void AddedAgain(CadSpace space, DxfEntity entity)
+        {
+            var record = new CadEditRecord(CadEditRecordKind.Added, entity.Handle)
+            {
+                Space = space.Name,
+                ReplacesObject = true,
+            };
             _records.Add(record);
             _added[record] = entity;
         }

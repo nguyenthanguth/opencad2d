@@ -22,12 +22,15 @@ namespace OpenCAD2D
     /// verb of Remote or the MCP server, <c>CadEditor.Apply</c> of a plugin, and U, REDO and the Undo option of a command;
     /// inside a command's events when a command makes the edit (<c>LINE</c>: <see cref="CadCommandSession.CommandWillStart"/>,
     /// <c>ObjectAppended</c> for each segment, <see cref="CadCommandSession.CommandEnded"/>), and with no command events around
-    /// them otherwise. A step taken back before it ended (the Undo option inside LINE, a command that fails, the Block Editor
-    /// closed without saving) raises the undo of what it had raised, with <see cref="CadChangeKind.Rollback"/> as the cause. A save,
-    /// a regen, and the reading again of a whole drawing (<see cref="CadChangeKind.Rollback"/> with no records) raise none.
+    /// them otherwise. A step taken back before it ended (the Undo option inside OFFSET, TRIM or FILLET, a command that fails, the
+    /// Block Editor closed without saving) raises the undo of what it had raised, with <see cref="CadChangeKind.Rollback"/> as the
+    /// cause; the Undo option inside LINE erases the segment as an edit of its own (<see cref="CadChangeKind.Edit"/>). An object put in
+    /// the place of one of its own handle (PEDIT making a POLYLINE lightweight, JOIN, PLINE at PLINETYPE 0, CHSPACE) is modified. A
+    /// save, a regen, and the reading again of a whole drawing (<see cref="CadChangeKind.Rollback"/> with no records) raise none.
     /// </para>
     /// <para>
-    /// Not told: the entities inside a block definition outside the Block Editor (a redefinition, a block's attributes managed, an
+    /// Not told: the working-set copies of REFEDIT that REFCLOSE erases or writes back (REFEDIT tells each copy it makes as appended,
+    /// REFCLOSE tells nothing), the entities inside a block definition outside the Block Editor (a redefinition, a block's attributes managed, an
     /// external reference reloaded or bound; an attribute or a vertex edited is told as its INSERT or its polyline), the tables and
     /// dictionaries of the drawing (<see cref="CadDocumentChangedEventArgs.TablesChanged"/> says a table changed: layers, styles,
     /// block records), the fields worked out again, and the entities inside a block just inserted or pasted. A second
@@ -36,8 +39,12 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// A handler runs on the drawing's thread, in the order they were added, and may not edit the drawing: <see cref="ApplyEdit"/>,
-    /// <see cref="Undo"/>, <see cref="Redo"/>, <see cref="BeginGroup"/>, <see cref="Reset"/>, <see cref="TakeSnapshot"/>,
-    /// <see cref="SaveAs(string)"/>, <see cref="CloseBlockEditor"/>, a step of a view or of a recorded setting, and a command's
+    /// <see cref="Undo"/>, <see cref="Redo"/>, <see cref="BeginGroup"/>, <see cref="EndGroup()"/>, <see cref="CancelGroup"/>,
+    /// <see cref="SavingInGroup"/>, <see cref="Reset"/>, <see cref="TakeSnapshot"/>, <see cref="SaveAs(string)"/>,
+    /// <see cref="OpenBlockEditor"/>, <see cref="SetBlockEditorVisibilityState"/>, <see cref="SaveBlock"/>, <see cref="SaveBlockAs"/>,
+    /// <see cref="CloseBlockEditor"/>, <see cref="OpenRefEdit"/>, <see cref="AddToRefEdit"/>, <see cref="RemoveFromRefEdit"/>,
+    /// <see cref="CloseRefEdit"/>, <see cref="BeginLayerSet"/>, <see cref="EndLayerSet"/>, <see cref="CadDocuments.Close(CadDocument)"/>, a step
+    /// of a view or of a recorded setting (<see cref="ShowSpace(CadSpace)"/>, <see cref="ApplySetting"/>), and a command's
     /// <c>Start</c> or <c>Feed</c> throw <see cref="InvalidOperationException"/> (AutoCAD forbids it too); <c>CadEditor.Check</c>,
     /// which writes nothing, is allowed. A handler that throws is written to the log, and to the command line as
     /// <c>; error in event handler: message</c> where a session runs, and the next is called. A change of many entities raises one

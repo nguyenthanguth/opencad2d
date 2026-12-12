@@ -81,7 +81,8 @@ namespace OpenCAD2D
 
                 if (record.Kind == CadEditRecordKind.Added)
                 {
-                    flags[at] |= 1;
+                    // An object put in the place of one of its own handle is there before and after: it is modified.
+                    flags[at] |= record.ReplacesObject ? (byte)4 : (byte)1;
                 }
                 else if (record.Kind == CadEditRecordKind.Erased)
                 {
@@ -91,8 +92,9 @@ namespace OpenCAD2D
 
             for (int at = 0; at < names.Count; at++)
             {
-                bool added = (flags[at] & 1) != 0;
-                bool erased = (flags[at] & 2) != 0;
+                bool replaced = (flags[at] & 4) != 0;
+                bool added = (flags[at] & 1) != 0 && !replaced;
+                bool erased = (flags[at] & 2) != 0 && !replaced;
                 bool before = backwards ? !erased : !added;
                 bool after = backwards ? !added : !erased;
 

@@ -198,7 +198,7 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity entity in toMove)
                     {
-                        s.Added(target, entity);
+                        s.AddedAgain(target, entity);
                     }
 
                     moved = toMove.Count;

@@ -28,8 +28,9 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets what made the drawing change: <see cref="CadChangeKind.Edit"/> for a command or an edit of a program,
         /// <see cref="CadChangeKind.Undo"/> and <see cref="CadChangeKind.Redo"/> for U and REDO, and
-        /// <see cref="CadChangeKind.Rollback"/> for a step taken back before it was ended (the Undo option inside LINE, a command
-        /// that failed, BCLOSE discarding what the Block Editor drew).
+        /// <see cref="CadChangeKind.Rollback"/> for a step taken back before it was ended (the Undo option inside OFFSET, TRIM or
+        /// FILLET, a command that failed, BCLOSE discarding what the Block Editor drew; the Undo option inside LINE erases the
+        /// segment as an edit).
         /// </summary>
         public CadChangeKind Cause { get; }
 
