@@ -133,6 +133,56 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AnEditOfSeveralBlockReferences_ChangesOnlyThoseThatHaveTheProperty()
+        {
+            DxfDatabase database = DynamicBlockDrawings.Door(out string door);
+            DynamicBlockDrawings.Sign(out string sign, database);
+            CadDocument document = CadDocument.From(database, "two.dxf");
+
+            IReadOnlyList<string> changed = CadMake.Run(
+                document,
+                "set_dynamic_property",
+                new CadMakeArgs().Set("handles", new[] { door, sign }).Set("name", "Visibility1").Set("value", "Tick")
+            );
+
+            Assert.Equal(new[] { sign }, changed);
+            Assert.Equal("Tick", ValueOf(document, sign, "Visibility1"));
+            Assert.Equal(900.0, (double)ValueOf(document, door, "Width"), 9);
+            Assert.True(document.Undo());
+            Assert.Equal("Cross", ValueOf(document, sign, "Visibility1"));
+            Assert.False(document.CanUndo);
+        }
+
+        [Fact]
+        public void AReadOnlyProperty_IsRefusedAsReadOnly_AndTheDrawingIsLeftAsItWas()
+        {
+            string folder = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "opencad2d-dynro-" + Guid.NewGuid().ToString("N")
+            );
+            System.IO.Directory.CreateDirectory(folder);
+
+            try
+            {
+                string path = System.IO.Path.Combine(folder, "panel.dxf");
+                CadDocument.From(DynamicBlockDrawings.Panel(out string handle), "panel.dxf").SaveAs(path);
+                DynamicBlockDrawings.MakeLookupReadOnly(path);
+                CadDocument document = CadDocument.Open(path);
+
+                Assert.Equal(
+                    "The property Size is read only.",
+                    Assert.Throws<InvalidOperationException>(() => Set(document, handle, "Size", "Large")).Message
+                );
+                Assert.Equal("Small", ValueOf(document, handle, "Size"));
+                Assert.False(document.CanUndo);
+            }
+            finally
+            {
+                System.IO.Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public void ABadValueANoSuchPropertyAndAMissingArgument_AreRefusedInTheWordsOfTheProperties()
         {
             CadDocument door = CadDocument.From(DynamicBlockDrawings.Door(out string doorHandle), "door.dxf");

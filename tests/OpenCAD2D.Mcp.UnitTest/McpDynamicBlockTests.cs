@@ -334,7 +334,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 (
                     "set_dynamic_property",
                     new (string, object)[] { ("handles", new[] { insert }), ("name", "NoSuch"), ("value", "1") },
-                    "No dynamic block selected has the property NoSuch."
+                    "No dynamic block selected has the property NoSuch. get_dynamic_properties lists the names."
                 ),
                 (
                     "set_dynamic_property",
@@ -493,7 +493,10 @@ namespace OpenCAD2D.Mcp.UnitTest
             {
                 JsonNode lookup = (await harness.CallAsync("get_block", ("name", "PANEL")))["dynamic"]["parameters"][2];
                 Assert.Equal("Lookup parameter", (string)lookup["kind"]);
-                Assert.Equal(2, lookup["lookupColumns"].AsArray().Count);
+                Assert.Equal(
+                    new[] { "Width", "Height" },
+                    lookup["lookupColumns"].AsArray().Select(c => (string)c).ToArray()
+                );
                 Assert.Equal(
                     new[] { "Small", "Large" },
                     lookup["lookupRows"].AsArray().Select(r => (string)r["label"]).ToArray()
@@ -598,6 +601,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             JsonNode properties = await harness.CallAsync("get_dynamic_properties", ("handle", insert));
             Near(1100, Property(properties, "Width")["value"]);
+            Near(600, Property(properties, "Width")["valueSet"]["minimum"]);
             AssertBox(new[] { 0.0, 0.0, 1100.0, 50.0 }, await Box(harness, insert));
             Assert.Equal("DOOR", (string)(await harness.CallAsync("get_block", ("name", "DOOR")))["name"]);
             await harness.CallAsync("undo");
@@ -617,6 +621,109 @@ namespace OpenCAD2D.Mcp.UnitTest
                 Property(await harness.CallAsync("get_dynamic_properties", ("handle", insert)), "Width")["value"]
             );
             Assert.Contains("has no object", await harness.FailAsync("reset_block", ("handles", new[] { "FFFF" })));
+            Assert.Contains(
+                "No dynamic block selected has the property NoSuch. get_dynamic_properties lists the names.",
+                await harness.FailAsync(
+                    "set_dynamic_property",
+                    ("handles", new[] { insert }),
+                    ("name", "NoSuch"),
+                    ("value", "1")
+                )
+            );
+        }
+
+        [Fact]
+        public async Task An_app_of_an_older_version_refuses_the_writers_in_words_and_still_reads()
+        {
+            Drawn d = Door();
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(d.Path);
+            using AppProxy proxy = AppProxy.Start(app, stripFeatures: true);
+            await using McpHarness harness = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = proxy.Folder }
+            );
+
+            Near(
+                900,
+                Property(await harness.CallAsync("get_dynamic_properties", ("handle", d.Insert)), "Width")["value"]
+            );
+            Assert.Contains(
+                "does not change dynamic blocks",
+                await harness.FailAsync(
+                    "set_dynamic_property",
+                    ("handles", new[] { d.Insert }),
+                    ("name", "Width"),
+                    ("value", "1000")
+                )
+            );
+            Assert.Contains(
+                "does not change dynamic blocks",
+                await harness.FailAsync("reset_block", ("handles", new[] { d.Insert }))
+            );
+            Near(
+                900,
+                Property(await harness.CallAsync("get_dynamic_properties", ("handle", d.Insert)), "Width")["value"]
+            );
+        }
+
+        [Fact]
+        public async Task A_read_only_property_is_listed_as_read_only_and_refused_when_set()
+        {
+            Drawn d = Panel();
+            DynamicBlockDrawings.MakeLookupReadOnly(d.Path);
+            await using McpHarness harness = await Start(d);
+
+            JsonNode size = Property(await harness.CallAsync("get_dynamic_properties", ("handle", d.Insert)), "Size");
+
+            Assert.True((bool)size["readOnly"]);
+            Assert.Contains(
+                "The property Size is read only.",
+                await harness.FailAsync(
+                    "set_dynamic_property",
+                    ("handles", new[] { d.Insert }),
+                    ("name", "Size"),
+                    ("value", "Large")
+                )
+            );
+            Assert.Equal(
+                "Small",
+                (string)
+                    Property(await harness.CallAsync("get_dynamic_properties", ("handle", d.Insert)), "Size")["value"]
+            );
+        }
+
+        [Fact]
+        public async Task set_dynamic_property_on_several_block_references_counts_only_those_that_have_the_property()
+        {
+            string sign = null;
+            Drawn d = Save(() =>
+            {
+                DxfDatabase database = DynamicBlockDrawings.Door(out _);
+                DynamicBlockDrawings.Sign(out sign, database);
+                return database;
+            });
+            await using McpHarness harness = await Start(d);
+
+            JsonNode done = await harness.CallAsync(
+                "set_dynamic_property",
+                ("handles", new[] { d.Insert, sign }),
+                ("name", "Visibility1"),
+                ("value", "Tick")
+            );
+
+            Assert.Equal(1, (int)done["changed"]);
+            Assert.Equal(new[] { sign }, done["handles"].AsArray().Select(h => (string)h).ToArray());
+            Assert.Equal(
+                "Tick",
+                (string)
+                    Property(await harness.CallAsync("get_dynamic_properties", ("handle", sign)), "Visibility1")[
+                        "value"
+                    ]
+            );
+            Near(
+                900,
+                Property(await harness.CallAsync("get_dynamic_properties", ("handle", d.Insert)), "Width")["value"]
+            );
         }
     }
 }

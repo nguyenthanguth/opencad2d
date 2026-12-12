@@ -9,8 +9,8 @@ namespace OpenCAD2D
 {
     /// <summary>
     /// What the definition of a dynamic block holds, as the Block Editor lists it: its parameters and its actions, each in the
-    /// order the block keeps them. Read with <see cref="CadDynamicBlocks.Describe(CadDocument, string)"/>; a copy, so changing the drawing afterwards
-    /// does not change it.
+    /// order the block keeps them. Read with <see cref="CadDynamicBlocks.Describe(CadDocument, string)"/>. The lists are a copy,
+    /// so changing the drawing afterwards does not change them; the entities of a visibility state are the block's own.
     /// </summary>
     public sealed class CadDynamicBlockInfo
     {
@@ -73,7 +73,7 @@ namespace OpenCAD2D
                         : Array.Empty<CadDynamicLookupRow>();
                 parameters.Add(
                     new CadDynamicParameterInfo(
-                        CadBlockAuthoring.TypeName(element.Kind),
+                        element.Kind,
                         element.Name,
                         element.Labels,
                         element.Base,
@@ -105,8 +105,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The rows of the table of the lookup action a lookup parameter names (its 94), each the cells of its input columns, in the
-        /// order of the columns, and the text of the lookup column, the one of the parameter's own node, as
-        /// <c>DxfDynamicProperties.Lookup</c> reads the table; the names of the input columns go to <paramref name="inputs"/>.
+        /// order of the columns, and the text of the lookup column, the one of the parameter's own node; the table is read by
+        /// <c>DxfDynamicProperties.LookupTable</c>, as the library reads it. The property label of each input column goes to
+        /// <paramref name="inputs"/>.
         /// </summary>
         private static IReadOnlyList<CadDynamicLookupRow> LookupRows(
             List<DxfBlockElement> elements,
@@ -118,7 +119,7 @@ namespace OpenCAD2D
             string action = DxfDynamicProperties
                 .Text(DxfDynamicProperties.Section(parameter.Item.Groups, "AcDbBlockLookUpParameter"), 94)
                 ?.Trim();
-            List<DxfTypedValue> table = null;
+            DxfDynamicProperties.LookupTableRead table = null;
 
             foreach (DxfBlockElement element in elements)
             {
@@ -127,82 +128,86 @@ namespace OpenCAD2D
                     && element.Node.ToString(CultureInfo.InvariantCulture) == action
                 )
                 {
-                    table = DxfDynamicProperties.Section(element.Item.Groups, "AcDbBlockLookupAction");
+                    table = DxfDynamicProperties.LookupTable(
+                        DxfDynamicProperties.Section(element.Item.Groups, "AcDbBlockLookupAction")
+                    );
                     break;
                 }
             }
 
-            if (
-                table == null
-                || !int.TryParse(
-                    DxfDynamicProperties.Text(table, 93)?.Trim(),
-                    NumberStyles.Integer,
-                    CultureInfo.InvariantCulture,
-                    out int width
-                )
-                || width <= 0
-            )
+            string node = parameter.Node.ToString(CultureInfo.InvariantCulture);
+            int own = table == null || !table.IsWhole ? -1 : table.Columns.FindIndex(c => c.Node == node);
+
+            if (own < 0)
             {
                 return none;
             }
 
-            var cells = new List<string>();
-            var nodes = new List<int>();
-            bool inColumns = false;
-
-            foreach (DxfTypedValue group in table)
-            {
-                if (group.TypeCode == 303)
-                {
-                    inColumns = true;
-                }
-                else if (group.TypeCode == 302 && !inColumns)
-                {
-                    cells.Add(DxfReader.Decode(group.Value ?? string.Empty));
-                }
-                else if (
-                    group.TypeCode == 94
-                    && inColumns
-                    && int.TryParse(group.Value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
-                )
-                {
-                    nodes.Add(n);
-                }
-            }
-
-            int own = nodes.IndexOf(parameter.Node);
-
-            if (own < 0 || nodes.Count != width)
-            {
-                return none;
-            }
-
-            for (int column = 0; column < width; column++)
+            for (int column = 0; column < table.Width; column++)
             {
                 if (column != own)
                 {
-                    inputs.Add(NameOfNode(elements, nodes[column]) ?? string.Empty);
+                    inputs.Add(LabelOfColumn(elements, table.Columns[column]));
                 }
             }
 
             var rows = new List<CadDynamicLookupRow>();
 
-            for (int start = 0; start + width <= cells.Count; start += width)
+            for (int start = 0; start < table.Cells.Count; start += table.Width)
             {
                 var values = new List<string>();
 
-                for (int column = 0; column < width; column++)
+                for (int column = 0; column < table.Width; column++)
                 {
                     if (column != own)
                     {
-                        values.Add(cells[start + column]);
+                        values.Add(table.Cells[start + column]);
                     }
                 }
 
-                rows.Add(new CadDynamicLookupRow(cells[start + own], values));
+                rows.Add(new CadDynamicLookupRow(table.Cells[start + own], values));
             }
 
             return rows;
+        }
+
+        /// <summary>
+        /// The label of the property an input column of a lookup table reads, by what it connects to: the distance of a linear or
+        /// polar parameter, the x of a point or the distance along x of an XY parameter and a visibility state the first label of
+        /// the parameter; the y and the distance along y the second; an angle the second of a polar parameter and the first of a
+        /// rotation parameter. Empty where the parameter or its label is not known.
+        /// </summary>
+        private static string LabelOfColumn(List<DxfBlockElement> elements, DxfDynamicProperties.LookupColumn column)
+        {
+            DxfBlockElement element = null;
+
+            if (int.TryParse(column.Node, NumberStyles.Integer, CultureInfo.InvariantCulture, out int node))
+            {
+                element = elements.Find(e => e.Node == node);
+            }
+
+            if (element == null)
+            {
+                return string.Empty;
+            }
+
+            int which;
+
+            switch (column.Connection)
+            {
+                case "UpdatedDistanceY":
+                case "UpdatedY":
+                    which = 1;
+                    break;
+                case "UpdatedAngle":
+                    which = element.Kind == DxfBlockElementKind.Polar ? 1 : 0;
+                    break;
+                default:
+                    which = 0;
+                    break;
+            }
+
+            return which < element.Labels.Count ? element.Labels[which] : string.Empty;
         }
     }
 
@@ -210,7 +215,7 @@ namespace OpenCAD2D
     public sealed class CadDynamicParameterInfo
     {
         internal CadDynamicParameterInfo(
-            string kind,
+            DxfBlockElementKind elementKind,
             string name,
             IReadOnlyList<string> labels,
             GeoPoint3? basePoint,
@@ -221,7 +226,8 @@ namespace OpenCAD2D
             IReadOnlyList<CadDynamicLookupRow> lookupRows
         )
         {
-            Kind = kind;
+            ElementKind = elementKind;
+            Kind = CadBlockAuthoring.TypeName(elementKind);
             Name = name;
             Labels = labels;
             BasePoint = basePoint;
@@ -231,6 +237,13 @@ namespace OpenCAD2D
             LookupColumns = lookupColumns;
             LookupRows = lookupRows;
         }
+
+        /// <summary>The kind as the library reads it, for what the words of <see cref="Kind"/> must not be parsed for.</summary>
+        internal DxfBlockElementKind ElementKind { get; }
+
+        /// <summary>Whether the property of a label (its index in <see cref="Labels"/>) is an angle, in radians: a rotation parameter's, and a polar parameter's second.</summary>
+        internal bool IsAngle(int label) =>
+            ElementKind == DxfBlockElementKind.Rotation || (ElementKind == DxfBlockElementKind.Polar && label == 1);
 
         /// <summary>Gets the kind in words, as the Block Editor shows it: Linear parameter, Visibility parameter, Lookup parameter.</summary>
         public string Kind { get; }
@@ -253,7 +266,7 @@ namespace OpenCAD2D
         /// <summary>Gets the visibility states of a visibility parameter, each its name and the entities it shows; none for another kind.</summary>
         public IReadOnlyList<DxfBlockVisibilityState> VisibilityStates { get; }
 
-        /// <summary>Gets the names of the parameters a lookup table reads its row from, in the order of its columns; none for another kind.</summary>
+        /// <summary>Gets the labels of the properties a lookup table reads its row from, in the order of its columns, the lookup's own column left out: Width and Height for a panel's Size; none for another kind.</summary>
         public IReadOnlyList<string> LookupColumns { get; }
 
         /// <summary>Gets the rows of a lookup parameter's table; none for another kind.</summary>

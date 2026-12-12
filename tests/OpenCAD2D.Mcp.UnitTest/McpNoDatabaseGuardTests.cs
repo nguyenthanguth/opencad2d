@@ -42,9 +42,6 @@ namespace OpenCAD2D.Mcp.UnitTest
         >(StringComparer.Ordinal)
         {
             ["app_screenshot"] = "The headless test app has no window or canvas.",
-            ["get_dynamic_properties"] = "The block reference of the guard's drawing places a plain block.",
-            ["reset_block"] = "The block reference of the guard's drawing places a plain block.",
-            ["set_dynamic_property"] = "The block reference of the guard's drawing places a plain block.",
         };
 
         // Tools that legitimately take no arguments when called by the guard; every other listed tool must appear in the
@@ -190,6 +187,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             attribute.SetAttributeFromBlock(attDef, insert.BlockTransform);
             insert.AttributeCollection.AppendAttribute(attribute);
             database.ModelSpace.AppendEntity(insert);
+
+            // A dynamic block, SIGN, and an INSERT of it: the tools of dynamic blocks work on it.
+            DynamicBlockDrawings.Sign(out _, database);
 
             // Hatch.
             var hatch = new DxfHatch { Layer = "Geom" };
@@ -381,7 +381,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             string polyline = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "LWPOLYLINE" })));
             string circle = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "CIRCLE" })));
             string text = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "TEXT" })));
-            string insert = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "INSERT" })));
+            JsonNode inserts = await harness.CallAsync("query_entities", ("kinds", new[] { "INSERT" }));
+            string insert = HandleAt(inserts);
+            string sign = HandleAt(inserts, 1);
             string dim = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "DIMENSION" })));
             JsonNode viewports = await harness.CallAsync(
                 "query_entities",
@@ -552,7 +554,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["get_attributes"] = () => new (string, object)[] { ("handle", insert) },
                 ["get_block"] = () => new (string, object)[] { ("name", "PART") },
                 ["get_dimensions"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
-                ["get_dynamic_properties"] = () => new (string, object)[] { ("handle", insert) },
+                ["get_dynamic_properties"] = () => new (string, object)[] { ("handle", sign) },
                 ["get_entity"] = () => new (string, object)[] { ("handle", viewport) },
                 ["get_texts"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["get_variables"] = () => new (string, object)[] { ("names", new[] { "CLAYER", "LTSCALE" }) },
@@ -640,9 +642,9 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("values", new Dictionary<string, string> { ["ID"] = "P2" }),
                     },
                 ["set_attribute"] = () => new (string, object)[] { ("handle", insert), ("tag", "ID"), ("value", "P3") },
-                ["reset_block"] = () => new (string, object)[] { ("handles", new[] { insert }) },
+                ["reset_block"] = () => new (string, object)[] { ("handles", new[] { sign }) },
                 ["set_dynamic_property"] = () =>
-                    new (string, object)[] { ("handles", new[] { insert }), ("name", "Width"), ("value", "1") },
+                    new (string, object)[] { ("handles", new[] { sign }), ("name", "Visibility1"), ("value", "Tick") },
                 ["set_variable"] = () => new (string, object)[] { ("name", "LTSCALE"), ("value", 1.0) },
 
                 // Edit / Modify / Annotate / Plan / Command / Undo / Snapshot / Document lifecycle

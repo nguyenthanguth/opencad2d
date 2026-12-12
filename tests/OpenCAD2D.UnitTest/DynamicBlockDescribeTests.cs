@@ -94,7 +94,7 @@ namespace OpenCAD2D.UnitTest
                 info.Actions.Select(a => a.Kind)
             );
             CadDynamicParameterInfo size = info.Parameters[2];
-            Assert.Equal(new[] { info.Parameters[0].Name, info.Parameters[1].Name }, size.LookupColumns);
+            Assert.Equal(new[] { "Width", "Height" }, size.LookupColumns);
             Assert.Equal(new[] { "Small", "Large" }, size.LookupRows.Select(r => r.Label));
             Assert.Equal(
                 new[] { 100.0, 50.0 },
@@ -105,6 +105,94 @@ namespace OpenCAD2D.UnitTest
                 size.LookupRows[1].Cells.Select(c => double.Parse(c, System.Globalization.CultureInfo.InvariantCulture))
             );
             Assert.Empty(info.Parameters[0].LookupColumns);
+        }
+
+        [Fact]
+        public void TheInputColumnsOfALookup_AreNamedByTheLabelsOfTheirProperties_WhateverTheKindOfParameter()
+        {
+            var database = new DxfDatabase("AC1032");
+            var xyBlock = new DxfBlockTableRecord { Name = "XYBLOCK", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(xyBlock);
+            var outline = new DxfLine(new GeoPoint3(100, 0, 0), new GeoPoint3(100, 50, 0));
+            xyBlock.AppendEntity(outline);
+            DxfBlockXYParameter xy = xyBlock.AddXYParameter(
+                "Width",
+                null,
+                "Depth",
+                null,
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(100, 50, 0)
+            );
+            xyBlock.AddStretchAction(xy, new GeoPoint2(90, 40), new GeoPoint2(110, 60), new[] { outline });
+            xyBlock.AddLookupParameter(
+                "Size",
+                null,
+                new GeoPoint3(50, -20, 0),
+                new[] { DxfBlockLookupInput.X(xy), DxfBlockLookupInput.Y(xy) },
+                new[] { new DxfBlockLookupRow("Small", 100, 50), new DxfBlockLookupRow("Deep", 100, 120) }
+            );
+            var polarBlock = new DxfBlockTableRecord { Name = "POLARBLOCK", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(polarBlock);
+            var arm = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            polarBlock.AppendEntity(arm);
+            DxfBlockPolarParameter polar = polarBlock.AddPolarParameter(
+                "Length",
+                null,
+                "Turn",
+                null,
+                new GeoPoint3(0, 0, 0),
+                new GeoPoint3(100, 0, 0),
+                -20,
+                null,
+                null
+            );
+            polarBlock.AddPolarStretchAction(
+                polar,
+                new GeoPoint2(90, -5),
+                new GeoPoint2(110, 5),
+                new DxfEntity[] { arm },
+                new DxfEntity[0]
+            );
+            polarBlock.AddLookupParameter(
+                "Pick",
+                null,
+                new GeoPoint3(50, -30, 0),
+                new[] { DxfBlockLookupInput.Distance(polar), DxfBlockLookupInput.Angle(polar) },
+                new[] { new DxfBlockLookupRow("A", 100, 0), new DxfBlockLookupRow("B", 150, Math.PI / 2) }
+            );
+            var rotationBlock = new DxfBlockTableRecord { Name = "ROTBLOCK", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(rotationBlock);
+            var needle = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(30, 0, 0));
+            rotationBlock.AppendEntity(needle);
+            DxfBlockRotationParameter angle = rotationBlock.AddRotationParameter(
+                "Turning",
+                null,
+                new GeoPoint3(0, 0, 0),
+                30,
+                0
+            );
+            rotationBlock.AddRotateAction(angle, new[] { needle });
+            rotationBlock.AddLookupParameter(
+                "Way",
+                null,
+                new GeoPoint3(0, -20, 0),
+                new[] { DxfBlockLookupInput.Angle(angle) },
+                new[] { new DxfBlockLookupRow("East", 0), new DxfBlockLookupRow("North", Math.PI / 2) }
+            );
+            CadDocument document = CadDocument.From(database, "lookups.dxf");
+
+            Assert.Equal(
+                new[] { "Width", "Depth" },
+                CadDynamicBlocks.Describe(document, "XYBLOCK").Parameters.Last().LookupColumns
+            );
+            Assert.Equal(
+                new[] { "Length", "Turn" },
+                CadDynamicBlocks.Describe(document, "POLARBLOCK").Parameters.Last().LookupColumns
+            );
+            Assert.Equal(
+                new[] { "Turning" },
+                CadDynamicBlocks.Describe(document, "ROTBLOCK").Parameters.Last().LookupColumns
+            );
         }
 
         [Fact]

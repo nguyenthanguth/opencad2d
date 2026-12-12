@@ -31,24 +31,48 @@ namespace OpenCAD2D
         {
             var rows = new List<CadPropertyRow>();
 
+            foreach (
+                KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty> entry in CustomProperties(insert, angle)
+            )
+            {
+                rows.Add(entry.Key);
+            }
+
+            return rows;
+        }
+
+        /// <summary>
+        /// The rows <see cref="CustomRows"/> gives, each with the property of the INSERT it is the row of, read once: for a caller
+        /// that wants the typed value and the units beside the text.
+        /// </summary>
+        internal static List<KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty>> CustomProperties(
+            DxfBlockReference insert,
+            Func<double, string> angle
+        )
+        {
+            var rows = new List<KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty>>();
+
             foreach (DxfDynamicBlockReferenceProperty property in PropertiesOf(insert))
             {
                 if (
                     string.IsNullOrEmpty(property.PropertyName)
                     || !property.Show
                     || !property.VisibleInCurrentVisibilityState
-                    || rows.Exists(r => r.Label == property.PropertyName)
+                    || rows.Exists(r => r.Key.Label == property.PropertyName)
                 )
                 {
                     continue;
                 }
 
                 rows.Add(
-                    new CadPropertyRow(
-                        property.PropertyName,
-                        TextOf(property, angle),
-                        property.ReadOnly,
-                        ChoicesOf(property)
+                    new KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty>(
+                        new CadPropertyRow(
+                            property.PropertyName,
+                            TextOf(property, angle),
+                            property.ReadOnly,
+                            ChoicesOf(property)
+                        ),
+                        property
                     )
                 );
             }

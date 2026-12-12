@@ -6,6 +6,7 @@ using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using ModelContextProtocol.Server;
+using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
@@ -30,20 +31,21 @@ namespace OpenCAD2D.Mcp
         ) => _session.Run("get_dynamic_properties", false, drawing =>
             {
                 DxfBlockReference insert = DynamicInserts(drawing, new[] { Handle(handle) })[0];
-                string dynamicName = insert.DynamicBlockTableRecord.Name;
-                DxfBlockTableRecord definition = drawing.BlockPage(dynamicName, 0, 0)?.Block;
-                CadDynamicBlockInfo info = definition == null ? null : CadDynamicBlocks.Describe(definition);
+                DxfBlockTableRecord definition = insert.DynamicBlockTableRecord;
+                CadDynamicBlockInfo info = CadDynamicBlocks.Describe(definition);
                 var rows = new List<DynamicPropertyRow>();
 
                 foreach (
-                    CadPropertyRow row in CadDynamicBlocks.CustomRows(insert, radians =>
+                    KeyValuePair<
+                        CadPropertyRow,
+                        DxfDynamicBlockReferenceProperty
+                    > entry in CadDynamicBlocks.CustomProperties(insert, radians =>
                         Degrees(radians).ToString(CultureInfo.InvariantCulture)
                     )
                 )
                 {
-                    DxfDynamicBlockReferenceProperty property = insert.DynamicBlockReferencePropertyCollection.First(
-                        p => p.PropertyName == row.Label && p.Show && p.VisibleInCurrentVisibilityState
-                    );
+                    CadPropertyRow row = entry.Key;
+                    DxfDynamicBlockReferenceProperty property = entry.Value;
                     bool angle = property.UnitsType == DxfDynamicBlockReferencePropertyUnitsType.Angular;
                     rows.Add(
                         new DynamicPropertyRow
@@ -63,7 +65,7 @@ namespace OpenCAD2D.Mcp
                 return new DynamicPropertiesResult
                 {
                     Handle = insert.Handle,
-                    Block = dynamicName,
+                    Block = definition.Name,
                     Properties = rows,
                 };
             });
@@ -103,11 +105,27 @@ namespace OpenCAD2D.Mcp
                 }
 
                 DynamicInserts(drawing, list);
-                IReadOnlyList<string> changed = MakeDynamic(
-                    drawing,
-                    "set_dynamic_property",
-                    new CadMakeArgs().Set("handles", list.ToArray()).Set("name", label).Set("value", value)
-                );
+                IReadOnlyList<string> changed;
+
+                try
+                {
+                    changed = MakeDynamic(
+                        drawing,
+                        "set_dynamic_property",
+                        new CadMakeArgs().Set("handles", list.ToArray()).Set("name", label).Set("value", value)
+                    );
+                }
+                catch (Exception exception)
+                    when ((exception is InvalidOperationException || exception is CadRemoteException)
+                        && exception.Message.Contains("No dynamic block selected has the property")
+                    )
+                {
+                    throw new ArgumentException(
+                        exception.Message + " get_dynamic_properties lists the names.",
+                        exception
+                    );
+                }
+
                 return new ChangedResult { Changed = changed.Count, Handles = changed };
             });
 
@@ -255,15 +273,7 @@ namespace OpenCAD2D.Mcp
                         BasePoint = p.BasePoint.HasValue ? PointOf(p.BasePoint.Value) : null,
                         EndPoint = p.EndPoint.HasValue ? PointOf(p.EndPoint.Value) : null,
                         ValueSets = p.ValueSets.Any(v => v != null)
-                            ? p
-                                .ValueSets.Select(
-                                    (v, i) =>
-                                        RowOfSet(
-                                            v,
-                                            p.Kind == "Rotation parameter" || (p.Kind == "Polar parameter" && i == 1)
-                                        )
-                                )
-                                .ToList()
+                            ? p.ValueSets.Select((v, i) => RowOfSet(v, p.IsAngle(i))).ToList()
                             : null,
                         VisibilityStates =
                             p.VisibilityStates.Count == 0

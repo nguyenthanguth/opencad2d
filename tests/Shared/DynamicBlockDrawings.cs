@@ -1,6 +1,9 @@
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using Xunit;
 
 namespace OpenCAD2D
 {
@@ -56,10 +59,10 @@ namespace OpenCAD2D
             return database;
         }
 
-        /// <summary>SIGN, a frame, a cross and a tick whose visibility parameter Visibility1 takes the states Cross (the cross) and Tick (the tick).</summary>
-        public static DxfDatabase Sign(out string insert)
+        /// <summary>SIGN, a frame, a cross and a tick whose visibility parameter Visibility1 takes the states Cross (the cross) and Tick (the tick); in <paramref name="into"/> where one is given.</summary>
+        public static DxfDatabase Sign(out string insert, DxfDatabase into = null)
         {
-            var database = new DxfDatabase("AC1032");
+            DxfDatabase database = into ?? new DxfDatabase("AC1032");
             DxfLine[] lines = { Line(0, 0, 40, 0), Line(0, 0, 40, 40), Line(10, 20, 20, 10) };
             DxfBlockTableRecord block = Block(database, "SIGN", lines);
             block.AddVisibilityParameter(
@@ -76,10 +79,10 @@ namespace OpenCAD2D
             return database;
         }
 
-        /// <summary>NEEDLE, a line from (50, 25) to (80, 25) that a rotation parameter Angle1 about (50, 25) turns, with a rotate action.</summary>
-        public static DxfDatabase Needle(out string insert)
+        /// <summary>NEEDLE, a line from (50, 25) to (80, 25) that a rotation parameter Angle1 about (50, 25) turns, with a rotate action; in <paramref name="into"/> where one is given.</summary>
+        public static DxfDatabase Needle(out string insert, DxfDatabase into = null)
         {
-            var database = new DxfDatabase("AC1032");
+            DxfDatabase database = into ?? new DxfDatabase("AC1032");
             DxfLine line = Line(50, 25, 80, 25);
             DxfBlockTableRecord block = Block(database, "NEEDLE", line);
             DxfBlockRotationParameter angle = block.AddRotationParameter(
@@ -140,6 +143,18 @@ namespace OpenCAD2D
             );
             insert = InsertAtOrigin(database, block);
             return database;
+        }
+
+        /// <summary>
+        /// Takes the reverse lookup away from the lookup column of a DXF file made of <see cref="Panel"/> (its group 281 of 1 becomes
+        /// 0), so that the property Size is read only, as AutoCAD keeps a lookup that cannot be looked up backwards.
+        /// </summary>
+        public static void MakeLookupReadOnly(string dxfPath)
+        {
+            string text = File.ReadAllText(dxfPath);
+            var pattern = new Regex(@"(281\r?\n\s*)1(\r?\n\s*304\r?\n\s*lookupString)");
+            Assert.Matches(pattern, text);
+            File.WriteAllText(dxfPath, pattern.Replace(text, m => m.Groups[1].Value + "0" + m.Groups[2].Value));
         }
     }
 }
