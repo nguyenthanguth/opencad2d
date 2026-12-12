@@ -2809,10 +2809,13 @@ dictionaries are not reported.
 
 A system variable set by the SETVAR command, typed alone or set by the command named after it (`LTSCALE`, `PDMODE`) fires the
 two events one after the other once its value is set, with the value already changed in the first, and only where the value
-changed: AutoCAD fires them for the same value too, which here only `setvar` does. A `setvar` of a routine, or `CadEditor.SetVariable`,
-checks the value first: one the variable refuses fires neither event (`sysVarChanged` is never given `nil`), and the callback of
+changed: AutoCAD fires them for the same value too, which here only `setvar` does. `setvar` and `CadEditor.SetVariable`
+check the value first: one the variable refuses fires neither event (`sysVarChanged` is never given `nil`), and the callback of
 `:vlr-sysVarWillChange` of a `setvar` that runs while a form is evaluated is queued, so it reads the value already changed
-(`(getvar "LTSCALE")` gives 3.0 in the callback of `(setvar "LTSCALE" 3.0)`, where AutoCAD 2021 gave 1.0). The
+(`(getvar "LTSCALE")` gives 3.0 in the callback of `(setvar "LTSCALE" 3.0)`, where AutoCAD 2021 gave 1.0). A variable whose own
+setter checks and writes a text or point in one step (`CLAYER`, `DIMBLK`, `SNAPUNIT`) or that AutoLISP may write though SETVAR may not
+(`TEXTJUSTIFY`) runs `:vlr-sysVarWillChange` after the write when set through `CadEditor.SetVariable` or Remote (earlier builds ran it before
+the write, the callback reading the old value). The
 variables a command changes itself (`CLAYER` by LAYER, `VIEWBACKSTATUS` by ZOOM) fire none.
 
 The events of C# are raised at the same points, whether or not a reactor exists, and a handler of C# runs before the callbacks of

@@ -27,6 +27,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the tool is null.</exception>
         public bool StartTool(CadTool tool, GeoPoint2? at = null)
         {
+            ThrowIfInEventHandler(nameof(StartTool));
+
             if (tool == null)
             {
                 throw new ArgumentNullException(nameof(tool));
@@ -52,18 +54,7 @@ namespace OpenCAD2D
                         if (_captured != null || Prompt == null || Prompt.Kind == CadPromptKind.String)
                         {
                             // A tool refusal belongs to the history, not to a value being captured for a window.
-                            System.Collections.Generic.List<string> held = _captured;
-                            _captured = null;
-
-                            try
-                            {
-                                Write(CannotInvokeTransparently);
-                            }
-                            finally
-                            {
-                                _captured = held;
-                            }
-
+                            WriteEventLine(CannotInvokeTransparently);
                             Changed();
                             return false;
                         }

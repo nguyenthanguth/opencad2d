@@ -299,7 +299,7 @@ document.Changed -= on_changed
 The events of a command line are the same: `session.CommandEnded += handler` hears each command that ends, with its name in
 capitals in `args.GlobalCommandName`, and `session.SystemVariableChanging`, `document.BeginSave` and the others of
 [Events](presenter/plugins.md#events) are heard alike. A handler runs on the thread that fed the command, and may not feed or
-start another one (`session.Feed` there raises `InvalidOperationException`, which is written to the command line as
+start another one or evaluate AutoLISP (`session.Feed` there raises `InvalidOperationException`, which is written to the command line as
 `; error in event handler: ...`):
 
 ```python

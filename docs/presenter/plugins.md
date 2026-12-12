@@ -138,15 +138,15 @@ A command is a name or an object, `{ "name": "NUMCIRCLES", "alias": "NC", "descr
 what a [Python tool](python.md#pluginjson) declares for the window; a C# plugin adds to the window in code, as
 [below](#what-a-plugin-adds-to-the-window).
 [`CadPluginManifest.Parse(json)`](xref:OpenCAD2D.Plugins.CadPluginManifest) reads it, and `Refusal()` says
-why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.6
-(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.6"`, `"1.6.0"` and `"1.6.0.0"`
-all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.6: it needs a newer
+why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.7
+(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.7"`, `"1.7.0"` and `"1.7.0.0"`
+all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.7: it needs a newer
 presenter.` A plugin that adds to the window, as [below](#what-a-plugin-adds-to-the-window), states 1.1; one that uses
 slide-outs, dialog launchers, macro buttons or `CadSnapRequest.BlockReferences` states 1.2; one that uses the
 [editor](#the-editor-the-view-selection-and-variables) states 1.3; one that uses the
 [open drawings](#the-open-drawings-open-add-show-and-close) states 1.4; one that uses the
 [dry run of an edit](#the-editor-edits) (`CadEditor.Check`) states 1.5; one that leaves locked layers out of that dry
-run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6.
+run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6; one that hears the [events](#events) states 1.7.
 
 A [Python tool](python.md#pluginjson) declares two more things the app shows with no Python running, a C# plugin declaring them in
 code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `"snaps"` and `"settings"`.
@@ -928,10 +928,15 @@ command not started yet):
 `CommandFailed` is raised in place of `CommandEnded` where an error ended the command, as `vlr-commandFailed` is. A handler of
 `CommandWillStart` or `CommandEnded` is told of the command, not given it: **do not start or feed a command from a handler**, as
 AutoCAD allows none from a command event, and keep the work for after the event (a flag the next callback reads). The calls
-that start or feed one (`Start`, `Feed`, `FeedSelection`, `Enter`, `Escape`, `StartGripEdit`, `StartGripAction`,
-`CycleGripOption`, `StartPointModifier`, `StartWindow`, `EndWindow`, `FeedRecentInput`, `LoadLisp`) throw `InvalidOperationException`
-from a handler (`Start cannot be called from an event handler: keep the work for after the event.`), which is then written as
-any error of a handler is.
+that start or feed one (`Start`, `StartTool`, `Feed`, `FeedSelection`, `Enter`, `Escape`, `StartGripEdit`, `StartGripAction`,
+`CycleGripOption`, `StartPointModifier`, `StartWindow`, `EndWindow`, `FeedRecentInput`, `LoadLisp`) and the calls that evaluate AutoLISP
+on the session's interpreter (`session.Lisp.Run`, `RunCommand`, `Load`, so that `(command ...)` cannot start a command from a handler either)
+throw `InvalidOperationException` from a handler (`Start cannot be called from an event handler: keep the work for after the
+event.`), which is then written as any error of a handler is. The guard stays on for as long as the handler runs: a handler that
+shows a modal dialog keeps it on while the dialog is open, and a Remote or MCP call fed to the drawing while that dialog's message
+loop runs is refused with the same words. A handler of a save event may not save the drawing again either: `Save`, `SaveAs` and
+`SaveAsTemplate` throw `InvalidOperationException` from it (`SaveAs cannot be called from a save event handler: use SaveCopy to write a
+copy.`), and so do the calls above while it runs; `SaveCopy` is allowed, and is how a handler of `SaveComplete` makes a backup.
 
 **System variables.** Where AutoLISP's `setvar` or `CadEditor.SetVariable` sets one, and the variable's own setter checks the
 value first (a whole number, a real, an angle, a switch, a point, which is nearly all of them), `SystemVariableChanging` is
@@ -942,15 +947,16 @@ Visual LISP. A variable that is a text, or an optional text or point whose own t
 (`CLAYER`, `DIMBLK`, `SNAPUNIT`) raises `SystemVariableChanging` after it is written, so a handler of it reads the new value
 too. Where the SETVAR command asks the value, the variable's name is typed alone, or the command named after the variable is run
 (`LTSCALE`, `PDMODE`), both events are raised once the value is written and only for a value that changed; a handler of
-`SystemVariableChanging` then reads the new value. Variables a command changes by itself (`CLAYER` by `-LAYER Set`, `CLAYOUT`,
-`TILEMODE`) raise nothing yet.
+`SystemVariableChanging` then reads the new value. A change the drawing refuses after `SystemVariableChanging` was raised (a group of
+edits taken back, so that the value is not written) raises no `SystemVariableChanged`. Variables a command changes by itself
+(`CLAYER` by `-LAYER Set`, `CLAYOUT`, `TILEMODE`) raise nothing yet.
 
 **A handler that throws.** The exception is caught where the event is raised, written to the command line as
 `; error in event handler: the message` and the log, and the next handler is called; the command or form goes on. The handlers of
 `SystemVariableChanged` used to pass an exception to the caller of `setvar` or `SetVariable`: they no longer do. Handlers run
 on the drawing's thread, at the point of the event: a callback of AutoLISP is queued while a form runs, a handler of C#
-never is. A handler that sets a variable its own event is raised for is called again, up to 1 000 deep, where one line,
-`; error: event cascade stopped`, ends it. A handler may take itself or another out of an event while it runs: the list is copied
+never is. A handler that sets a variable its own event is raised for is called again, up to 100 deep (less on a thread with little stack, such as the window's: the handlers' own frames
+count), where one line, `; error: event cascade stopped`, ends it. A handler may take itself or another out of an event while it runs: the list is copied
 for the event.
 
 **Saving.** `BeginSave` is raised before the file is written and `SaveComplete` after it is written, just before
@@ -965,28 +971,48 @@ As dialog is answered: after `SAVEAS` has ended (`CommandWillStart("SAVEAS")`, `
 `SaveComplete`), and after Esc has ended `QSAVE` (`CommandCancelled("QSAVE")`, `BeginSave`, `SaveComplete`).
 
 The events belong to one drawing's session, and a handler added to one stays when a plugin is unloaded: take it out in
-`Terminate`, or when the drawing closes. A command of a plugin may subscribe through its own session:
+`Terminate`. A command of a plugin may subscribe through its own session, once for each drawing:
 
 ```csharp
 public sealed class Watcher : ICadPluginApplication
 {
     private readonly List<string> _log = new List<string>();
+    private readonly List<CadCommandSession> _watched = new List<CadCommandSession>();
 
     public void Initialize(CadPluginHost host) { }
 
-    public void Terminate() { }
+    public void Terminate()
+    {
+        foreach (CadCommandSession session in _watched)
+        {
+            session.CommandEnded -= OnEnded;
+            session.CommandCancelled -= OnCancelled;
+            session.Document.SaveComplete -= OnSaved;
+        }
+
+        _watched.Clear();
+    }
 
     // WATCH: from now on this drawing's commands are written to the list, and what is saved is said.
     [CadCommand("WATCH", Description = "Log the commands and saves of this drawing")]
     public IEnumerable<CadPrompt> Watch(CadCommandContext c)
     {
-        c.Session.CommandEnded += (s, e) => _log.Add("ended " + e.GlobalCommandName);
-        c.Session.CommandCancelled += (s, e) => _log.Add("cancelled " + e.GlobalCommandName);
-        c.Session.SystemVariableChanging += (s, e) =>
-            _log.Add(e.Name + " was " + c.Editor.GetVariable(e.Name));
-        c.Document.SaveComplete += (s, e) => _log.Add("saved " + e.FileName);
+        if (!_watched.Contains(c.Session))
+        {
+            _watched.Add(c.Session);
+            c.Session.CommandEnded += OnEnded;
+            c.Session.CommandCancelled += OnCancelled;
+            c.Session.Document.SaveComplete += OnSaved;
+        }
+
         yield break;
     }
+
+    private void OnEnded(object sender, CadCommandEventArgs e) => _log.Add("ended " + e.GlobalCommandName);
+
+    private void OnCancelled(object sender, CadCommandEventArgs e) => _log.Add("cancelled " + e.GlobalCommandName);
+
+    private void OnSaved(object sender, CadSaveEventArgs e) => _log.Add("saved " + e.FileName);
 }
 ```
 

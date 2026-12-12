@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using GeometryHelper;
 
 namespace OpenCAD2D
@@ -12,8 +13,10 @@ namespace OpenCAD2D
     /// </summary>
     public sealed partial class CadCommandSession
     {
-        // How deep handlers may call handlers: a handler that sets a variable its own event is raised for stops here.
-        private const int MaxEventDepth = 1000;
+        // How deep handlers may call handlers: a handler that sets a variable its own event is raised for stops here. Each level
+        // takes about 720 bytes of stack and the handler's own frames, so a thread of a window (1.5 MB, with the frames of the
+        // window below) could not go a thousand deep; RunHandlers stops where the stack is short as well.
+        private const int MaxEventDepth = 100;
 
         // How many handlers are running one inside another; 0 where none runs.
         private int _eventDepth;
@@ -65,7 +68,8 @@ namespace OpenCAD2D
         /// Calls each handler of an event on this thread, in the order they were added, over a copy of the list, so that a handler
         /// may take itself or another out. A handler that throws is written to the command line as
         /// <c>; error in event handler: message</c> and the next one is called; handlers may be nested up to
-        /// <see cref="MaxEventDepth"/> deep, where one line says the cascade was stopped.
+        /// <see cref="MaxEventDepth"/> deep, or less where the thread's stack runs short, where one line says the cascade was
+        /// stopped.
         /// </summary>
         private void RunHandlers(Delegate handlers, Action<Delegate> call)
         {
@@ -74,12 +78,14 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (_eventDepth >= MaxEventDepth)
+            if (_eventDepth >= MaxEventDepth || !HasStackForHandlers())
             {
                 if (!_cascadeReported)
                 {
                     _cascadeReported = true;
-                    GeometryHelperLog.Warn("CadCommandSession: event cascade stopped after " + MaxEventDepth + ".");
+                    GeometryHelperLog.Warn(
+                        "CadCommandSession: event cascade stopped at a depth of " + _eventDepth + "."
+                    );
                     WriteEventLine("; error: event cascade stopped");
                 }
 
@@ -112,7 +118,21 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Writes a line about an event handler to the history, as the line of its own: what a value set for a window captures as its answer is not it.</summary>
+        /// <summary>Gets whether the thread has the stack a handler and the frames of its raise need.</summary>
+        private static bool HasStackForHandlers()
+        {
+            try
+            {
+                RuntimeHelpers.EnsureSufficientExecutionStack();
+                return true;
+            }
+            catch (InsufficientExecutionStackException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>Writes a line to the history as a line of its own: what a value set for a window captures as its answer is not it (a line about an event handler, a tool's refusal).</summary>
         private void WriteEventLine(string line)
         {
             System.Collections.Generic.List<string> held = _captured;
@@ -130,10 +150,10 @@ namespace OpenCAD2D
 
         /// <summary>Throws where a handler of an event calls a member that starts or feeds a command, as AutoCAD allows none from a command event.</summary>
         /// <param name="member">The member called.</param>
-        /// <exception cref="InvalidOperationException">Thrown when a handler of an event of this session is running.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when a handler of an event of this session, or a handler of a save event of its document, is running.</exception>
         private void ThrowIfInEventHandler(string member)
         {
-            if (_eventDepth > 0)
+            if (_eventDepth > 0 || Document.IsInSaveHandler)
             {
                 throw new InvalidOperationException(
                     member + " cannot be called from an event handler: keep the work for after the event."

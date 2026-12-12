@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
 using GeometryHelper.Dxf;
 using OpenCAD2D.Lisp;
 using Xunit;
@@ -634,7 +636,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AHandlerThatSetsTheVariableItIsRaisedFor_StopsAtAThousandHandlersWithOneLine()
+        public void AHandlerThatSetsTheVariableItIsRaisedFor_StopsAtAHundredHandlersWithOneLine()
         {
             CadCommandSession session = Session(Blank());
             int count = 0;
@@ -646,7 +648,7 @@ namespace OpenCAD2D.UnitTest
 
             session.Editor.SetVariable("LTSCALE", 3.0);
 
-            Assert.Equal(1000, count);
+            Assert.Equal(100, count);
             Assert.Single(Lines(session), l => l == "; error: event cascade stopped");
         }
 
@@ -668,6 +670,322 @@ namespace OpenCAD2D.UnitTest
             Run(session, "LINE", P(0, 0), P(10, 0), Enter);
 
             Assert.Equal(new[] { "once", "always", "always" }, seen);
+        }
+
+        [StructLayout(LayoutKind.Sequential, Size = 2048)]
+        private struct Pad
+        {
+            public long First;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void Touch(ref Pad pad) => pad.First++;
+
+        [Fact]
+        public void AHandlerWithBigLocalsThatCascadesOnASmallStack_IsStoppedBeforeTheStackRunsOut()
+        {
+            int count = 0;
+            string[] lines = null;
+            Exception failure = null;
+            var thread = new Thread(
+                () =>
+                {
+                    try
+                    {
+                        CadCommandSession session = Session(Blank());
+                        session.SystemVariableChanging += (s, e) =>
+                        {
+                            count++;
+                            Pad pad = default;
+                            Touch(ref pad);
+                            session.Editor.SetVariable("LTSCALE", 2.0 + pad.First);
+                        };
+
+                        session.Editor.SetVariable("LTSCALE", 3.0);
+                        lines = Lines(session);
+                    }
+                    catch (Exception exception)
+                    {
+                        failure = exception;
+                    }
+                },
+                256 * 1024
+            );
+            thread.Start();
+            thread.Join();
+
+            Assert.Null(failure);
+            Assert.InRange(count, 1, 99);
+            Assert.Single(lines, l => l == "; error: event cascade stopped");
+        }
+
+        private static List<string> RefusalsFromAHandlerOfCommandWillStart(
+            CadCommandSession session,
+            Action<CadCommandSession> call
+        )
+        {
+            var refusals = new List<string>();
+            session.CommandWillStart += (s, e) =>
+            {
+                if (e.GlobalCommandName != "LINE")
+                {
+                    return;
+                }
+
+                try
+                {
+                    call(session);
+                    refusals.Add("not refused");
+                }
+                catch (InvalidOperationException exception)
+                {
+                    refusals.Add(exception.Message);
+                }
+            };
+            Run(session, "LINE");
+            Run(session, Esc);
+            return refusals;
+        }
+
+        [Theory]
+        [InlineData("Escape")]
+        [InlineData("Enter")]
+        [InlineData("FeedSelection")]
+        [InlineData("LoadLisp")]
+        [InlineData("StartTool")]
+        [InlineData("Lisp.Run")]
+        [InlineData("Lisp.RunCommand")]
+        [InlineData("Lisp.Load")]
+        public void EveryWayToStartOrFeedACommandOrAForm_IsRefusedInAHandlerAndRaisesNoEventOfItsOwn(string member)
+        {
+            var events = new List<string>();
+            CadCommandSession session = Recording(events);
+            Action<CadCommandSession> call;
+
+            switch (member)
+            {
+                case "Escape":
+                    call = x => x.Escape();
+                    break;
+                case "Enter":
+                    call = x => x.Enter();
+                    break;
+                case "FeedSelection":
+                    call = x => x.FeedSelection(new[] { "A1" });
+                    break;
+                case "LoadLisp":
+                    call = x => x.LoadLisp("none.lsp");
+                    break;
+                case "StartTool":
+                    call = x => x.StartTool(CadTool.ForCommand("Circle", "_.CIRCLE"));
+                    break;
+                case "Lisp.Run":
+                    call = x => x.Lisp.Run("(command \"_.CIRCLE\" \"0,0\" \"5\")");
+                    break;
+                case "Lisp.RunCommand":
+                    call = x => x.Lisp.RunCommand("zz");
+                    break;
+                default:
+                    call = x => x.Lisp.Load("none.lsp");
+                    break;
+            }
+
+            List<string> refusals = RefusalsFromAHandlerOfCommandWillStart(session, call);
+
+            Assert.Equal(
+                new[] { member + " cannot be called from an event handler: keep the work for after the event." },
+                refusals
+            );
+            Assert.Equal(new[] { "CommandWillStart:LINE", "CommandCancelled:LINE" }, events);
+        }
+
+        [Fact]
+        public void ARefusedHandlerCallIsWrittenToTheCommandLineAsAHandlerError()
+        {
+            CadCommandSession session = Session(Blank());
+            session.CommandEnded += (s, e) => session.StartTool(CadTool.ForCommand("Circle", "_.CIRCLE"));
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+
+            Assert.Contains(
+                "; error in event handler: StartTool cannot be called from an event handler: keep the work for after the event.",
+                Lines(session)
+            );
+            Assert.False(session.IsRunning);
+        }
+
+        [Fact]
+        public void AHandlerOfTheSystemVariablesBoxValue_ThatThrowsIsWrittenAndTheValueStillSet()
+        {
+            CadCommandSession session = Session(Blank());
+            session.SystemVariableChanging += (s, e) => throw new InvalidOperationException("boom-changing");
+            session.SystemVariableChanged += (s, name) => throw new InvalidOperationException("boom-changed");
+
+            string refused = session.Registry.FindVariable("LTSCALE").SetFromText(session, "50");
+
+            Assert.Null(refused);
+            Assert.Equal(50.0, Ltscale(session));
+            Assert.Contains("; error in event handler: boom-changing", Lines(session));
+            Assert.Contains("; error in event handler: boom-changed", Lines(session));
+        }
+
+        [Fact]
+        public void AChangeTheDrawingRefusesAfterChanging_RaisesNoChanged()
+        {
+            CadCommandSession session = Session(Blank());
+            var seen = new List<string>();
+            session.SystemVariableChanging += (s, e) => seen.Add("Changing:" + e.Name);
+            session.SystemVariableChanged += (s, name) => seen.Add("Changed:" + name);
+            session.Document.BeginGroup("FAIL");
+            session.Document.ApplyEdit(
+                "BOOM",
+                new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, null, "X", "0", "1") },
+                _ => throw new InvalidOperationException("boom")
+            );
+            Assert.True(session.Document.IsGroupTakenBack);
+
+            Assert.False(session.Registry.FindVariable("LTSCALE").SetFromLisp(session, 2.5));
+
+            Assert.Equal(new[] { "Changing:LTSCALE" }, seen);
+            session.Document.EndGroup();
+        }
+
+        [Fact]
+        public void ASaveAsTemplate_RaisesBeginSaveAndSaveCompleteWithTheDwtPath()
+        {
+            string path = TempFile(".dwt");
+
+            try
+            {
+                CadDocument document = Blank();
+                var seen = new List<string>();
+                document.BeginSave += (s, e) => seen.Add("BeginSave:" + e.FileName);
+                document.SaveComplete += (s, e) => seen.Add("SaveComplete:" + e.FileName);
+
+                document.SaveAsTemplate(path, "A template", true, null);
+
+                string full = Path.GetFullPath(path);
+                Assert.Equal(new[] { "BeginSave:" + full, "SaveComplete:" + full }, seen);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void ABeginSaveHandlerThatStartsACommand_IsRefusedAndTheSaveAndItsCommandGoOn()
+        {
+            string path = TempFile(".dxf");
+
+            try
+            {
+                var events = new List<string>();
+                CadCommandSession session = Recording(events);
+                session.Document.SaveAs(path);
+                var refusals = new List<string>();
+                session.Document.BeginSave += (s, e) =>
+                {
+                    try
+                    {
+                        session.Start("LINE");
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        refusals.Add(exception.Message);
+                    }
+                };
+                session.Document.SaveComplete += (s, e) => events.Add("SaveComplete");
+
+                Run(session, "QSAVE");
+
+                Assert.Equal(new[] { "CommandWillStart:QSAVE", "SaveComplete", "CommandEnded:QSAVE" }, events);
+                Assert.Single(refusals);
+                Assert.StartsWith(
+                    "Start cannot be called from an event handler",
+                    refusals[0],
+                    StringComparison.Ordinal
+                );
+                Assert.Empty(All<DxfLine>(session.Document.ModelSpace));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+        [Fact]
+        public void ASaveHandlerThatSavesAgain_IsRefusedAndDoesNotRecurse()
+        {
+            string path = TempFile(".dxf");
+            string other = TempFile(".dxf");
+
+            try
+            {
+                CadDocument document = Blank();
+                var refusals = new List<string>();
+                int completes = 0;
+                document.SaveComplete += (s, e) =>
+                {
+                    completes++;
+
+                    foreach (
+                        Action again in new Action[]
+                        {
+                            () => document.SaveAs(other),
+                            () => document.SaveAsTemplate(other, "x", true, null),
+                            () => document.Save(),
+                        }
+                    )
+                    {
+                        try
+                        {
+                            again();
+                        }
+                        catch (InvalidOperationException exception)
+                        {
+                            refusals.Add(exception.Message);
+                        }
+                    }
+                };
+
+                document.SaveAs(path);
+
+                Assert.Equal(1, completes);
+                Assert.Equal(3, refusals.Count);
+                Assert.All(refusals, m => Assert.Contains("cannot be called from a save event handler", m));
+                Assert.False(File.Exists(other));
+                document.SaveAs(other);
+                Assert.True(File.Exists(other));
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(other);
+                File.Delete(Path.ChangeExtension(other, ".dwt"));
+            }
+        }
+
+        [Fact]
+        public void ASaveHandlerMayWriteACopyWithSaveCopy()
+        {
+            string path = TempFile(".dxf");
+            string copy = TempFile(".dxf");
+
+            try
+            {
+                CadDocument document = Blank();
+                document.SaveComplete += (s, e) => document.SaveCopy(copy, null);
+
+                document.SaveAs(path);
+
+                Assert.True(File.Exists(copy));
+            }
+            finally
+            {
+                File.Delete(path);
+                File.Delete(copy);
+            }
         }
 
         #endregion
