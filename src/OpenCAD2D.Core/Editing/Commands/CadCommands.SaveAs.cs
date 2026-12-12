@@ -748,6 +748,7 @@ namespace OpenCAD2D
 
             if (
                 !File.Exists(CadSettingsFile.LongIfNeeded(file))
+                || ExpertAtLeast(c, 2)
                 || (
                     ownFileSaved
                     && c.Document.HasFile

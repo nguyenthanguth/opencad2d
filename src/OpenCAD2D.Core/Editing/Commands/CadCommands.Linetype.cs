@@ -147,7 +147,13 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    c.Write("Wait, checking if linetype already defined...");
+                    bool expertOverwrite = ExpertAtLeast(c, 3);
+
+                    if (!expertOverwrite)
+                    {
+                        c.Write("Wait, checking if linetype already defined...");
+                    }
+
                     IReadOnlyList<CadLinetypeDefinition> there = null;
 
                     try
@@ -175,18 +181,25 @@ namespace OpenCAD2D
 
                     if (existing != null)
                     {
-                        c.Write("\"" + existing.Name + "\" already exists in this file.  Current definition is:");
-
-                        foreach (string line in existing.ToString().Split('\n'))
+                        if (expertOverwrite)
                         {
-                            c.Write("   " + line.TrimEnd('\r'));
+                            c.Write("Overwriting existing definition.");
                         }
-
-                        yield return ConfirmYesNo("Overwrite?", "N");
-
-                        if (!c.Input.Is("Yes"))
+                        else
                         {
-                            continue;
+                            c.Write("\"" + existing.Name + "\" already exists in this file.  Current definition is:");
+
+                            foreach (string line in existing.ToString().Split('\n'))
+                            {
+                                c.Write("   " + line.TrimEnd('\r'));
+                            }
+
+                            yield return ConfirmYesNo("Overwrite?", "N");
+
+                            if (!c.Input.Is("Yes"))
+                            {
+                                continue;
+                            }
                         }
 
                         overwrite = true;
@@ -356,12 +369,23 @@ namespace OpenCAD2D
             {
                 if (c.Database.LinetypeTable.Has(linetype.Name) && !CadLinetypes.IsKept(linetype.Name))
                 {
-                    yield return ConfirmYesNo("Linetype \"" + linetype.Name + "\" is already loaded.  Reload it?", "Y");
-
-                    if (c.Input.Is("Yes") || c.Input.IsNone)
+                    if (ExpertAtLeast(c, 3))
                     {
                         reloadNames.Add(linetype.Name);
                         selected.Add(linetype);
+                    }
+                    else
+                    {
+                        yield return ConfirmYesNo(
+                            "Linetype \"" + linetype.Name + "\" is already loaded.  Reload it?",
+                            "Y"
+                        );
+
+                        if (c.Input.Is("Yes") || c.Input.IsNone)
+                        {
+                            reloadNames.Add(linetype.Name);
+                            selected.Add(linetype);
+                        }
                     }
                 }
                 else

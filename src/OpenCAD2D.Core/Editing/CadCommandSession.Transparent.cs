@@ -27,6 +27,7 @@ namespace OpenCAD2D
         private static readonly string[] Transparents =
         {
             "PAN",
+            "-PAN",
             "ZOOM",
             "CAL",
             "SETVAR",

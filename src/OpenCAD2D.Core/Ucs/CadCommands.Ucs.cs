@@ -500,7 +500,7 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if (systems.Find(name) != null)
+                    if (systems.Find(name) != null && !ExpertAtLeast(c, 4))
                     {
                         yield return CadPrompt
                             .ForKeyword(
