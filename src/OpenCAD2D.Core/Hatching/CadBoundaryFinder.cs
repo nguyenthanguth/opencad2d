@@ -628,7 +628,7 @@ namespace OpenCAD2D
                     if (blockOpen.Count > 0)
                     {
                         int ignored = 0;
-                        ChainOpenPieces(blockOpen, tol, loops, ref ignored);
+                        ChainOpenPieces(blockOpen, tolerance, tol, loops, ref ignored);
                     }
 
                     if (loops.Count == beforeCount)
@@ -680,7 +680,7 @@ namespace OpenCAD2D
 
             if (openPieces.Count > 0)
             {
-                ChainOpenPieces(openPieces, tol, loops, ref passed);
+                ChainOpenPieces(openPieces, tolerance, tol, loops, ref passed);
             }
 
             AssignDepths(loops, 0, tol);
@@ -2163,6 +2163,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void ChainOpenPieces(
             List<OpenPiece> pieces,
+            Tolerance tolerance,
             double tol,
             List<CadBoundaryLoop> loops,
             ref int passed
@@ -2196,7 +2197,7 @@ namespace OpenCAD2D
                     ordered.Add(reversed ? pieces[idx].Reversed() : pieces[idx]);
                 }
 
-                CadBoundaryLoop made = LoopFromChain(ordered);
+                CadBoundaryLoop made = LoopFromChain(ordered, tolerance);
 
                 if (made != null)
                 {
@@ -2259,7 +2260,7 @@ namespace OpenCAD2D
 
                     if (piece != null)
                     {
-                        AppendPieceEdges(piece, edges, null, elevation);
+                        AppendPieceEdges(piece, edges, null, elevation, tolerance);
                     }
                 }
                 catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
@@ -2272,16 +2273,18 @@ namespace OpenCAD2D
             OpenPiece piece,
             List<object> edges,
             List<GeoPoint2> outline,
-            double elevation
+            double elevation,
+            Tolerance tolerance
         )
         {
             var up = new GeoVector3(0.0, 0.0, 1.0);
+            double zTol = tolerance.EqualPoint;
 
             if (piece.EllipticArc != null)
             {
                 CadEllipticArcEdge ellArc = piece.EllipticArc;
 
-                if (Math.Abs(elevation) > 1E-9)
+                if (Math.Abs(elevation) > zTol)
                 {
                     GeoEllipse3 ell = ellArc.Ellipse;
                     var shifted = new GeoEllipse3(
@@ -2312,7 +2315,7 @@ namespace OpenCAD2D
             else if (piece.Spline != null)
             {
                 GeoSpline3 sp =
-                    Math.Abs(elevation) > 1E-9
+                    Math.Abs(elevation) > zTol
                         ? piece.Spline.Translate(new GeoVector3(0.0, 0.0, elevation))
                         : piece.Spline;
                 edges.Add(sp);
@@ -2345,7 +2348,7 @@ namespace OpenCAD2D
             }
         }
 
-        private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
+        private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain, Tolerance tolerance)
         {
             var sources = new List<string>();
 
@@ -2386,7 +2389,7 @@ namespace OpenCAD2D
 
             foreach (OpenPiece piece in chain)
             {
-                AppendPieceEdges(piece, edges, outline, 0.0);
+                AppendPieceEdges(piece, edges, outline, 0.0, tolerance);
             }
 
             return new CadBoundaryLoop(

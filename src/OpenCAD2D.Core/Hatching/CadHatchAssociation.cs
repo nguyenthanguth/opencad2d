@@ -546,6 +546,7 @@ namespace OpenCAD2D
             CadSpace space = document.FindSpace(hatch.Handle);
             Tolerance tolerance = document.EditTolerance;
             int loopCount = hatch.NumberOfLoops;
+            bool isLegacyPickedHatch = IsLegacyPickedHatch(hatch, tolerance);
             var rebuiltEntries = new List<RebuiltLoop>(loopCount);
             bool anyLoopChanged = false;
 
@@ -583,12 +584,7 @@ namespace OpenCAD2D
                 bool isPickedLoop =
                     wasPolyline
                     || (originalType & DxfHatchLoopTypes.Derived) != 0
-                    || (
-                        !isTextbox
-                        && (originalType & DxfHatchLoopTypes.NotClosed) == 0
-                        && HasAnalyticCurve(liveEntities)
-                        && HasPickedSeedInsideLoop(hatch, existingLoop, tolerance)
-                    );
+                    || (!isTextbox && (originalType & DxfHatchLoopTypes.NotClosed) == 0 && isLegacyPickedHatch);
                 bool isSelectedMultiObject = !isTextbox && !isPickedLoop && sourceHandles.Count > 1;
 
                 if (anyMissingOrErased)
@@ -835,7 +831,7 @@ namespace OpenCAD2D
             }
 
             hatch.SetAssociatedObjects(associated);
-            UpdateSeedPoints(hatch, rebuiltEntries);
+            UpdateSeedPoints(hatch, rebuiltEntries, tolerance);
             return FollowResult.Updated;
         }
 
@@ -871,7 +867,7 @@ namespace OpenCAD2D
             internal CadGrips.HatchBoundary OldShape { get; }
         }
 
-        private static void UpdateSeedPoints(DxfHatch hatch, List<RebuiltLoop> entries)
+        private static void UpdateSeedPoints(DxfHatch hatch, List<RebuiltLoop> entries, Tolerance tolerance)
         {
             int count = hatch.NumSeedPoints;
 
@@ -895,12 +891,33 @@ namespace OpenCAD2D
                 return;
             }
 
+            bool anyDerived = false;
+
+            for (int i = 0; i < hatch.NumberOfLoops; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Derived) != 0)
+                {
+                    anyDerived = true;
+                    break;
+                }
+            }
+
+            double originTol = Math.Max(tolerance.EqualPoint, 1E-12);
             var updated = new List<GeoPoint2>(count);
             bool anyChanged = false;
 
             for (int i = 0; i < count; i++)
             {
                 GeoPoint2 seed = hatch.GetSeedPointAt(i);
+
+                // Select-objects hatches (no Derived loop) keep their (0, 0) seed point unchanged when boundaries move,
+                // matching AutoCAD 2021.
+                if (!anyDerived && Math.Abs(seed.X) <= originTol && Math.Abs(seed.Y) <= originTol)
+                {
+                    updated.Add(seed);
+                    continue;
+                }
+
                 RebuiltLoop owner = FindSeedOwner(externals, seed);
                 GeoPoint2 next = seed;
 
@@ -1063,59 +1080,87 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool HasAnalyticCurve(List<DxfEntity> entities)
-        {
-            for (int i = 0; i < entities.Count; i++)
-            {
-                if (entities[i] is DxfEllipse || entities[i] is DxfSpline)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
         /// <summary>
-        /// Legacy compatibility for pre-ht70 drawings that stored picked ellipse/spline loops without the
-        /// <see cref="DxfHatchLoopTypes.Derived"/> flag: a non-origin seed point inside <paramref name="existingLoop"/>
-        /// distinguishes a picked boundary from a Select-objects boundary (whose seed is at the origin).
+        /// Legacy compatibility for pre-ht70 drawings that stored picked loops without <see cref="DxfHatchLoopTypes.Derived"/>:
+        /// when no loop carries <c>Derived</c> or <c>NotClosed</c>, any non-origin OCS seed point lying inside a non-textbox
+        /// loop of <paramref name="hatch"/> marks the whole hatch (outer loops and islands alike) as picked.
         /// </summary>
-        private static bool HasPickedSeedInsideLoop(DxfHatch hatch, DxfHatchLoop existingLoop, Tolerance tolerance)
+        internal static bool IsLegacyPickedHatch(DxfHatch hatch, Tolerance tolerance)
         {
-            int count = hatch.NumSeedPoints;
+            int seedCount = hatch.NumSeedPoints;
+            int loopCount = hatch.NumberOfLoops;
 
-            if (count == 0 || existingLoop == null)
+            if (seedCount == 0 || loopCount == 0)
             {
                 return false;
             }
 
             double tol = Math.Max(tolerance.EqualPoint, 1E-9);
-            GeoPlane3 plane = hatch.GetPlane();
-            List<GeoPoint2> outline = CadCommands.HatchLoopOutline2d(existingLoop, plane);
+            bool anyNonOriginSeed = false;
 
-            if (outline.Count < 3)
+            for (int s = 0; s < seedCount; s++)
+            {
+                GeoPoint2 seed = hatch.GetSeedPointAt(s);
+
+                if (Math.Abs(seed.X) > tol || Math.Abs(seed.Y) > tol)
+                {
+                    anyNonOriginSeed = true;
+                    break;
+                }
+            }
+
+            if (!anyNonOriginSeed)
             {
                 return false;
             }
 
-            plane.GetAxes(out GeoVector3 xAxis, out GeoVector3 yAxis);
-
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < loopCount; i++)
             {
-                GeoPoint2 seed = hatch.GetSeedPointAt(i);
+                DxfHatchLoopTypes loopType = hatch.LoopTypeAt(i);
 
-                if (Math.Abs(seed.X) <= tol && Math.Abs(seed.Y) <= tol)
+                if ((loopType & (DxfHatchLoopTypes.Derived | DxfHatchLoopTypes.NotClosed)) != 0)
+                {
+                    return false;
+                }
+            }
+
+            GeoPlane3 plane = hatch.GetPlane();
+            plane.GetAxes(out GeoVector3 xAxis, out GeoVector3 yAxis);
+            var ocs = new DxfOcsTransform.Axes(hatch.Normal);
+            double elevation = hatch.Elevation;
+
+            for (int i = 0; i < loopCount; i++)
+            {
+                if ((hatch.LoopTypeAt(i) & DxfHatchLoopTypes.Textbox) != 0)
                 {
                     continue;
                 }
 
-                GeoVector3 v = new GeoPoint3(seed.X, seed.Y, plane.Origin.Z) - plane.Origin;
-                var projected = new GeoPoint2(v.DotProduct(xAxis), v.DotProduct(yAxis));
+                DxfHatchLoop loop = hatch.GetLoopAt(i);
+                List<GeoPoint2> outline = CadCommands.HatchLoopOutline2d(loop, plane);
 
-                if (PointInPolygon(outline, projected))
+                if (outline.Count < 3)
                 {
-                    return true;
+                    continue;
+                }
+
+                for (int s = 0; s < seedCount; s++)
+                {
+                    GeoPoint2 seed = hatch.GetSeedPointAt(s);
+
+                    if (Math.Abs(seed.X) <= tol && Math.Abs(seed.Y) <= tol)
+                    {
+                        continue;
+                    }
+
+                    GeoVector3 worldVec = ocs.ToWorld(new GeoVector3(seed.X, seed.Y, elevation));
+                    GeoVector3 v = new GeoPoint3(worldVec.X, worldVec.Y, worldVec.Z) - plane.Origin;
+                    var projected = new GeoPoint2(v.DotProduct(xAxis), v.DotProduct(yAxis));
+
+                    if (PointInPolygon(outline, projected))
+                    {
+                        return true;
+                    }
                 }
             }
 

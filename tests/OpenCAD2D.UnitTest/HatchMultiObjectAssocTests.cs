@@ -938,5 +938,221 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(DxfHatchLoopTypes.External, hatch.LoopTypeAt(0));
             Assert.Equal(1963.4954, hatch.Area, 2);
         }
+
+        [Fact]
+        public void SelectObjects_HalfEllipseAndLine_MoveBothThenMoveLineOpen_KeepsOriginSeedAndAssociativity()
+        {
+            // AutoCAD 2021:
+            // Select-objects hatch on half ELLIPSE + LINE keeps its (0,0) seed when both boundary objects are moved,
+            // and stays associative (92 = 33, External | NotClosed, seed (0,0)) when the line is then moved open.
+            var db = new DxfDatabase("AC1027");
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(0, -10, 0),
+                GeoVector3.ZAxis,
+                new GeoVector3(50, 0, 0),
+                0.5,
+                0.0,
+                Math.PI
+            );
+            var line = new DxfLine(new GeoPoint3(-50, -10, 0), new GeoPoint3(50, -10, 0));
+            db.ModelSpace.AppendEntity(ellipse);
+            db.ModelSpace.AppendEntity(line);
+            CadDocument doc = CadDocument.From(db, "r4-f.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "S", new[] { ellipse.Handle, line.Handle }, Enter, Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External, hatch.LoopTypeAt(0));
+            Assert.Equal(1, hatch.NumSeedPoints);
+            Assert.Equal(0.0, hatch.GetSeedPointAt(0).X, 6);
+            Assert.Equal(0.0, hatch.GetSeedPointAt(0).Y, 6);
+
+            // F1: MOVE both boundary objects by (10, 5) without the hatch -> seed must remain (0, 0).
+            Run(session, "MOVE", new[] { ellipse.Handle, line.Handle }, Enter, P(0, 0), P(10, 5));
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External, hatch.LoopTypeAt(0));
+            Assert.Equal(1, hatch.NumSeedPoints);
+            Assert.Equal(0.0, hatch.GetSeedPointAt(0).X, 6);
+            Assert.Equal(0.0, hatch.GetSeedPointAt(0).Y, 6);
+
+            // F2: MOVE line alone by (0, -10) -> stays associative, External | NotClosed (33), no notice, seed (0, 0).
+            int beforeOpen = session.History.Count;
+            Run(session, "MOVE", new[] { line.Handle }, Enter, P(0, 0), P(0, -10));
+            Assert.True(hatch.Associative);
+            Assert.DoesNotContain(session.History.Skip(beforeOpen), l =>
+                l.Contains(CadHatchAssociation.DisassociatedNotice)
+            );
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.NotClosed, hatch.LoopTypeAt(0));
+            Assert.Equal(1, hatch.NumSeedPoints);
+            Assert.Equal(0.0, hatch.GetSeedPointAt(0).X, 6);
+            Assert.Equal(0.0, hatch.GetSeedPointAt(0).Y, 6);
+        }
+
+        [Fact]
+        public void PreHt70LegacyPickedHatchWithSplineIsland_OpeningSplineIslandDropsIslandLoop()
+        {
+            // Round 2 review Finding 2: a legacy (pre-ht70) picked hatch with no Derived flag on any loop and a
+            // non-origin seed inside its outer loop must also treat its spline island as picked, dropping the
+            // island loop when opened rather than keeping it as a NotClosed island.
+            var db = new DxfDatabase("AC1027");
+            var outer = new DxfPolyline { Closed = true };
+            outer.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+            outer.AddVertexAt(1, new GeoPoint2(100, 0), 0, 0, 0);
+            outer.AddVertexAt(2, new GeoPoint2(100, 100), 0, 0, 0);
+            outer.AddVertexAt(3, new GeoPoint2(0, 100), 0, 0, 0);
+            var spline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(20, 50, 0),
+                    new GeoPoint3(40, 75, 0),
+                    new GeoPoint3(60, 75, 0),
+                    new GeoPoint3(80, 50, 0),
+                },
+                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 },
+                null,
+                1E-10,
+                1E-10
+            );
+            var islandLine = new DxfLine(new GeoPoint3(80, 50, 0), new GeoPoint3(20, 50, 0));
+            db.ModelSpace.AppendEntity(outer);
+            db.ModelSpace.AppendEntity(spline);
+            db.ModelSpace.AppendEntity(islandLine);
+            CadDocument doc = CadDocument.From(db, "legacy-spline-island.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", P(10, 10), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(2, hatch.NumberOfLoops);
+
+            // Strip Derived from both loops to simulate a pre-ht70 saved drawing.
+            DxfHatchLoop outerLoop = hatch.GetLoopAt(0);
+            DxfHatchLoop islandLoop = hatch.GetLoopAt(1);
+            IReadOnlyList<DxfEntity> outerSources = hatch.GetAssociatedObjectsAt(0);
+            IReadOnlyList<DxfEntity> islandSources = hatch.GetAssociatedObjectsAt(1);
+            GeoPoint2[] seeds = Enumerable.Range(0, hatch.NumSeedPoints).Select(hatch.GetSeedPointAt).ToArray();
+            hatch.RemoveLoopAt(1);
+            hatch.RemoveLoopAt(0);
+            hatch.AppendLoop(
+                new DxfHatchLoop(outerLoop.LoopType & ~DxfHatchLoopTypes.Derived, (GeoPolygonArc3)outerLoop.Polyline)
+            );
+            hatch.AppendLoop(
+                CadHatchBoundaries.BuildEdgeLoop(
+                    islandLoop.LoopType & ~DxfHatchLoopTypes.Derived,
+                    islandLoop.Curves,
+                    hatch.Normal,
+                    hatch.Elevation
+                )
+            );
+            hatch.SetAssociatedObjects(new[] { outerSources, islandSources });
+
+            for (int s = hatch.NumSeedPoints - 1; s >= 0; s--)
+            {
+                hatch.RemoveSeedPointAt(s);
+            }
+
+            foreach (GeoPoint2 seed in seeds)
+            {
+                hatch.AppendSeedPoint(seed);
+            }
+
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hatch.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost, hatch.LoopTypeAt(1));
+
+            int beforeMove = session.History.Count;
+            Run(session, "MOVE", new[] { islandLine.Handle }, Enter, P(0, 0), P(0, -10));
+            Assert.True(hatch.Associative);
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(10000.0, hatch.Area, 4);
+            Assert.DoesNotContain(session.History.Skip(beforeMove), l =>
+                l.Contains(CadHatchAssociation.DisassociatedNotice)
+            );
+        }
+
+        [Fact]
+        public void TiltedLegacyPickedHatch_SeedInOcsRecognizedAsPickedAndDisassociatesWhenOpened()
+        {
+            // Round 2 review Finding 3: a tilted legacy picked hatch (Normal != Z, Elevation != 0, no Derived flag)
+            // stores its seed in OCS. Projecting the OCS seed through the hatch's OCS axes must recognise it as inside
+            // the tilted loop so opening the boundary disassociates instead of falling into the Select-objects path.
+            GeoVector3 normal = new GeoVector3(0.0, 1.0, 1.0).Normalize();
+            const double elevation = 15.0;
+            // DXF Arbitrary Axis Algorithm for |normal.Y| >= 1/64: ax = Z x N, ay = N x ax.
+            GeoVector3 ocsX = GeoVector3.ZAxis.CrossProduct(normal).Normalize();
+            GeoVector3 ocsY = normal.CrossProduct(ocsX).Normalize();
+            var ocsOrigin = new GeoPoint3(normal.X * elevation, normal.Y * elevation, normal.Z * elevation);
+
+            GeoPoint3 OcsToWorld(double u, double v) => ocsOrigin + ocsX * u + ocsY * v;
+
+            var db = new DxfDatabase("AC1027");
+            GeoPoint3 p0 = OcsToWorld(40, 40);
+            GeoPoint3 p1 = OcsToWorld(60, 40);
+            GeoPoint3 p2 = OcsToWorld(60, 60);
+            GeoPoint3 p3 = OcsToWorld(40, 60);
+            var l1 = new DxfLine(p0, p1);
+            var l2 = new DxfLine(p1, p2);
+            var spline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[] { p2, OcsToWorld(55, 65), OcsToWorld(45, 65), p3 },
+                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 },
+                null,
+                1E-10,
+                1E-10
+            );
+            var l4 = new DxfLine(p3, p0);
+            db.ModelSpace.AppendEntity(l1);
+            db.ModelSpace.AppendEntity(l2);
+            db.ModelSpace.AppendEntity(spline);
+            db.ModelSpace.AppendEntity(l4);
+
+            var hatch = new DxfHatch { Normal = normal, Elevation = elevation };
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
+            hatch.AppendLoop(
+                new DxfHatchLoop(
+                    DxfHatchLoopTypes.External,
+                    new object[]
+                    {
+                        new GeoLine3(p0, p1),
+                        new GeoLine3(p1, p2),
+                        spline.ToGeoSpline3(),
+                        new GeoLine3(p3, p0),
+                    }
+                )
+            );
+            hatch.AppendSeedPoint(new GeoPoint2(200, 200));
+            Assert.False(CadHatchAssociation.IsLegacyPickedHatch(hatch, Tolerance.Default));
+
+            hatch.RemoveSeedPointAt(0);
+            hatch.AppendSeedPoint(new GeoPoint2(0, 0));
+            Assert.False(CadHatchAssociation.IsLegacyPickedHatch(hatch, Tolerance.Default));
+
+            hatch.RemoveSeedPointAt(0);
+            hatch.AppendSeedPoint(new GeoPoint2(50, 50));
+            Assert.True(CadHatchAssociation.IsLegacyPickedHatch(hatch, Tolerance.Default));
+
+            db.ModelSpace.AppendEntity(hatch);
+            hatch.Associative = true;
+            hatch.SetAssociatedObjects(new IReadOnlyList<DxfEntity>[] { new DxfEntity[] { l1, l2, spline, l4 } });
+            Assert.True(hatch.Associative);
+
+            CadDocument doc = CadDocument.From(db, "tilted-legacy.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            int beforeMove = session.History.Count;
+            Run(session, "MOVE", new[] { l1.Handle }, Enter, P(0, 0), P(0, -20));
+            Assert.False(hatch.Associative);
+            Assert.Empty(hatch.GetAssociatedObjects());
+            Assert.Contains(CadHatchAssociation.DisassociatedNotice, session.History.Skip(beforeMove));
+        }
     }
 }
