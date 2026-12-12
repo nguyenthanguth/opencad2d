@@ -649,6 +649,34 @@ namespace OpenCAD2D.Wpf
             );
 
         /// <summary>
+        /// AutoCAD's OLE menu of the Edit menu, for objects selected that include an OLE frame: Open (OLEOPEN, the application of
+        /// the object opened on its document), Reset (OLERESET, the frame back to its size at 100 percent), Text Size... and
+        /// Convert..., which are not built and are grey; null where none of the objects is an OLE frame.
+        /// </summary>
+        private CadMenuItemViewModel OleMenu()
+        {
+            CadDocument document = _current?.Document;
+
+            if (document == null || !document.Selection.Handles.Any(h => document.FindEntity(h) is DxfOle2Frame))
+            {
+                return null;
+            }
+
+            return Submenu(
+                "OLE",
+                new[]
+                {
+                    OnSelection("Open", "OLEOPEN", 'O'),
+                    CadMenuItemViewModel.Separator(),
+                    OnSelection("Reset", "OLERESET", 'R'),
+                    NotBuilt("Text Size...", 'T'),
+                    CadMenuItemViewModel.Separator(),
+                    NotBuilt("Convert...", 'C'),
+                }
+            );
+        }
+
+        /// <summary>
         /// An item that runs a command on the objects selected, as AutoCAD's object menus run their macros on the pickfirst set:
         /// "PEDIT Close ;" starts PEDIT, gives the object selected to its first prompt, then each word after it to the
         /// prompts that follow, a semicolon being Enter as in AutoCAD's macros. Grey where the drawing has no such command.

@@ -394,16 +394,16 @@ namespace OpenCAD2D.UnitTest
             DxfEntity line = document.FindEntity("A1");
             line.Hyperlinks.Add(new DxfHyperLink { SubLocation = "PlanView" });
 
-            Assert.Equal("PlanView\nCTRL + click to follow link", CadHyperlinks.Tooltip(line));
+            Assert.Equal("#PlanView\nCTRL + click to follow link", CadHyperlinks.Tooltip(line));
 
             line.Hyperlinks.Add(new DxfHyperLink { Name = "sheet.pdf" });
             CadCommandSession session = Session(document);
             Run(session, "-HYPERLINK", "Remove", new[] { "A1" }, Enter);
 
-            Assert.Contains("  1. PlanView", session.History);
+            Assert.Contains("  1. #PlanView", session.History);
             Assert.Contains("  2. sheet.pdf", session.History);
 
-            Run(session, "PlanView");
+            Run(session, "#PlanView");
             Assert.Equal(new[] { "sheet.pdf" }, document.FindEntity("A1").Hyperlinks.Select(l => l.Name));
         }
 

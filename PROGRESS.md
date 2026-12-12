@@ -529,8 +529,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     Drawing Properties request (GH now allows them); SummaryInfo getter prefers DWGPROPS when both exist; xBIM temp
     database left by a cancelled open (documented); DXFOUT/PDF replace prompt text vs AutoCAD's PDF wording; hooked
     LEADER DWG write and multiline attribute Y in R2018 (from int41).
-  - (running, 2026-12-12) int43: gha71b (GH XDATA limit per call, 1041/1042 under MIRROR, polyline EXPLODE data, 1003
-    purge, hyperlink groups; approved with nits, merge after 13.18.0 with the CHANGELOG moved to Unreleased).
+  - (done, 2026-12-12) int43 -> OpenCAD2D 3.1.0 + GeometryHelper 13.19.0 (restart prompt
+    .claude/tmp/lead/restart-prompt-2026-12-12.md): Lib to GH (gha71b, then 13.19.0); DWGPROPS multi-line Comments;
+    THIRD-PARTY-NOTICES System.Text.Json; MCP dynamic blocks (audit .reports/dynblock: DB-1 get/set/reset +
+    get_block dynamic, DB-2 define_dynamic_block / make_dynamic; GH ghdb1 lookup-table reader, ghdb2 node ids above
+    those INSERTs hold; AutoCAD accoreconsole AUDIT 0 on 8 files); events (audit .reports/events/REPORT.md for the
+    maintainer; EV-1+EV-4 command/LISP/sysvar/save events, EV-2 object events, Plugin API 1.8); OLE (the maintainer's
+    S42 drawing: OLE-1 Excel presentations drawn, OLEOPEN/OLERESET, OLE menu, GH ghole1; OLE-2A played at the size
+    shown, extents 3.4 -> 0.9 s, peak 5.5 -> 3.6 GB); SUBR print names (vx69c L5); test isolation fixes (tmc,
+    Row57). F3INT43A/B green but for test-only fixes rechecked on 2497b89e (unit 23004+1). Parked: OLE write-back
+    from Excel, Text Size and Convert of the OLE menu; attached get_block dynamic section (G4); vla-getdynamicblock-
+    properties and GUI event checks (acad.exe did not start this session); events EV-1b (variables commands change),
+    EV-2b (tables, block contents), EV-3 (documents), EV-5, EV-6, EV-7 (Remote/MCP event log); REFCLOSE take-back
+    not told; OOPS/2nd entdel new handle (GH); vl-load-com prints VL-LOAD-COM (AutoCAD VL-LOAD-REACTORS); ldata
+    history node ids (GH HighestSavedNode); still parked from int41/42 as listed there.
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

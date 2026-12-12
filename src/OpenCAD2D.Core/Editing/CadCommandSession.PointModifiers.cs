@@ -69,6 +69,8 @@ namespace OpenCAD2D
         /// <returns>Whether it was started: false where it is none of these, no prompt waits for a point or objects, or it does not nest in the modifier asking.</returns>
         public bool StartPointModifier(string typed)
         {
+            ThrowIfInEventHandler(nameof(StartPointModifier));
+
             if (!TakesModifier() || !TryModifier(typed, out ModifierKind kind, out string filter) || !Nests(kind))
             {
                 return false;

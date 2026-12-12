@@ -95,9 +95,23 @@ namespace OpenCAD2D.Lisp
             return _empty;
         }
 
+        // The functions this library has before the load, where AutoCAD 2021 has them only after it and prints them in lower case
+        // (probes s1 and s3 of the SUBR print names). vlax-for, vlax-add-cmd and vlax-remove-cmd, which AutoCAD has before the load
+        // too, are not among them and stay upper case.
+        private static readonly string[] LowerAtLoad =
+        {
+            "vlax-ldata-put",
+            "vlax-ldata-get",
+            "vlax-ldata-delete",
+            "vlax-ldata-list",
+            "vlax-ldata-test",
+            "vlax-queueexpr",
+        };
+
         // The ActiveX functions whose registered case is not all lower case (AutoCAD 2021, probe f2consts: vlax-curve-getEndParam,
-        // vlax-map-Collection, vlax-vbDouble ...), and the two old names of variant-value and safearray-value, which are lower case
-        // too. Every other function this load defines whose name starts with vlax- is registered all lower case (vlax-invoke),
+        // vlax-map-Collection, vlax-vbDouble ...), and the old names variant, variant-value, variant-type, safearray,
+        // safearray-value, safearray-get-dim, -get-l-bound, -get-u-bound, -get-element, -put-element and -type, which are lower
+        // case too. Every other function this load defines whose name starts with vlax- is registered all lower case (vlax-invoke),
         // and the vla- ones are registered as the library spells them (vla-get-Name) by their own definition. vlax-for and textbox
         // exist before the load and stay as they are (VLAX-FOR, TEXTBOX).
         private static readonly string[] RegisteredCase =
@@ -163,7 +177,34 @@ namespace OpenCAD2D.Lisp
                     && symbol.Name.StartsWith("VLAX-", StringComparison.Ordinal)
                 )
                 {
+                    // The function prints as the symbol does, unless it is another's old name.
+                    if (
+                        symbol.Value is LispBuiltin builtin
+                        && string.Equals(builtin.Name, symbol.Name, StringComparison.Ordinal)
+                    )
+                    {
+                        builtin.Name = builtin.Name.ToLowerInvariant();
+                    }
+
                     symbol.Name = symbol.Name.ToLowerInvariant();
+                }
+            }
+
+            foreach (string name in LowerAtLoad)
+            {
+                if (
+                    _symbols.TryGetValue(name.ToUpperInvariant(), out LispSymbol existing)
+                    && existing.Value is LispBuiltin function
+                )
+                {
+                    existing.Name = name;
+
+                    // Only the library's own function: a routine that bound one of these names to another function (car)
+                    // before the load leaves that function its own name.
+                    if (string.Equals(function.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        function.Name = name;
+                    }
                 }
             }
 

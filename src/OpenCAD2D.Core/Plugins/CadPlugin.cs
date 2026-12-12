@@ -36,16 +36,18 @@ namespace OpenCAD2D.Plugins
         }
 
         /// <summary>
-        /// Gets the version of the plugin API this build of the presenter has: 1.6. Version 1.1 added what
+        /// Gets the version of the plugin API this build of the presenter has: 1.8. Version 1.1 added what
         /// <see cref="ICadPluginApplication"/> and <see cref="CadPluginHost"/> give the window; 1.2 added the slide-outs and
         /// dialog launchers of <see cref="CadRibbonPanel"/> and the macro buttons of <see cref="CadRibbonButton"/>; 1.3 added the
         /// <see cref="CadEditor"/> of <see cref="CadCommandContext.Editor"/> and <see cref="CadPluginContext.Editor"/>; 1.4 added
         /// the <see cref="CadDocuments"/> of <see cref="CadCommandContext.Documents"/> and <see cref="CadPluginContext.Documents"/>; 1.5 added <see cref="CadEditor.Check(Action{CadEditor})"/>; 1.6 added
-        /// <see cref="CadEditor.Check(Action{CadEditor}, bool)"/>, which can leave locked layers out of the check.
+        /// <see cref="CadEditor.Check(Action{CadEditor}, bool)"/>, which can leave locked layers out of the check; 1.7 added the events of
+        /// <see cref="CadCommandSession"/> (<see cref="CadCommandSession.CommandWillStart"/> and the others, <see cref="CadCommandSession.SystemVariableChanging"/>)
+        /// and of <see cref="CadDocument"/> (<see cref="CadDocument.BeginSave"/>, <see cref="CadDocument.SaveComplete"/>, <see cref="CadDocument.AbortSave"/>); 1.8 added the object events of <see cref="CadDocument"/> (<see cref="CadDocument.ObjectAppended"/>, <see cref="CadDocument.ObjectModified"/>, <see cref="CadDocument.ObjectErased"/>) and made <see cref="CadDocumentChangedEventArgs.Records"/> public.
         /// A plugin that uses the first states <c>[assembly: CadPluginApi("1.1")]</c>, one that uses the second <c>"1.2"</c>, one
-        /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>, one that uses the sixth <c>"1.6"</c>.
+        /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>, one that uses the sixth <c>"1.6"</c>, one that hears the events <c>"1.7"</c>, one that hears the object events <c>"1.8"</c>.
         /// </summary>
-        public static Version ApiVersion { get; } = new Version(1, 6);
+        public static Version ApiVersion { get; } = new Version(1, 8);
 
         /// <summary>Gets the plugin's name: the name of its manifest, or of its assembly.</summary>
         public string Name { get; }

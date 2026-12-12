@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -9,9 +10,9 @@ namespace OpenCAD2D
     internal sealed partial class DisplayBuilder
     {
         /// <summary>
-        /// An OLE frame: the picture it holds where it is a bitmap (<see cref="DisplayImage2"/>, the bytes of the file in place
-        /// of a path), then its frame as the document's OLEFRAME says (0 none, 1 shown and plotted, 2 shown and left off a
-        /// plot). A frame whose picture cannot be drawn, an object of another application or a metafile, is drawn as its frame
+        /// An OLE frame: the picture it holds where it is a bitmap or a metafile (<see cref="DisplayImage2"/>, the bytes of the
+        /// picture in place of a path, a metafile played into a bitmap when it is drawn, on Windows), then its frame as the
+        /// document's OLEFRAME says (0 none, 1 shown and plotted, 2 shown and left off a plot). A frame whose picture cannot be drawn, an object with no picture or one GDI cannot play, is drawn as its frame
         /// alone with its kind, as <see cref="DxfOle2Frame.UserType"/> names it, written in its corner, however OLEFRAME is set;
         /// such a frame is left off a plot unless OLEFRAME is 1. The document's OLEHIDE leaves out the frames of one space or
         /// both: 1 those of model space, 2 those of paper space, 3 all.
@@ -103,28 +104,57 @@ namespace OpenCAD2D
             public string Key;
         }
 
-        private static OlePicture PictureOf(DxfOle2Frame frame) => Pictures.GetValue(frame, made =>
-            {
-                byte[] bytes = BitmapOf(made);
-                return new OlePicture { Bytes = bytes, Key = bytes == null ? null : PictureKeyOf(bytes) };
-            });
+        private static OlePicture PictureOf(DxfOle2Frame frame) => Pictures.GetValue(frame, PictureFor);
 
-        /// <summary>The bytes of the bitmap file a frame holds, null where it holds none a picture can be made of: another kind of object, a metafile, a damaged file.</summary>
-        private static byte[] BitmapOf(DxfOle2Frame frame)
+        /// <summary>
+        /// The picture a frame is drawn as: the bytes of the bitmap file a static picture holds, or the bytes of a metafile (a
+        /// static one, or the presentation an object embedded or linked keeps, which is what AutoCAD 2021 shows of a sheet of
+        /// Excel) with a key that tells the renderer's cache to play it into a bitmap when the picture is drawn
+        /// (<see cref="CadMetafileBitmap"/>): a drawing of 911 sheets of Excel kept 1.6 GB of bitmaps when each was played at
+        /// once, and keeps 40 MB of metafiles this way. Null where there is none a picture can be made of: an object with no
+        /// presentation, a damaged file, a platform GDI is not on.
+        /// </summary>
+        private static OlePicture PictureFor(DxfOle2Frame frame)
         {
             try
             {
                 byte[] data = frame.GetPictureData(out DxfOlePictureFormat format);
-                return format == DxfOlePictureFormat.Dib ? data : null;
+
+                if (data == null)
+                {
+                    data = frame.GetPresentationData(out format);
+                }
+
+                if (format == DxfOlePictureFormat.Dib)
+                {
+                    return new OlePicture { Bytes = data, Key = PictureKeyOf(data) };
+                }
+
+                if (data == null || format == DxfOlePictureFormat.None)
+                {
+                    return new OlePicture();
+                }
+
+                if (Environment.OSVersion.Platform != PlatformID.Win32NT)
+                {
+                    GeometryHelperLog.Debug(
+                        "DisplayBuilder: the OLE2FRAME "
+                            + (frame.Handle ?? string.Empty)
+                            + " is drawn as its frame: a metafile is drawn through GDI, which only Windows has."
+                    );
+                    return new OlePicture();
+                }
+
+                return new OlePicture { Bytes = data, Key = PictureKeyOf(data, CadMetafileBitmap.KeyPrefix) };
             }
             catch (Exception)
             {
-                return null;
+                return new OlePicture();
             }
         }
 
-        /// <summary>A name for the bytes of a picture: their length and a 64-bit hash of them, so that equal pictures share one decoded image.</summary>
-        private static string PictureKeyOf(byte[] bytes)
+        /// <summary>A name for the bytes of a picture: a prefix, their length and a 64-bit hash of them, so that equal pictures share one decoded image.</summary>
+        private static string PictureKeyOf(byte[] bytes, string prefix = "ole:")
         {
             ulong hash = 14695981039346656037UL;
 
@@ -133,7 +163,7 @@ namespace OpenCAD2D
                 hash = (hash ^ b) * 1099511628211UL;
             }
 
-            return "ole:"
+            return prefix
                 + bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + ":"
                 + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);

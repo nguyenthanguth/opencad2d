@@ -773,11 +773,11 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (21 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (22 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
-[Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
+[Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, `dynamicBlocks` for the `set_dynamic_property` and `reset_block` edits of a `make` request (a dynamic block's property set, and put back to the block's own, as the Properties palette and RESETBLOCK do), `makeDynamic` for its `make_dynamic` edit (a plain block made dynamic from a spec of parameters and actions, in one undo step), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
 `undo`, `redo`, `undoGroup` and `dryRun`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
 
 ## Errors

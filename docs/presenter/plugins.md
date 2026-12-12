@@ -138,15 +138,15 @@ A command is a name or an object, `{ "name": "NUMCIRCLES", "alias": "NC", "descr
 what a [Python tool](python.md#pluginjson) declares for the window; a C# plugin adds to the window in code, as
 [below](#what-a-plugin-adds-to-the-window).
 [`CadPluginManifest.Parse(json)`](xref:OpenCAD2D.Plugins.CadPluginManifest) reads it, and `Refusal()` says
-why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.6
-(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.6"`, `"1.6.0"` and `"1.6.0.0"`
-all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.6: it needs a newer
+why the presenter will not load it: a kind other than "command", or a newer plugin API than this build's, which is 1.8
+(`CadPlugin.ApiVersion`, compared with missing build/revision parts treated as `0`, so `"1.8"`, `"1.8.0"` and `"1.8.0.0"`
+all match): `The plugin Future needs version 2.0 of the plugin API, and this presenter has 1.8: it needs a newer
 presenter.` A plugin that adds to the window, as [below](#what-a-plugin-adds-to-the-window), states 1.1; one that uses
 slide-outs, dialog launchers, macro buttons or `CadSnapRequest.BlockReferences` states 1.2; one that uses the
 [editor](#the-editor-the-view-selection-and-variables) states 1.3; one that uses the
 [open drawings](#the-open-drawings-open-add-show-and-close) states 1.4; one that uses the
 [dry run of an edit](#the-editor-edits) (`CadEditor.Check`) states 1.5; one that leaves locked layers out of that dry
-run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6.
+run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6; one that hears the [events](#events) of the command line and of saving states 1.7, and one that hears the [object events](#object-events) (`ObjectAppended`, `ObjectModified`, `ObjectErased`) or reads `CadDocumentChangedEventArgs.Records` states 1.8.
 
 A [Python tool](python.md#pluginjson) declares two more things the app shows with no Python running, a C# plugin declaring them in
 code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `"snaps"` and `"settings"`.
@@ -879,6 +879,231 @@ void ShowPlan(CadPluginContext context)
   drawing and it is the active one, and `Open`, `Add`, `Active =` and the closes throw `InvalidOperationException`:
   `Cannot open a drawing: this session has no OpenCAD2D window, which holds the open drawings.`
 - **Thread.** Call it on the window's thread, as every callback of a plugin is run.
+
+## Events
+
+A plugin, a Python script or a program using the library hears what the user and the routines of AutoLISP do the way an
+AutoCAD plugin does, through events. A [`CadCommandSession`](xref:OpenCAD2D.CadCommandSession) stands for AutoCAD's `Document`
+(the command line of one drawing, where its commands and its AutoLISP run) and a [`CadDocument`](xref:OpenCAD2D.CadDocument) for its
+`Database`; a command reaches its session as `c.Session`.
+
+| AutoCAD 2021 | OpenCAD2D | Argument |
+|---|---|---|
+| `Document.CommandWillStart` | `CadCommandSession.CommandWillStart` | `CadCommandEventArgs.GlobalCommandName` |
+| `Document.CommandEnded` | `CadCommandSession.CommandEnded` | the same |
+| `Document.CommandCancelled` | `CadCommandSession.CommandCancelled` | the same |
+| `Document.CommandFailed` | `CadCommandSession.CommandFailed` | the same |
+| `Document.UnknownCommand` | `CadCommandSession.UnknownCommand` | the same |
+| `Document.LispWillStart` | `CadCommandSession.LispWillStart` | `CadLispWillStartEventArgs.FirstLine` |
+| `Document.LispEnded`, `LispCancelled` | `CadCommandSession.LispEnded`, `LispCancelled` | `EventArgs` |
+| `Application.SystemVariableChanging` | `CadCommandSession.SystemVariableChanging` | `CadSystemVariableEventArgs.Name` |
+| `Application.SystemVariableChanged` | `CadCommandSession.SystemVariableChanged` | `string`, the name |
+| `Database.BeginSave`, `SaveComplete` | `CadDocument.BeginSave`, `SaveComplete` | `CadSaveEventArgs.FileName` |
+| `Database.AbortSave` | `CadDocument.AbortSave` | `EventArgs` |
+| `Database.ObjectAppended` | `CadDocument.ObjectAppended` | `CadObjectEventArgs`: `Handle`, `Entity`, `Cause` |
+| `Database.ObjectModified` | `CadDocument.ObjectModified` | the same |
+| `Database.ObjectErased` | `CadDocument.ObjectErased` | `CadObjectErasedEventArgs`: the same and `Erased` |
+
+`GlobalCommandName` is in capitals without the `_` and `.` typed in front of it: `LINE` for `_.line`, `-LAYOUT`, `U`; an alias
+gives the command's own name (`L` gives `LINE`). `FirstLine` is the first line of each top-level form as typed: `(+ 1 2)`, or
+`(C:ZZ)` for `ZZ` typed where a routine `c:ZZ` is defined; a line with two forms raises the event once for each. A name is
+`UnknownCommand("FOOBAR")` in capitals. `SystemVariableChanged` keeps its type, `EventHandler<string>`. The events are
+raised at the points where the reactors of Visual LISP are called (`vlr-commandWillStart` and the others), with the same
+exceptions for the command events: none for the question a routine asks with `getpoint`, for the implied window, for a grip
+edit or for the value the System Variables box sets. They are raised whether or not a reactor exists, and for one event the handlers of
+C# run first and then the callbacks of the reactors.
+
+The order is that of AutoCAD 2021's accoreconsole (`CommandWillStart` is "before the first prompt", so a handler of it sees the
+command not started yet):
+
+| What happens | The events, in order |
+|---|---|
+| `LINE` typed and ended | `CommandWillStart("LINE")`, `CommandEnded("LINE")` |
+| `CIRCLE` and Esc | `CommandWillStart("CIRCLE")`, `CommandCancelled("CIRCLE")`; no `CommandEnded` |
+| `FOOBAR` typed | `UnknownCommand("FOOBAR")` only |
+| `(command "_.LINE" "0,0" "10,0" "")` typed | `LispWillStart`, `CommandWillStart("LINE")`, `CommandEnded("LINE")`, `LispEnded` |
+| `(command "_.CIRCLE" "0,0" "zz")` | `LispWillStart`, `CommandWillStart("CIRCLE")`, `LispEnded`; then, when the circle is ended by Esc, `CommandCancelled("CIRCLE")` |
+| `(exit)` or `(/ 1 0)` | `LispWillStart`, `LispEnded` |
+| `ZZ` typed, a routine `c:ZZ` | `LispWillStart("(C:ZZ)")`, `LispEnded`; no command event |
+| Esc at `(getstring "Name: ")` | `LispWillStart`, `LispCancelled`, `LispEnded` |
+| `QSAVE` of a drawing with a file | `CommandWillStart("QSAVE")`, `BeginSave`, `SaveComplete`, `CommandEnded("QSAVE")` |
+| `LINE` with two segments drawn, then Enter | `CommandWillStart("LINE")`, `ObjectAppended` for each segment, `CommandEnded("LINE")` |
+
+`CommandFailed` is raised in place of `CommandEnded` where an error ended the command, as `vlr-commandFailed` is. A handler of
+`CommandWillStart` or `CommandEnded` is told of the command, not given it: **do not start or feed a command from a handler**, as
+AutoCAD allows none from a command event, and keep the work for after the event (a flag the next callback reads). The calls
+that start or feed one (`Start`, `StartTool`, `Feed`, `FeedSelection`, `Enter`, `Escape`, `StartGripEdit`, `StartGripAction`,
+`CycleGripOption`, `StartPointModifier`, `StartWindow`, `EndWindow`, `FeedRecentInput`, `LoadLisp`) and the calls that evaluate AutoLISP
+on the session's interpreter (`session.Lisp.Run`, `RunCommand`, `Load`, so that `(command ...)` cannot start a command from a handler either)
+throw `InvalidOperationException` from a handler (`Start cannot be called from an event handler: keep the work for after the
+event.`), which is then written as any error of a handler is. The guard stays on for as long as the handler runs: a handler that
+shows a modal dialog keeps it on while the dialog is open, and a Remote or MCP call fed to the drawing while that dialog's message
+loop runs is refused with the same words. A handler of a save event may not save the drawing again either: `Save`, `SaveAs` and
+`SaveAsTemplate` throw `InvalidOperationException` from it (`SaveAs cannot be called from a save event handler: use SaveCopy to write a
+copy.`), and so do the calls above while it runs; `SaveCopy` is allowed, and is how a handler of `SaveComplete` makes a backup.
+
+**System variables.** Where AutoLISP's `setvar` or `CadEditor.SetVariable` sets one, and the variable's own setter checks the
+value first (a whole number, a real, an angle, a switch, a point, which is nearly all of them), `SystemVariableChanging` is
+raised before the value is written, so that `GetVariable` in the handler gives the old value (`1.0` where LTSCALE goes from 1.0
+to 3.0) and `SystemVariableChanged` the new one; a `setvar` of the same value raises both, as AutoCAD does, and a value the
+variable refuses (`(setvar "LTSCALE" "abc")`, `PICKBOX -5`, a read only or unknown name) raises neither, and no reactor of
+Visual LISP. A variable that is a text, or an optional text or point whose own take checks and writes the value in one step
+(`CLAYER`, `DIMBLK`, `SNAPUNIT`) raises `SystemVariableChanging` after it is written, so a handler of it reads the new value
+too. Where the SETVAR command asks the value, the variable's name is typed alone, or the command named after the variable is run
+(`LTSCALE`, `PDMODE`), both events are raised once the value is written and only for a value that changed; a handler of
+`SystemVariableChanging` then reads the new value. A change the drawing refuses after `SystemVariableChanging` was raised (a group of
+edits taken back, so that the value is not written) raises no `SystemVariableChanged`. Variables a command changes by itself
+(`CLAYER` by `-LAYER Set`, `CLAYOUT`, `TILEMODE`) raise nothing yet.
+
+**A handler that throws.** The exception is caught where the event is raised, written to the command line as
+`; error in event handler: the message` and the log, and the next handler is called; the command or form goes on. The handlers of
+`SystemVariableChanged` used to pass an exception to the caller of `setvar` or `SetVariable`: they no longer do. Handlers run
+on the drawing's thread, at the point of the event: a callback of AutoLISP is queued while a form runs, a handler of C#
+never is. A handler that sets a variable its own event is raised for is called again, up to 100 deep (less on a thread with little stack, such as the window's: the handlers' own frames
+count), where one line, `; error: event cascade stopped`, ends it. A handler may take itself or another out of an event while it runs: the list is copied
+for the event.
+
+**Saving.** `BeginSave` is raised before the file is written and `SaveComplete` after it is written, just before
+`CadDocument.Changed` tells of the save, with the full path of the file (`FileName` of the document is that file already). A
+save that fails raises `AbortSave` and the exception still reaches the caller: the failures after `BeginSave` count, the file
+that cannot be written, a field that cannot be updated. A save of a drawing that is refused (a group of edits is open, a dry run)
+raises none. `Save`, `SaveAs`, `SaveAsTemplate`, `QSAVE`, `SAVE`, `SAVEAS`, and the saves of Remote and MCP raise them; `SaveCopy`
+(`DXFOUT`, a copy saved over Remote), `-WBLOCK` and the copy autosave writes do not, being no save of this drawing. A handler of
+a save event that throws is written to the log, and the save goes on. In the window, a drawing that has a file is saved by the
+`QSAVE` that runs, in AutoCAD's order; the Save As of a drawing with no file yet is written by the window once the Save Drawing
+As dialog is answered: after `SAVEAS` has ended (`CommandWillStart("SAVEAS")`, `CommandEnded("SAVEAS")`, `BeginSave`,
+`SaveComplete`), and after Esc has ended `QSAVE` (`CommandCancelled("QSAVE")`, `BeginSave`, `SaveComplete`).
+
+**Object events.** <a id="object-events"></a>`ObjectAppended`, `ObjectModified` and `ObjectErased` are raised for each entity a step of the
+drawing touched, once the step is in the drawing and just before `CadDocument.Changed`, so that the handlers of C# run first and then
+the `vlr-acdb-reactor` callbacks of AutoLISP, which are told by the same rule. A step is a command's edit (`LINE` raises
+`ObjectAppended` for each segment as it is drawn, inside `CommandWillStart` and `CommandEnded`), an edit a program or the window makes
+(the Properties palette, a grip, a dialog, a verb of Remote or MCP, `CadEditor.Apply`: the events come with no command events around
+them), and an `U`, a `REDO` or a step taken back. Per entity, from the records of the step, by whether it was in the drawing before
+the step and after it: neither raises nothing (a line a step adds and erases again), only after raises `ObjectAppended`
+(`ObjectErased` with `Erased` false where `U`, `REDO` or a rollback brings it back, as AutoLISP's `objectUnErased` is), only before
+raises `ObjectErased` with `Erased` true, and both times raises `ObjectModified`. The entities of a step come by handle in numeric
+order (`9`, `A`, `10`, `1F`). `Cause` is `Edit`, `Undo`, `Redo` or `Rollback`: a step taken back before it ended (the Undo option
+inside `OFFSET`, `TRIM` or `FILLET`, a command that fails, `BCLOSE` that discards what the Block Editor drew) raises the undo of what it had
+raised, with `Rollback` as the cause. The Undo option inside `LINE` is no rollback: it erases the last segment as an edit of its own, so
+that `ObjectErased` comes with `Cause` `Edit`. An object put in the place of one of its own handle (`PEDIT` making a POLYLINE a
+lightweight one and back, `JOIN` at `PLINETYPE` 1 or 2, each vertex of a `PLINE` at `PLINETYPE` 0, `CHSPACE` moving an object to the other
+space) is there before and after: it raises `ObjectModified`, not an erase and an append. A save, a regen and a drawing read again whole (`Changed` with `Rollback` and no `Records`: read
+the drawing again) raise none, and neither does `QSAVE`, where AutoCAD raises many internal ones.
+
+`Entity` is looked for the first time it is read: the entity as the drawing holds it now; for `Erased` true the erased object
+(`IsErased`) where the drawing still holds it, as after an `ERASE`, and null after `U`, which reads the drawing again. It is for
+reading in the handler: do not keep it (`U` and `REDO` give new objects), and do not write to it. A handler may read the drawing, but
+**may not edit it**, as AutoCAD allows none from its object events: `CadEditor.Apply`, `CadDocument.ApplyEdit`, `Undo`, `Redo`,
+`BeginGroup`, `EndGroup`, `CancelGroup`, `SavingInGroup`, `Reset`, `TakeSnapshot`, `SaveAs`, `SaveAsTemplate`, the Block Editor and
+reference edit members (`OpenBlockEditor`, `SetBlockEditorVisibilityState`, `SaveBlock`, `SaveBlockAs`, `CloseBlockEditor`, `OpenRefEdit`,
+`AddToRefEdit`, `RemoveFromRefEdit`, `CloseRefEdit`), `BeginLayerSet`, `EndLayerSet`, `CadDocuments.Close`, `CloseAndDiscard` and
+`CloseAndSave`, a step of a view or of a recorded system variable (`ShowSpace`, `ApplySetting`), and everything
+that starts or feeds a command, including the temporary sessions of `CadMake` and `CadInquiry`, throw `InvalidOperationException`
+(`ApplyEdit cannot be called from an event handler: keep the work for after the event.`). `CadEditor.Check` writes nothing and is
+allowed. A handler that throws is written to the log and, where a session runs the drawing, to the command line as
+`; error in event handler: the message`, and the next is called; the edit is not affected. The events are the same for the
+documents of the MCP server's local mode and of Remote (nothing is sent over Remote yet).
+
+Not raised by EV-2: the working-set copies of `REFEDIT` that `REFCLOSE` erases or writes back (`REFEDIT` raises `ObjectAppended` for each
+copy it makes, and `REFCLOSE` raises nothing, whether it saves or discards), the entities of a block definition outside the Block Editor (a block redefined, `BATTMAN`, an external reference
+reloaded or bound; `Entity` is null for an entity in a block, and an attribute or a vertex that is edited is told as its `INSERT` or
+polyline), the tables and dictionaries (layers, styles, block records: `Changed.TablesChanged` says one changed), the fields worked
+out again, and the entities inside a block just inserted or pasted. `ObjectOpenedForModify`, `ObjectUnappended`, `ObjectReappended`
+and the events of one object (`DBObject.Modified`) do not exist: filter by `Handle`. A second `entdel` of an erased entity, or `OOPS`,
+makes a copy under a new handle where AutoCAD brings the same one back: it is told as `ObjectErased` for the old handle and
+`ObjectAppended` for the new. A change of many entities raises one event for each (100 000 erased by one `ERASE` raise 100 000
+`ObjectErased`): where a whole step is wanted at once, `CadDocument.Changed` is the bulk path, and its `Records` (public since 1.8,
+`ReadOnlyCollection<CadEditRecord>`) carry the old and new value of each property; they hold the records of tables, settings and views
+too, with a null `Handle`, an entity's several records, and the records of the entities that followed the edit (an associative
+dimension, a hatch).
+
+The events belong to one drawing's session, and a handler added to one stays when a plugin is unloaded: take it out in
+`Terminate`. A command of a plugin may subscribe through its own session, once for each drawing:
+
+```csharp
+public sealed class Watcher : ICadPluginApplication
+{
+    private readonly List<string> _log = new List<string>();
+    private readonly List<CadCommandSession> _watched = new List<CadCommandSession>();
+
+    public void Initialize(CadPluginHost host) { }
+
+    public void Terminate()
+    {
+        foreach (CadCommandSession session in _watched)
+        {
+            session.CommandEnded -= OnEnded;
+            session.CommandCancelled -= OnCancelled;
+            session.Document.SaveComplete -= OnSaved;
+        }
+
+        _watched.Clear();
+    }
+
+    // WATCH: from now on this drawing's commands are written to the list, and what is saved is said.
+    [CadCommand("WATCH", Description = "Log the commands and saves of this drawing")]
+    public IEnumerable<CadPrompt> Watch(CadCommandContext c)
+    {
+        if (!_watched.Contains(c.Session))
+        {
+            _watched.Add(c.Session);
+            c.Session.CommandEnded += OnEnded;
+            c.Session.CommandCancelled += OnCancelled;
+            c.Session.Document.SaveComplete += OnSaved;
+        }
+
+        yield break;
+    }
+
+    private void OnEnded(object sender, CadCommandEventArgs e) => _log.Add("ended " + e.GlobalCommandName);
+
+    private void OnCancelled(object sender, CadCommandEventArgs e) => _log.Add("cancelled " + e.GlobalCommandName);
+
+    private void OnSaved(object sender, CadSaveEventArgs e) => _log.Add("saved " + e.FileName);
+}
+```
+
+Counting the circles each command draws: the session says which command runs, and the document says what it appended.
+
+```csharp
+public sealed class CircleCounter : ICadPluginApplication
+{
+    private readonly Dictionary<string, int> _circles = new Dictionary<string, int>();
+    private readonly HashSet<CadCommandSession> _watched = new HashSet<CadCommandSession>();
+    private string _command;
+
+    public void Initialize(CadPluginHost host) { }
+
+    public void Terminate() { }
+
+    // COUNTCIRCLES: from now on this drawing counts the circles each command draws, and COUNTCIRCLES again says them.
+    [CadCommand("COUNTCIRCLES", Description = "Count the circles each command draws")]
+    public IEnumerable<CadPrompt> Count(CadCommandContext c)
+    {
+        if (_watched.Add(c.Session))
+        {
+            c.Session.CommandWillStart += (s, e) => _command = e.GlobalCommandName;
+            c.Session.CommandEnded += (s, e) => _command = null;
+            c.Session.Document.ObjectAppended += (s, e) =>
+            {
+                // CIRCLE draws one, ARRAY or COPY of a circle draw others: the entity is read in the handler, and not kept.
+                if (_command != null && e.Entity is DxfCircle)
+                {
+                    _circles[_command] = _circles.TryGetValue(_command, out int n) ? n + 1 : 1;
+                }
+            };
+        }
+
+        foreach (KeyValuePair<string, int> pair in _circles.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            c.Write(pair.Key + ": " + pair.Value);
+        }
+
+        yield break;
+    }
+}
+```
 
 ## See also
 

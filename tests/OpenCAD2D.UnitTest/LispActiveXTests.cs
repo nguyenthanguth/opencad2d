@@ -120,13 +120,13 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Loaded();
 
-            // AutoCAD 2021 (a2): (type vla-get-Name) SUBR, printed with the case of the reference; vlax- names upper case.
+            // AutoCAD 2021 (a2): (type vla-get-Name) SUBR, printed with the case of the reference; vlax- functions in lower case (probe s1).
             Assert.Equal("SUBR", Value(session, "(type vla-get-Name)"));
             Assert.Equal("SUBR", Value(session, "(type vla-StartUndoMark)"));
             Assert.Equal("SUBR", Value(session, "(type vlax-get-property)"));
             Assert.Equal("nil", Value(session, "(type vla-get-nosuchprop)"));
             Assert.Matches(@"^#<SUBR @[0-9a-f]+ vla-get-Name>$", Value(session, "!vla-get-Name"));
-            Assert.Matches(@"^#<SUBR @[0-9a-f]+ VLAX-ENAME->VLA-OBJECT>$", Value(session, "!vlax-ename->vla-object"));
+            Assert.Matches(@"^#<SUBR @[0-9a-f]+ vlax-ename->vla-object>$", Value(session, "!vlax-ename->vla-object"));
         }
 
         #region Non-object arguments (a2)

@@ -501,7 +501,8 @@ namespace OpenCAD2D.Wpf
                                 page,
                                 settings,
                                 SheetToPoints(page),
-                                shxText: settings.PdfShx
+                                shxText: settings.PdfShx,
+                                pixelsPerUnit: SKDocumentPdfMetadata.DefaultRasterDpi / 72.0
                             );
 
                             if (settings.PdfHyperlinks)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace OpenCAD2D.Mcp
 {
@@ -389,6 +390,10 @@ namespace OpenCAD2D.Mcp
         public bool Explodable { get; set; }
 
         public IReadOnlyList<AttributeRow> AttributeDefinitions { get; set; }
+
+        /// <summary>Gets or sets the parameters and actions of a dynamic block; omitted for a block that is not dynamic.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DynamicBlockRow Dynamic { get; set; }
 
         /// <summary>Gets or sets the entities of the definition with no handle, paged.</summary>
         public IReadOnlyList<EntityInfo> Entities { get; set; }

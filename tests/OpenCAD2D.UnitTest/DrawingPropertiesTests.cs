@@ -327,6 +327,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData("lines.dxf")]
+        [InlineData("lines.dwg")]
+        public void CommentsOfSeveralLinesAreTakenAndSurviveASave(string name)
+        {
+            CadDocument document = CadDocument.From(CadTemplate.CreateMetric(), "plan.dxf");
+            Props(document, request =>
+            {
+                request.Comments = "Line1\r\nLine2";
+                request.Action = CadDialogAction.Ok;
+            });
+
+            Assert.Equal("Line1\r\nLine2", document.Database.SummaryInfo.Comments);
+            string path = Path.Combine(_folder, name);
+            document.SaveAs(path);
+            Assert.Equal("Line1\r\nLine2", CadDocument.Open(path).Database.SummaryInfo.Comments);
+        }
+
+        [Theory]
         [InlineData("kept.dxf")]
         [InlineData("kept.dwg")]
         public void ThePropertiesSurviveASaveAsDxfAndASaveAsDwg(string name)

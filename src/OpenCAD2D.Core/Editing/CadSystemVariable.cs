@@ -813,11 +813,21 @@ namespace OpenCAD2D
                 return false;
             }
 
-            session.RaiseSysVarWillChange(Name);
-            bool taken = _setFromLisp(new CadCommandContext(session, setvar, Array.Empty<string>()), value);
-            session.RaiseSysVarChanged(Name, taken);
-            return taken;
+            // The setter says where it is about to write (RaiseChanging), so that a handler of SystemVariableChanging reads
+            // the value the variable has; a value it refuses raises nothing.
+            return session.SetVariableRaising(this, () =>
+                _setFromLisp(new CadCommandContext(session, setvar, Array.Empty<string>()), value)
+            );
         }
+
+        /// <summary>
+        /// Called by the setter of a variable set through <see cref="SetFromLisp"/> once it has checked the value and before it
+        /// writes it, the value that is the same as the one kept included: raises <see cref="CadCommandSession.SystemVariableChanging"/>
+        /// and <c>vlr-sysVarWillChange</c>, which read the old value. A variable whose take checks and writes in one step
+        /// (a text, an optional text, a point with a take of its own) does not call it, and the change is told as it is written.
+        /// </summary>
+        /// <param name="c">The context the setter was given.</param>
+        private void RaiseChanging(CadCommandContext c) => c.Session.RaiseChangingFromSetter(this);
 
         /// <summary>Seeds an app-stored variable silently from settings when a session opens, without opening an undo step or raising reactors.</summary>
         internal bool SeedValue(CadCommandSession session, object value)
@@ -927,6 +937,7 @@ namespace OpenCAD2D
                 return false;
             }
 
+            variable.RaiseChanging(c);
             int old = get(c.Session);
 
             if (value != old)
@@ -974,6 +985,7 @@ namespace OpenCAD2D
                 return false;
             }
 
+            variable.RaiseChanging(c);
             double old = get(c.Session);
 
             if (value != old)
@@ -1006,6 +1018,7 @@ namespace OpenCAD2D
             }
 
             double value = CadUnits.NormalizeAngle(radians);
+            variable.RaiseChanging(c);
             double old = get(c.Session);
 
             if (value != old)
@@ -1040,6 +1053,7 @@ namespace OpenCAD2D
             }
 
             bool value = number == 1;
+            variable.RaiseChanging(c);
             bool old = get(c.Session);
             bool store = shouldStore != null ? shouldStore(c.Session, value) : value != old;
 
@@ -1086,6 +1100,7 @@ namespace OpenCAD2D
             }
 
             var value = new GeoPoint3(p[0], p[1], p.Length == 3 ? p[2] : 0.0);
+            variable.RaiseChanging(c);
             GeoPoint3 old = get(c.Session);
 
             if ((value - old).Length > c.Session.Tolerance.EqualPoint)
@@ -1127,6 +1142,7 @@ namespace OpenCAD2D
             }
 
             var value = new GeoPoint2(p[0], p[1]);
+            variable.RaiseChanging(c);
             GeoPoint3 old = get(c.Session);
 
             // A point within the tolerance of the one kept is the same point, and changes nothing.
@@ -1199,8 +1215,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The prompts of the variable, with the sysVarWillChange and sysVarChanged signals raised once the value an answer
-        /// gave is set: told by the value read before and after the answer is taken, so the two come one after the other.
+        /// The prompts of the variable, with the Changing and Changed events (and the reactors' sysVarWillChange and sysVarChanged)
+        /// raised once the value an answer gave is set: told by the value read before and after the answer is taken, so the two come
+        /// one after the other and only for a value that changed, both after it was written.
         /// </summary>
         internal IEnumerable<CadPrompt> Observe(CadCommandContext c, IEnumerable<CadPrompt> prompts)
         {
@@ -1213,8 +1230,8 @@ namespace OpenCAD2D
 
                     if (!string.Equals(GetEditText(c.Session, GetValue(c.Session)), was, StringComparison.Ordinal))
                     {
-                        c.Session.RaiseSysVarWillChange(Name);
-                        c.Session.RaiseSysVarChanged(Name, true);
+                        c.Session.RaiseSysVarChanging(Name);
+                        c.Session.RaiseSysVarChanged(Name);
                     }
 
                     if (!more)

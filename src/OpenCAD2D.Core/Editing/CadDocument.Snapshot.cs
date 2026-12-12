@@ -43,6 +43,7 @@ namespace OpenCAD2D
         /// Editor or a reference edit is open.</exception>
         public CadSnapshot TakeSnapshot()
         {
+            ThrowIfInObjectHandler(nameof(TakeSnapshot));
             RefuseSnapshotNow("A snapshot");
             EnsureStart();
 
@@ -81,6 +82,7 @@ namespace OpenCAD2D
                 throw new ArgumentException("The snapshot is of another drawing.", nameof(snapshot));
             }
 
+            ThrowIfInObjectHandler(nameof(Reset));
             RefuseSnapshotNow("A reset");
             _shownState = null;
             DropReads();

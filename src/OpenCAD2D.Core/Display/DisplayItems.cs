@@ -2473,8 +2473,9 @@ namespace OpenCAD2D
         public override DisplayBox Bounds => _bounds;
 
         /// <summary>
-        /// Gets the bytes of the bitmap file the picture of an OLE frame is, which the renderer decodes in place of a file; null
-        /// for the picture of an IMAGE, which is read from <see cref="FilePath"/>.
+        /// Gets the bytes of the picture of an OLE frame, which the renderer decodes in place of a file: a bitmap file, or a
+        /// metafile (a placeable one or an enhanced one) that <see cref="PictureKey"/> says is to be played into a bitmap first;
+        /// null for the picture of an IMAGE, which is read from <see cref="FilePath"/>.
         /// </summary>
         public byte[] Picture { get; internal set; }
 

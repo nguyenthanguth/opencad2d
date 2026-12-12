@@ -90,6 +90,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(replay));
             }
 
+            ThrowIfInObjectHandler(nameof(RecordSetting));
+
             if (_groupFailed)
             {
                 return CadEditResult.Refuse("The command was taken back after an edit of it failed.");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -80,6 +81,14 @@ namespace OpenCAD2D
         /// applied; null for an edit of a table or a setting, and for an entity inside a block.
         /// </summary>
         public string Space { get; internal set; }
+
+        /// <summary>
+        /// Gets or sets whether an <see cref="CadEditRecordKind.Added"/> or <see cref="CadEditRecordKind.Erased"/> record is of an
+        /// object put in the place of one of the same handle (a LWPOLYLINE made a POLYLINE and back, an entity moved to another
+        /// space): it says nothing of whether the entity is in the drawing, so that the object events leave it to the handle's other
+        /// records, and an entity with such records alone is told as modified. The record keeps its kind for the index of handles.
+        /// </summary>
+        internal bool ReplacesObject { get; set; }
 
         /// <summary>
         /// Gets or sets whether the record is of how a layer is drawn and nothing else: switched on or off, frozen or thawed,
@@ -337,7 +346,12 @@ namespace OpenCAD2D
         /// <summary>A step was redone.</summary>
         Redo,
 
-        /// <summary>A failed edit was taken back, the drawing as it was before it.</summary>
+        /// <summary>
+        /// A failed edit, or edits of a command that did not end, were taken back, the drawing read as it was before them (the
+        /// Undo option inside OFFSET, TRIM or FILLET, a command that failed, BCLOSE discarding what the Block Editor drew). The records taken back
+        /// are in <see cref="CadDocumentChangedEventArgs.Records"/> where there were some; with no records it means the drawing
+        /// was read again whole, and the program reads it again.
+        /// </summary>
         Rollback,
 
         /// <summary>Every display list was made again, as REGEN does.</summary>
@@ -364,11 +378,25 @@ namespace OpenCAD2D
             Handles = handles;
             Spaces = spaces;
             TablesChanged = tablesChanged;
-            Records = records;
+            Records = records == null ? null : new ReadOnlyCollection<CadEditRecord>(AsList(records));
         }
 
-        /// <summary>Gets what the edits, or the steps undone or redone, did to each entity, in the order they were made; null for a change that has no record (a regen, a save, a rollback). The reactors of AutoLISP tell appended, modified and erased by them.</summary>
-        internal IReadOnlyList<CadEditRecord> Records { get; }
+        private static IList<CadEditRecord> AsList(IReadOnlyList<CadEditRecord> records) =>
+            records as IList<CadEditRecord> ?? new List<CadEditRecord>(records);
+
+        /// <summary>
+        /// Gets what the edits, or the steps undone or redone, did, in the order they were made: for an edit the records it made,
+        /// for an undo or a redo those of the steps moved, for a rollback those of the edits taken back (so that a handler
+        /// can undo what it did for them); null for a change that has no record (a regen, a save, a drawing read again whole after a
+        /// reset, a rollback that took back nothing announced). It holds the records of tables, settings and views too, whose
+        /// <see cref="CadEditRecord.Handle"/> is null, an entity's several records (a duplicate handle among them), and the
+        /// records of the entities that followed the edit (an associative dimension, a hatch). The events
+        /// <see cref="CadDocument.ObjectAppended"/>, <see cref="CadDocument.ObjectModified"/> and <see cref="CadDocument.ObjectErased"/>
+        /// and the reactors of AutoLISP are told from it; read it where a whole step is wanted at once, or the old and new
+        /// value of a property (<see cref="CadEditRecord.Property"/>, <see cref="CadEditRecord.OldValue"/>). The list is not copied:
+        /// read it while the handler runs and do not keep it.
+        /// </summary>
+        public ReadOnlyCollection<CadEditRecord> Records { get; }
 
         /// <summary>Gets what made the change.</summary>
         public CadChangeKind Kind { get; }
@@ -376,7 +404,7 @@ namespace OpenCAD2D
         /// <summary>Gets the name of the step applied, undone or redone; null for a regen or a save.</summary>
         public string StepName { get; }
 
-        /// <summary>Gets the handles of the entities touched, in ordinal order, each once.</summary>
+        /// <summary>Gets the handles of the entities touched, in ordinal order, each once; empty for a rollback, whose <see cref="Records"/> say what was taken back.</summary>
         public IReadOnlyList<string> Handles { get; }
 
         /// <summary>Gets the spaces whose display list and pick index were dropped, in the order of their tabs; the canvas draws them again.</summary>

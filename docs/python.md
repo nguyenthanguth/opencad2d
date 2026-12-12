@@ -46,13 +46,13 @@ bash tools/python/make-stubs.sh
 bash tools/python/build-wheel.sh
 ```
 
-The wheel is `artifacts/python/opencad2d-3.0.0-py3-none-win_amd64.whl` (the version is OpenCAD2D's, the one
+The wheel is `artifacts/python/opencad2d-3.1.0-py3-none-win_amd64.whl` (the version is OpenCAD2D's, the one
 `Directory.Build.props` carries, so the app and a wheel of one number hold the same code). Install it into a
 virtual environment, with the `numpy` extra if you want [the array helpers](#numpy-in-blocks):
 
 ```
 python -m venv .venv
-.venv\Scripts\python -m pip install "artifacts\python\opencad2d-3.0.0-py3-none-win_amd64.whl[numpy]"
+.venv\Scripts\python -m pip install "artifacts\python\opencad2d-3.1.0-py3-none-win_amd64.whl[numpy]"
 ```
 
 The wheel is 17 085 437 bytes. It holds the three assemblies (`GeometryHelper.dll`, `OpenCAD2D.Core.dll` and
@@ -74,7 +74,7 @@ from OpenCAD2D import CadCommandSession, CadDocument
 from GeometryHelper.Dxf import DxfDatabase, DxfWriter
 from GeometryHelper.Geometry import GeoPoint3
 
-print(opencad2d.__version__, opencad2d.runtime())      # 3.0.0 coreclr
+print(opencad2d.__version__, opencad2d.runtime())      # 3.1.0 coreclr
 print(GeoPoint3(0, 0, 0).DistanceTo(GeoPoint3(3, 4, 0)))         # 5.0
 
 document = CadDocument.From(DxfDatabase.Parse(DxfWriter().ToString()))   # an empty drawing
@@ -295,6 +295,26 @@ def on_changed(sender, args):
 document.Changed += on_changed          # one CIRCLE command prints: Edit CIRCLE
 document.Changed -= on_changed
 ```
+
+The events of a command line are the same: `session.CommandEnded += handler` hears each command that ends, with its name in
+capitals in `args.GlobalCommandName`, and `session.SystemVariableChanging`, `document.BeginSave` and the others of
+[Events](presenter/plugins.md#events) are heard alike. A handler runs on the thread that fed the command, and may not feed or
+start another one or evaluate AutoLISP (`session.Feed` there raises `InvalidOperationException`, which is written to the command line as
+`; error in event handler: ...`):
+
+```python
+def on_ended(sender, args):
+    print("ended", args.GlobalCommandName)
+
+session.CommandEnded += on_ended
+for answer in ("CIRCLE", "0,0", "25"):
+    session.Feed(answer)                # one CIRCLE command prints: ended CIRCLE
+session.CommandEnded -= on_ended
+```
+
+The object events are heard alike: `document.ObjectAppended += on_appended` is called for each entity a step added, with `args.Handle`, `args.Entity` and `args.Cause`
+(`ObjectModified` the same; `ObjectErased` has `args.Erased` too, false where `U` brought the entity back). A handler reads the drawing and may not edit it
+([Object events](presenter/plugins.md#object-events)).
 
 Assigning a static property works as in C#: `GeometryHelperLog.Enable = False`. The library's settings are shared by the
 whole process, here as there; `Tolerance.Global` is one, so a script that sets it sets it for everything it imports.
@@ -1687,7 +1707,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 957 types and 19 787 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 967 types and 19 832 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
@@ -1716,7 +1736,7 @@ What the stubs say, so that the editor and pythonnet agree:
 - an enum is made from a number, `DxfEraseFlags(3)`;
 - a `[Flags]` enum has `|`, `&`, `^` and `~`, a plain enum none;
 - the 36 members named as Python keywords are left out, and a parameter named so is `from_`, positional-only;
-- three .NET types are written `Any`, `System.Double[,]`, `System.Threading.Tasks.Task` and `System.Xml.Linq.XDocument`.
+- four .NET types are written `Any`, `System.Collections.ObjectModel.ReadOnlyCollection<T>` (the `Records` of `CadDocument.Changed`), `System.Double[,]`, `System.Threading.Tasks.Task` and `System.Xml.Linq.XDocument`.
 
 pyright and Pylance find the stubs when the editor uses the virtual environment the wheel is installed in. The one setting
 to make: the stubs have no source, because pythonnet makes the module at run time, so every import of one warns

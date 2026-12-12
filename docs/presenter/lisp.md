@@ -1940,9 +1940,15 @@ given to doubles is the coercion error above. `vlax-safearray->list` gives the e
 `vlax-safearray-get-element` and `-put-element` take one index for each dimension (wrong index count gives
 `safearray-get-element failed. Wrong count of indexes:` for get and `Illegal count of array indices. ` for put); `-get-dim`,
 `-get-l-bound`, `-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the
-`vlax-` prefix are lowercase aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`,
-`safearray-value` (for `vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`,
-`safearray-get-element`, `safearray-put-element` and `safearray-type`.
+`vlax-` prefix do what the same functions do, each as a function of its own with a lower-case print name, as in AutoCAD 2021:
+`variant`, `variant-type`, `variant-value`, `safearray`, `safearray-value` (for `vlax-safearray->list`), `safearray-get-dim`,
+`safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`, `safearray-put-element` and `safearray-type`.
+`(vl-prin1-to-string variant-type)` is `#<SUBR @... variant-type>` and `(eq variant-type vlax-variant-type)` is `nil`. After
+`(vl-load-com)` every `vlax-` function prints in lower case (`#<SUBR @... vlax-get-acad-object>`, `vlax-ldata-get`,
+`vlax-queueexpr`), and so do their symbols, except the 18 `vlax-curve-` functions (`vlax-curve-getArea`, `vlax-curve-isClosed`),
+`vlax-dump-Object` and `vlax-map-Collection`, which print with the capitals AutoCAD registers, and `vlax-for`, `vlax-add-cmd` and
+`vlax-remove-cmd`, which AutoCAD has before the load and which stay in upper case (`VLAX-FOR`, `VLAX-ADD-CMD`,
+`VLAX-REMOVE-CMD`).
 
 ```text
 Command: (setq a (vlax-make-safearray vlax-vbDouble '(0 . 2)))
@@ -2788,7 +2794,7 @@ removes every reactor, or those of a kind, and gives what it removed in the shap
 |---|---|---|
 | command, editor | `:vlr-commandWillStart` before the first prompt, `:vlr-commandEnded`, `:vlr-commandCancelled` (Esc), `:vlr-unknownCommand` before the message of an unknown name | `(reactor ("LINE"))`: the name of the command in capitals, without `_`, `.` or the alias; also for a command a routine starts with `command`, and for a transparent `'ZOOM`, which has its own pair |
 | lisp, editor | `:vlr-lispWillStart`, `:vlr-lispEnded`, `:vlr-lispCancelled` | `(reactor ("(+ 1 2)"))` and `(reactor nil)`: the text of the form as typed, once for each form of a line, `("(C:T1)")` for a function typed as a command, `("(load \"x.lsp\")")` for a load, and for no form inside a loaded file; lispEnded comes with or without an error, lispCancelled only for Esc at a get function, before it |
-| sysvar, editor | `:vlr-sysVarWillChange`, `:vlr-sysVarChanged` | `(reactor ("LTSCALE"))` and `(reactor ("LTSCALE" T))`; a `setvar` of the same value fires both, one of a variable that is read only fires none |
+| sysvar, editor | `:vlr-sysVarWillChange`, `:vlr-sysVarChanged` | `(reactor ("LTSCALE"))` and `(reactor ("LTSCALE" T))`; a `setvar` of the same value fires both, one of a variable that is read only, unknown or given a value it refuses (`(setvar "LTSCALE" "abc")`, `(setvar "PICKBOX" -5)`) fires none |
 | dwg, editor | `:vlr-beginSave`, `:vlr-saveComplete`, `:vlr-beginClose` | `(reactor ("C:\\dwg\\a.dxf"))` with the full path, and `(reactor nil)` for the close |
 | object | `:vlr-modified`, `:vlr-erased`, `:vlr-unerased` of an object it owns | `(object reactor nil)`: the VLA object first |
 | acdb | `:vlr-objectAppended`, `:vlr-objectModified`, `:vlr-objectErased`, `:vlr-objectUnErased` | `(reactor (object))` |
@@ -2799,16 +2805,34 @@ object events the presenter does not raise (`:vlr-openedForModify`, `:vlr-subObj
 callback for them is never called.
 
 The command events hold for every command, typed, started by a routine or by a script. `:vlr-commandFailed` fires when a command
-stops with an error of the presenter (`*Error* ...` in the history); none of the failures tried in AutoCAD 2021 fired it, so what
-fails there is not matched. An object reactor hears an entity changed by an edit, an erase and the undo
+stops with an error of the presenter (`*Error* ...` in the history); AutoCAD 2021 fired it for a `-XREF` that failed
+(`commandFailed ("-XREF")`), and which other failures fire it there has not been measured, so what fails here is not matched
+to what fails there. An object reactor hears an entity changed by an edit, an erase and the undo
 of one (`U` after ERASE is `:vlr-unerased`); an erased owner stays in the reactor until it is removed. A database reactor hears
 the same for every entity of the drawing: an entity made, an entity changed, an erase, an undo. A routine that brings an
 entity back with a second `entdel` makes a new object, which is `:vlr-objectAppended`. The changes of the tables and of the
-dictionaries are not reported.
+dictionaries are not reported. The database reactors and the C# events `CadDocument.ObjectAppended`, `ObjectModified` and
+`ObjectErased` are told by one rule ([Object events](plugins.md#object-events)), so that they never disagree: an entity there both before
+and after a step is modified, one only there after it is appended, one only there before it is erased, one a step adds and erases again
+is not reported, and the entities of one step are heard by handle in numeric order (`9`, `A`, `10`). A step taken back before its command
+ended (the Undo option inside `OFFSET`, `TRIM` or `FILLET`, a command that fails, `BCLOSE` discarding what the Block Editor drew) is heard as the
+undo of what it had raised, as `U` is (the Undo option inside `LINE` erases the segment as an edit, so it is an ordinary `:vlr-objectErased`); an
+object put in the place of one of its own handle (`PEDIT` making a POLYLINE lightweight, `JOIN`, `PLINE` at `PLINETYPE` 0) is `:vlr-objectModified`;
+the handlers of C# are called first.
 
-A system variable set by the SETVAR command, or typed alone, fires the two events one after the other once its value is set, with
-the value already changed in the first. The variables a command changes itself (`CLAYER` by LAYER, `VIEWBACKSTATUS` by ZOOM) fire
-none.
+A system variable set by the SETVAR command, typed alone or set by the command named after it (`LTSCALE`, `PDMODE`) fires the
+two events one after the other once its value is set, with the value already changed in the first, and only where the value
+changed: AutoCAD fires them for the same value too, which here `setvar` and `CadEditor.SetVariable` do. `setvar` and `CadEditor.SetVariable`
+check the value first: one the variable refuses fires neither event (`sysVarChanged` is never given `nil`), and the callback of
+`:vlr-sysVarWillChange` of a `setvar` that runs while a form is evaluated is queued, so it reads the value already changed
+(`(getvar "LTSCALE")` gives 3.0 in the callback of `(setvar "LTSCALE" 3.0)`, where AutoCAD 2021 gave 1.0). A variable whose own
+setter checks and writes a text or point in one step (`CLAYER`, `DIMBLK`, `SNAPUNIT`) or that AutoLISP may write though SETVAR may not
+(`TEXTJUSTIFY`) runs `:vlr-sysVarWillChange` after the write when set through `CadEditor.SetVariable` or Remote (earlier builds ran it before
+the write, the callback reading the old value). The
+variables a command changes itself (`CLAYER` by LAYER, `VIEWBACKSTATUS` by ZOOM) fire none.
+
+The events of C# are raised at the same points, whether or not a reactor exists, and a handler of C# runs before the callbacks of
+the reactors for the same event ([Events](plugins.md#events)).
 
 ### When a callback runs
 

@@ -21,6 +21,8 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Shared\DynamicBlockDrawings.cs" Link="DynamicBlockDrawings.cs" />
+        <Compile Include="..\Shared\PlainBlockDrawings.cs" Link="PlainBlockDrawings.cs" />
         <Compile Include="..\Shared\DxfDimensionDrawings.cs" Link="DxfDimensionDrawings.cs" />
         <Compile Include="..\Shared\FakeShareServer.cs" Link="FakeShareServer.cs" />
         <Compile Include="..\Shared\TrueTypeFile.cs" Link="TrueTypeFile.cs" />

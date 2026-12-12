@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
     /// <summary>
-    /// INSERTOBJ and the variables of OLE objects: OLEFRAME (their frames shown and plotted), OLEHIDE (the spaces whose objects
+    /// INSERTOBJ, OLEOPEN, OLERESET and the variables of OLE objects: OLEFRAME (their frames shown and plotted), OLEHIDE (the spaces whose objects
     /// are shown and plotted) and OLEQUALITY (the plot quality a new object takes). INSERTOBJ is AutoCAD's Insert Object
     /// dialog reduced to its Create from File: a bitmap or a PNG is made a static picture, an OLE object that needs no other
     /// application to be drawn, at the upper left of the view; the dialog's Create New, Link and Display as Icon, and the
@@ -19,6 +22,8 @@ namespace OpenCAD2D
         internal static void AddOleTo(CadCommandRegistry registry)
         {
             registry.Add(new CadCommand("INSERTOBJ", InsertObject));
+            registry.Add(new CadCommand("OLEOPEN", OleOpen, true));
+            registry.Add(new CadCommand("OLERESET", OleReset, true));
 
             // Whether the frames of OLE objects are drawn and plotted: none, shown and plotted, shown and left off a plot.
             registry.AddVariable(
@@ -65,6 +70,151 @@ namespace OpenCAD2D
                     .KeptIn(CadVariableStorage.App)
             );
         }
+
+        /// <summary>
+        /// OLEOPEN, the Open of the OLE menu of an OLE object: "Select OLE objects:" (the frames among the objects selected
+        /// before are taken), then the first of them, by handle, is opened in its application, as the window opens a hyperlink's
+        /// file (the request OPENDOCUMENT, which the window answers as it follows a hyperlink to a file). An object embedded has its
+        /// document written to <c>OpenCAD2D\ole\&lt;handle&gt;-&lt;hash&gt;.xlsx</c> (or .docx, .pptx, .xls, .doc, .ppt) in the temporary folder,
+        /// with no mark of the web on it, as AutoCAD's copy has none, and that file opened; a link opens the file it names where that is a
+        /// document (Office, text, PDF, a drawing, a picture) and not a program; where the system cannot open the file the command says
+        /// so, and where no window is there to open it the command says the path. A static picture has no application ("A static picture has
+        /// no application to open it."), and an object that is no document of Excel, Word or PowerPoint cannot be taken out.
+        /// What is changed in the application stays in the copy and is not brought back into the drawing.
+        /// </summary>
+        private static IEnumerable<CadPrompt> OleOpen(CadCommandContext c)
+        {
+            foreach (CadPrompt prompt in c.SelectObjectsOf("Select OLE objects", e => e is DxfOle2Frame))
+            {
+                yield return prompt;
+            }
+
+            List<DxfOle2Frame> frames = OleFramesSelected(c);
+
+            if (frames.Count == 0)
+            {
+                c.Write("No OLE object was selected.");
+                yield break;
+            }
+
+            DxfOle2Frame frame = frames[0];
+
+            if (frames.Count > 1)
+            {
+                c.Write(
+                    frames.Count.ToString(CultureInfo.InvariantCulture)
+                        + " OLE objects are selected: the first, "
+                        + frame.Handle
+                        + ", is opened."
+                );
+            }
+
+            string file = CadOleFrames.DocumentOf(frame, out bool embedded, out string why);
+
+            if (file == null)
+            {
+                c.Write(why);
+                yield break;
+            }
+
+            CadUiRequestEventArgs asked = c.Session.Ask("OPENDOCUMENT", c.Document, file);
+
+            if (asked.Handled && asked.Answer != null)
+            {
+                c.Write("The file " + file + " could not be opened.");
+            }
+            else if (asked.Handled)
+            {
+                c.Write(
+                    "Opening " + file + (embedded ? ". Changes made there are not brought back into the drawing." : ".")
+                );
+            }
+            else
+            {
+                c.Write(
+                    (
+                        embedded
+                            ? "The document of the OLE object " + frame.Handle + " is written to "
+                            : "The OLE object is linked to "
+                    )
+                        + file
+                        + "."
+                );
+            }
+        }
+
+        /// <summary>
+        /// OLERESET, the Reset of the OLE menu: "Select OLE objects:", then each frame among them put back to its size at 100
+        /// percent, which the drawing keeps beside the frame (the width and height it had when it was pasted, the library's
+        /// <c>ScaleWidth</c> and <c>ScaleHeight</c> of 100), its upper left corner kept, one undo step; "2 OLE objects reset."
+        /// counts the frames put back. A frame whose record keeps no such size is as large as it was at 100 percent, and is
+        /// counted. The picture is not turned: the frame is kept upright.
+        /// </summary>
+        private static IEnumerable<CadPrompt> OleReset(CadCommandContext c)
+        {
+            foreach (CadPrompt prompt in c.SelectObjectsOf("Select OLE objects", e => e is DxfOle2Frame))
+            {
+                yield return prompt;
+            }
+
+            List<DxfOle2Frame> frames = OleFramesSelected(c);
+
+            if (frames.Count == 0)
+            {
+                c.Write("No OLE object was selected.");
+                yield break;
+            }
+
+            var planned = frames.Select(f => new CadEditRecord(CadEditRecordKind.Reshaped, f.Handle, "Size")).ToList();
+            int reset = 0;
+
+            CadEditResult result = c.Apply(planned, s =>
+            {
+                foreach (DxfOle2Frame frame in frames)
+                {
+                    DxfRectangle3d was = default;
+
+                    try
+                    {
+                        was = frame.Position3d;
+                        frame.ScaleWidth = 100.0;
+                        frame.ScaleHeight = 100.0;
+                        reset++;
+                    }
+                    catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                    {
+                        // A frame with no corners or no size to scale is left as it was, not half reset: counted only when both are set.
+                        try
+                        {
+                            frame.Position3d = was;
+                        }
+                        catch (Exception back) when (back is InvalidOperationException || back is ArgumentException)
+                        {
+                            // Nothing was changed to put back.
+                        }
+                    }
+                }
+            });
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
+                yield break;
+            }
+
+            c.Write(
+                reset.ToString(CultureInfo.InvariantCulture)
+                    + (reset == 1 ? " OLE object reset." : " OLE objects reset.")
+            );
+        }
+
+        /// <summary>The OLE frames among the objects selected, in the order of their handles.</summary>
+        private static List<DxfOle2Frame> OleFramesSelected(CadCommandContext c) =>
+            c
+                .Selected.Select(h => c.Document.FindEntity(h))
+                .OfType<DxfOle2Frame>()
+                .OrderBy(f => f.Handle, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
         /// <summary>
         /// INSERTOBJ (IO): the window's Open dialog for a bitmap or a PNG, titled Insert Object; with FILEDIA 0, or with no window

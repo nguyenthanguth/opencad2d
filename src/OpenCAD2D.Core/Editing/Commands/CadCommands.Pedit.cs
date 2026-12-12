@@ -759,7 +759,13 @@ namespace OpenCAD2D
                         // which the index of handles is made again for.
                         if (before.IsErased)
                         {
-                            s.Record(new CadEditRecord(CadEditRecordKind.Added, handles[i]) { Space = spaces[i] });
+                            s.Record(
+                                new CadEditRecord(CadEditRecordKind.Added, handles[i])
+                                {
+                                    Space = spaces[i],
+                                    ReplacesObject = true,
+                                }
+                            );
                         }
                     }
                 },
@@ -1532,7 +1538,7 @@ namespace OpenCAD2D
             c.Apply(new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Lightweight") }, s =>
             {
                 new DxfPolyline().ConvertFrom(s.Document.FindEntity(handle), true);
-                s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space });
+                s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space, ReplacesObject = true });
             });
         }
 

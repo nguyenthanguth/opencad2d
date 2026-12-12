@@ -98,11 +98,11 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheOldNamesAreTheSameFunctions()
+        public void TheOldNamesDoWhatTheFunctionsDoAndAreSeparateFunctions()
         {
             LispInterpreter lisp = Loaded();
-            Assert.Equal("T", lisp.Run("(eq variant-value vlax-variant-value)").Output); // AutoCAD 2021: the same functions (a2)
-            Assert.Equal("T", lisp.Run("(eq safearray-value vlax-safearray->list)").Output); // AutoCAD 2021: the same (a2)
+            Assert.Equal("nil", lisp.Run("(eq variant-value vlax-variant-value)").Output); // AutoCAD 2021: nil, separate functions (s2)
+            Assert.Equal("nil", lisp.Run("(eq safearray-value vlax-safearray->list)").Output); // AutoCAD 2021: nil (s2)
             Assert.Equal("4", lisp.Run("(variant-value (vlax-make-variant 4))").Output); // AutoCAD 2021: 4 (a2)
             Assert.Equal(
                 "(1.0 2.0 3.0)",

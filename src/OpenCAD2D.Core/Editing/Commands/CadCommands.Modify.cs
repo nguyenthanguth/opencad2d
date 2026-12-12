@@ -2320,7 +2320,9 @@ namespace OpenCAD2D
                 {
                     s.Record(new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Lightweight"));
                     new DxfPolyline().ConvertFrom(heavy, true);
-                    s.Record(new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space.Name });
+                    s.Record(
+                        new CadEditRecord(CadEditRecordKind.Added, handle) { Space = space.Name, ReplacesObject = true }
+                    );
                 }
             }
         }

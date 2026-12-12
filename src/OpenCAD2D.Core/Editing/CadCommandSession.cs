@@ -216,6 +216,13 @@ namespace OpenCAD2D
                     owner.TryGetTarget(out CadCommandSession live)
                         ? CadCommands.VariableLookup(live)(name)
                         : (fallback ?? (fallback = CadCommands.VariableLookup(document)))(name);
+                Document.ObjectHandlerErrorWriter = line =>
+                {
+                    if (owner.TryGetTarget(out CadCommandSession live))
+                    {
+                        live.WriteEventLine(line);
+                    }
+                };
             }
         }
 
@@ -224,12 +231,15 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Raised when a system variable is changed through SETVAR, a typed variable name, AutoLISP <c>setvar</c>, or
-        /// <see cref="CadEditor.SetVariable"/> (including app-kept variables set over Remote), carrying the variable's name.
+        /// <see cref="CadEditor.SetVariable"/> (including app-kept variables set over Remote), carrying the variable's name, after
+        /// the value is written and after <see cref="SystemVariableChanging"/>. A value the variable refuses raises nothing; a
+        /// handler that throws is written to the command line and does not reach the caller.
         /// </summary>
         public event EventHandler<string> SystemVariableChanged;
 
-        /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
-        internal bool HasSysVarObservers => AddedReactors.Count > 0 || SystemVariableChanged != null;
+        /// <summary>Gets whether any LISP reactor or <see cref="SystemVariableChanging"/> or <see cref="SystemVariableChanged"/> listener observes variable changes.</summary>
+        internal bool HasSysVarObservers =>
+            AddedReactors.Count > 0 || SystemVariableChanged != null || SystemVariableChanging != null;
 
         /// <summary>
         /// Handles supplied by the Hatch Editor ribbon tab so <c>-HATCHEDIT</c> can apply a single-step option (Origin,
@@ -470,7 +480,11 @@ namespace OpenCAD2D
         /// <returns>False, with "Unknown command" in the history, where the registry knows no such command; false, with "Not
         /// allowed in the Block Editor.", for a command that leaves the block while the Block Editor is open (BEDIT, XREF,
         /// LAYOUT, PLOT and the others).</returns>
-        public bool Start(string typed) => Start(typed, null);
+        public bool Start(string typed)
+        {
+            ThrowIfInEventHandler(nameof(Start));
+            return Start(typed, null);
+        }
 
         /// <summary>Starts a command, wrapped in the overrides of a tool of a palette where one is given.</summary>
         private bool Start(string typed, CadTool tool)
@@ -825,6 +839,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the command is null.</exception>
         public bool Start(CadCommand command)
         {
+            ThrowIfInEventHandler(nameof(Start));
+
             if (command == null)
             {
                 throw new ArgumentNullException(nameof(command));
@@ -855,6 +871,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the grips are null.</exception>
         public bool StartGripEdit(IEnumerable<KeyValuePair<string, int>> hotGrips)
         {
+            ThrowIfInEventHandler(nameof(StartGripEdit));
+
             if (hotGrips == null)
             {
                 throw new ArgumentNullException(nameof(hotGrips));
@@ -928,6 +946,8 @@ namespace OpenCAD2D
         /// <returns>False, starting nothing, where a command is running or the grip's menu has no such item or has it grey.</returns>
         public bool StartGripAction(string handle, int gripIndex, CadGripAction action)
         {
+            ThrowIfInEventHandler(nameof(StartGripAction));
+
             if (IsRunning)
             {
                 return false;
@@ -959,6 +979,8 @@ namespace OpenCAD2D
         /// <returns>False where nothing cycled.</returns>
         public bool CycleGripOption()
         {
+            ThrowIfInEventHandler(nameof(CycleGripOption));
+
             if (!IsGripEditing || _cycleHandle == null || _grouped || Prompt == null || Prompt.IsWaiting)
             {
                 return false;
@@ -1087,6 +1109,8 @@ namespace OpenCAD2D
         /// <returns>Whether the prompt took it.</returns>
         public bool Feed(GeoPoint2 point, bool shift, bool control)
         {
+            ThrowIfInEventHandler(nameof(Feed));
+
             if (Prompt == null || Prompt.IsWaiting || !point.IsValid)
             {
                 return false;
@@ -1236,6 +1260,7 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the result is null.</exception>
         public bool Feed(CadSnapResult snapped, bool control)
         {
+            ThrowIfInEventHandler(nameof(Feed));
             _snapFed = snapped ?? throw new ArgumentNullException(nameof(snapped));
 
             try
@@ -1267,6 +1292,8 @@ namespace OpenCAD2D
         /// <returns>Whether it was taken.</returns>
         public bool Feed(string text)
         {
+            ThrowIfInEventHandler(nameof(Feed));
+
             // A command at work for a program takes nothing typed: only Esc ends it.
             if (Prompt != null && Prompt.IsWaiting)
             {
@@ -1685,8 +1712,11 @@ namespace OpenCAD2D
         /// <param name="remove">Whether they are taken out, as a pick or a box with Shift held takes them out.</param>
         /// <returns>Whether the prompt took them.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        public bool FeedSelection(IEnumerable<string> handles, bool remove = false) =>
-            TakeSelection(handles, null, remove, null, false);
+        public bool FeedSelection(IEnumerable<string> handles, bool remove = false)
+        {
+            ThrowIfInEventHandler(nameof(FeedSelection));
+            return TakeSelection(handles, null, remove, null, false);
+        }
 
         /// <summary>
         /// Answers "Select objects:" with the objects a window or crossing box dragged on the canvas took, as
@@ -1699,8 +1729,11 @@ namespace OpenCAD2D
         /// <param name="remove">Whether they are taken out, as a box with Shift held takes them out.</param>
         /// <returns>Whether the prompt took them.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the handles are null.</exception>
-        public bool FeedSelection(IEnumerable<string> handles, DisplayBox window, bool crossing, bool remove = false) =>
-            TakeSelection(handles, null, remove, window, crossing);
+        public bool FeedSelection(IEnumerable<string> handles, DisplayBox window, bool crossing, bool remove = false)
+        {
+            ThrowIfInEventHandler(nameof(FeedSelection));
+            return TakeSelection(handles, null, remove, window, crossing);
+        }
 
         /// <summary>Answers "Select objects:" with objects, a click's point with them where one picked them, or a window's box, or takes them out.</summary>
         private bool TakeSelection(
@@ -1841,6 +1874,8 @@ namespace OpenCAD2D
         /// </summary>
         public void Enter()
         {
+            ThrowIfInEventHandler(nameof(Enter));
+
             // A line of AutoLISP waiting for its closing parenthesis takes the new line into its text.
             if (_lispText != null)
             {
@@ -1915,6 +1950,8 @@ namespace OpenCAD2D
         /// </summary>
         public void Escape()
         {
+            ThrowIfInEventHandler(nameof(Escape));
+
             if (_lispText != null)
             {
                 CancelLisp();

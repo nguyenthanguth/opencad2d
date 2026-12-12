@@ -34,22 +34,22 @@ namespace OpenCAD2D.Lisp
             Define("VLAX-3D-POINT", 1, 3, Point3D);
             Define("VLAX-TMATRIX", 1, 1, TransformMatrix);
 
-            // The old names are the same functions, as AutoCAD 2021 prints them (a2).
-            Intern("VARIANT-VALUE").Value = variantValue;
-            Intern("SAFEARRAY-VALUE").Value = safeArrayList;
-
-            // So are the older names of the rest, which AutoCAD 2021 also has after the load (probe g12): variant, variant-type,
-            // safearray and safearray-get-dim, -get-l-bound, -get-u-bound, -get-element, -put-element and -type. variant and
-            // safearray are the symbols the types print as, which stay lower case.
-            Intern("VARIANT").Value = makeVariant;
-            Intern("VARIANT-TYPE").Value = variantType;
-            Intern("SAFEARRAY").Value = makeSafeArray;
-            Intern("SAFEARRAY-GET-DIM").Value = getDim;
-            Intern("SAFEARRAY-GET-L-BOUND").Value = getLowerBound;
-            Intern("SAFEARRAY-GET-U-BOUND").Value = getUpperBound;
-            Intern("SAFEARRAY-GET-ELEMENT").Value = getElement;
-            Intern("SAFEARRAY-PUT-ELEMENT").Value = putElement;
-            Intern("SAFEARRAY-TYPE").Value = safeArrayType;
+            // The old names do what the vlax- ones do, but each is a SUBR of its own, as AutoCAD 2021 has them (a2, probe s1 of
+            // the SUBR print names): it prints in lower case, (eq variant-type vlax-variant-type) is nil, and so is (eq variant-value
+            // safearray-value). Also the older names of the rest, which AutoCAD 2021 has after the load (probe g12): variant,
+            // variant-type, safearray and safearray-get-dim, -get-l-bound, -get-u-bound, -get-element, -put-element and -type.
+            // variant and safearray are the symbols the types print as, which stay lower case.
+            DefineOldName("VARIANT-VALUE", variantValue);
+            DefineOldName("SAFEARRAY-VALUE", safeArrayList);
+            DefineOldName("VARIANT", makeVariant);
+            DefineOldName("VARIANT-TYPE", variantType);
+            DefineOldName("SAFEARRAY", makeSafeArray);
+            DefineOldName("SAFEARRAY-GET-DIM", getDim);
+            DefineOldName("SAFEARRAY-GET-L-BOUND", getLowerBound);
+            DefineOldName("SAFEARRAY-GET-U-BOUND", getUpperBound);
+            DefineOldName("SAFEARRAY-GET-ELEMENT", getElement);
+            DefineOldName("SAFEARRAY-PUT-ELEMENT", putElement);
+            DefineOldName("SAFEARRAY-TYPE", safeArrayType);
 
             // Ordinary symbols: a routine may set one (a4: (setq vlax-vbDouble 99) changes it).
             Intern("VLAX-VBEMPTY").Value = 0;
@@ -64,6 +64,20 @@ namespace OpenCAD2D.Lisp
             Intern("VLAX-VBVARIANT").Value = 12;
             Intern("VLAX-VBARRAY").Value = 8192;
         }
+
+        /// <summary>
+        /// Defines an old name of a function: a built-in of its own that does what the function does and prints in lower case
+        /// (<c>#&lt;SUBR @... variant-type&gt;</c>), so <c>(eq variant-type vlax-variant-type)</c> is nil as in AutoCAD 2021.
+        /// </summary>
+        /// <param name="name">The name, in upper case.</param>
+        /// <param name="function">The function the name stands for.</param>
+        private void DefineOldName(string name, LispBuiltin function) =>
+            Intern(name).Value = new LispBuiltin(
+                name.ToLowerInvariant(),
+                function.Min,
+                function.Max,
+                function.Implementation
+            );
 
         #region Arguments and values
 

@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -234,6 +236,62 @@ namespace OpenCAD2D.Wpf.UnitTest
                     }
                 }
             });
+        }
+
+        [Fact]
+        public void TheCommentsBoxTakesSeveralLines_AsAutoCadsDoes()
+        {
+            OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    MainViewModel model = Opened(folder, out _, out _);
+                    TextBox comments = null;
+                    model.ShowDrawingProperties = dialog =>
+                    {
+                        var window = new DrawingPropertiesWindow(dialog);
+
+                        try
+                        {
+                            dialog.Tab = "Summary";
+                            Measured(window);
+                            comments = Named<TextBox>(window.Body, "Comments");
+                        }
+                        finally
+                        {
+                            window.Close();
+                        }
+
+                        dialog.Cancel();
+                        return true;
+                    };
+                    model.Execute("DWGPROPS");
+
+                    Assert.NotNull(comments);
+                    Assert.True(comments.AcceptsReturn);
+                    Assert.Equal(TextWrapping.Wrap, comments.TextWrapping);
+                    Assert.False(double.IsNaN(comments.Height));
+                }
+            });
+        }
+
+        private static T Named<T>(DependencyObject root, string name)
+            where T : FrameworkElement
+        {
+            if (root is T found && AutomationProperties.GetName(found) == name)
+            {
+                return found;
+            }
+
+            foreach (object child in LogicalTreeHelper.GetChildren(root))
+            {
+                if (child is DependencyObject node && Named<T>(node, name) is T inner)
+                {
+                    return inner;
+                }
+            }
+
+            return null;
         }
 
         private static void Measured(Window window)

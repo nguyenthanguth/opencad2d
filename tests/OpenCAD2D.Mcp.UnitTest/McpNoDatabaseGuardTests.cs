@@ -188,6 +188,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             insert.AttributeCollection.AppendAttribute(attribute);
             database.ModelSpace.AppendEntity(insert);
 
+            // A dynamic block, SIGN, and an INSERT of it: the tools of dynamic blocks work on it.
+            DynamicBlockDrawings.Sign(out _, database);
+
             // Hatch.
             var hatch = new DxfHatch { Layer = "Geom" };
             hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ANSI31");
@@ -320,6 +323,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["redo"] = 92,
                 // Destructive edits run after reads/adds
                 ["define_block"] = 600,
+                ["define_dynamic_block"] = 606,
                 ["match_properties"] = 601,
                 ["offset"] = 602,
                 ["lengthen"] = 603,
@@ -378,7 +382,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             string polyline = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "LWPOLYLINE" })));
             string circle = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "CIRCLE" })));
             string text = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "TEXT" })));
-            string insert = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "INSERT" })));
+            JsonNode inserts = await harness.CallAsync("query_entities", ("kinds", new[] { "INSERT" }));
+            string insert = HandleAt(inserts);
+            string sign = HandleAt(inserts, 1);
             string dim = HandleAt(await harness.CallAsync("query_entities", ("kinds", new[] { "DIMENSION" })));
             JsonNode viewports = await harness.CallAsync(
                 "query_entities",
@@ -549,6 +555,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["get_attributes"] = () => new (string, object)[] { ("handle", insert) },
                 ["get_block"] = () => new (string, object)[] { ("name", "PART") },
                 ["get_dimensions"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
+                ["get_dynamic_properties"] = () => new (string, object)[] { ("handle", sign) },
                 ["get_entity"] = () => new (string, object)[] { ("handle", viewport) },
                 ["get_texts"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["get_variables"] = () => new (string, object)[] { ("names", new[] { "CLAYER", "LTSCALE" }) },
@@ -628,6 +635,13 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("handles", new[] { line3 }),
                         ("source", "keep"),
                     },
+                ["define_dynamic_block"] = () =>
+                    new (string, object)[]
+                    {
+                        ("block", "NEWBLK"),
+                        ("parameters", JsonNode.Parse("[{\"kind\": \"point\", \"label\": \"Tag\", \"at\": [120, 0]}]")),
+                        ("actions", JsonNode.Parse("[]")),
+                    },
                 ["insert_block_with_attributes"] = () =>
                     new (string, object)[]
                     {
@@ -636,6 +650,9 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("values", new Dictionary<string, string> { ["ID"] = "P2" }),
                     },
                 ["set_attribute"] = () => new (string, object)[] { ("handle", insert), ("tag", "ID"), ("value", "P3") },
+                ["reset_block"] = () => new (string, object)[] { ("handles", new[] { sign }) },
+                ["set_dynamic_property"] = () =>
+                    new (string, object)[] { ("handles", new[] { sign }), ("name", "Visibility1"), ("value", "Tick") },
                 ["set_variable"] = () => new (string, object)[] { ("name", "LTSCALE"), ("value", 1.0) },
 
                 // Edit / Modify / Annotate / Plan / Command / Undo / Snapshot / Document lifecycle
