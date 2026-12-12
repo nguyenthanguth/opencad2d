@@ -77,6 +77,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 "count_entities",
                 "create_layout",
                 "define_block",
+                "define_dynamic_block",
                 "delete_layer",
                 "delete_layout",
                 "describe_kinds",

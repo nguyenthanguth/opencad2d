@@ -70386,6 +70386,14 @@
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Saved(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue})">
             <summary>The text an INSERT saved of a node (its 1), letters read; null where it saved none.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.HighestSavedNode(GeometryHelper.Dxf.DxfBlockTableRecord)">
+            <summary>
+            The highest id of a node that an INSERT of an anonymous block of the block still saves data of, nought for none: a block
+            whose evaluation graph was taken out (every parameter erased in the Block Editor and saved) keeps its anonymous blocks
+            and their INSERTs, which hold the values of the parameters it had by their node's id, so that a graph made anew for it
+            starts above that id and gives the new parameters none of the old numbers.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDynamicProperties.Saved(GeometryHelper.Dxf.DxfBlockReference)">
             <summary>
             The data the INSERT's representation keeps of each node of its dynamic block, by the node's id: the XRECORDs of
