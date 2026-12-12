@@ -252,7 +252,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("ID", registry.Find("ID").Name);
             Assert.Equal("ELLIPSE", registry.Find("EL").Name);
             Assert.Equal("POINT", registry.Find("PO").Name);
-            Assert.Equal("LAYOUT", registry.Find("LO").Name);
+            Assert.Equal("-LAYOUT", registry.Find("LO").Name);
         }
     }
 }

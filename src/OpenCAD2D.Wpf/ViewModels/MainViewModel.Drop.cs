@@ -122,8 +122,14 @@ namespace OpenCAD2D.Wpf
             }
             else if (extension == ".scr")
             {
-                Execute("_SCRIPT");
-                Execute("\"" + full + "\"");
+                // The file is given by the drop, so SCRIPT must not open the Select Script File dialog to ask for it: a
+                // program-fed session answers on the command line, as a Remote client's SCRIPT does.
+                _current.Session.FeedForProgram(() =>
+                {
+                    Execute("_SCRIPT");
+                    Execute("\"" + full + "\"");
+                    return true;
+                });
             }
             else if (Array.IndexOf(RefusedApplicationTypes, extension) >= 0)
             {

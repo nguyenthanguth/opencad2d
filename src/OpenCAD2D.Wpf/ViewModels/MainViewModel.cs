@@ -2724,17 +2724,17 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(PromptTakesSpaces));
             RaiseUndoRedoCommands();
 
+            // The session keeps a command typed as _.ZOOM as .ZOOM, so Enter repeats it as typed: the name is read without them.
+            string lastCommand = WithoutCommandPrefixes(_current.Session.LastCommandName);
+
             // ZOOM and PAN move the view; a view the user moved is no longer refitted to a new canvas size.
-            if (
-                !_current.Session.IsRunning
-                && (_current.Session.LastCommandName == "ZOOM" || _current.Session.LastCommandName == "PAN")
-            )
+            if (!_current.Session.IsRunning && (lastCommand == "ZOOM" || lastCommand == "PAN"))
             {
                 NotifyViewChangedByUser();
             }
 
             // A UCS changed is a change of the drawing, as in AutoCAD, though not a step of undo: the title and the list show it.
-            if (!_current.Session.IsRunning && _current.Session.LastCommandName == "UCS")
+            if (!_current.Session.IsRunning && lastCommand == "UCS")
             {
                 RaiseModified();
             }

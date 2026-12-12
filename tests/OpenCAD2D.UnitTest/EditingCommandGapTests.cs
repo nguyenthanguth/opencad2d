@@ -322,11 +322,14 @@ namespace OpenCAD2D.UnitTest
                 Assert.Single(All<DxfLine>(document.ModelSpace));
                 Assert.Single(All<DxfCircle>(document.ModelSpace));
                 Assert.Contains("Command: CIRCLE", session.History);
-                Assert.Equal("Script stopped at line 9: FOO", session.History.Last());
+                Assert.Equal("Unknown command \"FOO\".  Press F1 for help.", session.History.Last());
                 Assert.False(session.IsRunning);
 
                 Run(session, "SCRIPT", file + ".none");
-                Assert.Equal("Cannot find script file \"" + file + ".none\".", session.History.Last());
+                Assert.Equal(
+                    "\"" + Path.GetFileName(file + ".none.scr") + "\": Can't find file.",
+                    session.History.Last()
+                );
             }
             finally
             {

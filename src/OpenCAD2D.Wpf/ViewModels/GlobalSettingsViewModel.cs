@@ -750,6 +750,7 @@ namespace OpenCAD2D.Wpf
             ["DCRADIUS"] = "Constrain the radius of a circle or arc",
             ["DCVERTICAL"] = "Constrain a vertical distance",
             ["DELCONSTRAINT"] = "Remove the constraints of objects",
+            ["DELAY"] = "Pause a script for a time in milliseconds",
             ["DIMCONSTRAINT"] = "Make a dimensional constraint",
             ["GCCOINCIDENT"] = "Constrain two points to one place",
             ["GCCOLLINEAR"] = "Constrain lines to one line",
@@ -933,6 +934,7 @@ namespace OpenCAD2D.Wpf
             ["QUIT"] = "Close the program",
             ["RAY"] = "Draw a line infinite one way",
             ["RECOVER"] = "Open a damaged drawing and repair it",
+            ["REDEFINE"] = "Restore a command disabled by UNDEFINE",
             ["REDRAW"] = "Refresh the view",
             ["REDRAWALL"] = "Refresh every view",
             ["-REFEDIT"] = "Edit a block reference in place, typed",
@@ -941,11 +943,14 @@ namespace OpenCAD2D.Wpf
             ["REFSET"] = "Add objects to the working set or take them out",
             ["REGENALL"] = "Regenerate every view",
             ["REGION"] = "Make regions from closed loops",
+            ["REINIT"] = "Re-initialize command aliases from acad.pgp",
             ["RENAME"] = "Rename named objects",
             ["RESETBLOCK"] = "Reset dynamic blocks to their defaults",
+            ["RESUME"] = "Continue a script paused after an error",
             ["REVCLOUD"] = "Draw a revision cloud",
             ["REVCLOUDPROPERTIES"] = "Change the arc length of revision clouds",
             ["RIBBONCLOSE"] = "Hide the ribbon",
+            ["RSCRIPT"] = "Run the current or last script again",
             ["SAVE"] = "Save the drawing under a file name",
             ["SAVEAS"] = "Save the drawing under a new name or version",
             ["SAVEALL"] = "Save every drawing with changes",
@@ -1008,6 +1013,7 @@ namespace OpenCAD2D.Wpf
             ["UCS"] = "Set the user coordinate system",
             ["UCSICON"] = "Show and place the UCS icon",
             ["UCSMAN"] = "UCS manager",
+            ["UNDEFINE"] = "Disable a built-in command or variable",
             ["UNDO"] = "Undo steps, marks and groups",
             ["UNGROUP"] = "Break a group up",
             ["UNION"] = "Join regions into one",
@@ -2033,48 +2039,8 @@ namespace OpenCAD2D.Wpf
         /// (<c>NOTEPAD, START NOTEPAD, 1,*File to edit: ,</c>) is passed over. A line that is none of these, as an alias with a
         /// space or a command with no star, is counted in <paramref name="unread"/>.
         /// </summary>
-        internal static List<KeyValuePair<string, string>> ReadPgp(IEnumerable<string> lines, out int unread)
-        {
-            var aliases = new List<KeyValuePair<string, string>>();
-            unread = 0;
-
-            foreach (string line in lines)
-            {
-                int semicolon = line.IndexOf(';');
-                string text = (semicolon < 0 ? line : line.Substring(0, semicolon)).Trim();
-
-                if (text.Length == 0)
-                {
-                    continue;
-                }
-
-                string[] fields = text.Split(',');
-
-                if (fields.Skip(2).Any(f => f.Trim().Length > 0))
-                {
-                    continue;
-                }
-
-                string alias = fields[0].Trim();
-                string command = fields.Length > 1 ? fields[1].Trim() : string.Empty;
-
-                if (
-                    alias.Length == 0
-                    || !command.StartsWith("*", StringComparison.Ordinal)
-                    || alias.Any(char.IsWhiteSpace)
-                    || (command = command.Substring(1).Trim()).Length == 0
-                    || command.Any(char.IsWhiteSpace)
-                )
-                {
-                    unread++;
-                    continue;
-                }
-
-                aliases.Add(new KeyValuePair<string, string>(alias.ToUpperInvariant(), command.ToUpperInvariant()));
-            }
-
-            return aliases;
-        }
+        internal static List<KeyValuePair<string, string>> ReadPgp(IEnumerable<string> lines, out int unread) =>
+            CadShortcuts.ReadPgp(lines, out unread);
 
         private static string Count(int count, string one, string many) =>
             count.ToString(CultureInfo.InvariantCulture) + " " + (count == 1 ? one : many);

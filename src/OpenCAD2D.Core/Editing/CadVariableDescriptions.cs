@@ -37,6 +37,8 @@ namespace OpenCAD2D
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",
             ["FILEDIA"] = "1 opens a file dialog to ask for a file name, 0 asks for the name on the command line.",
+            ["RE-INIT"] =
+                "Re-initializes settings by bit flag (0 to 31, reads back as 0): bit 16 reloads command aliases from acad.pgp.",
             ["NOMUTT"] = "1 silences the messages commands write while a routine runs; 0 writes them.",
             ["MENUECHO"] = "What a menu macro echoes to the command line, as a sum of bits. Kept as AutoCAD keeps it.",
             ["HIGHLIGHT"] = "1 shows the objects you select highlighted, 0 shows them plain.",

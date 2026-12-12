@@ -65,6 +65,7 @@ namespace OpenCAD2D
             "-INPUTSEARCHOPTIONS",
             "TEXTSCR",
             "SCRIPT",
+            "RESUME",
             "HELP",
         };
 
@@ -140,13 +141,21 @@ namespace OpenCAD2D
             }
 
             // The _ and . that menus and routines put in front of the name (<c>'_.ZOOM</c>) are taken off, as for any typed name.
-            string named = WithoutPrefixes(typed.Substring(1));
+            string named = StripPrefixes(typed.Substring(1), out bool forceBuiltIn);
             CadCommand command = Registry.Find(named);
+
+            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
+            {
+                command = null;
+            }
 
             // A variable's name is a transparent command of its own: it asks its new value, in SETVAR's words.
             if (command == null && Registry.FindVariable(named) is CadSystemVariable variable)
             {
-                command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
+                if (forceBuiltIn || !IsUndefined(variable.Name))
+                {
+                    command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
+                }
             }
             else if (
                 command != null

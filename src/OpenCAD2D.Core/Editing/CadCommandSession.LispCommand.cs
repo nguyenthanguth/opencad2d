@@ -390,14 +390,29 @@ namespace OpenCAD2D
         /// <returns>The command; null where there is none.</returns>
         private CadCommand LispCommandNamed(string given)
         {
-            string name = WithoutPrefixes(given);
-            name = WithoutApostrophe(name) ?? name;
-            name = WithoutPrefixes(name);
+            string name = StripPrefixes(given, out bool forceBuiltIn);
+            string afterQuote = WithoutApostrophe(name);
+
+            if (afterQuote != null)
+            {
+                StripPrefixes(name.Substring(1), out bool dotAfterQuote);
+                forceBuiltIn |= dotAfterQuote;
+                name = afterQuote;
+            }
+
             CadCommand command = Registry.FindByName(name) ?? Registry.Find(name);
+
+            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
+            {
+                command = null;
+            }
 
             if (command == null && Registry.FindVariable(name) is CadSystemVariable variable)
             {
-                command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
+                if (forceBuiltIn || !IsUndefined(variable.Name))
+                {
+                    command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
+                }
             }
 
             return command;

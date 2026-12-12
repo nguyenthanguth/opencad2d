@@ -138,7 +138,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Database.LayerTable.Has("AA"));
             Assert.False(document.Database.LayerTable.Has("AA BB"));
-            Assert.Equal("Script stopped at line 1: -LAYER N AA BB", session.History.Last());
+            Assert.Equal("Invalid option keyword.", session.History.Last());
         }
 
         [Fact]
@@ -148,7 +148,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(document.Database.LayerTable.Has("AA"));
             Assert.True(document.Database.LayerTable.Has("BB"));
-            Assert.DoesNotContain(session.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(session.IsRunning);
+            Assert.False(session.QueueResumeScript());
         }
 
         [Fact]
@@ -161,7 +162,8 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("AA", document.Database.Clayer);
             Assert.Equal("mm and more", session.Registry.FindVariable("DIMPOST").ValueForLisp(session));
-            Assert.DoesNotContain(session.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(session.IsRunning);
+            Assert.False(session.QueueResumeScript());
         }
 
         [Fact]
@@ -173,7 +175,8 @@ namespace OpenCAD2D.UnitTest
             );
 
             Assert.Equal("Two or three words", document.Database.LayerTable["AA"].Description);
-            Assert.DoesNotContain(session.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(session.IsRunning);
+            Assert.False(session.QueueResumeScript());
         }
 
         [Fact]
@@ -414,7 +417,8 @@ namespace OpenCAD2D.UnitTest
                 "LINE 0,0 2,0 \n-BLOCK B1 0,0 L \n-INSERT B1 5,5 1 1 0\nLINE 0,0 3,0 \n-BLOCK \"Spaced Scr\" 0,0 L \n-INSERT \"Spaced Scr\" 15,15 1 1 0\n",
                 out CadCommandSession scriptSession
             );
-            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(scriptSession.IsRunning);
+            Assert.False(scriptSession.QueueResumeScript());
             Assert.True(scripted.Database.BlockTable.Has("B1"));
             Assert.True(scripted.Database.BlockTable.Has("Spaced Scr"));
             Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
@@ -531,7 +535,8 @@ namespace OpenCAD2D.UnitTest
                 "LINE 0,0 2,0 \n-BLOCK B1 0,0 L \nMINSERT B1 5,5 1 1 0 1 1\n",
                 out CadCommandSession scriptSession
             );
-            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(scriptSession.IsRunning);
+            Assert.False(scriptSession.QueueResumeScript());
             Assert.Contains(All<DxfBlockReference>(scripted.ModelSpace), r =>
                 r.Name == "B1" && Math.Abs(r.Position.X - 5.0) < 1e-6 && Math.Abs(r.Position.Y - 5.0) < 1e-6
             );
@@ -547,7 +552,8 @@ namespace OpenCAD2D.UnitTest
                 "LINE 0,0 5,0 \n-BLOCK AB 0,0 L \n(setq blk \"AB\")\n-INSERT (strcat \"A\" \"B\") 5,5 1 1 0\n-INSERT !blk 7,7 1 1 0\nLINE 0,0 6,0 \n-BLOCK (strcat \"X\" \"Y\") 0,0 L \n",
                 out CadCommandSession scriptSession
             );
-            Assert.DoesNotContain(scriptSession.History, h => h.StartsWith("Script stopped", StringComparison.Ordinal));
+            Assert.False(scriptSession.IsRunning);
+            Assert.False(scriptSession.QueueResumeScript());
             Assert.True(scripted.Database.BlockTable.Has("XY"));
             DxfBlockReference[] inserts = All<DxfBlockReference>(scripted.ModelSpace)
                 .Where(r => r.Name == "AB")

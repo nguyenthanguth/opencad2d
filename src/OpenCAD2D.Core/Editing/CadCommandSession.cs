@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -160,7 +162,27 @@ namespace OpenCAD2D
         private int _cycleAt;
         private bool _grouped;
         private List<string> _script;
+        private bool _scriptIsResume;
+        private List<string> _pausedScript;
+        private List<string> _lastScriptLines;
+        private string _lastScriptPath;
+        private bool _scriptStepRefused;
+        private bool _watchingStartRefusal;
+        private bool _startRefused;
+        private readonly HashSet<string> _undefined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _feedingTypedLine;
+
+        /// <summary>Gets or sets the delay handler used by <c>DELAY</c> (defaults to <see cref="Thread.Sleep(int)"/>).</summary>
+        internal Action<int> DelayAction { get; set; } = Thread.Sleep;
+
+        /// <summary>Pauses for <paramref name="milliseconds"/> for the <c>DELAY</c> command.</summary>
+        internal void WaitDelay(int milliseconds) => DelayAction?.Invoke(milliseconds);
+
+        /// <summary>Gets whether an AutoLISP <c>command</c>/<c>vl-cmdf</c> call is currently feeding input.</summary>
+        internal bool IsLispFeeding => _lispFeeding;
+
+        /// <summary>Gets whether a programmatic caller (Remote/MCP/tool) is currently feeding input.</summary>
+        internal bool IsProgramFeeding => _programFeeding;
 
         // MULTIPLE: the command it repeats until Esc, and whether the run of it now going has asked anything (a command that
         // ends without one is not started again).
@@ -460,32 +482,36 @@ namespace OpenCAD2D
 
             EscapeAll();
 
-            string name = (typed ?? string.Empty).Trim();
-            Write("Command: " + name);
+            string raw = (typed ?? string.Empty).Trim();
+            Write("Command: " + raw);
 
-            // The _ and . in front of a name, which AutoCAD takes off to find the command: _REGEN, .U and _.-BLOCK are REGEN, U and
-            // -BLOCK, and an unknown one is refused without them.
-            name = WithoutPrefixes(name);
+            bool apostrophe = raw.Length > 1 && raw[0] == '\'';
+            string afterQuote = apostrophe ? raw.Substring(1) : raw;
 
-            // 'PAN and 'ZOOM at the Command prompt are PAN and ZOOM.
-            name = WithoutApostrophe(name) ?? name;
+            // The _ (global/English) and . (built-in bypass of UNDEFINE) in front of a name: _REGEN, .U and _.-BLOCK
+            // are REGEN, U and -BLOCK, and an unknown one is refused without them.
+            string name = StripPrefixes(afterQuote, out bool forceBuiltIn);
 
-            // The names of the commands come first, then the c: commands of AutoLISP, then the aliases.
-            CadCommand command = Registry.FindByName(name);
+            CadCommand command = ResolveCommand(
+                name,
+                forceBuiltIn,
+                apostrophe,
+                out bool runLispCommand,
+                out bool cannotBeTransparent
+            );
+
+            if (cannotBeTransparent)
+            {
+                Write(CannotInvokeTransparently);
+                Changed();
+                return false;
+            }
 
             // A c: command is the evaluation of its function, not a command with prompts: it runs here and asks as it goes.
-            if (command == null && _lisp != null && _lisp.IsCommand(name))
+            if (runLispCommand)
             {
                 StartLispCommand(name);
                 return true;
-            }
-
-            command = command ?? Registry.Find(name);
-
-            // A system variable's name typed alone asks its new value, as SETVAR does, where no command has the name.
-            if (command == null && Registry.FindVariable(name) is CadSystemVariable variable)
-            {
-                command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
             }
 
             if (command == null)
@@ -526,21 +552,200 @@ namespace OpenCAD2D
                 return false;
             }
 
-            LastCommandName = command.Name;
-            Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command));
+            string previousLast = LastCommandName;
+            string candidateLast = forceBuiltIn ? "." + command.Name : command.Name;
+            LastCommandName = candidateLast;
+
+            bool wasWatchingStart = _watchingStartRefusal;
+            bool wasStartRefused = _startRefused;
+            _watchingStartRefusal = true;
+            _startRefused = false;
+
+            try
+            {
+                Run(tool == null ? command : CadToolRun.Wrap(command, tool), PreSelectedFor(command));
+            }
+            finally
+            {
+                bool startRefused = _startRefused;
+                _watchingStartRefusal = wasWatchingStart;
+                _startRefused = wasStartRefused;
+
+                // Commands refused on startup (such as MSPACE/PSPACE/VPSCALE/MVIEW/VPCLIP in the Model tab) must not
+                // overwrite the last command repeated by Enter, matching AutoCAD 2021.
+                if (
+                    startRefused
+                    && Current == null
+                    && string.Equals(LastCommandName, candidateLast, StringComparison.Ordinal)
+                )
+                {
+                    LastCommandName = previousLast;
+                }
+            }
+
             return true;
         }
 
-        /// <summary>A command name without the <c>_</c> (the international prefix) and <c>.</c> (the one that bypasses UNDEFINE) in front of it: <c>_.LINE</c> is <c>LINE</c>.</summary>
-        private static string WithoutPrefixes(string name)
+        /// <summary>
+        /// Strips leading <c>_</c> (global/English) and <c>.</c> (built-in bypass of UNDEFINE) prefixes from a command name,
+        /// reporting whether a <c>.</c> prefix was present: <c>_.LINE</c> returns <c>LINE</c> with <paramref name="forceBuiltIn"/> true.
+        /// </summary>
+        internal static string StripPrefixes(string name, out bool forceBuiltIn)
         {
+            forceBuiltIn = false;
+
             while (name.Length > 1 && (name[0] == '_' || name[0] == '.'))
             {
+                if (name[0] == '.')
+                {
+                    forceBuiltIn = true;
+                }
+
                 name = name.Substring(1);
             }
 
             return name;
         }
+
+        /// <summary>A command name without the <c>_</c> (the international prefix) and <c>.</c> (the one that bypasses UNDEFINE) in front of it: <c>_.LINE</c> is <c>LINE</c>.</summary>
+        private static string WithoutPrefixes(string name) => StripPrefixes(name, out _);
+
+        /// <summary>Marks a built-in command or system variable name undefined in this session (bypassed only with a leading dot).</summary>
+        internal void Undefine(string name) => _undefined.Add(name);
+
+        /// <summary>Restores a previously undefined built-in command or system variable name in this session.</summary>
+        internal void Redefine(string name) => _undefined.Remove(name);
+
+        /// <summary>Gets whether the named built-in command or system variable is currently undefined in this session.</summary>
+        internal bool IsUndefined(string name) => !string.IsNullOrEmpty(name) && _undefined.Contains(name);
+
+        /// <summary>
+        /// Resolves a prefix-stripped command name against built-in commands, AutoLISP <c>c:</c> commands, aliases and system
+        /// variables, respecting <c>UNDEFINE</c> unless <paramref name="forceBuiltIn"/> is set (leading <c>.</c>) and transparent
+        /// restrictions when invoked with a leading apostrophe at the idle <c>Command:</c> prompt.
+        /// </summary>
+        private CadCommand ResolveCommand(
+            string name,
+            bool forceBuiltIn,
+            bool apostrophe,
+            out bool runLispCommand,
+            out bool cannotBeTransparent
+        )
+        {
+            runLispCommand = false;
+            cannotBeTransparent = false;
+
+            CadCommand command = Registry.FindByName(name);
+
+            if (command != null && !forceBuiltIn && IsUndefined(command.Name))
+            {
+                command = null;
+            }
+
+            if (apostrophe)
+            {
+                if (command != null)
+                {
+                    if (IsTransparentName(Registry, name))
+                    {
+                        return command;
+                    }
+
+                    if (!forceBuiltIn && _lisp != null && _lisp.IsCommand(name))
+                    {
+                        runLispCommand = true;
+                        return null;
+                    }
+
+                    cannotBeTransparent = true;
+                    return null;
+                }
+
+                if (_lisp != null && _lisp.IsCommand(name))
+                {
+                    runLispCommand = true;
+                    return null;
+                }
+
+                CadCommand byAlias = Registry.Find(name);
+
+                if (
+                    byAlias != null
+                    && (forceBuiltIn || !IsUndefined(byAlias.Name))
+                    && IsTransparentName(Registry, name)
+                )
+                {
+                    return byAlias;
+                }
+
+                CadSystemVariable transparentVariable = Registry.FindVariable(name);
+
+                if (transparentVariable != null && (forceBuiltIn || !IsUndefined(transparentVariable.Name)))
+                {
+                    return new CadCommand(transparentVariable.Name, c =>
+                        CadCommands.TypedVariable(c, transparentVariable)
+                    );
+                }
+
+                return null;
+            }
+
+            if (command == null && _lisp != null && _lisp.IsCommand(name))
+            {
+                runLispCommand = true;
+                return null;
+            }
+
+            if (command == null)
+            {
+                CadCommand byAlias = Registry.Find(name);
+
+                if (byAlias != null && (forceBuiltIn || !IsUndefined(byAlias.Name)))
+                {
+                    command = byAlias;
+                }
+            }
+
+            // A system variable's name typed alone asks its new value, as SETVAR does, where no command has the name.
+            if (command == null && Registry.FindVariable(name) is CadSystemVariable variable)
+            {
+                if (forceBuiltIn || !IsUndefined(variable.Name))
+                {
+                    command = new CadCommand(variable.Name, c => CadCommands.TypedVariable(c, variable));
+                }
+            }
+
+            return command;
+        }
+
+        /// <summary>
+        /// Checks whether <paramref name="typed"/> resolves to a runnable command, alias, variable or LISP <c>c:</c> command
+        /// (respecting <c>UNDEFINE</c> and <c>_</c>/<c>.</c> prefixes), formatting AutoCAD's upper-cased prefix-free
+        /// <c>Unknown command</c> line in <paramref name="unknownMessage"/> when it does not.
+        /// </summary>
+        internal bool IsKnownCommand(string typed, out string unknownMessage)
+        {
+            string trimmed = (typed ?? string.Empty).Trim();
+            string name = StripPrefixes(trimmed, out bool forceBuiltIn);
+            CadCommand command = ResolveCommand(name, forceBuiltIn, false, out bool runLispCommand, out _);
+
+            if (command != null || runLispCommand)
+            {
+                unknownMessage = null;
+                return true;
+            }
+
+            unknownMessage = string.Format(CultureInfo.InvariantCulture, Unknown, name.ToUpperInvariant());
+            return false;
+        }
+
+        private static bool IsStartRefusal(string line) =>
+            !string.IsNullOrEmpty(line)
+            && line.StartsWith("** ", StringComparison.Ordinal)
+            && (
+                line.IndexOf("not allowed", StringComparison.OrdinalIgnoreCase) >= 0
+                || line.IndexOf("only valid", StringComparison.OrdinalIgnoreCase) >= 0
+            );
 
         /// <summary>Whether a command started now takes no selection made before it: set by <see cref="WithoutPreSelection{T}"/>.</summary>
         private bool _ignoreSelection;
@@ -1746,6 +1951,11 @@ namespace OpenCAD2D
         {
             NotePossibleRefusal(line);
 
+            if (_watchingStartRefusal && IsStartRefusal(line))
+            {
+                _startRefused = true;
+            }
+
             // A value set for a window (SetVariableFromText) takes the lines the command writes as its answer.
             if (_captured != null)
             {
@@ -2765,7 +2975,7 @@ namespace OpenCAD2D
             PendingRecent pending = TakePendingRecent();
             bool wasWatching = _watchingRefusal;
             bool wasRefused = _stepRefused;
-            _watchingRefusal = pending != null;
+            _watchingRefusal = pending != null || _scriptFeeding;
             _stepRefused = false;
             bool more;
             bool refused = false;
@@ -2791,6 +3001,11 @@ namespace OpenCAD2D
                 refused = _stepRefused;
                 _watchingRefusal = wasWatching;
                 _stepRefused = wasRefused;
+
+                if (_scriptFeeding && refused)
+                {
+                    _scriptStepRefused = true;
+                }
             }
 
             if (pending != null && !refused)
@@ -3014,19 +3229,70 @@ namespace OpenCAD2D
         internal bool IsScriptRunning => _scriptFeeding;
 
         /// <summary>Keeps the lines of a script for the end of the SCRIPT that read them, which feeds them then.</summary>
-        internal void QueueScript(List<string> lines) => _script = lines;
+        internal void QueueScript(List<string> lines, string filePath = null)
+        {
+            _script = lines;
+            _scriptIsResume = false;
+            _pausedScript = null;
+            _lastScriptLines = new List<string>(lines);
+            _lastScriptPath = filePath;
+        }
 
         /// <summary>
-        /// Feeds the lines SCRIPT kept (<see cref="QueueScript"/>) where it ended completed; any other end drops them. Where SCRIPT
-        /// ran inside another command the lines go to the prompt that command is back at. A SCRIPT that ends while a script is
-        /// being read replaces it, as AutoCAD's does: the lines of the one running that are left are not read, and the new one is
-        /// read by the loop below, not from inside the line that called it, so that a script that calls itself nests no deeper
-        /// each time. A chain of more than <see cref="ScriptChainLimit"/> scripts is stopped, with a message.
+        /// Queues the current or most recently run script to restart from line 1 for <c>RSCRIPT</c>; returns false when no
+        /// script has run yet in this session.
+        /// </summary>
+        internal bool QueueRepeatScript()
+        {
+            if (_lastScriptLines == null)
+            {
+                return false;
+            }
+
+            // The file is read again, as SCRIPT reads it, so an edit made to it between the two runs is seen.
+            string[] read = string.IsNullOrEmpty(_lastScriptPath)
+                ? null
+                : CadCommands.ReadScriptLines(Document, _lastScriptPath, out _);
+            List<string> lines = read == null ? null : new List<string>(read);
+
+            if (lines != null)
+            {
+                _lastScriptLines = new List<string>(lines);
+            }
+
+            _script = lines ?? new List<string>(_lastScriptLines);
+            _scriptIsResume = false;
+            _pausedScript = null;
+            return true;
+        }
+
+        /// <summary>Queues the remaining lines of a paused script for <c>RESUME</c> / <c>'RESUME</c>; returns false when none is paused.</summary>
+        internal bool QueueResumeScript()
+        {
+            if (_pausedScript == null || _pausedScript.Count == 0)
+            {
+                return false;
+            }
+
+            _script = _pausedScript;
+            _pausedScript = null;
+            _scriptIsResume = true;
+            return true;
+        }
+
+        /// <summary>
+        /// Feeds the lines SCRIPT, RSCRIPT or RESUME kept once that command ends completed; any other end drops them. Where
+        /// SCRIPT or 'RESUME ran inside another command the lines go to the prompt that command is back at. A SCRIPT or RSCRIPT
+        /// that ends while a script is being read replaces it, as AutoCAD's does: the lines of the one running that are left are
+        /// not read, and the new one is read by the loop below, not from inside the line that called it, so that a script that
+        /// calls itself nests no deeper each time. A chain of more than <see cref="ScriptChainLimit"/> scripts is stopped, with a message.
         /// </summary>
         private void RunQueuedScript(CadCommandOutcome outcome)
         {
             List<string> script = _script;
+            bool isResume = _scriptIsResume;
             _script = null;
+            _scriptIsResume = false;
 
             if (script == null || outcome != CadCommandOutcome.Completed)
             {
@@ -3035,7 +3301,11 @@ namespace OpenCAD2D
 
             if (_scriptFeeding)
             {
-                _scriptNext = script;
+                if (!isResume)
+                {
+                    _scriptNext = script;
+                }
+
                 return;
             }
 
@@ -3079,8 +3349,8 @@ namespace OpenCAD2D
         /// Feeds each line of a script as AutoCAD reads it: a space (or tab) and the end of a line are each Enter, so the words
         /// of a line are typed one after another and an empty one, from a trailing space, two spaces or a blank line, is Enter;
         /// where the prompt takes text, or a form of AutoLISP is open, the rest of the line is one word with its spaces. A line
-        /// whose first character is a semicolon is passed over as a comment. It stops at the first word refused, with the number
-        /// of its line in the file.
+        /// whose first character is a semicolon is passed over as a comment. On the first word refused, it pauses silently (as
+        /// AutoCAD 2021 does) and saves the remaining tokens and lines for <c>RESUME</c> / <c>'RESUME</c>.
         /// </summary>
         private void RunScript(List<string> lines)
         {
@@ -3091,18 +3361,25 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (!FeedScriptLine(lines[i], false))
+                if (!FeedScriptLine(lines[i], false, out string remainder))
                 {
-                    Write(
-                        "Script stopped at line "
-                            + (i + 1).ToString(CultureInfo.InvariantCulture)
-                            + ": "
-                            + lines[i].Trim()
-                    );
+                    var paused = new List<string>();
+
+                    if (!string.IsNullOrEmpty(remainder))
+                    {
+                        paused.Add(remainder);
+                    }
+
+                    for (int j = i + 1; j < lines.Count; j++)
+                    {
+                        paused.Add(lines[j]);
+                    }
+
+                    _pausedScript = paused.Count > 0 ? paused : null;
                     return;
                 }
 
-                // A SCRIPT inside this script took its place: what is left of it is not read.
+                // A SCRIPT or RSCRIPT inside this script took its place: what is left of it is not read.
                 if (_scriptNext != null)
                 {
                     return;
@@ -3197,8 +3474,11 @@ namespace OpenCAD2D
             }
         }
 
-        private bool FeedScriptLine(string line, bool asTyped)
+        private bool FeedScriptLine(string line, bool asTyped) => FeedScriptLine(line, asTyped, out _);
+
+        private bool FeedScriptLine(string line, bool asTyped, out string remainder)
         {
+            remainder = null;
             bool wasTyped = _feedingTypedLine;
             _feedingTypedLine = asTyped;
 
@@ -3211,12 +3491,23 @@ namespace OpenCAD2D
                 {
                     string rest = line.Substring(at);
                     int length = ScriptWordLength(rest, asTyped);
+                    _scriptStepRefused = false;
 
                     // As typed, a blank between words is not an Enter, and a word refused leaves the rest to be fed.
-                    if (!(asTyped && length == 0) && !FeedTyped(rest.Substring(0, length)))
+                    bool accepted = (asTyped && length == 0) || FeedTyped(rest.Substring(0, length));
+
+                    if (!accepted || (!asTyped && _scriptStepRefused))
                     {
                         if (!asTyped)
                         {
+                            int next = at + length;
+
+                            if (next < line.Length && (line[next] == ' ' || line[next] == '\t'))
+                            {
+                                next++;
+                            }
+
+                            remainder = next < line.Length ? line.Substring(next) : null;
                             return false;
                         }
 

@@ -466,7 +466,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("-LAYOUT", CadShortcuts.Default.Aliases["-LO"]);
             Assert.Equal("-LAYOUT", CadCommandRegistry.CreateDefault().Find("-LO").Name);
-            Assert.Equal("LAYOUT", CadCommandRegistry.CreateDefault().Find("LO").Name);
+            Assert.Equal("-LAYOUT", CadCommandRegistry.CreateDefault().Find("LO").Name);
         }
 
         [Fact]
