@@ -278,6 +278,22 @@ namespace OpenCAD2D
 
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "RE-INIT",
+                    false,
+                    0,
+                    31,
+                    _ => 0,
+                    (c, v) =>
+                    {
+                        if ((v & 16) != 0)
+                        {
+                            ReloadPgp(c);
+                        }
+                    }
+                )
+            );
             registry.AddVariable(KeptWhole("EXPERT", 0, 5, "expert", 0));
             registry.AddVariable(KeptWhole("HIGHLIGHT", 0, 1, "highlight", 1));
             registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5).KeptIn(CadVariableStorage.App));

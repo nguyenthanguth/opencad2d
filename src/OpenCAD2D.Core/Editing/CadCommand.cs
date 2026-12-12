@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -140,7 +141,7 @@ namespace OpenCAD2D
                     ["PS"] = "PSPACE",
                     ["EL"] = "ELLIPSE",
                     ["PO"] = "POINT",
-                    ["LO"] = "LAYOUT",
+                    ["LO"] = "-LAYOUT",
                     ["DI"] = "DIST",
                     ["AA"] = "AREA",
                     ["LI"] = "LIST",
@@ -345,6 +346,26 @@ namespace OpenCAD2D
                     ["POFF"] = "HIDEPALETTES",
                     ["PON"] = "SHOWPALETTES",
                     ["EXIT"] = "QUIT",
+                    ["3DMIRROR"] = "MIRROR3D",
+                    ["3P"] = "3DPOLY",
+                    ["AC"] = "BACTION",
+                    ["BVS"] = "BVSTATE",
+                    ["CBAR"] = "CONSTRAINTBAR",
+                    ["CL"] = "CENTERLINE",
+                    ["CM"] = "CENTERMARK",
+                    ["CONTENT"] = "ADCENTER",
+                    ["CSETTINGS"] = "CONSTRAINTSETTINGS",
+                    ["DCON"] = "DIMCONSTRAINT",
+                    ["DELCON"] = "DELCONSTRAINT",
+                    ["DL"] = "DATALINK",
+                    ["DLU"] = "DATALINKUPDATE",
+                    ["DX"] = "DATAEXTRACTION",
+                    ["GCON"] = "GEOMCONSTRAINT",
+                    ["PAR"] = "PARAMETERS",
+                    ["-PAR"] = "-PARAMETERS",
+                    ["PARAM"] = "BPARAMETER",
+                    ["SAVEURL"] = "SAVE",
+                    ["SSM"] = "SHEETSET",
                 },
                 new Dictionary<string, string>
                 {
@@ -395,6 +416,55 @@ namespace OpenCAD2D
             }
 
             return sorted;
+        }
+
+        /// <summary>
+        /// The aliases of the lines of a .pgp file, in their order, as AutoCAD reads them: <c>ALIAS, *COMMAND</c>, written in
+        /// capitals, a hyphen kept (<c>-LA, *-LAYER</c>); a semicolon starts a comment, and a blank line or an external command
+        /// (<c>NOTEPAD, START NOTEPAD, 1,*File to edit: ,</c>) is passed over. A line that is none of these, as an alias with a
+        /// space or a command with no star, is counted in <paramref name="unread"/>.
+        /// </summary>
+        internal static List<KeyValuePair<string, string>> ReadPgp(IEnumerable<string> lines, out int unread)
+        {
+            var aliases = new List<KeyValuePair<string, string>>();
+            unread = 0;
+
+            foreach (string line in lines)
+            {
+                int semicolon = line.IndexOf(';');
+                string text = (semicolon < 0 ? line : line.Substring(0, semicolon)).Trim();
+
+                if (text.Length == 0)
+                {
+                    continue;
+                }
+
+                string[] fields = text.Split(',');
+
+                if (fields.Skip(2).Any(f => f.Trim().Length > 0))
+                {
+                    continue;
+                }
+
+                string alias = fields[0].Trim();
+                string command = fields.Length > 1 ? fields[1].Trim() : string.Empty;
+
+                if (
+                    alias.Length == 0
+                    || !command.StartsWith("*", StringComparison.Ordinal)
+                    || alias.Any(char.IsWhiteSpace)
+                    || (command = command.Substring(1).Trim()).Length == 0
+                    || command.Any(char.IsWhiteSpace)
+                )
+                {
+                    unread++;
+                    continue;
+                }
+
+                aliases.Add(new KeyValuePair<string, string>(alias.ToUpperInvariant(), command.ToUpperInvariant()));
+            }
+
+            return aliases;
         }
     }
 
@@ -527,6 +597,14 @@ namespace OpenCAD2D
                 ? variable
                 : null;
         }
+
+        /// <summary>Finds the system variable a typed text names directly, without checking aliases (used by UNDEFINE and REDEFINE).</summary>
+        /// <param name="typed">The variable name typed.</param>
+        /// <returns>The variable, or null.</returns>
+        internal CadSystemVariable FindVariableByName(string typed) =>
+            string.IsNullOrWhiteSpace(typed) || !_variables.TryGetValue(typed.Trim(), out CadSystemVariable variable)
+                ? null
+                : variable;
 
         /// <summary>
         /// Makes a registry of the commands of C2, under AutoCAD's names: the view, edit and draw commands, SETVAR and the

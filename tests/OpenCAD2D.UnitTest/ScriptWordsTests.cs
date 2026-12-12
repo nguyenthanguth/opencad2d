@@ -129,7 +129,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = RunScript("LINE 0,0 10,0 ; note\nCIRCLE 5,5 3\n", out CadCommandSession session);
 
-            Assert.Equal("Script stopped at line 1: LINE 0,0 10,0 ; note", session.History.Last());
+            Assert.Equal("Point or option keyword required.", session.History.Last());
             Assert.Empty(All<DxfCircle>(document.ModelSpace));
         }
 
@@ -138,7 +138,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = RunScript("LINE 0,0 10,0 \n CIRCLE\n", out CadCommandSession session);
 
-            Assert.Equal("Script stopped at line 2: CIRCLE", session.History.Last());
+            Assert.Equal("Invalid point.", session.History.Last());
             Assert.Empty(All<DxfCircle>(document.ModelSpace));
         }
     }

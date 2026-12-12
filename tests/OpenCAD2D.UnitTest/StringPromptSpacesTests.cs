@@ -138,7 +138,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Database.LayerTable.Has("AA"));
             Assert.False(document.Database.LayerTable.Has("AA BB"));
-            Assert.Equal("Script stopped at line 1: -LAYER N AA BB", session.History.Last());
+            Assert.Equal("Invalid option keyword.", session.History.Last());
         }
 
         [Fact]

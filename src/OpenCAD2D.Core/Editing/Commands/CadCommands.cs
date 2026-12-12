@@ -156,6 +156,12 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("UNITS", Units));
             registry.Add(new CadCommand("-UNITS", UnitsTyped));
             registry.Add(new CadCommand("SCRIPT", Script));
+            registry.Add(new CadCommand("RSCRIPT", RepeatScript));
+            registry.Add(new CadCommand("DELAY", Delay));
+            registry.Add(new CadCommand("RESUME", ResumeScript));
+            registry.Add(new CadCommand("UNDEFINE", Undefine));
+            registry.Add(new CadCommand("REDEFINE", Redefine));
+            registry.Add(new CadCommand("REINIT", Reinit));
             registry.Add(new CadCommand("RECOVER", Recover));
             registry.Add(new CadCommand("AUDIT", Audit));
             registry.Add(new CadCommand("UCS", Ucs));

@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace OpenCAD2D
 {
@@ -21,20 +19,10 @@ namespace OpenCAD2D
             }
 
             string name = c.Input.Text.Trim();
-            string stripped = name.TrimStart('_', '.');
-            bool known =
-                stripped.Length > 0
-                && (
-                    c.Session.Registry.Find(stripped) != null
-                    || c.Session.Registry.FindVariable(stripped) != null
-                    || c.Session.LispCommandNames.Any(n =>
-                        string.Equals(n, stripped, StringComparison.OrdinalIgnoreCase)
-                    )
-                );
 
-            if (!known)
+            if (!c.Session.IsKnownCommand(name, out string unknown))
             {
-                c.Write("Unknown command \"" + name + "\".  Press F1 for help.");
+                c.Write(unknown);
                 yield break;
             }
 

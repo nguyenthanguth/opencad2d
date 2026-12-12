@@ -129,6 +129,7 @@ DCHORIZONTAL editing.html#the-commands
 DCLINEAR editing.html#the-commands
 DCRADIUS editing.html#the-commands
 DCVERTICAL editing.html#the-commands
+DELAY editing.html#the-commands
 DELCONSTRAINT editing.html#the-commands
 DIM editing.html#the-commands
 DIMALIGNED editing.html#the-commands
@@ -299,6 +300,7 @@ QUICKCALC editing.html#the-commands
 QUICKPROPERTIES editing.html#the-commands
 RAY editing.html#the-commands
 RECTANG editing.html#rectang-wipeout-and-oops
+REDEFINE editing.html#the-commands
 REDO editing.html#the-commands
 REDRAW editing.html#the-commands
 REDRAWALL editing.html#the-commands
@@ -308,12 +310,15 @@ REFSET editing.html#the-commands
 REGEN editing.html#the-commands
 REGENALL editing.html#the-commands
 REGION editing.html#the-commands
+REINIT editing.html#the-commands
 RENAME editing.html#the-commands
 RESETBLOCK editing.html#the-commands
+RESUME editing.html#the-commands
 REVCLOUD editing.html#the-commands
 REVCLOUDPROPERTIES editing.html#the-commands
 REVERSE editing.html#the-commands
 ROTATE editing.html#the-commands
+RSCRIPT editing.html#the-commands
 SAVE editing.html#the-commands
 SCALE editing.html#the-commands
 SCALELISTEDIT editing.html#the-commands
@@ -355,6 +360,7 @@ TRIM editing.html#the-commands
 TXT2MTXT editing.html#the-commands
 TXTEXP editing.html#the-commands
 U editing.html#the-commands
+UNDEFINE editing.html#the-commands
 UNDO editing.html#the-commands
 UNGROUP editing.html#the-commands
 UNISOLATEOBJECTS editing.html#the-commands

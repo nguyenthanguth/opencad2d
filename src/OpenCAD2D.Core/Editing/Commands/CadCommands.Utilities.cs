@@ -896,32 +896,60 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// SCRIPT: the lines of a script file, fed once SCRIPT has ended as AutoCAD reads them: a space, a tab and the end of a line
-        /// are each Enter, a blank line being Enter and a line that starts with a semicolon a comment; the first word refused stops it.
+        /// SCRIPT: with FILEDIA 1 (when interactive and a window handles GETFILED) opens the Select Script File dialog; with
+        /// FILEDIA 0, inside a script/LISP/program call, or without a dialog host, prompts "Enter script file name:". Feeds the
+        /// lines once SCRIPT ends as AutoCAD 2021 reads them, appending .scr unless already ending in .scr and printing
+        /// "&lt;leaf&gt;": Can't find file. when missing.
         /// </summary>
         private static IEnumerable<CadPrompt> Script(CadCommandContext c)
         {
             string offered = c.Document.HasFile ? Path.ChangeExtension(c.Document.FileName, ".scr") : null;
-            yield return CadPrompt.ForString("Enter script file name", offered);
-            string name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : offered;
+            string name = null;
+            bool asked = false;
+
+            if (
+                c.Session.FileDialogs
+                && !c.Session.IsScriptRunning
+                && !c.Session.IsLispFeeding
+                && !c.Session.IsProgramFeeding
+            )
+            {
+                CadUiRequestEventArgs reply = c.Session.Ask(
+                    "GETFILED",
+                    c.Document,
+                    new CadGetFileRequest("Select Script File", offered ?? string.Empty, "scr", 4)
+                );
+
+                if (reply.Handled)
+                {
+                    asked = true;
+                    name = reply.Answer?.Trim().Trim('"');
+                }
+            }
+
+            if (!asked)
+            {
+                yield return CadPrompt.ForString("Enter script file name", offered);
+                name = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim().Trim('"') : offered;
+            }
 
             if (string.IsNullOrEmpty(name))
             {
                 yield break;
             }
 
+            string withExt = WithDefaultExtension(name, ".scr", ".scr");
+            string resolved = withExt;
             string[] lines = null;
 
             try
             {
-                name = Path.HasExtension(name) ? name : name + ".scr";
-
-                if (!Path.IsPathRooted(name) && c.Document.HasFile)
+                if (!Path.IsPathRooted(resolved) && c.Document.HasFile)
                 {
-                    name = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName)), name);
+                    resolved = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(c.Document.FileName)), resolved);
                 }
 
-                lines = File.ReadAllLines(name);
+                lines = File.ReadAllLines(resolved);
             }
             catch (Exception exception)
                 when (exception is IOException
@@ -930,16 +958,178 @@ namespace OpenCAD2D
                     || exception is NotSupportedException
                 )
             {
-                GeometryHelperLog.Debug("CadCommands: the script " + name + " could not be read: " + exception.Message);
+                GeometryHelperLog.Debug(
+                    "CadCommands: the script " + resolved + " could not be read: " + exception.Message
+                );
             }
 
             if (lines == null)
             {
-                c.Write("Cannot find script file \"" + name + "\".");
+                c.Write("\"" + SafeLeafName(withExt) + "\": Can't find file.");
                 yield break;
             }
 
-            c.Session.QueueScript(new List<string>(lines));
+            c.Session.QueueScript(new List<string>(lines), resolved);
+        }
+
+        /// <summary>RSCRIPT: restarts the current or most recently run script from line 1; writes *Invalid* when no script has run yet.</summary>
+        private static IEnumerable<CadPrompt> RepeatScript(CadCommandContext c)
+        {
+            if (!c.Session.QueueRepeatScript())
+            {
+                c.Write("*Invalid*");
+            }
+
+            yield break;
+        }
+
+        /// <summary>DELAY: pauses for 0 to 32767 milliseconds, matching AutoCAD 2021's prompt, range refusal and empty-Enter exit.</summary>
+        private static IEnumerable<CadPrompt> Delay(CadCommandContext c)
+        {
+            const string refusal = "Requires an integer between 0 and 32767.";
+
+            while (true)
+            {
+                yield return CadPrompt.ForInteger("Enter delay time (in milliseconds)").Refusing(refusal);
+
+                if (c.Input.Kind != CadInputKind.Number)
+                {
+                    yield break;
+                }
+
+                int milliseconds = (int)c.Input.Number;
+
+                if (milliseconds >= 0 && milliseconds <= short.MaxValue)
+                {
+                    if (milliseconds > 0)
+                    {
+                        c.Session.WaitDelay(milliseconds);
+                    }
+
+                    yield break;
+                }
+
+                c.Write(refusal);
+            }
+        }
+
+        /// <summary>RESUME / 'RESUME: continues a script paused on an error from its next token/line; silent when no script is paused.</summary>
+        private static IEnumerable<CadPrompt> ResumeScript(CadCommandContext c)
+        {
+            c.Session.QueueResumeScript();
+            yield break;
+        }
+
+        /// <summary>UNDEFINE: disables a built-in command or system variable by exact name so only a leading dot reaches it (or a c: function replaces it).</summary>
+        private static IEnumerable<CadPrompt> Undefine(CadCommandContext c) => ToggleDefined(c, undefine: true);
+
+        /// <summary>REDEFINE: restores a built-in command or system variable disabled by UNDEFINE.</summary>
+        private static IEnumerable<CadPrompt> Redefine(CadCommandContext c) => ToggleDefined(c, undefine: false);
+
+        private static IEnumerable<CadPrompt> ToggleDefined(CadCommandContext c, bool undefine)
+        {
+            yield return CadPrompt.ForString("Enter command name");
+            string typed = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
+
+            if (typed.Length == 0)
+            {
+                c.Write("Unknown command name.");
+                yield break;
+            }
+
+            string stripped = CadCommandSession.StripPrefixes(typed, out _);
+            CadCommand command = c.Session.Registry.FindByName(stripped);
+            CadSystemVariable variable = command == null ? c.Session.Registry.FindVariableByName(stripped) : null;
+
+            if (command == null && variable == null)
+            {
+                c.Write("Unknown command name.");
+                yield break;
+            }
+
+            string canonical = command?.Name ?? variable.Name;
+
+            if (undefine)
+            {
+                c.Session.Undefine(canonical);
+            }
+            else
+            {
+                c.Session.Redefine(canonical);
+            }
+        }
+
+        /// <summary>REINIT: asks the window to show the Re-initialization dialog, or reloads acad.pgp from the support search path when headless.</summary>
+        private static IEnumerable<CadPrompt> Reinit(CadCommandContext c)
+        {
+            if (c.Session.Request("REINIT", c.Document, null))
+            {
+                yield break;
+            }
+
+            ReloadPgp(c);
+        }
+
+        /// <summary>Reloads command aliases from <c>acad.pgp</c> found in <see cref="CadSupportFiles"/> (used by <c>RE-INIT</c> bit 16 and <c>REINIT</c>).</summary>
+        private static void ReloadPgp(CadCommandContext c)
+        {
+            string path = CadSupportFiles.Find(c.Document, "acad.pgp");
+
+            if (string.IsNullOrEmpty(path))
+            {
+                return;
+            }
+
+            string[] lines;
+
+            try
+            {
+                lines = File.ReadAllLines(path);
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is System.Security.SecurityException
+                )
+            {
+                GeometryHelperLog.Debug("CadCommands: acad.pgp could not be read: " + exception.Message);
+                return;
+            }
+
+            List<KeyValuePair<string, string>> parsed = CadShortcuts.ReadPgp(lines, out _);
+            var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (KeyValuePair<string, string> existing in c.Session.Registry.Shortcuts.Aliases)
+            {
+                aliases[existing.Key] = existing.Value;
+            }
+
+            foreach (KeyValuePair<string, string> pair in parsed)
+            {
+                bool targetKnown =
+                    c.Session.Registry.FindByName(pair.Value) != null
+                    || c.Session.Registry.FindVariableByName(pair.Value) != null;
+
+                if (!targetKnown)
+                {
+                    continue;
+                }
+
+                // A command's own name wins over an alias; skip entries whose alias collides with another command name.
+                if (
+                    c.Session.Registry.FindByName(pair.Key) != null
+                    && !string.Equals(pair.Key, pair.Value, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                aliases[pair.Key] = pair.Value;
+            }
+
+            c.Session.Registry.Shortcuts = new CadShortcuts(aliases, c.Session.Registry.Shortcuts.Keys);
         }
     }
 }
