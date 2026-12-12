@@ -198,7 +198,13 @@ namespace OpenCAD2D.Lisp
                 )
                 {
                     existing.Name = name;
-                    function.Name = name;
+
+                    // Only the library's own function: a routine that bound one of these names to another function (car)
+                    // before the load leaves that function its own name.
+                    if (string.Equals(function.Name, name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        function.Name = name;
+                    }
                 }
             }
 

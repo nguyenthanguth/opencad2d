@@ -172,5 +172,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Run(session, "(vlax-variant-type 5)"), Run(session, "(variant-type 5)"));
             Assert.Equal(Run(session, "(vlax-safearray-type 5)"), Run(session, "(safearray-type 5)"));
         }
+
+        [Fact]
+        public void AFunctionARoutineBoundToAnLdataNameBeforeTheLoad_KeepsItsOwnPrintName()
+        {
+            CadCommandSession session = Session(Blank());
+            Run(session, "(setq vlax-ldata-get car)");
+            Run(session, "(setq vlax-queueexpr vlax-for)");
+            Run(session, "(vl-load-com)");
+
+            Assert.Equal("\"#<SUBR @0 CAR>\"", Printed(session, "car"));
+            Assert.Equal("\"#<SUBR @0 VLAX-FOR>\"", Printed(session, "vlax-for"));
+        }
     }
 }
