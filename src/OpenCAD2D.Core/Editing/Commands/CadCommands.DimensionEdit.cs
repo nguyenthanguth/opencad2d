@@ -738,6 +738,55 @@ namespace OpenCAD2D
         {
             DxfEntity entity = s.Document.FindEntity(handle);
             CadSpace space = s.Document.FindSpace(handle);
+            return AppendCopy(s, entity, space, space.Block, transform);
+        }
+
+        /// <summary>
+        /// Appends a transformed copy of <paramref name="entity"/> to <paramref name="space"/> (when non-null) or to the
+        /// block definition <paramref name="block"/>, applying <paramref name="kept"/>'s pattern-mirroring scope and
+        /// finish hook and collecting turned dimensions for redraw when <paramref name="kept"/> is null.
+        /// </summary>
+        internal static DxfEntity AppendCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform,
+            ReadableMirror kept,
+            List<DxfDimension> redrawDimensions
+        )
+        {
+            DxfEntity copied;
+
+            using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
+            {
+                copied = AppendCopy(s, entity, space, block, transform);
+            }
+
+            kept?.Finish(copied);
+
+            if (kept == null)
+            {
+                CollectTurnedDimension(copied, transform, Tolerance.Default, redrawDimensions);
+            }
+
+            return copied;
+        }
+
+        /// <summary>
+        /// Appends a transformed copy of <paramref name="entity"/> to <paramref name="space"/> (when non-null) or to the
+        /// block definition <paramref name="block"/>, keeping anonymous dimension pictures, dynamic block parameter
+        /// representations (<c>KeepRepresentationOf</c>), XCLIP spatial filters (<c>KeepClipOf</c>), associative arrays
+        /// (in a space), extension-dictionary data (<c>KeepExtensionOf</c>) and dimension breaks.
+        /// </summary>
+        internal static DxfEntity AppendCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform
+        )
+        {
             DxfBlockTableRecord picture = (entity as DxfDimension)?.DimBlock;
 
             if (picture == null || !picture.IsAnonymous)
@@ -746,7 +795,7 @@ namespace OpenCAD2D
                     ? CadOleFrames.TransformedCopy(ole, transform)
                     : entity.GetTransformedCopy(transform);
                 CadOwnerTag.Remove(copied);
-                DxfEntity added = s.Append(space, copied);
+                DxfEntity added = AppendToOwner(s, space, block, copied);
 
                 // A dynamic block's INSERT keeps the values its parameters are set to, as AutoCAD's COPY and MIRROR keep them.
                 if (entity is DxfBlockReference insert && added is DxfBlockReference made)
@@ -757,7 +806,10 @@ namespace OpenCAD2D
                     made.KeepClipOf(insert);
 
                     // An associative array's copy is an array of its own, with blocks of its own.
-                    CadArrays.Reassociate(s, space, insert, made);
+                    if (space != null)
+                    {
+                        CadArrays.Reassociate(s, space, insert, made);
+                    }
                 }
 
                 // What an application keeps in the extension dictionary is copied with the entity, as AutoCAD's COPY and MIRROR copy it.
@@ -768,12 +820,28 @@ namespace OpenCAD2D
 
             var copy = (DxfDimension)entity.Clone();
             CadOwnerTag.Remove(copy);
-            s.Append(space, copy);
+            AppendToOwner(s, space, block, copy);
             copy.KeepExtensionOf(entity);
             CopyPicture(s.Database, copy, picture);
             copy.TransformBy(transform);
             CopyBreaks(s.Document, entity, copy, transform);
             return copy;
+        }
+
+        private static DxfEntity AppendToOwner(
+            CadEditScope s,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            DxfEntity entity
+        )
+        {
+            if (space != null)
+            {
+                return s.Append(space, entity);
+            }
+
+            block.AppendEntity(entity);
+            return entity;
         }
 
         /// <summary>

@@ -58,6 +58,8 @@ ADJUST editing.html#the-commands
 AIMLEADEREDITADD editing.html#the-commands
 AIMLEADEREDITREMOVE editing.html#the-commands
 ALIGN editing.html#the-commands
+ANNORESET editing.html#the-commands
+ANNOUPDATE editing.html#the-commands
 ARC editing.html#the-commands
 AREA editing.html#the-commands
 ARRAY editing.html#the-commands

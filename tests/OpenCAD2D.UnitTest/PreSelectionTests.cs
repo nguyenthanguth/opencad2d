@@ -251,7 +251,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "HATCHSETORIGIN", new[] { "HATCH" }, "Select new hatch origin", "1 found" };
             yield return new object[] { "XCLIP", new[] { "A7" }, "Enter clipping option", "1 found" };
             yield return new object[] { "OBJECTSCALE", new[] { "A1" }, null, null };
-            yield return new object[] { "-OBJECTSCALE", new[] { "A1" }, null, null };
+            yield return new object[] { "-OBJECTSCALE", new[] { "A1" }, "Enter an option", null };
             yield return new object[] { "AIOBJECTSCALEADD", new[] { "A1" }, null, null };
             yield return new object[] { "DELCONSTRAINT", new[] { "A1" }, null, "1 found" };
             yield return new object[] { "CONSTRAINTBAR", new[] { "A1" }, "Enter an option", "1 found" };

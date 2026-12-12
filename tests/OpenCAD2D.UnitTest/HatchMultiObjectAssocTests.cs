@@ -631,5 +631,312 @@ namespace OpenCAD2D.UnitTest
                 line.Contains(CadHatchAssociation.DisassociatedNotice)
             );
         }
+
+        [Fact]
+        public void Picked_LineArcSplineLine_MoveBottomOpen_DisassociatesWithNotice_AndWritesDerivedAndPixelSize()
+        {
+            // AutoCAD 2021 (ht70-review-acad/r1.utf8.txt I4):
+            // Picked LINE+ARC+SPLINE+LINE writes 92 = 5 (External | Derived) and group 47 (pixel size).
+            // MOVE bottom line by (0,-10) opens the boundary -> ASSOC = 0 with notice, keeps area ~7031.7477.
+            var db = new DxfDatabase("AC1027");
+            var bottom = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var arc = new DxfArc(new GeoPoint3(100, 25, 0), 25.0, -Math.PI / 2.0, Math.PI / 2.0);
+            var spline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(100, 50, 0),
+                    new GeoPoint3(75, 70, 0),
+                    new GeoPoint3(25, 70, 0),
+                    new GeoPoint3(0, 50, 0),
+                },
+                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 },
+                null,
+                1E-10,
+                1E-10
+            );
+            var left = new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(0, 0, 0));
+            db.ModelSpace.AppendEntity(bottom);
+            db.ModelSpace.AppendEntity(arc);
+            db.ModelSpace.AppendEntity(spline);
+            db.ModelSpace.AppendEntity(left);
+            CadDocument doc = CadDocument.From(db, "i4.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", P(50, 25), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Derived, hatch.LoopTypeAt(0));
+            int hatchStart = CadHatchOrigin.AcDbHatchStart(hatch, out _, out IReadOnlyList<DxfTypedValue> groups);
+            Assert.Contains(groups.Skip(hatchStart), g => g.TypeCode == 47);
+            double areaBefore = hatch.Area;
+            Assert.InRange(areaBefore, 7025.0, 7040.0);
+
+            int beforeMove = session.History.Count;
+            Run(session, "MOVE", new[] { bottom.Handle }, Enter, P(0, 0), P(0, -10));
+            Assert.False(hatch.Associative);
+            Assert.Empty(hatch.GetAssociatedObjects());
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Derived, hatch.LoopTypeAt(0));
+            Assert.Equal(areaBefore, hatch.Area, 3);
+            Assert.Contains(CadHatchAssociation.DisassociatedNotice, session.History.Skip(beforeMove));
+        }
+
+        [Fact]
+        public void Picked_HalfEllipseAndOvershootingLine_MoveLineUp_StaysClosedTrimmedAndDerived()
+        {
+            // AutoCAD 2021 (ht70-review-acad/r1.utf8.txt I5):
+            // Half ELLIPSE (center 50,0, major 50,0, ratio 0.5, 0..pi) + LINE (-10,0)-(110,0), picked at (50,10).
+            // Before: 92 = 5 (External | Derived), AREA = 1963.4954.
+            // MOVE line by (0,5): ASSOC = 1, 92 = 5 (closed, trimmed ellipse + trimmed line), AREA = 1466.8490.
+            var db = new DxfDatabase("AC1027");
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(50, 0, 0),
+                GeoVector3.ZAxis,
+                new GeoVector3(50, 0, 0),
+                0.5,
+                0.0,
+                Math.PI
+            );
+            var line = new DxfLine(new GeoPoint3(-10, 0, 0), new GeoPoint3(110, 0, 0));
+            db.ModelSpace.AppendEntity(ellipse);
+            db.ModelSpace.AppendEntity(line);
+            CadDocument doc = CadDocument.From(db, "i5.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", P(50, 10), Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Derived, hatch.LoopTypeAt(0));
+            Assert.Equal(1963.4954, hatch.Area, 2);
+
+            Run(session, "MOVE", new[] { line.Handle }, Enter, P(0, 0), P(0, 5));
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Derived, hatch.LoopTypeAt(0));
+            Assert.Equal(0, (int)(hatch.LoopTypeAt(0) & DxfHatchLoopTypes.NotClosed));
+            Assert.Equal(1466.8490, hatch.Area, 2);
+        }
+
+        [Fact]
+        public void PreHt70PickedLoopsWithoutDerivedFlag_StillDisassociateOnOpenAndTrimOnCrossing()
+        {
+            // Legacy (pre-ht70) drawings saved picked spline/ellipse loops without the Derived bit (92 = 1)
+            // and without group 47, but with a non-origin picked seed point inside the loop.
+            void ClearDerivedBit(DxfHatch hatch)
+            {
+                DxfHatchLoop existing = hatch.GetLoopAt(0);
+                IReadOnlyList<DxfEntity> sources = hatch.GetAssociatedObjectsAt(0);
+                GeoPoint2[] seeds = Enumerable.Range(0, hatch.NumSeedPoints).Select(hatch.GetSeedPointAt).ToArray();
+                hatch.RemoveLoopAt(0);
+                hatch.AppendLoop(
+                    CadHatchBoundaries.BuildEdgeLoop(
+                        existing.LoopType & ~DxfHatchLoopTypes.Derived,
+                        existing.Curves,
+                        hatch.Normal,
+                        hatch.Elevation
+                    )
+                );
+                hatch.SetAssociatedObjects(new[] { sources });
+
+                for (int s = hatch.NumSeedPoints - 1; s >= 0; s--)
+                {
+                    hatch.RemoveSeedPointAt(s);
+                }
+
+                foreach (GeoPoint2 seed in seeds)
+                {
+                    hatch.AppendSeedPoint(seed);
+                }
+            }
+
+            // Legacy I4 (without Derived): opening bottom line still disassociates with notice.
+            var dbI4 = new DxfDatabase("AC1027");
+            var bottom = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            var arc = new DxfArc(new GeoPoint3(100, 25, 0), 25.0, -Math.PI / 2.0, Math.PI / 2.0);
+            var spline = new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    new GeoPoint3(100, 50, 0),
+                    new GeoPoint3(75, 70, 0),
+                    new GeoPoint3(25, 70, 0),
+                    new GeoPoint3(0, 50, 0),
+                },
+                new[] { 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 },
+                null,
+                1E-10,
+                1E-10
+            );
+            var left = new DxfLine(new GeoPoint3(0, 50, 0), new GeoPoint3(0, 0, 0));
+            dbI4.ModelSpace.AppendEntity(bottom);
+            dbI4.ModelSpace.AppendEntity(arc);
+            dbI4.ModelSpace.AppendEntity(spline);
+            dbI4.ModelSpace.AppendEntity(left);
+            CadDocument docI4 = CadDocument.From(dbI4, "legacy-i4.dxf");
+            CadCommandSession sI4 = Session(docI4);
+            sI4.Tolerance = Tolerance.Default;
+            Run(sI4, "-HATCH", P(50, 25), Enter);
+            DxfHatch hI4 = Assert.Single(docI4.ModelSpace.Block.OfType<DxfHatch>());
+            ClearDerivedBit(hI4);
+            Assert.Equal(DxfHatchLoopTypes.External, hI4.LoopTypeAt(0));
+
+            int beforeOpen = sI4.History.Count;
+            Run(sI4, "MOVE", new[] { bottom.Handle }, Enter, P(0, 0), P(0, -10));
+            Assert.False(hI4.Associative);
+            Assert.Contains(CadHatchAssociation.DisassociatedNotice, sI4.History.Skip(beforeOpen));
+
+            // Legacy I5 (without Derived): moving overshooting line up 5 still trims to area 1466.85.
+            var dbI5 = new DxfDatabase("AC1027");
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(50, 0, 0),
+                GeoVector3.ZAxis,
+                new GeoVector3(50, 0, 0),
+                0.5,
+                0.0,
+                Math.PI
+            );
+            var line = new DxfLine(new GeoPoint3(-10, 0, 0), new GeoPoint3(110, 0, 0));
+            dbI5.ModelSpace.AppendEntity(ellipse);
+            dbI5.ModelSpace.AppendEntity(line);
+            CadDocument docI5 = CadDocument.From(dbI5, "legacy-i5.dxf");
+            CadCommandSession sI5 = Session(docI5);
+            sI5.Tolerance = Tolerance.Default;
+            Run(sI5, "-HATCH", P(50, 10), Enter);
+            DxfHatch hI5 = Assert.Single(docI5.ModelSpace.Block.OfType<DxfHatch>());
+            ClearDerivedBit(hI5);
+            Assert.Equal(DxfHatchLoopTypes.External, hI5.LoopTypeAt(0));
+
+            Run(sI5, "MOVE", new[] { line.Handle }, Enter, P(0, 0), P(0, 5));
+            Assert.True(hI5.Associative);
+            Assert.Equal(0, (int)(hI5.LoopTypeAt(0) & DxfHatchLoopTypes.NotClosed));
+            Assert.Equal(1466.8490, hI5.Area, 2);
+        }
+
+        [Fact]
+        public void IslandClosedPolylineOpenedByEntmod_PickedDropsIsland_SelectObjectsKeepsNotClosedIsland()
+        {
+            // AutoCAD 2021 (ht70-review-acad/r1.utf8.txt I1 & I2):
+            // - I1 (picked): entmod 70=0 on closed island polyline drops the island loop (91=1, ASSOC=1, AREA=1600).
+            // - I2 (Select objects): entmod 70=0 on closed island polyline keeps island as 92=48 (Outermost|NotClosed)
+            //   with 3 edges and 1 source handle, ASSOC=1, no notice; re-closing 70=1 restores 92=16 and AREA=1200.
+            CadDocument MakeTwoSquares(string name, out DxfPolyline outer, out DxfPolyline island)
+            {
+                var db = new DxfDatabase("AC1027");
+                outer = new DxfPolyline { Closed = true };
+                outer.AddVertexAt(0, new GeoPoint2(0, 0), 0, 0, 0);
+                outer.AddVertexAt(1, new GeoPoint2(40, 0), 0, 0, 0);
+                outer.AddVertexAt(2, new GeoPoint2(40, 40), 0, 0, 0);
+                outer.AddVertexAt(3, new GeoPoint2(0, 40), 0, 0, 0);
+                island = new DxfPolyline { Closed = true };
+                island.AddVertexAt(0, new GeoPoint2(10, 10), 0, 0, 0);
+                island.AddVertexAt(1, new GeoPoint2(30, 10), 0, 0, 0);
+                island.AddVertexAt(2, new GeoPoint2(30, 30), 0, 0, 0);
+                island.AddVertexAt(3, new GeoPoint2(10, 30), 0, 0, 0);
+                db.ModelSpace.AppendEntity(outer);
+                db.ModelSpace.AppendEntity(island);
+                return CadDocument.From(db, name);
+            }
+
+            // I1: Pick internal point.
+            CadDocument docI1 = MakeTwoSquares("i1.dxf", out _, out DxfPolyline i1Island);
+            CadCommandSession sI1 = Session(docI1);
+            sI1.Tolerance = Tolerance.Default;
+            Run(sI1, "-HATCH", P(5, 5), Enter);
+            DxfHatch hI1 = Assert.Single(docI1.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(2, hI1.NumberOfLoops);
+            Assert.Equal(1200.0, hI1.Area, 4);
+
+            int beforeI1 = sI1.History.Count;
+            sI1.Feed(
+                "(setq eg (entget (handent \"" + i1Island.Handle + "\"))) (entmod (subst '(70 . 0) (assoc 70 eg) eg))"
+            );
+            Assert.True(hI1.Associative);
+            Assert.Equal(1, hI1.NumberOfLoops);
+            Assert.Equal(1600.0, hI1.Area, 4);
+            Assert.DoesNotContain(sI1.History.Skip(beforeI1), line =>
+                line.Contains(CadHatchAssociation.DisassociatedNotice)
+            );
+
+            // I2: Select objects.
+            CadDocument docI2 = MakeTwoSquares("i2.dxf", out DxfPolyline i2Outer, out DxfPolyline i2Island);
+            CadCommandSession sI2 = Session(docI2);
+            sI2.Tolerance = Tolerance.Default;
+            Run(sI2, "-HATCH", "S", new[] { i2Outer.Handle, i2Island.Handle }, Enter, Enter);
+            DxfHatch hI2 = Assert.Single(docI2.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.Equal(2, hI2.NumberOfLoops);
+            Assert.Equal(1200.0, hI2.Area, 4);
+
+            int beforeI2 = sI2.History.Count;
+            sI2.Feed(
+                "(setq eg (entget (handent \"" + i2Island.Handle + "\"))) (entmod (subst '(70 . 0) (assoc 70 eg) eg))"
+            );
+            Assert.True(hI2.Associative);
+            Assert.DoesNotContain(sI2.History.Skip(beforeI2), line =>
+                line.Contains(CadHatchAssociation.DisassociatedNotice)
+            );
+            Assert.Equal(2, hI2.NumberOfLoops);
+            Assert.Equal(DxfHatchLoopTypes.External, hI2.LoopTypeAt(0));
+            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.NotClosed, hI2.LoopTypeAt(1));
+            Assert.Equal(3, hI2.GetLoopAt(1).Curves.Count);
+            Assert.Same(i2Island, Assert.Single(hI2.GetAssociatedObjectsAt(1)));
+
+            // Re-closing the island polyline restores Outermost (16) and area 1200.
+            sI2.Feed(
+                "(setq eg (entget (handent \"" + i2Island.Handle + "\"))) (entmod (subst '(70 . 1) (assoc 70 eg) eg))"
+            );
+            Assert.True(hI2.Associative);
+            Assert.Equal(DxfHatchLoopTypes.Outermost, hI2.LoopTypeAt(1));
+            Assert.Equal(4, hI2.GetLoopAt(1).Curves.Count);
+            Assert.Equal(1200.0, hI2.Area, 4);
+        }
+
+        [Fact]
+        public void SelectObjects_LineAndEllipticArc_MoveOpenPreservesEllipticArcEdgeCode72Equals3()
+        {
+            // Review Finding 3: Select-objects LINE + open elliptic arc moved open must keep DXF edge type 72 = 3
+            // (elliptic arc) rather than downgrading to 72 = 4 (spline), reusing CadBoundaryFinder.OpenPieceOf.
+            var db = new DxfDatabase("AC1027");
+            var ellipse = new DxfEllipse(
+                new GeoPoint3(50, 0, 0),
+                GeoVector3.ZAxis,
+                new GeoVector3(50, 0, 0),
+                0.5,
+                0.0,
+                Math.PI
+            );
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
+            db.ModelSpace.AppendEntity(ellipse);
+            db.ModelSpace.AppendEntity(line);
+            CadDocument doc = CadDocument.From(db, "ell-open.dxf");
+            CadCommandSession session = Session(doc);
+            session.Tolerance = Tolerance.Default;
+
+            Run(session, "-HATCH", "S", new[] { ellipse.Handle, line.Handle }, Enter, Enter);
+            DxfHatch hatch = Assert.Single(doc.ModelSpace.Block.OfType<DxfHatch>());
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External, hatch.LoopTypeAt(0));
+            Assert.Equal(1963.4954, hatch.Area, 2);
+
+            Run(session, "MOVE", new[] { line.Handle }, Enter, P(0, 0), P(0, -10));
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.NotClosed, hatch.LoopTypeAt(0));
+            DxfHatchLoop openLoop = hatch.GetLoopAt(0);
+            Assert.Equal(2, openLoop.Curves.Count);
+            int openStart = CadHatchOrigin.AcDbHatchStart(hatch, out _, out IReadOnlyList<DxfTypedValue> openGroups);
+            Assert.Contains(openGroups.Skip(openStart), g => g.TypeCode == 72 && g.Value?.Trim() == "3");
+            Assert.DoesNotContain(openGroups.Skip(openStart), g => g.TypeCode == 72 && g.Value?.Trim() == "4");
+
+            Run(session, "MOVE", new[] { line.Handle }, Enter, P(0, 0), P(0, 10));
+            Assert.True(hatch.Associative);
+            Assert.Equal(DxfHatchLoopTypes.External, hatch.LoopTypeAt(0));
+            Assert.Equal(1963.4954, hatch.Area, 2);
+        }
     }
 }

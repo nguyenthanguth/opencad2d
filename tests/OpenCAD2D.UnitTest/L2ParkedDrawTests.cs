@@ -259,18 +259,28 @@ namespace OpenCAD2D.UnitTest
         public void AHatchByAPoint_FlagsTheLoopInsideTheOuterOneOutermost()
         {
             // AutoCAD 2021 (l2p c1c): the loops of a point in three rectangles one in another are 92 7, 22, 6: external, then
-            // outermost, then none, each of a polyline and derived. The presenter flags the same but leaves out the derived
-            // bit (4): a loop flagged derived makes AutoCAD 2021 expect the pixel size, group 47, which the library does not
-            // write, and refuse the file.
+            // outermost, then none, each of a polyline and derived, together with group 47 (pixel size).
             CadDocument document = Rectangles(0, 0, 30, 5, 5, 20, 10, 10, 10);
             document.HatchSettings.IslandStyle = DxfHatchStyle.Normal;
             Typed(document, "-HATCH", "P", "ANSI31", "1", "0", P(3, 3), Enter);
 
             DxfHatch hatch = OnlyHatch(document);
             Assert.Equal(3, hatch.NumberOfLoops);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hatch.GetLoopAt(0).LoopType);
-            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hatch.GetLoopAt(1).LoopType);
-            Assert.Equal(DxfHatchLoopTypes.Polyline, hatch.GetLoopAt(2).LoopType);
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hatch.GetLoopAt(0).LoopType
+            );
+            Assert.Equal(
+                DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hatch.GetLoopAt(1).LoopType
+            );
+            Assert.Equal(DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived, hatch.GetLoopAt(2).LoopType);
+            int hatchStart = CadHatchOrigin.AcDbHatchStart(
+                hatch,
+                out _,
+                out System.Collections.Generic.IReadOnlyList<DxfTypedValue> groups
+            );
+            Assert.Contains(groups.Skip(hatchStart), g => g.TypeCode == 47);
         }
 
         #endregion

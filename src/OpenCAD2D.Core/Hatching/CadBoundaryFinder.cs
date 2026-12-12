@@ -2238,6 +2238,113 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Converts open curve entities into hatch loop edges by reusing <see cref="OpenPieceOf"/>, keeping elliptic arcs
+        /// as <see cref="CadEllipticArcEdge"/> (<c>72 = 3</c>) and projecting arcs and lines the same way as closed
+        /// Select-objects loops.
+        /// </summary>
+        internal static List<object> OpenEdgesOf(
+            IEnumerable<DxfEntity> entities,
+            Tolerance tolerance,
+            double elevation = 0.0
+        )
+        {
+            var edges = new List<object>();
+
+            foreach (DxfEntity entity in entities)
+            {
+                try
+                {
+                    OpenPiece piece = OpenPieceOf(entity, tolerance);
+
+                    if (piece != null)
+                    {
+                        AppendPieceEdges(piece, edges, null, elevation);
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            return edges;
+        }
+
+        private static void AppendPieceEdges(
+            OpenPiece piece,
+            List<object> edges,
+            List<GeoPoint2> outline,
+            double elevation
+        )
+        {
+            var up = new GeoVector3(0.0, 0.0, 1.0);
+
+            if (piece.EllipticArc != null)
+            {
+                CadEllipticArcEdge ellArc = piece.EllipticArc;
+
+                if (Math.Abs(elevation) > 1E-9)
+                {
+                    GeoEllipse3 ell = ellArc.Ellipse;
+                    var shifted = new GeoEllipse3(
+                        new GeoPoint3(ell.Center.X, ell.Center.Y, elevation),
+                        ell.Normal,
+                        ell.MajorAxis,
+                        ell.MajorRadius,
+                        ell.MinorRadius
+                    );
+                    ellArc = new CadEllipticArcEdge(shifted, ellArc.ParamFrom, ellArc.ParamTo, ellArc.Ccw);
+                }
+
+                edges.Add(ellArc);
+
+                if (outline != null)
+                {
+                    double p0 = ellArc.Ccw ? ellArc.ParamFrom : ellArc.ParamTo;
+                    double p1 = ellArc.Ccw ? ellArc.ParamTo : ellArc.ParamFrom;
+
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        double t = p0 + (p1 - p0) * k / CurvePoints;
+                        GeoPoint3 pt = ellArc.PointAtParam(t);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+            }
+            else if (piece.Spline != null)
+            {
+                GeoSpline3 sp =
+                    Math.Abs(elevation) > 1E-9
+                        ? piece.Spline.Translate(new GeoVector3(0.0, 0.0, elevation))
+                        : piece.Spline;
+                edges.Add(sp);
+
+                if (outline != null)
+                {
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < piece.Bulges.Length; i++)
+                {
+                    GeoPoint2 a = piece.Points[i];
+                    GeoPoint2 b = piece.Points[i + 1];
+                    double bulge = piece.Bulges[i];
+                    var from = new GeoPoint3(a.X, a.Y, elevation);
+                    var to = new GeoPoint3(b.X, b.Y, elevation);
+                    edges.Add(IsArcBulge(bulge) ? new GeoEdge3(from, to, bulge, up) : new GeoEdge3(from, to));
+
+                    if (outline != null)
+                    {
+                        AddEdgeOutline(a, b, bulge, outline);
+                    }
+                }
+            }
+        }
+
         private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
         {
             var sources = new List<string>();
@@ -2276,46 +2383,10 @@ namespace OpenCAD2D
 
             var edges = new List<object>();
             var outline = new List<GeoPoint2>();
-            var up = new GeoVector3(0.0, 0.0, 1.0);
 
             foreach (OpenPiece piece in chain)
             {
-                if (piece.EllipticArc != null)
-                {
-                    edges.Add(piece.EllipticArc);
-                    double p0 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamFrom : piece.EllipticArc.ParamTo;
-                    double p1 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamTo : piece.EllipticArc.ParamFrom;
-
-                    for (int k = 0; k < CurvePoints; k++)
-                    {
-                        double t = p0 + (p1 - p0) * k / CurvePoints;
-                        GeoPoint3 pt = piece.EllipticArc.PointAtParam(t);
-                        outline.Add(new GeoPoint2(pt.X, pt.Y));
-                    }
-                }
-                else if (piece.Spline != null)
-                {
-                    edges.Add(piece.Spline);
-
-                    for (int k = 0; k < CurvePoints; k++)
-                    {
-                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
-                        outline.Add(new GeoPoint2(pt.X, pt.Y));
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < piece.Bulges.Length; i++)
-                    {
-                        GeoPoint2 a = piece.Points[i];
-                        GeoPoint2 b = piece.Points[i + 1];
-                        double bulge = piece.Bulges[i];
-                        var from = new GeoPoint3(a.X, a.Y, 0.0);
-                        var to = new GeoPoint3(b.X, b.Y, 0.0);
-                        edges.Add(IsArcBulge(bulge) ? new GeoEdge3(from, to, bulge, up) : new GeoEdge3(from, to));
-                        AddEdgeOutline(a, b, bulge, outline);
-                    }
-                }
+                AppendPieceEdges(piece, edges, outline, 0.0);
             }
 
             return new CadBoundaryLoop(

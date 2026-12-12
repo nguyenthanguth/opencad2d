@@ -130,7 +130,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Holds edit notices produced inside an AutoLISP call (such as <c>entmod</c>) so they are written to the command
-        /// history once the LISP evaluation prints its return value, matching AutoCAD 2021.
+        /// history after the idle <c>Command:</c> prompt once the LISP evaluation finishes (or after the active command's
+        /// next prompt when evaluated at a command prompt), matching AutoCAD 2021.
         /// </summary>
         internal void DeferLispNotices(IReadOnlyList<string> notices)
         {
@@ -142,20 +143,52 @@ namespace OpenCAD2D
             _deferredLispNotices.AddRange(notices);
         }
 
-        /// <summary>Writes and clears any notices held by <see cref="DeferLispNotices"/>.</summary>
-        private void FlushDeferredLispNotices()
+        /// <summary>The number of notices <see cref="DeferLispNotices"/> holds now.</summary>
+        internal int DeferredLispNoticeCount => _deferredLispNotices.Count;
+
+        /// <summary>Drops the held notices after the first <paramref name="count"/> (those of a step taken back).</summary>
+        internal void DropDeferredLispNoticesFrom(int count)
         {
-            if (_deferredLispNotices.Count == 0)
+            if (count >= 0 && count < _deferredLispNotices.Count)
             {
-                return;
+                _deferredLispNotices.RemoveRange(count, _deferredLispNotices.Count - count);
+            }
+        }
+
+        /// <summary>
+        /// Writes and clears any notices held by <see cref="DeferLispNotices"/> once no LISP command feed or wait is
+        /// active; when <paramref name="promptLine"/> is non-null, writes that prompt line first (the idle <c>Command:</c>
+        /// line, or an active command's next prompt), matching AutoCAD 2021.
+        /// </summary>
+        private bool FlushDeferredLispNotices(string promptLine)
+        {
+            if (_deferredLispNotices.Count == 0 || _lispFeeding || IsLispWaiting)
+            {
+                return false;
             }
 
             string[] held = _deferredLispNotices.ToArray();
             _deferredLispNotices.Clear();
 
+            if (promptLine != null)
+            {
+                Write(promptLine);
+            }
+
             foreach (string notice in held)
             {
                 Write(notice);
+            }
+
+            return true;
+        }
+
+        /// <summary>Flushes deferred notices after the active command's next prompt, notifying listeners if any were written.</summary>
+        private void FlushDeferredLispNoticesAfterPrompt()
+        {
+            if (Prompt != null && FlushDeferredLispNotices(Prompt.Text))
+            {
+                Changed();
             }
         }
 
@@ -327,9 +360,13 @@ namespace OpenCAD2D
                 Write(held);
             }
 
-            FlushDeferredLispNotices();
             finished?.Invoke(result);
             CloseLispStep();
+
+            if (Current == null && Prompt == null)
+            {
+                FlushDeferredLispNotices("Command:");
+            }
         }
 
         /// <summary>
@@ -419,7 +456,6 @@ namespace OpenCAD2D
 
                 ended = true;
                 _lispValue = !_lispAnswers || result.Failed ? null : result.Value;
-                FlushDeferredLispNotices();
                 finished?.Invoke(result);
             }
             finally
@@ -433,7 +469,6 @@ namespace OpenCAD2D
                     if (!ended)
                     {
                         SetLastPoint(lastPoint);
-                        FlushDeferredLispNotices();
                     }
 
                     // The wait ended before the routine did: it is told Function cancelled by RunLispCancel, once this command is
@@ -479,6 +514,11 @@ namespace OpenCAD2D
             }
 
             LispContinue(result, result.IsWaiting ? finished : null);
+
+            if (!result.IsWaiting)
+            {
+                Changed();
+            }
         }
 
         /// <summary>The prompt a question of a routine is asked with: its message as it wrote it, the keywords of <c>initget</c>, the base point.</summary>
