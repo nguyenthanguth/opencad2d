@@ -163,6 +163,15 @@ namespace OpenCAD2D.Lisp
                     && symbol.Name.StartsWith("VLAX-", StringComparison.Ordinal)
                 )
                 {
+                    // The function prints as the symbol does, unless it is another's old name.
+                    if (
+                        symbol.Value is LispBuiltin builtin
+                        && string.Equals(builtin.Name, symbol.Name, StringComparison.Ordinal)
+                    )
+                    {
+                        builtin.Name = builtin.Name.ToLowerInvariant();
+                    }
+
                     symbol.Name = symbol.Name.ToLowerInvariant();
                 }
             }
