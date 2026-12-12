@@ -305,7 +305,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (tiles.Saved(name) != null)
+                if (tiles.Saved(name) != null && !ExpertAtLeast(c, 4))
                 {
                     yield return CadPrompt
                         .ForKeyword(

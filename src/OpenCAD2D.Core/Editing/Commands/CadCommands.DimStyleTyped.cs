@@ -265,7 +265,7 @@ namespace OpenCAD2D
 
                 bool exists = c.Database.DimStyleTable.Has(name);
 
-                if (exists)
+                if (exists && !ExpertAtLeast(c, 5))
                 {
                     bool redefine = false;
                     bool asked = false;

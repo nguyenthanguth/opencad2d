@@ -53,6 +53,7 @@ namespace OpenCAD2D
         private bool _dictionaryBacked;
         private bool _customUndo;
         private bool _regenerates;
+        private bool _acceptsLispNil;
         private string _rangeRefusal;
 
         private CadSystemVariable(
@@ -93,6 +94,16 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether a change of the variable is an undo step (either recorded here or by its own setter), matching AutoCAD 2021.</summary>
         internal bool IsUndone => !IsReadOnly && (!_noUndo || _selfRecorded);
+
+        /// <summary>Gets whether AutoLISP <c>setvar</c> accepts <c>nil</c> for this variable without error (as AutoCAD 2021 does for <c>HYPERLINKBASE</c>).</summary>
+        internal bool AcceptsLispNil => _acceptsLispNil;
+
+        /// <summary>Allows AutoLISP <c>setvar</c> to accept <c>nil</c> without error (clearing an optional text variable to empty).</summary>
+        internal CadSystemVariable AcceptingLispNil()
+        {
+            _acceptsLispNil = true;
+            return this;
+        }
 
         /// <summary>Marks a variable whose change is not recorded as an undo step by <see cref="CadSystemVariable"/> (either because AutoCAD does not undo it or because its setter records its own step).</summary>
         /// <param name="selfRecorded">True when the variable's own setter records its undo step (as TILEMODE, CTAB and the drafting toggles do).</param>
@@ -597,6 +608,11 @@ namespace OpenCAD2D
 
             variable._setFromLisp = (c, v) =>
             {
+                if (v == null && variable._acceptsLispNil)
+                {
+                    return string.IsNullOrEmpty(variable.TakeWithUndo(c, string.Empty, none, take));
+                }
+
                 if (!(v is string text) || (blocks && text.Length == 0))
                 {
                     return false;
@@ -792,7 +808,7 @@ namespace OpenCAD2D
         {
             CadCommand setvar = session.Registry.Find("SETVAR");
 
-            if (_setFromLisp == null || value == null || setvar == null)
+            if (_setFromLisp == null || (value == null && !_acceptsLispNil) || setvar == null)
             {
                 return false;
             }

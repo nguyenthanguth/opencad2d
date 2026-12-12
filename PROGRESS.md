@@ -517,14 +517,20 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     rebuilds its default context, and a multiline attribute context in R2018 comes back 2.45 higher (699.95 vs 697.5)
     (.claude/tmp/ghac69-rv/r2/); AttributeAt scales a non-context attribute about the INSERT's position, not its context
     position (unmeasured); THIRD-PARTY-NOTICES does not list System.Text.Json / Encodings.Web (MIT).
-  - (running, 2026-12-12) int42: audit70 script/command-line (12 rows) -> a70a, a70b; audit71 hyperlink/DWGPROPS/XDATA
-    (15 rows) -> a71oc (acc2), gha71a (G2), gha71b (GeometryHelper, queued).
-    Feedback .reports/feedback/geometryhelper.md (TeklaDrawing, 2026-12-12): core items -> ghfb (one <summary> per
-    type, 73 of 1072 types had several; GeoPolyline2.TryCreate). IfcConvert/TeklaConvert items wait for a later
-    package (need xBIM/Tekla to verify): null vs new IfcConvertOptions() defaults differ (IncludeAggregatedParts,
-    ApplyVoids; a change is BREAKING), no error when the xBIM engine is missing (IfcEngine.IsAvailable), an engine
-    loader (IfcEngineLoader.Register), GetIfcFilePath returns the revision file (display name), metadata and materials
-    by GlobalId, IfcPropertyValue.TypeName of empty values, progress/cancel on first read, GetIfcGuid in batches.
+  - (done, 2026-12-12) int42 -> OpenCAD2D 3.0.0 + GeometryHelper 13.18.0: audit70 script/command-line (12 rows) -> a70a
+    (dispatcher, SCRIPT, UNDEFINE/REDEFINE, RSCRIPT full path, REINIT, Repeat label), a70b (EXPERT 1-5 incl. DXFOUT at
+    2, '-PAN, -INSERT in scripts, MULTIPLE; row 7 OOPS reverted to the copy-based OOPS); audit71 hyperlink/DWGPROPS/XDATA
+    (15 rows) -> a71oc (HYPERLINKBASE, -HYPERLINK, XDATA checks), gha71a (GH drawing properties). CI: ci42 (two tests
+    used the txt TrueType font AutoCAD installs), ci43 (canvas bands never on 2-4 processors: product bug), CI runs every
+    suite (main green from 0e83e039, first since int32). GeometryHelper feedback (.reports/feedback/geometryhelper.md,
+    report geometryhelper-report.md): items 1-11 done (ghfb, ghifc; live Tekla 2025 probes) and in 13.18.0. Gemini
+    paused 2026-12-12 (Claude coders since). Parked: OOPS as a GeometryHelper unerase API (handles, entlast, reactors,
+    purged tables: AutoCAD restores nothing); -HYPERLINK Remove on an Area (unmeasured); multi-line Comments in the
+    Drawing Properties request (GH now allows them); SummaryInfo getter prefers DWGPROPS when both exist; xBIM temp
+    database left by a cancelled open (documented); DXFOUT/PDF replace prompt text vs AutoCAD's PDF wording; hooked
+    LEADER DWG write and multiline attribute Y in R2018 (from int41).
+  - (running, 2026-12-12) int43: gha71b (GH XDATA limit per call, 1041/1042 under MIRROR, polyline EXPLODE data, 1003
+    purge, hyperlink groups; approved with nits, merge after 13.18.0 with the CHANGELOG moved to Unreleased).
   - (running) Read-only audits 2026-12-06 (from main 4638eba5), each turned into fix packages after: audit9 draw/modify
     commands in Editing/Commands (other1), audit10 Rendering + Mcp (G3; G1 quota), audit11 Wpf + Remote client (G3; G2, G4 quota), audit12 Core top-level files, Plugins/Pythons/Lisps/Spatial/Standards/
     ToolPalettes/Owners/DrawingTemplates/Hatches and src/python (other1); audit13 docs/ guides and CHANGELOG against

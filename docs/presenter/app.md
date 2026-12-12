@@ -537,15 +537,15 @@ options, 16 a menu only for a right click held a quarter of a second or longer, 
 gives "Specify first point:" the Command menu; 10 makes a right click with nothing selected Enter, running the last
 command again.
 
-PAN, ZOOM, CAL, SETVAR and the settings ORTHO, POLAR, OSNAP, GRID and SNAP run inside a command, typed with an apostrophe
-at any prompt but one for text, or (Pan and Zoom) chosen from the Command menu, as AutoCAD 2021 runs 'PAN and 'ZOOM: their prompts are written after ">>"
+PAN (`-PAN`), ZOOM, CAL, SETVAR and the settings ORTHO, POLAR, OSNAP, GRID and SNAP run inside a command, typed with an apostrophe
+at any prompt but one for text, or (Pan and Zoom) chosen from the Command menu, as AutoCAD 2021 runs 'PAN, '-PAN and 'ZOOM: their prompts are written after ">>"
 (">>Specify first corner:"), and once they end "Resuming LINE command." is written and the command's prompt asked
 again, what "Select objects:" gathered still gathered and the last point as it was. `'ZOOM` `Object` lets its selection run at any command prompt (including while another selection is in progress), then refuses with `** Requires a regen, cannot be transparent.` without zooming and resumes the outer command. 'ZOOM inside a transparent PAN
 nests in it, each resumed in turn; 'ZOOM at ZOOM's own prompt gets ZOOM's "Requires a distance, numberX, or option
 keyword."; 'SETVAR asks ">>Enter variable name or [?]:" and its value, and 'ORTHO, 'POLAR, 'GRID and 'SNAP do what they do at the Command prompt, while 'OSNAP opens Drafting Settings on the Object Snap tab and the command resumes (it does not toggle the object snaps: F3 and the status bar do); 'CAL is the third: its prompts read ">>>> Expression:", it writes no value, and once the command resumes the value is
 typed at the prompt that was waiting (a point as 11,21,0, a distance as 7); another command typed with an apostrophe gets
 "** That command may not be invoked transparently **", the text then going to the prompt; Esc ends the command interrupted
-too. 'ZOOM at the Command prompt is ZOOM. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER (`FI`), QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT and HELP
+too. 'ZOOM at the Command prompt is ZOOM, a non-transparent built-in command typed with an apostrophe at an idle `Command:` prompt (`'LINE`, `'_.LINE`) writes `** That command may not be invoked transparently **` without changing the last command, and an unknown name (`'nosuchcmd`) strips `'` and `_`/`.` before writing `Unknown command "NOSUCHCMD".  Press F1 for help.`. DIST, ID, LAYER, COLOR, LINETYPE, LWEIGHT, UNITS, STYLE (`-STYLE`), DIMSTYLE, PTYPE, BASE, MATCHPROP, FILTER (`FI`), QUICKCALC, TOOLPALETTES, ADCENTER, DSETTINGS, INPUTSEARCHOPTIONS (`-INPUTSEARCHOPTIONS`), TEXTSCR, SCRIPT, RESUME and HELP
 run inside a command the same way (`'DIST` asks `>>Specify first point:`, `'ID` `>>Specify point:`; a transparent ID, like
 a transparent DIST, leaves the point the command is drawn from where it was), and the name of any system variable with an
 apostrophe asks its value as SETVAR does: `'PDMODE` asks `>>Enter new value for PDMODE <0>:`. 'COLOR, 'LINETYPE and 'LWEIGHT run their command-line forms while a command waits, as AutoCAD's console does ('COLOR, 'LINETYPE and 'LWEIGHT run -COLOR, -LINETYPE and -LWEIGHT). Interactive 'LAYER and 'LAYERCLOSE open or close the modeless Layer Properties Manager palette without ending the running command (while in a script, AutoLISP, program call or with no window host, 'LAYER runs -LAYER's options `>>Enter an option [Set/New/ON/...]:`). 'UNITS opens the Drawing Units dialog over the running command when a window is attached (and runs -UNITS's typed prompts in a script, in AutoLISP, in a program call from Remote, MCP or tools, or with no dialog host). A fifth command
@@ -1176,7 +1176,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 2.4.1`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 3.0.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -1282,7 +1282,7 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-2.4.1.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-3.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### Crashes and the crash log

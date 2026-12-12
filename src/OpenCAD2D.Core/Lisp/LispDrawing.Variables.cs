@@ -100,7 +100,7 @@ namespace OpenCAD2D.Lisp
                     CadSystemVariable variable = Named(session, name);
                     object neutral = Neutral(value);
 
-                    if (variable == null || neutral == null)
+                    if (variable == null || (neutral == null && !(value == null && variable.AcceptsLispNil)))
                     {
                         return false;
                     }

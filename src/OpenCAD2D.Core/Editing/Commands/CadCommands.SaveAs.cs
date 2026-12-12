@@ -304,7 +304,7 @@ namespace OpenCAD2D
 
             var replace = new Ref<bool>();
 
-            foreach (CadPrompt prompt in AskToReplace(c, choice.File, true, replace))
+            foreach (CadPrompt prompt in AskToReplace(c, choice.File, true, true, replace))
             {
                 yield return prompt;
             }
@@ -389,7 +389,7 @@ namespace OpenCAD2D
 
             var replace = new Ref<bool>();
 
-            foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
+            foreach (CadPrompt prompt in AskToReplace(c, file, true, true, replace))
             {
                 yield return prompt;
             }
@@ -450,7 +450,7 @@ namespace OpenCAD2D
 
             var replace = new Ref<bool>();
 
-            foreach (CadPrompt prompt in AskToReplace(c, file, true, replace))
+            foreach (CadPrompt prompt in AskToReplace(c, file, true, true, replace))
             {
                 yield return prompt;
             }
@@ -551,7 +551,7 @@ namespace OpenCAD2D
             // AutoCAD 2021 (accoreconsole, FILEDIA 0) asks it after the settings: the file, the places of accuracy, then this.
             var replace = new Ref<bool>();
 
-            foreach (CadPrompt prompt in AskToReplace(c, choice.File, false, replace))
+            foreach (CadPrompt prompt in AskToReplace(c, choice.File, false, true, replace))
             {
                 yield return prompt;
             }
@@ -735,12 +735,14 @@ namespace OpenCAD2D
         /// "Do you want to replace it? &lt;N&gt;" (without colon), repeating with "Yes or No, please." on invalid input,
         /// as AutoCAD 2021 asks it before a typed save writes over a file; only a Yes replaces it. The drawing's own file is
         /// written over without asking where <paramref name="ownFileSaved"/> is set, as a save of the drawing does.
+        /// <paramref name="expertSkips"/> is set for SAVEAS, SAVE and DXFOUT, which an <c>EXPERT</c> of 2 or more lets write over a file without asking, as AutoCAD 2021 does (the PDF export still asks).
         /// <paramref name="replace"/> is true where the file may be written: none is there, or Yes was said.
         /// </summary>
         private static IEnumerable<CadPrompt> AskToReplace(
             CadCommandContext c,
             string file,
             bool ownFileSaved,
+            bool expertSkips,
             Ref<bool> replace
         )
         {
@@ -748,6 +750,7 @@ namespace OpenCAD2D
 
             if (
                 !File.Exists(CadSettingsFile.LongIfNeeded(file))
+                || (expertSkips && ExpertAtLeast(c, 2))
                 || (
                     ownFileSaved
                     && c.Document.HasFile

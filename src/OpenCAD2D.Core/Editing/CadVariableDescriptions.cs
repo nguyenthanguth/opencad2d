@@ -30,13 +30,15 @@ namespace OpenCAD2D
             ["ERRNO"] =
                 "The error number the last failing AutoLISP function left, 0 at the start. A routine reads it and may set it.",
             ["EXPERT"] =
-                "How many of the \"are you sure\" questions are skipped, 0 to 5. OpenCAD2D keeps the value but does not act on it.",
+                "Confirmation prompts skipped, 0 to 5: 1 the current layer off, 2 block redefine and file replace (SAVEAS, SAVE, -WBLOCK), 3 linetype reload or overwrite, 4 named UCS, viewport or view replace, 5 dimension style redefine.",
             ["EXPLMODE"] =
                 "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
             ["CMDECHO"] =
                 "1 echoes the prompts and answers of a command a routine runs to the command line; 0 keeps it quiet.",
             ["CMDDIA"] = "1 opens a dialog where a command has one, 0 asks on the command line.",
             ["FILEDIA"] = "1 opens a file dialog to ask for a file name, 0 asks for the name on the command line.",
+            ["RE-INIT"] =
+                "Re-initializes settings by bit flag (0 to 31, reads back as 0): bit 16 reloads command aliases from acad.pgp.",
             ["NOMUTT"] = "1 silences the messages commands write while a routine runs; 0 writes them.",
             ["MENUECHO"] = "What a menu macro echoes to the command line, as a sum of bits. Kept as AutoCAD keeps it.",
             ["HIGHLIGHT"] = "1 shows the objects you select highlighted, 0 shows them plain.",
@@ -64,6 +66,8 @@ namespace OpenCAD2D
             ["DWGNAME"] =
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
+            ["HYPERLINKBASE"] =
+                "The folder or web address relative hyperlinks in the drawing start from, such as C:\\Plans or https://example.com/base/; empty uses the drawing's folder.",
             ["CTAB"] = "The name of the tab shown: Model, or the name of a layout.",
             ["CVPORT"] =
                 "The identification number of the current viewport: 1 on paper space, or 2 and above for an active model-space or floating viewport.",

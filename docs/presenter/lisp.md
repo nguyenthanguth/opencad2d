@@ -1187,16 +1187,22 @@ a list that is none of extended data (a group of another code, a value of the wr
 
 `entmod` and `entmake` take a group `-3` as AutoCAD does. An application that is not registered writes `Invalid application
 name in 1001 group` (no line break) and gives `nil`, and a layer name in `1003` that is not in the drawing writes
-`Invalid layer name in 1003 group` and gives `nil`; an `entmake` of either makes nothing. Group `1005` stores `"0"` for
+`Invalid layer name in 1003 group` and gives `nil`; an `entmake` of either makes nothing. Extended data over 16 383 bytes
+writes `Too much extended object data - ignored` and gives `nil`; a group `1000` string longer than 255 characters gives
+`nil`; a group `1004` binary chunk longer than 127 bytes writes `Binary data chunk length > 127 was ignored.` and keeps up
+to 255 bytes (refusing chunks over 255 bytes cleanly with `nil` instead of crashing). Group `1005` stores `"0"` for
 empty, zero or non-hex strings and rejects missing non-zero handles with `nil`; odd-length hexadecimal in group `1004`
 drops its trailing nibble and uppercases (`"ABC"` stores as `"AB"`). A group that is not extended data of its
 kind (a text of 1000 given a number, an integer of 1070 given a real) is `; error: bad DXF group: (-3 ...)` with the whole group;
-a code of no meaning, 1099, writes `Unrecognized field type` and gives `nil`, and a brace opened and not shut, or shut and not
-opened, writes `Improper nesting in application data.` and gives `nil`. A group `-3` changes the applications it names and no
+a code of no meaning, 1099, writes `Unrecognized field type` and gives `nil`, a group `1002` string other than exact `"{"` or
+`"}"` writes `Unrecognized control type` and gives `nil`, and a brace opened and not shut, or shut and not
+opened, writes `Improper nesting in application data.` and gives `nil`. Repeating the same application name (letters of either
+case the same, across entries, via a nested `1001` group, or across multiple `-3` groups) gives `nil`, while a nested `1001`
+naming a distinct registered application switches to that application. A group `-3` changes the applications it names and no
 others: the data written is put first among an entity's (`entget` with `'("*")` lists the application written last first), an
 application given with no data after its name loses what it had, and a point given with two numbers, or whole numbers, is kept
-with three reals. With two groups `-3` in one list the applications of the last are written and those of every one lose their
-data. `entget`'s second argument is a list of names: `(entget e '(5))` is `; error: not a string in the list: 5` and
+with three reals. With two groups `-3` naming different applications in one list the applications of the last are written and
+those of every one lose their data. `entget`'s second argument is a list of names: `(entget e '(5))` is `; error: not a string in the list: 5` and
 `(entget e "APP")` `; error: bad list (or tail): "APP"`.
 
 ### Dictionaries and XRECORDs

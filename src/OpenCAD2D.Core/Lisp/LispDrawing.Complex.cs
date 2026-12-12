@@ -189,7 +189,7 @@ namespace OpenCAD2D.Lisp
                 }
             }
 
-            if (headXdata != null && XdataExceedsLimit(headXdata.Written))
+            if (headXdata != null && XdataExceedsLimit(lisp, headXdata.Written))
             {
                 return null;
             }
@@ -244,7 +244,7 @@ namespace OpenCAD2D.Lisp
                     return null;
                 }
 
-                if (endXdata != null && XdataExceedsLimit(endXdata.Written))
+                if (endXdata != null && XdataExceedsLimit(lisp, endXdata.Written))
                 {
                     pending.Complex = null;
                     return null;
@@ -265,7 +265,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (partXdata != null && XdataExceedsLimit(partXdata.Written))
+            if (partXdata != null && XdataExceedsLimit(lisp, partXdata.Written))
             {
                 pending.Complex = null;
                 return null;

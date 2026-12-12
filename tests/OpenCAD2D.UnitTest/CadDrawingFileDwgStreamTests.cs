@@ -50,6 +50,33 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        // GeometryHelper writes its assembly version into the DWG's AppInfo, so the pinned hashes below are for the bytes
+        // written as version 13.17.3.0 (the version they were taken with). GeometryHelper keeps the version to write in
+        // the internal, thread-static field DwgFileWriter.AppVersionOverride (null = the assembly version), and
+        // CadDrawingFile.Save writes on the calling thread, so setting it on the test's thread pins the file.
+        private const string PinnedAppVersion = "13.17.3.0";
+
+        private sealed class AppVersionPin : IDisposable
+        {
+            private static readonly System.Reflection.FieldInfo Field = typeof(DwgWriter)
+                .Assembly.GetType("GeometryHelper.Dwg.DwgFileWriter", true)
+                .GetField(
+                    "AppVersionOverride",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic
+                );
+
+            private readonly object _before;
+
+            public AppVersionPin()
+            {
+                Assert.NotNull(Field);
+                _before = Field.GetValue(null);
+                Field.SetValue(null, PinnedAppVersion);
+            }
+
+            public void Dispose() => Field.SetValue(null, _before);
+        }
+
         private static DxfDatabase MetricFrameDrawing()
         {
             DxfDatabase seed = CadTemplate.CreateMetric();
@@ -231,64 +258,70 @@ namespace OpenCAD2D.UnitTest
             string expectedEditedSha256
         )
         {
-            string folder = TestRun.Folder("dwg-stream-bytes-" + (version ?? "default") + extension.TrimStart('.'));
-            string uneditedPath = Path.Combine(folder, "unedited" + extension);
-            string editedPath = Path.Combine(folder, "edited" + extension);
-            string targetVersion = version ?? DwgWriter.DefaultVersion;
-
-            DxfDatabase database = MetricFrameDrawing();
-
-            var progress = new List<double>();
-            string leftUnedited = CadDrawingFile.Save(
-                database,
-                uneditedPath,
-                version,
-                null,
-                new ProgressRecorder(progress)
-            );
-            byte[] actualUnedited = File.ReadAllBytes(uneditedPath);
-
-            Assert.Equal(string.Empty, leftUnedited);
-            Assert.Equal(expectedUneditedSha256, Sha256(actualUnedited));
-            Assert.Equal(0.0, progress[0]);
-            Assert.Equal(1.0, progress[progress.Count - 1]);
-
-            for (int i = 1; i < progress.Count; i++)
+            using (new AppVersionPin())
             {
-                Assert.True(progress[i] >= progress[i - 1], "Progress moved backwards.");
+                string folder = TestRun.Folder("dwg-stream-bytes-" + (version ?? "default") + extension.TrimStart('.'));
+                string uneditedPath = Path.Combine(folder, "unedited" + extension);
+                string editedPath = Path.Combine(folder, "edited" + extension);
+                string targetVersion = version ?? DwgWriter.DefaultVersion;
+
+                DxfDatabase database = MetricFrameDrawing();
+
+                var progress = new List<double>();
+                string leftUnedited = CadDrawingFile.Save(
+                    database,
+                    uneditedPath,
+                    version,
+                    null,
+                    new ProgressRecorder(progress)
+                );
+                byte[] actualUnedited = File.ReadAllBytes(uneditedPath);
+
+                Assert.Equal(string.Empty, leftUnedited);
+                Assert.Equal(expectedUneditedSha256, Sha256(actualUnedited));
+                Assert.Equal(0.0, progress[0]);
+                Assert.Equal(1.0, progress[progress.Count - 1]);
+
+                for (int i = 1; i < progress.Count; i++)
+                {
+                    Assert.True(progress[i] >= progress[i - 1], "Progress moved backwards.");
+                }
+
+                // Confirm CadDrawingFile.Save matches public DwgWriter.Write output as well.
+                using (var memory = new MemoryStream())
+                {
+                    DwgWriter.Write(database, memory, targetVersion);
+                    Assert.Equal(memory.ToArray(), actualUnedited);
+                }
+
+                // Now edit the database so DxfFile streams through its edited slots too.
+                AppendStreamEdit(database);
+
+                string leftEdited = CadDrawingFile.Save(database, editedPath, version, null, null);
+                byte[] actualEdited = File.ReadAllBytes(editedPath);
+
+                Assert.Equal(string.Empty, leftEdited);
+                Assert.Equal(expectedEditedSha256, Sha256(actualEdited));
             }
-
-            // Confirm CadDrawingFile.Save matches public DwgWriter.Write output as well.
-            using (var memory = new MemoryStream())
-            {
-                DwgWriter.Write(database, memory, targetVersion);
-                Assert.Equal(memory.ToArray(), actualUnedited);
-            }
-
-            // Now edit the database so DxfFile streams through its edited slots too.
-            AppendStreamEdit(database);
-
-            string leftEdited = CadDrawingFile.Save(database, editedPath, version, null, null);
-            byte[] actualEdited = File.ReadAllBytes(editedPath);
-
-            Assert.Equal(string.Empty, leftEdited);
-            Assert.Equal(expectedEditedSha256, Sha256(actualEdited));
         }
 
         [Fact]
         public void CadDrawingFileSave_TemplateDescription_MatchesGoldenSha256FromMainF39c2102()
         {
-            string folder = TestRun.Folder("dwg-stream-dwt-golden");
-            string dwtPath = Path.Combine(folder, "metric.dwt");
+            using (new AppVersionPin())
+            {
+                string folder = TestRun.Folder("dwg-stream-dwt-golden");
+                string dwtPath = Path.Combine(folder, "metric.dwt");
 
-            DxfDatabase database = MetricFrameDrawing();
-            CadDrawingFile.Save(database, dwtPath, "AC1032", null, null, "Metric standard template", false);
+                DxfDatabase database = MetricFrameDrawing();
+                CadDrawingFile.Save(database, dwtPath, "AC1032", null, null, "Metric standard template", false);
 
-            Assert.Equal(
-                "3E058C0E122937FEB71F7360A7AB996E589C073637ADCF0E345B6B7A3D43B746",
-                Sha256(File.ReadAllBytes(dwtPath))
-            );
-            Assert.Equal("Metric standard template", CadTemplate.DescriptionOf(dwtPath));
+                Assert.Equal(
+                    "3E058C0E122937FEB71F7360A7AB996E589C073637ADCF0E345B6B7A3D43B746",
+                    Sha256(File.ReadAllBytes(dwtPath))
+                );
+                Assert.Equal("Metric standard template", CadTemplate.DescriptionOf(dwtPath));
+            }
         }
 
         [Fact]

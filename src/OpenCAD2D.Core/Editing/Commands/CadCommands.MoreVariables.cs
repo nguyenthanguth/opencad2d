@@ -15,7 +15,8 @@ namespace OpenCAD2D
     /// settings of the next hatch (<see cref="CadDocument.HatchSettings"/>); DIMLAYER is the layer new dimensions go on and
     /// TEXTLAYER the layer new text (TEXT and MTEXT) goes on;
     /// CIRCLERAD, POLYSIDES, TRIMEXTENDMODE and ARRAYASSOCIATIVITY are what CIRCLE, POLYGON, TRIM, EXTEND and the array
-    /// commands start with. Those the presenter has no behaviour for, CMDECHO, EXPERT, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ,
+    /// commands start with. EXPERT (0..5) suppresses confirmation prompts across -LAYER, -BLOCK, -INSERT, SAVEAS/SAVE, -WBLOCK,
+    /// -LINETYPE, UCS, -VPORTS, -VIEW and -DIMSTYLE as in AutoCAD 2021. Those the presenter has no behaviour for, CMDECHO, HIGHLIGHT, PICKAUTO, PICKDRAG, OSNAPZ,
     /// ELEVATION, THICKNESS, MEASUREMENT,
     /// UNITMODE, LIMCHECK, SPLFRAME, SPLINETYPE, SPLINESEGS, QTEXTMODE, ATTMODE and USERI1 to USERI5 and USERR1 to USERR5, keep
     /// their value where AutoCAD does, in the drawing's header or for the session. DISTANCE, AREA and PERIMETER give the last
@@ -39,6 +40,9 @@ namespace OpenCAD2D
         private const string MTextFixedKey = "mtext.fixed";
 
         private const string TextEditModeKey = "textedit.single";
+
+        /// <summary>Whether EXPERT is at least <paramref name="level"/> (1..5), suppressing AutoCAD 2021's confirmation prompts up to that level.</summary>
+        internal static bool ExpertAtLeast(CadCommandContext c, int level) => Kept(c.Session, "expert", 0.0) >= level;
 
         private static void AddMoreVariablesTo(CadCommandRegistry registry)
         {
@@ -276,9 +280,27 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("DELOBJ", -3, 3, DelobjKey, 3).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OFFSETGAPTYPE", 0, 2, OffsetGapTypeKey, 0).KeptIn(CadVariableStorage.App));
 
+            // EXPERT (0..5) suppresses confirmation prompts at levels 1..5, matching AutoCAD 2021.
+            registry.AddVariable(KeptWhole("EXPERT", 0, 5, "expert", 0));
+
             // Kept by the session with no behaviour behind them in the presenter, as AutoCAD starts them.
             registry.AddVariable(KeptWhole("CMDECHO", 0, 1, "cmdecho", 1));
-            registry.AddVariable(KeptWhole("EXPERT", 0, 5, "expert", 0));
+            registry.AddVariable(
+                CadSystemVariable.Whole(
+                    "RE-INIT",
+                    false,
+                    0,
+                    31,
+                    _ => 0,
+                    (c, v) =>
+                    {
+                        if ((v & 16) != 0)
+                        {
+                            ReloadPgp(c);
+                        }
+                    }
+                )
+            );
             registry.AddVariable(KeptWhole("HIGHLIGHT", 0, 1, "highlight", 1));
             registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2).KeptIn(CadVariableStorage.App));

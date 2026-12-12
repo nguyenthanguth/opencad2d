@@ -168,6 +168,26 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(shapes + 1, Shapes(model));
         }
 
+        [Fact]
+        public void AScrDropped_WithFilediaOn_RunsWithoutOpeningTheSelectScriptFileDialog()
+        {
+            string script = _folder.WriteText("draw.scr", "_.LINE\n0,0\n10,10\n\n");
+            MainViewModel model = Opened();
+            Assert.True(model.Session.FileDialogs);
+            model.AskGetFile = request =>
+                throw new InvalidOperationException("The drop of a .scr must not open the dialog: " + request.Title);
+            int shapes = Shapes(model);
+            int before = model.History.Count;
+
+            model.DropFiles(new[] { script });
+
+            string[] written = Since(model, before);
+            Assert.Equal("Command: _SCRIPT", written[0].TrimEnd());
+            Assert.DoesNotContain(written, l => l.Contains("Unknown command"));
+            Assert.Equal(shapes + 1, Shapes(model));
+            Assert.False(model.Session.IsRunning);
+        }
+
         [Theory]
         [InlineData(".dcl")]
         [InlineData(".dll")]

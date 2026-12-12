@@ -2085,7 +2085,11 @@ namespace OpenCAD2D
                 // name and for a layer taken from objects alike (l2p pe).
                 string clayer = c.Database.Clayer;
 
-                if (option == "OFF" && listed.Exists(n => string.Equals(n, clayer, StringComparison.OrdinalIgnoreCase)))
+                if (
+                    option == "OFF"
+                    && listed.Exists(n => string.Equals(n, clayer, StringComparison.OrdinalIgnoreCase))
+                    && !ExpertAtLeast(c, 1)
+                )
                 {
                     yield return ConfirmYesNo("Really want layer \"" + clayer + "\" (the CURRENT layer) off?", "N");
 
