@@ -3251,6 +3251,7 @@ namespace OpenCAD2D
             || string.Equals(property, "$PSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "MSLTSCALE", StringComparison.Ordinal)
             || string.Equals(property, "CANNOSCALE", StringComparison.Ordinal)
+            || string.Equals(property, "ANNOALLVISIBLE", StringComparison.Ordinal)
             || string.Equals(property, "$PDMODE", StringComparison.Ordinal)
             || string.Equals(property, "$PDSIZE", StringComparison.Ordinal)
             || string.Equals(property, "$ATTMODE", StringComparison.Ordinal)

@@ -381,9 +381,13 @@ namespace OpenCAD2D
             ["TEXTLAYER"] = "The layer new text goes on; \"use current\" takes the current layer.",
             ["DIMLAYER"] = "The layer new dimensions go on; \"use current\" takes the current layer.",
             ["CANNOSCALE"] = "The current annotation scale, such as 1:50, which annotative objects take when made.",
-            ["ANNOALLVISIBLE"] = "1 shows annotative objects at every scale, 0 only at the scale they have.",
+            ["CANNOSCALEVALUE"] = "The numeric paper-to-drawing ratio of the current annotation scale (read only).",
+            ["ANNOALLVISIBLE"] =
+                "1 shows annotative objects at every scale in the current space or layout, 0 only at scales they support.",
             ["ANNOAUTOSCALE"] =
                 "Whether annotative objects gain the annotation scale you change to as one of their scales. Not saved.",
+            ["SELECTIONANNODISPLAY"] =
+                "1 shows faded alternate scale representations when an annotative object is selected, 0 hides them.",
             ["ATTMODE"] = "How attributes are shown: 0 hidden, 1 as the block says, 2 all shown.",
             ["ATTMULTI"] = "1 (ON) enables multiline attribute definitions, 0 (OFF) hides the Multiple lines option.",
             ["ATTDIA"] =

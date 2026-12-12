@@ -1709,7 +1709,7 @@ namespace OpenCAD2D
             yield return "                            Scale relative to Paper space: "
                 + FixedScalar(c, viewport.CustomScale).PadLeft(9)
                 + "xp";
-            string annoScale = CadAnnotationScale.MatchScaleName(c.Database, viewport.CustomScale)
+            string annoScale = CadAnnotationScale.ViewportScaleName(c.Database, viewport)
                 ?? CadViewports.ScaleName(viewport.CustomScale);
             yield return "                            Annotation Scale: " + annoScale;
 
