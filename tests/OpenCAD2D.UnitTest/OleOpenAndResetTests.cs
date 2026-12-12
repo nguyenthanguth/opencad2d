@@ -11,7 +11,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// OLEOPEN, the Open of the OLE menu: the document of an embedded object written to a folder of the system's temporary one
-    /// and opened by the window (the request OPENINVIEWER), a link opened by its file, a static picture and a file packed
+    /// and opened by the window (the request OPENDOCUMENT), a link opened by its file, a static picture and a file packed
     /// refused with their words; and OLERESET, the Reset: a frame put back to its size at 100 percent in one undo step. The tests
     /// write to a folder of their own.
     /// </summary>
@@ -43,15 +43,16 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        private static CadCommandSession Opening(CadDocument document, List<string> opened)
+        private static CadCommandSession Opening(CadDocument document, List<string> opened, string failure = null)
         {
             CadCommandSession session = Session(document);
             session.UiRequested += (sender, e) =>
             {
-                if (e.Name == "OPENINVIEWER")
+                if (e.Name == "OPENDOCUMENT")
                 {
                     opened.Add((string)e.Payload);
                     e.Handled = true;
+                    e.Answer = failure;
                 }
             };
             return session;
@@ -70,8 +71,9 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
 
-            string file = Path.Combine(_folder, "ole", frame.Handle + ".xlsx");
-            Assert.Equal(new[] { file }, opened);
+            string file = Assert.Single(opened);
+            Assert.Equal(Path.Combine(_folder, "ole"), Path.GetDirectoryName(file));
+            Assert.Matches("^" + frame.Handle + "-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
             Assert.Equal(package, File.ReadAllBytes(file));
             Assert.Contains(
                 "Opening " + file + ". Changes made there are not brought back into the drawing.",
@@ -88,12 +90,12 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
 
-            string file = Path.Combine(_folder, "ole", frame.Handle + ".xlsx");
+            string file = Directory.GetFiles(Path.Combine(_folder, "ole")).Single();
+            Assert.EndsWith(".xlsx", file, StringComparison.Ordinal);
             Assert.Contains(
                 "The document of the OLE object " + frame.Handle + " is written to " + file + ".",
                 session.History
             );
-            Assert.True(File.Exists(file));
         }
 
         [Fact]
@@ -116,6 +118,95 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Single(opened);
             Assert.Contains("The linked file " + target + " was not found.", session.History);
+        }
+
+        [Theory]
+        [InlineData("..\\..\\pwned")]
+        [InlineData("C:\\Windows\\Temp\\x")]
+        [InlineData("..\\x")]
+        [InlineData("a/b")]
+        public void AHandleOfPathParts_NeverTakesTheFileOutOfTheFolder(string handle)
+        {
+            CadDocument document = OleObjects.Drawing(
+                OleObjects.ExcelSheet(null, Xlsx()),
+                out DxfOle2Frame frame,
+                handle
+            );
+            var opened = new List<string>();
+            CadCommandSession session = Opening(document, opened);
+
+            Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
+
+            string folder = Path.GetFullPath(Path.Combine(_folder, "ole"));
+            string file = Assert.Single(opened);
+            Assert.Equal(folder, Path.GetDirectoryName(Path.GetFullPath(file)));
+            Assert.Matches("^[0-9a-f]+-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
+            Assert.True(File.Exists(file));
+            Assert.Empty(Directory.GetFiles(_folder));
+            Assert.False(File.Exists(Path.Combine(_folder, "..", "pwned.xlsx")));
+        }
+
+        [Fact]
+        public void OpeningTheSameDocumentAgain_LeavesTheFileAlone_EvenWhileTheApplicationHoldsIt()
+        {
+            CadDocument document = OleObjects.Drawing(OleObjects.ExcelSheet(null, Xlsx()), out DxfOle2Frame frame);
+            var opened = new List<string>();
+            CadCommandSession session = Opening(document, opened);
+            Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
+            string file = Assert.Single(opened);
+            File.SetLastWriteTimeUtc(file, new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+
+            // Excel holds the file for reading and writing with no sharing: a write would be refused.
+            using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
+            }
+
+            Assert.Equal(new[] { file, file }, opened);
+            Assert.Equal(new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc), File.GetLastWriteTimeUtc(file));
+            Assert.DoesNotContain(session.History, l => l.Contains("cannot be written"));
+        }
+
+        [Fact]
+        public void AFrameOfALinkToAProgram_IsNotRun_ItsPathIsSaid()
+        {
+            string program = Path.Combine(_folder, "setup.exe");
+            File.WriteAllBytes(program, new byte[] { 0x4D, 0x5A });
+            CadDocument document = OleObjects.Drawing(OleObjects.LinkedSheet(program), out DxfOle2Frame frame);
+            var opened = new List<string>();
+            CadCommandSession session = Opening(document, opened);
+
+            Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
+
+            Assert.Empty(opened);
+            Assert.Contains(session.History, l => l.Contains(program) && l.Contains("is not opened"));
+        }
+
+        [Fact]
+        public void AFrameOfALinkToATextFile_IsOpened()
+        {
+            string notes = Path.Combine(_folder, "notes.TXT");
+            File.WriteAllText(notes, "x");
+            CadDocument document = OleObjects.Drawing(OleObjects.LinkedSheet(notes), out DxfOle2Frame frame);
+            var opened = new List<string>();
+
+            Run(Opening(document, opened), "OLEOPEN", new[] { frame.Handle }, Enter);
+
+            Assert.Equal(new[] { notes }, opened);
+        }
+
+        [Fact]
+        public void WhenTheSystemCannotOpenTheFile_TheCommandSaysSo_NotOpening()
+        {
+            CadDocument document = OleObjects.Drawing(OleObjects.ExcelSheet(null, Xlsx()), out DxfOle2Frame frame);
+            var opened = new List<string>();
+            CadCommandSession session = Opening(document, opened, "failed");
+
+            Run(session, "OLEOPEN", new[] { frame.Handle }, Enter);
+
+            string file = Assert.Single(opened);
+            Assert.Contains("The file " + file + " could not be opened.", session.History);
+            Assert.DoesNotContain(session.History, l => l.StartsWith("Opening ", StringComparison.Ordinal));
         }
 
         [Fact]

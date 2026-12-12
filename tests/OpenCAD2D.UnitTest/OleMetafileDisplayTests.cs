@@ -195,16 +195,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AMetafileGdiDoesNotRead_GivesNoBitmapAndSaysWhy()
+        public void AMetafileGdiDoesNotRead_GivesNoPixelsAndSaysWhy()
         {
             if (!IsWindows)
             {
                 return;
             }
 
-            Assert.Null(CadMetafileBitmap.ToBitmap(new byte[200], out string why));
+            Assert.Null(CadMetafileBitmap.ToPixels(new byte[200], null, out _, out _, out string why));
             Assert.False(string.IsNullOrEmpty(why));
-            Assert.Null(CadMetafileBitmap.ToBitmap(new byte[10], out string shortOne));
+            Assert.Null(CadMetafileBitmap.ToPixels(new byte[10], null, out _, out _, out string shortOne));
             Assert.False(string.IsNullOrEmpty(shortOne));
         }
 
@@ -220,12 +220,36 @@ namespace OpenCAD2D.UnitTest
             byte[] placeable = OleObjects.Placeable(OleObjects.RectangleMetafile(0, 0, 0));
             BitConverter.GetBytes((short)28800).CopyTo(placeable, 10);
             BitConverter.GetBytes((short)2880).CopyTo(placeable, 12);
-            byte[] bitmap = CadMetafileBitmap.ToBitmap(placeable, out string why);
+            byte[] pixels = CadMetafileBitmap.ToPixels(placeable, null, out int width, out int height, out string why);
 
-            Assert.NotNull(bitmap);
+            Assert.NotNull(pixels);
             Assert.Null(why);
-            Assert.Equal(2048, BitConverter.ToInt32(bitmap, 18));
-            Assert.Equal(205, BitConverter.ToInt32(bitmap, 22));
+            Assert.Equal(2048, width);
+            Assert.Equal(205, height);
+            Assert.Equal(width * height * 4, pixels.Length);
+
+            // An array long enough is drawn into, not left for a new one.
+            byte[] again = CadMetafileBitmap.ToPixels(placeable, pixels, out _, out _, out _);
+            Assert.Same(pixels, again);
+        }
+
+        [Fact]
+        public void AnEnhancedMetafileOfTheMostExtremeFrame_DoesNotOverflowItsSize()
+        {
+            if (!IsWindows)
+            {
+                return;
+            }
+
+            // A frame from -2 000 000 000 to 2 000 000 000 hundredths of a millimetre: its width is over 2^31, and is no exception.
+            byte[] emf = OleObjects.RectangleEnhancedMetafile(0, 0, 0);
+            BitConverter.GetBytes(-2000000000).CopyTo(emf, 24);
+            BitConverter.GetBytes(2000000000).CopyTo(emf, 32);
+
+            byte[] pixels = CadMetafileBitmap.ToPixels(emf, null, out int width, out int height, out string why);
+
+            Assert.True(pixels != null || !string.IsNullOrEmpty(why));
+            Assert.True(width <= CadMetafileBitmap.LongestSide);
         }
     }
 }

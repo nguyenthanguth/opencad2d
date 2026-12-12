@@ -760,7 +760,7 @@ point on the picture picks it, and its grips are not shown, as AutoCAD 2021 says
 frame whose picture is a metafile is drawn as AutoCAD 2021 draws a sheet of Excel: as the raster of the presentation the
 application left in the object (`\2OlePres000`, which `DxfOle2Frame.GetPresentationData` gives; Excel leaves a metafile of the standard
 form, 16 193 by 503 hundredths of a millimetre, 161.9 by 5.0 mm, for a row of cells), and a static metafile or enhanced metafile the
-same. On Windows the metafile is played through GDI (gdi32, no further package), when the picture is first drawn and not when the drawing is opened, into a bitmap of 24 bits over white, at 150 dots an
+same. On Windows the metafile is played through GDI (gdi32, no further package), when the picture is first drawn and not when the drawing is opened, into a bitmap over white, at 150 dots an
 inch and no more than 2 048 pixels on its longer side (that row is 956 by 30 pixels), the text in the fonts the system picks, Korean
 included; the bitmap is laid on the frame as a bitmap's picture is, equal pictures sharing one decoded image, and the plot, the PDF
 and the raster writers draw the same picture. An object the presenter cannot draw (one with no presentation, a frame whose compound
@@ -807,15 +807,21 @@ frame, after Group: Open, Reset, and Text Size... and Convert... grey, as they a
 OLE frames among the objects selected before, and act on them as the menu items do (accoreconsole 2021 has no command of either name,
 so the words below are the presenter's). OLEOPEN opens the first of the frames, by handle, in its application, as a hyperlink to a file
 is opened by the program of the system: an object embedded of Office has its document written to
-`OpenCAD2D\ole\<handle>.xlsx` in the temporary folder (`.xlsx`, `.xlsm`, `.xlsb`, `.docx`, `.docm`, `.pptx`, `.pptm`, or `.xls`, `.doc`,
-`.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F.xlsx.
-Changes made there are not brought back into the drawing.`; a link opens the file it names (`The linked file C:\a.xlsx was not found.` where
-it is not there); with no window to open it the command says the path, `The document of the OLE object 2F is written to ...`. A static
+`OpenCAD2D\ole\<handle>-<hash>.xlsx` in the temporary folder, named by the frame's handle where that is 1 to 16
+hexadecimal digits (a handle is text of the file, and a hash of it stands in for one that is not) and a hash of the document, so that the same
+document is the same file and is left as it is where it is there already, the application holding it open, and written with no mark of the web
+on it, as AutoCAD writes the copy it opens (`.xlsx`, `.xlsm`, `.xlsb`, `.docx`, `.docm`, `.pptx`, `.pptm`, or `.xls`, `.doc`,
+`.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F-5b1c09aa.xlsx.
+Changes made there are not brought back into the drawing.`, or `The file ... could not be opened.` where the system could not; the window answers
+the request OPENDOCUMENT through the function that opens a hyperlink's file. A link opens the file it names (`The linked file C:\a.xlsx was not found.` where
+it is not there) when that is a document: Office's types, `.csv`, `.txt`, `.rtf`, `.pdf`, `.dwg`, `.dxf` or a picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, `.tif`,
+`.tiff`); a link to a program or any other type is not run from a drawing, and the command says its path (`The linked file ... is not opened: only documents are, and a
+program is not run from a drawing.`); with no window to open it the command says the path, `The document of the OLE object 2F is written to ...`. A static
 picture answers `A static picture has no application to open it.`, and an object that is no document of Excel, Word or PowerPoint
 (a file packed, `OLE Package`) `The document of the OLE Package object cannot be taken out: it is not a document of Excel, Word or PowerPoint.`;
 with no OLE frame selected, `No OLE object was selected.` Writing the changes made in the application back into the drawing is not built.
 OLERESET puts each frame back to its size at 100 percent, the width and height the drawing keeps beside it from when it was pasted (Scale
-width and Scale height of 100 in Properties), its upper left corner kept, in one undo step, and counts them: `2 OLE objects reset.`
+width and Scale height of 100 in Properties), its upper left corner kept, in one undo step, both sizes set or neither, and counts them: `2 OLE objects reset.`
 OLESCALE, OLELINKS, OLECONVERT and COPYLINK are not built.
 
 **WMFIN.** WMFIN brings a Windows Metafile in as a block, as AutoCAD 2021's console runs it (probed through standard input; its

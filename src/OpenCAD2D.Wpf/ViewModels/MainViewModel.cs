@@ -3045,6 +3045,9 @@ namespace OpenCAD2D.Wpf
                 case "OPENINVIEWER":
                     OnOpenInViewerRequested(e);
                     break;
+                case "OPENDOCUMENT":
+                    OnOpenDocumentRequested(e);
+                    break;
                 case "INSERTOBJ":
                     OnInsertObjectRequested(e);
                     break;

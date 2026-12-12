@@ -74,9 +74,11 @@ namespace OpenCAD2D
         /// <summary>
         /// OLEOPEN, the Open of the OLE menu of an OLE object: "Select OLE objects:" (the frames among the objects selected
         /// before are taken), then the first of them, by handle, is opened in its application, as the window opens a hyperlink's
-        /// file (the request OPENINVIEWER). An object embedded has its document written to <c>OpenCAD2D\ole\&lt;handle&gt;.xlsx</c>
-        /// (or .docx, .pptx, .xls, .doc, .ppt) in the temporary folder and that file opened; a link opens the file it names; where
-        /// no window is there to open it the command says the path. A static picture has no application ("A static picture has
+        /// file (the request OPENDOCUMENT, which the window answers as it follows a hyperlink to a file). An object embedded has its
+        /// document written to <c>OpenCAD2D\ole\&lt;handle&gt;-&lt;hash&gt;.xlsx</c> (or .docx, .pptx, .xls, .doc, .ppt) in the temporary folder,
+        /// with no mark of the web on it, as AutoCAD's copy has none, and that file opened; a link opens the file it names where that is a
+        /// document (Office, text, PDF, a drawing, a picture) and not a program; where the system cannot open the file the command says
+        /// so, and where no window is there to open it the command says the path. A static picture has no application ("A static picture has
         /// no application to open it."), and an object that is no document of Excel, Word or PowerPoint cannot be taken out.
         /// What is changed in the application stays in the copy and is not brought back into the drawing.
         /// </summary>
@@ -115,7 +117,13 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (c.Session.Request("OPENINVIEWER", c.Document, file))
+            CadUiRequestEventArgs asked = c.Session.Ask("OPENDOCUMENT", c.Document, file);
+
+            if (asked.Handled && asked.Answer != null)
+            {
+                c.Write("The file " + file + " could not be opened.");
+            }
+            else if (asked.Handled)
             {
                 c.Write(
                     "Opening " + file + (embedded ? ". Changes made there are not brought back into the drawing." : ".")
@@ -164,15 +172,26 @@ namespace OpenCAD2D
             {
                 foreach (DxfOle2Frame frame in frames)
                 {
+                    DxfRectangle3d was = default;
+
                     try
                     {
+                        was = frame.Position3d;
                         frame.ScaleWidth = 100.0;
                         frame.ScaleHeight = 100.0;
                         reset++;
                     }
-                    catch (InvalidOperationException)
+                    catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
                     {
-                        // A frame with no corners or no size to scale is left as it is.
+                        // A frame with no corners or no size to scale is left as it was, not half reset: counted only when both are set.
+                        try
+                        {
+                            frame.Position3d = was;
+                        }
+                        catch (Exception back) when (back is InvalidOperationException || back is ArgumentException)
+                        {
+                            // Nothing was changed to put back.
+                        }
                     }
                 }
             });

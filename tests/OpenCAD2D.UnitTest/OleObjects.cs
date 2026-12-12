@@ -439,13 +439,22 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// A drawing of one OLE frame in model space, 40 wide and 20 high with its lower left corner at (10, 20), whose object is
-        /// the compound file given.
+        /// the compound file given; its handle as the file writes it where one is given (text of any kind: a file's handle is raw).
         /// </summary>
-        internal static CadDocument Drawing(byte[] compound, out DxfOle2Frame frame)
+        internal static CadDocument Drawing(byte[] compound, out DxfOle2Frame frame, string handle = null)
         {
             DxfDatabase database = CadTemplate.CreateMetric();
             database.ModelSpace.AppendEntity(new DxfOle2Frame(OleFrameDisplayTests.RedAndBlueBitmap()));
-            DxfDatabase read = DxfDatabase.Parse(WithCompound(database.ToText(), compound));
+            string text = WithCompound(database.ToText(), compound);
+
+            if (handle != null)
+            {
+                text = System.Text.RegularExpressions.Regex.Replace(text, "(OLE2FRAME\n  5\n)[^\n]*\n", m =>
+                    m.Groups[1].Value + handle + "\n"
+                );
+            }
+
+            DxfDatabase read = DxfDatabase.Parse(text);
             frame = read.ModelSpace.OfType<DxfOle2Frame>().Single();
             frame.Position3d = new DxfRectangle3d(
                 new GeoPoint3(10, 40, 0),

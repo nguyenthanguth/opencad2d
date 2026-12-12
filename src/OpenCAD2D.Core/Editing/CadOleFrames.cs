@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -68,11 +72,44 @@ namespace OpenCAD2D
         /// </summary>
         internal static string OpenFolder { get; set; }
 
+        // The types of file a link is opened as: the documents of Office, text and tables, PDF, drawings and pictures. Any
+        // other (a program, a script, a shortcut) is not run on the word of a drawing.
+        private static readonly HashSet<string> LinkTypes = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".xlsx",
+            ".xlsm",
+            ".xlsb",
+            ".xls",
+            ".docx",
+            ".docm",
+            ".doc",
+            ".pptx",
+            ".pptm",
+            ".ppt",
+            ".csv",
+            ".txt",
+            ".rtf",
+            ".pdf",
+            ".dwg",
+            ".dxf",
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".bmp",
+            ".gif",
+            ".tif",
+            ".tiff",
+        };
+
         /// <summary>
         /// What OLEOPEN opens for a frame: for an object embedded, its document (<see cref="DxfOle2Frame.GetEmbeddedDocument"/>)
-        /// written to <c>&lt;handle&gt;.&lt;extension&gt;</c> in <see cref="OpenFolder"/> (the frame with the handle 2F of an Excel sheet gives
-        /// <c>2F.xlsx</c>, a file of the same name written over); for a link, the file it names. A static picture has no
-        /// application, and an object whose document is none of Office's cannot be taken out.
+        /// written to <c>&lt;name&gt;-&lt;hash&gt;.&lt;extension&gt;</c> in <see cref="OpenFolder"/>, the name the frame's handle where
+        /// that is 1 to 16 hexadecimal digits (a handle is text of the file and may hold a path) and else a hash of it, the hash the
+        /// document's, so that the same document is the same file: the frame with the handle 2F of an Excel sheet gives
+        /// <c>2F-5b1c09aa.xlsx</c>, left alone where it is there with the same bytes, as the application may hold it open. The copy
+        /// is written with no mark of the web on it, as AutoCAD writes the one it opens. For a link, the file it names, where
+        /// that is of a type of document (Office, text, PDF, a drawing, a picture) and not a program: any other is not run, its
+        /// path is said. A static picture has no application, and an object whose document is none of Office's cannot be taken out.
         /// </summary>
         /// <param name="frame">The frame.</param>
         /// <param name="embedded">Whether the file is a copy the drawing's object was written to, which changes made in the application
@@ -102,6 +139,26 @@ namespace OpenCAD2D
                         return null;
                     }
 
+                    string type;
+
+                    try
+                    {
+                        type = Path.GetExtension(path);
+                    }
+                    catch (ArgumentException)
+                    {
+                        type = string.Empty;
+                    }
+
+                    if (!LinkTypes.Contains(type))
+                    {
+                        why =
+                            "The linked file "
+                            + path
+                            + " is not opened: only documents are, and a program is not run from a drawing.";
+                        return null;
+                    }
+
                     return path;
                 }
             }
@@ -120,10 +177,24 @@ namespace OpenCAD2D
 
             try
             {
-                string folder = OpenFolder ?? Path.Combine(Path.GetTempPath(), "OpenCAD2D", "ole");
+                string folder = Path.GetFullPath(OpenFolder ?? Path.Combine(Path.GetTempPath(), "OpenCAD2D", "ole"));
                 Directory.CreateDirectory(folder);
-                string file = Path.Combine(folder, frame.Handle + extension);
-                File.WriteAllBytes(file, document);
+                string handle = frame.Handle ?? string.Empty;
+                string name = HandleName.IsMatch(handle) ? handle : Hash(Encoding.UTF8.GetBytes(handle));
+                string file = Path.GetFullPath(Path.Combine(folder, name + "-" + Hash(document) + extension));
+
+                if (!file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    why = "The document cannot be written for the application: its name leaves the folder.";
+                    return null;
+                }
+
+                // The same document is left as it is: the application may hold it open, and refuse a write.
+                if (!File.Exists(file) || !SameBytes(file, document))
+                {
+                    File.WriteAllBytes(file, document);
+                }
+
                 embedded = true;
                 return file;
             }
@@ -131,6 +202,49 @@ namespace OpenCAD2D
             {
                 why = "The document cannot be written for the application: " + exception.Message;
                 return null;
+            }
+        }
+
+        private static readonly Regex HandleName = new Regex("^[0-9A-Fa-f]{1,16}$", RegexOptions.CultureInvariant);
+
+        /// <summary>The first 8 hexadecimal digits of a 64-bit FNV-1a hash of some bytes.</summary>
+        private static string Hash(byte[] bytes)
+        {
+            ulong hash = 14695981039346656037UL;
+
+            foreach (byte b in bytes)
+            {
+                hash = (hash ^ b) * 1099511628211UL;
+            }
+
+            return hash.ToString("x16", CultureInfo.InvariantCulture).Substring(0, 8);
+        }
+
+        /// <summary>Whether a file holds exactly some bytes; false where it cannot be read.</summary>
+        private static bool SameBytes(string file, byte[] bytes)
+        {
+            try
+            {
+                if (new FileInfo(file).Length != bytes.Length)
+                {
+                    return false;
+                }
+
+                byte[] held = File.ReadAllBytes(file);
+
+                for (int i = 0; i < held.Length; i++)
+                {
+                    if (held[i] != bytes[i])
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                return false;
             }
         }
 

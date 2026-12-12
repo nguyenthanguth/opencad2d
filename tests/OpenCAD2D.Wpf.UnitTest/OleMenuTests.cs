@@ -118,6 +118,33 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheWindowOpensADocumentOfOleopenAsItOpensAHyperlink_AndSaysWhenTheSystemCannot()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Opened(folder, out _, out _);
+                var opened = new List<string>();
+
+                CadUiRequestEventArgs none = model.Session.Ask("OPENDOCUMENT", model.Document, "C:\\a\\b.xlsx");
+                Assert.False(none.Handled);
+
+                model.OpenLink = address =>
+                {
+                    opened.Add(address);
+                    return address.EndsWith("b.xlsx", StringComparison.Ordinal);
+                };
+                CadUiRequestEventArgs opens = model.Session.Ask("OPENDOCUMENT", model.Document, "C:\\a\\b.xlsx");
+                CadUiRequestEventArgs fails = model.Session.Ask("OPENDOCUMENT", model.Document, "C:\\a\\c.xlsx");
+
+                Assert.True(opens.Handled);
+                Assert.Null(opens.Answer);
+                Assert.True(fails.Handled);
+                Assert.Equal("failed", fails.Answer);
+                Assert.Equal(new[] { "C:\\a\\b.xlsx", "C:\\a\\c.xlsx" }, opened);
+            }
+        }
+
+        [Fact]
         public void OpenAndReset_RunTheirCommandsOnTheFrameSelected()
         {
             using (var folder = new TestFolder())

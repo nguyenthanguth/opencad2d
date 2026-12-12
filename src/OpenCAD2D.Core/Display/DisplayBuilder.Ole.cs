@@ -111,7 +111,7 @@ namespace OpenCAD2D
         /// static one, or the presentation an object embedded or linked keeps, which is what AutoCAD 2021 shows of a sheet of
         /// Excel) with a key that tells the renderer's cache to play it into a bitmap when the picture is drawn
         /// (<see cref="CadMetafileBitmap"/>): a drawing of 911 sheets of Excel kept 1.6 GB of bitmaps when each was played at
-        /// once, and keeps 12 MB of metafiles this way. Null where there is none a picture can be made of: an object with no
+        /// once, and keeps 40 MB of metafiles this way. Null where there is none a picture can be made of: an object with no
         /// presentation, a damaged file, a platform GDI is not on.
         /// </summary>
         private static OlePicture PictureFor(DxfOle2Frame frame)

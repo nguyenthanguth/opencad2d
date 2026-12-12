@@ -27,17 +27,24 @@ namespace OpenCAD2D
         private const int Whiteness = 0x00FF0062;
 
         /// <summary>
-        /// Draws a metafile into a bitmap file of 24 bits, white where the metafile draws nothing, at <see cref="DotsPerInch"/>
+        /// Draws a metafile into pixels of 32 bits, white where the metafile draws nothing, at <see cref="DotsPerInch"/>
         /// and no more than <see cref="LongestSide"/> pixels on its longer side, the picture's shape kept: a metafile 16 193 by
         /// 503 hundredths of a millimetre (161.9 by 5.0 mm) is 956 by 30 pixels.
         /// </summary>
         /// <param name="metafile">The bytes of a placeable metafile (the key 0x9AC6CDD7, its box and units an inch, then the
         /// metafile), or of an enhanced metafile (anything else, which GDI reads or refuses).</param>
+        /// <param name="reuse">An array to draw the pixels into where it is long enough, so that a caller playing many metafiles
+        /// makes no array of 4 MB for each; null for a new one.</param>
+        /// <param name="width">The pixels across.</param>
+        /// <param name="height">The pixels down.</param>
         /// <param name="why">Why there is no bitmap; null where there is one.</param>
-        /// <returns>The bytes of the .bmp; null where the platform is not Windows or GDI refuses the metafile.</returns>
-        internal static byte[] ToBitmap(byte[] metafile, out string why)
+        /// <returns>The array of the pixels, blue, green, red and 255 each, the top row first, the first <c>width * height * 4</c> bytes of it; null
+        /// where the platform is not Windows or GDI refuses the metafile.</returns>
+        internal static byte[] ToPixels(byte[] metafile, byte[] reuse, out int width, out int height, out string why)
         {
             why = null;
+            width = 0;
+            height = 0;
 
             if (Environment.OSVersion.Platform != PlatformID.Win32NT)
             {
@@ -47,7 +54,7 @@ namespace OpenCAD2D
 
             try
             {
-                return Draw(metafile, out why);
+                return Draw(metafile, reuse, out width, out height, out why);
             }
             catch (Exception exception)
                 when (exception is DllNotFoundException
@@ -61,9 +68,11 @@ namespace OpenCAD2D
             }
         }
 
-        private static byte[] Draw(byte[] metafile, out string why)
+        private static byte[] Draw(byte[] metafile, byte[] reuse, out int across, out int up, out string why)
         {
             why = null;
+            across = 0;
+            up = 0;
             IntPtr reference = CreateCompatibleDC(IntPtr.Zero);
 
             if (reference == IntPtr.Zero)
@@ -124,8 +133,8 @@ namespace OpenCAD2D
                 }
 
                 // The picture frame, in hundredths of a millimetre: left, top, right, bottom after the type, size and bounds.
-                double width = Math.Abs(BitConverter.ToInt32(header, 32) - BitConverter.ToInt32(header, 24));
-                double height = Math.Abs(BitConverter.ToInt32(header, 36) - BitConverter.ToInt32(header, 28));
+                double width = Math.Abs((long)BitConverter.ToInt32(header, 32) - BitConverter.ToInt32(header, 24));
+                double height = Math.Abs((long)BitConverter.ToInt32(header, 36) - BitConverter.ToInt32(header, 28));
 
                 if (!(width > 0.0) || !(height > 0.0))
                 {
@@ -134,8 +143,8 @@ namespace OpenCAD2D
                 }
 
                 double scale = Math.Min(1.0, LongestSide / (Math.Max(width, height) / HimetricPerInch * DotsPerInch));
-                int across = Math.Max(1, (int)Math.Round(width / HimetricPerInch * DotsPerInch * scale));
-                int up = Math.Max(1, (int)Math.Round(height / HimetricPerInch * DotsPerInch * scale));
+                across = Math.Max(1, (int)Math.Round(width / HimetricPerInch * DotsPerInch * scale));
+                up = Math.Max(1, (int)Math.Round(height / HimetricPerInch * DotsPerInch * scale));
                 var info = new BitmapInfoHeader
                 {
                     Size = 40,
@@ -171,9 +180,17 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                var pixels = new byte[across * up * 4];
-                Marshal.Copy(bits, pixels, 0, pixels.Length);
-                return BitmapFile(pixels, across, up);
+                int count = across * up * 4;
+                byte[] pixels = reuse != null && reuse.Length >= count ? reuse : new byte[count];
+                Marshal.Copy(bits, pixels, 0, count);
+
+                // GDI leaves the fourth byte of each pixel nought: the picture is opaque.
+                for (int i = 3; i < count; i += 4)
+                {
+                    pixels[i] = 255;
+                }
+
+                return pixels;
             }
             finally
             {
@@ -189,42 +206,6 @@ namespace OpenCAD2D
 
                 DeleteDC(reference);
             }
-        }
-
-        /// <summary>A .bmp of 24 bits, bottom-up, of pixels of a DIB section of 32 bits from the top: the 4th byte of each is left out.</summary>
-        private static byte[] BitmapFile(byte[] pixels, int across, int up)
-        {
-            int row = (across * 3 + 3) & ~3;
-            var file = new byte[54 + row * up];
-            file[0] = (byte)'B';
-            file[1] = (byte)'M';
-            Array.Copy(BitConverter.GetBytes(file.Length), 0, file, 2, 4);
-            Array.Copy(BitConverter.GetBytes(54), 0, file, 10, 4);
-            Array.Copy(BitConverter.GetBytes(40), 0, file, 14, 4);
-            Array.Copy(BitConverter.GetBytes(across), 0, file, 18, 4);
-            Array.Copy(BitConverter.GetBytes(up), 0, file, 22, 4);
-            Array.Copy(BitConverter.GetBytes((short)1), 0, file, 26, 2);
-            Array.Copy(BitConverter.GetBytes((short)24), 0, file, 28, 2);
-            Array.Copy(BitConverter.GetBytes(row * up), 0, file, 34, 4);
-
-            // 150 dots an inch in pixels a metre.
-            Array.Copy(BitConverter.GetBytes(5906), 0, file, 38, 4);
-            Array.Copy(BitConverter.GetBytes(5906), 0, file, 42, 4);
-
-            for (int y = 0; y < up; y++)
-            {
-                int from = y * across * 4;
-                int to = 54 + (up - 1 - y) * row;
-
-                for (int x = 0; x < across; x++)
-                {
-                    file[to + 3 * x] = pixels[from + 4 * x];
-                    file[to + 3 * x + 1] = pixels[from + 4 * x + 1];
-                    file[to + 3 * x + 2] = pixels[from + 4 * x + 2];
-                }
-            }
-
-            return file;
         }
 
         [StructLayout(LayoutKind.Sequential)]
