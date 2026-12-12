@@ -35,6 +35,7 @@ namespace OpenCAD2D.Remote
             "dryRun",
             "selectedHandles",
             "refuseLockedDelete",
+            "dynamicBlocks",
         };
     }
 }

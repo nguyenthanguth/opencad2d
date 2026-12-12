@@ -31,24 +31,48 @@ namespace OpenCAD2D
         {
             var rows = new List<CadPropertyRow>();
 
+            foreach (
+                KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty> entry in CustomProperties(insert, angle)
+            )
+            {
+                rows.Add(entry.Key);
+            }
+
+            return rows;
+        }
+
+        /// <summary>
+        /// The rows <see cref="CustomRows"/> gives, each with the property of the INSERT it is the row of, read once: for a caller
+        /// that wants the typed value and the units beside the text.
+        /// </summary>
+        internal static List<KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty>> CustomProperties(
+            DxfBlockReference insert,
+            Func<double, string> angle
+        )
+        {
+            var rows = new List<KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty>>();
+
             foreach (DxfDynamicBlockReferenceProperty property in PropertiesOf(insert))
             {
                 if (
                     string.IsNullOrEmpty(property.PropertyName)
                     || !property.Show
                     || !property.VisibleInCurrentVisibilityState
-                    || rows.Exists(r => r.Label == property.PropertyName)
+                    || rows.Exists(r => r.Key.Label == property.PropertyName)
                 )
                 {
                     continue;
                 }
 
                 rows.Add(
-                    new CadPropertyRow(
-                        property.PropertyName,
-                        TextOf(property, angle),
-                        property.ReadOnly,
-                        ChoicesOf(property)
+                    new KeyValuePair<CadPropertyRow, DxfDynamicBlockReferenceProperty>(
+                        new CadPropertyRow(
+                            property.PropertyName,
+                            TextOf(property, angle),
+                            property.ReadOnly,
+                            ChoicesOf(property)
+                        ),
+                        property
                     )
                 );
             }
@@ -216,6 +240,56 @@ namespace OpenCAD2D
                     ((DxfBlockReference)s.Document.FindEntity(record.Handle)).ResetBlock();
                 }
             });
+        }
+
+        /// <summary>
+        /// Reads what the definition of a dynamic block holds, as the Block Editor lists it: each parameter (its kind, name, the
+        /// labels of its properties, base and end points, value sets, visibility states and lookup rows) and each action (its
+        /// kind, name, the parameter it follows and how many entities it works on), in the order the block keeps them. The
+        /// drawing is not changed.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="blockName">The name of the block, either case: DOOR, not the anonymous <c>*U3</c> an INSERT of it
+        /// places.</param>
+        /// <returns>The definition; null where the drawing has no block of that name or the block holds no parameter or action
+        /// (a plain block), or its evaluation graph is written in a way the library does not read.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the document or the name is null.</exception>
+        public static CadDynamicBlockInfo Describe(CadDocument document, string blockName)
+        {
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
+
+            if (blockName == null)
+            {
+                throw new ArgumentNullException(nameof(blockName));
+            }
+
+            return document.Database.BlockTable.Has(blockName)
+                ? Describe(document.Database.BlockTable[blockName])
+                : null;
+        }
+
+        /// <summary>Reads a block's parameters and actions as <see cref="Describe(CadDocument, string)"/> does; null for a block with none or one the library cannot read.</summary>
+        internal static CadDynamicBlockInfo Describe(DxfBlockTableRecord block)
+        {
+            try
+            {
+                return CadDynamicBlockInfo.Read(block);
+            }
+            catch (Exception exception)
+                when (exception is NotSupportedException
+                    || exception is InvalidOperationException
+                    || exception is FormatException
+                )
+            {
+                GeometryHelperLog.Warn(
+                    "CadDynamicBlocks: the parameters and actions of " + block.Name + " could not be read.",
+                    exception
+                );
+                return null;
+            }
         }
 
         /// <summary>

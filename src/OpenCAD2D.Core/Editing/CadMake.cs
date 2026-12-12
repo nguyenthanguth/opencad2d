@@ -110,6 +110,8 @@ namespace OpenCAD2D
     /// <item><term>set_transparency</term><description><c>handles</c>, <c>percent</c> (0 solid to 90, or -1 for ByLayer); the handles.</description></item>
     /// <item><term>hatchFromHandles</term><description><c>handles</c> of closed polylines, circles, whole ellipses, or lines, arcs, open polylines and elliptic arcs that join end to end, each once, all in the layout, and any of <c>layout</c> (Model where left out), <c>pattern</c> (ANSI31 where left out), <c>scale</c> (1), <c>angle</c> (degrees, 0), <c>layer</c> (the current layer where left out), <c>color</c> (an index) and <c>linetype</c>: a hatch of the area they enclose, the first outline the outer one, which follows no object; one undo step; the handle of the hatch. Only the objects of the handles are read, whatever else the drawing holds.</description></item>
     /// <item><term>set_attribute</term><description><c>handle</c> of a block reference, <c>tag</c>, <c>value</c>; the handle.</description></item>
+    /// <item><term>set_dynamic_property</term><description><c>handles</c> of block references, <c>name</c> of a property of the Custom group of Properties (Width, Angle1, Visibility1) and <c>value</c> as typed there (a distance as a number, an angle in degrees, a visibility state or a lookup's label by its name, a flip as its state's name or 0 or 1; a number is taken to the parameter's value set); as <see cref="CadDynamicBlocks.SetProperty"/>, refused with its words; the handles of the block references changed. One undo step.</description></item>
+    /// <item><term>reset_block</term><description><c>handles</c> of block references; each dynamic one places its block's own values again, as RESETBLOCK, and those that are not dynamic are passed over (as <see cref="CadDynamicBlocks.ResetBlock"/>); the handles of the block references reset, none where none was. One undo step.</description></item>
     /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y]), <c>scale</c> (above 0; 1 where left out), <c>rotation</c> (degrees, counter-clockwise; 0 where left out), <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out keeps its default, a non-preset attribute given <c>""</c> is left empty, and a preset attribute keeps its default even when a value is given for it, as AutoCAD's -INSERT does) and any of <c>layer</c> (created in the same step where missing), <c>color</c> (0 to 256) and <c>layout</c> (the working space where left out): an INSERT as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
     /// <item><term>current_layer</term><description><c>name</c>; the name.</description></item>
     /// <item><term>add_mleader_style</term><description><c>name</c> (a name no multileader style has), <c>from</c> (the style whose settings it takes; the presenter's metric Standard where left out) and any of <c>text_style</c>, <c>text_height</c> (above 0), <c>arrow</c> (an arrowhead of <see cref="CadArrowheads.Names"/>), <c>arrow_size</c>, <c>landing_gap</c>, <c>landing_length</c> (0 or more), <c>landing</c> (whether a landing is made), <c>scale</c> (above 0) or <c>annotative</c> (true; not with <c>scale</c>); all lengths in millimetres; refused for a blank <c>text_style</c>, <c>arrow</c> or <c>from</c>; the name. One undo step.</description></item>
@@ -210,6 +212,10 @@ namespace OpenCAD2D
                     );
                 case "set_attribute":
                     return SetAttribute(document, args);
+                case "set_dynamic_property":
+                    return SetDynamicProperty(document, args);
+                case "reset_block":
+                    return ResetBlock(document, args);
                 case "insert_block":
                     return InsertBlock(document, args);
                 case "set_transparency":
@@ -1076,6 +1082,36 @@ namespace OpenCAD2D
                 )
             );
             return new[] { handle };
+        }
+
+        private static IReadOnlyList<string> SetDynamicProperty(CadDocument document, CadMakeArgs args)
+        {
+            IReadOnlyList<string> handles = args.Texts("handles");
+            string name = Required(args, "name");
+            string value = args.Text("value") ?? throw new ArgumentException("The edit needs value.");
+
+            if (handles.Count == 0)
+            {
+                throw new ArgumentException("The edit needs handles.");
+            }
+
+            CadEditResult result = CadDynamicBlocks.SetProperty(document, handles, name, value);
+            Check(result);
+            return result.Records.Select(r => r.Handle).ToList();
+        }
+
+        private static IReadOnlyList<string> ResetBlock(CadDocument document, CadMakeArgs args)
+        {
+            IReadOnlyList<string> handles = args.Texts("handles");
+
+            if (handles.Count == 0)
+            {
+                throw new ArgumentException("The edit needs handles.");
+            }
+
+            CadEditResult result = CadDynamicBlocks.ResetBlock(document, handles);
+            Check(result);
+            return result.Records.Select(r => r.Handle).ToList();
         }
 
         private static string ValidatedOptionalLayer(string layer)
