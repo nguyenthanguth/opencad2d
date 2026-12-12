@@ -70117,6 +70117,16 @@
             edge it pairs with the other way, -1 for none) worked out from the order of the edges, as AutoCAD writes them.
             </summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.Emptied">
+            <summary>
+            The last id of the graph of a block whose graph was emptied, so that the graph made anew for it goes on from there:
+            the ids of the parameters and actions it held are never given to another, as AutoCAD's Block Editor never gives them,
+            and an INSERT's saved values of a parameter taken out match no parameter put in its place.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.KeepIds(GeometryHelper.Dxf.DxfBlockTableRecord,System.Int32)">
+            <summary>Keeps the last id of a graph about to be taken out of its block, for the graph made anew for it.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDynamicBlockWriter.Graph.NextId">
             <summary>The id the next node is given: one above the last the graph gave (96) and every id of its nodes.</summary>
         </member>
