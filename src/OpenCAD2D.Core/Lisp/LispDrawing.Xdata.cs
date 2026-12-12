@@ -410,12 +410,18 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Reads the groups -3 of a list given to <c>entmod</c> or <c>entmake</c> (probes x1 to x3). A value that is no list of
-        /// applications is the error <c>bad DXF group: (-3 ...)</c>; an application not in the table of applications writes
-        /// <c>Invalid application name in 1001 group</c>, a brace left open or shut too often <c>Improper nesting in application
-        /// data.</c>, a code of no meaning (1099) <c>Unrecognized field type</c>, a handle (1005) of no object nothing, and the
-        /// call gives nil, false here. Where the list has several groups -3 the applications of the last are written and those
-        /// of every one lose their old data. True with a null change for a list with none.
+        /// Reads the groups -3 of a list given to <c>entmod</c> or <c>entmake</c> (probes x1 to x3 and audit71). A value that
+        /// is no list of applications is the error <c>bad DXF group: (-3 ...)</c> and non-hex group 1004 is <c>invalid
+        /// character in 1004 group</c>. An application not in the table writes <c>Invalid application name in 1001 group</c>, a
+        /// missing 1003 layer <c>Invalid layer name in 1003 group</c>, a code of no meaning (1099) <c>Unrecognized field
+        /// type</c>, a 1002 string other than exact <c>"{"</c> or <c>"}"</c> <c>Unrecognized control type</c>, unbalanced braces
+        /// <c>Improper nesting in application data.</c>, and duplicate application names (case-insensitive, including via nested
+        /// 1001 or multiple -3 groups), group 1000 strings over 255 characters, group 1004 chunks over 255 bytes or missing
+        /// non-zero 1005 handles write nothing; all return false (nil). A valid 1004 chunk of 128..255 bytes writes
+        /// <c>Binary data chunk length &gt; 127 was ignored.</c> and keeps the bytes. Where the list has several groups -3 with
+        /// distinct applications, the last is written and every named application loses its old data. Callers then check total
+        /// size with <see cref="XdataExceedsLimit"/> (<c>Too much extended object data - ignored</c>). True with a null change
+        /// for a list with none.
         /// </summary>
         private static bool TryXdata(
             LispInterpreter lisp,

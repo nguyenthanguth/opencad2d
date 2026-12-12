@@ -331,50 +331,13 @@ namespace OpenCAD2D
             });
         }
 
-        private struct RemoveTarget
-        {
-            internal string Handle;
-            internal int Index;
-            internal bool EraseArea;
-        }
-
-        /// <summary>
-        /// Whether an entity is a hyperlink Area: carries AutoCAD's <c>PE_URL</c> area flag (<c>1071</c> bit 1) or is a
-        /// closed 4-vertex polyline on <c>URLLAYER</c> created by <c>-HYPERLINK Insert Area</c>.
-        /// </summary>
-        private static bool IsHyperlinkArea(DxfEntity entity)
-        {
-            if (entity == null)
-            {
-                return false;
-            }
-
-            foreach (DxfTypedValue group in entity.GetXDataForApplication("PE_URL"))
-            {
-                if (
-                    group.TypeCode == 1071
-                    && int.TryParse(group.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int flags)
-                    && (flags & 1) != 0
-                )
-                {
-                    return true;
-                }
-            }
-
-            return entity is DxfPolyline polyline
-                && polyline.Closed
-                && polyline.NumberOfVertices == 4
-                && string.Equals(polyline.Layer, UrlLayer, StringComparison.OrdinalIgnoreCase);
-        }
-
         /// <summary>
         /// Takes hyperlinks off objects, one edit: every one of them, or, where <paramref name="which"/> is given, the one it
-        /// numbers (from 1) or names, of an object's list; deletes a hyperlink Area entity when its last hyperlink is removed;
-        /// how many were taken out comes back.
+        /// numbers (from 1) or names, of an object's list; how many were taken out comes back.
         /// </summary>
         private static int RemoveHyperlinks(CadCommandContext c, IReadOnlyList<string> handles, string which)
         {
-            var targets = new List<RemoveTarget>();
+            var targets = new List<KeyValuePair<string, int>>();
             var planned = new List<CadEditRecord>();
             int parsed = 0;
             bool hasNumber =
@@ -389,20 +352,8 @@ namespace OpenCAD2D
                 {
                     if (links.Count > 0)
                     {
-                        bool eraseArea = IsHyperlinkArea(entity);
-                        targets.Add(
-                            new RemoveTarget
-                            {
-                                Handle = entity.Handle,
-                                Index = -1,
-                                EraseArea = eraseArea,
-                            }
-                        );
-                        planned.Add(
-                            eraseArea
-                                ? new CadEditRecord(CadEditRecordKind.Erased, entity.Handle)
-                                : new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink")
-                        );
+                        targets.Add(new KeyValuePair<string, int>(entity.Handle, -1));
+                        planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink"));
                     }
 
                     continue;
@@ -430,20 +381,8 @@ namespace OpenCAD2D
 
                 if (index >= 0 && index < links.Count)
                 {
-                    bool eraseArea = links.Count == 1 && IsHyperlinkArea(entity);
-                    targets.Add(
-                        new RemoveTarget
-                        {
-                            Handle = entity.Handle,
-                            Index = index,
-                            EraseArea = eraseArea,
-                        }
-                    );
-                    planned.Add(
-                        eraseArea
-                            ? new CadEditRecord(CadEditRecordKind.Erased, entity.Handle)
-                            : new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink")
-                    );
+                    targets.Add(new KeyValuePair<string, int>(entity.Handle, index));
+                    planned.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, "Hyperlink"));
                 }
             }
 
@@ -453,50 +392,27 @@ namespace OpenCAD2D
             }
 
             int removed = 0;
-            int erasedAreas = 0;
             CadEditResult result = c.Apply(planned, s =>
             {
-                foreach (RemoveTarget target in targets)
+                foreach (KeyValuePair<string, int> target in targets)
                 {
-                    DxfEntity entity = s.Document.FindEntity(target.Handle);
-
-                    if (entity == null)
-                    {
-                        continue;
-                    }
-
+                    DxfEntity entity = s.Document.FindEntity(target.Key);
                     DxfHyperLinkCollection links = entity.Hyperlinks;
 
-                    if (target.Index < 0)
+                    if (target.Value < 0)
                     {
                         removed += links.Count;
                         links.Clear();
                     }
-                    else if (target.Index < links.Count)
+                    else if (target.Value < links.Count)
                     {
-                        links.RemoveAt(target.Index);
+                        links.RemoveAt(target.Value);
                         removed++;
-                    }
-
-                    if (target.EraseArea && links.Count == 0)
-                    {
-                        entity.Erase();
-                        erasedAreas++;
                     }
                 }
             });
 
-            if (!result.Succeeded)
-            {
-                return 0;
-            }
-
-            for (int i = 0; i < erasedAreas; i++)
-            {
-                c.Write("Remove, deleting the Area.");
-            }
-
-            return removed;
+            return result.Succeeded ? removed : 0;
         }
 
         private static string DeletedText(int count) =>

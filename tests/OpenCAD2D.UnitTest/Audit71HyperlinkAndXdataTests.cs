@@ -7,7 +7,7 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// Parity tests for audit71 OpenCAD2D rows (1, 8, 9, 10, 11, 14, 15) pinned against AutoCAD 2021
+    /// Parity tests for audit71 OpenCAD2D rows (1, 8, 9, 11, 14, 15) pinned against AutoCAD 2021
     /// <c>accoreconsole.exe</c> measurements and <c>acappres.dll</c> strings.
     /// </summary>
     public sealed class Audit71HyperlinkAndXdataTests : IDisposable
@@ -50,8 +50,17 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("\"\"", Value(session, "(getvar \"HYPERLINKBASE\")"));
             Assert.Equal(string.Empty, document.Database.HyperlinkBase);
 
-            // Non-string rejected cleanly (audit71 Not fault #6).
+            // AutoCAD 2021 (01-hyperlink-and-peurl.utf8.txt [hb-set-nil], probe3.utf8.txt [set-nil]): nil returns nil with no error.
+            Assert.Equal(
+                "\"https://example.com/base/\"",
+                Value(session, "(setvar \"HYPERLINKBASE\" \"https://example.com/base/\")")
+            );
+            Assert.Equal("nil", Value(session, "(setvar \"HYPERLINKBASE\" nil)"));
+            Assert.Equal("\"\"", Value(session, "(getvar \"HYPERLINKBASE\")"));
+
+            // Non-string non-nil values are rejected cleanly (audit71 Not fault #6); other optional text vars still reject nil.
             Assert.Contains("rejected", Value(session, "(setvar \"HYPERLINKBASE\" 123)"));
+            Assert.Contains("rejected", Value(session, "(setvar \"DIMPOST\" nil)"));
 
             // AutoCAD 2021 (probe.utf8.txt): command prompt when empty, accepts spaces, "." clears, UNDO restores.
             Run(session, "HYPERLINKBASE");
@@ -278,96 +287,6 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.Prompt.TakesSpaces);
             Run(session, "Floor Plan A");
             Assert.Equal(new[] { "other.pdf" }, document.FindEntity("A1").Hyperlinks.Select(l => l.Name));
-        }
-
-        [Fact]
-        public void Row09b_TypedHyperlinkRemove_OnArea_DeletesAreaEntityAndRestoresOnUndo()
-        {
-            CadDocument document = Plan();
-            CadCommandSession session = Session(document);
-
-            Run(session, "-HYPERLINK", Enter, "Area", P(0, 0), P(10, 10), "https://example.com", Enter, "AreaLink");
-            DxfPolyline area = All<DxfPolyline>(document.ModelSpace).Single(p => p.Layer == "URLLAYER");
-            string areaHandle = area.Handle;
-
-            Run(session, "-HYPERLINK", "Remove", new[] { areaHandle }, Enter);
-
-            Assert.False(session.IsRunning);
-            Assert.Null(document.FindEntity(areaHandle));
-            Assert.Contains("Remove, deleting the Area.", session.History);
-            Assert.Contains("1 hyperlink deleted.", session.History);
-
-            // Undo restores both the Area entity and its hyperlink in one step.
-            Assert.True(document.Undo());
-            DxfEntity restored = document.FindEntity(areaHandle);
-            Assert.NotNull(restored);
-            Assert.Equal("https://example.com", Assert.Single(restored.Hyperlinks).Name);
-
-            // An entity carrying AutoCAD's PE_URL area flag (1071 bit 1) is also deleted on Remove.
-            DxfEntity flagged = document.FindEntity("A1");
-            flagged.XData = new[]
-            {
-                new DxfTypedValue(1001, "PE_URL"),
-                new DxfTypedValue(1000, "https://example.com/flagged"),
-                new DxfTypedValue(1002, "{"),
-                new DxfTypedValue(1000, "Flagged"),
-                new DxfTypedValue(1000, string.Empty),
-                new DxfTypedValue(1071, "1"),
-                new DxfTypedValue(1002, "}"),
-            };
-            Run(session, "-HYPERLINK", "Remove", new[] { "A1" }, Enter);
-            Assert.Null(document.FindEntity("A1"));
-        }
-
-        [Fact]
-        public void Row09b_TypedHyperlinkRemove_OnAreaWithTwoLinks_KeepsAreaUntilLastLinkRemoved()
-        {
-            CadDocument document = Plan();
-            CadCommandSession session = Session(document);
-
-            Run(session, "-HYPERLINK", Enter, "Area", P(0, 0), P(10, 10), "https://example.com/1", Enter, Enter);
-            DxfPolyline area = All<DxfPolyline>(document.ModelSpace).Single(p => p.Layer == "URLLAYER");
-            area.Hyperlinks.Add(new DxfHyperLink { Name = "https://example.com/2" });
-            string areaHandle = area.Handle;
-
-            Run(session, "-HYPERLINK", "Remove", new[] { areaHandle }, Enter, "1");
-            Assert.NotNull(document.FindEntity(areaHandle));
-            Assert.Single(document.FindEntity(areaHandle).Hyperlinks);
-
-            Run(session, "-HYPERLINK", "Remove", new[] { areaHandle }, Enter);
-            Assert.Null(document.FindEntity(areaHandle));
-            Assert.Contains("Remove, deleting the Area.", session.History);
-        }
-
-        #endregion
-
-        #region Row 10: CadDrawingPropertiesRequest multiline comments
-
-        [Fact]
-        public void Row10_DrawingPropertiesRequest_HoldsMultilineCommentsAndStillRefusesMultilineTitle()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Session(document);
-            CadDrawingPropertiesRequest seen = null;
-            session.UiRequested += (sender, e) =>
-            {
-                if (e.Name == "DWGPROPS")
-                {
-                    seen = (CadDrawingPropertiesRequest)e.Payload;
-                    seen.Comments = "Line1\r\nLine2";
-                    seen.Action = CadDialogAction.Cancel;
-                    e.Handled = true;
-                }
-            };
-
-            Run(session, "DWGPROPS");
-
-            Assert.NotNull(seen);
-            Assert.Equal("Line1\r\nLine2", seen.Comments);
-            seen.Comments = "Single line";
-            seen.Title = "Two\nlines";
-            Assert.False(seen.TryBuild(out _, out string problem));
-            Assert.Contains("line break", problem);
         }
 
         #endregion

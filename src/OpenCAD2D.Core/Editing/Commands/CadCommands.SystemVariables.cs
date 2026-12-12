@@ -1136,6 +1136,7 @@ namespace OpenCAD2D
                 CadSystemVariable
                     .Optional("HYPERLINKBASE", "none", s => s.Document.Database.HyperlinkBase, SetHyperlinkBase, true)
                     .AllowingSpaces()
+                    .AcceptingLispNil()
             );
             registry.AddVariable(
                 CadSystemVariable.ReadOnly("DATE", CadVariableKind.Real, s =>
