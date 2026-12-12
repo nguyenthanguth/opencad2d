@@ -41,11 +41,13 @@ namespace OpenCAD2D.Plugins
         /// dialog launchers of <see cref="CadRibbonPanel"/> and the macro buttons of <see cref="CadRibbonButton"/>; 1.3 added the
         /// <see cref="CadEditor"/> of <see cref="CadCommandContext.Editor"/> and <see cref="CadPluginContext.Editor"/>; 1.4 added
         /// the <see cref="CadDocuments"/> of <see cref="CadCommandContext.Documents"/> and <see cref="CadPluginContext.Documents"/>; 1.5 added <see cref="CadEditor.Check(Action{CadEditor})"/>; 1.6 added
-        /// <see cref="CadEditor.Check(Action{CadEditor}, bool)"/>, which can leave locked layers out of the check.
+        /// <see cref="CadEditor.Check(Action{CadEditor}, bool)"/>, which can leave locked layers out of the check; 1.7 added the events of
+        /// <see cref="CadCommandSession"/> (<see cref="CadCommandSession.CommandWillStart"/> and the others, <see cref="CadCommandSession.SystemVariableChanging"/>)
+        /// and of <see cref="CadDocument"/> (<see cref="CadDocument.BeginSave"/>, <see cref="CadDocument.SaveComplete"/>, <see cref="CadDocument.AbortSave"/>).
         /// A plugin that uses the first states <c>[assembly: CadPluginApi("1.1")]</c>, one that uses the second <c>"1.2"</c>, one
-        /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>, one that uses the sixth <c>"1.6"</c>.
+        /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>, one that uses the sixth <c>"1.6"</c>, one that hears the events <c>"1.7"</c>.
         /// </summary>
-        public static Version ApiVersion { get; } = new Version(1, 6);
+        public static Version ApiVersion { get; } = new Version(1, 7);
 
         /// <summary>Gets the plugin's name: the name of its manifest, or of its assembly.</summary>
         public string Name { get; }

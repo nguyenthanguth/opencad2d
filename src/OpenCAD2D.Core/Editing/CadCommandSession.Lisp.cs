@@ -34,6 +34,7 @@ namespace OpenCAD2D
                     _lisp = new LispInterpreter
                     {
                         Variable = LispVariable,
+                        EntryGuard = ThrowIfInEventHandler,
                         // On the owner thread, as every built-in that touches the session: the question a window shows
                         // must not wait for the owner while the owner waits for the evaluation.
                         MayLoad = path => (bool)_lisp.OnOwner(() => LoadSecurity.MayLoad(path)),
@@ -222,6 +223,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         public bool LoadLisp(string path)
         {
+            ThrowIfInEventHandler(nameof(LoadLisp));
+
             if (path == null)
             {
                 throw new ArgumentNullException(nameof(path));

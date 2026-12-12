@@ -222,6 +222,13 @@ namespace OpenCAD2D.Lisp
         public Func<string, object> Variable { get; set; }
 
         /// <summary>
+        /// Called with the member's name (<c>Lisp.Run</c>) before <see cref="Run"/>, <see cref="RunCommand"/> and <see cref="Load"/>
+        /// evaluate anything, so that the document's command line can refuse a call made from the handler of one of its events
+        /// (by throwing); null for none. It is not called for the callbacks of reactors, which the command line runs itself.
+        /// </summary>
+        internal Action<string> EntryGuard { get; set; }
+
+        /// <summary>
         /// Reads and evaluates every form of the text, one after the other, and stops at the first error.
         /// </summary>
         /// <param name="text">AutoLISP text: one expression typed at the command line, or several.</param>
@@ -233,6 +240,8 @@ namespace OpenCAD2D.Lisp
             {
                 throw new ArgumentNullException(nameof(text));
             }
+
+            EntryGuard?.Invoke("Lisp.Run");
 
             return Execute(() =>
             {
@@ -262,6 +271,7 @@ namespace OpenCAD2D.Lisp
                 throw new ArgumentNullException(nameof(name));
             }
 
+            EntryGuard?.Invoke("Lisp.RunCommand");
             return Execute(() => Eval(new LispCons(Intern("C:" + name.ToUpperInvariant()), null)));
         }
 
@@ -284,6 +294,7 @@ namespace OpenCAD2D.Lisp
                 throw new ArgumentNullException(nameof(path));
             }
 
+            EntryGuard?.Invoke("Lisp.Load");
             return Execute(() => LoadFile(path, onFailure != null, onFailure), echo: false);
         }
 
