@@ -39,6 +39,12 @@ namespace OpenCAD2D.UnitTest
         [InlineData("vlax-safearray->list", "\"#<SUBR @0 vlax-safearray->list>\"")]
         [InlineData("vlax-safearray-get-dim", "\"#<SUBR @0 vlax-safearray-get-dim>\"")]
         [InlineData("vlax-3d-point", "\"#<SUBR @0 vlax-3d-point>\"")]
+        [InlineData("vlax-ldata-put", "\"#<SUBR @0 vlax-ldata-put>\"")]
+        [InlineData("vlax-ldata-get", "\"#<SUBR @0 vlax-ldata-get>\"")]
+        [InlineData("vlax-ldata-delete", "\"#<SUBR @0 vlax-ldata-delete>\"")]
+        [InlineData("vlax-ldata-list", "\"#<SUBR @0 vlax-ldata-list>\"")]
+        [InlineData("vlax-ldata-test", "\"#<SUBR @0 vlax-ldata-test>\"")]
+        [InlineData("vlax-queueexpr", "\"#<SUBR @0 vlax-queueexpr>\"")]
         [InlineData("vlax-reg-app", "\"#<SUBR @0 vlax-reg-app>\"")]
         [InlineData("vlax-product-key", "\"#<SUBR @0 vlax-product-key>\"")]
         [InlineData("vlax-get", "\"#<SUBR @0 vlax-get>\"")]
@@ -57,6 +63,34 @@ namespace OpenCAD2D.UnitTest
         public void AVlaxFunctionPrintsInTheCaseItIsRegisteredIn(string name, string expected)
         {
             Assert.Equal(expected, Printed(Loaded(), name));
+        }
+
+        [Fact]
+        public void TheSymbolsOfTheVlaxFunctionsPrintInLowerCaseOnceTheLibraryIsLoaded()
+        {
+            // AutoCAD 2021, probe s3: the six that ours has before the load print lower case after it, as the others do; the three
+            // that AutoCAD has before the load stay upper case.
+            CadCommandSession session = Loaded();
+
+            Assert.Equal(
+                "\"(vlax-ldata-put vlax-ldata-get vlax-ldata-delete vlax-ldata-list vlax-ldata-test vlax-queueexpr VLAX-FOR VLAX-ADD-CMD VLAX-REMOVE-CMD)\"",
+                Run(
+                    session,
+                    "(vl-prin1-to-string '(vlax-ldata-put vlax-ldata-get vlax-ldata-delete vlax-ldata-list vlax-ldata-test vlax-queueexpr vlax-for vlax-add-cmd vlax-remove-cmd))"
+                )
+            );
+        }
+
+        [Fact]
+        public void TheSymbolsOfTheLdataFunctionsPrintInUpperCaseBeforeTheLibraryIsLoaded()
+        {
+            // AutoCAD 2021, probe s3, before (vl-load-com): a plain symbol prints in upper case.
+            CadCommandSession session = Session(Blank());
+
+            Assert.Equal(
+                "\"(VLAX-LDATA-GET VLAX-QUEUEEXPR VLAX-FOR)\"",
+                Run(session, "(vl-prin1-to-string '(vlax-ldata-get vlax-queueexpr vlax-for))")
+            );
         }
 
         [Theory]
