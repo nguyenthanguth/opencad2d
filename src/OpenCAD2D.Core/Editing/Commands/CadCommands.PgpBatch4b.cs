@@ -1063,7 +1063,7 @@ namespace OpenCAD2D
 
             var replace = new Ref<bool>();
 
-            foreach (CadPrompt prompt in AskToReplace(c, file, false, replace))
+            foreach (CadPrompt prompt in AskToReplace(c, file, false, true, replace))
             {
                 yield return prompt;
             }

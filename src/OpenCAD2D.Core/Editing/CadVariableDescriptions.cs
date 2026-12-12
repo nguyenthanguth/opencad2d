@@ -30,7 +30,7 @@ namespace OpenCAD2D
             ["ERRNO"] =
                 "The error number the last failing AutoLISP function left, 0 at the start. A routine reads it and may set it.",
             ["EXPERT"] =
-                "How many confirmation prompts are skipped, 0 to 5: 1 turning off the current layer, 2 redefining a block or replacing a drawing file, 3 reloading or overwriting a linetype, 4 replacing a named UCS, viewport configuration or view, 5 redefining a dimension style.",
+                "Confirmation prompts skipped, 0 to 5: 1 the current layer off, 2 block redefine and file replace (SAVEAS, SAVE, -WBLOCK), 3 linetype reload or overwrite, 4 named UCS, viewport or view replace, 5 dimension style redefine.",
             ["EXPLMODE"] =
                 "Whether EXPLODE and XPLODE explode non-uniformly or negatively scaled block references (1, default) or refuse them (0).",
             ["CMDECHO"] =

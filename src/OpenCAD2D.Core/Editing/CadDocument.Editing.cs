@@ -2747,13 +2747,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Replaces the live drawing database inside an open <see cref="ApplyEdit"/> action, rebinding every space and
-        /// dropping stale display lists so callers such as OOPS can restore erased records in place with their original
-        /// handles and block order as one undo step.
-        /// </summary>
-        internal void ReplaceDatabase(DxfDatabase database) => Rebind(database, null);
-
-        /// <summary>
         /// Points the document and its spaces at a drawing read anew; see <see cref="Reload(PackedDrawing, IReadOnlyList{CadEditRecord})"/>. A drawing read ahead brings its
         /// index of handles, kept where the Block Editor is not open (its space is indexed too then).
         /// </summary>
