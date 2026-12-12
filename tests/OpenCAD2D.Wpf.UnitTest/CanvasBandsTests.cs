@@ -426,6 +426,27 @@ namespace OpenCAD2D.Wpf.UnitTest
             }
         }
 
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(4)]
+        [InlineData(5)]
+        [InlineData(8)]
+        [InlineData(16)]
+        public void AFrameShowingManyItemsIsDrawnInAsManyBandsAsThereAreProcessorsUpToEight(int processors)
+        {
+            // On 2, 3 and 4 processors the count of items left after culling was stopped at processors x 600 = at most 2 400,
+            // under the 2 500 a frame needs to be banded at all, so such a machine never drew a frame in bands.
+            CadDocument large = Mixed(30000);
+            var view = new CadView(Width, Height);
+            view.ZoomTo(large.GetDisplay(large.ModelSpace).Bounds);
+
+            using (var renderer = new SkiaCanvasRenderer { Processors = processors })
+            {
+                Assert.Equal(Math.Min(8, processors), renderer.BandsFor(large, large.ModelSpace, view, Height));
+            }
+        }
+
         [Fact]
         public void AStrayFarEntityDoesNotTurnAutomaticBandsOff()
         {
