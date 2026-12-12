@@ -1418,14 +1418,19 @@ namespace OpenCAD2D
             string text = Regex.Replace(message, @"\r?\n(Parameter name|Actual value was)[^\r\n]*", string.Empty);
             text = Regex.Replace(text, @" \((Parameter '[^']*'|Actual value was [^)]*)\)", string.Empty);
 
+            // One pass: a handle is replaced by an index once, so that an index written cannot be taken for a handle again.
+            var indexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
             for (int i = 0; i < entities.Count; i++)
             {
-                text = Regex.Replace(
-                    text,
-                    @"\bentity " + Regex.Escape(entities[i].Handle) + @"\b",
-                    "entity " + i.ToString(CultureInfo.InvariantCulture)
-                );
+                indexes[entities[i].Handle] = i;
             }
+
+            text = Regex.Replace(text, @"\bentity ([0-9A-Fa-f]+)\b", m =>
+                indexes.TryGetValue(m.Groups[1].Value, out int index)
+                    ? "entity " + index.ToString(CultureInfo.InvariantCulture)
+                    : m.Value
+            );
 
             return text.TrimEnd();
         }

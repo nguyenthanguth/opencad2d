@@ -475,6 +475,85 @@ namespace OpenCAD2D.UnitTest
             Assert.False(HasLine(Insert(document, handle), 0, 1000, 900, 1000));
         }
 
+        private const string HeightSpec =
+            "{'parameters': [{'kind': 'linear', 'label': 'Height', 'from': [0, 0], 'to': [0, 50]}],"
+            + " 'actions': [{'kind': 'stretch', 'parameter': 'Height', 'entities': [2], 'frame': [-10, 40, 910, 60]}]}";
+
+        /// <summary>DOOR made dynamic, its INSERT set to a Width of 1 000, then every parameter and action erased in the Block Editor and saved.</summary>
+        private static CadDocument DoorErasedInTheBlockEditor(out string handle)
+        {
+            CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out handle), "door.dxf");
+            Make(document, "DOOR", PlainBlockDrawings.DoorSpec);
+            Set(document, handle, "Width", "1000");
+            Assert.True(document.OpenBlockEditor("DOOR").Succeeded);
+            string[] elements = document.BlockEditor.Elements.Select(e => e.Handle).ToArray();
+            Assert.True(document.EraseBlockElements(elements).Succeeded);
+            Assert.True(document.CloseBlockEditor(true).Succeeded);
+            Assert.False(document.Database.BlockTable["DOOR"].IsDynamicBlock);
+            return document;
+        }
+
+        [Fact]
+        public void AfterTheBlockEditorErasedEveryParameterAndTheDrawingWasSavedAndOpened_ANewHeightHasItsOwnValue()
+        {
+            CadDocument document = DoorErasedInTheBlockEditor(out string handle);
+            string path = Path.Combine(_folders.Make("makedyn"), "door.dxf");
+            document.SaveAs(path);
+            CadDocument again = CadDocument.Open(path);
+
+            Make(again, "DOOR", HeightSpec);
+
+            Assert.Equal(50.0, (double)ValueOf(again, handle, "Height"), 9);
+            Assert.True(HasLine(Insert(again, handle), 0, 50, 900, 50));
+            Assert.False(HasLine(Insert(again, handle), 0, 1000, 900, 1000));
+        }
+
+        [Fact]
+        public void AfterTheBlockEditorErasedEveryParameterAndAnUndoAndARedo_ANewHeightHasItsOwnValue()
+        {
+            CadDocument document = DoorErasedInTheBlockEditor(out string handle);
+            Assert.True(
+                document
+                    .ApplyEdit("LINE", null, s =>
+                        s.Append(document.ModelSpace, new DxfLine(new GeoPoint3(0, 500, 0), new GeoPoint3(10, 500, 0)))
+                    )
+                    .Succeeded
+            );
+            Assert.True(document.Undo());
+            Assert.True(document.Redo());
+
+            Make(document, "DOOR", HeightSpec);
+
+            Assert.Equal(50.0, (double)ValueOf(document, handle, "Height"), 9);
+            Assert.True(HasLine(Insert(document, handle), 0, 50, 900, 50));
+            Assert.False(HasLine(Insert(document, handle), 0, 1000, 900, 1000));
+        }
+
+        [Fact]
+        public void ARefusedEntityOfABlockOfMoreThan300Entities_IsNamedByItsIndexWhateverItsHandleIs()
+        {
+            DxfDatabase database = new DxfDatabase("AC1032");
+            DxfBlockTableRecord block = PlainBlockDrawings.AddBlock(database, "LONG");
+
+            for (int i = 0; i < 400; i++)
+            {
+                block.AppendEntity(new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i, 5, 0)));
+            }
+
+            CadDocument document = CadDocument.From(database, "long.dxf");
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+                Make(
+                    document,
+                    "LONG",
+                    "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [100, 0]}],"
+                        + " 'actions': [{'kind': 'stretch', 'parameter': 'W', 'entities': [200], 'frame': [-10, -10, 50, 50]}]}"
+                )
+            );
+
+            Assert.Contains("The entity 200 has no point in the stretch frame", refused.Message);
+        }
+
         [Fact]
         public void ALookupThatReadsAVisibilityParameter_IsRefusedInWords()
         {
