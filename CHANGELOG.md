@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The Comments box of the Drawing Properties dialog (`DWGPROPS`) takes several lines, Enter starting a new one, as AutoCAD 2021's does; the lines are kept in the drawing and survive a save as DXF and as DWG (`docs/presenter/editing.md`).
 - **FIXED.** `EXPLODE` of a polyline gives every line and arc it breaks into the polyline's extended data, its hyperlinks among it, as AutoCAD 2021 does: a three-vertex polyline carrying the data of an application came apart into two lines with no data (GeometryHelper after 13.18.0).
 - **FIXED.** `PURGE` and `-PURGE` keep a layer that the extended data of an object names (a `1003` group), as AutoCAD 2021 does: such a layer with no entity on it was purged, leaving the data naming nothing.
 - **FIXED.** `MIRROR` turns extended-data distances (`1041`) and scale factors (`1042`) negative, as AutoCAD 2021 does; a hyperlink read from a file keeps the groups it holds beyond its description and named location when another hyperlink of the object is added or removed.

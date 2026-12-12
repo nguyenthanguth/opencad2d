@@ -3955,7 +3955,7 @@ tolerance, the nine properties and the six options) and OK runs the command with
 **DWGPROPS** shows AutoCAD 2021's Drawing Properties dialog (the window's `DrawingPropertiesWindow`; with none listening the command
 says `DWGPROPS is shown by the window.`, as AutoCAD has no typed form of it). Its tabs are General (the file: type, location, size
 as `12.50KB (12 800 bytes)`, created, modified and accessed, and the Read-only and Hidden boxes, greyed), Summary (Title, Subject,
-Author, Keywords, Comments, Hyperlink base), Statistics (Created and Modified from `$TDCREATE` and `$TDUPDATE`, Last saved by, Revision
+Author, Keywords, Comments, Hyperlink base; Comments takes several lines, Enter starting a new one), Statistics (Created and Modified from `$TDCREATE` and `$TDUPDATE`, Last saved by, Revision
 number, Total editing time from `$TDINDWG` written as `1 hour, 30 minutes`) and Custom (name and value rows, Add and Delete). OK writes
 the Summary tab and the custom properties through `DxfDatabase.SummaryInfo`, one undo step named DWGPROPS: into the header of a drawing
 of R2004 or later (`$TITLE`, `$SUBJECT`, `$AUTHOR`, `$KEYWORDS`, `$COMMENTS`, `$REVISIONNUMBER`, a `$CUSTOMPROPERTYTAG` and a
