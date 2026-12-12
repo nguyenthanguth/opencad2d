@@ -4,6 +4,7 @@ Older versions, from 2.2.0 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The MCP server and the app now ship System.Text.Json 10.0.16, which fixes two .NET denial-of-service vulnerabilities in JSON handling (CVE-2026-128145 and CVE-2026-136570) present in 10.0.13.
 - **FIXED.** AutoLISP `vlax-safearray-fill` and `vlax-safearray-put-element` now coerce `nil` to `0`, `0.0`, `""`, or `:vlax-false` for numeric, string and Boolean safearrays and reject `nil` for `vlax-vbObject` safearrays, matching AutoCAD 2021 (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `equal` now ignores its fuzz argument on scalar variants and safearrays as in AutoCAD 2021 (OpenCAD2D intentionally compares array-variant elements exactly rather than AutoCAD 2021's quirk of returning `T` regardless of contents), and distinguishes released VLA-OBJECTs from live ones and distinct `IAcadAcCmColor` copies following COM pointer identity (unmeasured in AutoCAD GUI) (`docs/presenter/lisp.md`).
 - **FIXED.** AutoLISP `vlax-make-variant` and `vlax-variant-change-type` now validate source values for `vlax-vbEmpty`/`vlax-vbNull`, return a fresh copy when changing to the same type, reject whitespace-padded `"true"`/`"false"` for `vlax-vbBoolean`, parse thousands commas, VB `&H`/`&O` literals and `D` exponents for numeric types, and print `vlax-vbNull` as `#<variant 1 ...>` with AutoCAD 2021's OLE decimal/scientific thresholds for `Single` and `Double` (`docs/presenter/lisp.md`).
