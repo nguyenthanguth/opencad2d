@@ -168,6 +168,39 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Row3_Expert2_DxfoutReplacesAnExistingFileWithoutAsking()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-a70b-exp2dxf-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                Run(session, "FILEDIA", "0");
+                Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+
+                // AutoCAD 2021 (accoreconsole, FILEDIA 0): at EXPERT 0 DXFOUT asks before replacing a.dxf; at EXPERT 2 it
+                // writes over it with no question.
+                string existing = Path.Combine(folder, "a.dxf");
+                File.WriteAllText(existing, "OLD-A");
+                Run(session, "EXPERT", "2");
+                int mark = session.History.Count;
+                Run(session, "DXFOUT", existing, Enter);
+
+                Assert.False(session.IsRunning);
+                Assert.DoesNotContain(session.History.Skip(mark), line =>
+                    line.IndexOf("replace it?", StringComparison.OrdinalIgnoreCase) >= 0
+                );
+                Assert.NotEqual("OLD-A", File.ReadAllText(existing));
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Fact]
         public void Row3_Expert2_StillAsksBeforeReplacingAPdfExport()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gh-a70b-exp2pdf-" + Guid.NewGuid().ToString("N"));
