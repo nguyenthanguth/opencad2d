@@ -38,6 +38,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         internal int ForceBands { get; set; }
 
+        /// <summary>Gets or sets the processors <see cref="BandsFor"/> counts on: the machine's, by default. A test sets it to see what a machine with fewer would do.</summary>
+        internal int Processors { get; set; } = Environment.ProcessorCount;
+
         /// <summary>Gets how many bands the scene last drawn by <see cref="RenderSceneBanded"/> was drawn in: 1 where it was drawn by one thread, as a band that failed leaves it.</summary>
         internal int LastBands { get; private set; } = 1;
 
@@ -71,7 +74,7 @@ namespace OpenCAD2D.Wpf
                 return Math.Max(1, Math.Min(ForceBands, height));
             }
 
-            int most = Math.Min(MostBands, Math.Min(Environment.ProcessorCount, height / LeastBandRows));
+            int most = Math.Min(MostBands, Math.Min(Processors, height / LeastBandRows));
 
             if (most < 2)
             {
@@ -80,7 +83,7 @@ namespace OpenCAD2D.Wpf
 
             DisplayList2 list = document.GetDisplay(space);
             DisplayBox seen = view.VisibleBox;
-            int cap = (int)Math.Ceiling(most * ItemsPerBand);
+            int cap = (int)Math.Ceiling(Math.Max(most * ItemsPerBand, LeastBandedItems));
             int items = CountVisibleItems(document, space, list, seen, cap);
 
             return items < LeastBandedItems ? 1 : (int)Math.Max(1.0, Math.Min(most, Math.Floor(items / ItemsPerBand)));

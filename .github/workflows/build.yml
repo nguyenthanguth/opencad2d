@@ -38,24 +38,31 @@ jobs:
       - name: Test
         # The timing tests ([Trait("Category", "Timing")], held to it by TimingTraitTests) compare against a desktop; a
         # hosted runner is slower and shared, so they are left out here and run on the developer's machine.
+        # Every suite runs even when an earlier one fails, and the step fails at the end: a red suite once hid the ones
+        # after it for weeks.
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
+          $PSNativeCommandUseErrorActionPreference = $false
           $filter = 'Category!=Timing'
           # Nobody is at a hosted runner's desk, so the test that writes the real clipboard runs here (it is skipped elsewhere).
           $env:OPENCAD2D_CLIPBOARD_TEST = '1'
-          dotnet test tests/OpenCAD2D.UnitTest/OpenCAD2D.UnitTest.csproj -c Release --no-build --filter $filter
-          dotnet test tests/OpenCAD2D.Wpf.UnitTest/OpenCAD2D.Wpf.UnitTest.csproj -c Release --no-build --filter $filter
-          dotnet test tests/OpenCAD2D.Plugins.UnitTest/OpenCAD2D.Plugins.UnitTest.csproj -c Release --no-build --filter $filter
-          dotnet test tests/OpenCAD2D.Remote.UnitTest/OpenCAD2D.Remote.UnitTest.csproj -c Release --no-build --filter $filter
-          dotnet test tests/OpenCAD2D.PyStubs.UnitTest/OpenCAD2D.PyStubs.UnitTest.csproj -c Release --no-build --filter $filter
-          dotnet test tests/OpenCAD2D.Mcp.UnitTest/OpenCAD2D.Mcp.UnitTest.csproj -c Release --no-build --filter $filter
+          $failed = @()
+          foreach ($suite in 'UnitTest', 'Wpf.UnitTest', 'Plugins.UnitTest', 'Remote.UnitTest', 'PyStubs.UnitTest', 'Mcp.UnitTest') {
+            dotnet test "tests/OpenCAD2D.$suite/OpenCAD2D.$suite.csproj" -c Release --no-build --filter $filter
+            if ($LASTEXITCODE -ne 0) { $failed += $suite }
+          }
+          if ($failed.Count -gt 0) {
+            Write-Host "::error::Failed suites: $($failed -join ', ')"
+            exit 1
+          }
 
       - uses: actions/setup-python@v7
+        if: success() || failure()
         with:
           python-version: '3.14'
           architecture: x64
 
       - name: Published folder, the MCP server starts beside the app
+        if: success() || failure()
         # The setup's folder: the app published self-contained for win-x64 with OpenCAD2D.Mcp.exe in it. The two programs share
         # one copy of each assembly the server's packages and the runtime both have (System.Text.Json, System.Text.Encodings.Web,
         # System.Diagnostics.DiagnosticSource), so the publish checks the versions in the folder (CheckSharedAssemblyVersions in
