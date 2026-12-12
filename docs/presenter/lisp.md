@@ -1940,9 +1940,15 @@ given to doubles is the coercion error above. `vlax-safearray->list` gives the e
 `vlax-safearray-get-element` and `-put-element` take one index for each dimension (wrong index count gives
 `safearray-get-element failed. Wrong count of indexes:` for get and `Illegal count of array indices. ` for put); `-get-dim`,
 `-get-l-bound`, `-get-u-bound` (the dimension counts from 1) and `-type` tell its shape. The 11 old names without the
-`vlax-` prefix are lowercase aliases for the same functions: `variant`, `variant-type`, `variant-value`, `safearray`,
-`safearray-value` (for `vlax-safearray->list`), `safearray-get-dim`, `safearray-get-l-bound`, `safearray-get-u-bound`,
-`safearray-get-element`, `safearray-put-element` and `safearray-type`.
+`vlax-` prefix do what the same functions do, each as a function of its own with a lower-case print name, as in AutoCAD 2021:
+`variant`, `variant-type`, `variant-value`, `safearray`, `safearray-value` (for `vlax-safearray->list`), `safearray-get-dim`,
+`safearray-get-l-bound`, `safearray-get-u-bound`, `safearray-get-element`, `safearray-put-element` and `safearray-type`.
+`(vl-prin1-to-string variant-type)` is `#<SUBR @... variant-type>` and `(eq variant-type vlax-variant-type)` is `nil`. After
+`(vl-load-com)` every `vlax-` function prints in lower case (`#<SUBR @... vlax-get-acad-object>`, `vlax-ldata-get`,
+`vlax-queueexpr`), and so do their symbols, except the 18 `vlax-curve-` functions (`vlax-curve-getArea`, `vlax-curve-isClosed`),
+`vlax-dump-Object` and `vlax-map-Collection`, which print with the capitals AutoCAD registers, and `vlax-for`, `vlax-add-cmd` and
+`vlax-remove-cmd`, which AutoCAD has before the load and which stay in upper case (`VLAX-FOR`, `VLAX-ADD-CMD`,
+`VLAX-REMOVE-CMD`).
 
 ```text
 Command: (setq a (vlax-make-safearray vlax-vbDouble '(0 . 2)))
