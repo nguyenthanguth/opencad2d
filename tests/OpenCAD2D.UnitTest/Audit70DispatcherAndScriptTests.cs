@@ -198,6 +198,44 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        [Fact]
+        public void Row1_Rscript_ReadsTheSameFileAfterTheDrawingIsSavedInAnotherFolder()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "gh-audit70-rs-" + Guid.NewGuid().ToString("N"));
+            string folderA = Path.Combine(root, "a");
+            string folderB = Path.Combine(root, "b");
+            Directory.CreateDirectory(folderA);
+            Directory.CreateDirectory(folderB);
+            File.WriteAllText(Path.Combine(folderA, "x.scr"), "POINT 1,1\n");
+            File.WriteAllText(Path.Combine(folderB, "x.scr"), "POINT 9,9\n");
+            string previous = Environment.CurrentDirectory;
+
+            try
+            {
+                CadDocument document = Blank();
+                CadCommandSession session = Session(document);
+                session.Tolerance = Tolerance.Default;
+
+                // The drawing has no file yet, so the relative name is read from the working folder.
+                Environment.CurrentDirectory = folderA;
+                Run(session, "SCRIPT", "x.scr");
+                Assert.Single(All<DxfDBPoint>(document.ModelSpace));
+
+                // Saved in the other folder, which holds a different x.scr: RSCRIPT still reads the first file.
+                document.SaveAs(Path.Combine(folderB, "drawing.dxf"));
+                Run(session, "RSCRIPT");
+
+                List<DxfDBPoint> points = All<DxfDBPoint>(document.ModelSpace);
+                Assert.Equal(2, points.Count);
+                Assert.All(points, p => Assert.Equal(1.0, p.Position.X, 6));
+            }
+            finally
+            {
+                Environment.CurrentDirectory = previous;
+                Directory.Delete(root, true);
+            }
+        }
+
         // ---- Row 2: UNDEFINE / REDEFINE and _ vs . prefixes ----
 
         [Fact]

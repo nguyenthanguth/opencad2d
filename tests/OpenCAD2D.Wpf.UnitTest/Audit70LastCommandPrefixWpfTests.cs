@@ -43,6 +43,31 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Theory]
+        [InlineData("ZOOM")]
+        [InlineData("_ZOOM")]
+        [InlineData("_.ZOOM")]
+        [InlineData(".ZOOM")]
+        public void TheCanvasMenuRepeatLabel_ShowsTheNameWithoutPrefixes_AndRepeatsTheCommandAsTyped(string typed)
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Opened(folder);
+
+                model.Execute(typed);
+                model.Execute("E");
+                Assert.False(model.Session.IsRunning);
+
+                CadMenuItemViewModel repeat = model.CanvasMenu()[0];
+
+                Assert.Equal("Repeat ZOOM", repeat.Header);
+
+                repeat.Command.Execute(null);
+
+                Assert.True(model.IsCommandRunning);
+            }
+        }
+
+        [Theory]
         [InlineData("UCS")]
         [InlineData("_UCS")]
         [InlineData("_.UCS")]

@@ -331,7 +331,14 @@ namespace OpenCAD2D.Wpf
 
             if (last != null)
             {
-                items.Add(new CadMenuItemViewModel("Repeat " + last, () => StartCommand(last), accessKey: 'R'));
+                // The label shows the name as the menus show it, without the _ and . prefixes; the command is started as kept.
+                items.Add(
+                    new CadMenuItemViewModel(
+                        "Repeat " + last.TrimStart('_', '.'),
+                        () => StartCommand(last),
+                        accessKey: 'R'
+                    )
+                );
                 items.Add(CadMenuItemViewModel.Separator());
             }
 

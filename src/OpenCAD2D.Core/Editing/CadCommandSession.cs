@@ -3235,7 +3235,9 @@ namespace OpenCAD2D
             _scriptIsResume = false;
             _pausedScript = null;
             _lastScriptLines = new List<string>(lines);
-            _lastScriptPath = filePath;
+            // Kept rooted: a relative name would be read from the drawing's folder by RSCRIPT, and that folder changes when
+            // the drawing is saved elsewhere.
+            _lastScriptPath = string.IsNullOrEmpty(filePath) ? filePath : Path.GetFullPath(filePath);
         }
 
         /// <summary>

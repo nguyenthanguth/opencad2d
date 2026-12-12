@@ -312,6 +312,9 @@ namespace OpenCAD2D.UnitTest
             // Non-header variables that already use AlsoRecording on drawing-flagged definitions (PDFFRAME, PDFOSNAP, FRAME, UCSICON)
             // are tested separately; CVPORT needs two viewports and is tested right below. Every other writable IsInDrawing == false variable must be in CoreVariables.
             covered.Add("CVPORT");
+
+            // RE-INIT always reads 0: setting it only reloads command aliases, so there is no value for an undo to give back.
+            covered.Add("RE-INIT");
             string[] missing = session
                 .Registry.Variables.Where(v => !v.IsReadOnly && !v.IsInDrawing && !covered.Contains(v.Name))
                 .Select(v => v.Name)

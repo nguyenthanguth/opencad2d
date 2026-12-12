@@ -1071,15 +1071,11 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>REINIT: reloads the command aliases of acad.pgp from the support search path into this drawing's session, as <see cref="ReloadPgp"/> does; no window shows a Re-initialization dialog.</summary>
+        /// <summary>REINIT: reloads the command aliases of acad.pgp from the support search path into this drawing's session, as <see cref="ReloadPgp"/> does; no Re-initialization dialog is shown and nothing is asked of a window.</summary>
         private static IEnumerable<CadPrompt> Reinit(CadCommandContext c)
         {
-            if (c.Session.Request("REINIT", c.Document, null))
-            {
-                yield break;
-            }
-
             ReloadPgp(c);
+            yield break;
         }
 
         /// <summary>Reloads command aliases from <c>acad.pgp</c> found in <see cref="CadSupportFiles"/> (used by <c>RE-INIT</c> bit 16 and <c>REINIT</c>).</summary>
