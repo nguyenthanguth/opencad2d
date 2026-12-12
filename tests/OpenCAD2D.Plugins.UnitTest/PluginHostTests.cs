@@ -432,9 +432,9 @@ namespace OpenCAD2D.Plugins.UnitTest
         // ---- the version of the plugin API ----
 
         [Fact]
-        public void ThePluginApiThisPresenterHasIsOnePointSeven()
+        public void ThePluginApiThisPresenterHasIsOnePointEight()
         {
-            Assert.Equal(new Version(1, 7), CadPlugin.ApiVersion);
+            Assert.Equal(new Version(1, 8), CadPlugin.ApiVersion);
         }
 
         [Theory]
@@ -446,7 +446,8 @@ namespace OpenCAD2D.Plugins.UnitTest
         [InlineData("1.5")]
         [InlineData("1.6")]
         [InlineData("1.7")]
-        public void AnApplicationPluginThatStatesApiOnePointZeroToOnePointSevenIsAccepted(string api)
+        [InlineData("1.8")]
+        public void AnApplicationPluginThatStatesApiOnePointZeroToOnePointEightIsAccepted(string api)
         {
             Assembly assembly = EmittedPlugin.InMemory(
                 EmittedPlugin.UniqueName("Api"),
@@ -461,11 +462,11 @@ namespace OpenCAD2D.Plugins.UnitTest
         }
 
         [Fact]
-        public void AnApplicationPluginThatStatesApiOnePointEightIsRefusedWithTheExistingWords()
+        public void AnApplicationPluginThatStatesApiOnePointNineIsRefusedWithTheExistingWords()
         {
             Assembly assembly = EmittedPlugin.InMemory(
                 EmittedPlugin.UniqueName("Newer"),
-                "1.8",
+                "1.9",
                 Log,
                 new EmittedClass("Newer")
             );
@@ -475,7 +476,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             );
 
             Assert.Equal(
-                "The plugin Needs one two needs version 1.8 of the plugin API, and this presenter has 1.7: it needs a newer presenter.",
+                "The plugin Needs one two needs version 1.9 of the plugin API, and this presenter has 1.8: it needs a newer presenter.",
                 refused.Message
             );
             Assert.Empty(EmittedPlugin.Lines(Log));

@@ -68,6 +68,8 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(name));
             }
 
+            ThrowIfInObjectHandler(nameof(RecordSpaceView));
+
             if (_groupFailed)
             {
                 return CadEditResult.Refuse("The command was taken back after an edit of it failed.");

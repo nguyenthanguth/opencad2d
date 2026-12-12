@@ -509,6 +509,7 @@ namespace OpenCAD2D
         /// <returns>What came of it: refused where the editor is not open or a command's group of edits is.</returns>
         public CadEditResult CloseBlockEditor(bool save)
         {
+            ThrowIfInObjectHandler(nameof(CloseBlockEditor));
             string refused = BlockEditorRefused();
 
             if (refused != null)
@@ -770,16 +771,7 @@ namespace OpenCAD2D
                 MoveViews(step.Records, true);
             }
 
-            Changed?.Invoke(
-                this,
-                new CadDocumentChangedEventArgs(
-                    CadChangeKind.Rollback,
-                    "BCLOSE",
-                    Array.Empty<string>(),
-                    AllSpaces.ToArray(),
-                    true
-                )
-            );
+            AnnounceRollback("BCLOSE", RecordsOf(discarded));
         }
 
         /// <summary>Sets a value of a block, leaving it out where the drawing's version holds none of it.</summary>

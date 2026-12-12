@@ -150,10 +150,10 @@ namespace OpenCAD2D
 
         /// <summary>Throws where a handler of an event calls a member that starts or feeds a command, as AutoCAD allows none from a command event.</summary>
         /// <param name="member">The member called.</param>
-        /// <exception cref="InvalidOperationException">Thrown when a handler of an event of this session, or a handler of a save event of its document, is running.</exception>
+        /// <exception cref="InvalidOperationException">Thrown when a handler of an event of this session, or a handler of a save event or an object event of its document, is running.</exception>
         private void ThrowIfInEventHandler(string member)
         {
-            if (_eventDepth > 0 || Document.IsInSaveHandler)
+            if (_eventDepth > 0 || Document.IsInSaveHandler || Document.IsInObjectHandler)
             {
                 throw new InvalidOperationException(
                     member + " cannot be called from an event handler: keep the work for after the event."

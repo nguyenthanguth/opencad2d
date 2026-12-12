@@ -178,7 +178,7 @@ namespace OpenCAD2D
         /// <summary>Gets the owners registered with this document: the code that owns entities it wrote (a model drawing, for one) and says how each may be edited.</summary>
         public CadOwnerRegistry Owners => _owners;
 
-        /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save.</summary>
+        /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save; the object events of the step (<see cref="ObjectAppended"/> and the others) are raised just before it.</summary>
         public event EventHandler<CadDocumentChangedEventArgs> Changed;
 
         /// <summary>
@@ -388,6 +388,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name or the action is null.</exception>
         public CadEditResult ApplyEdit(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
         {
+            ThrowIfInObjectHandler(nameof(ApplyEdit));
+
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));
@@ -812,25 +814,18 @@ namespace OpenCAD2D
             RestoreRolledBackLayerUsed(kept);
             SyncLayerFilter();
 
+            List<CadEditRecord> dropped = null;
+
             if (_groupRecords != null && _groupRecords.Count > kept)
             {
-                List<CadEditRecord> dropped = _groupRecords.GetRange(kept, _groupRecords.Count - kept);
+                dropped = _groupRecords.GetRange(kept, _groupRecords.Count - kept);
                 MoveUcs(dropped, true);
                 MoveSpaceAndViewport(dropped, true);
                 MoveViews(dropped, true);
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
-            Changed?.Invoke(
-                this,
-                new CadDocumentChangedEventArgs(
-                    CadChangeKind.Rollback,
-                    _groupName,
-                    Array.Empty<string>(),
-                    AllSpaces.ToArray(),
-                    true
-                )
-            );
+            AnnounceRollback(_groupName, dropped);
         }
 
         /// <summary>
@@ -912,6 +907,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
         public void BeginGroup(string name)
         {
+            ThrowIfInObjectHandler(nameof(BeginGroup));
+
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));
@@ -1022,16 +1019,7 @@ namespace OpenCAD2D
                     MoveViews(records, true);
                 }
 
-                Changed?.Invoke(
-                    this,
-                    new CadDocumentChangedEventArgs(
-                        CadChangeKind.Rollback,
-                        name,
-                        Array.Empty<string>(),
-                        AllSpaces.ToArray(),
-                        true
-                    )
-                );
+                AnnounceRollback(name, records);
             }
 
             ReadAround();
@@ -1079,6 +1067,8 @@ namespace OpenCAD2D
         /// <returns>False when there was nothing to undo or a group is open.</returns>
         public bool Undo()
         {
+            ThrowIfInObjectHandler(nameof(Undo));
+
             if (!CanUndo)
             {
                 return false;
@@ -1106,6 +1096,8 @@ namespace OpenCAD2D
         /// <returns>False when there was nothing to redo or a group is open.</returns>
         public bool Redo()
         {
+            ThrowIfInObjectHandler(nameof(Redo));
+
             if (!CanRedo)
             {
                 return false;
@@ -1549,6 +1541,7 @@ namespace OpenCAD2D
             }
 
             ThrowIfInSaveHandler(nameof(SaveAs));
+            ThrowIfInObjectHandler(nameof(SaveAs));
             ThrowIfDryRun();
 
             if (_groupDepth > 0)
@@ -1734,6 +1727,7 @@ namespace OpenCAD2D
             }
 
             ThrowIfInSaveHandler(nameof(SaveAsTemplate));
+            ThrowIfInObjectHandler(nameof(SaveAsTemplate));
             ThrowIfDryRun();
 
             if (_groupDepth > 0)
@@ -2165,6 +2159,9 @@ namespace OpenCAD2D
         {
             Reload(_states[_position].Bytes, null);
 
+            // The edits of an open group were announced as they were made; the edit that failed was not.
+            List<CadEditRecord> dropped = _groupDepth > 0 ? new List<CadEditRecord>(_groupRecords) : null;
+
             if (_groupDepth > 0)
             {
                 MoveUcs(_groupRecords, true);
@@ -2184,16 +2181,7 @@ namespace OpenCAD2D
                 ReadAround();
             }
 
-            Changed?.Invoke(
-                this,
-                new CadDocumentChangedEventArgs(
-                    CadChangeKind.Rollback,
-                    _groupName,
-                    Array.Empty<string>(),
-                    AllSpaces.ToArray(),
-                    true
-                )
-            );
+            AnnounceRollback(_groupName, dropped);
         }
 
         private PackedDrawing Snapshot()
@@ -3390,6 +3378,7 @@ namespace OpenCAD2D
             }
 
             var spaces = AllSpaces.FindAll(touched.Contains);
+            RaiseObjectEvents(kind, records);
             Changed?.Invoke(
                 this,
                 new CadDocumentChangedEventArgs(kind, name, new List<string>(handles), spaces, tables, records)

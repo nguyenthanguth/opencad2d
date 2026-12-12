@@ -312,6 +312,10 @@ for answer in ("CIRCLE", "0,0", "25"):
 session.CommandEnded -= on_ended
 ```
 
+The object events are heard alike: `document.ObjectAppended += on_appended` is called for each entity a step added, with `args.Handle`, `args.Entity` and `args.Cause`
+(`ObjectModified` the same; `ObjectErased` has `args.Erased` too, false where `U` brought the entity back). A handler reads the drawing and may not edit it
+([Object events](presenter/plugins.md#object-events)).
+
 Assigning a static property works as in C#: `GeometryHelperLog.Enable = False`. The library's settings are shared by the
 whole process, here as there; `Tolerance.Global` is one, so a script that sets it sets it for everything it imports.
 
@@ -1703,7 +1707,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 965 types and 19 822 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 967 types and 19 832 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
@@ -1732,7 +1736,7 @@ What the stubs say, so that the editor and pythonnet agree:
 - an enum is made from a number, `DxfEraseFlags(3)`;
 - a `[Flags]` enum has `|`, `&`, `^` and `~`, a plain enum none;
 - the 36 members named as Python keywords are left out, and a parameter named so is `from_`, positional-only;
-- three .NET types are written `Any`, `System.Double[,]`, `System.Threading.Tasks.Task` and `System.Xml.Linq.XDocument`.
+- four .NET types are written `Any`, `System.Collections.ObjectModel.ReadOnlyCollection<T>` (the `Records` of `CadDocument.Changed`), `System.Double[,]`, `System.Threading.Tasks.Task` and `System.Xml.Linq.XDocument`.
 
 pyright and Pylance find the stubs when the editor uses the virtual environment the wheel is installed in. The one setting
 to make: the stubs have no source, because pythonnet makes the module at run time, so every import of one warns
