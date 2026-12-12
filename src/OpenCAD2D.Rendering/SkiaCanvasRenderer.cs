@@ -3664,7 +3664,8 @@ namespace OpenCAD2D.Wpf
                             picture.Picture,
                             wait,
                             _scene,
-                            PictureTarget(picture, m)
+                            PictureTarget(picture, m),
+                            _plot != null
                         )
                         : CadImageCache.Get(picture.FilePath, picture.FileStamp, wait, _scene);
 

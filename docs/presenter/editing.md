@@ -767,7 +767,9 @@ pixels, and at most 956 by 30), the text in the fonts the system picks, Korean i
 the view needs more than one and a half times what the picture holds (the picture held is drawn until the new one is ready);
 zooming out keeps the larger one. A drawing of 613 Excel sheets shown whole adds about 35 MB of bitmaps, where playing each at
 150 dots an inch added 2 GB; the bitmap is laid on the frame as a bitmap's picture is, equal pictures sharing one decoded image, and the plot, the PDF
-and the raster writers draw the same picture. An object the presenter cannot draw (one with no presentation, a frame whose compound
+and the raster writers draw the same picture. A plot (and the plot preview) plays its own bitmap at exactly the size its output
+needs, 256 pixels where the frame is 200 across, apart from the one the canvas holds: it neither enlarges that one nor takes its size
+from it, so a plot gives the same pixels however far the canvas was zoomed before. An object the presenter cannot draw (one with no presentation, a frame whose compound
 file is damaged, a metafile GDI refuses, any platform but Windows) is drawn as its frame alone with its kind
 (`Microsoft Excel Worksheet`, `OLE Package`) written in its corner, a tenth of its shorter side high, as the name of an image not found
 is, the reason said in the log at Debug. OLEHIDE leaves frames out of the display and of every plot: 1 those of model space, 2 those of paper space, 3 all. A plot at

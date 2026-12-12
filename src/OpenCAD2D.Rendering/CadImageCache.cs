@@ -253,11 +253,37 @@ namespace OpenCAD2D.Wpf
         /// larger, only when a later call asks for more than <see cref="ReplayRatio"/> times the size it was played at, so that zooming
         /// in sharpens and zooming out keeps the picture it has. Nought, the default, asks for the largest, the size <see cref="CadMetafileBitmap"/> plays
         /// at with no request. A bitmap file ignores it.</param>
-        internal static SKImage Get(string key, byte[] bytes, bool wait, Scene scene = null, int target = 0)
+        /// <param name="exact">True for a plot, a PDF or a raster: a metafile is played at exactly the side <paramref name="target"/> gives,
+        /// 256 for 200, under a key of its own (the key, an at sign and the side), and kept apart from the canvas's picture, so that a plot
+        /// neither enlarges what the canvas holds nor takes its size from it: two plots of one output are the same pixels whatever the
+        /// canvas or an earlier plot held. A bitmap file ignores it.</param>
+        internal static SKImage Get(
+            string key,
+            byte[] bytes,
+            bool wait,
+            Scene scene = null,
+            int target = 0,
+            bool exact = false
+        )
         {
             // A metafile is played into pixels now that it is drawn, and not when the display was made.
             if (key.StartsWith(CadMetafileBitmap.KeyPrefix, StringComparison.Ordinal))
             {
+                if (exact)
+                {
+                    int exactSide = SideFor(target);
+                    string own = key + "@" + exactSide.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    return Fetch(
+                        own,
+                        key,
+                        side => PlayMetafile(key, bytes, side),
+                        wait,
+                        scene,
+                        exactSide,
+                        MetafileGate
+                    );
+                }
+
                 return Fetch(key, key, side => PlayMetafile(key, bytes, side), wait, scene, target, MetafileGate);
             }
 
@@ -400,7 +426,8 @@ namespace OpenCAD2D.Wpf
                 entry.Pin(scene ?? Shared);
 
                 // A picture played smaller than the view needs is played again, larger; the one it holds is drawn meanwhile.
-                replay = !start && gate != null && entry.Ready && !entry.Replaying && NeedsMore(entry, target);
+                replay =
+                    !start && gate != null && entry.Ready && (wait || !entry.Replaying) && NeedsMore(entry, target);
 
                 if (replay && !wait)
                 {
@@ -428,6 +455,13 @@ namespace OpenCAD2D.Wpf
             if (wait)
             {
                 Announce(Run(name, read, entry, side, target, false, gate));
+
+                // Another call may have played it smaller while this one waited: play it again where the view needs more.
+                if (gate != null && NeedsMore(entry, target))
+                {
+                    Announce(Run(name, read, entry, side, target, true, gate));
+                }
+
                 return entry.Image;
             }
 
@@ -548,7 +582,9 @@ namespace OpenCAD2D.Wpf
             {
                 using (SKBitmap bitmap = read(side))
                 {
-                    // A picture smaller than the side asked for is at its own size, and no larger request makes it more.
+                    // A picture smaller than the side asked for is at its own size, and no larger request makes it more; one that
+                    // cannot be played at all is marked the same, so that no larger request tries again (a failed replay keeps the
+                    // picture already held, see below).
                     if (side > 0 && (bitmap == null || Math.Max(bitmap.Width, bitmap.Height) < side))
                     {
                         played = CadMetafileBitmap.LongestSide;

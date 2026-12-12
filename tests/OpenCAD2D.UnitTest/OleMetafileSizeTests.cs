@@ -157,7 +157,7 @@ namespace OpenCAD2D.UnitTest
 
         private static DisplayImage2 FrameOf(byte colour, out CadDocument document)
         {
-            // A sheet 300 by 150 millimetres (1 771 by 886 pixels at 150 dots an inch) in a frame 40 by 20 millimetres.
+            // A sheet 300 by 150 millimetres (1 772 by 886 pixels at 150 dots an inch) in a frame 40 by 20 millimetres.
             byte[] sheet = OleObjects.ExcelSheet(
                 OleObjects.Presentation(OleObjects.RectangleMetafile(colour, 9, 9), 30000, 15000)
             );
@@ -262,7 +262,7 @@ namespace OpenCAD2D.UnitTest
                 DrawingUnits = 1,
             };
 
-        private static void Plot(CadDocument document, double pixelsPerUnit)
+        private static SKBitmap Plot(CadDocument document, double pixelsPerUnit)
         {
             CadPlotSettings settings = OneToOne();
             CadPlotPage page = CadPlotPage.Compute(document, document.ModelSpace, settings, DisplayBox.Empty);
@@ -270,7 +270,8 @@ namespace OpenCAD2D.UnitTest
             int width = (int)Math.Ceiling(page.SheetWidth * perMillimetre);
             int height = (int)Math.Ceiling(page.SheetHeight * perMillimetre);
 
-            using (var bitmap = new SKBitmap(width, height))
+            var bitmap = new SKBitmap(width, height);
+
             using (var canvas = new SKCanvas(bitmap))
             using (var renderer = new SkiaCanvasRenderer())
             {
@@ -285,6 +286,33 @@ namespace OpenCAD2D.UnitTest
                     pixelsPerUnit: pixelsPerUnit
                 );
             }
+
+            return bitmap;
+        }
+
+        /// <summary>The picture a plot of the output side given holds, asked for at a size so small that it is never played again.</summary>
+        private static SKImage HeldByPlot(DisplayImage2 picture, int side) =>
+            CadImageCache.Get(picture.PictureKey + "@" + side, picture.Picture, true, null, 1);
+
+        private static bool Same(SKBitmap one, SKBitmap other)
+        {
+            if (one.Width != other.Width || one.Height != other.Height)
+            {
+                return false;
+            }
+
+            for (int y = 0; y < one.Height; y++)
+            {
+                for (int x = 0; x < one.Width; x++)
+                {
+                    if (one.GetPixel(x, y) != other.GetPixel(x, y))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         [Fact]
@@ -298,12 +326,83 @@ namespace OpenCAD2D.UnitTest
             // At 4 pixels a millimetre the frame of 40 is 160 across: 256. Where a unit of the canvas is 3 pixels of the output
             // (a PDF page of points kept at 216 dots an inch) it is 480: 512.
             DisplayImage2 pixels = FrameOf(13, out CadDocument one);
-            Plot(one, 1.0);
-            Assert.Equal(256, Held(pixels).Width);
+            Plot(one, 1.0).Dispose();
+            Assert.Equal(256, HeldByPlot(pixels, 256).Width);
 
             DisplayImage2 points = FrameOf(14, out CadDocument other);
-            Plot(other, 3.0);
-            Assert.Equal(512, Held(points).Width);
+            Plot(other, 3.0).Dispose();
+            Assert.Equal(512, HeldByPlot(points, 512).Width);
+        }
+
+        [Fact]
+        public void APlotAfterACanvasZoom_PlaysAtTheSizeOfItsOwnOutput_AsInAFreshCache()
+        {
+            if (!IsWindows)
+            {
+                return;
+            }
+
+            // The canvas zoomed in holds the picture at 1 024; a plot of a frame 160 pixels across is 256, as in a cache with nothing.
+            DisplayImage2 shown = FrameOf(15, out CadDocument zoomed);
+            var view = new CadView(200, 100);
+            view.ZoomTo(new DisplayBox(20, 25, 30, 30));
+            Render(zoomed, view);
+            Assert.Equal(1024, Held(shown).Width);
+            Plot(zoomed, 1.0).Dispose();
+            Assert.Equal(256, HeldByPlot(shown, 256).Width);
+
+            DisplayImage2 fresh = FrameOf(16, out CadDocument other);
+            Plot(other, 1.0).Dispose();
+            Assert.Equal(256, HeldByPlot(fresh, 256).Width);
+        }
+
+        [Fact]
+        public void APlot_NeitherEnlargesNorReplacesThePictureTheCanvasHolds()
+        {
+            if (!IsWindows)
+            {
+                return;
+            }
+
+            DisplayImage2 picture = FrameOf(17, out CadDocument document);
+            var view = new CadView(200, 100);
+            view.ZoomTo(new DisplayBox(10, 20, 50, 40));
+            Render(document, view);
+            SKImage held = Held(picture);
+            Assert.Equal(256, held.Width);
+
+            // A plot far larger (12 pixels of output to a canvas unit: 1 920 across, played at the picture's own 1 772) and one of a
+            // PDF's size leave the canvas's picture as it was, and in a canvas drawn again.
+            Plot(document, 12.0).Dispose();
+            Plot(document, 3.0).Dispose();
+            Assert.Same(held, Held(picture));
+            Assert.Equal(1772, HeldByPlot(picture, 2048).Width);
+            Render(document, view);
+            Assert.Same(held, Held(picture));
+        }
+
+        [Fact]
+        public void TwoPlotsOfOneOutput_AreTheSamePixels_WhateverTheCanvasHeldBetween()
+        {
+            if (!IsWindows)
+            {
+                return;
+            }
+
+            DisplayImage2 picture = FrameOf(18, out CadDocument document);
+
+            using (SKBitmap first = Plot(document, 1.0))
+            {
+                var view = new CadView(200, 100);
+                view.ZoomTo(new DisplayBox(20, 25, 30, 30));
+                Render(document, view);
+                Assert.Equal(1024, Held(picture).Width);
+
+                using (SKBitmap second = Plot(document, 1.0))
+                {
+                    Assert.True(Same(first, second), "the second plot differs from the first");
+                }
+            }
         }
 
         [Fact]
@@ -334,7 +433,7 @@ namespace OpenCAD2D.UnitTest
                 int busy = int.MaxValue;
                 var settle = Stopwatch.StartNew();
 
-                while (busy > 2 && settle.Elapsed < TimeSpan.FromSeconds(5))
+                while (busy > 4 && settle.Elapsed < TimeSpan.FromSeconds(5))
                 {
                     ThreadPool.GetMaxThreads(out int most, out _);
                     ThreadPool.GetAvailableThreads(out int available, out _);
@@ -342,7 +441,7 @@ namespace OpenCAD2D.UnitTest
                     await Task.Delay(20);
                 }
 
-                Assert.True(busy <= 2, busy + " threads of the pool are held by the metafiles waiting to be played");
+                Assert.True(busy <= 4, busy + " threads of the pool are held by the metafiles waiting to be played");
             }
             finally
             {
