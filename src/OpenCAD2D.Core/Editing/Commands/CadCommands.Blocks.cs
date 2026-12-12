@@ -227,11 +227,14 @@ namespace OpenCAD2D
 
             if (c.Database.BlockTable.Has(request.Name))
             {
-                yield return RedefineBlockPrompt(request.Name);
-
-                if (!c.Input.Is("Yes"))
+                if (!ExpertAtLeast(c, 2))
                 {
-                    yield break;
+                    yield return RedefineBlockPrompt(request.Name);
+
+                    if (!c.Input.Is("Yes"))
+                    {
+                        yield break;
+                    }
                 }
 
                 request.Redefine = true;
@@ -1486,26 +1489,33 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                CadUiRequestEventArgs asked = window ? c.Session.Ask("REDEFINE", c.Document, own.Name) : null;
-
-                if (asked != null && asked.Handled)
+                if (ExpertAtLeast(c, 2))
                 {
-                    redefine = string.Equals(asked.Answer, "Yes", StringComparison.OrdinalIgnoreCase);
+                    redefine = true;
                 }
                 else
                 {
-                    yield return RedefineBlockPrompt(own.Name);
-                    redefine = c.Input.Is("Yes");
-                }
+                    CadUiRequestEventArgs asked = window ? c.Session.Ask("REDEFINE", c.Document, own.Name) : null;
 
-                if (!redefine)
-                {
                     if (asked != null && asked.Handled)
                     {
-                        brought(c.Database.BlockTable[whole].Name);
+                        redefine = string.Equals(asked.Answer, "Yes", StringComparison.OrdinalIgnoreCase);
+                    }
+                    else
+                    {
+                        yield return RedefineBlockPrompt(own.Name);
+                        redefine = c.Input.Is("Yes");
                     }
 
-                    yield break;
+                    if (!redefine)
+                    {
+                        if (asked != null && asked.Handled)
+                        {
+                            brought(c.Database.BlockTable[whole].Name);
+                        }
+
+                        yield break;
+                    }
                 }
 
                 if (own.IsFromExternalReference || own.IsDependent)
@@ -2134,7 +2144,12 @@ namespace OpenCAD2D
             {
                 values.AddRange(Definitions(record).Select(d => d.TextString));
             }
-            else if (!explode && c.Remembered("attdia", 0.0) >= 0.5 && AttributeValuesAsked(c, record, values))
+            else if (
+                !explode
+                && !c.Session.IsScriptRunning
+                && c.Remembered("attdia", 0.0) >= 0.5
+                && AttributeValuesAsked(c, record, values)
+            )
             {
                 // ATTDIA 1: the Edit Attributes dialog gave the values.
             }
@@ -2611,8 +2626,6 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool IsExpertSuppressingReplace(CadCommandContext c) => Kept(c.Session, "expert", 0.0) >= 2.0;
-
         private static bool TryGetWritableBlock(CadCommandContext c, string blockName, out DxfBlockTableRecord record)
         {
             record = null;
@@ -2765,7 +2778,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            if (File.Exists(CadSettingsFile.LongIfNeeded(full)) && !IsExpertSuppressingReplace(c))
+            if (File.Exists(CadSettingsFile.LongIfNeeded(full)) && !ExpertAtLeast(c, 2))
             {
                 yield return CadPrompt
                     .ForKeyword(full + " already exists, do you want to replace it?", new[] { "Yes", "No" }, "N")

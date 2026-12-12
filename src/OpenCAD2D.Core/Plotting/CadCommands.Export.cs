@@ -464,7 +464,7 @@ namespace OpenCAD2D
                 string pdfTarget = file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? file : file + ".pdf";
                 var replace = new Ref<bool>();
 
-                foreach (CadPrompt prompt in AskToReplace(c, pdfTarget, false, replace))
+                foreach (CadPrompt prompt in AskToReplace(c, pdfTarget, false, false, replace))
                 {
                     yield return prompt;
                 }

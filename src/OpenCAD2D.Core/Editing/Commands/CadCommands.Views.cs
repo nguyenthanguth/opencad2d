@@ -483,7 +483,7 @@ namespace OpenCAD2D
                             yield break;
                         }
 
-                        if (CadNamedViews.Find(c, name) != null)
+                        if (CadNamedViews.Find(c, name) != null && !ExpertAtLeast(c, 4))
                         {
                             yield return CadPrompt
                                 .ForKeyword(

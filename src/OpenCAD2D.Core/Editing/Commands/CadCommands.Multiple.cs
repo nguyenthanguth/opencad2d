@@ -11,11 +11,25 @@ namespace OpenCAD2D
     {
         private static IEnumerable<CadPrompt> Multiple(CadCommandContext c)
         {
-            yield return CadPrompt.ForString("Enter command name to repeat");
-
-            if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Trim().Length == 0)
+            while (true)
             {
-                yield break;
+                yield return CadPrompt.ForString("Enter command name to repeat");
+
+                if (
+                    c.Input.Kind == CadInputKind.None
+                    || (c.Input.Kind == CadInputKind.Text && c.Input.Text.Trim().Length == 0)
+                )
+                {
+                    c.Write("MULTIPLE");
+                    continue;
+                }
+
+                if (c.Input.Kind != CadInputKind.Text)
+                {
+                    yield break;
+                }
+
+                break;
             }
 
             string name = c.Input.Text.Trim();
