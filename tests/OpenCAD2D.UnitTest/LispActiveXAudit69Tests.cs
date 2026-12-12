@@ -842,7 +842,8 @@ namespace OpenCAD2D.UnitTest
         public void Round2_MirrorInsideBlockDefinition_MatchesModelSpaceReadabilityUnderMirrtext0()
         {
             // OpenCAD2D's own choice: vla-Mirror honours MIRRTEXT alike in model space and inside block definitions (unmeasured in AutoCAD GUI).
-            CadCommandSession session = Scene(out _);
+            CadCommandSession session = Scene(out CadDocument doc);
+            doc.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
             session.Feed("(setvar \"MIRRTEXT\" 0)");
             session.Feed("(setq tMs (vla-AddText ms \"AB\" (vlax-3d-point 2 3 0) 2.5))");
             session.Feed("(setq tBlk (vla-AddText blk \"AB\" (vlax-3d-point 2 3 0) 2.5))");
@@ -855,7 +856,9 @@ namespace OpenCAD2D.UnitTest
             );
             Assert.Equal("T", Value(session, "(equal (vla-get-Rotation mMs) (vla-get-Rotation mBlk) 1e-9)"));
             // Pin the readable result itself (the MIRROR command's value), not only that both paths agree.
-            Assert.Equal("T", Value(session, "(equal (vlax-get mBlk 'InsertionPoint) '(-7.00169 3.0 0.0) 1e-4)"));
+            // Drawn in OpenCAD2D ISO (set above: the default txt is a TrueType file only where AutoCAD put one in Windows Fonts), "AB"
+            // 2.5 high is 2.0 + 1.75 wide, so the mirror about x = 0 starts it at -(2 + 3.75).
+            Assert.Equal("T", Value(session, "(equal (vlax-get mBlk 'InsertionPoint) '(-5.75 3.0 0.0) 1e-4)"));
         }
 
         [Fact]
