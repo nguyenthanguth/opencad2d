@@ -70,6 +70,20 @@ namespace OpenCAD2D.Wpf
             e.Handled = true;
         }
 
+        /// <summary>
+        /// OPENDOCUMENT, which OLEOPEN asks: the file in the payload opened by the program of the system through
+        /// <see cref="OpenLink"/>, as a hyperlink to a file is. Handled where there is such a function; the answer is "failed"
+        /// where the system could not open the file, and nothing where it did.
+        /// </summary>
+        private void OnOpenDocumentRequested(CadUiRequestEventArgs e)
+        {
+            if (OpenLink != null && e.Payload is string file)
+            {
+                e.Answer = OpenLink(file) ? null : "failed";
+                e.Handled = true;
+            }
+        }
+
         /// <summary>EXPORTPDF's Open in viewer when done: the PDF written opened by the workspace.</summary>
         private void OnOpenInViewerRequested(CadUiRequestEventArgs e)
         {

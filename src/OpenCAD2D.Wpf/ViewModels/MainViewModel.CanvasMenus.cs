@@ -219,6 +219,15 @@ namespace OpenCAD2D.Wpf
                     }
                 )
             );
+
+            // The OLE menu of an object that is an OLE frame, after Group as AutoCAD's shows it.
+            CadMenuItemViewModel ole = OleMenu();
+
+            if (ole != null)
+            {
+                items.Add(ole);
+            }
+
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(MenuCommand("Add Selected", "ADDSELECTED", 'd'));
             items.Add(CadMenuItemViewModel.Separator());

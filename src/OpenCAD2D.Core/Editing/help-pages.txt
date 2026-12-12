@@ -262,6 +262,8 @@ MTEXT editing.html#the-commands
 MULTIPLE editing.html#limits-time-status-fill-qtext-multiple-trace-sketch-massprop-minsert-and-diminspect
 MVIEW editing.html#the-commands
 OFFSET editing.html#the-commands
+OLEOPEN editing.html#the-commands
+OLERESET editing.html#the-commands
 OOPS editing.html#rectang-wipeout-and-oops
 OPTIONS editing.html#the-commands
 OVERKILL editing.html#arraypath-and-overkill

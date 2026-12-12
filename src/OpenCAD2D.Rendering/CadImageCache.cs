@@ -239,7 +239,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The picture of the bytes of a bitmap file, an OLE frame's, under a key that tells it from any other: decoded at once
+        /// The picture of the bytes of a bitmap file, or of a metafile where the key starts with <see cref="CadMetafileBitmap.KeyPrefix"/>
+        /// (played into a bitmap first), an OLE frame's, under a key that tells it from any other: decoded at once
         /// where <paramref name="wait"/> is true; else as decoded, null while it is being decoded on a worker thread. Its alpha
         /// is ignored, as a bitmap of 32 bits with no alpha holds none. Null for bytes that cannot be decoded.
         /// </summary>
@@ -249,6 +250,12 @@ namespace OpenCAD2D.Wpf
                 key,
                 () =>
                 {
+                    // A metafile is played into pixels now that it is drawn, and not when the display was made.
+                    if (key.StartsWith(CadMetafileBitmap.KeyPrefix, StringComparison.Ordinal))
+                    {
+                        return PlayMetafile(key, bytes);
+                    }
+
                     using (var codec = SKCodec.Create(new SKMemoryStream(bytes)))
                     {
                         return DecodeCodec(codec, SKAlphaType.Opaque, key, out _);
@@ -257,6 +264,68 @@ namespace OpenCAD2D.Wpf
                 wait,
                 scene
             );
+
+        // At most two metafiles are played at once: each holds its pixels (4 bytes each, up to 2 048 by 2 048) and the bitmap made of
+        // them, and a view of hundreds of sheets of Excel asks for them all together.
+        private static readonly SemaphoreSlim MetafileGate = new SemaphoreSlim(2, 2);
+
+        // The arrays the two play into, kept for the next: each is 4 MB or more, and one made for each of 600 sheets is 2.4 GB of garbage.
+        private static readonly Stack<byte[]> SparePixels = new Stack<byte[]>();
+
+        /// <summary>A metafile played into a bitmap of the pixels GDI drew, with no file made of them between; null, said in the log at Debug, where it is not drawn.</summary>
+        private static SKBitmap PlayMetafile(string key, byte[] metafile)
+        {
+            MetafileGate.Wait();
+            byte[] spare;
+
+            lock (SparePixels)
+            {
+                spare = SparePixels.Count > 0 ? SparePixels.Pop() : null;
+            }
+
+            try
+            {
+                byte[] pixels = CadMetafileBitmap.ToPixels(
+                    metafile,
+                    spare,
+                    out int width,
+                    out int height,
+                    out string why
+                );
+
+                if (pixels == null)
+                {
+                    GeometryHelperLog.Debug("CadImageCache: the metafile " + key + " is not drawn: " + why + ".");
+                    return null;
+                }
+
+                spare = pixels;
+                var made = new SKBitmap(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque));
+
+                try
+                {
+                    Marshal.Copy(pixels, 0, made.GetPixels(), width * height * 4);
+                    return made;
+                }
+                catch
+                {
+                    made.Dispose();
+                    throw;
+                }
+            }
+            finally
+            {
+                if (spare != null)
+                {
+                    lock (SparePixels)
+                    {
+                        SparePixels.Push(spare);
+                    }
+                }
+
+                MetafileGate.Release();
+            }
+        }
 
         private static SKImage Fetch(string key, string name, Func<SKBitmap> read, bool wait, Scene scene)
         {

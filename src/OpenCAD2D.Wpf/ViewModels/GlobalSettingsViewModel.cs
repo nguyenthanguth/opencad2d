@@ -892,6 +892,8 @@ namespace OpenCAD2D.Wpf
             ["NEW"] = "Start a new drawing from a template",
             ["QNEW"] = "Start a new drawing from the default template",
             ["OFFSET"] = "Copy an object at a distance",
+            ["OLEOPEN"] = "Open an OLE object in its application",
+            ["OLERESET"] = "Put an OLE object back to its original size",
             ["OOPS"] = "Bring back the last erased objects",
             ["OVERKILL"] = "Delete duplicate and overlapping objects",
             ["PAGESETUP"] = "Page Setup Manager",
