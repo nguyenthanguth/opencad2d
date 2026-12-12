@@ -18,6 +18,8 @@ namespace OpenCAD2D.UnitTest
     /// -LAYER stAte Save existing name, -LAYER Description prompt/default, -LAYER MATerial and rEconcile,
     /// CHPROP/CHANGE LAyer xref-dependent refusal, frozen-layer Set/Make message, and -LAYER Ltype ? no-match line.
     /// </summary>
+    // Its CadRender test sets the process-wide letter measure for a moment; run beside the text-measuring tests it changes their widths.
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class Audit46LayerFixesTests : IDisposable
     {
         private readonly string _folder = Path.Combine(Path.GetTempPath(), "oc2d-l46a-" + Guid.NewGuid().ToString("N"));

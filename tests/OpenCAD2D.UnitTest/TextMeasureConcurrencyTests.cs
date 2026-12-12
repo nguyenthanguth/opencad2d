@@ -260,7 +260,8 @@ namespace OpenCAD2D.UnitTest
                 await Task.WhenAll(workers);
             }
 
-            Assert.Empty(mismatches);
+            // The whole list as the message: the collection form of Assert.Empty cuts each line at 50 characters.
+            Assert.True(mismatches.Count == 0, string.Join(Environment.NewLine, mismatches));
         }
     }
 }
