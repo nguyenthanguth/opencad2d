@@ -42,6 +42,8 @@ namespace OpenCAD2D
         /// </returns>
         public bool StartWindow(GeoPoint2 corner)
         {
+            ThrowIfInEventHandler(nameof(StartWindow));
+
             if (IsRunning)
             {
                 return StartWindowInSelection(corner);
@@ -78,6 +80,8 @@ namespace OpenCAD2D
         /// <returns>Whether the window was open.</returns>
         public bool EndWindow()
         {
+            ThrowIfInEventHandler(nameof(EndWindow));
+
             if (!IsWindowOpen)
             {
                 return false;

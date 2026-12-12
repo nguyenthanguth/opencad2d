@@ -195,19 +195,47 @@ namespace OpenCAD2D
             && !ReferenceEquals(command, _gripCommand)
             && !ReferenceEquals(command, _setVariableCarrier);
 
-        /// <summary>Raises <c>vlr-commandWillStart</c> for a command about to ask its first prompt.</summary>
+        /// <summary>Raises <see cref="CommandWillStart"/> and <c>vlr-commandWillStart</c> for a command about to ask its first prompt.</summary>
         private void RaiseCommandStarts(CadCommand command)
         {
-            if (_addedReactors != null && IsReportedCommand(command))
+            if (!IsReportedCommand(command))
+            {
+                return;
+            }
+
+            if (CommandWillStart != null)
+            {
+                RaiseEvent(CommandWillStart, new CadCommandEventArgs(command.Name));
+            }
+
+            if (_addedReactors != null)
             {
                 RaiseReaction("vlr-commandWillStart", command.Name);
             }
         }
 
-        /// <summary>Raises <c>vlr-commandEnded</c>, <c>vlr-commandCancelled</c> or <c>vlr-commandFailed</c> for a command that has ended.</summary>
+        /// <summary>
+        /// Raises <see cref="CommandEnded"/>, <see cref="CommandCancelled"/> or <see cref="CommandFailed"/> and the matching
+        /// <c>vlr-commandEnded</c>, <c>vlr-commandCancelled</c> or <c>vlr-commandFailed</c> for a command that has ended.
+        /// </summary>
         private void RaiseCommandEnds(CadCommand command, CadCommandOutcome outcome)
         {
-            if (_addedReactors != null && IsReportedCommand(command))
+            if (!IsReportedCommand(command))
+            {
+                return;
+            }
+
+            EventHandler<CadCommandEventArgs> handlers =
+                outcome == CadCommandOutcome.Completed ? CommandEnded
+                : outcome == CadCommandOutcome.Cancelled ? CommandCancelled
+                : CommandFailed;
+
+            if (handlers != null)
+            {
+                RaiseEvent(handlers, new CadCommandEventArgs(command.Name));
+            }
+
+            if (_addedReactors != null)
             {
                 RaiseReaction(
                     outcome == CadCommandOutcome.Completed ? "vlr-commandEnded"
@@ -218,9 +246,14 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Raises <c>vlr-unknownCommand</c> for a name typed that is no command.</summary>
+        /// <summary>Raises <see cref="UnknownCommand"/> and <c>vlr-unknownCommand</c> for a name typed that is no command.</summary>
         private void RaiseUnknownCommand(string name)
         {
+            if (UnknownCommand != null)
+            {
+                RaiseEvent(UnknownCommand, new CadCommandEventArgs(name));
+            }
+
             if (_addedReactors != null)
             {
                 RaiseReaction("vlr-unknownCommand", name);
@@ -240,9 +273,14 @@ namespace OpenCAD2D
             List<string> forms = LispFormTexts(source);
             _lispReactForms = forms.Count;
 
-            if (_addedReactors != null)
+            foreach (string form in forms)
             {
-                foreach (string form in forms)
+                if (LispWillStart != null)
+                {
+                    RaiseEvent(LispWillStart, new CadLispWillStartEventArgs(form));
+                }
+
+                if (_addedReactors != null)
                 {
                     RaiseReaction("vlr-lispWillStart", form);
                 }
@@ -250,8 +288,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Raises <c>vlr-lispEnded</c> for each form that started, with no parameters, after the evaluation ends, with an error or
-        /// not; where the user's Esc ended a get function (<c>Function cancelled</c>) <c>vlr-lispCancelled</c> comes first. Does
+        /// Raises <see cref="LispEnded"/> and <c>vlr-lispEnded</c> for each form that started, with no parameters, after the evaluation ends, with an error or
+        /// not; where the user's Esc ended a get function (<c>Function cancelled</c>) <see cref="LispCancelled"/> and <c>vlr-lispCancelled</c> come first. Does
         /// nothing for an evaluation that was not started by <see cref="RaiseLispStarts"/>.
         /// </summary>
         /// <param name="result">What the evaluation gave.</param>
@@ -260,19 +298,29 @@ namespace OpenCAD2D
             int forms = _lispReactForms;
             _lispReactForms = 0;
 
-            if (forms == 0 || _addedReactors == null)
+            if (forms == 0)
             {
                 return;
             }
 
             if (_lisp.TakeCancelledAtAsk())
             {
-                RaiseReaction("vlr-lispCancelled");
+                RaiseEvent(LispCancelled);
+
+                if (_addedReactors != null)
+                {
+                    RaiseReaction("vlr-lispCancelled");
+                }
             }
 
             for (int i = 0; i < forms; i++)
             {
-                RaiseReaction("vlr-lispEnded");
+                RaiseEvent(LispEnded);
+
+                if (_addedReactors != null)
+                {
+                    RaiseReaction("vlr-lispEnded");
+                }
             }
         }
 
@@ -364,30 +412,98 @@ namespace OpenCAD2D
             return forms;
         }
 
-        /// <summary>Raises <c>vlr-sysVarWillChange</c> for a variable about to be set.</summary>
+        /// <summary>Raises <see cref="SystemVariableChanging"/> and <c>vlr-sysVarWillChange</c> for a variable about to be set.</summary>
         /// <param name="name">The variable's name.</param>
-        internal void RaiseSysVarWillChange(string name)
+        internal void RaiseSysVarChanging(string name)
         {
+            if (SystemVariableChanging != null)
+            {
+                RaiseEvent(SystemVariableChanging, new CadSystemVariableEventArgs(name));
+            }
+
             if (_addedReactors != null)
             {
                 RaiseReaction("vlr-sysVarWillChange", name);
             }
         }
 
-        /// <summary>Raises <c>vlr-sysVarChanged</c> and <see cref="SystemVariableChanged"/> for a variable that was set.</summary>
+        /// <summary>Raises <see cref="SystemVariableChanged"/> and <c>vlr-sysVarChanged</c> for a variable that was set.</summary>
         /// <param name="name">The variable's name.</param>
-        /// <param name="taken">Whether the value was taken.</param>
-        internal void RaiseSysVarChanged(string name, bool taken)
+        internal void RaiseSysVarChanged(string name)
         {
+            if (SystemVariableChanged != null)
+            {
+                RaiseEvent(SystemVariableChanged, name);
+            }
+
             if (_addedReactors != null)
             {
-                RaiseReaction("vlr-sysVarChanged", name, _lisp.Bool(taken));
+                RaiseReaction("vlr-sysVarChanged", name, _lisp.Bool(true));
+            }
+        }
+
+        // The variable AutoLISP's setvar (or the editor) is setting, and whether its setter has raised the Changing events
+        // already; null and false where none is set.
+        private CadSystemVariable _settingVariable;
+        private bool _changingRaised;
+
+        /// <summary>
+        /// Raises <see cref="SystemVariableChanging"/> and <c>vlr-sysVarWillChange</c> from the setter of the variable being set
+        /// by <see cref="CadSystemVariable.SetFromLisp"/>, once it has checked the value and before it writes it, so that a
+        /// handler reads the value the variable has; does nothing where no variable is being set (a value seeded from the
+        /// settings, SETVAR's own prompts) or where the setter raised it already.
+        /// </summary>
+        /// <param name="variable">The variable whose setter calls.</param>
+        internal void RaiseChangingFromSetter(CadSystemVariable variable)
+        {
+            if (!ReferenceEquals(_settingVariable, variable) || _changingRaised)
+            {
+                return;
+            }
+
+            _changingRaised = true;
+            RaiseSysVarChanging(variable.Name);
+        }
+
+        /// <summary>
+        /// Sets a variable as <see cref="CadSystemVariable.SetFromLisp"/> does: the variable's setter says where it is about to write
+        /// (<see cref="RaiseChangingFromSetter"/>), and this raises <see cref="SystemVariableChanging"/> first where it did not
+        /// (a variable whose own take checks and writes in one step), and <see cref="SystemVariableChanged"/> once the value is taken.
+        /// A value refused raises neither.
+        /// </summary>
+        /// <param name="variable">The variable.</param>
+        /// <param name="set">The setter, which gives whether the value was taken.</param>
+        internal bool SetVariableRaising(CadSystemVariable variable, Func<bool> set)
+        {
+            CadSystemVariable outerVariable = _settingVariable;
+            bool outerRaised = _changingRaised;
+            _settingVariable = variable;
+            _changingRaised = false;
+            bool taken;
+            bool raised;
+
+            try
+            {
+                taken = set();
+                raised = _changingRaised;
+            }
+            finally
+            {
+                _settingVariable = outerVariable;
+                _changingRaised = outerRaised;
             }
 
             if (taken)
             {
-                SystemVariableChanged?.Invoke(this, name);
+                if (!raised)
+                {
+                    RaiseSysVarChanging(variable.Name);
+                }
+
+                RaiseSysVarChanged(variable.Name);
             }
+
+            return taken;
         }
 
         /// <summary>Raises <c>vlr-beginClose</c>, as the window does just before it lets the document go.</summary>

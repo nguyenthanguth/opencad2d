@@ -2788,7 +2788,7 @@ removes every reactor, or those of a kind, and gives what it removed in the shap
 |---|---|---|
 | command, editor | `:vlr-commandWillStart` before the first prompt, `:vlr-commandEnded`, `:vlr-commandCancelled` (Esc), `:vlr-unknownCommand` before the message of an unknown name | `(reactor ("LINE"))`: the name of the command in capitals, without `_`, `.` or the alias; also for a command a routine starts with `command`, and for a transparent `'ZOOM`, which has its own pair |
 | lisp, editor | `:vlr-lispWillStart`, `:vlr-lispEnded`, `:vlr-lispCancelled` | `(reactor ("(+ 1 2)"))` and `(reactor nil)`: the text of the form as typed, once for each form of a line, `("(C:T1)")` for a function typed as a command, `("(load \"x.lsp\")")` for a load, and for no form inside a loaded file; lispEnded comes with or without an error, lispCancelled only for Esc at a get function, before it |
-| sysvar, editor | `:vlr-sysVarWillChange`, `:vlr-sysVarChanged` | `(reactor ("LTSCALE"))` and `(reactor ("LTSCALE" T))`; a `setvar` of the same value fires both, one of a variable that is read only fires none |
+| sysvar, editor | `:vlr-sysVarWillChange`, `:vlr-sysVarChanged` | `(reactor ("LTSCALE"))` and `(reactor ("LTSCALE" T))`; a `setvar` of the same value fires both, one of a variable that is read only, unknown or given a value it refuses (`(setvar "LTSCALE" "abc")`, `(setvar "PICKBOX" -5)`) fires none |
 | dwg, editor | `:vlr-beginSave`, `:vlr-saveComplete`, `:vlr-beginClose` | `(reactor ("C:\\dwg\\a.dxf"))` with the full path, and `(reactor nil)` for the close |
 | object | `:vlr-modified`, `:vlr-erased`, `:vlr-unerased` of an object it owns | `(object reactor nil)`: the VLA object first |
 | acdb | `:vlr-objectAppended`, `:vlr-objectModified`, `:vlr-objectErased`, `:vlr-objectUnErased` | `(reactor (object))` |
@@ -2799,16 +2799,24 @@ object events the presenter does not raise (`:vlr-openedForModify`, `:vlr-subObj
 callback for them is never called.
 
 The command events hold for every command, typed, started by a routine or by a script. `:vlr-commandFailed` fires when a command
-stops with an error of the presenter (`*Error* ...` in the history); none of the failures tried in AutoCAD 2021 fired it, so what
-fails there is not matched. An object reactor hears an entity changed by an edit, an erase and the undo
+stops with an error of the presenter (`*Error* ...` in the history); AutoCAD 2021 fired it for a `-XREF` that failed
+(`commandFailed ("-XREF")`), and which other failures fire it there has not been measured, so what fails here is not matched
+to what fails there. An object reactor hears an entity changed by an edit, an erase and the undo
 of one (`U` after ERASE is `:vlr-unerased`); an erased owner stays in the reactor until it is removed. A database reactor hears
 the same for every entity of the drawing: an entity made, an entity changed, an erase, an undo. A routine that brings an
 entity back with a second `entdel` makes a new object, which is `:vlr-objectAppended`. The changes of the tables and of the
 dictionaries are not reported.
 
-A system variable set by the SETVAR command, or typed alone, fires the two events one after the other once its value is set, with
-the value already changed in the first. The variables a command changes itself (`CLAYER` by LAYER, `VIEWBACKSTATUS` by ZOOM) fire
-none.
+A system variable set by the SETVAR command, typed alone or set by the command named after it (`LTSCALE`, `PDMODE`) fires the
+two events one after the other once its value is set, with the value already changed in the first, and only where the value
+changed: AutoCAD fires them for the same value too, which here only `setvar` does. A `setvar` of a routine, or `CadEditor.SetVariable`,
+checks the value first: one the variable refuses fires neither event (`sysVarChanged` is never given `nil`), and the callback of
+`:vlr-sysVarWillChange` of a `setvar` that runs while a form is evaluated is queued, so it reads the value already changed
+(`(getvar "LTSCALE")` gives 3.0 in the callback of `(setvar "LTSCALE" 3.0)`, where AutoCAD 2021 gave 1.0). The
+variables a command changes itself (`CLAYER` by LAYER, `VIEWBACKSTATUS` by ZOOM) fire none.
+
+The events of C# are raised at the same points, whether or not a reactor exists, and a handler of C# runs before the callbacks of
+the reactors for the same event ([Events](plugins.md#events)).
 
 ### When a callback runs
 

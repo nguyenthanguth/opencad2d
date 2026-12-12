@@ -181,7 +181,27 @@ namespace OpenCAD2D
         /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save.</summary>
         public event EventHandler<CadDocumentChangedEventArgs> Changed;
 
-        /// <summary>Raised just before the drawing is written to a file, with the file's full path: the session tells the <c>vlr-beginSave</c> reactors.</summary>
+        /// <summary>
+        /// Raised just before the drawing is written to a file, with the file's full path, by <see cref="Save()"/>,
+        /// <see cref="SaveAs(string)"/> and <see cref="SaveAsTemplate(string, string, bool, IProgress{double})"/>, as AutoCAD
+        /// 2021's <c>Database.BeginSave</c> is; not for <see cref="SaveCopy(string, string)"/> (DXFOUT), which does not save this
+        /// drawing. A handler that throws is written to the log and the save goes on.
+        /// </summary>
+        public event EventHandler<CadSaveEventArgs> BeginSave;
+
+        /// <summary>
+        /// Raised after the drawing is written, just before <see cref="Changed"/> tells of the save, with the file's full path
+        /// (<see cref="FileName"/> is that file already), as AutoCAD 2021's <c>Database.SaveComplete</c> is.
+        /// </summary>
+        public event EventHandler<CadSaveEventArgs> SaveComplete;
+
+        /// <summary>
+        /// Raised where a save that raised <see cref="BeginSave"/> fails: the file could not be written, or the fields or the
+        /// headers could not be made ready for it. The exception still reaches the caller of the save.
+        /// </summary>
+        public event EventHandler AbortSave;
+
+        /// <summary>Raised just after <see cref="BeginSave"/>'s handlers ran, with the file's full path: the session tells the <c>vlr-beginSave</c> reactors, so that they are called after the handlers of C#.</summary>
         internal event EventHandler<string> Saving;
 
         /// <summary>
@@ -1533,73 +1553,92 @@ namespace OpenCAD2D
             }
 
             string full = CadLoadSecurity.StripExtendedPrefix(CadSettingsFile.FullPath(path));
-            Saving?.Invoke(this, full);
-            _shownState = null;
-            _ucs?.WriteTo(Database);
-            _tiles?.WriteTo(Database);
-            CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
-            var headerSnapshot = CaptureSaveHeaders(Database);
-            var fieldUndo = new List<Action>();
-            StampSaved(Database);
-            Times.StampSaved();
-            var said = new List<string>();
-            List<DxfEntity> hidden = ShowIsolated();
-            UpdateFields(
-                CadFieldContexts.Save,
-                fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this),
-                fieldUndo
+            RunSaveHandlers(BeginSave, nameof(BeginSave), handler =>
+                ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(full))
             );
+            Saving?.Invoke(this, full);
 
+            // Whatever goes wrong from here to the file written, the handlers of AbortSave are told, and the exception goes on.
             try
             {
-                // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
-                using (MinimizedForOutput())
+                _shownState = null;
+                _ucs?.WriteTo(Database);
+                _tiles?.WriteTo(Database);
+                CadDocumentTimes.SaveSnapshot timeSnapshot = Times.CaptureSnapshot();
+                var headerSnapshot = CaptureSaveHeaders(Database);
+                var fieldUndo = new List<Action>();
+                StampSaved(Database);
+                Times.StampSaved();
+                var said = new List<string>();
+                List<DxfEntity> hidden = ShowIsolated();
+                UpdateFields(
+                    CadFieldContexts.Save,
+                    fieldVariable ?? FieldVariable ?? CadCommands.VariableLookup(this),
+                    fieldUndo
+                );
+
+                try
                 {
-                    LeftOutOfDwg = CadDrawingFile.Save(
-                        Database,
-                        full,
-                        version,
-                        said,
-                        progress,
-                        CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null,
-                        keepBackup,
-                        dxfOptions
-                    );
+                    // A viewport VPMAX has maximized is written as it was before: the maximizing is a view and not saved.
+                    using (MinimizedForOutput())
+                    {
+                        LeftOutOfDwg = CadDrawingFile.Save(
+                            Database,
+                            full,
+                            version,
+                            said,
+                            progress,
+                            CadDrawingFile.IsTemplateName(full) ? TemplateDescription : null,
+                            keepBackup,
+                            dxfOptions
+                        );
+                    }
                 }
+                catch
+                {
+                    RestoreSaveHeaders(Database, headerSnapshot);
+                    Times.RestoreSnapshot(timeSnapshot);
+
+                    for (int i = fieldUndo.Count - 1; i >= 0; i--)
+                    {
+                        fieldUndo[i]();
+                    }
+
+                    throw;
+                }
+                finally
+                {
+                    foreach (DxfEntity entity in hidden)
+                    {
+                        entity.Visible = false;
+                    }
+                }
+
+                LeftOutOfDxf = said.AsReadOnly();
+                SaveVersion = version;
+                _ucs?.Saved();
+                FileName = full;
+
+                // The drawing is written through a stream (to a temporary file swapped in when whole), which leaves the Filename
+                // of the database as it was: set it to the file saved, as a save to the path does, since it is where a relative
+                // path of an external reference is looked for from.
+                Database.Filename = full;
+                _hasPath = true;
+                _savedPosition = _position;
+                _modifiedSinceSave = false;
+                GeometryHelperLog.Info("CadDocument: saved " + full + ".");
             }
             catch
             {
-                RestoreSaveHeaders(Database, headerSnapshot);
-                Times.RestoreSnapshot(timeSnapshot);
-
-                for (int i = fieldUndo.Count - 1; i >= 0; i--)
-                {
-                    fieldUndo[i]();
-                }
-
+                RunSaveHandlers(AbortSave, nameof(AbortSave), handler =>
+                    ((EventHandler)handler)(this, EventArgs.Empty)
+                );
                 throw;
             }
-            finally
-            {
-                foreach (DxfEntity entity in hidden)
-                {
-                    entity.Visible = false;
-                }
-            }
 
-            LeftOutOfDxf = said.AsReadOnly();
-            SaveVersion = version;
-            _ucs?.Saved();
-            FileName = full;
-
-            // The drawing is written through a stream (to a temporary file swapped in when whole), which leaves the Filename
-            // of the database as it was: set it to the file saved, as a save to the path does, since it is where a relative
-            // path of an external reference is looked for from.
-            Database.Filename = full;
-            _hasPath = true;
-            _savedPosition = _position;
-            _modifiedSinceSave = false;
-            GeometryHelperLog.Info("CadDocument: saved " + full + ".");
+            RunSaveHandlers(SaveComplete, nameof(SaveComplete), handler =>
+                ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(full))
+            );
             Changed?.Invoke(
                 this,
                 new CadDocumentChangedEventArgs(
@@ -1610,6 +1649,27 @@ namespace OpenCAD2D
                     false
                 )
             );
+        }
+
+        /// <summary>Calls the handlers of a save event in the order they were added, over a copy of the list; one that throws is written to the log and the next is called, and the save goes on.</summary>
+        private static void RunSaveHandlers(Delegate handlers, string name, Action<Delegate> call)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Delegate handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    call(handler);
+                }
+                catch (Exception exception)
+                {
+                    GeometryHelperLog.Warn("CadDocument: a handler of " + name + " threw.", exception);
+                }
+            }
         }
 
         /// <summary>

@@ -222,6 +222,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
         public bool LoadLisp(string path)
         {
+            ThrowIfInEventHandler(nameof(LoadLisp));
+
             if (path == null)
             {
                 throw new ArgumentNullException(nameof(path));
