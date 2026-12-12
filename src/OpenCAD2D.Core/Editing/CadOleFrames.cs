@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -59,6 +60,78 @@ namespace OpenCAD2D
             );
             GeoPoint3 to = transformation.Transform(centre);
             return GeoTransform3.Translation(new GeoVector3(to.X - centre.X, to.Y - centre.Y, 0.0));
+        }
+
+        /// <summary>
+        /// The folder OLEOPEN writes the documents of embedded objects into: <c>OpenCAD2D\ole</c> in the system's temporary
+        /// folder. The tests put it elsewhere.
+        /// </summary>
+        internal static string OpenFolder { get; set; }
+
+        /// <summary>
+        /// What OLEOPEN opens for a frame: for an object embedded, its document (<see cref="DxfOle2Frame.GetEmbeddedDocument"/>)
+        /// written to <c>&lt;handle&gt;.&lt;extension&gt;</c> in <see cref="OpenFolder"/> (the frame with the handle 2F of an Excel sheet gives
+        /// <c>2F.xlsx</c>, a file of the same name written over); for a link, the file it names. A static picture has no
+        /// application, and an object whose document is none of Office's cannot be taken out.
+        /// </summary>
+        /// <param name="frame">The frame.</param>
+        /// <param name="embedded">Whether the file is a copy the drawing's object was written to, which changes made in the application
+        /// do not reach back to; false for a linked file.</param>
+        /// <param name="why">The reason there is nothing to open; null where there is.</param>
+        /// <returns>The path of the file; null where there is none.</returns>
+        internal static string DocumentOf(DxfOle2Frame frame, out bool embedded, out string why)
+        {
+            embedded = false;
+            why = null;
+
+            switch (frame.Type)
+            {
+                case DxfOle2FrameItemType.Static:
+                    why = "A static picture has no application to open it.";
+                    return null;
+                case DxfOle2FrameItemType.Link:
+                {
+                    string path = frame.LinkPath;
+
+                    if (path.Length == 0 || !File.Exists(path))
+                    {
+                        why =
+                            path.Length == 0
+                                ? "The link names no file."
+                                : "The linked file " + path + " was not found.";
+                        return null;
+                    }
+
+                    return path;
+                }
+            }
+
+            byte[] document = frame.GetEmbeddedDocument(out string extension);
+
+            if (document == null)
+            {
+                string kind = frame.UserType;
+                why =
+                    "The document of "
+                    + (kind.Length == 0 ? "this OLE object" : "the " + kind + " object")
+                    + " cannot be taken out: it is not a document of Excel, Word or PowerPoint.";
+                return null;
+            }
+
+            try
+            {
+                string folder = OpenFolder ?? Path.Combine(Path.GetTempPath(), "OpenCAD2D", "ole");
+                Directory.CreateDirectory(folder);
+                string file = Path.Combine(folder, frame.Handle + extension);
+                File.WriteAllBytes(file, document);
+                embedded = true;
+                return file;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                why = "The document cannot be written for the application: " + exception.Message;
+                return null;
+            }
         }
 
         /// <summary>

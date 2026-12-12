@@ -400,7 +400,7 @@ command is typed; the console does not clear it between lines as long as the lin
 | parametric | GCCOINCIDENT (Object, Autoconstrain), GCCOLLINEAR, GCEQUAL (Multiple), GCCONCENTRIC, GCPARALLEL, GCPERPENDICULAR, GCTANGENT, GCFIX (Object), GCHORIZONTAL, GCVERTICAL (2Points), GCSYMMETRIC (2Points), GCSMOOTH, GEOMCONSTRAINT, AUTOCONSTRAIN (Settings), CONSTRAINTBAR (Show, Hide, Reset), DELCONSTRAINT, DCLINEAR, DCHORIZONTAL, DCVERTICAL, DCALIGNED, DCANGULAR, DCRADIUS, DCDIAMETER, DIMCONSTRAINT, DCCONVERT, DCFORM, DCDISPLAY, -PARAMETERS (New, Edit, Rename, Delete, ?), PARAMETERS, PARAMETERSCLOSE, CONSTRAINTSETTINGS; the variables CCONSTRAINTFORM, CONSTRAINTBARDISPLAY, CONSTRAINTBARMODE, CONSTRAINTINFER, CONSTRAINTNAMEFORMAT, DYNCONSTRAINTMODE, CONSTRAINTSOLVEMODE, PARAMETERCOPYMODE, PARAMETERSSTATUS, CONSTRAINTRELAX (see Parametric constraints below) |
 | tables | TABLE, -TABLE (Style, Width, Height, data Link), TABLESTYLE, TABLEDIT, TABLEEXPORT, DATALINK, DATALINKUPDATE, DATAEXTRACTION, -DATAEXTRACTION |
 | selection | SELECT, QSELECT, FILTER, FIND, DRAWORDER (Above objects, Under objects, Front, Back), TEXTTOFRONT, GROUP, -GROUP (?, Order, Add, Remove, Explode, REName, Selectable, Create), UNGROUP, CLASSICGROUP, GROUPEDIT (Name; Add objects, Remove objects, REName) |
-| OLE objects | INSERTOBJ (a bitmap or a PNG, as a static picture), and the variables OLEFRAME, OLEHIDE and OLEQUALITY (see OLE objects below) |
+| OLE objects | INSERTOBJ (a bitmap or a PNG, as a static picture), OLEOPEN (an object's document in its application), OLERESET (a frame back to its size at 100 percent), and the variables OLEFRAME, OLEHIDE and OLEQUALITY (see OLE objects below) |
 | metafiles | WMFIN (Basepoint, Scale, X, Y, Z, Rotate, Explode, REpeat), and the variables WMFBKGND and WMFFOREGND (see WMFIN below) |
 | references and images | CLIP, ADJUST, XATTACH, IMAGEATTACH, PDFATTACH, -PDFATTACH (Unit), PDFADJUST, -PDFADJUST (Fade, Contrast, Monochrome), PDFCLIP (ON, OFF, Delete, New boundary), PDFLAYERS, -PDFUNDERLAY (?, Detach, Path, Reload, Unload), XREF, EXTERNALREFERENCES, IMAGE, -XREF (?, Bind, Detach, Path, pathType, Unload, Reload, Overlay, Attach — preserving typed 3D insertion Z), XOPEN, XBIND, -XBIND (Block, Dimstyle, LAyer, LType, Style), -IMAGE (?, Detach, Path, Reload, Unload, Attach), IMAGECLIP (ON, OFF, Delete, New boundary), IMAGEQUALITY (High, Draft), IMAGEADJUST, -IMAGEADJUST (Contrast, Fade, Brightness), XCLIP (ON, OFF, Clipdepth, Delete, generate Polyline, New boundary), TRANSPARENCY |
 | housekeeping | PURGE, -PURGE (Blocks, DEtailviewstyles, Dimstyles, Groups, LAyers, LTypes, MAterials, MUltileaderstyles, Plotstyles, SHapes, textSTyles, Mlinestyles, SEctionviewstyles, Tablestyles, Visualstyles, Regapps, Zero-length geometry, Empty text objects, Orphaned data, All), RENAME, -RENAME (Block, dEtailviewstyle, Dimstyle, LAyer, LType, Material, multileadeRstyle, seCtionviewstyle, Style, Tablestyle, Ucs, VIew, VPort) |
@@ -756,11 +756,17 @@ A drawing's OLE frames ([`DxfOle2Frame`](xref:GeometryHelper.Dxf.DxfOle2Frame)) 
 pasted picture or one INSERTOBJ made, shows its picture on the frame as a `DisplayImage2` that carries the bytes of the .bmp
 instead of a file name; two drawings holding the same picture decode it once. The frame is drawn over it as OLEFRAME says: 0 no
 frame, 1 frames shown and plotted, 2, the default, frames shown and left off a plot (the same `IsNotPlotted` as XCLIPFRAME 2); at 0 a
-point on the picture picks it, and its grips are not shown, as AutoCAD 2021 says the frame must be displayed for them to be. An
-object the presenter cannot draw, one of another application, a metafile, or a frame whose compound file is damaged, is drawn as its
-frame alone with its kind (`Picture (Device Independent Bitmap)`, `OLE Package`) written in its corner, a tenth of its shorter side
-high, as the name of an image not found is; AutoCAD asks the application, or shows the picture it kept, which the library does not
-read. OLEHIDE leaves frames out of the display and of every plot: 1 those of model space, 2 those of paper space, 3 all. A plot at
+point on the picture picks it, and its grips are not shown, as AutoCAD 2021 says the frame must be displayed for them to be. A
+frame whose picture is a metafile is drawn as AutoCAD 2021 draws a sheet of Excel: as the raster of the presentation the
+application left in the object (`\2OlePres000`, which `DxfOle2Frame.GetPresentationData` gives; Excel leaves a metafile of the standard
+form, 16 193 by 503 hundredths of a millimetre, 161.9 by 5.0 mm, for a row of cells), and a static metafile or enhanced metafile the
+same. On Windows the metafile is played through GDI (gdi32, no further package), when the picture is first drawn and not when the drawing is opened, into a bitmap of 24 bits over white, at 150 dots an
+inch and no more than 2 048 pixels on its longer side (that row is 956 by 30 pixels), the text in the fonts the system picks, Korean
+included; the bitmap is laid on the frame as a bitmap's picture is, equal pictures sharing one decoded image, and the plot, the PDF
+and the raster writers draw the same picture. An object the presenter cannot draw (one with no presentation, a frame whose compound
+file is damaged, a metafile GDI refuses, any platform but Windows) is drawn as its frame alone with its kind
+(`Microsoft Excel Worksheet`, `OLE Package`) written in its corner, a tenth of its shorter side high, as the name of an image not found
+is, the reason said in the log at Debug. OLEHIDE leaves frames out of the display and of every plot: 1 those of model space, 2 those of paper space, 3 all. A plot at
 the plot quality Monochrome (group 73 of 0, the Plot quality row) draws the picture in black and white, by its luminance, and the
 other qualities in its colours. OLEFRAME, OLEHIDE and OLEQUALITY are the document's, set by SETVAR or typed alone
 (`Enter new value for OLEFRAME <2>:`, `Requires an integer between 0 and 2.`) and kept while it is open: AutoCAD keeps OLEFRAME in the
@@ -794,7 +800,23 @@ can be made of:` and why. Objects of Create New, Link, Display as Icon and the d
 application's own server and are not made, and AutoCAD makes an object of Paint of a bitmap where this makes a static one. PASTECLIP of a picture
 on the Windows clipboard (a bitmap another application copied, read as a PNG) makes the same frame where the clipboard holds no
 objects and no text, as AutoCAD pastes words as an MTEXT before a picture; PASTESPEC offers it as Image (PNG), and PASTEBLOCK and
-PASTEORIG refuse it. OLESCALE and OLEOPEN, OLERESET, OLELINKS, OLECONVERT and COPYLINK are not built.
+PASTEORIG refuse it.
+
+OLEOPEN and OLERESET are the Open and Reset of the OLE menu of the Edit menu (the right-click menu of an object that is an OLE
+frame, after Group: Open, Reset, and Text Size... and Convert... grey, as they are not built). They ask `Select OLE objects:`, taking the
+OLE frames among the objects selected before, and act on them as the menu items do (accoreconsole 2021 has no command of either name,
+so the words below are the presenter's). OLEOPEN opens the first of the frames, by handle, in its application, as a hyperlink to a file
+is opened by the program of the system: an object embedded of Office has its document written to
+`OpenCAD2D\ole\<handle>.xlsx` in the temporary folder (`.xlsx`, `.xlsm`, `.xlsb`, `.docx`, `.docm`, `.pptx`, `.pptm`, or `.xls`, `.doc`,
+`.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F.xlsx.
+Changes made there are not brought back into the drawing.`; a link opens the file it names (`The linked file C:\a.xlsx was not found.` where
+it is not there); with no window to open it the command says the path, `The document of the OLE object 2F is written to ...`. A static
+picture answers `A static picture has no application to open it.`, and an object that is no document of Excel, Word or PowerPoint
+(a file packed, `OLE Package`) `The document of the OLE Package object cannot be taken out: it is not a document of Excel, Word or PowerPoint.`;
+with no OLE frame selected, `No OLE object was selected.` Writing the changes made in the application back into the drawing is not built.
+OLERESET puts each frame back to its size at 100 percent, the width and height the drawing keeps beside it from when it was pasted (Scale
+width and Scale height of 100 in Properties), its upper left corner kept, in one undo step, and counts them: `2 OLE objects reset.`
+OLESCALE, OLELINKS, OLECONVERT and COPYLINK are not built.
 
 **WMFIN.** WMFIN brings a Windows Metafile in as a block, as AutoCAD 2021's console runs it (probed through standard input; its
 IMPORT takes no .wmf, answering `Can't find file.` to one that is there, so IMPORT here still refuses one). The window's Open dialog,

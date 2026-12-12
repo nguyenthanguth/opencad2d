@@ -239,7 +239,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The picture of the bytes of a bitmap file, an OLE frame's, under a key that tells it from any other: decoded at once
+        /// The picture of the bytes of a bitmap file, or of a metafile where the key starts with <see cref="CadMetafileBitmap.KeyPrefix"/>
+        /// (played into a bitmap first), an OLE frame's, under a key that tells it from any other: decoded at once
         /// where <paramref name="wait"/> is true; else as decoded, null while it is being decoded on a worker thread. Its alpha
         /// is ignored, as a bitmap of 32 bits with no alpha holds none. Null for bytes that cannot be decoded.
         /// </summary>
@@ -249,7 +250,23 @@ namespace OpenCAD2D.Wpf
                 key,
                 () =>
                 {
-                    using (var codec = SKCodec.Create(new SKMemoryStream(bytes)))
+                    byte[] bitmap = bytes;
+
+                    // A metafile is played into a bitmap now that it is drawn, and not when the display was made.
+                    if (key.StartsWith(CadMetafileBitmap.KeyPrefix, StringComparison.Ordinal))
+                    {
+                        bitmap = CadMetafileBitmap.ToBitmap(bytes, out string why);
+
+                        if (bitmap == null)
+                        {
+                            GeometryHelperLog.Debug(
+                                "CadImageCache: the metafile " + key + " is not drawn: " + why + "."
+                            );
+                            return null;
+                        }
+                    }
+
+                    using (var codec = SKCodec.Create(new SKMemoryStream(bitmap)))
                     {
                         return DecodeCodec(codec, SKAlphaType.Opaque, key, out _);
                     }

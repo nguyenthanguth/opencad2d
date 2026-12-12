@@ -68385,6 +68385,9 @@
             <param name="length">How many bytes it has.</param>
             <param name="why">The reason it is refused; null where it is read.</param>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfCompoundFile.HasStream(System.String)">
+            <summary>Whether the root storage has a stream of the name, compared as <see cref="M:GeometryHelper.Dxf.DxfCompoundFile.Stream(System.String,System.String@)"/> compares it.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfCompoundFile.Stream(System.String,System.String@)">
             <summary>
             The bytes of a stream of the root storage, its name compared as MS-CFB compares them, letters of either case the same;
@@ -75720,6 +75723,45 @@
             header; of a metafile, a placeable .wmf; of an enhanced metafile, the .emf after the size and copy of its header that
             precede it. Null, with the reason, where the object is not static or its stream is not of its form.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.Presentation(GeometryHelper.Dxf.DxfCompoundFile,GeometryHelper.Dxf.DxfOlePictureFormat@,System.String@)">
+            <summary>
+            The picture an object keeps beside it for showing it without its application, from its presentation streams
+            <c>\2OlePres000</c>, then <c>\2OlePres001</c> and on where one holds no picture (MS-OLEDS's presentation stream: the
+            clipboard format, the target device, the aspect, the size in hundredths of a millimetre, then the data), as the bytes of a file
+            of the kind the data itself is by its first bytes, whatever clipboard format the stream names: a metafile of the
+            standard form as a placeable .wmf of the size the stream gives, a placeable one as it is, an enhanced metafile as an
+            .emf, a bitmap as a .bmp (a DIB without its file header given one). Null, with the reason where a stream was damaged
+            or of none of those, and no reason where there is no presentation.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.PresentationPicture(System.Byte[],GeometryHelper.Dxf.DxfOlePictureFormat@,System.String@)">
+            <summary>The picture of one presentation stream, as <see cref="M:GeometryHelper.Dxf.DxfOleData.Presentation(GeometryHelper.Dxf.DxfCompoundFile,GeometryHelper.Dxf.DxfOlePictureFormat@,System.String@)"/> gives it; null, with the reason, where it has none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.PictureOfData(System.Byte[],System.UInt32,System.Int32,System.Int32,GeometryHelper.Dxf.DxfOlePictureFormat@,System.String@)">
+            <summary>The kind of picture some bytes are by their first bytes, as a file; null, with the reason, where they are of none, or a metafile has no size to place it.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.Placeable(System.Byte[],System.Int32,System.Int32)">
+            <summary>
+            A metafile of the standard form given the header of a placeable one, as Windows' own <c>SetWinMetaFileBits</c> takes it:
+            its box from (0, 0) to the size in hundredths of a millimetre, 2 540 units an inch, the box and the units divided by one
+            whole number where a side is over 32 767, which the header's 16 bits hold; null where a side is nought or the size is so
+            large that the units would come to nought.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.Document(GeometryHelper.Dxf.DxfCompoundFile,System.Byte[],System.String@,System.String@)">
+            <summary>
+            The document an embedded object carries, as a file: the stream <c>Package</c> where it is a zip of Office 2007 or later
+            (its extension by the ProgID of <c>\1CompObj</c>, then the class of the object, then the content types of the zip),
+            the compound file itself where it holds the stream of a workbook, a document or a presentation of Office before 2007.
+            Null, with the reason, for a static or linked object, and one carrying none of these.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.ExtensionOfPackage(GeometryHelper.Dxf.DxfCompoundFile,System.Byte[])">
+            <summary>The extension of a zip of Office as the object names it: by ProgID, by its class, then by the content types of the zip; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.ProgIdOf(GeometryHelper.Dxf.DxfCompoundFile)">
+            <summary>The ProgID of the object, from its <c>\1CompObj</c> stream (MS-OLEDS 2.3.8); null where it has none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOleData.PictureOf(System.Guid)">
             <summary>The kind of picture of a static object by the class of its storage; none for another class.</summary>
@@ -92603,11 +92645,44 @@
             Gives the picture of a static object as the bytes of its file, the library's own: of a bitmap pasted, the .bmp its
             <c>CONTENTS</c> stream holds, as Windows wrote it; of a metafile, a placeable .wmf; of an enhanced metafile, the .emf.
             The picture of 3 by 2 pixels of 24 bits gives a .bmp of 78 bytes, of 96 dots an inch where it was so made. None for an
-            object embedded or linked, which AutoCAD shows through its application, and for a compound file damaged, which is said
-            in the log at Debug.
+            object embedded or linked, which AutoCAD shows through its application (the picture it keeps is
+            <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/>'s), and for a compound file damaged, which is said in the log at Debug.
             </summary>
             <param name="format">The kind of file given; <see cref="F:GeometryHelper.Dxf.DxfOlePictureFormat.None"/> where none is.</param>
             <returns>The bytes, a new array on each call; null where there is no picture.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)">
+            <summary>
+            Gives the picture an object embedded or linked keeps beside it, as the bytes of a file, the library's own: the
+            presentation the application of the object left in the compound file (the stream <c>\2OlePres000</c>, and
+            <c>\2OlePres001</c> and on where one holds no picture; MS-OLEDS), which is what AutoCAD 2021 shows of a sheet of Excel
+            in a drawing. The kind is read from the data itself, whatever clipboard format the stream names: a metafile of the
+            standard form (the one Excel leaves, though it names an enhanced metafile) is given as a placeable .wmf of the size
+            the stream gives in hundredths of a millimetre, a placeable one as it is, an enhanced metafile as the .emf, a bitmap
+            as the .bmp (a device independent bitmap without its file header is given one). A sheet of Excel 16 193 by 503
+            hundredths of a millimetre, a little over 161 by 5 mm, gives a .wmf with that box and 2 540 units an inch. Where a
+            side is over 32 767, which a placeable header's 16 bits cannot hold, the box and the units are divided by one whole
+            number, the picture's shape kept. None for an object with no presentation, a static picture among them (its picture is
+            <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPictureData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/>'s), and for a presentation damaged, of none of the three kinds, or a metafile of no size,
+            which is said in the log at Debug.
+            </summary>
+            <param name="format">The kind of file given; <see cref="F:GeometryHelper.Dxf.DxfOlePictureFormat.None"/> where none is.</param>
+            <returns>The bytes, a new array on each call; null where there is no picture.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.GetEmbeddedDocument(System.String@)">
+            <summary>
+            Gives the document an embedded object carries, as the bytes of a file an application opens, the library's own: for an
+            object of Office 2007 or later, its stream <c>Package</c> (a sheet of Excel of 18 000 bytes gives those 18 000 bytes,
+            a .xlsx), its extension from the ProgID of the object (<c>Excel.Sheet.12</c>), then its class, then the content types
+            inside the zip: .xlsx, .xlsm, .xlsb, .docx, .docm, .pptx or .pptm; for an object of an older Office, the compound
+            file itself, as <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetCompoundDocument"/> gives it, with .xls for a workbook, .doc for a document or .ppt for
+            a presentation. None for a static picture, which carries no document, for a linked object, whose document is the file
+            <see cref="P:GeometryHelper.Dxf.DxfOle2Frame.LinkPath"/> names, for a file packed (<c>OLE Package</c>), and for an object whose zip is none of
+            Office's or whose compound file is damaged, said in the log at Debug. Changes made in the application are not in the
+            drawing's copy: the bytes are those the drawing holds.
+            </summary>
+            <param name="extension">The extension with its dot (<c>.xlsx</c>); empty where there is no document.</param>
+            <returns>The bytes, a new array on each call; null where there is no document.</returns>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfOle2Frame.GeometricExtents">
             <summary>
@@ -92772,12 +92847,13 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfOlePictureFormat">
             <summary>
-            The kind of picture <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPictureData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> gives of a static OLE object, by the form of a file it is
-            given in. The library's own: AutoCAD gives no picture data.
+            The kind of picture <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPictureData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> gives of a static OLE object, and
+            <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> of one embedded or linked, by the form of a file it is given in. The
+            library's own: AutoCAD gives no picture data.
             </summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfOlePictureFormat.None">
-            <summary>No picture: the object is embedded or linked, or its data is damaged.</summary>
+            <summary>No picture: the object has none of the kind asked for, or its data is damaged.</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfOlePictureFormat.Dib">
             <summary>A bitmap, a <c>Picture (Device Independent Bitmap)</c>, given as the bytes of a .bmp file.</summary>
