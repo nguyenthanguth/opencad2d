@@ -261,6 +261,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>The rules of the plot being drawn; null on the screen.</summary>
         private PlotRules _plot;
 
+        /// <summary>The pixels of the output a unit of the canvas is, in a plot; see <see cref="RenderPlot"/>.</summary>
+        private double _plotPixelsPerUnit = 1.0;
+
         /// <summary>The colour filter <see cref="RenderFaded"/> sets on its blanking pass; null outside that pass.</summary>
         private SKColorFilter _blankFilter;
 
@@ -363,6 +366,10 @@ namespace OpenCAD2D.Wpf
         /// Whether the text of an SHX font is written as well as its strokes, in letters of a transparency so near full that no
         /// eye sees them, for a PDF reader's search to find (PDFSHX); false for the page of anything else.
         /// </param>
+        /// <param name="pixelsPerUnit">
+        /// How many pixels of the output a unit of the canvas is, which an OLE picture is played at: 1 where the canvas is a bitmap or
+        /// a preview, and 300 / 72 on a PDF page, whose unit is a point and whose pictures are kept at 300 dots an inch.
+        /// </param>
         internal void RenderPlot(
             SKCanvas canvas,
             CadDocument document,
@@ -371,7 +378,8 @@ namespace OpenCAD2D.Wpf
             CadPlotSettings settings,
             Affine2 sheetToCanvas,
             double lineweightScale = 0.0,
-            bool shxText = false
+            bool shxText = false,
+            double pixelsPerUnit = 1.0
         )
         {
             if (page.IsEmpty)
@@ -379,6 +387,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            _plotPixelsPerUnit = pixelsPerUnit;
             DropStaleAlternateCache(document);
             CadImageCache.BeginPass(_scene);
             Affine2 m = page.DrawingToSheet.Then(sheetToCanvas);
@@ -3609,6 +3618,26 @@ namespace OpenCAD2D.Wpf
             picture.Clip != null && !picture.IsClipInverted ? picture.Clip : new[] { PictureFrame(picture) };
 
         /// <summary>
+        /// The pixels the longer side of a picture is drawn across, on the canvas or, in a plot, in the output: a frame 60 by 40
+        /// millimetres shown at 4 pixels a millimetre is 240 across. A metafile is played at about that size.
+        /// </summary>
+        private int PictureTarget(DisplayImage2 picture, Affine2 m)
+        {
+            double x0 = m.X(picture.X, picture.Y);
+            double y0 = m.Y(picture.X, picture.Y);
+            double u = Math.Sqrt(
+                Math.Pow(m.X(picture.X + picture.Ux, picture.Y + picture.Uy) - x0, 2.0)
+                    + Math.Pow(m.Y(picture.X + picture.Ux, picture.Y + picture.Uy) - y0, 2.0)
+            );
+            double v = Math.Sqrt(
+                Math.Pow(m.X(picture.X + picture.Vx, picture.Y + picture.Vy) - x0, 2.0)
+                    + Math.Pow(m.Y(picture.X + picture.Vx, picture.Y + picture.Vy) - y0, 2.0)
+            );
+            double across = Math.Max(u, v) * (_plot != null ? _plotPixelsPerUnit : 1.0);
+            return double.IsNaN(across) || across < 1.0 ? 1 : (int)Math.Min(across, int.MaxValue / 2);
+        }
+
+        /// <summary>
         /// The picture of an image laid on its parallelogram, clipped by its boundary (outside it where inverted), over the
         /// background where its transparency is off, its brightness, contrast and fade applied; highlighted, its outline drawn over it.
         /// </summary>
@@ -3630,7 +3659,13 @@ namespace OpenCAD2D.Wpf
                 bool wait = _plot != null || !LazyImages;
                 SKImage image =
                     picture.Picture != null
-                        ? CadImageCache.Get(picture.PictureKey, picture.Picture, wait, _scene)
+                        ? CadImageCache.Get(
+                            picture.PictureKey,
+                            picture.Picture,
+                            wait,
+                            _scene,
+                            PictureTarget(picture, m)
+                        )
                         : CadImageCache.Get(picture.FilePath, picture.FileStamp, wait, _scene);
 
                 if (image != null && image.Width > 0 && image.Height > 0)

@@ -38,9 +38,19 @@ namespace OpenCAD2D
         /// <param name="width">The pixels across.</param>
         /// <param name="height">The pixels down.</param>
         /// <param name="why">Why there is no bitmap; null where there is one.</param>
+        /// <param name="longestSide">The most pixels the longer side may have, at most <see cref="LongestSide"/> as well: a caller that
+        /// shows the picture 300 pixels across asks for 300, and gets 300 where the picture at <see cref="DotsPerInch"/> is larger, or the
+        /// picture's own size where it is smaller.</param>
         /// <returns>The array of the pixels, blue, green, red and 255 each, the top row first, the first <c>width * height * 4</c> bytes of it; null
         /// where the platform is not Windows or GDI refuses the metafile.</returns>
-        internal static byte[] ToPixels(byte[] metafile, byte[] reuse, out int width, out int height, out string why)
+        internal static byte[] ToPixels(
+            byte[] metafile,
+            byte[] reuse,
+            out int width,
+            out int height,
+            out string why,
+            int longestSide = LongestSide
+        )
         {
             why = null;
             width = 0;
@@ -54,7 +64,7 @@ namespace OpenCAD2D
 
             try
             {
-                return Draw(metafile, reuse, out width, out height, out why);
+                return Draw(metafile, reuse, longestSide, out width, out height, out why);
             }
             catch (Exception exception)
                 when (exception is DllNotFoundException
@@ -68,7 +78,14 @@ namespace OpenCAD2D
             }
         }
 
-        private static byte[] Draw(byte[] metafile, byte[] reuse, out int across, out int up, out string why)
+        private static byte[] Draw(
+            byte[] metafile,
+            byte[] reuse,
+            int longestSide,
+            out int across,
+            out int up,
+            out string why
+        )
         {
             why = null;
             across = 0;
@@ -142,7 +159,11 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                double scale = Math.Min(1.0, LongestSide / (Math.Max(width, height) / HimetricPerInch * DotsPerInch));
+                double scale = Math.Min(
+                    1.0,
+                    Math.Min(LongestSide, Math.Max(1, longestSide))
+                        / (Math.Max(width, height) / HimetricPerInch * DotsPerInch)
+                );
                 across = Math.Max(1, (int)Math.Round(width / HimetricPerInch * DotsPerInch * scale));
                 up = Math.Max(1, (int)Math.Round(height / HimetricPerInch * DotsPerInch * scale));
                 var info = new BitmapInfoHeader
