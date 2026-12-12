@@ -1,0 +1,1273 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using OpenCAD2D.Remote;
+
+namespace OpenCAD2D
+{
+    /// <summary>
+    /// Makes a block of the drawing dynamic from a spec, the way the Block Editor does by hand (BPARAMETER, BACTION, BVSTATE)
+    /// but in one call: its parameters and the actions that follow them, written by the library's
+    /// <see cref="DxfBlockTableRecord"/> <c>Add*</c> calls into the block itself, so that every INSERT of the block already
+    /// placed becomes dynamic. The spec is JSON, read before anything is written, and every refusal is a sentence that names
+    /// the parameter or action it is about. It is the <c>make_dynamic</c> edit of <see cref="CadMake"/>.
+    /// </summary>
+    internal static class CadDynamicBlockMaker
+    {
+        private const string Step = "BEDIT";
+        private const double RadiansPerDegree = Math.PI / 180.0;
+
+        private enum ParameterKind
+        {
+            Linear,
+            Polar,
+            Xy,
+            Point,
+            Rotation,
+            Flip,
+            Alignment,
+            BasePoint,
+            Visibility,
+            Lookup,
+        }
+
+        private enum ActionKind
+        {
+            Move,
+            Scale,
+            Stretch,
+            PolarStretch,
+            Array,
+            Rotate,
+            Flip,
+        }
+
+        /// <summary>The values a distance or an angle may take: a list, or from a minimum to a maximum in steps.</summary>
+        private sealed class SetSpec
+        {
+            public List<double> Values;
+            public double Minimum;
+            public double Maximum;
+            public double Increment;
+
+            public DxfBlockParameterValueSet ToSet(bool angle)
+            {
+                double unit = angle ? RadiansPerDegree : 1.0;
+
+                return Values != null
+                    ? DxfBlockParameterValueSet.List(Values.Select(v => v * unit))
+                    : DxfBlockParameterValueSet.Increments(Minimum * unit, Maximum * unit, Increment * unit);
+            }
+        }
+
+        private sealed class StateSpec
+        {
+            public string Name;
+            public List<int> Entities;
+        }
+
+        private sealed class RowSpec
+        {
+            public string Label;
+            public List<double> Values;
+        }
+
+        private sealed class ParameterSpec
+        {
+            public string Where;
+            public ParameterKind Kind;
+            public string Label;
+            public string SecondLabel;
+            public GeoPoint2 From;
+            public GeoPoint2 To;
+            public double Radius;
+            public double Angle;
+            public SetSpec Set;
+            public SetSpec SecondSet;
+            public List<StateSpec> States;
+            public List<string> Inputs;
+            public List<RowSpec> Rows;
+        }
+
+        private sealed class ActionSpec
+        {
+            public string Where;
+            public ActionKind Kind;
+            public string Parameter;
+            public List<int> Entities;
+            public GeoPoint2 Corner;
+            public GeoPoint2 Opposite;
+            public double Spacing;
+            public double? RowSpacing;
+        }
+
+        private sealed class Spec
+        {
+            public List<ParameterSpec> Parameters = new List<ParameterSpec>();
+            public List<ActionSpec> Actions = new List<ActionSpec>();
+        }
+
+        /// <summary>
+        /// Makes the block dynamic, or gives it the parameters and actions of the spec anew: read and checked first, then written as
+        /// one undo step, "BEDIT", inside the group a command or a plan has open too (the Block Editor is not opened). Where the
+        /// spec or the block is refused nothing is changed; where the library refuses part way, the edit is taken back as every
+        /// edit of the document is (inside an open group, the group with it).
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="blockName">The block, a plain one or, with <paramref name="replace"/>, a dynamic one.</param>
+        /// <param name="specText">The spec, JSON as <see cref="CadMake"/> lists it.</param>
+        /// <param name="replace">Whether the parameters and actions of a block that is dynamic already are replaced.</param>
+        /// <returns>The labels of the properties the INSERTs of the block show, in the order of its parameters.</returns>
+        internal static IReadOnlyList<string> Make(
+            CadDocument document,
+            string blockName,
+            string specText,
+            bool replace
+        )
+        {
+            DxfDatabase database = document.Database;
+            Spec spec = Read(specText);
+            DxfBlockTableRecord block = Eligible(document, blockName, replace);
+            List<DxfEntity> entities = EntitiesOf(block);
+            Check(spec, entities.Count);
+            Rehearse(database, block, spec);
+            string name = block.Name;
+            CadEditResult result = document.ApplyEdit(
+                Step,
+                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) },
+                s =>
+                {
+                    DxfBlockTableRecord target = s.Database.BlockTable[name];
+
+                    if (replace && target.IsDynamicBlock)
+                    {
+                        EraseAll(target);
+                    }
+
+                    Write(target, spec, EntitiesOf(target));
+                    UpdateAnonymous(target);
+                }
+            );
+
+            if (!result.Succeeded)
+            {
+                throw new InvalidOperationException(result.Message);
+            }
+
+            CadDynamicBlockInfo info = CadDynamicBlocks.Describe(document.Database.BlockTable[name]);
+            var labels = new List<string>();
+
+            if (info != null)
+            {
+                foreach (CadDynamicParameterInfo parameter in info.Parameters)
+                {
+                    // A point parameter gives two properties, its label with " X" and " Y" after it.
+                    if (parameter.ElementKind == DxfBlockElementKind.Point)
+                    {
+                        labels.AddRange(parameter.Labels.SelectMany(l => new[] { l + " X", l + " Y" }));
+                    }
+                    else
+                    {
+                        labels.AddRange(parameter.Labels);
+                    }
+                }
+            }
+
+            return labels;
+        }
+
+        /// <summary>The block of the name where it can be made dynamic; refused, in words, where it cannot.</summary>
+        private static DxfBlockTableRecord Eligible(CadDocument document, string blockName, bool replace)
+        {
+            DxfDatabase database = document.Database;
+
+            if (!database.BlockTable.Has(blockName))
+            {
+                throw new ArgumentException(
+                    "The drawing has no block "
+                        + blockName
+                        + ": BLOCK makes one from objects, list_blocks shows the ones it has."
+                );
+            }
+
+            DxfBlockTableRecord block = database.BlockTable[blockName];
+
+            if (
+                block.IsLayout
+                || block.IsAnonymous
+                || block.IsFromExternalReference
+                || block.Name.StartsWith("*", StringComparison.Ordinal)
+            )
+            {
+                throw new InvalidOperationException(
+                    "The block "
+                        + block.Name
+                        + " cannot be made dynamic: it is a layout, an anonymous block or an external reference."
+                );
+            }
+
+            if (document.BlockEditor != null)
+            {
+                throw new InvalidOperationException(
+                    "The Block Editor is open on "
+                        + document.BlockEditor.Name
+                        + ": close it (BCLOSE) before making a block dynamic."
+                );
+            }
+
+            if (string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") < 0)
+            {
+                throw new InvalidOperationException(
+                    "The drawing is of the version "
+                        + database.Version
+                        + ", older than AutoCAD 2010: dynamic blocks need a drawing of R2010 (AC1024) or later, so save it as one first."
+                );
+            }
+
+            if (block.IsDynamicBlock && !replace)
+            {
+                throw new InvalidOperationException(
+                    "The block "
+                        + block.Name
+                        + " is dynamic already: give replace to put the parameters and actions of this spec in the place of its own."
+                );
+            }
+
+            return block;
+        }
+
+        /// <summary>The entities of a block the spec's indexes count: those not erased and not attribute definitions, in the order the block holds them.</summary>
+        private static List<DxfEntity> EntitiesOf(DxfBlockTableRecord block) =>
+            block.Where(e => !e.IsErased && !(e is DxfAttributeDefinition)).ToList();
+
+        // ---- reading the spec ----
+
+        private static Spec Read(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                throw new ArgumentException("The edit needs spec, the parameters and actions as JSON.");
+            }
+
+            object root;
+
+            try
+            {
+                root = RemoteJson.Parse(text);
+            }
+            catch (FormatException exception)
+            {
+                throw new ArgumentException("The spec is not JSON: " + exception.Message, exception);
+            }
+
+            if (!(root is JsonObject top))
+            {
+                throw new ArgumentException("The spec is a JSON object with parameters and actions.");
+            }
+
+            var spec = new Spec();
+            JsonArray parameters = top.GetArray("parameters");
+            JsonArray actions = top.GetArray("actions");
+
+            if (parameters.Count == 0)
+            {
+                throw new ArgumentException("A dynamic block needs at least one parameter in the spec.");
+            }
+
+            for (int i = 0; i < parameters.Count; i++)
+            {
+                spec.Parameters.Add(
+                    ReadParameter(
+                        parameters[i] as JsonObject
+                            ?? throw new ArgumentException("Parameter " + (i + 1) + " is not a JSON object."),
+                        i + 1
+                    )
+                );
+            }
+
+            for (int i = 0; i < actions.Count; i++)
+            {
+                spec.Actions.Add(
+                    ReadAction(
+                        actions[i] as JsonObject
+                            ?? throw new ArgumentException("Action " + (i + 1) + " is not a JSON object."),
+                        i + 1
+                    )
+                );
+            }
+
+            return spec;
+        }
+
+        private static string Normal(string word) =>
+            (word ?? string.Empty)
+                .Replace(" ", string.Empty)
+                .Replace("_", string.Empty)
+                .Replace("-", string.Empty)
+                .ToLowerInvariant();
+
+        private static ParameterSpec ReadParameter(JsonObject o, int number)
+        {
+            string kindWord = o.GetString("kind");
+            var p = new ParameterSpec { Where = "Parameter " + number };
+
+            switch (Normal(kindWord))
+            {
+                case "linear":
+                    p.Kind = ParameterKind.Linear;
+                    break;
+                case "polar":
+                    p.Kind = ParameterKind.Polar;
+                    break;
+                case "xy":
+                    p.Kind = ParameterKind.Xy;
+                    break;
+                case "point":
+                    p.Kind = ParameterKind.Point;
+                    break;
+                case "rotation":
+                    p.Kind = ParameterKind.Rotation;
+                    break;
+                case "flip":
+                    p.Kind = ParameterKind.Flip;
+                    break;
+                case "alignment":
+                    p.Kind = ParameterKind.Alignment;
+                    break;
+                case "basepoint":
+                    p.Kind = ParameterKind.BasePoint;
+                    break;
+                case "visibility":
+                    p.Kind = ParameterKind.Visibility;
+                    break;
+                case "lookup":
+                    p.Kind = ParameterKind.Lookup;
+                    break;
+                default:
+                    throw new ArgumentException(
+                        p.Where
+                            + (kindWord == null ? " has no kind" : " has the kind " + kindWord)
+                            + ": a parameter is linear, polar, xy, point, rotation, flip, alignment, basePoint, visibility or lookup."
+                    );
+            }
+
+            bool labelled = p.Kind != ParameterKind.Alignment && p.Kind != ParameterKind.BasePoint;
+
+            if (labelled)
+            {
+                p.Label = Line(o, "label", p.Where, p.Kind.ToString().ToLowerInvariant() + " parameter");
+                p.Where += " (" + p.Label + ")";
+            }
+            else
+            {
+                p.Where += " (" + p.Kind.ToString().ToLowerInvariant() + ")";
+            }
+
+            switch (p.Kind)
+            {
+                case ParameterKind.Linear:
+                    p.From = Point(o, "from", p.Where, "the base point the distance is measured from");
+                    p.To = Point(o, "to", p.Where, "the end point it is measured to");
+                    p.Set = Set(o, "valueSet", p.Where);
+                    break;
+                case ParameterKind.Polar:
+                    p.SecondLabel = Line(o, "angleLabel", p.Where, "polar parameter, the label of its angle");
+                    p.From = Point(o, "from", p.Where, "the base point");
+                    p.To = Point(o, "to", p.Where, "the end point");
+                    p.Set = Set(o, "valueSet", p.Where);
+                    p.SecondSet = Set(o, "angleValueSet", p.Where);
+                    break;
+                case ParameterKind.Xy:
+                    p.SecondLabel = Line(o, "yLabel", p.Where, "xy parameter, the label of its distance along y");
+                    p.From = Point(o, "from", p.Where, "the base point");
+                    p.To = Point(o, "to", p.Where, "the end point");
+                    p.Set = Set(o, "valueSet", p.Where);
+                    p.SecondSet = Set(o, "yValueSet", p.Where);
+                    break;
+                case ParameterKind.Point:
+                    p.From = Point(o, "at", p.Where, "the position of the parameter");
+                    break;
+                case ParameterKind.Rotation:
+                    p.From = Point(o, "at", p.Where, "the point the angle turns about");
+                    p.Radius = Number(o, "radius", p.Where, "how far its grip stands from that point");
+                    p.Angle = o.ContainsKey("angle")
+                        ? Number(o, "angle", p.Where, "the block's own angle in degrees")
+                        : 0.0;
+                    p.Set = Set(o, "valueSet", p.Where);
+                    break;
+                case ParameterKind.Flip:
+                    p.From = Point(o, "from", p.Where, "the start of the reflection line");
+                    p.To = Point(o, "to", p.Where, "the end of the reflection line");
+                    break;
+                case ParameterKind.Alignment:
+                    p.From = Point(o, "at", p.Where, "the point the block is aligned about");
+                    p.To = Point(o, "to", p.Where, "the point the alignment line runs to");
+                    break;
+                case ParameterKind.BasePoint:
+                    p.From = Point(o, "at", p.Where, "the base point");
+                    break;
+                case ParameterKind.Visibility:
+                    p.From = Point(o, "at", p.Where, "where its grip stands");
+                    p.States = ReadStates(o, p.Where);
+                    break;
+                default:
+                    p.From = Point(o, "at", p.Where, "where its grip stands");
+                    ReadLookup(o, p);
+                    break;
+            }
+
+            return p;
+        }
+
+        private static void ReadLookup(JsonObject o, ParameterSpec p)
+        {
+            p.Inputs = new List<string>();
+
+            foreach (object item in o.GetArray("inputs"))
+            {
+                if (!(item is string input) || string.IsNullOrWhiteSpace(input))
+                {
+                    throw new ArgumentException(
+                        p.Where
+                            + ": inputs lists the labels of the properties its table reads, as [\"Width\", \"Height\"]."
+                    );
+                }
+
+                p.Inputs.Add(input.Trim());
+            }
+
+            if (p.Inputs.Count == 0)
+            {
+                throw new ArgumentException(
+                    p.Where + " needs inputs, the labels of the properties its table reads, as [\"Width\", \"Height\"]."
+                );
+            }
+
+            p.Rows = new List<RowSpec>();
+            JsonArray rows = o.GetArray("rows");
+
+            if (rows.Count == 0)
+            {
+                throw new ArgumentException(
+                    p.Where
+                        + " needs rows, as [{\"label\": \"Small\", \"values\": [100, 50]}]: one value for each input."
+                );
+            }
+
+            foreach (object item in rows)
+            {
+                JsonObject row =
+                    item as JsonObject
+                    ?? throw new ArgumentException(
+                        p.Where + ": a row is {\"label\": \"Small\", \"values\": [100, 50]}."
+                    );
+                var made = new RowSpec
+                {
+                    Label = Line(row, "label", p.Where, "lookup row"),
+                    Values = new List<double>(),
+                };
+
+                foreach (object cell in row.GetArray("values"))
+                {
+                    made.Values.Add(AsNumber(cell, p.Where + ": the values of a row are numbers."));
+                }
+
+                if (made.Values.Count != p.Inputs.Count)
+                {
+                    throw new ArgumentException(
+                        p.Where
+                            + ": the row "
+                            + made.Label
+                            + " has "
+                            + made.Values.Count
+                            + " values for "
+                            + p.Inputs.Count
+                            + " inputs ("
+                            + string.Join(", ", p.Inputs)
+                            + ")."
+                    );
+                }
+
+                p.Rows.Add(made);
+            }
+        }
+
+        private static List<StateSpec> ReadStates(JsonObject o, string where)
+        {
+            var states = new List<StateSpec>();
+            JsonArray list = o.GetArray("states");
+
+            if (list.Count == 0)
+            {
+                throw new ArgumentException(
+                    where + " needs states, as [{\"name\": \"Open\", \"entities\": [0, 1]}]: the entities each shows."
+                );
+            }
+
+            foreach (object item in list)
+            {
+                JsonObject state =
+                    item as JsonObject
+                    ?? throw new ArgumentException(where + ": a state is {\"name\": \"Open\", \"entities\": [0, 1]}.");
+                states.Add(
+                    new StateSpec
+                    {
+                        Name = Line(state, "name", where, "visibility state"),
+                        Entities = Entities(state, "entities", where + ", state " + state.GetString("name")),
+                    }
+                );
+            }
+
+            return states;
+        }
+
+        private static ActionSpec ReadAction(JsonObject o, int number)
+        {
+            string kindWord = o.GetString("kind");
+            var a = new ActionSpec { Where = "Action " + number };
+
+            switch (Normal(kindWord))
+            {
+                case "move":
+                    a.Kind = ActionKind.Move;
+                    break;
+                case "scale":
+                    a.Kind = ActionKind.Scale;
+                    break;
+                case "stretch":
+                    a.Kind = ActionKind.Stretch;
+                    break;
+                case "polarstretch":
+                    a.Kind = ActionKind.PolarStretch;
+                    break;
+                case "array":
+                    a.Kind = ActionKind.Array;
+                    break;
+                case "rotate":
+                    a.Kind = ActionKind.Rotate;
+                    break;
+                case "flip":
+                    a.Kind = ActionKind.Flip;
+                    break;
+                case "lookup":
+                    throw new ArgumentException(
+                        a.Where
+                            + " is a lookup action, which the lookup parameter brings with it: give the lookup as a parameter, with its inputs and rows, and no action."
+                    );
+                default:
+                    throw new ArgumentException(
+                        a.Where
+                            + (kindWord == null ? " has no kind" : " has the kind " + kindWord)
+                            + ": an action is move, scale, stretch, polarStretch, array, rotate or flip."
+                    );
+            }
+
+            a.Parameter = Line(
+                o,
+                "parameter",
+                a.Where,
+                a.Kind.ToString().ToLowerInvariant() + " action, the label of the parameter it follows"
+            );
+            a.Where += " (" + a.Kind.ToString().ToLowerInvariant() + " of " + a.Parameter + ")";
+            a.Entities = Entities(o, "entities", a.Where);
+
+            if (a.Kind == ActionKind.Stretch || a.Kind == ActionKind.PolarStretch)
+            {
+                if (!(o.Get("frame") is JsonArray frame) || frame.Count != 4)
+                {
+                    throw new ArgumentException(
+                        a.Where
+                            + " needs frame, the stretch frame as a rectangle [x1, y1, x2, y2] in the block's own coordinates: a frame that is a polygon is not written."
+                    );
+                }
+
+                string bad = a.Where + ": the frame is four numbers [x1, y1, x2, y2].";
+                a.Corner = new GeoPoint2(AsNumber(frame[0], bad), AsNumber(frame[1], bad));
+                a.Opposite = new GeoPoint2(AsNumber(frame[2], bad), AsNumber(frame[3], bad));
+            }
+
+            if (a.Kind == ActionKind.Array)
+            {
+                a.Spacing = Number(o, "spacing", a.Where, "the distance from one copy to the next along the parameter");
+
+                if (o.ContainsKey("rowSpacing"))
+                {
+                    a.RowSpacing = Number(o, "rowSpacing", a.Where, "the distance from one row to the next");
+                }
+            }
+
+            return a;
+        }
+
+        private static string Line(JsonObject o, string key, string where, string what)
+        {
+            string text = o.GetString(key)?.Trim();
+
+            if (string.IsNullOrEmpty(text))
+            {
+                throw new ArgumentException(where + " needs " + key + " (" + what + ").");
+            }
+
+            if (text.IndexOfAny(new[] { '\r', '\n' }) >= 0)
+            {
+                throw new ArgumentException(where + ": " + key + " is one line.");
+            }
+
+            return text;
+        }
+
+        private static double AsNumber(object value, string refusal)
+        {
+            double number;
+
+            if (value is double real)
+            {
+                number = real;
+            }
+            else if (value is long whole)
+            {
+                number = whole;
+            }
+            else if (value is int small)
+            {
+                number = small;
+            }
+            else
+            {
+                throw new ArgumentException(refusal);
+            }
+
+            if (double.IsNaN(number) || double.IsInfinity(number))
+            {
+                throw new ArgumentException(refusal);
+            }
+
+            return number;
+        }
+
+        private static double Number(JsonObject o, string key, string where, string what)
+        {
+            if (!o.ContainsKey(key))
+            {
+                throw new ArgumentException(where + " needs " + key + " (" + what + ").");
+            }
+
+            return AsNumber(o.Get(key), where + ": " + key + " is a number.");
+        }
+
+        private static GeoPoint2 Point(JsonObject o, string key, string where, string what)
+        {
+            if (!(o.Get(key) is JsonArray point))
+            {
+                throw new ArgumentException(where + " needs " + key + " (" + what + ") as [x, y].");
+            }
+
+            string bad = where + ": " + key + " is a point [x, y] of two numbers.";
+
+            if (point.Count != 2)
+            {
+                throw new ArgumentException(bad);
+            }
+
+            return new GeoPoint2(AsNumber(point[0], bad), AsNumber(point[1], bad));
+        }
+
+        /// <summary>The indexes of the entities a spec names, or null for "all".</summary>
+        private static List<int> Entities(JsonObject o, string key, string where)
+        {
+            object value = o.Get(key);
+
+            if (value is string word && string.Equals(word.Trim(), "all", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            string bad =
+                where
+                + " needs "
+                + key
+                + ", the entities it works on as a list of indexes into the entities of the block, in the order get_block lists them from 0, as [0, 2], or \"all\".";
+
+            if (!(value is JsonArray list) || list.Count == 0)
+            {
+                throw new ArgumentException(bad);
+            }
+
+            var indexes = new List<int>();
+
+            foreach (object item in list)
+            {
+                double number = AsNumber(item, bad);
+
+                if (number != Math.Floor(number) || number < 0.0 || number > int.MaxValue)
+                {
+                    throw new ArgumentException(bad);
+                }
+
+                indexes.Add((int)number);
+            }
+
+            return indexes;
+        }
+
+        private static SetSpec Set(JsonObject o, string key, string where)
+        {
+            if (!o.ContainsKey(key) || o.Get(key) == null)
+            {
+                return null;
+            }
+
+            string bad =
+                where
+                + ": "
+                + key
+                + " is {\"values\": [600, 700, 800]} or {\"minimum\": 600, \"maximum\": 1200, \"increment\": 100}.";
+
+            if (!(o.Get(key) is JsonObject set))
+            {
+                throw new ArgumentException(bad);
+            }
+
+            if (set.ContainsKey("values"))
+            {
+                if (!(set.Get("values") is JsonArray values) || values.Count == 0)
+                {
+                    throw new ArgumentException(bad);
+                }
+
+                return new SetSpec { Values = values.Select(v => AsNumber(v, bad)).ToList() };
+            }
+
+            if (!set.ContainsKey("minimum") || !set.ContainsKey("maximum") || !set.ContainsKey("increment"))
+            {
+                throw new ArgumentException(bad);
+            }
+
+            var made = new SetSpec
+            {
+                Minimum = AsNumber(set.Get("minimum"), bad),
+                Maximum = AsNumber(set.Get("maximum"), bad),
+                Increment = AsNumber(set.Get("increment"), bad),
+            };
+
+            if (made.Minimum < 0.0 || made.Maximum <= made.Minimum || made.Increment <= 0.0)
+            {
+                throw new ArgumentException(
+                    where + ": " + key + " needs a minimum of 0 or more, a maximum above it and an increment above 0."
+                );
+            }
+
+            return made;
+        }
+
+        // ---- checking the spec against itself and the block ----
+
+        private static void Check(Spec spec, int entityCount)
+        {
+            var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var properties = new List<string>();
+
+            foreach (ParameterSpec p in spec.Parameters)
+            {
+                var own = new List<string>();
+
+                if (p.Label != null)
+                {
+                    own.Add(p.Label);
+                }
+
+                if (p.SecondLabel != null)
+                {
+                    own.Add(p.SecondLabel);
+                }
+
+                foreach (string label in own)
+                {
+                    if (labels.TryGetValue(label, out string earlier))
+                    {
+                        throw new ArgumentException(
+                            p.Where + " is labelled " + label + ", as " + earlier + " is: every label is used once."
+                        );
+                    }
+
+                    labels[label] = p.Where;
+                }
+
+                if (p.Kind == ParameterKind.Point)
+                {
+                    properties.Add(p.Label + " X");
+                    properties.Add(p.Label + " Y");
+                }
+                else if (p.Kind != ParameterKind.Lookup)
+                {
+                    properties.AddRange(own);
+                }
+
+                CheckEntities(p.States?.SelectMany(s => s.Entities ?? new List<int>()), p.Where, entityCount);
+            }
+
+            foreach (
+                ParameterKind single in new[]
+                {
+                    ParameterKind.Visibility,
+                    ParameterKind.Alignment,
+                    ParameterKind.BasePoint,
+                }
+            )
+            {
+                if (spec.Parameters.Count(p => p.Kind == single) > 1)
+                {
+                    throw new ArgumentException(
+                        "A block takes one "
+                            + single.ToString().ToLowerInvariant()
+                            + " parameter, as the Block Editor gives it one, and the spec has more."
+                    );
+                }
+            }
+
+            if (spec.Parameters.Any(p => p.Kind == ParameterKind.Flip) && spec.Parameters.Count > 1)
+            {
+                throw new ArgumentException(
+                    "A flip parameter is the only parameter of its block: AutoCAD 2021 reads the flip back as 0 beside any other parameter, so a spec that has one more is refused."
+                );
+            }
+
+            foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind == ParameterKind.Lookup))
+            {
+                foreach (string input in p.Inputs)
+                {
+                    if (!properties.Contains(input, StringComparer.OrdinalIgnoreCase))
+                    {
+                        throw new ArgumentException(
+                            p.Where
+                                + " reads the property "
+                                + input
+                                + ", which no parameter of the spec gives"
+                                + (properties.Count == 0 ? "." : ": " + string.Join(", ", properties) + ".")
+                        );
+                    }
+                }
+
+                if (p.Inputs.Distinct(StringComparer.OrdinalIgnoreCase).Count() != p.Inputs.Count)
+                {
+                    throw new ArgumentException(p.Where + " reads a property twice: each input is listed once.");
+                }
+            }
+
+            foreach (ActionSpec a in spec.Actions)
+            {
+                ParameterSpec follows = spec.Parameters.FirstOrDefault(p =>
+                    string.Equals(p.Label, a.Parameter, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(p.SecondLabel, a.Parameter, StringComparison.OrdinalIgnoreCase)
+                    || (
+                        p.Kind == ParameterKind.Point
+                        && (
+                            string.Equals(p.Label + " X", a.Parameter, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(p.Label + " Y", a.Parameter, StringComparison.OrdinalIgnoreCase)
+                        )
+                    )
+                );
+
+                if (follows == null)
+                {
+                    throw new ArgumentException(
+                        a.Where
+                            + " follows a parameter the spec has not"
+                            + (labels.Count == 0 ? "." : ": the labels are " + string.Join(", ", labels.Keys) + ".")
+                    );
+                }
+
+                a.Parameter = follows.Label;
+                string takes = Takes(a.Kind, follows.Kind);
+
+                if (takes != null)
+                {
+                    throw new ArgumentException(a.Where + ": " + takes);
+                }
+
+                if (a.Kind == ActionKind.Array && follows.Kind == ParameterKind.Xy && !a.RowSpacing.HasValue)
+                {
+                    throw new ArgumentException(
+                        a.Where
+                            + " needs rowSpacing (the distance from one row to the next), as it follows an xy parameter."
+                    );
+                }
+
+                CheckEntities(a.Entities, a.Where, entityCount);
+            }
+
+            if (spec.Actions.Any(a => a.Kind == ActionKind.Flip) && spec.Actions.Any(a => a.Kind != ActionKind.Flip))
+            {
+                throw new ArgumentException(
+                    "A block of flip actions has no other action: AutoCAD 2021 stretched a flipped panel from where its last flip left it, so a spec that mixes them is refused."
+                );
+            }
+        }
+
+        /// <summary>Why an action cannot follow a kind of parameter; null where it can.</summary>
+        private static string Takes(ActionKind action, ParameterKind parameter)
+        {
+            switch (action)
+            {
+                case ActionKind.Move:
+                    return
+                        parameter == ParameterKind.Linear
+                        || parameter == ParameterKind.Xy
+                        || parameter == ParameterKind.Polar
+                        || parameter == ParameterKind.Point
+                        ? null
+                        : "a move follows a linear, xy, polar or point parameter.";
+                case ActionKind.Scale:
+                    return parameter == ParameterKind.Linear ? null : "a scale follows a linear parameter.";
+                case ActionKind.Stretch:
+                    return
+                        parameter == ParameterKind.Linear
+                        || parameter == ParameterKind.Xy
+                        || parameter == ParameterKind.Polar
+                        ? null
+                        : "a stretch follows a linear, xy or polar parameter.";
+                case ActionKind.PolarStretch:
+                    return parameter == ParameterKind.Polar ? null : "a polar stretch follows a polar parameter.";
+                case ActionKind.Array:
+                    return parameter == ParameterKind.Linear || parameter == ParameterKind.Xy
+                        ? null
+                        : "an array follows a linear or an xy parameter.";
+                case ActionKind.Rotate:
+                    return parameter == ParameterKind.Rotation ? null : "a rotate follows a rotation parameter.";
+                default:
+                    return parameter == ParameterKind.Flip ? null : "a flip follows a flip parameter.";
+            }
+        }
+
+        private static void CheckEntities(IEnumerable<int> indexes, string where, int count)
+        {
+            if (indexes == null)
+            {
+                return;
+            }
+
+            foreach (int index in indexes)
+            {
+                if (index >= count)
+                {
+                    throw new ArgumentException(
+                        where
+                            + " names the entity "
+                            + index.ToString(CultureInfo.InvariantCulture)
+                            + ", but the block has "
+                            + count.ToString(CultureInfo.InvariantCulture)
+                            + (count == 1 ? " entity" : " entities")
+                            + " (0 to "
+                            + (count - 1).ToString(CultureInfo.InvariantCulture)
+                            + ", as get_block lists them; attribute definitions are not counted)."
+                    );
+                }
+            }
+        }
+
+        // ---- writing ----
+
+        /// <summary>
+        /// Writes the spec into a copy of the block's entities in a small drawing of its own first, so that a refusal of the library
+        /// (a frame that holds no point of an entity, a value set that leaves out the block's own value) is told before the
+        /// drawing is touched: a drawing takes an edit that fails back whole, and inside a group the whole group. A block the
+        /// copy does not keep in order is written for real without it.
+        /// </summary>
+        private static void Rehearse(DxfDatabase database, DxfBlockTableRecord block, Spec spec)
+        {
+            var scratch = new DxfDatabase("AC1032");
+            var copy = new DxfBlockTableRecord { Name = block.Name, Origin = block.Origin };
+            scratch.BlockTable.Add(copy);
+            List<DxfEntity> content = block.Where(e => !e.IsErased).ToList();
+
+            try
+            {
+                database.WblockCloneObjects(content, copy);
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is InvalidOperationException
+                )
+            {
+                GeometryHelperLog.Debug(
+                    "CadDynamicBlockMaker: the block " + block.Name + " could not be rehearsed: " + exception.Message
+                );
+                return;
+            }
+
+            List<DxfEntity> copied = EntitiesOf(copy);
+            List<DxfEntity> own = EntitiesOf(block);
+
+            if (copied.Count != own.Count || copied.Where((e, i) => e.GetType() != own[i].GetType()).Any())
+            {
+                return;
+            }
+
+            Write(copy, spec, copied);
+        }
+
+        /// <summary>Takes every parameter and action out of a block, the lookups first, which the parameters they read cannot leave before.</summary>
+        private static void EraseAll(DxfBlockTableRecord block)
+        {
+            for (int guard = DxfBlockAuthoring.Elements(block).Count + 1; guard > 0; guard--)
+            {
+                List<DxfBlockElement> elements = DxfBlockAuthoring.Elements(block);
+
+                if (elements.Count == 0)
+                {
+                    return;
+                }
+
+                DxfBlockElement next = elements.FirstOrDefault(e => e.Kind == DxfBlockElementKind.Lookup)
+                    ?? elements.FirstOrDefault(e => e.Kind == DxfBlockElementKind.BlockTable)
+                    ?? elements.FirstOrDefault(e => e.IsParameter)
+                    ?? elements[0];
+                DxfDynamicBlockWriter.Erase(block, next.Node);
+            }
+
+            throw new InvalidOperationException(
+                "The parameters and actions of the block " + block.Name + " could not all be taken out."
+            );
+        }
+
+        private static void Write(DxfBlockTableRecord block, Spec spec, List<DxfEntity> entities)
+        {
+            double z = block.Origin.Z;
+            GeoPoint3 Three(GeoPoint2 p) => new GeoPoint3(p.X, p.Y, z);
+            var made = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            var inputs = new Dictionary<string, DxfBlockLookupInput>(StringComparer.OrdinalIgnoreCase);
+            Func<List<int>, List<DxfEntity>> pick = indexes =>
+                indexes == null ? entities : indexes.Select(i => entities[i]).ToList();
+
+            foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind != ParameterKind.Lookup))
+            {
+                Guarded(p.Where, () =>
+                {
+                    string empty = string.Empty;
+                    double length = (p.To - p.From).Length;
+                    double offset = -0.1 * length;
+
+                    switch (p.Kind)
+                    {
+                        case ParameterKind.Linear:
+                            DxfBlockLinearParameter linear = block.AddLinearParameter(
+                                p.Label,
+                                empty,
+                                Three(p.From),
+                                Three(p.To),
+                                offset,
+                                p.Set?.ToSet(false)
+                            );
+                            made[p.Label] = linear;
+                            inputs[p.Label] = DxfBlockLookupInput.Distance(linear);
+                            break;
+                        case ParameterKind.Polar:
+                            DxfBlockPolarParameter polar = block.AddPolarParameter(
+                                p.Label,
+                                empty,
+                                p.SecondLabel,
+                                empty,
+                                Three(p.From),
+                                Three(p.To),
+                                offset,
+                                p.Set?.ToSet(false),
+                                p.SecondSet?.ToSet(true)
+                            );
+                            made[p.Label] = polar;
+                            made[p.SecondLabel] = polar;
+                            inputs[p.Label] = DxfBlockLookupInput.Distance(polar);
+                            inputs[p.SecondLabel] = DxfBlockLookupInput.Angle(polar);
+                            break;
+                        case ParameterKind.Xy:
+                            DxfBlockXYParameter xy = block.AddXYParameter(
+                                p.Label,
+                                empty,
+                                p.SecondLabel,
+                                empty,
+                                Three(p.From),
+                                Three(p.To),
+                                p.Set?.ToSet(false),
+                                p.SecondSet?.ToSet(false)
+                            );
+                            made[p.Label] = xy;
+                            made[p.SecondLabel] = xy;
+                            inputs[p.Label] = DxfBlockLookupInput.X(xy);
+                            inputs[p.SecondLabel] = DxfBlockLookupInput.Y(xy);
+                            break;
+                        case ParameterKind.Point:
+                            DxfBlockPointParameter point = block.AddPointParameter(p.Label, empty, Three(p.From));
+                            made[p.Label] = point;
+                            inputs[p.Label + " X"] = DxfBlockLookupInput.X(point);
+                            inputs[p.Label + " Y"] = DxfBlockLookupInput.Y(point);
+                            break;
+                        case ParameterKind.Rotation:
+                            DxfBlockRotationParameter rotation = block.AddRotationParameter(
+                                p.Label,
+                                empty,
+                                Three(p.From),
+                                p.Radius,
+                                p.Angle * RadiansPerDegree,
+                                p.Set?.ToSet(true)
+                            );
+                            made[p.Label] = rotation;
+                            inputs[p.Label] = DxfBlockLookupInput.Angle(rotation);
+                            break;
+                        case ParameterKind.Flip:
+                            made[p.Label] = block.AddFlipParameter(p.Label, empty, Three(p.From), Three(p.To));
+                            break;
+                        case ParameterKind.Alignment:
+                            block.AddAlignmentParameter(Three(p.From), Three(p.To));
+                            break;
+                        case ParameterKind.BasePoint:
+                            block.AddBasePointParameter(Three(p.From));
+                            break;
+                        default:
+                            block.AddVisibilityParameter(
+                                p.Label,
+                                empty,
+                                Three(p.From),
+                                p.States.Select(s => new DxfBlockVisibilityState(s.Name, pick(s.Entities))).ToList()
+                            );
+                            break;
+                    }
+                });
+            }
+
+            foreach (ActionSpec a in spec.Actions)
+            {
+                Guarded(a.Where, () =>
+                {
+                    object parameter = made[a.Parameter];
+                    List<DxfEntity> chosen = pick(a.Entities);
+
+                    switch (a.Kind)
+                    {
+                        case ActionKind.Move:
+                            if (parameter is DxfBlockLinearParameter moveLinear)
+                            {
+                                block.AddMoveAction(moveLinear, chosen);
+                            }
+                            else if (parameter is DxfBlockXYParameter moveXy)
+                            {
+                                block.AddMoveAction(moveXy, chosen);
+                            }
+                            else if (parameter is DxfBlockPolarParameter movePolar)
+                            {
+                                block.AddMoveAction(movePolar, chosen);
+                            }
+                            else
+                            {
+                                block.AddMoveAction((DxfBlockPointParameter)parameter, chosen);
+                            }
+
+                            break;
+                        case ActionKind.Scale:
+                            block.AddScaleAction((DxfBlockLinearParameter)parameter, chosen);
+                            break;
+                        case ActionKind.Stretch:
+                            if (parameter is DxfBlockLinearParameter stretchLinear)
+                            {
+                                block.AddStretchAction(stretchLinear, a.Corner, a.Opposite, chosen);
+                            }
+                            else if (parameter is DxfBlockXYParameter stretchXy)
+                            {
+                                block.AddStretchAction(stretchXy, a.Corner, a.Opposite, chosen);
+                            }
+                            else
+                            {
+                                block.AddStretchAction((DxfBlockPolarParameter)parameter, a.Corner, a.Opposite, chosen);
+                            }
+
+                            break;
+                        case ActionKind.PolarStretch:
+                            block.AddPolarStretchAction(
+                                (DxfBlockPolarParameter)parameter,
+                                a.Corner,
+                                a.Opposite,
+                                chosen,
+                                Array.Empty<DxfEntity>()
+                            );
+                            break;
+                        case ActionKind.Array:
+                            if (parameter is DxfBlockLinearParameter arrayLinear)
+                            {
+                                block.AddArrayAction(arrayLinear, chosen, a.Spacing);
+                            }
+                            else
+                            {
+                                block.AddArrayAction(
+                                    (DxfBlockXYParameter)parameter,
+                                    chosen,
+                                    a.Spacing,
+                                    a.RowSpacing.Value
+                                );
+                            }
+
+                            break;
+                        case ActionKind.Rotate:
+                            block.AddRotateAction((DxfBlockRotationParameter)parameter, chosen);
+                            break;
+                        default:
+                            block.AddFlipAction((DxfBlockFlipParameter)parameter, chosen);
+                            break;
+                    }
+                });
+            }
+
+            foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind == ParameterKind.Lookup))
+            {
+                Guarded(p.Where, () =>
+                {
+                    List<DxfBlockLookupInput> columns = p.Inputs.Select(i => inputs[i]).ToList();
+                    List<DxfBlockLookupRow> rows = p
+                        .Rows.Select(r => new DxfBlockLookupRow(
+                            r.Label,
+                            r.Values.Select((v, i) => columns[i].IsAngle ? v * RadiansPerDegree : v).ToArray()
+                        ))
+                        .ToList();
+                    block.AddLookupParameter(p.Label, string.Empty, Three(p.From), columns, rows);
+                });
+            }
+        }
+
+        /// <summary>Runs one call of the library, whose refusal (an argument it cannot take, a combination AutoCAD 2021 worked out wrongly) becomes a sentence that names the parameter or action.</summary>
+        private static void Guarded(string where, Action call)
+        {
+            try
+            {
+                call();
+            }
+            catch (Exception exception)
+                when (exception is ArgumentException
+                    || exception is NotSupportedException
+                    || exception is InvalidOperationException
+                )
+            {
+                throw new InvalidOperationException(where + " is refused: " + exception.Message, exception);
+            }
+        }
+
+        /// <summary>Works out anew the anonymous blocks that INSERTs of a block already dynamic place, from the block as it is now; a block the library does not work out keeps them as they were.</summary>
+        private static void UpdateAnonymous(DxfBlockTableRecord block)
+        {
+            try
+            {
+                DxfDynamicBlockRepresentation.UpdateAnonymous(block);
+            }
+            catch (NotSupportedException exception)
+            {
+                GeometryHelperLog.Debug(
+                    "CadDynamicBlockMaker: the anonymous blocks of "
+                        + block.Name
+                        + " were left as they were: "
+                        + exception.Message
+                );
+            }
+        }
+    }
+}

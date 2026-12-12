@@ -3,6 +3,20 @@ using System.Text.Json.Serialization;
 
 namespace OpenCAD2D.Mcp
 {
+    /// <summary>What <c>define_dynamic_block</c> answers: the block made dynamic and the properties its block references show.</summary>
+    internal sealed class DynamicBlockMadeResult
+    {
+        /// <summary>Gets or sets the name of the block, as the drawing spells it.</summary>
+        public string Block { get; set; }
+
+        /// <summary>Gets or sets the names of the properties a block reference of the block shows, which <c>get_dynamic_properties</c> and <c>set_dynamic_property</c> go by, in the order of the parameters.</summary>
+        public IReadOnlyList<string> Properties { get; set; }
+
+        /// <summary>Gets or sets the parameters and actions of the block as <c>get_block</c> gives them; omitted attached to the app, which keeps the definition (<c>get_block</c> has none there either).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DynamicBlockRow Dynamic { get; set; }
+    }
+
     /// <summary>What <c>get_dynamic_properties</c> answers: the properties of an INSERT of a dynamic block, as the Custom group of Properties lists them.</summary>
     internal sealed class DynamicPropertiesResult
     {

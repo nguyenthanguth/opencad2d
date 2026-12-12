@@ -10,11 +10,81 @@ using OpenCAD2D.Remote;
 
 namespace OpenCAD2D.Mcp
 {
-    /// <summary>The tools of dynamic blocks in use: the properties of an INSERT of one, set to a value, and put back to the block's own.</summary>
+    /// <summary>The tools of dynamic blocks: one made from a plain block, and the properties of an INSERT of one, set to a value and put back to the block's own.</summary>
     internal sealed partial class DrawingTools
     {
         /// <summary>The word an app announces when it takes the <c>set_dynamic_property</c> and <c>reset_block</c> edits.</summary>
         private const string DynamicBlocksFeature = "dynamicBlocks";
+
+        /// <summary>The word an app announces when it takes the <c>make_dynamic</c> edit.</summary>
+        private const string MakeDynamicFeature = "makeDynamic";
+
+        [McpServerTool(
+            Name = "define_dynamic_block",
+            ReadOnly = false,
+            Destructive = true,
+            Idempotent = false,
+            OpenWorld = false
+        )]
+        [Description(
+            "Makes a block of the drawing dynamic from a list of parameters and a list of actions, as AutoCAD's Block Editor does by hand (BPARAMETER, BACTION, BVSTATE): the block, defined with define_block, gets its parameters, each an object kind, label and points, and the actions that follow them, each an object naming the parameter by its label and the entities it works on. Every block reference of the block already placed becomes dynamic, and so does each one placed later, with the properties get_dynamic_properties lists and set_dynamic_property sets. Millimetres and points [x, y] in the block's own coordinates, angles in degrees. A value set is {\"values\": [600, 700, 800]} or {\"minimum\": 600, \"maximum\": 1200, \"increment\": 100}. PARAMETERS (label is the name of the property): linear {kind, label, from, to, valueSet?} a distance from a base point to an end point; polar {kind, label, angleLabel, from, to, valueSet?, angleValueSet?} a distance and an angle; xy {kind, label, yLabel, from, to, valueSet?, yValueSet?} a distance along x and one along y; point {kind, label, at} a position, whose properties are the label with \" X\" and \" Y\" after it; rotation {kind, label, at, radius, angle?, valueSet?} an angle about at, its grip radius away, angle the block's own (0); flip {kind, label, from, to} a mirror about the line, which must be the only parameter of the block; alignment {kind, at, to} and basePoint {kind, at}, which give no property; visibility {kind, label, at, states: [{name, entities}]} the entities each state shows, the first state the one the block is kept in; lookup {kind, label, at, inputs: [labels of the properties it reads], rows: [{label, values}]} named sizes, a value for each input in a row, an angle in degrees, its lookup action part of it. ACTIONS {kind, parameter, entities, ...}: move (of a linear, xy, polar or point parameter), scale (linear), stretch (linear, xy or polar, with frame [x1, y1, x2, y2], a rectangle in the block's coordinates: the points of the entities inside it move, so an entity across it stretches), polarStretch (polar, with frame), array (linear, with spacing; xy, with spacing along x and rowSpacing), rotate (rotation), flip (flip). entities are indexes into the entities of the block from 0, in the order get_block lists them (attribute definitions are not counted), as [0, 2], or \"all\". A door whose Width takes 600 to 1 200 in steps of 100, its right edge, bottom and top (entities 0, 1 and 2) stretching with it: parameters [{\"kind\": \"linear\", \"label\": \"Width\", \"from\": [0, 0], \"to\": [900, 0], \"valueSet\": {\"minimum\": 600, \"maximum\": 1200, \"increment\": 100}}], actions [{\"kind\": \"stretch\", \"parameter\": \"Width\", \"entities\": [0, 1, 2], \"frame\": [850, -10, 950, 60]}]. The answer is the properties the block references show and, on a drawing file, the block as get_block describes it (its parameters and actions in order). Refused, with nothing changed: a block the drawing has not, a layout, an anonymous block, an external reference, a drawing older than AutoCAD 2010, the Block Editor open in the app, a block that is dynamic already unless replace is true (then its parameters and actions are taken out and these put in their place, the block references worked out again), a kind or a label missing, a label used twice, an action naming a parameter the spec has not or one it cannot follow (a rotate of a linear parameter), an entity index the block has not, a frame that is not a rectangle (a polygon frame is not written), a lookup reading a property no parameter gives, a stretch frame that holds no point of an entity it stretches, a value set that leaves out the block's own value, and the limits of AutoCAD's evaluation of such a block (a flip parameter beside another parameter, a flip action beside any other action, a rotate or scale of an entity a stretch or move holds). One undo step."
+        )]
+        public DynamicBlockMadeResult DefineDynamicBlock(
+            [Description(
+                "The name of a block of the drawing (list_blocks), a plain one or with replace a dynamic one."
+            )]
+                string block,
+            [Description(
+                "The parameters, a list of objects {kind, label, ...} as the description sets out: linear, polar, xy, point, rotation, flip, alignment, basePoint, visibility or lookup."
+            )]
+                System.Text.Json.Nodes.JsonObject[] parameters,
+            [Description(
+                "The actions, a list of objects {kind, parameter, entities, ...}: move, scale, stretch, polarStretch, array, rotate or flip; none for a block of visibility and lookup parameters alone."
+            )]
+                System.Text.Json.Nodes.JsonObject[] actions = null,
+            [Description(
+                "True to take the parameters and actions of a block that is dynamic already out and put these in their place; false refuses such a block."
+            )]
+                bool replace = false
+        ) => _session.Run("define_dynamic_block", true, drawing =>
+            {
+                string label = RecordName(block, "block");
+
+                if (parameters == null || parameters.Length == 0 || parameters.Any(p => p == null))
+                {
+                    throw new ArgumentException(
+                        "Give the parameters of the block as a list of objects {kind, label, ...}: the description of define_dynamic_block sets them out."
+                    );
+                }
+
+                if (actions != null && actions.Any(a => a == null))
+                {
+                    throw new ArgumentException("An action is an object {kind, parameter, entities, ...}, not null.");
+                }
+
+                string spec =
+                    "{\"parameters\": ["
+                    + string.Join(", ", parameters.Select(p => p.ToJsonString()))
+                    + "], \"actions\": ["
+                    + string.Join(
+                        ", ",
+                        (actions ?? new System.Text.Json.Nodes.JsonObject[0]).Select(a => a.ToJsonString())
+                    )
+                    + "]}";
+                IReadOnlyList<string> properties = MakeDynamic(
+                    drawing,
+                    "make_dynamic",
+                    new CadMakeArgs().Set("block", label).Set("spec", spec).Set("replace", replace),
+                    MakeDynamicFeature
+                );
+                DxfBlockTableRecord made = drawing.BlockPage(label, 0, 0)?.Block;
+                return new DynamicBlockMadeResult
+                {
+                    Block = made?.Name ?? label,
+                    Properties = properties,
+                    Dynamic = made == null ? null : DynamicRow(made),
+                };
+            });
 
         [McpServerTool(
             Name = "get_dynamic_properties",
@@ -197,14 +267,21 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>Makes an edit of dynamic blocks in the drawing, or in the app, which an app of an older version cannot do.</summary>
-        private static IReadOnlyList<string> MakeDynamic(IDrawingBackend drawing, string what, CadMakeArgs args)
+        private static IReadOnlyList<string> MakeDynamic(
+            IDrawingBackend drawing,
+            string what,
+            CadMakeArgs args,
+            string feature = DynamicBlocksFeature
+        )
         {
             IDrawingEditing editing = Editing(drawing);
 
-            if (drawing is RemoteBackend && !editing.MakesInApp(DynamicBlocksFeature))
+            if (drawing is RemoteBackend && !editing.MakesInApp(feature))
             {
                 throw new InvalidOperationException(
-                    "The app is of a version that does not change dynamic blocks: update OpenCAD2D, or work on the drawing as a file."
+                    "The app is of a version that does not "
+                        + (feature == MakeDynamicFeature ? "make blocks dynamic" : "change dynamic blocks")
+                        + ": update OpenCAD2D, or work on the drawing as a file."
                 );
             }
 

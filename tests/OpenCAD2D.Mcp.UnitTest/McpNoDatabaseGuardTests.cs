@@ -323,6 +323,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["redo"] = 92,
                 // Destructive edits run after reads/adds
                 ["define_block"] = 600,
+                ["define_dynamic_block"] = 606,
                 ["match_properties"] = 601,
                 ["offset"] = 602,
                 ["lengthen"] = 603,
@@ -633,6 +634,13 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("base_point", new[] { 120.0, 0.0 }),
                         ("handles", new[] { line3 }),
                         ("source", "keep"),
+                    },
+                ["define_dynamic_block"] = () =>
+                    new (string, object)[]
+                    {
+                        ("block", "NEWBLK"),
+                        ("parameters", JsonNode.Parse("[{\"kind\": \"point\", \"label\": \"Tag\", \"at\": [120, 0]}]")),
+                        ("actions", JsonNode.Parse("[]")),
                     },
                 ["insert_block_with_attributes"] = () =>
                     new (string, object)[]
