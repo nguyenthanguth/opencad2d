@@ -11,7 +11,7 @@ namespace OpenCAD2D.Mcp
     {
         [McpServerTool(Name = "get_block", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "The definition of a block: its base point, units, whether it can be exploded, its attribute definitions (tag, prompt, default text, flags) and the entities it holds, as query_entities describes them (with no handle: the parts of a definition are not entities of the drawing). Take a name from list_blocks. The entities are paged."
+            "The definition of a block: its base point, units, whether it can be exploded, its attribute definitions (tag, prompt, default text, flags), for a dynamic block a dynamic section (its parameters with their kind, name, property labels, base and end points, value sets, visibility states and lookup rows, and its actions with their kind, name, the parameter each follows and how many entities each works on; absent for a block that is not dynamic) and the entities it holds, as query_entities describes them (with no handle: the parts of a definition are not entities of the drawing). Take a name from list_blocks. The entities are paged."
         )]
         public BlockDetail GetBlock(
             [Description("The name of the block, either case.")] string name,
@@ -34,6 +34,7 @@ namespace OpenCAD2D.Mcp
                     Units = block.Units.ToString(),
                     Explodable = block.Explodable,
                     AttributeDefinitions = slice.Definitions.Select(DefinitionRow).ToList(),
+                    Dynamic = DynamicRow(block),
                     Total = slice.Total,
                     Page = page,
                     PageSize = page_size,

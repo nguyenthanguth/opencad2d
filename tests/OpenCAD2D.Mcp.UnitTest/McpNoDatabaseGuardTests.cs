@@ -42,6 +42,9 @@ namespace OpenCAD2D.Mcp.UnitTest
         >(StringComparer.Ordinal)
         {
             ["app_screenshot"] = "The headless test app has no window or canvas.",
+            ["get_dynamic_properties"] = "The block reference of the guard's drawing places a plain block.",
+            ["reset_block"] = "The block reference of the guard's drawing places a plain block.",
+            ["set_dynamic_property"] = "The block reference of the guard's drawing places a plain block.",
         };
 
         // Tools that legitimately take no arguments when called by the guard; every other listed tool must appear in the
@@ -549,6 +552,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["get_attributes"] = () => new (string, object)[] { ("handle", insert) },
                 ["get_block"] = () => new (string, object)[] { ("name", "PART") },
                 ["get_dimensions"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
+                ["get_dynamic_properties"] = () => new (string, object)[] { ("handle", insert) },
                 ["get_entity"] = () => new (string, object)[] { ("handle", viewport) },
                 ["get_texts"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["get_variables"] = () => new (string, object)[] { ("names", new[] { "CLAYER", "LTSCALE" }) },
@@ -636,6 +640,9 @@ namespace OpenCAD2D.Mcp.UnitTest
                         ("values", new Dictionary<string, string> { ["ID"] = "P2" }),
                     },
                 ["set_attribute"] = () => new (string, object)[] { ("handle", insert), ("tag", "ID"), ("value", "P3") },
+                ["reset_block"] = () => new (string, object)[] { ("handles", new[] { insert }) },
+                ["set_dynamic_property"] = () =>
+                    new (string, object)[] { ("handles", new[] { insert }), ("name", "Width"), ("value", "1") },
                 ["set_variable"] = () => new (string, object)[] { ("name", "LTSCALE"), ("value", 1.0) },
 
                 // Edit / Modify / Annotate / Plan / Command / Undo / Snapshot / Document lifecycle
