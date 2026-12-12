@@ -3906,6 +3906,9 @@ namespace OpenCAD2D
                 return;
             }
 
+            // The point the paper-orientation untwist turns about: the INSERT's own, or its context's where it stands at that.
+            GeoPoint3 turnPoint = reference.Position;
+
             // An INSERT of an annotative block that stands in the space is drawn at the scale of the space: its block, and its
             // attributes out from its point, multiplied by the default's scale over that one.
             double scaled = 1.0;
@@ -3942,10 +3945,11 @@ namespace OpenCAD2D
                         _annotationScale,
                         _allVisible,
                         out GeoTransform3 ctxTransform,
-                        out _
+                        out GeoPoint3 contextPosition
                     )
                 )
                 {
+                    turnPoint = contextPosition;
                     own = new Affine2(
                         ctxTransform[0, 0],
                         ctxTransform[1, 0],
@@ -3994,11 +3998,10 @@ namespace OpenCAD2D
 
             if (!read && ShouldMatchPaperOrientation(reference, frame))
             {
-                GeoPoint3 pos = reference.Position;
                 Affine2 untwist = Affine2
-                    .Translation(-pos.X, -pos.Y)
+                    .Translation(-turnPoint.X, -turnPoint.Y)
                     .Then(Affine2.ScaleRotate(1.0, 1.0, -_viewportTwist))
-                    .Then(Affine2.Translation(pos.X, pos.Y));
+                    .Then(Affine2.Translation(turnPoint.X, turnPoint.Y));
                 own = own.Then(untwist);
                 paperUntwist = untwist;
             }

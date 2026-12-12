@@ -995,5 +995,102 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(88.0, drawnAttr50.Y, 6);
             Assert.Equal(attrib.Height, drawnAttr50.Height, 6);
         }
+
+        [Fact]
+        public void Round4_PaperOrientationBlockAtItsOwnContextPoint_TurnsAboutThatPoint()
+        {
+            CadDocument docA = MetricDrawing();
+            DxfDatabase dbA = docA.Database;
+            dbA.Cannoscale = "1:50";
+
+            // An annotative block that matches the paper (AcadAnnoPO), with a line 10 long and an attribute at (10, 0).
+            var block = new DxfBlockTableRecord { Name = "R4_PO_BLK", Units = dbA.Insunits };
+            dbA.BlockTable.Add(block);
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            block.AppendEntity(
+                new DxfAttributeDefinition
+                {
+                    Tag = "TAG",
+                    Prompt = "VAL",
+                    TextString = "VAL",
+                    Position = new GeoPoint3(10, 0, 0),
+                    Height = 2.5,
+                }
+            );
+            block.Annotative = DxfAnnotativeStates.True;
+            block.XData = new[] { new DxfTypedValue(1001, "AcadAnnoPO"), new DxfTypedValue(1070, "1") };
+
+            // The INSERT stands at (0, 0); its 1:100 context places it at (300, 200).
+            Run(Session(docA), "-INSERT", "R4_PO_BLK", P(0, 0), "1", "1", "0", "VAL");
+            DxfBlockReference insert = dbA.ModelSpace.OfType<DxfBlockReference>().Single();
+            insert.AddContext(Scale(docA, "1:100"));
+            string dxf = PatchDxfObjectGroups(
+                dbA.ToText(),
+                ContextHandleFor(dbA, insert, "1:100"),
+                "AcDbAnnotScaleObjectContextData",
+                (10, "300"),
+                (20, "200")
+            );
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(dxf), "r4.dxf");
+            DxfBlockReference reloaded = document.Database.ModelSpace.OfType<DxfBlockReference>().Single();
+            Assert.Equal(DxfPaperOrientationStates.True, reloaded.PaperOrientation);
+
+            CadSpace paper = document.Spaces.First(s => !s.IsModel);
+            var viewport = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(150, 100, 0),
+                Width = 200.0,
+                Height = 150.0,
+            };
+            paper.Block.AppendEntity(viewport);
+            viewport.ViewCenter = new GeoPoint2(0, 0);
+            viewport.ViewHeight = 15000.0;
+            viewport.On = true;
+
+            (DisplayPolyline2 line, DisplayText2 attribute, double twist) Draw(double degrees)
+            {
+                viewport.TwistAngle = degrees * Math.PI / 180.0;
+                var builder = new DisplayBuilder(document.Database, document);
+                builder.Build(document.Database.ModelSpace, true);
+                DisplayViewport2 drawn = builder
+                    .Build(paper.Block, false)
+                    .Items.OfType<DisplayViewport2>()
+                    .Single(v => v.Handle == viewport.Handle);
+                return (
+                    drawn.Model.Items.OfType<DisplayPolyline2>().Single(l => l.Handle == reloaded.Handle),
+                    drawn
+                        .Model.Items.OfType<DisplayText2>()
+                        .Single(t => t.Handle == reloaded.Handle && t.Text == "VAL"),
+                    drawn.Twist
+                );
+            }
+
+            // Not twisted: the line is the 1:100 one, 1000 long from the context point.
+            (DisplayPolyline2 flatLine, DisplayText2 flatAttribute, _) = Draw(0.0);
+            Assert.Equal(300.0, flatLine.Xy[0], 6);
+            Assert.Equal(200.0, flatLine.Xy[1], 6);
+            Assert.Equal(1300.0, flatLine.Xy[2], 6);
+            Assert.Equal(200.0, flatLine.Xy[3], 6);
+
+            // Twisted 45 degrees: the block turns back about its own point at (300, 200), so its start stays there and the
+            // line (horizontal on paper, net rotation 0) turns by -45 degrees; it does not swing about (0, 0).
+            (DisplayPolyline2 line, DisplayText2 attribute, double twist) = Draw(45.0);
+            double back = -45.0 * Math.PI / 180.0;
+            double cos = Math.Cos(back);
+            double sin = Math.Sin(back);
+            Assert.Equal(300.0, line.Xy[0], 6);
+            Assert.Equal(200.0, line.Xy[1], 6);
+            Assert.Equal(300.0 + 1000.0 * cos, line.Xy[2], 6);
+            Assert.Equal(200.0 + 1000.0 * sin, line.Xy[3], 6);
+            double drawnAngle = Math.Atan2(line.Xy[3] - line.Xy[1], line.Xy[2] - line.Xy[0]);
+            Assert.Equal(back, drawnAngle, 6);
+            Assert.Equal(0.0, drawnAngle + twist, 6);
+
+            // Its attribute turns about the same point.
+            double ax = flatAttribute.X - 300.0;
+            double ay = flatAttribute.Y - 200.0;
+            Assert.Equal(300.0 + ax * cos - ay * sin, attribute.X, 6);
+            Assert.Equal(200.0 + ax * sin + ay * cos, attribute.Y, 6);
+        }
     }
 }

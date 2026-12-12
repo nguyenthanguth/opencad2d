@@ -727,7 +727,9 @@ namespace OpenCAD2D.UnitTest
 
             // An annotative block with Orient=Yes whose ATTRIB carries its own AcadAnnoPO: both are counter-rotated, so a viewport
             // twist of 45 degrees must be taken out once, not twice (the attribute, drawn from a copy at the 1:100 context, has no
-            // owner to ask).
+            // owner to ask). A pin of that behaviour, not a regression test of the ATTRIB reading its own flag: the case
+            // that was red before that is the ATTRIB with its own AcadAnnoPO in a block that is not oriented, in
+            // Row16_PaperOrientationObjectsInTwistedViewport_MatchLayoutOrientation.
             var block = new DxfBlockTableRecord
             {
                 Name = "ABLK_BOTH_PO",
