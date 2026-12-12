@@ -13,29 +13,6 @@ namespace OpenCAD2D
     /// </summary>
     internal static class DynamicBlockDrawings
     {
-        private static DxfLine Line(double x1, double y1, double x2, double y2) =>
-            new DxfLine(new GeoPoint3(x1, y1, 0), new GeoPoint3(x2, y2, 0));
-
-        private static DxfBlockTableRecord Block(DxfDatabase database, string name, params DxfEntity[] entities)
-        {
-            var block = new DxfBlockTableRecord { Name = name, Origin = new GeoPoint3(0, 0, 0) };
-            database.BlockTable.Add(block);
-
-            foreach (DxfEntity entity in entities)
-            {
-                block.AppendEntity(entity);
-            }
-
-            return block;
-        }
-
-        private static string InsertAtOrigin(DxfDatabase database, DxfBlockTableRecord block)
-        {
-            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
-            database.ModelSpace.AppendEntity(insert);
-            return insert.Handle;
-        }
-
         /// <summary>
         /// DOOR, a frame 900 by 50 (a right edge from (900, 0) to (900, 50), a bottom, a top and a left edge) whose linear
         /// parameter Width, from (0, 0) to (900, 0), takes 600 to 1 200 in steps of 100 and is followed by a stretch of the right
@@ -44,8 +21,8 @@ namespace OpenCAD2D
         public static DxfDatabase Door(out string insert)
         {
             var database = new DxfDatabase("AC1032");
-            DxfLine[] lines = { Line(900, 0, 900, 50), Line(0, 0, 900, 0), Line(0, 50, 900, 50), Line(0, 50, 0, 0) };
-            DxfBlockTableRecord block = Block(database, "DOOR", lines);
+            DxfLine[] lines = PlainBlockDrawings.DoorLines();
+            DxfBlockTableRecord block = PlainBlockDrawings.AddBlock(database, "DOOR", lines);
             DxfBlockLinearParameter width = block.AddLinearParameter(
                 "Width",
                 "Door width",
@@ -55,7 +32,7 @@ namespace OpenCAD2D
                 DxfBlockParameterValueSet.Increments(600, 1200, 100)
             );
             block.AddStretchAction(width, new GeoPoint2(850, -10), new GeoPoint2(950, 60), lines.Take(3));
-            insert = InsertAtOrigin(database, block);
+            insert = PlainBlockDrawings.InsertAtOrigin(database, block);
             return database;
         }
 
@@ -63,8 +40,8 @@ namespace OpenCAD2D
         public static DxfDatabase Sign(out string insert, DxfDatabase into = null)
         {
             DxfDatabase database = into ?? new DxfDatabase("AC1032");
-            DxfLine[] lines = { Line(0, 0, 40, 0), Line(0, 0, 40, 40), Line(10, 20, 20, 10) };
-            DxfBlockTableRecord block = Block(database, "SIGN", lines);
+            DxfLine[] lines = PlainBlockDrawings.SignLines();
+            DxfBlockTableRecord block = PlainBlockDrawings.AddBlock(database, "SIGN", lines);
             block.AddVisibilityParameter(
                 "Visibility1",
                 "What the sign shows",
@@ -75,7 +52,7 @@ namespace OpenCAD2D
                     new DxfBlockVisibilityState("Tick", new DxfEntity[] { lines[2] }),
                 }
             );
-            insert = InsertAtOrigin(database, block);
+            insert = PlainBlockDrawings.InsertAtOrigin(database, block);
             return database;
         }
 
@@ -83,8 +60,8 @@ namespace OpenCAD2D
         public static DxfDatabase Needle(out string insert, DxfDatabase into = null)
         {
             DxfDatabase database = into ?? new DxfDatabase("AC1032");
-            DxfLine line = Line(50, 25, 80, 25);
-            DxfBlockTableRecord block = Block(database, "NEEDLE", line);
+            DxfLine line = PlainBlockDrawings.NeedleLine();
+            DxfBlockTableRecord block = PlainBlockDrawings.AddBlock(database, "NEEDLE", line);
             DxfBlockRotationParameter angle = block.AddRotationParameter(
                 "Angle1",
                 "Turn of the needle",
@@ -93,7 +70,7 @@ namespace OpenCAD2D
                 0
             );
             block.AddRotateAction(angle, new[] { line });
-            insert = InsertAtOrigin(database, block);
+            insert = PlainBlockDrawings.InsertAtOrigin(database, block);
             return database;
         }
 
@@ -104,8 +81,8 @@ namespace OpenCAD2D
         public static DxfDatabase Panel(out string insert)
         {
             var database = new DxfDatabase("AC1032");
-            DxfLine[] lines = { Line(100, 0, 100, 50), Line(0, 0, 100, 0), Line(0, 50, 100, 50), Line(0, 50, 0, 0) };
-            DxfBlockTableRecord block = Block(database, "PANEL", lines);
+            DxfLine[] lines = PlainBlockDrawings.PanelLines();
+            DxfBlockTableRecord block = PlainBlockDrawings.AddBlock(database, "PANEL", lines);
             DxfBlockLinearParameter width = block.AddLinearParameter(
                 "Width",
                 "w",
@@ -141,7 +118,7 @@ namespace OpenCAD2D
                 new[] { DxfBlockLookupInput.Distance(width), DxfBlockLookupInput.Distance(height) },
                 new[] { new DxfBlockLookupRow("Small", 100, 50), new DxfBlockLookupRow("Large", 200, 80) }
             );
-            insert = InsertAtOrigin(database, block);
+            insert = PlainBlockDrawings.InsertAtOrigin(database, block);
             return database;
         }
 

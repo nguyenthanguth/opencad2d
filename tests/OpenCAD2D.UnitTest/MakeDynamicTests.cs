@@ -456,6 +456,168 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ReplacingEveryParameter_GivesTheInsertTheNewParametersOwnValueNotTheOldOnes()
+        {
+            CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out string handle), "door.dxf");
+            Make(document, "DOOR", PlainBlockDrawings.DoorSpec);
+            Set(document, handle, "Width", "1000");
+
+            Make(
+                document,
+                "DOOR",
+                "{'parameters': [{'kind': 'linear', 'label': 'Height', 'from': [0, 0], 'to': [0, 50]}],"
+                    + " 'actions': [{'kind': 'stretch', 'parameter': 'Height', 'entities': [2], 'frame': [-10, 40, 910, 60]}]}",
+                replace: true
+            );
+
+            Assert.Equal(50.0, (double)ValueOf(document, handle, "Height"), 9);
+            Assert.True(HasLine(Insert(document, handle), 0, 50, 900, 50));
+            Assert.False(HasLine(Insert(document, handle), 0, 1000, 900, 1000));
+        }
+
+        [Fact]
+        public void ALookupThatReadsAVisibilityParameter_IsRefusedInWords()
+        {
+            CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out _), "door.dxf");
+
+            ArgumentException refused = Assert.Throws<ArgumentException>(() =>
+                Make(
+                    document,
+                    "DOOR",
+                    "{'parameters': [{'kind': 'visibility', 'label': 'Vis', 'at': [0, 0], 'states': [{'name': 'A', 'entities': [0]}]},"
+                        + " {'kind': 'lookup', 'label': 'Size', 'at': [0, 0], 'inputs': ['Vis'], 'rows': [{'label': 'A', 'values': [1]}]}]}"
+                )
+            );
+
+            Assert.Equal(
+                "Parameter 2 (Size) reads Vis, a visibility parameter: a lookup reads distances, angles and positions.",
+                refused.Message
+            );
+            AssertNothingChanged(document, "DOOR");
+        }
+
+        [Fact]
+        public void ARefusalOfTheLibrary_NamesTheEntityByItsIndexAndLeavesTheNetSuffixesOut()
+        {
+            CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out _), "door.dxf");
+
+            InvalidOperationException frame = Assert.Throws<InvalidOperationException>(() =>
+                Make(
+                    document,
+                    "DOOR",
+                    "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [900, 0]}],"
+                        + " 'actions': [{'kind': 'stretch', 'parameter': 'W', 'entities': [3], 'frame': [850, -10, 950, 60]}]}"
+                )
+            );
+            InvalidOperationException radius = Assert.Throws<InvalidOperationException>(() =>
+                Make(
+                    document,
+                    "DOOR",
+                    "{'parameters': [{'kind': 'rotation', 'label': 'A', 'at': [0, 0], 'radius': 0}]}"
+                )
+            );
+
+            Assert.Equal(
+                "Action 1 (stretch of W) is refused: The entity 3 has no point in the stretch frame, so nothing of it would move.",
+                frame.Message
+            );
+            Assert.Equal(
+                "Parameter 1 (A) is refused: The radius of a rotation parameter is a finite number above the point tolerance.",
+                radius.Message
+            );
+            AssertNothingChanged(document, "DOOR");
+        }
+
+        [Fact]
+        public void AnOpenRefEdit_RefusesWithTheWordsOfBedit()
+        {
+            DxfDatabase database = PlainBlockDrawings.Door(out string handle);
+            CadDocument document = CadDocument.From(database, "door.dxf");
+            Assert.True(document.OpenRefEdit(new[] { handle }, null).Succeeded);
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+                Make(document, "DOOR", PlainBlockDrawings.DoorSpec)
+            );
+
+            Assert.Equal(document.RefEdit.NotAllowedFor("BEDIT"), refused.Message);
+            Assert.False(document.Database.BlockTable["DOOR"].IsDynamicBlock);
+        }
+
+        [Fact]
+        public void ABlockOfAnExternalReference_IsRefusedInWords()
+        {
+            string text = PlainBlockDrawings
+                .Door(out _)
+                .ToText()
+                .Replace("\n  2\nDOOR\n", "\n  2\nxref|DOOR\n")
+                .Replace("\n  3\nDOOR\n", "\n  3\nxref|DOOR\n");
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(text), "xref.dxf");
+            Assert.True(document.Database.BlockTable["xref|DOOR"].IsDependent);
+
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() =>
+                Make(document, "xref|DOOR", PlainBlockDrawings.DoorSpec)
+            );
+
+            Assert.Contains("xref|DOOR cannot be made dynamic", refused.Message);
+            Assert.Contains("external reference", refused.Message);
+            Assert.False(document.Database.BlockTable["xref|DOOR"].IsDynamicBlock);
+        }
+
+        [Fact]
+        public void TheXAndYOfAPointParameter_CountInTheLabelsUsedOnce()
+        {
+            CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out _), "door.dxf");
+
+            ArgumentException refused = Assert.Throws<ArgumentException>(() =>
+                Make(
+                    document,
+                    "DOOR",
+                    "{'parameters': [{'kind': 'point', 'label': 'Tag', 'at': [0, 0]},"
+                        + " {'kind': 'linear', 'label': 'tag x', 'from': [0, 0], 'to': [9, 0]}]}"
+                )
+            );
+
+            Assert.Contains("every label is used once", refused.Message);
+            Assert.Contains("Tag X", refused.Message);
+            AssertNothingChanged(document, "DOOR");
+        }
+
+        [Theory]
+        [InlineData(
+            "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}], 'actions': 5}",
+            "actions is a list of objects"
+        )]
+        [InlineData(
+            "{'parameters': {'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}}",
+            "parameters is a list of objects"
+        )]
+        [InlineData(
+            "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0], 'valueset': {'values': [9]}}]}",
+            "Parameter 1 (W) has the unknown key valueset"
+        )]
+        [InlineData(
+            "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}], 'actions': [{'kind': 'move', 'parameter': 'W', 'entities': [0], 'frame': [0, 0, 1, 1]}]}",
+            "has the unknown key frame"
+        )]
+        [InlineData(
+            "{'paramters': [], 'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}]}",
+            "The spec has the unknown key paramters"
+        )]
+        [InlineData(
+            "{'parameters': [{'kind': 'linear', 'label': 'W', 'from': [0, 0], 'to': [9, 0]}], 'actions': [{'kind': 'stretch', 'parameter': 'W', 'entities': [0], 'frame': 'big'}]}",
+            "frame"
+        )]
+        public void AMemberOfTheWrongTypeOrAnUnknownKey_IsRefusedInWordsAndNothingIsDropped(string spec, string words)
+        {
+            CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out _), "door.dxf");
+
+            ArgumentException refused = Assert.Throws<ArgumentException>(() => Make(document, "DOOR", spec));
+
+            Assert.Contains(words, refused.Message);
+            AssertNothingChanged(document, "DOOR");
+        }
+
+        [Fact]
         public void ADrawingOlderThanR2010_RefusesInWordsAndChangesNothing()
         {
             CadDocument document = CadDocument.From(PlainBlockDrawings.Door(out _, "AC1015"), "old.dxf");

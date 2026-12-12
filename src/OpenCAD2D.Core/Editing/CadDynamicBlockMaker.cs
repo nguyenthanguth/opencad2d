@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -134,8 +135,17 @@ namespace OpenCAD2D
             DxfBlockTableRecord block = Eligible(document, blockName, replace);
             List<DxfEntity> entities = EntitiesOf(block);
             Check(spec, entities.Count);
-            Rehearse(database, block, spec);
             string name = block.Name;
+
+            if (!Rehearse(database, block, spec) && document.IsInGroup)
+            {
+                throw new InvalidOperationException(
+                    "The block "
+                        + name
+                        + " cannot be tried out beforehand, and a refusal part way inside the open group of a command or a plan would take the whole group back: make it dynamic outside the group."
+                );
+            }
+
             CadEditResult result = document.ApplyEdit(
                 Step,
                 new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name) },
@@ -200,6 +210,7 @@ namespace OpenCAD2D
                 block.IsLayout
                 || block.IsAnonymous
                 || block.IsFromExternalReference
+                || block.IsDependent
                 || block.Name.StartsWith("*", StringComparison.Ordinal)
             )
             {
@@ -219,12 +230,19 @@ namespace OpenCAD2D
                 );
             }
 
+            if (document.RefEdit != null)
+            {
+                throw new InvalidOperationException(document.RefEdit.NotAllowedFor("BEDIT"));
+            }
+
             if (string.CompareOrdinal(database.Version ?? string.Empty, "AC1024") < 0)
             {
                 throw new InvalidOperationException(
-                    "The drawing is of the version "
-                        + database.Version
-                        + ", older than AutoCAD 2010: dynamic blocks need a drawing of R2010 (AC1024) or later, so save it as one first."
+                    (
+                        string.IsNullOrEmpty(database.Version)
+                            ? "The drawing has no file version, so it is not known to be AutoCAD 2010 or later"
+                            : "The drawing is of the version " + database.Version + ", older than AutoCAD 2010"
+                    ) + ": dynamic blocks need a drawing of R2010 (AC1024) or later, so save it as one first."
                 );
             }
 
@@ -270,8 +288,9 @@ namespace OpenCAD2D
             }
 
             var spec = new Spec();
-            JsonArray parameters = top.GetArray("parameters");
-            JsonArray actions = top.GetArray("actions");
+            CheckKeys(top, "The spec", "parameters", "actions");
+            JsonArray parameters = ListOf(top, "parameters", "The spec", "objects {kind, label, ...}");
+            JsonArray actions = ListOf(top, "actions", "The spec", "objects {kind, parameter, entities, ...}");
 
             if (parameters.Count == 0)
             {
@@ -301,6 +320,39 @@ namespace OpenCAD2D
             }
 
             return spec;
+        }
+
+        /// <summary>Refuses a member the object does not take, by its name: a misspelt key is not dropped silently.</summary>
+        private static void CheckKeys(JsonObject o, string where, params string[] allowed)
+        {
+            foreach (KeyValuePair<string, object> member in o.Members)
+            {
+                if (Array.IndexOf(allowed, member.Key) < 0)
+                {
+                    throw new ArgumentException(
+                        where
+                            + " has the unknown key "
+                            + member.Key
+                            + ": it takes "
+                            + string.Join(", ", allowed)
+                            + " (the keys are case-sensitive)."
+                    );
+                }
+            }
+        }
+
+        /// <summary>A member that is a list; an empty one where it is left out or null, refused where it is another kind of value.</summary>
+        private static JsonArray ListOf(JsonObject o, string key, string where, string what)
+        {
+            object value = o.Get(key);
+
+            if (value == null)
+            {
+                return new JsonArray();
+            }
+
+            return value as JsonArray
+                ?? throw new ArgumentException(where + ": " + key + " is a list of " + what + ".");
         }
 
         private static string Normal(string word) =>
@@ -367,6 +419,8 @@ namespace OpenCAD2D
                 p.Where += " (" + p.Kind.ToString().ToLowerInvariant() + ")";
             }
 
+            CheckKeys(o, p.Where, ParameterKeys(p.Kind));
+
             switch (p.Kind)
             {
                 case ParameterKind.Linear:
@@ -423,11 +477,38 @@ namespace OpenCAD2D
             return p;
         }
 
+        private static string[] ParameterKeys(ParameterKind kind)
+        {
+            switch (kind)
+            {
+                case ParameterKind.Linear:
+                    return new[] { "kind", "label", "from", "to", "valueSet" };
+                case ParameterKind.Polar:
+                    return new[] { "kind", "label", "angleLabel", "from", "to", "valueSet", "angleValueSet" };
+                case ParameterKind.Xy:
+                    return new[] { "kind", "label", "yLabel", "from", "to", "valueSet", "yValueSet" };
+                case ParameterKind.Point:
+                    return new[] { "kind", "label", "at" };
+                case ParameterKind.Rotation:
+                    return new[] { "kind", "label", "at", "radius", "angle", "valueSet" };
+                case ParameterKind.Flip:
+                    return new[] { "kind", "label", "from", "to" };
+                case ParameterKind.Alignment:
+                    return new[] { "kind", "at", "to" };
+                case ParameterKind.BasePoint:
+                    return new[] { "kind", "at" };
+                case ParameterKind.Visibility:
+                    return new[] { "kind", "label", "at", "states" };
+                default:
+                    return new[] { "kind", "label", "at", "inputs", "rows" };
+            }
+        }
+
         private static void ReadLookup(JsonObject o, ParameterSpec p)
         {
             p.Inputs = new List<string>();
 
-            foreach (object item in o.GetArray("inputs"))
+            foreach (object item in ListOf(o, "inputs", p.Where, "texts"))
             {
                 if (!(item is string input) || string.IsNullOrWhiteSpace(input))
                 {
@@ -448,7 +529,7 @@ namespace OpenCAD2D
             }
 
             p.Rows = new List<RowSpec>();
-            JsonArray rows = o.GetArray("rows");
+            JsonArray rows = ListOf(o, "rows", p.Where, "objects {label, values}");
 
             if (rows.Count == 0)
             {
@@ -465,13 +546,14 @@ namespace OpenCAD2D
                     ?? throw new ArgumentException(
                         p.Where + ": a row is {\"label\": \"Small\", \"values\": [100, 50]}."
                     );
+                CheckKeys(row, p.Where + ", a row,", "label", "values");
                 var made = new RowSpec
                 {
                     Label = Line(row, "label", p.Where, "lookup row"),
                     Values = new List<double>(),
                 };
 
-                foreach (object cell in row.GetArray("values"))
+                foreach (object cell in ListOf(row, "values", p.Where, "numbers"))
                 {
                     made.Values.Add(AsNumber(cell, p.Where + ": the values of a row are numbers."));
                 }
@@ -499,7 +581,7 @@ namespace OpenCAD2D
         private static List<StateSpec> ReadStates(JsonObject o, string where)
         {
             var states = new List<StateSpec>();
-            JsonArray list = o.GetArray("states");
+            JsonArray list = ListOf(o, "states", where, "objects {name, entities}");
 
             if (list.Count == 0)
             {
@@ -513,6 +595,7 @@ namespace OpenCAD2D
                 JsonObject state =
                     item as JsonObject
                     ?? throw new ArgumentException(where + ": a state is {\"name\": \"Open\", \"entities\": [0, 1]}.");
+                CheckKeys(state, where + ", a state,", "name", "entities");
                 states.Add(
                     new StateSpec
                     {
@@ -574,6 +657,7 @@ namespace OpenCAD2D
             );
             a.Where += " (" + a.Kind.ToString().ToLowerInvariant() + " of " + a.Parameter + ")";
             a.Entities = Entities(o, "entities", a.Where);
+            CheckKeys(o, a.Where, ActionKeys(a.Kind));
 
             if (a.Kind == ActionKind.Stretch || a.Kind == ActionKind.PolarStretch)
             {
@@ -601,6 +685,20 @@ namespace OpenCAD2D
             }
 
             return a;
+        }
+
+        private static string[] ActionKeys(ActionKind kind)
+        {
+            switch (kind)
+            {
+                case ActionKind.Stretch:
+                case ActionKind.PolarStretch:
+                    return new[] { "kind", "parameter", "entities", "frame" };
+                case ActionKind.Array:
+                    return new[] { "kind", "parameter", "entities", "spacing", "rowSpacing" };
+                default:
+                    return new[] { "kind", "parameter", "entities" };
+            }
         }
 
         private static string Line(JsonObject o, string key, string where, string what)
@@ -732,6 +830,12 @@ namespace OpenCAD2D
                 throw new ArgumentException(bad);
             }
 
+            CheckKeys(
+                set,
+                where + ", " + key + ",",
+                set.ContainsKey("values") ? new[] { "values" } : new[] { "minimum", "maximum", "increment" }
+            );
+
             if (set.ContainsKey("values"))
             {
                 if (!(set.Get("values") is JsonArray values) || values.Count == 0)
@@ -769,10 +873,12 @@ namespace OpenCAD2D
         private static void Check(Spec spec, int entityCount)
         {
             var labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var kinds = new Dictionary<string, ParameterKind>(StringComparer.OrdinalIgnoreCase);
             var properties = new List<string>();
 
             foreach (ParameterSpec p in spec.Parameters)
             {
+                // Each name a parameter gives: its labels, and for a point parameter the two properties made of its label.
                 var own = new List<string>();
 
                 if (p.Label != null)
@@ -785,16 +891,39 @@ namespace OpenCAD2D
                     own.Add(p.SecondLabel);
                 }
 
+                var names = new List<KeyValuePair<string, string>>();
+
                 foreach (string label in own)
                 {
-                    if (labels.TryGetValue(label, out string earlier))
+                    names.Add(new KeyValuePair<string, string>(label, p.Where));
+                }
+
+                if (p.Kind == ParameterKind.Point)
+                {
+                    names.Add(
+                        new KeyValuePair<string, string>(p.Label + " X", p.Where + " as its property " + p.Label + " X")
+                    );
+                    names.Add(
+                        new KeyValuePair<string, string>(p.Label + " Y", p.Where + " as its property " + p.Label + " Y")
+                    );
+                }
+
+                foreach (KeyValuePair<string, string> name in names)
+                {
+                    if (labels.TryGetValue(name.Key, out string earlier))
                     {
                         throw new ArgumentException(
-                            p.Where + " is labelled " + label + ", as " + earlier + " is: every label is used once."
+                            p.Where
+                                + " uses the name "
+                                + name.Key
+                                + ", which "
+                                + earlier
+                                + " uses already: every label is used once."
                         );
                     }
 
-                    labels[label] = p.Where;
+                    labels[name.Key] = name.Value;
+                    kinds[name.Key] = p.Kind;
                 }
 
                 if (p.Kind == ParameterKind.Point)
@@ -802,7 +931,11 @@ namespace OpenCAD2D
                     properties.Add(p.Label + " X");
                     properties.Add(p.Label + " Y");
                 }
-                else if (p.Kind != ParameterKind.Lookup)
+                else if (
+                    p.Kind != ParameterKind.Lookup
+                    && p.Kind != ParameterKind.Visibility
+                    && p.Kind != ParameterKind.Flip
+                )
                 {
                     properties.AddRange(own);
                 }
@@ -840,6 +973,25 @@ namespace OpenCAD2D
             {
                 foreach (string input in p.Inputs)
                 {
+                    if (
+                        kinds.TryGetValue(input, out ParameterKind unreadable)
+                        && (
+                            unreadable == ParameterKind.Visibility
+                            || unreadable == ParameterKind.Flip
+                            || unreadable == ParameterKind.Lookup
+                        )
+                    )
+                    {
+                        throw new ArgumentException(
+                            p.Where
+                                + " reads "
+                                + input
+                                + ", a "
+                                + unreadable.ToString().ToLowerInvariant()
+                                + " parameter: a lookup reads distances, angles and positions."
+                        );
+                    }
+
                     if (!properties.Contains(input, StringComparer.OrdinalIgnoreCase))
                     {
                         throw new ArgumentException(
@@ -977,7 +1129,7 @@ namespace OpenCAD2D
         /// drawing is touched: a drawing takes an edit that fails back whole, and inside a group the whole group. A block the
         /// copy does not keep in order is written for real without it.
         /// </summary>
-        private static void Rehearse(DxfDatabase database, DxfBlockTableRecord block, Spec spec)
+        private static bool Rehearse(DxfDatabase database, DxfBlockTableRecord block, Spec spec)
         {
             var scratch = new DxfDatabase("AC1032");
             var copy = new DxfBlockTableRecord { Name = block.Name, Origin = block.Origin };
@@ -997,7 +1149,7 @@ namespace OpenCAD2D
                 GeometryHelperLog.Debug(
                     "CadDynamicBlockMaker: the block " + block.Name + " could not be rehearsed: " + exception.Message
                 );
-                return;
+                return false;
             }
 
             List<DxfEntity> copied = EntitiesOf(copy);
@@ -1005,10 +1157,11 @@ namespace OpenCAD2D
 
             if (copied.Count != own.Count || copied.Where((e, i) => e.GetType() != own[i].GetType()).Any())
             {
-                return;
+                return false;
             }
 
             Write(copy, spec, copied);
+            return true;
         }
 
         /// <summary>Takes every parameter and action out of a block, the lookups first, which the parameters they read cannot leave before.</summary>
@@ -1046,7 +1199,7 @@ namespace OpenCAD2D
 
             foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind != ParameterKind.Lookup))
             {
-                Guarded(p.Where, () =>
+                Guarded(p.Where, entities, () =>
                 {
                     string empty = string.Empty;
                     double length = (p.To - p.From).Length;
@@ -1140,7 +1293,7 @@ namespace OpenCAD2D
 
             foreach (ActionSpec a in spec.Actions)
             {
-                Guarded(a.Where, () =>
+                Guarded(a.Where, entities, () =>
                 {
                     object parameter = made[a.Parameter];
                     List<DxfEntity> chosen = pick(a.Entities);
@@ -1221,7 +1374,7 @@ namespace OpenCAD2D
 
             foreach (ParameterSpec p in spec.Parameters.Where(p => p.Kind == ParameterKind.Lookup))
             {
-                Guarded(p.Where, () =>
+                Guarded(p.Where, entities, () =>
                 {
                     List<DxfBlockLookupInput> columns = p.Inputs.Select(i => inputs[i]).ToList();
                     List<DxfBlockLookupRow> rows = p
@@ -1236,7 +1389,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>Runs one call of the library, whose refusal (an argument it cannot take, a combination AutoCAD 2021 worked out wrongly) becomes a sentence that names the parameter or action.</summary>
-        private static void Guarded(string where, Action call)
+        private static void Guarded(string where, List<DxfEntity> entities, Action call)
         {
             try
             {
@@ -1248,8 +1401,33 @@ namespace OpenCAD2D
                     || exception is InvalidOperationException
                 )
             {
-                throw new InvalidOperationException(where + " is refused: " + exception.Message, exception);
+                throw new InvalidOperationException(
+                    where + " is refused: " + Said(exception.Message, entities),
+                    exception
+                );
             }
+        }
+
+        /// <summary>
+        /// A message of the library as the spec's reader should read it: the entities it names by handle named by the index the spec
+        /// gave them (the handles of the copy the spec was tried out on mean nothing to the reader), and the parameter name and actual
+        /// value .NET adds to an argument's message left off.
+        /// </summary>
+        private static string Said(string message, List<DxfEntity> entities)
+        {
+            string text = Regex.Replace(message, @"\r?\n(Parameter name|Actual value was)[^\r\n]*", string.Empty);
+            text = Regex.Replace(text, @" \((Parameter '[^']*'|Actual value was [^)]*)\)", string.Empty);
+
+            for (int i = 0; i < entities.Count; i++)
+            {
+                text = Regex.Replace(
+                    text,
+                    @"\bentity " + Regex.Escape(entities[i].Handle) + @"\b",
+                    "entity " + i.ToString(CultureInfo.InvariantCulture)
+                );
+            }
+
+            return text.TrimEnd();
         }
 
         /// <summary>Works out anew the anonymous blocks that INSERTs of a block already dynamic place, from the block as it is now; a block the library does not work out keeps them as they were.</summary>

@@ -43,7 +43,22 @@ namespace OpenCAD2D
         private static DxfLine Line(double x1, double y1, double x2, double y2) =>
             new DxfLine(new GeoPoint3(x1, y1, 0), new GeoPoint3(x2, y2, 0));
 
-        private static string Block(DxfDatabase database, string name, params DxfEntity[] entities)
+        /// <summary>The four lines of DOOR: a right edge, a bottom, a top and a left edge of a frame 900 by 50.</summary>
+        public static DxfLine[] DoorLines() =>
+            new[] { Line(900, 0, 900, 50), Line(0, 0, 900, 0), Line(0, 50, 900, 50), Line(0, 50, 0, 0) };
+
+        /// <summary>The three lines of SIGN: a frame, a cross and a tick.</summary>
+        public static DxfLine[] SignLines() => new[] { Line(0, 0, 40, 0), Line(0, 0, 40, 40), Line(10, 20, 20, 10) };
+
+        /// <summary>The line of NEEDLE, from (50, 25) to (80, 25).</summary>
+        public static DxfLine NeedleLine() => Line(50, 25, 80, 25);
+
+        /// <summary>The four lines of PANEL: a right edge, a bottom, a top and a left edge of a frame 100 by 50.</summary>
+        public static DxfLine[] PanelLines() =>
+            new[] { Line(100, 0, 100, 50), Line(0, 0, 100, 0), Line(0, 50, 100, 50), Line(0, 50, 0, 0) };
+
+        /// <summary>Adds a block of the name to the drawing, its origin (0, 0), holding the entities.</summary>
+        public static DxfBlockTableRecord AddBlock(DxfDatabase database, string name, params DxfEntity[] entities)
         {
             var block = new DxfBlockTableRecord { Name = name, Origin = new GeoPoint3(0, 0, 0) };
             database.BlockTable.Add(block);
@@ -53,59 +68,46 @@ namespace OpenCAD2D
                 block.AppendEntity(entity);
             }
 
-            return Insert(database, block);
+            return block;
         }
 
-        private static string Insert(DxfDatabase database, DxfBlockTableRecord block)
+        /// <summary>Puts an INSERT of the block at the origin of model space and gives its handle.</summary>
+        public static string InsertAtOrigin(DxfDatabase database, DxfBlockTableRecord block)
         {
             var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
             database.ModelSpace.AppendEntity(insert);
             return insert.Handle;
         }
 
-        /// <summary>A drawing of the given version with DOOR, a frame 900 by 50 of a right edge, a bottom, a top and a left edge (the entities 0 to 3), and an INSERT of it.</summary>
+        /// <summary>A drawing of the given version with DOOR (the entities 0 to 3) and an INSERT of it.</summary>
         public static DxfDatabase Door(out string insert, string version = "AC1032")
         {
             var database = new DxfDatabase(version);
-            insert = Block(
-                database,
-                "DOOR",
-                Line(900, 0, 900, 50),
-                Line(0, 0, 900, 0),
-                Line(0, 50, 900, 50),
-                Line(0, 50, 0, 0)
-            );
+            insert = InsertAtOrigin(database, AddBlock(database, "DOOR", DoorLines()));
             return database;
         }
 
-        /// <summary>SIGN: a frame, a cross and a tick (the entities 0 to 2), and an INSERT of it.</summary>
+        /// <summary>SIGN (the entities 0 to 2) and an INSERT of it.</summary>
         public static DxfDatabase Sign(out string insert)
         {
             var database = new DxfDatabase("AC1032");
-            insert = Block(database, "SIGN", Line(0, 0, 40, 0), Line(0, 0, 40, 40), Line(10, 20, 20, 10));
+            insert = InsertAtOrigin(database, AddBlock(database, "SIGN", SignLines()));
             return database;
         }
 
-        /// <summary>NEEDLE: a line from (50, 25) to (80, 25), and an INSERT of it.</summary>
+        /// <summary>NEEDLE and an INSERT of it.</summary>
         public static DxfDatabase Needle(out string insert)
         {
             var database = new DxfDatabase("AC1032");
-            insert = Block(database, "NEEDLE", Line(50, 25, 80, 25));
+            insert = InsertAtOrigin(database, AddBlock(database, "NEEDLE", NeedleLine()));
             return database;
         }
 
-        /// <summary>PANEL: a frame 100 by 50 of a right edge, a bottom, a top and a left edge (the entities 0 to 3), and an INSERT of it.</summary>
+        /// <summary>PANEL (the entities 0 to 3) and an INSERT of it.</summary>
         public static DxfDatabase Panel(out string insert)
         {
             var database = new DxfDatabase("AC1032");
-            insert = Block(
-                database,
-                "PANEL",
-                Line(100, 0, 100, 50),
-                Line(0, 0, 100, 0),
-                Line(0, 50, 100, 50),
-                Line(0, 50, 0, 0)
-            );
+            insert = InsertAtOrigin(database, AddBlock(database, "PANEL", PanelLines()));
             return database;
         }
     }
