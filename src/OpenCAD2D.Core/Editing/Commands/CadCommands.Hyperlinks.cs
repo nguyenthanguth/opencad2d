@@ -34,7 +34,7 @@ namespace OpenCAD2D
 
             if (c.Selected.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write("No object selected.");
                 yield break;
             }
 
@@ -98,7 +98,7 @@ namespace OpenCAD2D
 
             if (c.Selected.Count == 0)
             {
-                c.Write("Nothing selected.");
+                c.Write("No object selected.");
                 yield break;
             }
 
@@ -119,11 +119,12 @@ namespace OpenCAD2D
 
                 foreach (DxfHyperLink each in linked[0].Hyperlinks)
                 {
-                    c.Write("  " + number.ToString(CultureInfo.InvariantCulture) + ". " + each);
+                    string shown = each.DisplayString.Length > 0 ? each.ToString() : CadHyperlinks.DisplayText(each);
+                    c.Write("  " + number.ToString(CultureInfo.InvariantCulture) + ". " + shown);
                     number++;
                 }
 
-                yield return CadPrompt.ForString("Enter number, hyperlink, or * for all");
+                yield return CadPrompt.ForString("Enter number, hyperlink, or * for all").AllowingSpaces();
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {
@@ -185,7 +186,7 @@ namespace OpenCAD2D
 
                 if (c.Selected.Count == 0)
                 {
-                    c.Write("Nothing selected.");
+                    c.Write("No object selected.");
                     yield break;
                 }
             }
@@ -198,9 +199,9 @@ namespace OpenCAD2D
                 overwrite = !c.Input.Is("No");
             }
 
-            yield return CadPrompt.ForString("Enter hyperlink", "current drawing");
+            yield return CadPrompt.ForString("Enter hyperlink", "current drawing").AllowingSpaces();
             string address = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
-            yield return CadPrompt.ForString("Enter named location", "none");
+            yield return CadPrompt.ForString("Enter named location", "none").AllowingSpaces();
             string place = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
             yield return CadPrompt.ForString("Enter description", "none").AllowingSpaces();
             string text = c.Input.Kind == CadInputKind.Text ? c.Input.Text.Trim() : string.Empty;
@@ -366,7 +367,11 @@ namespace OpenCAD2D
                     {
                         if (
                             string.Equals(links[i].Name, which, StringComparison.OrdinalIgnoreCase)
-                            || string.Equals(links[i].DisplayString, which, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(
+                                CadHyperlinks.DisplayText(links[i]),
+                                which,
+                                StringComparison.OrdinalIgnoreCase
+                            )
                         )
                         {
                             index = i;

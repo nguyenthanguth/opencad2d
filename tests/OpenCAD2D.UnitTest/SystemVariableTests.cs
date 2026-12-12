@@ -438,6 +438,7 @@ namespace OpenCAD2D.UnitTest
                     "HPSEPARATE",
                     "HPSPACE",
                     "HPTRANSPARENCY",
+                    "HYPERLINKBASE",
                     "IMAGEFRAME",
                     "IMAGEHLT",
                     "INSBASE",

@@ -64,6 +64,8 @@ namespace OpenCAD2D
             ["DWGNAME"] =
                 "The file name of the drawing, such as plan.dxf. A drawing not yet saved has its working name.",
             ["DWGPREFIX"] = "The folder the drawing's file is in, ending with a backslash.",
+            ["HYPERLINKBASE"] =
+                "The folder or web address relative hyperlinks in the drawing start from, such as C:\\Plans or https://example.com/base/; empty uses the drawing's folder.",
             ["CTAB"] = "The name of the tab shown: Model, or the name of a layout.",
             ["CVPORT"] =
                 "The identification number of the current viewport: 1 on paper space, or 2 and above for an active model-space or floating viewport.",

@@ -1713,7 +1713,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (xdata != null && XdataExceedsLimit(MergedXdata(item.File, item, xdata)))
+            if (xdata != null && XdataExceedsLimit(lisp, MergedXdata(item.File, item, xdata)))
             {
                 return null;
             }
@@ -2562,7 +2562,7 @@ namespace OpenCAD2D.Lisp
                 return null;
             }
 
-            if (xdata != null && XdataExceedsLimit(xdata.Written))
+            if (xdata != null && XdataExceedsLimit(lisp, xdata.Written))
             {
                 return null;
             }

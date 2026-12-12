@@ -222,7 +222,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("-HYPERLINK asks its questions on the command line", string.Join("|", session.History));
 
             Run(session, "HYPERLINK", Enter);
-            Assert.Contains("Nothing selected.", session.History);
+            Assert.Contains("No object selected.", session.History);
         }
 
         [Fact]
