@@ -257,8 +257,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 the Apache License 2.0 (`Apache-2.0` on nuget.org), Copyright (c) Model Context Protocol a Series of LF Projects, LLC; the
 licence is the one printed under "NuGet client" above. It is used unchanged. It brings `Microsoft.Extensions.AI.Abstractions`
 10.11.0, `Microsoft.Extensions.Logging.Abstractions` 10.0.14, `Microsoft.Extensions.DependencyInjection.Abstractions`,
-`System.IO.Pipelines` 10.0.16 and `System.Net.ServerSentEvents` 10.0.14, which are licensed under the MIT licence,
-Copyright (c) .NET Foundation and Contributors, all rights reserved, and are used unchanged:
+`System.IO.Pipelines` 10.0.16 and `System.Net.ServerSentEvents` 10.0.14, and the server and the app carry
+`System.Text.Json` and `System.Text.Encodings.Web` 10.0.16 (a newer copy than the SDK asks for, for its security fixes);
+these are licensed under the MIT licence, Copyright (c) .NET Foundation and Contributors, all rights reserved, and are used
+unchanged:
 
 ```
 The MIT License (MIT)
