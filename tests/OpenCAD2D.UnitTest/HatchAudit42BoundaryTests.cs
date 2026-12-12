@@ -692,6 +692,12 @@ namespace OpenCAD2D.UnitTest
             };
             dbT.ModelSpace.AppendEntity(text);
             CadDocument docT = CadDocument.From(dbT, "r4-text.dxf");
+
+            // The Standard style names txt, which no folder of this repository holds. With the fonts off the display takes it as a
+            // TrueType typeface, and the ink then comes from whatever "txt" the machine's Windows Fonts has (the one AutoCAD installs
+            // gives 1.5593 to 48.4474); on a machine with none the ink is unread and the box falls back to the advances. Setting
+            // OpenCAD2D ISO as the replacement draws txt in the presenter's own font, the same on every machine.
+            docT.Fonts = new CadFonts(null, CadFonts.BuiltInName, null);
             CadCommandSession sT = Fresh(docT);
 
             Run(sT, "-HATCH", P(10, 10), Enter);
@@ -705,10 +711,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Same(text, Assert.Single(hTPick.GetAssociatedObjectsAt(1)));
 
             // Pin concrete padded textbox corners for "HELLO" h10 at (35,45) with 0.25*height padding
-            // (matches built-in font metrics: x in [34.0593, 85.9475], y in [42.5, 57.5]).
+            // (OpenCAD2D ISO's ink of "HELLO" runs 1.0 to 33.5 from the start: x in [33.5, 71.0], y in [42.5, 57.5]).
             GeoLine3[] textEdges = textLoop.Curves.Cast<GeoLine3>().ToArray();
-            Assert.Equal(34.0593, textEdges.Min(e => e.StartPoint.X), 3);
-            Assert.Equal(85.947458, textEdges.Max(e => e.StartPoint.X), 4);
+            Assert.Equal(33.5, textEdges.Min(e => e.StartPoint.X), 3);
+            Assert.Equal(71.0, textEdges.Max(e => e.StartPoint.X), 3);
             Assert.Equal(42.5, textEdges.Min(e => e.StartPoint.Y), 4);
             Assert.Equal(57.5, textEdges.Max(e => e.StartPoint.Y), 4);
 
