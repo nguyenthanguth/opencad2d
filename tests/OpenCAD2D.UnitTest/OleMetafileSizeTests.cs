@@ -209,6 +209,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public void ThePicturePlayedOnTheCanvasWithLazyImages_IsReplayedOffTheThreadAndTheOldOneDrawnMeanwhile()
         {
             if (!IsWindows)
@@ -406,6 +407,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
         public async Task ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach()
         {
             if (!IsWindows)
