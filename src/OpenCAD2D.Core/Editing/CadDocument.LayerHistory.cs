@@ -37,12 +37,18 @@ namespace OpenCAD2D
         /// dialog: the changes made until <see cref="EndLayerSet"/> are one set, each still its own undo step. Sets nest; the
         /// outermost counts.
         /// </summary>
-        public void BeginLayerSet() => _layerSetDepth++;
+        public void BeginLayerSet()
+        {
+            ThrowIfInObjectHandler(nameof(BeginLayerSet));
+            _layerSetDepth++;
+        }
 
         /// <summary>Closes the set <see cref="BeginLayerSet"/> opened; the outermost keeps what it changed, if it changed any layer's settings.</summary>
         /// <exception cref="InvalidOperationException">Thrown when no set is open.</exception>
         public void EndLayerSet()
         {
+            ThrowIfInObjectHandler(nameof(EndLayerSet));
+
             if (_layerSetDepth == 0)
             {
                 throw new InvalidOperationException("No set of layer changes is open.");

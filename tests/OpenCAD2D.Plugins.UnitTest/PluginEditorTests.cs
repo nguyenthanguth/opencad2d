@@ -56,7 +56,7 @@ namespace OpenCAD2D.Plugins.UnitTest
         }
 
         [Fact]
-        public void APluginThatStatesApiOnePointThreeIsAccepted_AndOnePointSevenIsRefused()
+        public void APluginThatStatesApiOnePointThreeIsAccepted_AndOnePointNineIsRefused()
         {
             string log = Path.Combine(_files.Root, "log.txt");
             Assembly editor = EmittedPlugin.InMemory(
@@ -67,7 +67,7 @@ namespace OpenCAD2D.Plugins.UnitTest
             );
             Assembly newer = EmittedPlugin.InMemory(
                 EmittedPlugin.UniqueName("Newer"),
-                "1.8",
+                "1.9",
                 log,
                 new EmittedClass("Newer")
             );
@@ -78,9 +78,9 @@ namespace OpenCAD2D.Plugins.UnitTest
             );
 
             Assert.Equal(new Version(1, 3), accepted.RequiredApiVersion);
-            Assert.Equal(new Version(1, 7), CadPlugin.ApiVersion);
+            Assert.Equal(new Version(1, 8), CadPlugin.ApiVersion);
             Assert.Equal(
-                "The plugin Uses a later one needs version 1.8 of the plugin API, and this presenter has 1.7: it needs a newer presenter.",
+                "The plugin Uses a later one needs version 1.9 of the plugin API, and this presenter has 1.8: it needs a newer presenter.",
                 refused.Message
             );
         }

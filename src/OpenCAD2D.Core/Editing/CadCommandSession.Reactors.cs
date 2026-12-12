@@ -528,16 +528,16 @@ namespace OpenCAD2D
 
             if (
                 e.Records == null
-                || (e.Kind != CadChangeKind.Edit && e.Kind != CadChangeKind.Undo && e.Kind != CadChangeKind.Redo)
                 || !_addedReactors.Exists(r => r.Kind == LispReactorKind.Acdb || r.Kind == LispReactorKind.Object)
             )
             {
                 return;
             }
 
+            // What happened to each entity is told by the function the events of C# use, so that the two never disagree.
             var calls = new List<LispReactionCall>();
 
-            foreach (KeyValuePair<string, string> happened in WhatHappened(e))
+            foreach (KeyValuePair<string, CadObjectChange> happened in CadObjectChanges.Of(e.Kind, e.Records))
             {
                 CollectObjectCalls(calls, happened.Value, happened.Key);
             }
@@ -545,57 +545,11 @@ namespace OpenCAD2D
             Deliver(calls);
         }
 
-        /// <summary>
-        /// What happened to each entity a change touched, by handle in ordinal order, as its records tell: an entity added is
-        /// <c>appended</c>, one erased <c>erased</c>, any other change <c>modified</c>; undoing a step turns an add into an erase
-        /// and an erase into an unerase, and redoing it turns an add into an unerase (AutoCAD 2021, probe m1: ERASE gives one
-        /// objectErased, U one objectUnErased). An entity both added and erased by the change is erased.
-        /// </summary>
-        private static SortedDictionary<string, string> WhatHappened(CadDocumentChangedEventArgs e)
-        {
-            var happened = new SortedDictionary<string, string>(StringComparer.Ordinal);
-
-            foreach (CadEditRecord record in e.Records)
-            {
-                if (record.Handle == null)
-                {
-                    continue;
-                }
-
-                string what;
-
-                switch (record.Kind)
-                {
-                    case CadEditRecordKind.Added:
-                        what =
-                            e.Kind == CadChangeKind.Undo ? "erased"
-                            : e.Kind == CadChangeKind.Redo ? "unerased"
-                            : "appended";
-                        break;
-                    case CadEditRecordKind.Erased:
-                        what = e.Kind == CadChangeKind.Undo ? "unerased" : "erased";
-                        break;
-                    default:
-                        what = "modified";
-                        break;
-                }
-
-                if (!happened.TryGetValue(record.Handle, out string before) || before == "modified" || what == "erased")
-                {
-                    happened[record.Handle] = what;
-                }
-            }
-
-            return happened;
-        }
-
         /// <summary>Collects the callbacks of the reactors that answer what happened to an object.</summary>
-        private void CollectObjectCalls(List<LispReactionCall> calls, string what, string handle)
+        private void CollectObjectCalls(List<LispReactionCall> calls, CadObjectChange change, string handle)
         {
-            string acdb =
-                what == "unerased"
-                    ? "vlr-objectUnErased"
-                    : "vlr-object" + char.ToUpperInvariant(what[0]) + what.Substring(1);
+            string what = change.ToString().ToLowerInvariant();
+            string acdb = change == CadObjectChange.Unerased ? "vlr-objectUnErased" : "vlr-object" + change;
             LispVlaObject notifier = null;
 
             foreach (LispReactor reactor in _addedReactors.ToArray())
@@ -617,7 +571,7 @@ namespace OpenCAD2D
                 }
                 else if (
                     reactor.Kind == LispReactorKind.Object
-                    && what != "appended"
+                    && change != CadObjectChange.Appended
                     && reactor.Owns(handle)
                     && reactor.TryGetReaction("vlr-" + what, out name, out callback)
                 )

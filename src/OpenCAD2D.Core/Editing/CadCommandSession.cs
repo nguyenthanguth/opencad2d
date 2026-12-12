@@ -216,6 +216,13 @@ namespace OpenCAD2D
                     owner.TryGetTarget(out CadCommandSession live)
                         ? CadCommands.VariableLookup(live)(name)
                         : (fallback ?? (fallback = CadCommands.VariableLookup(document)))(name);
+                Document.ObjectHandlerErrorWriter = line =>
+                {
+                    if (owner.TryGetTarget(out CadCommandSession live))
+                    {
+                        live.WriteEventLine(line);
+                    }
+                };
             }
         }
 

@@ -2805,7 +2805,14 @@ to what fails there. An object reactor hears an entity changed by an edit, an er
 of one (`U` after ERASE is `:vlr-unerased`); an erased owner stays in the reactor until it is removed. A database reactor hears
 the same for every entity of the drawing: an entity made, an entity changed, an erase, an undo. A routine that brings an
 entity back with a second `entdel` makes a new object, which is `:vlr-objectAppended`. The changes of the tables and of the
-dictionaries are not reported.
+dictionaries are not reported. The database reactors and the C# events `CadDocument.ObjectAppended`, `ObjectModified` and
+`ObjectErased` are told by one rule ([Object events](plugins.md#object-events)), so that they never disagree: an entity there both before
+and after a step is modified, one only there after it is appended, one only there before it is erased, one a step adds and erases again
+is not reported, and the entities of one step are heard by handle in numeric order (`9`, `A`, `10`). A step taken back before its command
+ended (the Undo option inside `OFFSET`, `TRIM` or `FILLET`, a command that fails, `BCLOSE` discarding what the Block Editor drew) is heard as the
+undo of what it had raised, as `U` is (the Undo option inside `LINE` erases the segment as an edit, so it is an ordinary `:vlr-objectErased`); an
+object put in the place of one of its own handle (`PEDIT` making a POLYLINE lightweight, `JOIN`, `PLINE` at `PLINETYPE` 0) is `:vlr-objectModified`;
+the handlers of C# are called first.
 
 A system variable set by the SETVAR command, typed alone or set by the command named after it (`LTSCALE`, `PDMODE`) fires the
 two events one after the other once its value is set, with the value already changed in the first, and only where the value

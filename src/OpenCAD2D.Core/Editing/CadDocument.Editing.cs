@@ -178,7 +178,7 @@ namespace OpenCAD2D
         /// <summary>Gets the owners registered with this document: the code that owns entities it wrote (a model drawing, for one) and says how each may be edited.</summary>
         public CadOwnerRegistry Owners => _owners;
 
-        /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save.</summary>
+        /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save; the object events of the step (<see cref="ObjectAppended"/> and the others) are raised just before it.</summary>
         public event EventHandler<CadDocumentChangedEventArgs> Changed;
 
         /// <summary>
@@ -388,6 +388,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name or the action is null.</exception>
         public CadEditResult ApplyEdit(string name, IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply)
         {
+            ThrowIfInObjectHandler(nameof(ApplyEdit));
+
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));
@@ -812,25 +814,18 @@ namespace OpenCAD2D
             RestoreRolledBackLayerUsed(kept);
             SyncLayerFilter();
 
+            List<CadEditRecord> dropped = null;
+
             if (_groupRecords != null && _groupRecords.Count > kept)
             {
-                List<CadEditRecord> dropped = _groupRecords.GetRange(kept, _groupRecords.Count - kept);
+                dropped = _groupRecords.GetRange(kept, _groupRecords.Count - kept);
                 MoveUcs(dropped, true);
                 MoveSpaceAndViewport(dropped, true);
                 MoveViews(dropped, true);
                 _groupRecords.RemoveRange(kept, _groupRecords.Count - kept);
             }
 
-            Changed?.Invoke(
-                this,
-                new CadDocumentChangedEventArgs(
-                    CadChangeKind.Rollback,
-                    _groupName,
-                    Array.Empty<string>(),
-                    AllSpaces.ToArray(),
-                    true
-                )
-            );
+            AnnounceRollback(_groupName, dropped);
         }
 
         /// <summary>
@@ -912,6 +907,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
         public void BeginGroup(string name)
         {
+            ThrowIfInObjectHandler(nameof(BeginGroup));
+
             if (name == null)
             {
                 throw new ArgumentNullException(nameof(name));
@@ -928,7 +925,11 @@ namespace OpenCAD2D
 
         /// <summary>Closes the group <see cref="BeginGroup"/> opened; the outermost makes its edits one undo step, if it made any.</summary>
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
-        public void EndGroup() => EndGroup(false);
+        public void EndGroup()
+        {
+            ThrowIfInObjectHandler(nameof(EndGroup));
+            EndGroup(false);
+        }
 
         /// <summary>Gets the step an undo takes back next, whatever the undo control allows; null where no step was made. Read to tell whether a step is still the last.</summary>
         internal CadUndoStep LastStep => _position > 0 ? _steps[_position - 1] : null;
@@ -988,6 +989,8 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown when no group is open.</exception>
         public void CancelGroup()
         {
+            ThrowIfInObjectHandler(nameof(CancelGroup));
+
             if (_groupDepth == 0)
             {
                 throw new InvalidOperationException("No group of edits is open.");
@@ -1022,16 +1025,7 @@ namespace OpenCAD2D
                     MoveViews(records, true);
                 }
 
-                Changed?.Invoke(
-                    this,
-                    new CadDocumentChangedEventArgs(
-                        CadChangeKind.Rollback,
-                        name,
-                        Array.Empty<string>(),
-                        AllSpaces.ToArray(),
-                        true
-                    )
-                );
+                AnnounceRollback(name, records);
             }
 
             ReadAround();
@@ -1079,6 +1073,8 @@ namespace OpenCAD2D
         /// <returns>False when there was nothing to undo or a group is open.</returns>
         public bool Undo()
         {
+            ThrowIfInObjectHandler(nameof(Undo));
+
             if (!CanUndo)
             {
                 return false;
@@ -1106,6 +1102,8 @@ namespace OpenCAD2D
         /// <returns>False when there was nothing to redo or a group is open.</returns>
         public bool Redo()
         {
+            ThrowIfInObjectHandler(nameof(Redo));
+
             if (!CanRedo)
             {
                 return false;
@@ -1435,6 +1433,8 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the save is null.</exception>
         public void SavingInGroup(Action save)
         {
+            ThrowIfInObjectHandler(nameof(SavingInGroup));
+
             if (save == null)
             {
                 throw new ArgumentNullException(nameof(save));
@@ -1549,6 +1549,7 @@ namespace OpenCAD2D
             }
 
             ThrowIfInSaveHandler(nameof(SaveAs));
+            ThrowIfInObjectHandler(nameof(SaveAs));
             ThrowIfDryRun();
 
             if (_groupDepth > 0)
@@ -1734,6 +1735,7 @@ namespace OpenCAD2D
             }
 
             ThrowIfInSaveHandler(nameof(SaveAsTemplate));
+            ThrowIfInObjectHandler(nameof(SaveAsTemplate));
             ThrowIfDryRun();
 
             if (_groupDepth > 0)
@@ -2165,6 +2167,10 @@ namespace OpenCAD2D
         {
             Reload(_states[_position].Bytes, null);
 
+            // The edits of an open group were announced as they were made; the edit that failed was not. The list is handed on as it
+            // is (the group gets a new one), so that nothing is copied where no handler listens.
+            List<CadEditRecord> dropped = _groupDepth > 0 ? _groupRecords : null;
+
             if (_groupDepth > 0)
             {
                 MoveUcs(_groupRecords, true);
@@ -2177,23 +2183,14 @@ namespace OpenCAD2D
                 MoveSpaceAndViewport(_groupRecords, true);
                 MoveViews(_groupRecords, true);
                 _groupFailed = true;
-                _groupRecords.Clear();
+                _groupRecords = new List<CadEditRecord>();
             }
             else
             {
                 ReadAround();
             }
 
-            Changed?.Invoke(
-                this,
-                new CadDocumentChangedEventArgs(
-                    CadChangeKind.Rollback,
-                    _groupName,
-                    Array.Empty<string>(),
-                    AllSpaces.ToArray(),
-                    true
-                )
-            );
+            AnnounceRollback(_groupName, dropped);
         }
 
         private PackedDrawing Snapshot()
@@ -3390,6 +3387,7 @@ namespace OpenCAD2D
             }
 
             var spaces = AllSpaces.FindAll(touched.Contains);
+            RaiseObjectEvents(kind, records);
             Changed?.Invoke(
                 this,
                 new CadDocumentChangedEventArgs(kind, name, new List<string>(handles), spaces, tables, records)
@@ -3655,6 +3653,18 @@ namespace OpenCAD2D
             }
 
             var record = new CadEditRecord(CadEditRecordKind.Added, entity.Handle) { Space = space.Name };
+            _records.Add(record);
+            _added[record] = entity;
+        }
+
+        /// <summary>Records an entity that was in the drawing already as put in a space, under its own handle (CHSPACE moves it from one space to the other): it is told as modified, not as appended.</summary>
+        internal void AddedAgain(CadSpace space, DxfEntity entity)
+        {
+            var record = new CadEditRecord(CadEditRecordKind.Added, entity.Handle)
+            {
+                Space = space.Name,
+                ReplacesObject = true,
+            };
             _records.Add(record);
             _added[record] = entity;
         }

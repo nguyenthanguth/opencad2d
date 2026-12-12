@@ -98,11 +98,18 @@ namespace OpenCAD2D.PyStubs.UnitTest
         }
 
         [Fact]
-        public void TheTypesWrittenAsAny_AreTheThreeThatTheTableDoesNotKnow()
+        public void TheTypesWrittenAsAny_AreTheFourThatTheTableDoesNotKnow()
         {
-            // System.Threading.Tasks.Task is what CadTrueTypeFonts.WarmUp returns.
+            // System.Threading.Tasks.Task is what CadTrueTypeFonts.WarmUp returns, and the ReadOnlyCollection is the Records of
+            // CadDocumentChangedEventArgs (EV-2).
             Assert.Equal(
-                new[] { "System.Double[,]", "System.Threading.Tasks.Task", "System.Xml.Linq.XDocument" },
+                new[]
+                {
+                    "System.Collections.ObjectModel.ReadOnlyCollection`1",
+                    "System.Double[,]",
+                    "System.Threading.Tasks.Task",
+                    "System.Xml.Linq.XDocument",
+                },
                 Run.Value.Report.AnyMapped
             );
         }
