@@ -1058,18 +1058,30 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hP = Assert.Single(All<DxfHatch>(docP.ModelSpace));
             Assert.Equal(2, hP.NumberOfLoops);
             Assert.Equal(10000.0 - Math.PI * 100.0, hP.Area, 3);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(0));
-            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(1));
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hP.LoopTypeAt(0)
+            );
+            Assert.Equal(
+                DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hP.LoopTypeAt(1)
+            );
 
             Run(sP, "MOVE", new[] { insP.Handle }, Enter, P(0, 0), P(20, 30));
             Assert.True(hP.Associative);
             Assert.Equal(2, hP.NumberOfLoops);
             Assert.Equal(10000.0 - Math.PI * 100.0, hP.Area, 3);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(0));
-            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hP.LoopTypeAt(1));
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hP.LoopTypeAt(0)
+            );
+            Assert.Equal(
+                DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hP.LoopTypeAt(1)
+            );
 
             // 4) N1/N2 (AutoCAD 2021 92 = (7 22 6)): 200x200 square + INSERT of 40x40 square with circle r=5 inside.
-            //    MOVE preserves all 3 loops' flags (External|Polyline, Outermost|Polyline, Polyline) and area 38400.
+            //    MOVE preserves all 3 loops' flags (7, 22, 6) and area 38400.
             var dbN = new DxfDatabase("AC1027");
             ClosedRect(dbN, 0, 0, 200, 200);
             var blkN = new DxfBlockTableRecord { Name = "NB" };
@@ -1090,17 +1102,29 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hN = Assert.Single(All<DxfHatch>(docN.ModelSpace));
             Assert.Equal(3, hN.NumberOfLoops);
             Assert.Equal(38400.0, hN.Area, 4);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(0));
-            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(1));
-            Assert.Equal(DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(2));
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hN.LoopTypeAt(0)
+            );
+            Assert.Equal(
+                DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hN.LoopTypeAt(1)
+            );
+            Assert.Equal(DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived, hN.LoopTypeAt(2));
 
             Run(sN, "MOVE", new[] { insN.Handle }, Enter, P(0, 0), P(20, 30));
             Assert.True(hN.Associative);
             Assert.Equal(3, hN.NumberOfLoops);
             Assert.Equal(38400.0, hN.Area, 4);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(0));
-            Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(1));
-            Assert.Equal(DxfHatchLoopTypes.Polyline, hN.LoopTypeAt(2));
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hN.LoopTypeAt(0)
+            );
+            Assert.Equal(
+                DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hN.LoopTypeAt(1)
+            );
+            Assert.Equal(DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived, hN.LoopTypeAt(2));
         }
 
         [Fact]
@@ -1208,7 +1232,10 @@ namespace OpenCAD2D.UnitTest
             DxfHatch hatch = Assert.Single(All<DxfHatch>(doc.ModelSpace));
             Assert.True(hatch.Associative);
             Assert.Equal(2, hatch.NumberOfLoops);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hatch.LoopTypeAt(0));
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hatch.LoopTypeAt(0)
+            );
             Assert.Equal(DxfHatchLoopTypes.Outermost | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
             Assert.Equal(40000.0, CadEntityMeasure.Area(hatch).Value, 4);
 
@@ -1233,7 +1260,10 @@ namespace OpenCAD2D.UnitTest
             Run(session, "MOVE", new[] { text.Handle }, Enter, P(0, 0), P(500, 0));
             Assert.True(hatch.Associative);
             Assert.Equal(2, hatch.NumberOfLoops);
-            Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline, hatch.LoopTypeAt(0));
+            Assert.Equal(
+                DxfHatchLoopTypes.External | DxfHatchLoopTypes.Polyline | DxfHatchLoopTypes.Derived,
+                hatch.LoopTypeAt(0)
+            );
             Assert.Equal(DxfHatchLoopTypes.External | DxfHatchLoopTypes.Textbox, hatch.LoopTypeAt(1));
             Assert.Equal(40000.0, CadEntityMeasure.Area(hatch).Value, 4);
 

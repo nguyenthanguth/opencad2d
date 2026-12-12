@@ -628,7 +628,7 @@ namespace OpenCAD2D
                     if (blockOpen.Count > 0)
                     {
                         int ignored = 0;
-                        ChainOpenPieces(blockOpen, tol, loops, ref ignored);
+                        ChainOpenPieces(blockOpen, tolerance, tol, loops, ref ignored);
                     }
 
                     if (loops.Count == beforeCount)
@@ -680,7 +680,7 @@ namespace OpenCAD2D
 
             if (openPieces.Count > 0)
             {
-                ChainOpenPieces(openPieces, tol, loops, ref passed);
+                ChainOpenPieces(openPieces, tolerance, tol, loops, ref passed);
             }
 
             AssignDepths(loops, 0, tol);
@@ -2163,6 +2163,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void ChainOpenPieces(
             List<OpenPiece> pieces,
+            Tolerance tolerance,
             double tol,
             List<CadBoundaryLoop> loops,
             ref int passed
@@ -2196,7 +2197,7 @@ namespace OpenCAD2D
                     ordered.Add(reversed ? pieces[idx].Reversed() : pieces[idx]);
                 }
 
-                CadBoundaryLoop made = LoopFromChain(ordered);
+                CadBoundaryLoop made = LoopFromChain(ordered, tolerance);
 
                 if (made != null)
                 {
@@ -2238,7 +2239,116 @@ namespace OpenCAD2D
             }
         }
 
-        private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain)
+        /// <summary>
+        /// Converts open curve entities into hatch loop edges by reusing <see cref="OpenPieceOf"/>, keeping elliptic arcs
+        /// as <see cref="CadEllipticArcEdge"/> (<c>72 = 3</c>) and projecting arcs and lines the same way as closed
+        /// Select-objects loops.
+        /// </summary>
+        internal static List<object> OpenEdgesOf(
+            IEnumerable<DxfEntity> entities,
+            Tolerance tolerance,
+            double elevation = 0.0
+        )
+        {
+            var edges = new List<object>();
+
+            foreach (DxfEntity entity in entities)
+            {
+                try
+                {
+                    OpenPiece piece = OpenPieceOf(entity, tolerance);
+
+                    if (piece != null)
+                    {
+                        AppendPieceEdges(piece, edges, null, elevation, tolerance);
+                    }
+                }
+                catch (Exception e) when (e is ArgumentException || e is InvalidOperationException) { }
+            }
+
+            return edges;
+        }
+
+        private static void AppendPieceEdges(
+            OpenPiece piece,
+            List<object> edges,
+            List<GeoPoint2> outline,
+            double elevation,
+            Tolerance tolerance
+        )
+        {
+            var up = new GeoVector3(0.0, 0.0, 1.0);
+            double zTol = tolerance.EqualPoint;
+
+            if (piece.EllipticArc != null)
+            {
+                CadEllipticArcEdge ellArc = piece.EllipticArc;
+
+                if (Math.Abs(elevation) > zTol)
+                {
+                    GeoEllipse3 ell = ellArc.Ellipse;
+                    var shifted = new GeoEllipse3(
+                        new GeoPoint3(ell.Center.X, ell.Center.Y, elevation),
+                        ell.Normal,
+                        ell.MajorAxis,
+                        ell.MajorRadius,
+                        ell.MinorRadius
+                    );
+                    ellArc = new CadEllipticArcEdge(shifted, ellArc.ParamFrom, ellArc.ParamTo, ellArc.Ccw);
+                }
+
+                edges.Add(ellArc);
+
+                if (outline != null)
+                {
+                    double p0 = ellArc.Ccw ? ellArc.ParamFrom : ellArc.ParamTo;
+                    double p1 = ellArc.Ccw ? ellArc.ParamTo : ellArc.ParamFrom;
+
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        double t = p0 + (p1 - p0) * k / CurvePoints;
+                        GeoPoint3 pt = ellArc.PointAtParam(t);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+            }
+            else if (piece.Spline != null)
+            {
+                GeoSpline3 sp =
+                    Math.Abs(elevation) > zTol
+                        ? piece.Spline.Translate(new GeoVector3(0.0, 0.0, elevation))
+                        : piece.Spline;
+                edges.Add(sp);
+
+                if (outline != null)
+                {
+                    for (int k = 0; k < CurvePoints; k++)
+                    {
+                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
+                        outline.Add(new GeoPoint2(pt.X, pt.Y));
+                    }
+                }
+            }
+            else
+            {
+                for (int i = 0; i < piece.Bulges.Length; i++)
+                {
+                    GeoPoint2 a = piece.Points[i];
+                    GeoPoint2 b = piece.Points[i + 1];
+                    double bulge = piece.Bulges[i];
+                    var from = new GeoPoint3(a.X, a.Y, elevation);
+                    var to = new GeoPoint3(b.X, b.Y, elevation);
+                    edges.Add(IsArcBulge(bulge) ? new GeoEdge3(from, to, bulge, up) : new GeoEdge3(from, to));
+
+                    if (outline != null)
+                    {
+                        AddEdgeOutline(a, b, bulge, outline);
+                    }
+                }
+            }
+        }
+
+        private static CadBoundaryLoop LoopFromChain(List<OpenPiece> chain, Tolerance tolerance)
         {
             var sources = new List<string>();
 
@@ -2276,46 +2386,10 @@ namespace OpenCAD2D
 
             var edges = new List<object>();
             var outline = new List<GeoPoint2>();
-            var up = new GeoVector3(0.0, 0.0, 1.0);
 
             foreach (OpenPiece piece in chain)
             {
-                if (piece.EllipticArc != null)
-                {
-                    edges.Add(piece.EllipticArc);
-                    double p0 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamFrom : piece.EllipticArc.ParamTo;
-                    double p1 = piece.EllipticArc.Ccw ? piece.EllipticArc.ParamTo : piece.EllipticArc.ParamFrom;
-
-                    for (int k = 0; k < CurvePoints; k++)
-                    {
-                        double t = p0 + (p1 - p0) * k / CurvePoints;
-                        GeoPoint3 pt = piece.EllipticArc.PointAtParam(t);
-                        outline.Add(new GeoPoint2(pt.X, pt.Y));
-                    }
-                }
-                else if (piece.Spline != null)
-                {
-                    edges.Add(piece.Spline);
-
-                    for (int k = 0; k < CurvePoints; k++)
-                    {
-                        GeoPoint3 pt = piece.Spline.GetPointAtParameter((double)k / CurvePoints);
-                        outline.Add(new GeoPoint2(pt.X, pt.Y));
-                    }
-                }
-                else
-                {
-                    for (int i = 0; i < piece.Bulges.Length; i++)
-                    {
-                        GeoPoint2 a = piece.Points[i];
-                        GeoPoint2 b = piece.Points[i + 1];
-                        double bulge = piece.Bulges[i];
-                        var from = new GeoPoint3(a.X, a.Y, 0.0);
-                        var to = new GeoPoint3(b.X, b.Y, 0.0);
-                        edges.Add(IsArcBulge(bulge) ? new GeoEdge3(from, to, bulge, up) : new GeoEdge3(from, to));
-                        AddEdgeOutline(a, b, bulge, outline);
-                    }
-                }
+                AppendPieceEdges(piece, edges, outline, 0.0, tolerance);
             }
 
             return new CadBoundaryLoop(

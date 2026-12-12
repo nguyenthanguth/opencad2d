@@ -696,25 +696,36 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Adds the loops to a hatch, flagged as AutoCAD 2021 flags them: External for the outer loop of each pick, Outermost for
-        /// one inside it, none for one inside that (a loop flagged Derived, as a loop picked is in AutoCAD, makes it expect the
-        /// pixel size, group 47, which the library does not write, and refuse the file: "expected group code 47"). A closed
-        /// object selected is stored as its edges, as AutoCAD stores it: lines for the straight sides, arcs for the bulged ones,
-        /// from the first vertex and the way the polyline runs, a circle as one arc round; a loop found round a point keeps its
-        /// polyline. A loop left open by draW boundary (those of <paramref name="run"/>) is a loop of edges flagged NotClosed, not
+        /// one inside it, none for one inside that, with <see cref="DxfHatchLoopTypes.Derived"/> (and DXF group 47 pixel size)
+        /// on loops derived by picking an internal point. A closed object selected is stored as its edges, as AutoCAD stores it:
+        /// lines for the straight sides, arcs for the bulged ones, from the first vertex and the way the polyline runs, a circle
+        /// as one arc round; a loop found round a point keeps its polyline (or exact analytic edges when ellipses/splines take
+        /// part). A loop left open by draW boundary (those of <paramref name="run"/>) is a loop of edges flagged NotClosed, not
         /// closed across.
         /// </summary>
         private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
         {
+            bool anyDerived = false;
+
             foreach (CadBoundaryLoop loop in loops)
             {
+                bool isDrawn = run != null && run.Drawn.Contains(loop);
+                bool isPicked = !loop.Selected && !loop.IsOpen && !loop.IsTextbox && !isDrawn && loop.Flags == null;
                 DxfHatchLoopTypes type = loop.Flags
                     ?? (
-                        loop.Depth == 0 ? DxfHatchLoopTypes.External
-                        : loop.Depth == 1 ? DxfHatchLoopTypes.Outermost
-                        : DxfHatchLoopTypes.Default
+                        (
+                            loop.Depth == 0 ? DxfHatchLoopTypes.External
+                            : loop.Depth == 1 ? DxfHatchLoopTypes.Outermost
+                            : DxfHatchLoopTypes.Default
+                        ) | (isPicked ? DxfHatchLoopTypes.Derived : DxfHatchLoopTypes.Default)
                     );
 
-                if ((run != null && run.Drawn.Contains(loop) && run.Open.Contains(loop)) || loop.IsOpen)
+                if ((type & DxfHatchLoopTypes.Derived) != 0)
+                {
+                    anyDerived = true;
+                }
+
+                if ((isDrawn && run.Open.Contains(loop)) || loop.IsOpen)
                 {
                     try
                     {
@@ -741,6 +752,49 @@ namespace OpenCAD2D
                     hatch.AppendLoop(type, loop.Vertices, loop.Bulges);
                 }
             }
+
+            if (anyDerived)
+            {
+                EnsurePixelSizeGroup(hatch);
+            }
+        }
+
+        /// <summary>
+        /// Ensures DXF group 47 (pixel size) is present in <c>AcDbHatch</c> right before group 98 (seed points), as
+        /// AutoCAD 2021 requires whenever a hatch carries a <see cref="DxfHatchLoopTypes.Derived"/> boundary loop.
+        /// </summary>
+        private static void EnsurePixelSizeGroup(DxfHatch hatch)
+        {
+            int start = CadHatchOrigin.AcDbHatchStart(hatch, out DxfFile file, out IReadOnlyList<DxfTypedValue> groups);
+            int insertAt = groups.Count;
+
+            for (int i = start; i < groups.Count; i++)
+            {
+                int code = groups[i].TypeCode;
+
+                if (code == 47)
+                {
+                    return;
+                }
+
+                if (code == 98 || code == 450 || code == 100 || code == 1001)
+                {
+                    insertAt = i;
+                    break;
+                }
+            }
+
+            var tail = new List<KeyValuePair<int, string>>(groups.Count - insertAt + 1)
+            {
+                new KeyValuePair<int, string>(47, "1.0"),
+            };
+
+            for (int i = insertAt; i < groups.Count; i++)
+            {
+                tail.Add(new KeyValuePair<int, string>(groups[i].TypeCode, groups[i].Value));
+            }
+
+            file.ReplaceTail(hatch.Item, insertAt, tail);
         }
 
         /// <summary>
