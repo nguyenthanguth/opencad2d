@@ -4065,7 +4065,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
             <!--
             The View tab, as AutoCAD 2021's: Viewport Tools (UCS Icon), Named Views (the named view box, New View, View Manager), Model
             Viewports (Viewport Configuration, Named, Join, Restore), Palettes (Tool Palettes, Properties and the tiles), Interface (Drawings,
-            the launcher of Global settings), then ours: Navigate, Views and the drafting toggles of the status bar. Ours shrink first, then
+            the launcher of Options), then ours: Navigate, Views and the drafting toggles of the status bar. Ours shrink first, then
             AutoCAD's panels below 1 100: Drafting and Navigate draw their small buttons by their icons, Views collapses, then Drafting and
             Navigate collapse, Named Views and Model Viewports go medium and Interface collapses. Viewport Tools and Palettes never shrink.
             The widths are those of the content: no panel has a floor of its own.

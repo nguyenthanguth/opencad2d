@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Windows.Input;
 
@@ -121,7 +122,7 @@ namespace OpenCAD2D.Wpf
             imported.PythonPath = _working.PythonPath;
             imported.PythonStartupSuite = _working.PythonStartupSuite;
             imported.LispStartupSuite = _working.LispStartupSuite;
-            imported.SupportSearchFolders = _working.SupportSearchFolders;
+            imported.SupportSearchFolders = SupportFolders.Select(r => r.Folder).ToList();
             imported.AllowRemoteConnections = _working.AllowRemoteConnections;
             Load(imported);
             Notice =

@@ -1,6 +1,6 @@
 """Asks you to pick a point in a running OpenCAD2D, and draws a circle of radius 50 there.
 
-Run outside the app, with "Allow other programs to connect" on in its Global settings: python pick_and_mark.py
+Run outside the app, with "Allow other programs to connect" on in Options (OpenCAD2D tab): python pick_and_mark.py
 It waits up to a minute for you to click on the canvas or type a point, then zooms to the extents. Esc in the app
 cancels the pick: the script says so and returns 1.
 """

@@ -763,6 +763,23 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void Import_KeepsTheSupportFolderJustAddedInTheTree_BeforeApply()
+        {
+            string path = Path.Combine(_folder.FullPath, "profile.json");
+            File.WriteAllText(path, new GlobalSettings { SupportSearchFolders = new[] { @"D:\Theirs\Lisp" } }.ToJson());
+            MainViewModel model = Model(new GlobalSettings { SupportSearchFolders = new[] { @"D:\Mine\Lisp" } });
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Files");
+            dialog.AddSupportFolderCommand.Execute(@"D:\Mine\Blocks");
+
+            Assert.True(dialog.ImportProfile(path));
+
+            Assert.Equal(
+                new[] { @"D:\Mine\Lisp", @"D:\Mine\Blocks" },
+                dialog.SupportFolders.Select(r => r.Folder).ToArray()
+            );
+        }
+
+        [Fact]
         public void Import_OfAFileThatIsNotSettings_OrNotThere_SaysSo_AndChangesNothing()
         {
             GlobalSettingsViewModel dialog = Model().CreateGlobalSettings("Profiles");

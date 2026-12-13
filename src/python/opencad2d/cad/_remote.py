@@ -813,7 +813,7 @@ def tool_channel() -> Any | None:
 
 def connect(pid: int | None = None, drawing: str | None = None) -> App:
     """Connect to a running OpenCAD2D: the only one, the one with process id ``pid``, or the one that has the file
-    ``drawing`` open. It needs "Allow other programs to connect" on in the app's Global settings::
+    ``drawing`` open. It needs "Allow other programs to connect" on in the app's Options (OpenCAD2D tab, Other programs)::
 
         with connect() as app:
             app.new().add_line((0, 0), (100, 0))

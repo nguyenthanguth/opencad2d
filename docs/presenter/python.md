@@ -173,7 +173,7 @@ sentences:
 | When | The sentence |
 |---|---|
 | nothing found automatically | `No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python.` |
-| the setting names nothing | `The Python set in Global settings (<path>) was not found.` |
+| the setting names nothing | `The Python set in Options (<path>) was not found.` |
 | a file that is no Python | `<path> did not run: it is not a Python program.` or `<path> did not run as Python.` |
 | another version | `<path> is Python 3.<n>: OpenCAD2D needs 3.11 to 3.15.` |
 | a 32-bit Python | `<path> is a 32-bit Python: OpenCAD2D needs a 64-bit one.` |

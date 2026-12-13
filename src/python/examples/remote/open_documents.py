@@ -1,6 +1,6 @@
 """Lists the drawings a running OpenCAD2D has open, with what is in their model space.
 
-Run outside the app, with "Allow other programs to connect" on in its Global settings: python open_documents.py
+Run outside the app, with "Allow other programs to connect" on in Options (OpenCAD2D tab): python open_documents.py
 One line for each drawing, in the app's order: its name (then " *" for the one shown), the number of objects in model
 space, and the count of each class of object.
 """

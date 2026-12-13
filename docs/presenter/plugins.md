@@ -547,7 +547,7 @@ or a whole number, a check box, a text box, a drop-down of the choices) and, in 
 setting's own words, `The setting Text height lies from 0.1 to 1000.`, the frame of its box turns red, and OK is greyed until every
 row is right. **OK** applies every value at once and writes the settings file once (nothing is written where no value differs);
 **Cancel**, the close box and Esc change nothing. A box the user has not touched reads the value again when the tool sets it
-meanwhile over its channel. It is not a page of Global settings, whose categories are the app's own, and it is no command: AutoCAD
+meanwhile over its channel. It is not a tab of Options, whose tabs are the app's own, and it is no command: AutoCAD
 has no settings of plugins to take a name from.
 
 The values are kept in the settings file by name (`pluginSettings`, see [The manifest](#the-manifest)), so that a plugin not
@@ -848,7 +848,7 @@ and what a Remote call does:
 | `DocumentCollection.Count`, the indexer, `foreach` | `Count`, `this[int]`, `foreach` | the drawings open, ordered by file name (a drawing with no file by its name), as Remote lists them |
 | `MdiActiveDocument` | `Active` (get, set) | the drawing shown, null with none; set, the drawing is shown as a click on its row of the DRAWINGS list shows it |
 | `Open(path, false)` | `Open(string path)` | File > Open; a file open already is shown, not read twice; a file that cannot be read throws with what the command line said |
-| `Add(template)` | `Add(string template = null)` | QNEW: Drawing1.dwg and then on, from the template given, or the app's own (the one Global settings name for QNEW, else the metric template) |
+| `Add(template)` | `Add(string template = null)` | QNEW: Drawing1.dwg and then on, from the template given, or the app's own (the one Options names for QNEW, else the metric template) |
 | `Document.CloseAndDiscard()` | `CloseAndDiscard(CadDocument)` | closes without saving and without asking, as the x of a row does once the question is answered Don't save |
 | `Document.CloseAndSave(path)` | `CloseAndSave(CadDocument)` | saves to the drawing's file as Ctrl+S does, then closes; a drawing with no file yet is refused |
 | (none: AutoCAD asks) | `Close(CadDocument)` | closes a drawing that has no changes unsaved; one that has is refused |
