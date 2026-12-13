@@ -89,7 +89,7 @@ of the heading on the web page: `Registering it` is `registering-it`, `Plans: ma
 `plans-many-steps-in-one-call`), with `overview` for the text before the first heading; `help(topic="safety")` gives that
 section and no other. The same text is offered as MCP resources: `opencad2d://guide` for the whole guide and
 `opencad2d://guide/<id>` for each topic, all `text/markdown`, listed by `resources/list` and read by `resources/read`. The
-server's instructions end with a sentence that points at both. Beside the exe the setup also puts `MCP_README.md`, a page of
+server's instructions end with a sentence that points at both. Beside the exe the setup also puts `OpenCAD2D.Mcp.md`, a page of
 under 80 lines for people: what the server is, the five arguments, two `mcpServers` blocks and where this guide is.
 
 ## Two ways to get a drawing
