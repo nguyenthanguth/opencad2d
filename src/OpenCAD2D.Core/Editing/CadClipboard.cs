@@ -56,7 +56,8 @@ namespace OpenCAD2D
     /// with the layers, linetypes, styles and blocks they need, its <c>$INSBASE</c> the base point they are pasted by), with
     /// where they came from; and plain text, the words of the TEXTs and MTEXTs copied for other apps, or text another app
     /// copied, which PASTECLIP pastes as an MTEXT; and a picture another app copied, which PASTECLIP pastes as an OLE object
-    /// where there are no objects and no text.
+    /// where there are no objects and no text; and the objects AutoCAD copied, which PASTECLIP reads from the temporary drawing
+    /// the format names.
     /// </summary>
     public sealed class CadClipboardData
     {
@@ -73,7 +74,8 @@ namespace OpenCAD2D
         /// <param name="spaceName">The space copied from, Model or a layout's name; null for none.</param>
         /// <param name="count">How many objects were copied.</param>
         /// <param name="picture">The bytes of a bitmap file or a PNG another app copied; null for none.</param>
-        /// <exception cref="ArgumentException">Thrown when there is no drawing, no text and no picture.</exception>
+        /// <param name="autoCad">The bytes AutoCAD put under its own clipboard format (<c>AutoCAD.r22</c> and the like); null for none.</param>
+        /// <exception cref="ArgumentException">Thrown when there is no drawing, no text, no picture and no AutoCAD objects.</exception>
         public CadClipboardData(
             string drawing,
             string text,
@@ -81,10 +83,11 @@ namespace OpenCAD2D
             string sourceName = null,
             string spaceName = null,
             int count = 0,
-            byte[] picture = null
+            byte[] picture = null,
+            byte[] autoCad = null
         )
         {
-            if (drawing == null && text == null && picture == null)
+            if (drawing == null && text == null && picture == null && autoCad == null)
             {
                 throw new ArgumentException("A clipboard holds objects, text or a picture.", nameof(drawing));
             }
@@ -96,6 +99,7 @@ namespace OpenCAD2D
             SpaceName = spaceName;
             Count = Math.Max(0, count);
             Picture = picture;
+            AutoCad = autoCad;
         }
 
         /// <summary>Gets the DXF of the objects copied; null for text alone.</summary>
@@ -118,6 +122,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets the bytes of a bitmap file or a PNG another app copied; null for none. It goes on no clipboard from here and is not part of the private format.</summary>
         public byte[] Picture { get; }
+
+        /// <summary>
+        /// Gets the bytes AutoCAD put under its own clipboard format, which name a temporary drawing of the objects it copied;
+        /// null for none. It goes on no clipboard from here and is not part of the private format.
+        /// </summary>
+        public byte[] AutoCad { get; }
 
         /// <summary>Gets whether the clipboard holds objects of a drawing.</summary>
         public bool HasObjects => Drawing != null;

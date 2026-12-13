@@ -12,7 +12,8 @@ namespace OpenCAD2D.Wpf
     /// <summary>
     /// The Windows clipboard as the presenter's (<see cref="ICadClipboard"/>): objects go under the private format
     /// <see cref="CadClipboardData.Format"/>, so that any copy of the app reads them, and their words as Unicode text, which
-    /// every other app reads; text another app put there comes back as text, and a picture as the bytes of a PNG. Windows may hold the clipboard for a moment for
+    /// every other app reads; text another app put there comes back as text, and a picture as the bytes of a PNG; the objects AutoCAD
+    /// copied come back as the bytes of its own format (<c>AutoCAD.r22</c> and the like), which PASTECLIP reads. Windows may hold the clipboard for a moment for
     /// another app: each call tries a few times before it gives up (5 tries 20 ms apart, under a quarter of a second), and a
     /// read that gives up is logged and reads as empty, a write that gives up is logged and refused, never thrown as a COMException.
     /// A program that watches the clipboard asks the app that set it for the text, and the app answers only while its
@@ -122,8 +123,19 @@ namespace OpenCAD2D.Wpf
                     : null;
                 read = CadClipboardData.FromFormat(format, string.IsNullOrEmpty(text) ? null : text);
 
+                // Objects copied in AutoCAD, which comes second to the app's own: the bytes of its format, read by PASTECLIP.
+                if (read == null || !read.HasObjects)
+                {
+                    byte[] autoCad = AutoCadBytesOf(held);
+
+                    if (autoCad != null)
+                    {
+                        read = new CadClipboardData(null, read?.Text, autoCad: autoCad);
+                    }
+                }
+
                 // A picture another app copied, taken as a PNG, which PASTECLIP pastes where there are no objects and no text.
-                if (read == null || (!read.HasObjects && read.Text == null))
+                if (read == null || (!read.HasObjects && read.Text == null && read.AutoCad == null))
                 {
                     byte[] picture = PictureOf(held);
 
@@ -162,6 +174,39 @@ namespace OpenCAD2D.Wpf
         }
 
         string ICadClipboardSourceProbe.GetObjectsSource() => GetObjectsSource();
+
+        /// <summary>
+        /// The bytes of the format AutoCAD put on the clipboard (<c>AutoCAD.r</c> and a release number, the newest of them that
+        /// gives any); null where the clipboard holds none. They are only fetched here: <see cref="CadAutoCadClipboard"/> reads them.
+        /// </summary>
+        private static byte[] AutoCadBytesOf(IDataObject held)
+        {
+            foreach (string name in CadAutoCadClipboard.FormatsNewestFirst(held.GetFormats(false)))
+            {
+                object data = held.GetData(name, false);
+
+                if (data is byte[] bytes)
+                {
+                    return bytes;
+                }
+
+                if (data is MemoryStream memory)
+                {
+                    return memory.ToArray();
+                }
+
+                if (data is Stream stream)
+                {
+                    using (var copy = new MemoryStream())
+                    {
+                        stream.CopyTo(copy);
+                        return copy.ToArray();
+                    }
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>The bitmap the clipboard holds written as a PNG, with its alpha; null where it holds none or Windows cannot give it.</summary>
         private static byte[] PictureOf(IDataObject held)

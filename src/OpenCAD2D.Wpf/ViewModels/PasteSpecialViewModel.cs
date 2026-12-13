@@ -44,11 +44,17 @@ namespace OpenCAD2D.Wpf
         /// <param name="data">What the Clipboard holds; null for nothing.</param>
         public PasteSpecialViewModel(CadClipboardData data)
         {
-            bool objects = data != null && data.HasObjects;
+            bool autoCad = data != null && !data.HasObjects && data.AutoCad != null;
+            bool objects = data != null && (data.HasObjects || autoCad);
             bool text = data?.Text != null;
             bool picture = data?.Picture != null;
 
-            if (objects)
+            if (autoCad)
+            {
+                Source = "AutoCAD entities";
+                SourceDetail = "copied from AutoCAD";
+            }
+            else if (objects)
             {
                 Source = "OpenCAD2D entities";
                 SourceDetail =
