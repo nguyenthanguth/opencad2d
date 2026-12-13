@@ -80,7 +80,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     int offset = r;
                     var remover = new Thread(() =>
                     {
-                        start.Wait();
+                        start.Wait(WpfTestSync.GenerousTimeout);
 
                         try
                         {
@@ -104,7 +104,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var reader = new Thread(() =>
                     {
-                        start.Wait();
+                        start.Wait(WpfTestSync.GenerousTimeout);
 
                         try
                         {

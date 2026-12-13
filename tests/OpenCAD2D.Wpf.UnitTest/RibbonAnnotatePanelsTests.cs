@@ -5,7 +5,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Interop;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -222,43 +221,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.ShowFindReplace = dialog => finding = dialog;
                 int before = model.History.Count;
 
-                using (
-                    var source = new HwndSource(
-                        new HwndSourceParameters("RibbonAnnotatePanelsTests")
-                        {
-                            ParentWindow = new IntPtr(-3),
-                            WindowStyle = 0,
-                            Width = 2200,
-                            Height = 960,
-                        }
-                    )
-                    {
-                        RootVisual = workspace,
-                    }
-                )
-                {
-                    Layout(workspace, 2200);
-                    box.Focus();
-                    Keyboard.Focus(box);
-                    box.Text = "door frame";
-
-                    // The key as the keyboard sends it: tunnelled first, then bubbled where no one has taken it.
-                    var preview = new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
-                    {
-                        RoutedEvent = Keyboard.PreviewKeyDownEvent,
-                    };
-                    box.RaiseEvent(preview);
-
-                    if (!preview.Handled)
-                    {
-                        box.RaiseEvent(
-                            new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.Enter)
-                            {
-                                RoutedEvent = Keyboard.KeyDownEvent,
-                            }
-                        );
-                    }
-                }
+                // The Enter of the box is its KeyBinding: no modifier, the command of the model. It is run through the binding, not
+                // by a key event, because a key event matches it only when no modifier is down, and the modifiers are the whole
+                // desktop's: a test beside this one that sets Ctrl for a moment stopped it.
+                KeyBinding enter = Assert.Single(box.InputBindings.OfType<KeyBinding>());
+                Assert.Equal(Key.Return, enter.Key);
+                Assert.Equal(ModifierKeys.None, enter.Modifiers);
+                box.Text = "door frame";
+                Assert.True(enter.Command.CanExecute(enter.CommandParameter));
+                enter.Command.Execute(enter.CommandParameter);
 
                 Assert.Contains("Command: FIND", model.History.Skip(before));
                 Assert.NotNull(finding);

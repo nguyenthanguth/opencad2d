@@ -171,8 +171,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             threadA.Start();
             threadB.Start();
-            threadA.Join();
-            threadB.Join();
+            WpfTestSync.JoinOrFail(threadA);
+            WpfTestSync.JoinOrFail(threadB);
 
             Assert.Null(errorA);
             Assert.Null(errorB);
@@ -354,8 +354,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                 threadA.Start();
                 threadB.Start();
-                threadA.Join();
-                threadB.Join();
+                WpfTestSync.JoinOrFail(threadA);
+                WpfTestSync.JoinOrFail(threadB);
 
                 Assert.Null(errorA);
                 Assert.Null(errorB);

@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** Closing the channel that hands a file double-clicked in Explorer to the running app (`CadLaunchChannel.Dispose`) no longer leaves a start's serving thread running with its pipe still open: a thread that began after the stop flag was set removed itself from the list `Dispose` waits on before it closed its pipe, so `Dispose` returned while that pipe still held the name. A serving thread now stays in the list until it has ended. Seen as one failure in a full run of the Wpf suite; 1 of 48 runs of a 300-times stress test under load failed before, 0 of 72 after.
+
 ## 3.2.0 (2026-12-13)
 
 - **FIXED.** `OFFSET` takes a heavy 2D polyline, the kind old DXF exporters write and `PEDIT` Fit or Spline makes, where it said `Cannot offset that object.`: a heavy polyline 100 by 50 from (0, 0) offset by 10 to its left is a heavy polyline on the same layer with the same colour, along y = 10, and Through and Erase source work on it as on a lightweight one. Its per-vertex widths follow the offset as they do on a lightweight polyline (a taper from 0 to 5 over a segment stays a taper from 0 to 5). `OFFSETGAPTYPE` applies to lightweight polylines only; a heavy one is offset with extended corners, and one fitted by a curve or spline gives a plain polyline through the points it is drawn through.

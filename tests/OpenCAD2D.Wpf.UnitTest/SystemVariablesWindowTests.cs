@@ -19,6 +19,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// a refusal in SETVAR's words with the row unchanged), the read-only and command-running states, the list following the
     /// command line, an undo and the status bar, and the window laid out with no window shown.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class SystemVariablesWindowTests : IDisposable
     {
         private readonly TestFolder _folder = new TestFolder();
@@ -1069,7 +1070,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
 
             if (failure != null)
             {

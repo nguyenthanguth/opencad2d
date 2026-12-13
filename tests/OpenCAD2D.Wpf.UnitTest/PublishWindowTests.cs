@@ -159,7 +159,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 });
                 thread.SetApartmentState(ApartmentState.STA);
                 thread.Start();
-                thread.Join();
+                WpfTestSync.JoinOrFail(thread);
 
                 Assert.Null(failure);
                 PlotPrintJob job = Assert.Single(printer.Jobs);
@@ -210,7 +210,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var thread = new Thread(() => printed = CadPublisher.Publish(list, new[] { printer }));
                 thread.SetApartmentState(ApartmentState.STA);
                 thread.Start();
-                thread.Join();
+                WpfTestSync.JoinOrFail(thread);
 
                 Assert.Contains("site-Layout1 was not printed: The printer is off.", printed.Messages);
                 Assert.Equal(2, printed.Written);
@@ -1050,7 +1050,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
             Assert.Null(failure);
         }
 

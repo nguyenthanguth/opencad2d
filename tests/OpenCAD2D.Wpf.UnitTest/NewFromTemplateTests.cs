@@ -21,6 +21,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// with its layers. Ctrl+N stays a blank drawing. The DrawingTemplates folder of the test output is used for the files, and
     /// each test removes what it put there.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class NewFromTemplateTests : IDisposable
     {
         private const string Label = "New from template  ·  Ctrl+Shift+N";
@@ -107,7 +108,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
             Assert.Null(failure);
         }
 

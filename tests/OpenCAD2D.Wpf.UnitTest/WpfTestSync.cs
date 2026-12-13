@@ -13,8 +13,25 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// </summary>
     internal static class WpfTestSync
     {
+        /// <summary>The longest a test waits for its thread to end (<see cref="JoinOrFail"/>), in seconds: 300, far above the slowest test.</summary>
+        internal const int JoinSeconds = 300;
+
         /// <summary>The generous timeout for non-timing waits in these tests (30 seconds).</summary>
         internal static readonly TimeSpan GenerousTimeout = TimeSpan.FromSeconds(PythonWindowKit.GiveUpSeconds);
+
+        /// <summary>
+        /// Waits for a thread of a test to end, and fails the test after <see cref="JoinSeconds"/> seconds instead of waiting for
+        /// ever: a window thread stuck in a dialog or a wait would otherwise hang the whole run. The thread is made a background
+        /// thread first, so that one left running does not keep the test process from ending.
+        /// </summary>
+        internal static void JoinOrFail(Thread thread)
+        {
+            if (!thread.Join(TimeSpan.FromSeconds(JoinSeconds)))
+            {
+                thread.IsBackground = true;
+                Assert.Fail("The test's thread did not end within " + JoinSeconds + " seconds (a hang or a deadlock).");
+            }
+        }
 
         /// <summary>Polls <paramref name="condition"/> every few milliseconds until it becomes true or <paramref name="timeout"/> elapses.</summary>
         internal static bool WaitUntil(Func<bool> condition, TimeSpan timeout)
