@@ -316,6 +316,52 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ATimeEditedInAWorkbookThatCountsFrom1904_IsStoredAsAPartOfADay()
+        {
+            string path = Book(
+                string.Format(DateFormat, "h:mm"),
+                TwoStyles,
+                "<c r=\"A1\" s=\"1\"><v>0.5</v></c>",
+                date1904: true
+            );
+            Assert.Equal("12:00", CadWorkbook.Open(path).ReadSheet("S")[0, 0].Text);
+
+            CadSheetCell cell = WriteWords(path, "12:45")[0, 0];
+
+            XElement written = CellOf(path, "A1");
+            Assert.Null(written.Attribute("t"));
+            Assert.Equal(
+                0.53125,
+                double.Parse((string)written.Element(Main + "v"), System.Globalization.CultureInfo.InvariantCulture),
+                9
+            );
+            Assert.Equal(CadSheetCellKind.Date, cell.Kind);
+            Assert.Equal("12:45", cell.Text);
+        }
+
+        [Fact]
+        public void MinutesAndSecondsEdited_AreStoredAsAPartOfADay()
+        {
+            string path = Book(
+                string.Format(DateFormat, "mm:ss"),
+                TwoStyles,
+                "<c r=\"A1\" s=\"1\"><v>0.00069444444444444447</v></c>"
+            );
+            Assert.Equal("01:00", CadWorkbook.Open(path).ReadSheet("S")[0, 0].Text);
+
+            CadSheetCell cell = WriteWords(path, "02:30")[0, 0];
+
+            XElement written = CellOf(path, "A1");
+            Assert.Null(written.Attribute("t"));
+            Assert.Equal(
+                150.0 / 86400.0,
+                double.Parse((string)written.Element(Main + "v"), System.Globalization.CultureInfo.InvariantCulture),
+                9
+            );
+            Assert.Equal("02:30", cell.Text);
+        }
+
+        [Fact]
         public void ANumberTypedOverAWordsCell_IsStoredAsANumber_UnlessTheCellsFormatIsText()
         {
             string path = Book(

@@ -33,8 +33,8 @@ namespace OpenCAD2D
             RegexOptions.CultureInvariant
         );
 
-        /// <summary>Maximum uncompressed bytes accepted from a single XML part of a workbook (64 MB).</summary>
-        private static readonly string[] TimePatterns = { "H:mm", "H:mm:ss", "h:mm tt", "h:mm:ss tt" };
+        /// <summary>The shapes a time alone is read in: 13:05, 13:05:30, 1:05 PM, 1:05:30 PM, and minutes and seconds (02:30).</summary>
+        private static readonly string[] TimePatterns = { "H:mm", "H:mm:ss", "h:mm tt", "h:mm:ss tt", "mm:ss" };
         private static readonly string[] DatePatterns = DatesOf(
             new[]
             {
@@ -66,6 +66,7 @@ namespace OpenCAD2D
             }
         );
 
+        /// <summary>Maximum uncompressed bytes accepted from a single XML part of a workbook (64 MB).</summary>
         private const long MaxPartBytes = 64L * 1024L * 1024L;
 
         private readonly byte[] _bytes;
@@ -1224,7 +1225,7 @@ namespace OpenCAD2D
 
                 if (
                     string.Equals(
-                        CadNumberFormat.Format(candidate - offset, shape, date1904),
+                        CadNumberFormat.Format(timeOnly ? candidate : candidate - offset, shape, date1904),
                         text,
                         StringComparison.Ordinal
                     )
