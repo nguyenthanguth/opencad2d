@@ -389,6 +389,17 @@ namespace OpenCAD2D.Wpf
             registry.AddVariable(
                 CadSystemVariable
                     .Integer(
+                        "SHORTCUTMENUDURATION",
+                        GlobalSettings.ShortcutMenuDurationLeast,
+                        GlobalSettings.ShortcutMenuDurationMost,
+                        () => _settings.ShortcutMenuDuration,
+                        v => ChangeSettings(s => s.ShortcutMenuDuration = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
                         "INPUTHISTORYMODE",
                         0,
                         15,

@@ -2578,6 +2578,13 @@ namespace OpenCAD2D.Wpf
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);
             file.Session.UiRequested += OnUiRequested;
+            file.Session.InputRefused += (s, e) =>
+            {
+                if (_settings.BeepOnError)
+                {
+                    Beep?.Invoke();
+                }
+            };
             file.Session.ViewChanged += OnSessionViewChanged;
             file.Session.Documents = PluginDocuments;
             file.Session.DclHost = _dclHost;
@@ -3640,6 +3647,16 @@ namespace OpenCAD2D.Wpf
                 _kindName = null;
             }
 
+            // PROPOBJLIMIT, Options' Object limit for Properties palette: a selection of more objects shows its count and no
+            // properties, as AutoCAD's does, and no row to set the defaults of new objects through; the objects are not looked over.
+            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
+
+            if (limit > 0 && handles.Count > limit)
+            {
+                ShowOverLimit(handles.Count, limit);
+                return;
+            }
+
             IReadOnlyList<CadSelectionKind> kinds = CadProperties.Kinds(_current.Document, handles);
             CadSelectionKind kindChosen = kinds.FirstOrDefault(k => k.Name == _kindName) ?? kinds.FirstOrDefault();
             _kindName = kindChosen?.Name;
@@ -3767,6 +3784,28 @@ namespace OpenCAD2D.Wpf
 
             SelectionLabel = info.Label;
             PropertyGroups = groups;
+            Raise(nameof(IsPickAddOn));
+            RaiseViewportScale();
+            UpdateQuickProperties();
+            RefreshPluginUi();
+        }
+
+        /// <summary>
+        /// The palette for a selection of more objects than PROPOBJLIMIT lets it show the properties of: the count in the selection
+        /// box and the banner, and no row at all, so that nothing is set through it.
+        /// </summary>
+        private void ShowOverLimit(int count, int limit)
+        {
+            string label = count.ToString(CultureInfo.InvariantCulture) + " objects selected";
+            _kindName = null;
+            _kindRows = new[] { new CadSelectionKind(null, label, new List<string>()) };
+            SelectionKinds = new[] { label };
+            PropertiesBanner =
+                "The limit for the Properties palette is "
+                + limit.ToString(CultureInfo.InvariantCulture)
+                + " objects (PROPOBJLIMIT).";
+            SelectionLabel = label;
+            PropertyGroups = Array.Empty<PropertyGroupViewModel>();
             Raise(nameof(IsPickAddOn));
             RaiseViewportScale();
             UpdateQuickProperties();

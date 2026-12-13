@@ -63,8 +63,20 @@ namespace OpenCAD2D.Wpf
         /// Lineweight Settings: on OK the lineweight picked is that of new objects (one step of undo named LWEIGHT where it
         /// changed), Display Lineweight is LWDISPLAY, and the units, Default and scale are kept in the settings.
         /// </summary>
-        private void ShowLineweights()
+        private void ShowLineweights() => EditLineweightSettings(ShowLineweightSettings);
+
+        /// <summary>
+        /// Lineweight Settings through <paramref name="show"/>, over the drawing shown, with no command run or fed: what the window
+        /// shows over Options, as AutoCAD's Options button does. On OK it does what LWEIGHT does (<see cref="ShowLineweights"/>).
+        /// </summary>
+        /// <param name="show">How the dialog is shown: true when OK was pressed.</param>
+        internal void EditLineweightSettings(Func<LineweightSettingsViewModel, bool> show)
         {
+            if (_current == null)
+            {
+                return;
+            }
+
             CadDocument document = _current.Document;
 
             // LWUNITS and LWDEFAULT as typed in this drawing's session, the settings' where none was typed.
@@ -79,7 +91,7 @@ namespace OpenCAD2D.Wpf
                 _settings.LineweightDisplayScale
             );
 
-            if (!ShowLineweightSettings(dialog))
+            if (show == null || !show(dialog))
             {
                 return;
             }

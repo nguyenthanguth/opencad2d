@@ -187,9 +187,9 @@ namespace OpenCAD2D
             ["PICKBOX"] = "The size of the pick box, the square on the cursor that picks objects, in pixels.",
             ["PICKADD"] = "1 adds what you pick to the selection, 0 replaces the selection with it.",
             ["PICKAUTO"] =
-                "Whether a click on empty space starts a selection window by itself. OpenCAD2D keeps the value but does not act on it.",
+                "A sum: 1 a click on empty space starts a selection window (implied windowing), 2 a window may start on an object, 4 a press and drag draws a lasso. 5 by default, as AutoCAD 2021.",
             ["PICKDRAG"] =
-                "How a selection window is made: 0 by two clicks, 1 by pressing and dragging, 2 either. OpenCAD2D keeps the value but does not act on it.",
+                "How a selection window is made: 0 by two clicks, 1 by pressing and dragging, 2 either, with a lasso on a press and drag (PICKAUTO's 4). 2 by default, as AutoCAD 2021; Options' Window selection method sets it.",
             ["PICKFIRST"] = "1 lets you select objects before the command, 0 asks only after it starts.",
             ["PICKSTYLE"] =
                 "1 selects a whole group when one of its members is picked, 2 selects the hatch with its boundary, 3 both.",
@@ -228,6 +228,8 @@ namespace OpenCAD2D
                 "What the command line lists from its history, as a sum: 2 entries of the prompt's own kind, 4 those from other input; 15 is all.",
             ["SHORTCUTMENU"] =
                 "Which right-click menus show, as a sum: 1 default, 2 edit, 4 command, 8 command only where it has options, 16 only a held click.",
+            ["SHORTCUTMENUDURATION"] =
+                "How long, in milliseconds, the right button is held for a shortcut menu while SHORTCUTMENU's 16 is on; a shorter click is Enter. 100 to 10000, 250 by default.",
             ["TABLEINDICATOR"] =
                 "1 draws the column letters and row numbers round a table while its cells are selected, 0 leaves them out.",
             ["SMALLTEXTBARS"] = "1 draws a text too small to read as a bar of its colour, 0 leaves such text out.",
@@ -504,6 +506,17 @@ namespace OpenCAD2D
                 "What the Plot dialog does with the paper when the plot device is changed: 0 keeps the layout paper size if the device has it, 1 takes the device's own.",
             ["XDWGFADECTL"] =
                 "How much all of an external reference is faded, 0 to 90 percent; a negative value keeps the fade off and the size of it for when it is turned on. 50 by default, as AutoCAD 2021.",
+            ["DBLCLKEDIT"] =
+                "1, the default, edits an object that is double-clicked (text in its editor, a block's attributes, a hatch in its dialog); 0 does nothing on a double-click.",
+            ["HYPERLINKOPTIONS"] =
+                "1, the default, shows the hyperlink tip over an object that has one, follows it with Ctrl+click and offers the Hyperlink menu; 0 shows none of them.",
+            ["APBOX"] =
+                "1 draws the aperture box, a square the size of APERTURE, at the cursor while a point is asked and an object snap is on; 0, the default, does not.",
+            ["AUTOSNAPSIZE"] = "The size of the AutoSnap marker, 1 to 20; 5, the default, draws it 9 pixels across.",
+            ["TRACKPATH"] =
+                "A sum: 1 an object snap tracking path only between the point acquired and the cursor, not across the canvas; 2 no polar tracking path. 0, the default, draws both full length.",
+            ["PROPOBJLIMIT"] =
+                "The most objects the Properties palette shows the properties of, 0 to 32767; 25000 by default. A selection of more shows none; 0 sets no limit.",
 
             // Dimension variables: the style of the dimensions new dimensions take.
             ["DIMSTYLE"] = "The current dimension style, the one new dimensions are drawn in. Change it with DIMSTYLE.",

@@ -234,10 +234,12 @@ namespace OpenCAD2D.Wpf
         private static readonly string[] PersistedAppVariables =
         {
             "ANNOAUTOSCALE",
+            "APBOX",
             "ATTDIA",
             "ATTMULTI",
             "ATTREQ",
             "AUTOSNAP",
+            "AUTOSNAPSIZE",
             "BACKGROUNDPLOT",
             "BLIPMODE",
             "CCONSTRAINTFORM",
@@ -249,6 +251,7 @@ namespace OpenCAD2D.Wpf
             "CONSTRAINTNAMEFORMAT",
             "CONSTRAINTSOLVEMODE",
             "COPYMODE",
+            "DBLCLKEDIT",
             "DIMCONTINUEMODE",
             "DYNCONSTRAINTMODE",
             "FIELDDISPLAY",
@@ -266,6 +269,7 @@ namespace OpenCAD2D.Wpf
             "HPDLGMODE",
             "HPGAPTOL",
             "HPORIGINMODE",
+            "HYPERLINKOPTIONS",
             "INSUNITSDEFSOURCE",
             "INSUNITSDEFTARGET",
             "LAYLOCKFADECTL",
@@ -275,6 +279,7 @@ namespace OpenCAD2D.Wpf
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
             "OLEQUALITY",
+            "OSNAPCOORD",
             "PAPERUPDATE",
             "PARAMETERCOPYMODE",
             "PDFOSNAP",
@@ -288,6 +293,7 @@ namespace OpenCAD2D.Wpf
             "PLINECONVERTMODE",
             "PLINETYPE",
             "PLOTOFFSET",
+            "PROPOBJLIMIT",
             "PSTYLEPOLICY",
             "PUBLISHALLSHEETS",
             "QPLOCATION",
@@ -300,6 +306,7 @@ namespace OpenCAD2D.Wpf
             "SELECTSIMILARMODE",
             "SETBYLAYERMODE",
             "SHOWPAGESETUPFORNEWLAYOUTS",
+            "TRACKPATH",
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
             "XDWGFADECTL",
@@ -307,6 +314,33 @@ namespace OpenCAD2D.Wpf
             "XLOADCTL",
             "XREFTYPE",
         };
+
+        // The app-kept variables that something shown reads from the settings: the canvas (the fade of external references, how a
+        // window is selected, the AutoSnap marker, the aperture box, the tracking paths, the double click, the grips), the Properties palette
+        // (its limit) and the hyperlinks.
+        private static readonly HashSet<string> LiveAppVariables = new HashSet<string>(
+            new[]
+            {
+                "APBOX",
+                "AUTOSNAPSIZE",
+                "DBLCLKEDIT",
+                "GRIPBLOCK",
+                "GRIPCOLOR",
+                "GRIPCONTOUR",
+                "GRIPHOT",
+                "GRIPHOVER",
+                "GRIPOBJLIMIT",
+                "GRIPS",
+                "GRIPTIPS",
+                "HYPERLINKOPTIONS",
+                "PICKAUTO",
+                "PICKDRAG",
+                "PROPOBJLIMIT",
+                "TRACKPATH",
+                "XDWGFADECTL",
+            },
+            StringComparer.OrdinalIgnoreCase
+        );
 
         private readonly Dictionary<string, string> _lastAppVariables = new Dictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
@@ -431,10 +465,15 @@ namespace OpenCAD2D.Wpf
                 session.LastCommandName ?? "SETVAR"
             );
 
-            // A variable the canvas draws by (the fade of external references) reaches it at once, as one of Options does.
-            if (changed.Any(c => string.Equals(c.Key, "XDWGFADECTL", StringComparison.OrdinalIgnoreCase)))
+            // A variable the canvas or the palettes draw by reaches them at once, as one of Options does.
+            if (changed.Any(c => LiveAppVariables.Contains(c.Key)))
             {
                 SettingsApplied?.Invoke(this, EventArgs.Empty);
+            }
+
+            if (changed.Any(c => string.Equals(c.Key, "PROPOBJLIMIT", StringComparison.OrdinalIgnoreCase)))
+            {
+                UpdateProperties();
             }
 
             foreach (KnownFile file in _files.Values)
@@ -527,6 +566,7 @@ namespace OpenCAD2D.Wpf
         public void ApplySettings(GlobalSettings settings)
         {
             bool openOnly = _settings.DrawingsShowOpenOnly;
+            int propertiesLimit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
             bool firstApply = !_settingsApplied;
 
             if (_settings != null)
@@ -611,6 +651,12 @@ namespace OpenCAD2D.Wpf
             Raise(nameof(IsLayerManagerFloating));
             RaiseSpaceTabsLayout();
             SettingsApplied?.Invoke(this, EventArgs.Empty);
+
+            // PROPOBJLIMIT changed: the palette shows or leaves out the properties of the selection now.
+            if (propertiesLimit != _settings.SavedWhole("PROPOBJLIMIT", 25000))
+            {
+                UpdateProperties();
+            }
 
             if (firstApply)
             {

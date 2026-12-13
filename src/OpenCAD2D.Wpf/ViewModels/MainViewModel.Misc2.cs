@@ -31,6 +31,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public Func<string, bool> OpenLink { get; set; }
 
+        /// <summary>Gets or sets what the window does to beep, as the system sound does: raised by a refusal of an answer while <see cref="GlobalSettings.BeepOnError"/> is on. Null for none, as in a test.</summary>
+        public Action Beep { get; set; }
+
         /// <summary>Gets whether CLEANSCREENON (Ctrl+0) has hidden the ribbon, Properties and the Drawings list, and CLEANSCREENOFF has not yet shown them again.</summary>
         public bool IsCleanScreen => _cleanScreenFrom != null;
 
@@ -164,11 +167,14 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The tooltip of the object under the cursor that has a hyperlink, as AutoCAD shows it; null for none.</summary>
+        /// <summary>The tooltip of the object under the cursor that has a hyperlink, as AutoCAD shows it; null for none, and none while HYPERLINKOPTIONS is 0.</summary>
         /// <param name="handle">The handle of the object.</param>
         /// <returns>The words, such as <c>Plate B-12</c> and <c>CTRL + click to follow link</c> on two lines.</returns>
         public string HyperlinkTooltip(string handle) =>
-            _current == null ? null : CadHyperlinks.Tooltip(_current.Document.FindEntity(handle));
+            _current == null || !ShowsHyperlinks ? null : CadHyperlinks.Tooltip(_current.Document.FindEntity(handle));
+
+        /// <summary>Gets whether the hyperlink tip, Ctrl+click and the Hyperlink menu are on, as HYPERLINKOPTIONS (Options' Display hyperlink cursor, tooltip, and shortcut menu): on by default.</summary>
+        internal bool ShowsHyperlinks => _settings.SavedWhole("HYPERLINKOPTIONS", 1) != 0;
 
         private bool Launch(string address)
         {
@@ -196,7 +202,7 @@ namespace OpenCAD2D.Wpf
         {
             CadDocument document = _current?.Document;
 
-            if (document == null)
+            if (document == null || !ShowsHyperlinks)
             {
                 return null;
             }
