@@ -231,8 +231,18 @@ namespace OpenCAD2D.Wpf.UnitTest
             using (var renderer = new SkiaCanvasRenderer { ForceBands = 1 })
             {
                 IntoThePixels(renderer, bitmap, document, view, options);
-                double canvas = Best(() => ThroughTheCanvas(renderer, bitmap, document, view, options), 7);
-                double pixels = Best(() => IntoThePixels(renderer, bitmap, document, view, options), 7);
+
+                // The two are timed in turn, so a thread moved to a slower core of a hybrid processor slows both alike.
+                double canvas = double.MaxValue;
+                double pixels = double.MaxValue;
+                for (int i = 0; i < 7; i++)
+                {
+                    canvas = Math.Min(
+                        canvas,
+                        Best(() => ThroughTheCanvas(renderer, bitmap, document, view, options), 1)
+                    );
+                    pixels = Math.Min(pixels, Best(() => IntoThePixels(renderer, bitmap, document, view, options), 1));
+                }
                 _output.WriteLine(
                     string.Format(
                         CultureInfo.InvariantCulture,
