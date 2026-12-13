@@ -525,8 +525,11 @@ namespace OpenCAD2D.UnitTest
             Run(session, "U");
             Assert.Equal("Nothing to undo", session.History.Last());
 
-            // A redo still puts the steps back, as at the beginning of a list.
+            // As at the beginning of a list in AutoCAD 2021 (accoreconsole: LINE, CIRCLE, U, U, U, U, REDO): REDO right after the U that
+            // took nothing says it must follow a U, and MREDO still puts the steps back.
             Run(session, "REDO");
+            Assert.Equal("REDO must immediately follow the U or UNDO command.", session.History.Last());
+            Run(session, "MREDO", "1");
             Assert.Contains("CIRCLE", session.History.Skip(session.History.Count - 3));
             Assert.True(document.CanUndo);
         }

@@ -325,13 +325,14 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("4 lines were chamfered", s1.History);
             DxfPolyline p1 = Assert.Single(All<DxfPolyline>(doc1.ModelSpace));
             Assert.Equal(8, p1.NumberOfVertices);
-            AssertPoint(new GeoPoint2(20.0, 13.0), p1.GetPoint2dAt(4));
-            AssertPoint(new GeoPoint2(18.0, 15.0), p1.GetPoint2dAt(5));
+            // AutoCAD 2021 starts the ring at the end of the first corner's cut, so each vertex is one earlier than in the order of the corners.
+            AssertPoint(new GeoPoint2(20.0, 13.0), p1.GetPoint2dAt(3));
+            AssertPoint(new GeoPoint2(18.0, 15.0), p1.GetPoint2dAt(4));
             Assert.True(
-                Math.Abs(p1.GetBulgeAt(5) - 0.3619) <= 1E-3,
-                $"Expected bulge ~0.3619, got {p1.GetBulgeAt(5):0.####}"
+                Math.Abs(p1.GetBulgeAt(4) - 0.3619) <= 1E-3,
+                $"Expected bulge ~0.3619, got {p1.GetBulgeAt(4):0.####}"
             );
-            AssertPoint(new GeoPoint2(2.0, 15.0), p1.GetPoint2dAt(6));
+            AssertPoint(new GeoPoint2(2.0, 15.0), p1.GetPoint2dAt(5));
 
             // FILLET _P (R=2) on the same closed bulge polyline -> 4 lines filleted, tangent points (20,14.3007)-(19.5238,15.5961).
             CadDocument doc2 = Blank();
@@ -341,8 +342,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("4 lines were filleted", s2.History);
             DxfPolyline p2 = Assert.Single(All<DxfPolyline>(doc2.ModelSpace));
             Assert.Equal(8, p2.NumberOfVertices);
-            AssertPoint(new GeoPoint2(20.0, 14.3007), p2.GetPoint2dAt(4), 1E-2);
-            AssertPoint(new GeoPoint2(19.5238, 15.5961), p2.GetPoint2dAt(5), 1E-2);
+            AssertPoint(new GeoPoint2(20.0, 14.3007), p2.GetPoint2dAt(3), 1E-2);
+            AssertPoint(new GeoPoint2(19.5238, 15.5961), p2.GetPoint2dAt(4), 1E-2);
         }
 
         // Row 2(3): FILLET on SPLINE + LINE (R=0 extend, R=2 extend + arc, R=2 crossing trim + arc).
@@ -694,6 +695,48 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Cannot fillet polyline arc segments.", session.History.Skip(mark));
             Assert.Equal(DxfPoly2dType.FitCurvePoly, cf.PolyType);
             Assert.Equal(beforeCount, cf.OfType<DxfVertex2d>().Count());
+        }
+
+        [Fact]
+        public void FilletPolylineOfAClosedSquare_StartsItsRingAtTheEndOfTheFirstCornersArc_AsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole): a closed 20 by 20 polyline from (0,0), FILLETRAD 3, FILLET Polyline picked at (10,0) writes
+            // (3,0) (17,0) (20,3) (20,17) (17,20) (3,20) (0,17) (0,3), the bulge 0.4142 on every second vertex from the second, so the
+            // ring starts where the arc of the first corner ends and finishes where it begins.
+            CadDocument document = Blank();
+            AddLwPolyline(document, "0", true, (0.0, 0.0, 0.0), (20.0, 0.0, 0.0), (20.0, 20.0, 0.0), (0.0, 20.0, 0.0));
+            Start(document, "FILLET", "R", "3", "P", P(10.0, 0.0));
+
+            DxfPolyline polyline = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.True(polyline.Closed);
+            double[,] expected =
+            {
+                { 3, 0, 0.0 },
+                { 17, 0, Math.Sqrt(2.0) - 1.0 },
+                { 20, 3, 0.0 },
+                { 20, 17, Math.Sqrt(2.0) - 1.0 },
+                { 17, 20, 0.0 },
+                { 3, 20, Math.Sqrt(2.0) - 1.0 },
+                { 0, 17, 0.0 },
+                { 0, 3, Math.Sqrt(2.0) - 1.0 },
+            };
+            Assert.Equal(expected.GetLength(0), polyline.NumberOfVertices);
+
+            for (int i = 0; i < expected.GetLength(0); i++)
+            {
+                AssertPoint(new GeoPoint2(expected[i, 0], expected[i, 1]), polyline.GetPoint2dAt(i));
+                Assert.True(Math.Abs(polyline.GetBulgeAt(i) - expected[i, 2]) <= 1E-3, "bulge of vertex " + i);
+            }
+
+            // Two segments picked at the first vertex read the same way: (3,0) (20,0) (20,20) (0,20) (0,3), the arc on the last vertex.
+            CadDocument pair = Blank();
+            AddLwPolyline(pair, "0", true, (0.0, 0.0, 0.0), (20.0, 0.0, 0.0), (20.0, 20.0, 0.0), (0.0, 20.0, 0.0));
+            Start(pair, "FILLET", "R", "3", P(10.0, 0.0), P(0.0, 10.0));
+            DxfPolyline corner = Assert.Single(All<DxfPolyline>(pair.ModelSpace));
+            Assert.Equal(5, corner.NumberOfVertices);
+            AssertPoint(new GeoPoint2(3.0, 0.0), corner.GetPoint2dAt(0));
+            AssertPoint(new GeoPoint2(0.0, 3.0), corner.GetPoint2dAt(4));
+            Assert.True(Math.Abs(corner.GetBulgeAt(4) - (Math.Sqrt(2.0) - 1.0)) <= 1E-3);
         }
     }
 }

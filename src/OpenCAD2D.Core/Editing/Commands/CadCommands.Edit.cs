@@ -2510,6 +2510,11 @@ namespace OpenCAD2D
             if (ops > 0)
             {
                 c.Document.LastUndoBatch = ops;
+                c.Document.UndoTookNothingAt = -1;
+            }
+            else
+            {
+                c.Document.UndoTookNothingAt = c.Document.UndoPosition;
             }
 
             if (names.Count > 0)
@@ -2547,6 +2552,12 @@ namespace OpenCAD2D
             {
                 c.Write("Everything has been undone");
                 c.Document.UndoListEnded = true;
+
+                // A U that takes nothing and says so leaves REDO nothing it may put back; one that says "Nothing to undo" leaves the step before it.
+                if (names.Count == 0)
+                {
+                    c.Document.LastUndoBatch = 0;
+                }
             }
         }
 
@@ -2555,6 +2566,7 @@ namespace OpenCAD2D
         {
             c.Session.CancelGroup();
             c.Document.LastUndoBatch = 0;
+            c.Document.UndoTookNothingAt = -1;
 
             if (!c.Document.HasAnythingToRedo)
             {
@@ -2609,7 +2621,12 @@ namespace OpenCAD2D
 
             if (!c.Document.HasAnythingToRedo)
             {
-                c.Write("Nothing to redo");
+                // Right after a U that took nothing, AutoCAD 2021 words it as for a REDO that does not follow a U.
+                c.Write(
+                    c.Document.UndoTookNothingAt == c.Document.UndoPosition
+                        ? "REDO must immediately follow the U or UNDO command."
+                        : "Nothing to redo"
+                );
                 yield break;
             }
 
