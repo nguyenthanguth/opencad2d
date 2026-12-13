@@ -240,6 +240,12 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the app may end: nothing is left unsaved that the user wants.</returns>
         public bool AskSaveBeforeExit()
         {
+            // A handler may refuse the quit before anything is asked or closed.
+            if (PluginDocuments.RaiseBeginQuit())
+            {
+                return false;
+            }
+
             // A save in progress is not cut short: the window stays open (work the window posts waits for the save, see
             // RunWhenNotSaving).
             if (IsSaving)
@@ -397,6 +403,7 @@ namespace OpenCAD2D.Wpf
             // The routines' reactors hear of the close first (vlr-beginClose), then the files a routine left open are closed with
             // the drawing, so that they can be deleted and read by others.
             file.Session.RaiseClosing();
+            PluginDocuments.RaiseToBeDestroyed(document);
             file.Session.CloseLispFiles();
             DetachPlugins(file.Session.Registry);
 
@@ -438,6 +445,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The document of a file let go: plugins, extensions, handlers; the file kept in the list where it is on disk.</summary>
         private void Release(KnownFile file)
+        {
+            CadDocument document = file.Document;
+            ReleaseFile(file);
+            PluginDocuments.RaiseDestroyed(document);
+        }
+
+        /// <summary>Lets a file's document go and shows the next one, as <see cref="Release"/> does, before the drawing is told destroyed.</summary>
+        private void ReleaseFile(KnownFile file)
         {
             CadDocument document = file.Document;
             Say("Closed " + document.Title + ".");

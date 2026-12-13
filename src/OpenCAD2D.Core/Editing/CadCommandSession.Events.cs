@@ -52,7 +52,11 @@ namespace OpenCAD2D
         /// the variable gets the value it has now; a value the variable refuses raises neither this nor
         /// <see cref="SystemVariableChanged"/>, and the same value raises both. Where SETVAR, the variable's name typed, or a
         /// command named after it asks the value, both events are raised once it is written and only when it changed, so a handler
-        /// then reads the new value.
+        /// then reads the new value. A variable a command changes by itself (<c>-LAYER</c> Set or Make for CLAYER, <c>-COLOR</c> for CECOLOR,
+        /// <c>FILLET</c> Radius for FILLETRAD, <c>-LAYOUT</c> Set for TILEMODE and the others in the list the session watches) raises both
+        /// when the command's step has written it, between <see cref="CommandWillStart"/> and <see cref="CommandEnded"/>, only when the
+        /// value is not what it was, in the order of the variables' names; LASTPOINT, OFFSETDIST and AREA, which AutoCAD does not tell, raise
+        /// none.
         /// </summary>
         public event EventHandler<CadSystemVariableEventArgs> SystemVariableChanging;
 

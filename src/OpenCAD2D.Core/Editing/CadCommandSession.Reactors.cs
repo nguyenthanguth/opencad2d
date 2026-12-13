@@ -20,6 +20,12 @@ namespace OpenCAD2D
         // How many vlr-lispEnded are still to come: the forms of the evaluation that started last.
         private int _lispReactForms;
 
+        // The drawings object whose document events the reactors hear: set while a docmanager reactor is added.
+        private CadDocuments _hookedDocuments;
+
+        // Whether this command line has told its document that a reactor of AutoLISP hears objects.
+        private bool _observingObjects;
+
         /// <summary>Gets the reactors added, in the order they were added.</summary>
         internal IReadOnlyList<LispReactor> AddedReactors =>
             _addedReactors ?? (IReadOnlyList<LispReactor>)Array.Empty<LispReactor>();
@@ -35,8 +41,15 @@ namespace OpenCAD2D
                 Document.Saving += OnDocumentSavingForReactors;
             }
 
+            if (reactor.Kind == LispReactorKind.DocManager && _hookedDocuments == null)
+            {
+                _hookedDocuments = Documents;
+                _hookedDocuments.Reaction += OnDocumentsReaction;
+            }
+
             reactor.Added = true;
             _addedReactors.Add(reactor);
+            SyncObjectObservation();
         }
 
         /// <summary>Takes a reactor out: it is not answered until it is added again.</summary>
@@ -48,6 +61,22 @@ namespace OpenCAD2D
             if (_addedReactors != null && _addedReactors.Remove(reactor) && _addedReactors.Count == 0)
             {
                 UnhookReactors();
+            }
+
+            SyncObjectObservation();
+        }
+
+        /// <summary>Tells the document whether a reactor of this command line hears the objects its steps touch, so that it keeps what it needs to tell them.</summary>
+        private void SyncObjectObservation()
+        {
+            bool hears =
+                _addedReactors != null
+                && _addedReactors.Exists(r => r.Kind == LispReactorKind.Acdb || r.Kind == LispReactorKind.Object);
+
+            if (hears != _observingObjects)
+            {
+                _observingObjects = hears;
+                Document.ObserveObjects(hears);
             }
         }
 
@@ -67,11 +96,31 @@ namespace OpenCAD2D
             Document.Changed -= OnDocumentChangedForReactors;
             Document.Saving -= OnDocumentSavingForReactors;
             _addedReactors = null;
+            SyncObjectObservation();
+
+            if (_hookedDocuments != null)
+            {
+                _hookedDocuments.Reaction -= OnDocumentsReaction;
+                _hookedDocuments = null;
+            }
         }
 
         /// <summary>Gets the objects reactors are told of as values of AutoLISP.</summary>
         private LispActiveX ReactorObjects =>
             _reactorObjects ?? (_reactorObjects = new LispActiveX(Lisp, this, LispDrawing.StateOf(Lisp)));
+
+        /// <summary>The value of the object a step touched: the record of a table, the entity inside a block definition, or the entity of a space as <see cref="ReactorObject"/> has it.</summary>
+        private LispVlaObject ReactorObjectOf(CadObjectItem item)
+        {
+            if (item.Table?.Record != null)
+            {
+                return ReactorObjects.WrapRecord(item.Table.Value.Record);
+            }
+
+            return item.Table?.Entity != null
+                ? ReactorObjects.WrapEntity(item.Table.Value.Entity.Item)
+                : ReactorObject(item.Handle);
+        }
 
         /// <summary>The value of the entity of a handle: the entity, an erased one too (its use is the error), or a plain one where nothing is known of it.</summary>
         internal LispVlaObject ReactorObject(string handle)
@@ -431,6 +480,11 @@ namespace OpenCAD2D
         /// <param name="name">The variable's name.</param>
         internal void RaiseSysVarChanged(string name)
         {
+            if (_watching > 0)
+            {
+                _toldNames.Add(name);
+            }
+
             if (SystemVariableChanged != null)
             {
                 RaiseEvent(SystemVariableChanged, name);
@@ -516,6 +570,10 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Raises the reaction of the document manager reactors (<c>vlr-documentCreated</c>) the window's drawings raised, with one parameter, the drawing object of the routine's own namespace (AutoLISP runs a routine in the drawing it was made in, so the object is that drawing's, whichever drawing the event is about).</summary>
+        private void OnDocumentsReaction(string reaction, CadDocument document) =>
+            RaiseReaction(reaction, ReactorObjects.DocumentObject);
+
         private void OnDocumentSavingForReactors(object sender, string path) => RaiseReaction("vlr-beginSave", path);
 
         private void OnDocumentChangedForReactors(object sender, CadDocumentChangedEventArgs e)
@@ -527,7 +585,7 @@ namespace OpenCAD2D
             }
 
             if (
-                e.Records == null
+                e.ObjectItems == null
                 || !_addedReactors.Exists(r => r.Kind == LispReactorKind.Acdb || r.Kind == LispReactorKind.Object)
             )
             {
@@ -537,17 +595,19 @@ namespace OpenCAD2D
             // What happened to each entity is told by the function the events of C# use, so that the two never disagree.
             var calls = new List<LispReactionCall>();
 
-            foreach (KeyValuePair<string, CadObjectChange> happened in CadObjectChanges.Of(e.Kind, e.Records))
+            foreach (CadObjectItem happened in e.ObjectItems)
             {
-                CollectObjectCalls(calls, happened.Value, happened.Key);
+                CollectObjectCalls(calls, happened);
             }
 
             Deliver(calls);
         }
 
         /// <summary>Collects the callbacks of the reactors that answer what happened to an object.</summary>
-        private void CollectObjectCalls(List<LispReactionCall> calls, CadObjectChange change, string handle)
+        private void CollectObjectCalls(List<LispReactionCall> calls, CadObjectItem item)
         {
+            CadObjectChange change = item.Change;
+            string handle = item.Handle;
             string what = change.ToString().ToLowerInvariant();
             string acdb = change == CadObjectChange.Unerased ? "vlr-objectUnErased" : "vlr-object" + change;
             LispVlaObject notifier = null;
@@ -559,7 +619,7 @@ namespace OpenCAD2D
                     && reactor.TryGetReaction(acdb, out LispSymbol name, out LispSymbol callback)
                 )
                 {
-                    notifier = notifier ?? ReactorObject(handle);
+                    notifier = notifier ?? ReactorObjectOf(item);
                     calls.Add(
                         new LispReactionCall(
                             reactor,
@@ -576,7 +636,7 @@ namespace OpenCAD2D
                     && reactor.TryGetReaction("vlr-" + what, out name, out callback)
                 )
                 {
-                    notifier = notifier ?? ReactorObject(handle);
+                    notifier = notifier ?? ReactorObjectOf(item);
                     calls.Add(new LispReactionCall(reactor, name, callback, new object[] { notifier, reactor, null }));
                 }
             }

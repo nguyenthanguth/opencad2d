@@ -241,7 +241,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Raised when a system variable is changed through SETVAR, a typed variable name, AutoLISP <c>setvar</c>, or
         /// <see cref="CadEditor.SetVariable"/> (including app-kept variables set over Remote), carrying the variable's name, after
-        /// the value is written and after <see cref="SystemVariableChanging"/>. A value the variable refuses raises nothing; a
+        /// the value is written and after <see cref="SystemVariableChanging"/>; also for a variable a command changes by itself (see
+        /// <see cref="SystemVariableChanging"/>). A value the variable refuses raises nothing; a
         /// handler that throws is written to the command line and does not reach the caller.
         /// </summary>
         public event EventHandler<string> SystemVariableChanged;
@@ -3034,7 +3035,7 @@ namespace OpenCAD2D
 
             try
             {
-                more = advancing.MoveNext();
+                more = MoveNextWatched(advancing);
             }
             catch (Exception exception)
             {

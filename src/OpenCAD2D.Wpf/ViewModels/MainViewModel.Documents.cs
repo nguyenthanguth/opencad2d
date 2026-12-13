@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Interop;
 
 namespace OpenCAD2D.Wpf
 {
@@ -7,12 +9,77 @@ namespace OpenCAD2D.Wpf
     {
         private CadDocuments _pluginDocuments;
 
+        // The drawing just made whose DocumentCreated waits for the activation events of its showing, which AutoCAD raises first.
+        private CadDocument _createdPending;
+
         /// <summary>
         /// Gets the drawings of the window as a plugin's callback and a plugin's command see them: listed, opened, made, shown
-        /// and closed by the same code a user's action and a Remote call run. One object serves every session and callback.
+        /// and closed by the same code a user's action and a Remote call run, and the events of their coming and going, which the
+        /// window raises through it. One object serves every session and callback.
         /// </summary>
-        internal CadDocuments PluginDocuments =>
-            _pluginDocuments ?? (_pluginDocuments = new CadDocuments(new DocumentHost(this), null));
+        internal CadDocuments PluginDocuments
+        {
+            get
+            {
+                if (_pluginDocuments == null)
+                {
+                    _pluginDocuments = new CadDocuments(new DocumentHost(this), null) { IdleWatcher = WatchIdle };
+                }
+
+                return _pluginDocuments;
+            }
+        }
+
+        /// <summary>Starts or stops raising <see cref="CadDocuments.Idle"/> each time the window's thread has nothing to do, as the first handler is added and the last is taken off.</summary>
+        private void WatchIdle(bool on)
+        {
+            if (on)
+            {
+                ComponentDispatcher.ThreadIdle += OnThreadIdle;
+            }
+            else
+            {
+                ComponentDispatcher.ThreadIdle -= OnThreadIdle;
+            }
+        }
+
+        private void OnThreadIdle(object sender, System.EventArgs e) => PluginDocuments.RaiseIdle();
+
+        /// <summary>Notes that a drawing was just made and listed, so that <see cref="CadDocuments.DocumentCreated"/> is raised when it is shown, after <see cref="CadDocuments.DocumentToBeActivated"/>.</summary>
+        private void NoteCreated(CadDocument document) => _createdPending = document;
+
+        /// <summary>Raises <see cref="CadDocuments.DocumentCreated"/> for the drawing noted by <see cref="NoteCreated"/>, if it is still waiting and is <paramref name="document"/> (or any, with null).</summary>
+        private void RaiseCreatedIfPending(CadDocument document)
+        {
+            CadDocument made = _createdPending;
+
+            if (made != null && (document == null || ReferenceEquals(made, document)))
+            {
+                _createdPending = null;
+                PluginDocuments.RaiseCreated(made);
+            }
+        }
+
+        /// <summary>Whether a drawing is in the list: one let go of, or replaced, is not.</summary>
+        private bool IsListed(CadDocument document) => _files.Values.Any(f => ReferenceEquals(f.Document, document));
+
+        /// <summary>
+        /// Raises the events before a drawing is shown: the drawing shown stops being (<see cref="CadDocuments.DocumentToBeDeactivated"/>,
+        /// not for one let go of or replaced), the new one is about to be (<see cref="CadDocuments.DocumentToBeActivated"/>), and a
+        /// drawing just made is created (<see cref="CadDocuments.DocumentCreated"/>), in the order AutoCAD 2021 gives them.
+        /// </summary>
+        private void AnnounceActivating(CadDocument old, CadDocument next)
+        {
+            CadDocuments documents = PluginDocuments;
+
+            if (old != null && IsListed(old))
+            {
+                documents.RaiseToBeDeactivated(old);
+            }
+
+            documents.RaiseToBeActivated(next);
+            RaiseCreatedIfPending(next);
+        }
 
         private sealed class DocumentHost : ICadDocumentHost
         {

@@ -19,6 +19,26 @@ namespace OpenCAD2D
         Unerased,
     }
 
+    /// <summary>One object a step touched, as the events of C# and the reactors of AutoLISP are told of it.</summary>
+    internal readonly struct CadObjectItem
+    {
+        internal CadObjectItem(string handle, CadObjectChange change, CadTableObject? table)
+        {
+            Handle = handle;
+            Change = change;
+            Table = table;
+        }
+
+        /// <summary>The handle of the object.</summary>
+        internal string Handle { get; }
+
+        /// <summary>What happened to it.</summary>
+        internal CadObjectChange Change { get; }
+
+        /// <summary>The record or the entity of a block definition it is; null for an entity of a space.</summary>
+        internal CadTableObject? Table { get; }
+    }
+
     /// <summary>
     /// The one place that tells what a step did to each entity: the events of C# (<see cref="CadDocument.ObjectAppended"/>,
     /// <see cref="CadDocument.ObjectModified"/>, <see cref="CadDocument.ObjectErased"/>) and the reactors of AutoLISP
@@ -36,13 +56,15 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="kind">What made the change; only an edit, an undo, a redo and a rollback tell of entities.</param>
         /// <param name="records">The records of the change, in any order; may be null.</param>
+        /// <param name="tables">What the change did to the table records and the entities of block definitions (see <see cref="CadTableObjects.Diff"/>); null for none.</param>
         /// <returns>The entities and what happened to them; empty where the change has no records or is of another kind.</returns>
-        internal static List<KeyValuePair<string, CadObjectChange>> Of(
+        internal static List<CadObjectItem> Of(
             CadChangeKind kind,
-            IReadOnlyList<CadEditRecord> records
+            IReadOnlyList<CadEditRecord> records,
+            IReadOnlyList<KeyValuePair<CadObjectChange, CadTableObject>> tables = null
         )
         {
-            var result = new List<KeyValuePair<string, CadObjectChange>>();
+            var result = new List<CadObjectItem>();
 
             if (
                 records == null
@@ -112,7 +134,15 @@ namespace OpenCAD2D
                     !before ? (kind == CadChangeKind.Edit ? CadObjectChange.Appended : CadObjectChange.Unerased)
                     : after ? CadObjectChange.Modified
                     : CadObjectChange.Erased;
-                result.Add(new KeyValuePair<string, CadObjectChange>(names[at], what));
+                result.Add(new CadObjectItem(names[at], what, null));
+            }
+
+            if (tables != null)
+            {
+                foreach (KeyValuePair<CadObjectChange, CadTableObject> table in tables)
+                {
+                    result.Add(new CadObjectItem(table.Value.Handle, table.Key, (CadTableObject?)table.Value));
+                }
             }
 
             result.Sort(CompareHandles);
@@ -120,19 +150,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>Orders two handles numerically: the shorter first, then letter case ignored, then as written.</summary>
-        private static int CompareHandles(
-            KeyValuePair<string, CadObjectChange> a,
-            KeyValuePair<string, CadObjectChange> b
-        )
+        private static int CompareHandles(CadObjectItem a, CadObjectItem b)
         {
-            int order = a.Key.Length.CompareTo(b.Key.Length);
+            int order = a.Handle.Length.CompareTo(b.Handle.Length);
 
             if (order == 0)
             {
-                order = string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
+                order = string.Compare(a.Handle, b.Handle, StringComparison.OrdinalIgnoreCase);
             }
 
-            return order != 0 ? order : string.CompareOrdinal(a.Key, b.Key);
+            return order != 0 ? order : string.CompareOrdinal(a.Handle, b.Handle);
         }
     }
 }
