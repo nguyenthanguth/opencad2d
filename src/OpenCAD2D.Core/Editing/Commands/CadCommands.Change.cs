@@ -374,7 +374,6 @@ namespace OpenCAD2D
                 }
             }
 
-            int placed = changes.Count;
             string style = text.TextStyleName;
             string effectiveStyle = style;
             yield return CadPrompt.ForString("Enter new text style", style);
@@ -508,6 +507,8 @@ namespace OpenCAD2D
                 {
                     DxfEntity entity = s.Document.FindEntity(handle);
 
+                    string before = StartKey(entity);
+
                     foreach (Action<DxfEntity> change in changes)
                     {
                         change(entity);
@@ -521,9 +522,9 @@ namespace OpenCAD2D
                         {
                             RealignDbText(s.Document, updated);
                         }
-                        else if (changes.Count > placed)
+                        else
                         {
-                            RealignMade(s.Document, updated);
+                            RealignIfDriven(s.Document, updated, before);
                         }
                     }
                 });

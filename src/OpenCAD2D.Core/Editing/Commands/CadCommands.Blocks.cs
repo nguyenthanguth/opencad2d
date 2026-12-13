@@ -3944,6 +3944,7 @@ namespace OpenCAD2D
                         DxfAttributeReference attribute = insert.AttributeCollection.First(a =>
                             string.Equals(a.Handle, pair.Value.Handle, StringComparison.OrdinalIgnoreCase)
                         );
+                        string before = StartKey(attribute);
                         Write(
                             attribute,
                             pair.Key,
@@ -3951,7 +3952,7 @@ namespace OpenCAD2D
                             s.Database,
                             FieldContext(c.Session, CadFieldContexts.Demand)
                         );
-                        RealignMade(s.Document, attribute);
+                        RealignIfDriven(s.Document, attribute, before);
                     }
                 }
             );

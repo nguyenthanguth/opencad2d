@@ -284,6 +284,7 @@ namespace OpenCAD2D
                         foreach (KeyValuePair<CadAttributeDefinitionRow, CadAttributeDefinitionRow> pair in changed)
                         {
                             DxfAttributeDefinition written = Find(pair.Value.Handle);
+                            string before = StartKey(written);
                             WriteDefinition(
                                 written,
                                 pair.Key,
@@ -291,7 +292,7 @@ namespace OpenCAD2D
                                 s.Database,
                                 FieldContext(c.Session, CadFieldContexts.Demand)
                             );
-                            RealignMade(s.Document, written);
+                            RealignIfDriven(s.Document, written, before);
                         }
 
                         foreach (

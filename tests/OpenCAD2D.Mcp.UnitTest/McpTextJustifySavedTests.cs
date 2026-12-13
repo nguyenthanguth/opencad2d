@@ -116,8 +116,8 @@ namespace OpenCAD2D.Mcp.UnitTest
                     Codes[i] + ": the first point is the point the words stand about"
                 );
 
-                // Left on its baseline at the first point, it takes the box the justified text takes about its point, give or
-                // take the gap after its last letter that the display leaves out of a text held by its middle or its end.
+                // Left on its baseline at the first point, it takes the box the justified text takes about its point, on the side the words start from, to a thousandth of a millimetre, and
+                // on the other side to the gap after the last letter, which the box of a text held by its middle or its end leaves out.
                 double[] justified = await BoxOf(bench, text.TextString, at[text.TextString], rotation, Codes[i]);
                 double[] fromFirstPoint = await BoxOf(
                     bench,
@@ -130,7 +130,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 for (int k = 0; k < 4; k++)
                 {
                     Assert.True(
-                        Math.Abs(justified[k] - fromFirstPoint[k]) < 3.01,
+                        Math.Abs(justified[k] - fromFirstPoint[k]) < (k < 2 ? 0.001 : 2.5),
                         Codes[i]
                             + ": the first point is ("
                             + text.Position.X
@@ -243,7 +243,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             for (int k = 0; k < 4; k++)
             {
                 Assert.True(
-                    Math.Abs(held[k] - fromFirstPoint[k]) < 3.01,
+                    Math.Abs(held[k] - fromFirstPoint[k]) < (k < 2 ? 0.001 : 2.5),
                     "from the first point ("
                         + text.Position.X
                         + ", "
@@ -317,7 +317,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             for (int k = 0; k < 4; k++)
             {
                 Assert.True(
-                    Math.Abs(held[k] - fromFirstPoint[k]) < 3.01,
+                    Math.Abs(held[k] - fromFirstPoint[k]) < (k < 2 ? 0.001 : 2.5),
                     "from the first point ("
                         + attribute.Position.X
                         + ", "

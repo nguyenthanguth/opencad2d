@@ -634,10 +634,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Gives a text a program made, held by a point other than the start of its baseline, the first point (group 10) AutoCAD draws
-        /// it from: AutoCAD does not work that point out again from the alignment point (group 11) when it opens a file, so a text
-        /// left with its first point at the point it stands about opens shifted by its width and height. An entity that is not such a
-        /// text, and an aligned or fitted one, which two points hold, is left as it is.
+        /// Gives a text a program made or changed, held by a point other than the start of its baseline, the first point (group 10)
+        /// AutoCAD draws it from: AutoCAD does not work that point out again from the alignment point (group 11) when it opens a
+        /// file, so a text left with its first point at the point it stands about opens shifted by its width and height. An entity
+        /// that is not such a text, an aligned or fitted one, which two points hold, and an attribute of several lines are left as
+        /// they are. Call it only when something that drives the start changed (<see cref="StartKey"/>).
         /// </summary>
         internal static void RealignMade(CadDocument document, DxfEntity entity)
         {
@@ -645,11 +646,76 @@ namespace OpenCAD2D
                 entity is DxfDBText text
                 && text.HorizontalMode != DxfTextHorizontalMode.TextAlign
                 && text.HorizontalMode != DxfTextHorizontalMode.TextFit
+                && !IsMultiline(text)
             )
             {
                 RealignDbText(document, text);
             }
         }
+
+        /// <summary>
+        /// What decides where a text held by another point starts: its words (the tag of an attribute definition, which AutoCAD
+        /// aligns by), height, turn, style, width factor, slant, mirror flags and justification. Null for a text left on its baseline
+        /// and for any other entity.
+        /// </summary>
+        internal static string StartKey(DxfEntity entity)
+        {
+            if (!(entity is DxfDBText text) || text.IsDefaultAlignment)
+            {
+                return null;
+            }
+
+            CultureInfo culture = CultureInfo.InvariantCulture;
+            return string.Join(
+                "|",
+                text.TextString,
+                (entity as DxfAttributeDefinition)?.Tag,
+                text.Height.ToString("R", culture),
+                text.Rotation.ToString("R", culture),
+                text.TextStyleName,
+                text.WidthFactor.ToString("R", culture),
+                text.Oblique.ToString("R", culture),
+                ((int)text.Justify).ToString(culture),
+                text.IsMirroredInX,
+                text.IsMirroredInY
+            );
+        }
+
+        /// <summary>Gives the text <see cref="RealignMade"/> works out its first point for, when what <see cref="StartKey"/> read before a change has changed.</summary>
+        internal static void RealignIfDriven(CadDocument document, DxfEntity entity, string keyBefore)
+        {
+            if (!string.Equals(StartKey(entity), keyBefore, StringComparison.Ordinal))
+            {
+                RealignMade(document, entity);
+            }
+        }
+
+        /// <summary>
+        /// Gives a text sent by a program the first point AutoCAD draws it from, where the program left the first point at the point
+        /// the text is held by (or sent none): a program that sent a first point of its own, one read from an AutoCAD drawing, keeps it.
+        /// </summary>
+        internal static void RealignAdded(CadDocument document, DxfEntity entity)
+        {
+            if (!(entity is DxfDBText text) || text.IsDefaultAlignment)
+            {
+                return;
+            }
+
+            GeoPoint3 first = text.Position;
+            GeoPoint3 held = text.AlignmentPoint;
+
+            if (
+                (Math.Abs(first.X - held.X) < 1E-9 && Math.Abs(first.Y - held.Y) < 1E-9)
+                || (Math.Abs(first.X) < 1E-12 && Math.Abs(first.Y) < 1E-12)
+            )
+            {
+                RealignMade(document, text);
+            }
+        }
+
+        private static bool IsMultiline(DxfDBText text) =>
+            (text is DxfAttributeReference reference && reference.IsMTextAttribute)
+            || (text is DxfAttributeDefinition definition && definition.IsMTextAttributeDefinition);
 
         private static void RealignDbText(CadDocument document, DxfDBText text)
         {
@@ -663,10 +729,11 @@ namespace OpenCAD2D
                 horizontal == DxfTextHorizontalMode.TextAlign || horizontal == DxfTextHorizontalMode.TextFit;
             double beforeHeight = text.Height;
             double beforeWidth = text.WidthFactor;
-            GeoPoint3 beforePos = text.Position;
+            bool measured;
 
             using (new Lisp.LispActiveX.MeasuringScope(document))
             {
+                measured = text.IsMeasured;
                 text.Realign();
             }
 
@@ -677,13 +744,13 @@ namespace OpenCAD2D
                     GeoPoint3 p1 = text.Position;
                     GeoPoint3 p2 = text.AlignmentPoint;
                     double span = Math.Sqrt(((p2.X - p1.X) * (p2.X - p1.X)) + ((p2.Y - p1.Y) * (p2.Y - p1.Y)));
-                    double measured = document.IsVerticalShxText(text)
+                    double width = document.IsVerticalShxText(text)
                         ? (FrameOf(document, text)?.Width ?? 0.0)
                         : new DisplayBuilder(document.Database, document).WidthOf(text);
 
-                    if (span > 1E-9 && measured > 1E-9)
+                    if (span > 1E-9 && width > 1E-9)
                     {
-                        double factor = span / measured;
+                        double factor = span / width;
 
                         if (horizontal == DxfTextHorizontalMode.TextAlign)
                         {
@@ -699,34 +766,51 @@ namespace OpenCAD2D
                 return;
             }
 
-            if ((text.Position - beforePos).Length <= 1E-12)
+            if (measured)
             {
-                TextFrame frame = null;
-
-                if (document.FindSpace(text.Handle) != null)
-                {
-                    // The display was drawn before this text came into the drawing, as the lists of a space are made again only
-                    // when an edit is done; its picture is drawn now.
-                    document.RefreshEntity(text.Handle);
-                    frame = FrameOf(document, text);
-                }
-
-                if (frame != null)
-                {
-                    GeoPoint2 start = frame.At(0, 0);
-                    text.Position = new GeoPoint3(start.X, start.Y, beforePos.Z);
-                }
-                else if (TryMeasuredStart(document, text, out GeoPoint3 measured))
-                {
-                    text.Position = measured;
-                }
+                RealignAttributeDefinitionByItsTag(document, text);
+            }
+            else if (TryMeasuredStart(document, text, out GeoPoint3 start))
+            {
+                // The drawing's fonts do not measure it (none are set, or it is written backwards or upside down): as the picture is.
+                text.Position = start;
             }
         }
 
         /// <summary>
-        /// Where the baseline of a text that no space of the drawing draws starts (an attribute of an INSERT, an attribute definition
-        /// in a block): the text and a copy of it left on its baseline are measured as the drawing draws them, and the start is the
-        /// point the copy would stand at for the held text to take the box the held text takes. False where nothing is drawn.
+        /// AutoCAD 2021 aligns an attribute definition by its tag, not by its default value (accoreconsole: MC at (100, 50), 10 high,
+        /// tag TAG and default "A much longer default" starts at 86.667, as the text TAG does; the attribute of an INSERT is aligned
+        /// by its value), and the library measures the words it holds: the tag is put in for the library's own realignment and the
+        /// default put back. Words that hold a field are left as measured.
+        /// </summary>
+        private static void RealignAttributeDefinitionByItsTag(CadDocument document, DxfDBText text)
+        {
+            if (
+                !(text is DxfAttributeDefinition definition)
+                || string.IsNullOrEmpty(definition.Tag)
+                || CadFields.Has(definition)
+            )
+            {
+                return;
+            }
+
+            string value = definition.TextString;
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                definition.TextString = definition.Tag;
+                GeoPoint3 byTag = definition.Position;
+                definition.TextString = value;
+                definition.Position = byTag;
+            }
+        }
+
+        /// <summary>
+        /// Where the baseline of a text starts, as the drawing draws its words where its fonts do not measure them (none are set, or
+        /// the text is written backwards or upside down): the text and a copy of it left on its baseline are drawn, and the start is
+        /// the point the copy would stand at for its words to fill the box the held words fill, the copy being the same picture moved.
+        /// An attribute definition is drawn by its tag. Only the pictures are made: no display list, no event, nothing told to the
+        /// drawing. False where nothing is drawn.
         /// </summary>
         private static bool TryMeasuredStart(CadDocument document, DxfDBText text, out GeoPoint3 start)
         {
@@ -737,23 +821,76 @@ namespace OpenCAD2D
                 return false;
             }
 
-            DxfDBText left = (DxfDBText)text.Clone();
+            DxfDBText held = (DxfDBText)text.Clone();
+
+            if (text is DxfAttributeDefinition definition && !string.IsNullOrEmpty(definition.Tag))
+            {
+                held.TextString = definition.Tag;
+            }
+
+            // One line written upright, left to right or backwards: the first line's capitals reach up to the height, so the baseline is
+            // that far below the top of the frame of its words, and it starts at the end of the frame its first letter stands at.
+            if (!text.IsMirroredInY)
+            {
+                foreach (DisplayItem2 item in document.BuildLoose(held))
+                {
+                    if (item is DisplayText2 words && words.Parts == null && !words.IsVertical && words.LineCount == 1)
+                    {
+                        DisplayText2 measured = CadSpatialIndex.Measured(words);
+                        CadTextFrame frame = CadTextFrame.Of(measured);
+
+                        if (frame.IsUsable)
+                        {
+                            double along = text.IsMirroredInX ? frame.X1 : frame.X0;
+                            double baseline = frame.Y1 - measured.Height;
+                            start = new GeoPoint3(
+                                frame.X + along * frame.Cos - baseline * frame.Sin,
+                                frame.Y + along * frame.Sin + baseline * frame.Cos,
+                                text.Position.Z
+                            );
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            // Upside down, stacked down a column or in several lines: the same words left on their baseline at the first point are drawn
+            // too, and the first point is where that copy would stand for its words to fill the box the held words fill.
+            DxfDBText left = (DxfDBText)held.Clone();
             left.Justify = DxfAttachmentPoint.BaseLeft;
             left.Position = text.Position;
-            CadMeasurement held = CadMeasure.Of(document, text);
-            CadMeasurement plain = CadMeasure.Of(document, left);
 
-            if (held.Frames.Count == 0 || plain.Frames.Count == 0)
+            if (!TryBoxOf(document, held, out DisplayBox heldBox) || !TryBoxOf(document, left, out DisplayBox leftBox))
             {
                 return false;
             }
 
             start = new GeoPoint3(
-                text.Position.X + held.Frames[0].X - plain.Frames[0].X,
-                text.Position.Y + held.Frames[0].Y - plain.Frames[0].Y,
+                text.Position.X + heldBox.MinX - leftBox.MinX,
+                text.Position.Y + heldBox.MinY - leftBox.MinY,
                 text.Position.Z
             );
             return true;
+        }
+
+        /// <summary>The box the picture of a text in no drawing fills, as <see cref="CadMeasure"/> measures its words; false where nothing is drawn.</summary>
+        private static bool TryBoxOf(CadDocument document, DxfDBText text, out DisplayBox box)
+        {
+            box = DisplayBox.Empty;
+
+            foreach (DisplayItem2 item in document.BuildLoose(text))
+            {
+                DisplayBox drawn = item is DisplayText2 words
+                    ? (words.Parts != null ? words.VisibleBounds : CadSpatialIndex.Measured(words).VisibleBounds)
+                    : item.VisibleBounds;
+
+                if (!drawn.IsEmpty)
+                {
+                    box = box.IsEmpty ? drawn : box.Add(drawn.MinX, drawn.MinY).Add(drawn.MaxX, drawn.MaxY);
+                }
+            }
+
+            return !box.IsEmpty;
         }
 
         /// <summary>

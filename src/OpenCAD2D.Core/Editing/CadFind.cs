@@ -482,14 +482,20 @@ namespace OpenCAD2D
             int totalReplaced = 0;
             CadEditResult applied = document.ApplyEdit("FIND", records, s =>
             {
-                foreach (CadFindResult result in results)
+                // The drawing's fonts are lent once for every text a justified one is worked out again for.
+                using (new Lisp.LispActiveX.MeasuringScope(s.Document))
                 {
-                    if (s.IsHandled(result.Target) || !s.Database.TryGetObject(result.Target, out DxfDBObject value))
+                    foreach (CadFindResult result in results)
                     {
-                        continue;
-                    }
+                        if (
+                            s.IsHandled(result.Target) || !s.Database.TryGetObject(result.Target, out DxfDBObject value)
+                        )
+                        {
+                            continue;
+                        }
 
-                    totalReplaced += ReplaceIn(s.Document, value, result, pattern, replacement, spot);
+                        totalReplaced += ReplaceIn(s.Document, value, result, pattern, replacement, spot);
+                    }
                 }
             });
             replacedCount = applied.Succeeded ? totalReplaced : 0;

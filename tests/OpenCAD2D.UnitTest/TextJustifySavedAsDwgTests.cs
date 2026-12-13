@@ -70,8 +70,8 @@ namespace OpenCAD2D.UnitTest
 
         /// <summary>
         /// Checks a text read back from the file: it is held by the point it stood about, and its first point is not that point but the
-        /// start of its baseline, so that the words left on their baseline there take the box the held words take, give or take the gap
-        /// after the last letter that the display leaves out of words held by their middle or their end.
+        /// start of its baseline. Where the drawing's fonts measure it, that is where the core library puts it (to 1E-6); where they do
+        /// not, the same words left on their baseline there fill the box the held words fill (to 1E-6).
         /// </summary>
         private static void AssertStartsItsBaseline(
             CadDocument document,
@@ -84,46 +84,113 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(live.Justify, saved.Justify);
             Assert.Equal(live.AlignmentPoint.X, saved.AlignmentPoint.X, 6);
             Assert.Equal(live.AlignmentPoint.Y, saved.AlignmentPoint.Y, 6);
-            // Where no font is found the letters have no depth below the baseline, so Bottom left is held at its own baseline.
+            Assert.Equal(live.Position.X, saved.Position.X, 9);
+            Assert.Equal(live.Position.Y, saved.Position.Y, 9);
             Assert.True(
-                (!fonts && live.Justify == DxfAttachmentPoint.BottomLeft)
-                    || Math.Abs(saved.Position.X - saved.AlignmentPoint.X)
-                        + Math.Abs(saved.Position.Y - saved.AlignmentPoint.Y)
-                        > 1.5,
+                Math.Abs(saved.Position.X - saved.AlignmentPoint.X)
+                    + Math.Abs(saved.Position.Y - saved.AlignmentPoint.Y)
+                    > 1.5
+                    || live.Justify == DxfAttachmentPoint.BottomLeft,
                 label + ": the first point is the point the words stand about"
             );
 
-            // The same words left on their baseline at the first point, drawn in the same drawing as the held words are.
-            DxfDBText left = (DxfDBText)live.Clone();
+            if (fonts)
+            {
+                GeoPoint3 core = CoreStart(document, live);
+                Assert.True(
+                    Math.Abs(core.X - saved.Position.X) < 1E-6 && Math.Abs(core.Y - saved.Position.Y) < 1E-6,
+                    label
+                        + ": the core library starts it at ("
+                        + core.X
+                        + ", "
+                        + core.Y
+                        + "), the file at ("
+                        + saved.Position.X
+                        + ", "
+                        + saved.Position.Y
+                        + ")"
+                );
+            }
+            else
+            {
+                AssertBoxHeld(document, live, saved.Position, 0.0, label);
+            }
+        }
+
+        /// <summary>
+        /// Where the core library puts the first point of a text its drawing's fonts measure, worked out in a copy of the drawing from the
+        /// held point alone: the first point thrown away, the held point moved and put back. An attribute definition is measured by its tag.
+        /// </summary>
+        private static GeoPoint3 CoreStart(CadDocument document, DxfDBText live)
+        {
+            DxfDatabase copy = DxfDatabase.Parse(document.Database.ToText());
+            Assert.True(copy.TryGetObject(live.Handle, out DxfDBObject found));
+            var text = (DxfDBText)found;
+
+            using (new Lisp.LispActiveX.MeasuringScope(document))
+            {
+                copy.FontSearchPath = document.Database.FontSearchPath;
+
+                if (text is DxfAttributeDefinition definition)
+                {
+                    definition.TextString = definition.Tag;
+                }
+
+                GeoPoint3 held = text.AlignmentPoint;
+                text.Position = new GeoPoint3(-1000.0, -1000.0, 0.0);
+                text.AlignmentPoint = new GeoPoint3(held.X + 1.0, held.Y + 1.0, held.Z);
+                text.AlignmentPoint = held;
+            }
+
+            return text.Position;
+        }
+
+        /// <summary>
+        /// The words left on their baseline at a point fill the box the held words fill, to 1E-6 and, at the end the words finish at, to a
+        /// gap where the fonts measure the box of a text held by its middle or its end without the gap after its last letter (an attribute
+        /// definition by its tag).
+        /// </summary>
+        private static void AssertBoxHeld(
+            CadDocument document,
+            DxfDBText live,
+            GeoPoint3 start,
+            double gap,
+            string label
+        )
+        {
+            DxfDBText held = (DxfDBText)live.Clone();
+
+            if (live is DxfAttributeDefinition definition && !string.IsNullOrEmpty(definition.Tag))
+            {
+                held.TextString = definition.Tag;
+            }
+
+            DxfDBText left = (DxfDBText)held.Clone();
             left.Justify = DxfAttachmentPoint.BaseLeft;
-            left.Position = saved.Position;
-            document.Database.ModelSpace.AppendEntity(left);
-            double[] a = DisplayBox(document, live);
-            double[] b = DisplayBox(document, left);
-            left.Erase();
+            left.Position = start;
+            DisplayBox a = CadMeasure.Of(document, held).Box;
+            DisplayBox b = CadMeasure.Of(document, left).Box;
+            double[] heldBox = { a.MinX, a.MinY, a.MaxX, a.MaxY };
+            double[] fromStart = { b.MinX, b.MinY, b.MaxX, b.MaxY };
 
             for (int k = 0; k < 4; k++)
             {
                 Assert.True(
-                    Math.Abs(a[k] - b[k]) < 3.01,
+                    Math.Abs(heldBox[k] - fromStart[k]) < ((k == 0 || k == 2) ? Math.Max(gap, 1E-6) : 1E-6),
                     label
                         + ": from its first point the words take ["
-                        + string.Join(", ", b)
+                        + string.Join(", ", fromStart)
                         + "], held they take ["
-                        + string.Join(", ", a)
+                        + string.Join(", ", heldBox)
                         + "]"
                 );
             }
-        }
 
-        private static double[] DisplayBox(CadDocument document, DxfEntity entity)
-        {
-            document.RefreshEntity(entity.Handle);
-            DisplayBox box = document
-                .GetDisplay(document.ModelSpace)
-                .Items.Single(i => string.Equals(i.Handle, entity.Handle, StringComparison.OrdinalIgnoreCase))
-                .Bounds;
-            return new[] { box.MinX, box.MinY, box.MaxX, box.MaxY };
+            // The end the baseline starts at is exact whichever way the words run; only the other end may differ by the gap.
+            Assert.True(
+                Math.Min(Math.Abs(heldBox[0] - fromStart[0]), Math.Abs(heldBox[2] - fromStart[2])) < 1E-6,
+                label + ": neither end of the words lines up"
+            );
         }
 
         private static DxfDatabase Saved(CadDocument document, string folder, string name)
@@ -220,7 +287,7 @@ namespace OpenCAD2D.UnitTest
             Assert.True(CadPropertyEditor.Set(document, new[] { live.Handle }, label, value).Succeeded);
 
             DxfDBText saved = Saved(document, _folder, "properties-" + label).ModelSpace.OfType<DxfDBText>().Single();
-            AssertStartsItsBaseline(document, live, saved, "Properties " + label, true);
+            AssertStartsItsBaseline(document, live, saved, "Properties " + label, false);
         }
 
         [Fact]
@@ -238,7 +305,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("A much longer line of words", live.TextString);
             DxfDBText saved = Saved(document, _folder, "textedit").ModelSpace.OfType<DxfDBText>().Single();
-            AssertStartsItsBaseline(document, live, saved, "TEXTEDIT", true);
+            AssertStartsItsBaseline(document, live, saved, "TEXTEDIT", false);
         }
 
         [Theory]
@@ -262,7 +329,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(70.0, saved.AlignmentPoint.Y, 6);
         }
 
-        /// <summary>The same check for a text the drawing's spaces do not draw (an attribute of an INSERT, an attribute definition in a block): measured as the drawing draws them.</summary>
+        /// <summary>The same check for a text the drawing's spaces do not draw (an attribute of an INSERT, an attribute definition in a block), in a drawing with no fonts.</summary>
         private static void AssertHeldTextStartsItsBaseline(CadDocument document, DxfDBText text, string label)
         {
             Assert.True(
@@ -270,26 +337,7 @@ namespace OpenCAD2D.UnitTest
                     > 1.5,
                 label + ": the first point is the point the words stand about"
             );
-            DxfDBText left = (DxfDBText)text.Clone();
-            left.Justify = DxfAttachmentPoint.BaseLeft;
-            left.Position = text.Position;
-            CadMeasurement held = CadMeasure.Of(document, text);
-            CadMeasurement fromStart = CadMeasure.Of(document, left);
-            double[] a = { held.Box.MinX, held.Box.MinY, held.Box.MaxX, held.Box.MaxY };
-            double[] b = { fromStart.Box.MinX, fromStart.Box.MinY, fromStart.Box.MaxX, fromStart.Box.MaxY };
-
-            for (int k = 0; k < 4; k++)
-            {
-                Assert.True(
-                    Math.Abs(a[k] - b[k]) < 3.01,
-                    label
-                        + ": from its first point the words take ["
-                        + string.Join(", ", b)
-                        + "], held they take ["
-                        + string.Join(", ", a)
-                        + "]"
-                );
-            }
+            AssertBoxHeld(document, text, text.Position, 0.0, label);
         }
 
         /// <summary>A block BUB of an attribute definition 10 high held by its middle, a drawing that draws it in the canvas font.</summary>
@@ -415,7 +463,7 @@ namespace OpenCAD2D.UnitTest
             DxfDBText saved = Saved(document, _folder, "matchprop")
                 .ModelSpace.OfType<DxfDBText>()
                 .Single(t => t.TextString == "Words");
-            AssertStartsItsBaseline(document, live, saved, "MATCHPROP", true);
+            AssertStartsItsBaseline(document, live, saved, "MATCHPROP", false);
         }
 
         [Fact]
@@ -440,7 +488,7 @@ namespace OpenCAD2D.UnitTest
             );
 
             DxfDBText saved = Saved(document, _folder, "find").ModelSpace.OfType<DxfDBText>().Single();
-            AssertStartsItsBaseline(document, live, saved, "Find and Replace", true);
+            AssertStartsItsBaseline(document, live, saved, "Find and Replace", false);
         }
 
         [Fact]
@@ -466,7 +514,7 @@ namespace OpenCAD2D.UnitTest
             DxfAttributeDefinition saved = Saved(document, _folder, "find-attdef")
                 .ModelSpace.OfType<DxfAttributeDefinition>()
                 .Single();
-            AssertStartsItsBaseline(document, live, saved, "Find and Replace of an ATTDEF", true);
+            AssertStartsItsBaseline(document, live, saved, "Find and Replace of an ATTDEF", false);
         }
 
         [Theory]
@@ -498,7 +546,175 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(what == "Words" ? value : "Words", live.TextString);
             DxfDBText saved = Saved(document, _folder, "change-" + what).ModelSpace.OfType<DxfDBText>().Single();
-            AssertStartsItsBaseline(document, live, saved, "CHANGE " + what, true);
+            AssertStartsItsBaseline(document, live, saved, "CHANGE " + what, false);
+        }
+
+        private static long Bits(double value) => BitConverter.DoubleToInt64Bits(value);
+
+        private static void AssertSamePoint(GeoPoint3 expected, GeoPoint3 actual, string label)
+        {
+            Assert.True(
+                Bits(expected.X) == Bits(actual.X) && Bits(expected.Y) == Bits(actual.Y),
+                label
+                    + ": the first point moved from ("
+                    + expected.X.ToString("R")
+                    + ", "
+                    + expected.Y.ToString("R")
+                    + ") to ("
+                    + actual.X.ToString("R")
+                    + ", "
+                    + actual.Y.ToString("R")
+                    + ")"
+            );
+        }
+
+        private static DxfDBText OneJustifiedText(
+            CadDocument document,
+            string code,
+            double rotation,
+            string words,
+            bool definitions = true
+        )
+        {
+            CadCommandSession session = Session(document);
+            Run(
+                session,
+                "-TEXT",
+                "J",
+                code,
+                P(100, 50),
+                "10",
+                rotation.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                words,
+                Enter,
+                Esc
+            );
+            return document
+                .Database.ModelSpace.OfType<DxfDBText>()
+                .Single(t => t.TextString == words && (definitions || !(t is DxfAttributeDefinition)));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ATextThatIsAlreadyRightIsNotMovedByAnotherRealignment(bool fonts)
+        {
+            CadDocument document = fonts ? WithFonts() : Blank();
+            DxfDBText text = OneJustifiedText(document, "MC", 20.0, "Words");
+            GeoPoint3 made = text.Position;
+
+            CadCommands.RealignMade(document, text);
+            AssertSamePoint(made, text.Position, "the second realignment");
+            CadCommands.RealignMade(document, text);
+            AssertSamePoint(made, text.Position, "the third realignment");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void MatchPropertiesFromALineLeavesAJustifiedTextWhereItStood(bool fonts)
+        {
+            CadDocument document = fonts ? WithFonts() : Blank();
+            DxfDBText text = OneJustifiedText(document, "MC", 20.0, "Words");
+            GeoPoint3 made = text.Position;
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+            document.Database.ModelSpace.AppendEntity(line);
+            CadCommandSession session = Session(document);
+
+            Run(session, "MATCHPROP", new[] { line.Handle }, new[] { text.Handle }, Enter);
+
+            AssertSamePoint(made, Entity<DxfDBText>(document, text.Handle).Position, "MATCHPROP from a line");
+        }
+
+        [Fact]
+        public void ATextWhoseFirstPointAutoCadMadeKeepsItWhenAnUnrelatedPropertyChanges()
+        {
+            // No font folder is set, so the display's measure is not AutoCAD's: a first point of AutoCAD's own is not to be worked out again.
+            CadDocument document = Blank();
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(83.21, 45.0, 0.0),
+                Height = 10.0,
+                TextString = "Words",
+            };
+            document.Database.ModelSpace.AppendEntity(text);
+            text.Justify = DxfAttachmentPoint.MiddleCenter;
+            text.AlignmentPoint = new GeoPoint3(100.0, 50.0, 0.0);
+            text.Position = new GeoPoint3(83.21, 45.0, 0.0);
+            GeoPoint3 made = text.Position;
+
+            Assert.True(CadPropertyEditor.Set(document, new[] { text.Handle }, "Color", "1").Succeeded);
+            AssertSamePoint(made, Entity<DxfDBText>(document, text.Handle).Position, "a colour change");
+
+            var same = new DxfDBText
+            {
+                Position = new GeoPoint3(300.0, 50.0, 0.0),
+                Height = 10.0,
+                TextString = "Source",
+            };
+            document.Database.ModelSpace.AppendEntity(same);
+            Run(Session(document), "MATCHPROP", new[] { same.Handle }, new[] { text.Handle }, Enter);
+            AssertSamePoint(
+                made,
+                Entity<DxfDBText>(document, text.Handle).Position,
+                "MATCHPROP from a text of the same height, style and turn"
+            );
+        }
+
+        public static IEnumerable<object[]> MirroredCases() =>
+            Documents()
+                .SelectMany(d =>
+                    new[] { "MC", "BR", "TL" }.SelectMany(code =>
+                        new[] { "backward", "upside down", "both" }.Select(how => new[] { d[0], code, how })
+                    )
+                );
+
+        [Theory]
+        [MemberData(nameof(MirroredCases))]
+        public void AWrittenBackwardsOrUpsideDownTextIsWorkedOutFromItsOwnBox(bool fonts, string code, string how)
+        {
+            CadDocument document = fonts ? WithFonts() : Blank();
+            DxfDBText text = OneJustifiedText(document, code, 0.0, "Words");
+            text.IsMirroredInX = how != "upside down";
+            text.IsMirroredInY = how != "backward";
+
+            Assert.True(
+                CadPropertyEditor.Set(document, new[] { text.Handle }, "Contents", "Longer words here").Succeeded
+            );
+
+            text = Entity<DxfDBText>(document, text.Handle);
+            AssertBoxHeld(document, text, text.Position, fonts ? 2.5 : 0.0, how + " " + code);
+        }
+
+        public static IEnumerable<object[]> TagCases() => Documents();
+
+        [Theory]
+        [MemberData(nameof(TagCases))]
+        public void AnAttributeDefinitionIsAlignedByItsTagNotByItsDefaultValue(bool fonts)
+        {
+            CadDocument document = fonts ? WithFonts() : Blank();
+            CadCommandSession session = Session(document);
+            Run(
+                session,
+                "-ATTDEF",
+                Enter,
+                "TAG",
+                "Prompt",
+                "A much longer default",
+                "Justify",
+                "MC",
+                P(100, 50),
+                "10",
+                "0"
+            );
+            DxfAttributeDefinition definition = document.Database.ModelSpace.OfType<DxfAttributeDefinition>().Single();
+            DxfDBText tag = OneJustifiedText(document, "MC", 0.0, "TAG");
+            DxfDBText value = OneJustifiedText(document, "MC", 0.0, "A much longer default", false);
+
+            // AutoCAD 2021 (accoreconsole): MC at (100, 50), 10 high, tag TAG and default "A much longer default" starts at 86.667, as the text TAG does.
+            Assert.Equal(tag.Position.X, definition.Position.X, 6);
+            Assert.Equal(tag.Position.Y, definition.Position.Y, 6);
+            Assert.True(Math.Abs(definition.Position.X - value.Position.X) > 5.0);
         }
 
         /// <summary>The horizontal (72) and vertical (73) mode a justification code stands for.</summary>

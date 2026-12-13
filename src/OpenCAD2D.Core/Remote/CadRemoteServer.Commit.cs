@@ -655,7 +655,7 @@ namespace OpenCAD2D
                 }
 
                 scope.Added(space, copy);
-                CadCommands.RealignMade(document, copy);
+                CadCommands.RealignAdded(document, copy);
                 inserted.Add(copy.Handle);
             }
 
@@ -685,7 +685,20 @@ namespace OpenCAD2D
                 dimension.DimBlock = was.DimBlock;
             }
 
+            string keyBefore = CadCommands.StartKey(old);
+            GeoPoint3? firstBefore = (old as DxfDBText)?.Position;
             old.HandOverTo(fresh, true, true);
+
+            // A justified text whose words, height or the like the program changed, and whose first point it left as it was, has its first point worked out again.
+            if (
+                firstBefore.HasValue
+                && document.FindEntity(step.Handle) is DxfDBText replaced
+                && Math.Abs(replaced.Position.X - firstBefore.Value.X) < 1E-12
+                && Math.Abs(replaced.Position.Y - firstBefore.Value.Y) < 1E-12
+            )
+            {
+                CadCommands.RealignIfDriven(document, replaced, keyBefore);
+            }
 
             if (spare != null && spare.IsAnonymous)
             {
