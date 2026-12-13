@@ -2,7 +2,9 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper;
@@ -13,10 +15,13 @@ namespace OpenCAD2D.Wpf
     /// Where an address of the guide is opened from: the documentation site online, or the copy of it the setup installed in the
     /// <c>help</c> folder beside the exe. Every Help entry (HELP, F1, the "?" of the title bar, the Help button of each dialog)
     /// ends in <see cref="Open"/>, which decides. The site is used while Options' "Access online content when available" is on
-    /// and the site answers; otherwise the same page, at the same heading, is opened from the folder, as
-    /// <c>file:///C:/Users/me/AppData/Local/Programs/OpenCAD2D/help/guides/presenter/plot.html#the-page-setup</c> for
-    /// <c>https://nguyenthanguth.github.io/opencad2d/guides/presenter/plot.html#the-page-setup</c>. Where the folder has no such
-    /// file (a build run from its own folder, a setup made without the guides) the online address is opened.
+    /// and the site answers; otherwise the same page, at the same heading, is opened from the folder: the address
+    /// <c>https://nguyenthanguth.github.io/opencad2d/guides/presenter/plot.html#the-page-setup</c> is the file
+    /// <c>C:\Users\me\AppData\Local\Programs\OpenCAD2D\help\guides\presenter\plot.html</c> at <c>#the-page-setup</c>. The shell
+    /// turns a <c>file:</c> address into a plain path and drops the heading, so a page with a heading (or a query) is opened
+    /// through a small redirect page, <c>OpenCAD2D-help\go.html</c> in the temporary folder, which sends the browser to the
+    /// address; a page with none is opened as the file. Where the folder has no such file (a build run from its own folder, a
+    /// setup made without the guides) the online address is opened.
     /// </summary>
     internal sealed class HelpSite
     {
@@ -29,9 +34,20 @@ namespace OpenCAD2D.Wpf
         /// <summary>How long, in minutes, an answer of the site, or its silence, is kept before it is asked again.</summary>
         internal const int CacheMinutes = 10;
 
+        // Redirects are followed (the site may move to another address), which UpdateHandler, that follows none, does not do; so
+        // the handler is made here, with the same proxy credentials as the update requests send.
         private static readonly Lazy<HttpClient> Http = new Lazy<HttpClient>(() =>
-            new HttpClient { Timeout = TimeSpan.FromSeconds(ProbeSeconds) }
-        );
+        {
+            var handler = new HttpClientHandler();
+#if NET8_0_OR_GREATER
+            handler.DefaultProxyCredentials = CredentialCache.DefaultCredentials;
+#else
+            IWebProxy proxy = WebRequest.GetSystemWebProxy();
+            proxy.Credentials = CredentialCache.DefaultCredentials;
+            handler.Proxy = proxy;
+#endif
+            return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(ProbeSeconds) };
+        });
 
         private readonly object _lock = new object();
         private Func<bool> _online;
@@ -76,6 +92,12 @@ namespace OpenCAD2D.Wpf
                 () => DateTime.UtcNow,
                 StartBrowser
             );
+
+        /// <summary>
+        /// Gets or sets the folder the redirect page <c>go.html</c> is written in, for a local page opened at a heading: the
+        /// <c>OpenCAD2D-help</c> folder of the temporary folder. One file name is used and overwritten each time.
+        /// </summary>
+        internal string RedirectFolder { get; set; } = Path.Combine(Path.GetTempPath(), "OpenCAD2D-help");
 
         /// <summary>Gets or sets what tells whether Options' "Access online content when available" is on; the main window gives it its setting.</summary>
         internal Func<bool> OnlineAccess
@@ -185,6 +207,14 @@ namespace OpenCAD2D.Wpf
                 .ContinueWith(
                     asked =>
                     {
+                        if (asked.IsFaulted)
+                        {
+                            GeometryHelperLog.Warn(
+                                "HelpSite: the site could not be asked.",
+                                asked.Exception.GetBaseException()
+                            );
+                        }
+
                         string chosen = asked.Status == TaskStatus.RanToCompletion && asked.Result ? address : local;
 
                         if (context != null)
@@ -246,11 +276,75 @@ namespace OpenCAD2D.Wpf
             return answered;
         }
 
+        // The text of the redirect page: the browser is sent to the address by a meta refresh and by a script, the address written
+        // as an HTML attribute (the page is UTF-8, so a letter stays a letter) in the one and as a JavaScript string in the other.
+        internal static string RedirectPage(string address)
+        {
+            var script = new StringBuilder();
+
+            foreach (char c in address)
+            {
+                if (c < ' ' || c == '\\' || c == '"' || c == '\'' || c == '<' || c == '>' || c == '&' || c > '~')
+                {
+                    script
+                        .Append("\\u")
+                        .Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                }
+                else
+                {
+                    script.Append(c);
+                }
+            }
+
+            return "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<meta http-equiv=\"refresh\" content=\"0;url="
+                + address
+                    .Replace("&", "&amp;")
+                    .Replace("\"", "&quot;")
+                    .Replace("'", "&#39;")
+                    .Replace("<", "&lt;")
+                    .Replace(">", "&gt;")
+                + "\">\n<title>OpenCAD2D Help</title>\n</head>\n<body>\n<script>location.replace(\""
+                + script
+                + "\");</script>\n</body>\n</html>\n";
+        }
+
+        // What the shell is given for a local page: the file, or, where the address has a heading or a query that the shell
+        // would drop, the redirect page that leads to it. Any other address is given as it is.
+        private string ForShell(string address)
+        {
+            if (!address.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+            {
+                return address;
+            }
+
+            if (address.IndexOfAny(new[] { '#', '?' }) < 0)
+            {
+                return new Uri(address).LocalPath;
+            }
+
+            string page = Path.Combine(RedirectFolder, "go.html");
+
+            try
+            {
+                Directory.CreateDirectory(RedirectFolder);
+                File.WriteAllText(page, RedirectPage(address), new UTF8Encoding(false));
+                return page;
+            }
+            catch (Exception exception) when (exception is IOException || exception is UnauthorizedAccessException)
+            {
+                GeometryHelperLog.Warn(
+                    "HelpSite: the redirect page could not be written; the heading is left.",
+                    exception
+                );
+                return new Uri(address).LocalPath;
+            }
+        }
+
         private void Start(string address)
         {
             try
             {
-                _starter(address);
+                _starter(ForShell(address));
             }
             catch (Exception exception)
                 when (exception is Win32Exception

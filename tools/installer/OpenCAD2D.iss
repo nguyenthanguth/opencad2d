@@ -91,6 +91,10 @@ Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: 
 ; other setup, and nowait, so that setup ends at once.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested; StatusMsg: "Starting {#AppName}..."
 
+[InstallDelete]
+; The guides are written afresh by every setup: a page an older version had and this one has not does not stay.
+Type: filesandordirs; Name: "{app}\help"
+
 [UninstallDelete]
 ; The compiled copies Python writes beside the package opencad2d when a tool imports it from here: made by the app, not by this
 ; setup, so the uninstaller would leave them (and the python folder) behind.
