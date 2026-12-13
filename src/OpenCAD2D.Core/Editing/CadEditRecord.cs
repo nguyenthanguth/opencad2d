@@ -412,5 +412,8 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether a table of the drawing changed, so that the layer box and the Layer manager read it again.</summary>
         public bool TablesChanged { get; }
+
+        /// <summary>Gets what the change did to each object it touched, by handle in numeric order, as the object events and the reactors of AutoLISP are told it; null where nothing hears them or no object was touched.</summary>
+        internal System.Collections.Generic.List<CadObjectItem> ObjectItems { get; set; }
     }
 }

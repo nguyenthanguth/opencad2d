@@ -15,7 +15,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The deep clone reactor (events not fired).</summary>
         DeepClone,
 
-        /// <summary>The document manager reactor (events not fired).</summary>
+        /// <summary>The document manager reactor: a drawing is created, shown or closed.</summary>
         DocManager,
 
         /// <summary>The drawing reactor: a drawing is saved or closed.</summary>

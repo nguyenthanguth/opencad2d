@@ -3388,10 +3388,14 @@ namespace OpenCAD2D
             }
 
             var spaces = AllSpaces.FindAll(touched.Contains);
-            RaiseObjectEvents(kind, records);
+            List<CadObjectItem> items = ObjectItemsOf(kind, records, tables);
+            RaiseObjectEvents(kind, items);
             Changed?.Invoke(
                 this,
                 new CadDocumentChangedEventArgs(kind, name, new List<string>(handles), spaces, tables, records)
+                {
+                    ObjectItems = items,
+                }
             );
         }
     }

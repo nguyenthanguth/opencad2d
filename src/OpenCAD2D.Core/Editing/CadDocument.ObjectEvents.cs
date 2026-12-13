@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -55,34 +57,134 @@ namespace OpenCAD2D
     {
         /// <summary>
         /// Raised for each entity a step added to the drawing (an edit), once the step is in the drawing, in the numeric order of
-        /// the handles, as AutoCAD 2021's <c>Database.ObjectAppended</c> is. The handler may read the drawing but not edit it.
-        /// An entity brought back by U or REDO is told by <see cref="ObjectErased"/> with <c>Erased</c> false.
+        /// the handles, as AutoCAD 2021's <c>Database.ObjectAppended</c> is; and for each table record (a layer, a block record) and
+        /// each entity inside a block definition the step made (see <see cref="CadObjectEventArgs.Table"/> and
+        /// <see cref="CadObjectEventArgs.Block"/>). The handler may read the drawing but not edit it. An object brought back by U or
+        /// REDO is told by <see cref="ObjectErased"/> with <c>Erased</c> false.
         /// </summary>
-        public event EventHandler<CadObjectEventArgs> ObjectAppended;
+        public event EventHandler<CadObjectEventArgs> ObjectAppended
+        {
+            add
+            {
+                lock (_objectEventLock)
+                {
+                    _objectAppended += value;
+                    ObjectObserversChanged();
+                }
+            }
+            remove
+            {
+                lock (_objectEventLock)
+                {
+                    _objectAppended -= value;
+                    ObjectObserversChanged();
+                }
+            }
+        }
 
         /// <summary>
         /// Raised for each entity a step changed and left in the drawing (moved, given a property, reshaped, or touched by a
         /// follower such as an associative dimension), as AutoCAD 2021's <c>Database.ObjectModified</c> is. The properties
         /// that changed, with their old and new values, are in the records of <see cref="Changed"/>. The handler may read the
-        /// drawing but not edit it.
+        /// drawing but not edit it. A table record or an entity of a block definition that is changed and stays is not told.
         /// </summary>
-        public event EventHandler<CadObjectEventArgs> ObjectModified;
+        public event EventHandler<CadObjectEventArgs> ObjectModified
+        {
+            add
+            {
+                lock (_objectEventLock)
+                {
+                    _objectModified += value;
+                    ObjectObserversChanged();
+                }
+            }
+            remove
+            {
+                lock (_objectEventLock)
+                {
+                    _objectModified -= value;
+                    ObjectObserversChanged();
+                }
+            }
+        }
 
         /// <summary>
         /// Raised for each entity a step erased (<see cref="CadObjectErasedEventArgs.Erased"/> true) or brought back
-        /// (<c>Erased</c> false, as U of an ERASE does), as AutoCAD 2021's <c>Database.ObjectErased</c> is. The handler may read
-        /// the drawing but not edit it.
+        /// (<c>Erased</c> false, as U of an ERASE does), as AutoCAD 2021's <c>Database.ObjectErased</c> is; and for each table
+        /// record or entity of a block definition a step took out or brought back. The handler may read the drawing but not edit it.
         /// </summary>
-        public event EventHandler<CadObjectErasedEventArgs> ObjectErased;
+        public event EventHandler<CadObjectErasedEventArgs> ObjectErased
+        {
+            add
+            {
+                lock (_objectEventLock)
+                {
+                    _objectErased += value;
+                    ObjectObserversChanged();
+                }
+            }
+            remove
+            {
+                lock (_objectEventLock)
+                {
+                    _objectErased -= value;
+                    ObjectObserversChanged();
+                }
+            }
+        }
+
+        // Handlers are added and taken off under a lock, as the accessors the compiler writes for an event are thread-safe.
+        private readonly object _objectEventLock = new object();
+        private EventHandler<CadObjectEventArgs> _objectAppended;
+        private EventHandler<CadObjectEventArgs> _objectModified;
+        private EventHandler<CadObjectErasedEventArgs> _objectErased;
 
         // How many handlers of the object events are running, 0 where none is.
         private int _objectHandlerDepth;
+
+        // The table records and the entities of block definitions as they were after the last step that changed a table, kept while
+        // something hears the object events; null where nothing does, or after the drawing was read again whole.
+        private CadTableIndex _tableIndex;
+
+        // How many command lines have a reactor of AutoLISP that hears objects (vlr-acdb-reactor, vlr-object-reactor).
+        private int _objectReactorSessions;
 
         /// <summary>Gets or sets where a handler's error is written as a line of the command line (<c>; error in event handler: ...</c>); set by the session that runs the document's commands, null where there is none.</summary>
         internal Action<string> ObjectHandlerErrorWriter { get; set; }
 
         /// <summary>Gets whether a handler of <see cref="ObjectAppended"/>, <see cref="ObjectModified"/> or <see cref="ObjectErased"/> is running.</summary>
         internal bool IsInObjectHandler => _objectHandlerDepth > 0;
+
+        /// <summary>Gets whether anything hears the objects a step touched: a handler of C# or a reactor of AutoLISP.</summary>
+        private bool HasObjectObservers =>
+            _objectAppended != null || _objectModified != null || _objectErased != null || _objectReactorSessions > 0;
+
+        /// <summary>Notes that a command line has, or has no longer, a reactor of AutoLISP that hears objects.</summary>
+        /// <param name="hears">True where it has one now.</param>
+        internal void ObserveObjects(bool hears)
+        {
+            lock (_objectEventLock)
+            {
+                _objectReactorSessions = Math.Max(0, _objectReactorSessions + (hears ? 1 : -1));
+                ObjectObserversChanged();
+            }
+        }
+
+        /// <summary>
+        /// Reads the table records and the entities of block definitions when something starts to hear the object events, and lets
+        /// them go when nothing does, so that a drawing nobody listens to pays for nothing.
+        /// </summary>
+        private void ObjectObserversChanged()
+        {
+            if (!HasObjectObservers || IsPreviewScratch)
+            {
+                _tableIndex = null;
+            }
+            else if (_tableIndex == null)
+            {
+                _tableIndex = CadTableIndex.Capture(Database);
+            }
+        }
 
         /// <summary>Throws where a handler of an object event calls a member that changes the drawing, which would change it under the step that is raising the event.</summary>
         /// <param name="member">The member called.</param>
@@ -98,30 +200,105 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Raises the object events for what a change did, in the numeric order of the handles; does nothing, and works nothing
-        /// out, where no handler is added or the drawing is a scratch one of a preview.
+        /// Works out what a change did to each object it touched, for the events of C# and the reactors of AutoLISP, from its records
+        /// and, where a table changed, from the table records and the entities of block definitions before and after; null where
+        /// nothing hears the object events, the drawing is a scratch one of a preview, or the change touched no object.
         /// </summary>
         /// <param name="kind">What made the change.</param>
-        /// <param name="records">The records of the change; null for none.</param>
-        private void RaiseObjectEvents(CadChangeKind kind, IReadOnlyList<CadEditRecord> records)
+        /// <param name="records">The records of the change; null for none (a drawing read again whole).</param>
+        /// <param name="tablesChanged">Whether a table of the drawing changed.</param>
+        private List<CadObjectItem> ObjectItemsOf(
+            CadChangeKind kind,
+            IReadOnlyList<CadEditRecord> records,
+            bool tablesChanged
+        )
         {
-            EventHandler<CadObjectEventArgs> appended = ObjectAppended;
-            EventHandler<CadObjectEventArgs> modified = ObjectModified;
-            EventHandler<CadObjectErasedEventArgs> erased = ObjectErased;
-
-            if (
-                (appended == null && modified == null && erased == null)
-                || IsPreviewScratch
-                || records == null
-                || records.Count == 0
-            )
+            if (!HasObjectObservers || IsPreviewScratch)
             {
-                return;
+                _tableIndex = null;
+                return null;
             }
 
-            List<KeyValuePair<string, CadObjectChange>> changes = CadObjectChanges.Of(kind, records);
+            // A drawing read again whole tells nothing; what it holds now is the ground the next step is told against.
+            if (records == null)
+            {
+                _tableIndex = CadTableIndex.Capture(Database);
+                return null;
+            }
 
-            if (changes.Count == 0)
+            List<CadObjectItem> items = CadObjectChanges.Of(kind, records);
+            _tableIndex = _tableIndex ?? CadTableIndex.Capture(Database);
+            HashSet<string> told = null;
+
+            // An entity put in or taken out of a block definition by the step (the Block Editor's edits) is told with its block, and noted
+            // in what is kept, so that a later step that changes a table does not find it new or gone.
+            for (int i = 0; i < items.Count; i++)
+            {
+                CadObjectItem item = items[i];
+
+                if (item.Space == null || !item.Space.StartsWith(CadBlockEditor.SpacePrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string blockName = item.Space.Substring(CadBlockEditor.SpacePrefix.Length);
+                DxfBlockTableRecord block = Database.BlockTable.Has(blockName)
+                    ? Database.BlockTable[blockName] as DxfBlockTableRecord
+                    : null;
+
+                if (block == null || string.IsNullOrEmpty(block.Handle))
+                {
+                    continue;
+                }
+
+                bool there = item.Change != CadObjectChange.Erased;
+                DxfEntity entity = there ? FindEntity(item.Handle) : null;
+                items[i] = new CadObjectItem(
+                    item.Handle,
+                    item.Change,
+                    new CadTableObject
+                    {
+                        Handle = item.Handle,
+                        Block = block.Name,
+                        Entity = entity,
+                    },
+                    item.Space
+                );
+                _tableIndex.Fold(block.Handle, item.Handle, there, entity, block.Name);
+                (told ?? (told = new HashSet<string>(StringComparer.OrdinalIgnoreCase))).Add(item.Handle);
+            }
+
+            if (tablesChanged)
+            {
+                foreach (
+                    KeyValuePair<CadObjectChange, CadTableObject> change in _tableIndex.Update(kind, Database, records)
+                )
+                {
+                    if (told == null || !told.Contains(change.Value.Handle))
+                    {
+                        items.Add(new CadObjectItem(change.Value.Handle, change.Key, change.Value));
+                    }
+                }
+
+                CadObjectChanges.SortByHandle(items);
+            }
+
+            return items.Count == 0 ? null : items;
+        }
+
+        /// <summary>
+        /// Raises the object events for what a change did, in the numeric order of the handles; does nothing where no handler of C# is
+        /// added.
+        /// </summary>
+        /// <param name="kind">What made the change.</param>
+        /// <param name="items">What the change did to each object, from <see cref="ObjectItemsOf"/>; null for nothing.</param>
+        private void RaiseObjectEvents(CadChangeKind kind, List<CadObjectItem> items)
+        {
+            EventHandler<CadObjectEventArgs> appended = _objectAppended;
+            EventHandler<CadObjectEventArgs> modified = _objectModified;
+            EventHandler<CadObjectErasedEventArgs> erased = _objectErased;
+
+            if ((appended == null && modified == null && erased == null) || items == null)
             {
                 return;
             }
@@ -133,9 +310,9 @@ namespace OpenCAD2D
 
             try
             {
-                foreach (KeyValuePair<string, CadObjectChange> change in changes)
+                foreach (CadObjectItem item in items)
                 {
-                    switch (change.Value)
+                    switch (item.Change)
                     {
                         case CadObjectChange.Appended:
                             if (appendedList != null)
@@ -143,7 +320,7 @@ namespace OpenCAD2D
                                 RunObjectHandlers(
                                     appendedList,
                                     nameof(ObjectAppended),
-                                    new CadObjectEventArgs(this, change.Key, kind, false)
+                                    new CadObjectEventArgs(this, item.Handle, kind, false, item.Table)
                                 );
                             }
 
@@ -154,7 +331,7 @@ namespace OpenCAD2D
                                 RunObjectHandlers(
                                     modifiedList,
                                     nameof(ObjectModified),
-                                    new CadObjectEventArgs(this, change.Key, kind, false)
+                                    new CadObjectEventArgs(this, item.Handle, kind, false, item.Table)
                                 );
                             }
 
@@ -167,9 +344,10 @@ namespace OpenCAD2D
                                     nameof(ObjectErased),
                                     new CadObjectErasedEventArgs(
                                         this,
-                                        change.Key,
+                                        item.Handle,
                                         kind,
-                                        change.Value == CadObjectChange.Erased
+                                        item.Change == CadObjectChange.Erased,
+                                        item.Table
                                     )
                                 );
                             }
@@ -216,7 +394,12 @@ namespace OpenCAD2D
                 dropped = null;
             }
 
-            RaiseObjectEvents(CadChangeKind.Rollback, dropped);
+            List<CadObjectItem> items = ObjectItemsOf(
+                CadChangeKind.Rollback,
+                dropped,
+                dropped != null && dropped.Any(r => r.Kind == CadEditRecordKind.TableChanged)
+            );
+            RaiseObjectEvents(CadChangeKind.Rollback, items);
             Changed?.Invoke(
                 this,
                 new CadDocumentChangedEventArgs(
@@ -227,6 +410,9 @@ namespace OpenCAD2D
                     true,
                     dropped
                 )
+                {
+                    ObjectItems = items,
+                }
             );
         }
     }

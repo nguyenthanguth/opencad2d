@@ -124,6 +124,9 @@ namespace OpenCAD2D.Plugins
         /// <summary>Called with the path and the result of a load or a reload a command made, once any question about its packages is answered, for the window to keep what stopped it.</summary>
         internal Action<string, CadPluginResult> AfterCommandLoad { get; set; }
 
+        /// <summary>Gets or sets the drawings of the window the plugins are loaded into, which each plugin's <see cref="CadPluginHost.Documents"/> is; null (an empty list that raises nothing) where no window holds them.</summary>
+        internal CadDocuments Documents { get; set; }
+
         /// <summary>Gets the plugin folder, always trusted, whose plugins are loaded at every start.</summary>
         public string PluginFolder { get; }
 
@@ -769,7 +772,7 @@ namespace OpenCAD2D.Plugins
                 assemblies = _loader.Load(name, files, isFolder ? null : Path.GetDirectoryName(full));
 
                 // The folder files beside the plugin are read from: where it was loaded from.
-                plugin = CadPlugin.MakeFrom(name, assemblies, manifest?.Version, folderOf);
+                plugin = CadPlugin.MakeFrom(name, assemblies, manifest?.Version, folderOf, Documents);
 
                 if (string.IsNullOrEmpty(name))
                 {

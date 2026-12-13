@@ -59,4 +59,46 @@ namespace OpenCAD2D
         /// <summary>Gets the full path of the file the drawing is written to.</summary>
         public string FileName { get; }
     }
+
+    /// <summary>
+    /// What the document events of <see cref="CadDocuments"/> tell: the drawing, as AutoCAD 2021's
+    /// <c>DocumentCollectionEventArgs.Document</c> does.
+    /// </summary>
+    public sealed class CadDocumentEventArgs : EventArgs
+    {
+        internal CadDocumentEventArgs(CadDocument document)
+        {
+            Document = document;
+        }
+
+        /// <summary>Gets the drawing the event is about.</summary>
+        public CadDocument Document { get; }
+    }
+
+    /// <summary>
+    /// What <see cref="CadDocuments.DocumentDestroyed"/> tells: the name of the drawing that is gone, as AutoCAD 2021's
+    /// <c>DocumentDestroyedEventArgs.FileName</c> does, with no drawing to read.
+    /// </summary>
+    public sealed class CadDocumentDestroyedEventArgs : EventArgs
+    {
+        internal CadDocumentDestroyedEventArgs(string fileName)
+        {
+            FileName = fileName;
+        }
+
+        /// <summary>Gets the file name of the drawing, as <see cref="CadDocument.FileName"/> had it; the title (<c>Drawing1.dwg</c>) for a drawing that had no file.</summary>
+        public string FileName { get; }
+    }
+
+    /// <summary>What <see cref="CadDocuments.BeginQuit"/> tells: that the app is about to close, which a handler can refuse, as AutoCAD 2021's <c>BeginQuitEventArgs</c>.</summary>
+    public sealed class CadQuitEventArgs : EventArgs
+    {
+        internal CadQuitEventArgs() { }
+
+        /// <summary>Gets whether a handler has vetoed the quit.</summary>
+        public bool IsVetoed { get; private set; }
+
+        /// <summary>Stops the app from closing: the window stays open, and the drawings are not asked about or closed.</summary>
+        public void Veto() => IsVetoed = true;
+    }
 }
