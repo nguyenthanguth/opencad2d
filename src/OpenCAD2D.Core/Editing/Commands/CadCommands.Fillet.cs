@@ -1979,7 +1979,19 @@ namespace OpenCAD2D
 
             List<PolyVert> combined = MergeChains(chainA, chainB, connectorBulge, c.Session.Tolerance.EqualPoint);
 
-            if (!keepFirst)
+            // The one polyline a line and a polyline make keeps the direction the polyline had, as AutoCAD 2021 leaves it: the
+            // chains are built with the first object first, so the result is turned where that puts the polyline backwards.
+            bool reverse = !keepFirst;
+
+            if (aIsPoly != bIsPoly)
+            {
+                bool keepsStart = aIsPoly
+                    ? KeepsStartVertex(polyA, segA, corner, u1)
+                    : KeepsStartVertex(polyB, segB, corner, u2);
+                reverse = aIsPoly ? !keepsStart : keepsStart;
+            }
+
+            if (reverse)
             {
                 combined = ReverseChain(combined);
             }
@@ -2205,6 +2217,17 @@ namespace OpenCAD2D
             return cut;
         }
 
+        /// <summary>
+        /// Whether the end of a polyline segment that a fillet or chamfer keeps is its first vertex (the one the polyline reaches
+        /// first): the vertex nearer the side the trimmed line goes towards, <paramref name="way"/> from the corner.
+        /// </summary>
+        private static bool KeepsStartVertex(DxfPolyline poly, int seg, GeoPoint2 corner, GeoVector2 way)
+        {
+            GeoPoint2 p0World = World(poly, poly.GetPoint2dAt(seg));
+            GeoPoint2 p1World = World(poly, poly.GetPoint2dAt((seg + 1) % poly.NumberOfVertices));
+            return Dot(p0World - corner, way) >= Dot(p1World - corner, way);
+        }
+
         private static List<PolyVert> BuildTrimmedChain(
             DxfLine line,
             DxfPolyline poly,
@@ -2243,9 +2266,7 @@ namespace OpenCAD2D
             int count = poly.NumberOfVertices;
             int v0 = seg;
             int v1 = (seg + 1) % count;
-            GeoPoint2 p0World = World(poly, poly.GetPoint2dAt(v0));
-            GeoPoint2 p1World = World(poly, poly.GetPoint2dAt(v1));
-            bool keepV0 = Dot(p0World - corner, way) >= Dot(p1World - corner, way);
+            bool keepV0 = KeepsStartVertex(poly, seg, corner, way);
             GeoPoint2 trimLocalPt = Local(targetFrame, trimWorld);
             double flipSign = (poly.Normal.Z < 0.0) != (targetFrame.Normal.Z < 0.0) ? -1.0 : 1.0;
 
@@ -2277,7 +2298,8 @@ namespace OpenCAD2D
                 return endsAtTrim ? chain : ReverseChain(chain);
             }
 
-            // Keep from trimLocalPt forward through v1..end (and back to 0 when closed).
+            // Keep from trimLocalPt forward through v1..end; round a closed polyline's ring to v0, where the part of the segment
+            // that was cut ends, so that every side the trim did not cut stays.
             chain.Add(
                 new PolyVert
                 {
@@ -2290,10 +2312,10 @@ namespace OpenCAD2D
 
             if (poly.Closed)
             {
-                for (int step = 0; step < count - 1; step++)
+                for (int step = 0; step < count; step++)
                 {
                     int k = (v1 + step) % count;
-                    bool last = step == count - 2;
+                    bool last = step == count - 1;
                     chain.Add(
                         new PolyVert
                         {

@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
@@ -22,6 +23,15 @@ namespace OpenCAD2D
         private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private static readonly XNamespace Pack = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+        private static readonly Regex Grouped = new Regex(
+            @"^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$",
+            RegexOptions.CultureInvariant
+        );
+        private static readonly Regex Embedded = new Regex(
+            @"[-+]?\d[\d,]*(\.\d+)?([eE][-+]?\d+)?",
+            RegexOptions.CultureInvariant
+        );
 
         /// <summary>Maximum uncompressed bytes accepted from a single XML part of a workbook (64 MB).</summary>
         private const long MaxPartBytes = 64L * 1024L * 1024L;
@@ -431,6 +441,7 @@ namespace OpenCAD2D
             }
 
             int written = 0;
+            CadSheet current = book.ReadSheet(sheet);
 
             // The sheet is put back into a copy and the copy replaces the workbook (the file a link leads to, where it is one), so
             // that a fault while it is written never leaves the user's workbook without its sheet.
@@ -457,13 +468,21 @@ namespace OpenCAD2D
                     {
                         for (int c = 0; c < values.ColumnCount; c++)
                         {
-                            CadSheetCell value = values[r, c];
+                            CadSheetCell held = current[topRow + r, leftColumn + c];
+
+                            if (Same(values[r, c], held))
+                            {
+                                continue;
+                            }
+
                             XElement cell = FindCell(data, topRow + r, leftColumn + c, true);
 
                             if (cell.Element(Main + "f") != null)
                             {
                                 continue;
                             }
+
+                            CadSheetCell value = Typed(values[r, c], held, book.LookOf(cell)?.Code, book._date1904);
 
                             string reference =
                                 CadSheetRange.ColumnName(leftColumn + c)
@@ -1027,21 +1046,136 @@ namespace OpenCAD2D
                 : (int?)null;
         }
 
+        /// <summary>The look the style of a cell element gives; null for a cell with no style the workbook knows.</summary>
+        private Look LookOf(XElement element) =>
+            int.TryParse((string)element.Attribute("s"), NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+            && index < _looks.Count
+                ? _looks[index]
+                : null;
+
+        /// <summary>
+        /// Whether a value being written is what the cell holds already: a number, a date or a boolean by its value, anything
+        /// else by the words it shows. Such a cell is not written, so that it keeps its type, its format and its formula's result.
+        /// </summary>
+        private static bool Same(CadSheetCell value, CadSheetCell held)
+        {
+            if (value.Kind == CadSheetCellKind.Empty || held.Kind == CadSheetCellKind.Empty)
+            {
+                return value.Kind == held.Kind;
+            }
+
+            if (value.Kind == held.Kind && value.Kind != CadSheetCellKind.Text)
+            {
+                return value.Number.Equals(held.Number);
+            }
+
+            return string.Equals(value.Text, held.Text, StringComparison.Ordinal);
+        }
+
+        /// <summary>
+        /// What to write over a cell that changed: a text cell stays text, and a number, a date or a boolean stays one where the
+        /// new words read as one (12.5 or 10% or 1,250 or the words its own format makes of a number, 1/15/2024, TRUE), so that a
+        /// formula that uses the cell goes on working; words that do not read so are written as words.
+        /// </summary>
+        private static CadSheetCell Typed(CadSheetCell value, CadSheetCell held, string code, bool date1904)
+        {
+            string text = value.Text.Trim();
+
+            switch (held.Kind)
+            {
+                case CadSheetCellKind.Text:
+                    return CadSheetCell.OfText(value.Text);
+                case CadSheetCellKind.Number:
+                    return value.Kind == CadSheetCellKind.Number ? value
+                        : TryNumber(text, code, date1904, out double number)
+                            ? new CadSheetCell(CadSheetCellKind.Number, value.Text, number)
+                        : CadSheetCell.OfText(value.Text);
+                case CadSheetCellKind.Date:
+                    return value.Kind == CadSheetCellKind.Date ? value
+                        : DateTime.TryParse(
+                            text,
+                            CultureInfo.InvariantCulture,
+                            DateTimeStyles.AllowWhiteSpaces,
+                            out DateTime moment
+                        )
+                            ? new CadSheetCell(
+                                CadSheetCellKind.Date,
+                                value.Text,
+                                (moment - new DateTime(1899, 12, 30)).TotalDays
+                            )
+                        : CadSheetCell.OfText(value.Text);
+                case CadSheetCellKind.Boolean:
+                    return value.Kind == CadSheetCellKind.Boolean ? value
+                        : string.Equals(text, "TRUE", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "FALSE", StringComparison.OrdinalIgnoreCase)
+                            ? new CadSheetCell(
+                                CadSheetCellKind.Boolean,
+                                text.ToUpperInvariant(),
+                                string.Equals(text, "TRUE", StringComparison.OrdinalIgnoreCase) ? 1.0 : 0.0
+                            )
+                        : CadSheetCell.OfText(value.Text);
+                default:
+                    return value;
+            }
+        }
+
+        /// <summary>
+        /// Reads words as the number of a cell: plain (12.5), a percentage (10% is 0.1), grouped by thousands (1,250), or the
+        /// number inside the words the cell's own format makes of it (7.5 for 7.5 mm), accepted only where the format shows it
+        /// as typed.
+        /// </summary>
+        private static bool TryNumber(string text, string code, bool date1904, out double number)
+        {
+            bool percent = text.EndsWith("%", StringComparison.Ordinal);
+            string body = percent ? text.Substring(0, text.Length - 1).TrimEnd() : text;
+
+            if (
+                (
+                    double.TryParse(body, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+                    || (
+                        Grouped.IsMatch(body)
+                        && double.TryParse(
+                            body.Replace(",", string.Empty),
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out number
+                        )
+                    )
+                )
+                && !double.IsNaN(number)
+                && !double.IsInfinity(number)
+            )
+            {
+                number = percent ? number / 100.0 : number;
+                return true;
+            }
+
+            Match inside = Embedded.Match(text);
+
+            if (
+                inside.Success
+                && double.TryParse(
+                    inside.Value.Replace(",", string.Empty),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out number
+                )
+                && string.Equals(CadNumberFormat.Format(number, code, date1904), text, StringComparison.Ordinal)
+            )
+            {
+                return true;
+            }
+
+            number = 0.0;
+            return false;
+        }
+
         /// <summary>The value of a cell element with the look its style gives; null for a cell with no value and no look.</summary>
         private CadSheetCell ValueOf(XElement element)
         {
             string type = (string)element.Attribute("t");
             string raw = (string)element.Element(Main + "v");
-            Look look =
-                int.TryParse(
-                    (string)element.Attribute("s"),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int index
-                )
-                && index < _looks.Count
-                    ? _looks[index]
-                    : null;
+            Look look = LookOf(element);
             CadSheetCell cell;
 
             if (type == "inlineStr")

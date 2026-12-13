@@ -722,9 +722,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                CadHatchSettings changed = _read.Clone();
-                edit(changed);
-                CadEditResult result = CadHatchEditor.ApplySettings(document, _handles, changed, out string fault);
+                CadEditResult result = CadHatchEditor.ApplyChange(document, _handles, edit, out string fault);
                 Report(result, fault);
             }
 

@@ -100,12 +100,47 @@ namespace OpenCAD2D
             IReadOnlyList<string> handles,
             CadHatchSettings settings,
             out string fault
+        ) => ApplySettingsOf(document, handles, h => settings.Clone(), out fault);
+
+        /// <summary>
+        /// Changes one thing in each hatch: the settings of each hatch are read from it, <paramref name="edit"/> changes them, and
+        /// they are written back, so that a hatch the edit does not touch keeps its own pattern, scale and angle (an angle typed
+        /// for an ANSI31 hatch at scale 10 and a BRICK hatch at scale 50 leaves each at its own scale); one undo step.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="handles">The handles of the hatches.</param>
+        /// <param name="edit">Changes the settings it is given, those of one hatch.</param>
+        /// <param name="fault">The fault of a pattern that is in no file, or null.</param>
+        /// <returns>What came of it.</returns>
+        internal static CadEditResult ApplyChange(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            Action<CadHatchSettings> edit,
+            out string fault
+        ) =>
+            ApplySettingsOf(
+                document,
+                handles,
+                h =>
+                {
+                    CadHatchSettings own = CadCommands.HatchSettingsOf(h, document);
+                    edit(own);
+                    return own;
+                },
+                out fault
+            );
+
+        private static CadEditResult ApplySettingsOf(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            Func<DxfHatch, CadHatchSettings> settingsOf,
+            out string fault
         )
         {
             string said = null;
             CadEditResult result = Edit(document, handles, (s, h) =>
             {
-                CadHatchSettings own = settings.Clone();
+                CadHatchSettings own = settingsOf(h);
                 GeoPoint2 origin = CadHatchOrigin.Of(h, document);
                 own.OriginX = origin.X;
                 own.OriginY = origin.Y;

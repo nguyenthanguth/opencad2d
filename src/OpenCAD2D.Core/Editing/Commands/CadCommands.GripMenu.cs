@@ -653,7 +653,10 @@ namespace OpenCAD2D
                     radius
                         ? CadGrips.ChangeRadius(c.Document, edited, gripIndex, target)
                         : CadGrips.Lengthen(c.Document, edited, gripIndex, target),
-                true
+                true,
+                radiusCentre: radius && entity is DxfArc arc
+                    ? new GeoPoint2(arc.Center.X, arc.Center.Y)
+                    : (GeoPoint2?)null
             );
         }
 
@@ -662,7 +665,10 @@ namespace OpenCAD2D
         /// keywords): the command line says the header, the entity is previewed with the point at the cursor
         /// (<paramref name="preview"/> makes the edit on a copy), and a point makes the edit (<paramref name="apply"/>, given
         /// the handle to edit) and ends. With a Base point given the point is taken as far from the base as the grip is from
-        /// where it stands (<paramref name="origin"/>). Where <paramref name="copying"/> says so it also has Copy and Undo, as
+        /// where it stands (<paramref name="origin"/>). With <paramref name="radiusCentre"/> the prompt asks for a distance from
+        /// that centre, as the Radius of an arc does: a number typed is the distance itself (the radius), and a point is as far
+        /// from the centre as the distance it makes (a Base point moves the centre as it moves the point). Where
+        /// <paramref name="copying"/> says so it also has Copy and Undo, as
         /// a grip's stretch has: with Copy on a point edits a copy of the entity, leaves the original and asks again, with the
         /// header saying "(multiple)", and Undo reverses placed copies cleanly via <see cref="CadDocument.BackTo"/> as well as
         /// Base point and Copy changes. An edit that is refused says why and asks again; Enter, Esc and eXit leave the entity
@@ -678,7 +684,8 @@ namespace OpenCAD2D
             Func<DxfEntity, GeoPoint2, bool> preview,
             Func<string, GeoPoint2, CadEditResult> apply,
             bool copying,
-            bool showKeywords = true
+            bool showKeywords = true,
+            GeoPoint2? radiusCentre = null
         )
         {
             GeoPoint2 basePoint = origin;
@@ -694,7 +701,13 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForPoint(message, basePoint, visible).Hiding(hidden).Previewing(shown);
+                yield return (
+                    radiusCentre.HasValue
+                        ? CadPrompt.ForDistance(message, radiusCentre.Value + (basePoint - origin), visible)
+                        : CadPrompt.ForPoint(message, basePoint, visible)
+                )
+                    .Hiding(hidden)
+                    .Previewing(shown);
                 CadInput input = c.Input;
 
                 if (input.IsNone)
@@ -799,7 +812,11 @@ namespace OpenCAD2D
                     edited = copied[0];
                 }
 
-                CadEditResult result = apply(edited, origin + (input.Point - basePoint));
+                // A distance is made a point as far from the centre as it is long, which is what the edit takes.
+                GeoPoint2 target = radiusCentre.HasValue
+                    ? radiusCentre.Value + new GeoVector2(Math.Max(input.Number, 0.0), 0.0)
+                    : origin + (input.Point - basePoint);
+                CadEditResult result = apply(edited, target);
 
                 if (result.Succeeded)
                 {
