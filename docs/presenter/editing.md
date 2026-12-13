@@ -819,10 +819,11 @@ insertion point` and puts the objects there, each keeping its offset from the Au
 block named `A$C` and eight hexadecimal digits and inserts it there; PASTEORIG puts the objects where they were in AutoCAD. Layers,
 linetypes, text and dimension styles and blocks come along, those of the drawing keeping their own where the name exists, and the
 objects are scaled by the temporary drawing's INSUNITS as objects copied here are. Where the clipboard holds objects copied here
-too, they are pasted, not AutoCAD's; where AutoCAD's temporary drawing has gone or cannot be
-read, the command line says so (`The drawing AutoCAD copied the objects to, ..., is gone: copy the objects in AutoCAD again.`)
-and PASTECLIP then pastes the words the clipboard holds beside them as an MTEXT, or else its picture as an OLE object (as it
-would with no AutoCAD objects), while PASTEBLOCK and PASTEORIG paste nothing. Paste Special lists the picture as Image (PNG) too. Only this way is done: what is copied here is not put on the clipboard in AutoCAD's format.
+too, they are pasted, not AutoCAD's. Where AutoCAD's temporary drawing has gone or cannot be read, or the record is not one
+this reads, the command line says so (`The drawing AutoCAD copied the objects to, ..., is gone: copy the objects in AutoCAD
+again.`) and PASTECLIP then pastes the words the clipboard holds beside them as an MTEXT, or else its picture as an OLE object
+(as it would with no AutoCAD objects), while PASTEBLOCK and PASTEORIG paste nothing. Paste Special lists the picture as Image
+(PNG) too. Only this way is done: what is copied here is not put on the clipboard in AutoCAD's format.
 
 OLEOPEN and OLERESET are the Open and Reset of the OLE menu of the Edit menu (the right-click menu of an object that is an OLE
 frame, after Group: Open, Reset, and Text Size... and Convert... grey, as they are not built). They ask `Select OLE objects:`, taking the
