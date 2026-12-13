@@ -962,7 +962,7 @@ too. Where the SETVAR command asks the value, the variable's name is typed alone
 edits taken back, so that the value is not written) raises no `SystemVariableChanged`. Variables a command changes by itself raise both events too, as AutoCAD 2021 does: `-LAYER Make` or `Set` tells `CLAYER`, `-COLOR`
 `CECOLOR`, `-LINETYPE Set` `CELTYPE`, `-STYLE` `TEXTSTYLE`, `FILLET` Radius `FILLETRAD`, `CHAMFER` Distance `CHAMFERA` and `CHAMFERB`, `PLINE`
 Width `PLINEWID`, `MLINE` `CMLJUST` and `CMLSCALE`, `UCS` `UCSNAME`, `-DIMSTYLE` `DIMSTYLE`, and `-LAYOUT Set` from the model to a layout (or back)
-`TILEMODE`; the hatch and text settings (`HPNAME`, `TEXTSIZE`, `TEXTJUSTIFY`) the same way. They come between `CommandWillStart` and
+`TILEMODE`, `-UNITS` `LUNITS`, `LUPREC`, `AUNITS`, `AUPREC`, `ANGBASE` and `ANGDIR`; the hatch and text settings (`HPNAME`, `TEXTSIZE`, `TEXTJUSTIFY`) the same way (not `HPANG`, whose text follows the angle units). They come between `CommandWillStart` and
 `CommandEnded`, in the order of the variables' names. While a handler or a reactor of Visual LISP hears variables, the session reads a list
 of them around each step of a command and tells those whose value is not what it was; both events come once the step has written the
 value, so a handler of `SystemVariableChanging` reads the new value, as it does for SETVAR. A variable a command only reads, or that AutoCAD
@@ -1031,9 +1031,12 @@ copied into the definition; so does a file inserted, which makes a block, and `e
 a layer deleted), and a step taken back or done again tells the reverse, with `Erased` false where it brings one back. They are told with the
 entities of the step, by handle in numeric order, inside the command's events, and to the `vlr-acdb-reactor` of AutoLISP, whose callback gets the layer,
 block record or entity as a VLA object. `Handle` is the record's handle in the drawing (`102` for the first layer made in a new drawing), `Entity` is
-null for a record. While a handler of the object events or a reactor of AutoLISP that hears objects exists, the drawing keeps the handles of its
-table records and of the entities inside its block definitions, and reads them again after each step that changes a table (20 000 entities in
-blocks cost about 20 ms a step); with none, nothing is kept. A handler added late is told only of what changes after it.
+null for a record. The entities the Block Editor draws or erases (`LINE` after `BEDIT`) are told once, as they are drawn, with `Block` set to the block being edited, not again by the
+next step that changes a table or by `BSAVE`. While a handler of the object events or a reactor of AutoLISP that hears objects exists, the drawing keeps the handles
+of its table records and of the entities inside its block definitions; a step that changes a table reads the few records of the symbol tables again, and the
+entities of a block only where its record is new or gone or a record of the step names it (a block defined, redefined or renamed), so that the cost of
+a step does not grow with the entities in blocks; with no handler, nothing is kept. A handler added late is told only of what changes after it. A block changed
+with no record naming it, and a block or layer renamed (`-RENAME`, where AutoCAD tells `ObjectModified`), are told as nothing.
 
 Not raised by EV-2: the working-set copies of `REFEDIT` that `REFCLOSE` erases or writes back (`REFEDIT` raises `ObjectAppended` for each
 copy it makes, and `REFCLOSE` raises nothing, whether it saves or discards), the entities of a block definition outside the Block Editor (a block redefined, `BATTMAN`, an external reference
@@ -1082,7 +1085,7 @@ other lock mode events of AutoCAD (it raises them for every command and form: no
 (a veto refuses it) and the app closing to install an update (a veto stops the update), before anything is asked or closed; a handler that calls
 `Veto()` keeps the window open, the drawings untouched and nothing asked, and the others are still called. It is not raised again once the question
 is answered (the window that then closes). `Idle` is raised each time the window's thread has nothing to do (`ComponentDispatcher.ThreadIdle`: the message queue
-is empty), often, while the user moves the mouse; the window listens for it only while a handler is added. The AutoLISP reactor of a drawing hears
+is empty), often, while the user moves the mouse; the window listens for it only while a handler is added, and holds it back while a question about closing a drawing or quitting is open (its dialog runs a message loop of its own, where a handler could close the drawing the question is about). A handler of `Idle` that keeps throwing is written to the log once, not at every tick. The AutoLISP reactor of a drawing hears
 the events of every drawing and is called in its own drawing's interpreter, with the drawing object of that drawing as its one parameter
 (`(vla-get-fullname (car args))` names the reactor's own drawing, whichever drawing the event is about), at once.
 

@@ -126,7 +126,7 @@ namespace OpenCAD2D.Wpf
 
             if (file.Document.IsModified)
             {
-                choice = AskSaveChanges?.Invoke(file.Document) ?? CadSaveChoice.Cancel;
+                choice = Question(() => AskSaveChanges?.Invoke(file.Document)) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
@@ -258,7 +258,7 @@ namespace OpenCAD2D.Wpf
 
             if (unsaved.Count > 0)
             {
-                choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
+                choice = Question(() => AskSaveAll?.Invoke(unsaved)) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
@@ -317,8 +317,9 @@ namespace OpenCAD2D.Wpf
             List<KnownFile> unsaved = open.Where(f => f.Document.IsModified).ToList();
             CadSaveChoice choice =
                 unsaved.Count == 0 ? CadSaveChoice.DontSave
-                : unsaved.Count == 1 ? AskSaveChanges?.Invoke(unsaved[0].Document) ?? CadSaveChoice.Cancel
-                : AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList()) ?? CadSaveChoice.Cancel;
+                : unsaved.Count == 1
+                    ? Question(() => AskSaveChanges?.Invoke(unsaved[0].Document)) ?? CadSaveChoice.Cancel
+                : Question(() => AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList())) ?? CadSaveChoice.Cancel;
 
             if (choice == CadSaveChoice.Cancel)
             {

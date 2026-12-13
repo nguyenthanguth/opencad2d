@@ -145,6 +145,57 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void Units_TellsTheUnitsAndAngleVariablesItChangesInTheOrderOfTheirNames()
+        {
+            var seen = new List<string>();
+            CadCommandSession session = Watching(seen);
+
+            Run(session, "-UNITS", "1", "3", "2", "2", "90", "Y");
+
+            Assert.Equal(
+                new[]
+                {
+                    "Start:-UNITS",
+                    "Changing:ANGBASE",
+                    "Changed:ANGBASE",
+                    "Changing:ANGDIR",
+                    "Changed:ANGDIR",
+                    "Changing:AUNITS",
+                    "Changed:AUNITS",
+                    "Changing:AUPREC",
+                    "Changed:AUPREC",
+                    "Changing:LUNITS",
+                    "Changed:LUNITS",
+                    "Changing:LUPREC",
+                    "Changed:LUPREC",
+                    "End:-UNITS",
+                },
+                seen
+            );
+        }
+
+        [Fact]
+        public void TheWatchedVariables_AreInOrdinalOrderOfTheirNamesAndAreAllVariablesOfTheSession()
+        {
+            var names = (string[])
+                typeof(CadCommandSession)
+                    .GetField(
+                        "WatchedVariables",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static
+                    )
+                    .GetValue(null);
+            CadCommandSession session = Session(Blank());
+
+            Assert.Equal(names.OrderBy(n => n, StringComparer.Ordinal), names);
+            Assert.Equal(names.Distinct(), names);
+
+            // The ones the app brings (OSMODE, GRIDMODE) are not in a session of the library alone; every other name is a variable.
+            Assert.All(names.Where(n => n != "OSMODE" && n != "GRIDMODE"), n =>
+                Assert.NotNull(session.Registry.FindVariableByName(n))
+            );
+        }
+
+        [Fact]
         public void LayoutSetFromTheModelToALayout_TellsTilemode()
         {
             var seen = new List<string>();

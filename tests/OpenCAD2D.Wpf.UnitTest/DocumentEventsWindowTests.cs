@@ -302,6 +302,95 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(2, idles);
         }
 
+        private static void AddLine(CadDocument document) =>
+            Assert.True(
+                document
+                    .ApplyEdit("LINE", null, scope =>
+                        scope.Append(
+                            document.ModelSpace,
+                            new DxfLine(
+                                new GeometryHelper.Geometry.GeoPoint3(0, 0, 0),
+                                new GeometryHelper.Geometry.GeoPoint3(10, 10, 0)
+                            )
+                        )
+                    )
+                    .Succeeded
+            );
+
+        [Fact]
+        public void IdleIsHeldBackWhileTheQuestionAboutClosingADrawingIsOpen()
+        {
+            var model = new MainViewModel();
+            CadDocument document = Named("one.dxf");
+            model.OpenDocument(document);
+            AddLine(document);
+            var idles = new List<string>();
+            model.PluginDocuments.Idle += (s, e) =>
+            {
+                idles.Add("idle");
+
+                // What a handler could do, were it called in the message loop of the question.
+                model.PluginDocuments.Close(document);
+            };
+            model.AskSaveChanges = d =>
+            {
+                ComponentDispatcher.RaiseIdle();
+                return CadSaveChoice.DontSave;
+            };
+
+            Assert.True(model.CloseDocument(document));
+
+            Assert.Empty(idles);
+            Assert.Empty(model.RemoteDocuments());
+        }
+
+        [Fact]
+        public void IdleIsHeldBackWhileTheQuestionAboutQuittingIsOpen()
+        {
+            var model = new MainViewModel();
+            CadDocument one = Named("one.dxf");
+            CadDocument two = Named("two.dxf");
+            model.OpenDocument(one);
+            model.OpenDocument(two);
+            AddLine(one);
+            AddLine(two);
+            int idles = 0;
+            model.PluginDocuments.Idle += (s, e) => idles++;
+            model.AskSaveAll = documents =>
+            {
+                ComponentDispatcher.RaiseIdle();
+                return CadSaveChoice.DontSave;
+            };
+
+            Assert.True(model.ConfirmExit());
+            Assert.Equal(0, idles);
+
+            ComponentDispatcher.RaiseIdle();
+            Assert.Equal(1, idles);
+        }
+
+        [Fact]
+        public void AnIdleHandlerThatThrows_IsWrittenToTheLogOncePerHandlerAndTheNextHandlerIsStillCalled()
+        {
+            var model = new MainViewModel();
+            int calls = 0;
+            int after = 0;
+            model.PluginDocuments.Idle += (s, e) =>
+            {
+                calls++;
+                throw new InvalidOperationException("boom");
+            };
+            model.PluginDocuments.Idle += (s, e) => after++;
+
+            ComponentDispatcher.RaiseIdle();
+            ComponentDispatcher.RaiseIdle();
+            ComponentDispatcher.RaiseIdle();
+
+            Assert.Equal(3, calls);
+            Assert.Equal(3, after);
+            Assert.Equal(1, model.PluginDocuments.IdleHandlersFailed);
+        }
+
         [Fact]
         public void TheDrawingsOfTheWindow_AreTheDocumentsOfEverySessionAndOfThePluginManager()
         {

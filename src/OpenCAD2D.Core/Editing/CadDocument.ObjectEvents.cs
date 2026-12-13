@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -65,13 +66,19 @@ namespace OpenCAD2D
         {
             add
             {
-                _objectAppended += value;
-                ObjectObserversChanged();
+                lock (_objectEventLock)
+                {
+                    _objectAppended += value;
+                    ObjectObserversChanged();
+                }
             }
             remove
             {
-                _objectAppended -= value;
-                ObjectObserversChanged();
+                lock (_objectEventLock)
+                {
+                    _objectAppended -= value;
+                    ObjectObserversChanged();
+                }
             }
         }
 
@@ -85,13 +92,19 @@ namespace OpenCAD2D
         {
             add
             {
-                _objectModified += value;
-                ObjectObserversChanged();
+                lock (_objectEventLock)
+                {
+                    _objectModified += value;
+                    ObjectObserversChanged();
+                }
             }
             remove
             {
-                _objectModified -= value;
-                ObjectObserversChanged();
+                lock (_objectEventLock)
+                {
+                    _objectModified -= value;
+                    ObjectObserversChanged();
+                }
             }
         }
 
@@ -104,16 +117,24 @@ namespace OpenCAD2D
         {
             add
             {
-                _objectErased += value;
-                ObjectObserversChanged();
+                lock (_objectEventLock)
+                {
+                    _objectErased += value;
+                    ObjectObserversChanged();
+                }
             }
             remove
             {
-                _objectErased -= value;
-                ObjectObserversChanged();
+                lock (_objectEventLock)
+                {
+                    _objectErased -= value;
+                    ObjectObserversChanged();
+                }
             }
         }
 
+        // Handlers are added and taken off under a lock, as the accessors the compiler writes for an event are thread-safe.
+        private readonly object _objectEventLock = new object();
         private EventHandler<CadObjectEventArgs> _objectAppended;
         private EventHandler<CadObjectEventArgs> _objectModified;
         private EventHandler<CadObjectErasedEventArgs> _objectErased;
@@ -123,7 +144,7 @@ namespace OpenCAD2D
 
         // The table records and the entities of block definitions as they were after the last step that changed a table, kept while
         // something hears the object events; null where nothing does, or after the drawing was read again whole.
-        private Dictionary<string, CadTableObject> _tableIndex;
+        private CadTableIndex _tableIndex;
 
         // How many command lines have a reactor of AutoLISP that hears objects (vlr-acdb-reactor, vlr-object-reactor).
         private int _objectReactorSessions;
@@ -142,8 +163,11 @@ namespace OpenCAD2D
         /// <param name="hears">True where it has one now.</param>
         internal void ObserveObjects(bool hears)
         {
-            _objectReactorSessions = Math.Max(0, _objectReactorSessions + (hears ? 1 : -1));
-            ObjectObserversChanged();
+            lock (_objectEventLock)
+            {
+                _objectReactorSessions = Math.Max(0, _objectReactorSessions + (hears ? 1 : -1));
+                ObjectObserversChanged();
+            }
         }
 
         /// <summary>
@@ -158,7 +182,7 @@ namespace OpenCAD2D
             }
             else if (_tableIndex == null)
             {
-                _tableIndex = CadTableObjects.Capture(Database);
+                _tableIndex = CadTableIndex.Capture(Database);
             }
         }
 
@@ -198,25 +222,67 @@ namespace OpenCAD2D
             // A drawing read again whole tells nothing; what it holds now is the ground the next step is told against.
             if (records == null)
             {
-                _tableIndex = CadTableObjects.Capture(Database);
+                _tableIndex = CadTableIndex.Capture(Database);
                 return null;
             }
 
-            List<KeyValuePair<CadObjectChange, CadTableObject>> tables = null;
+            List<CadObjectItem> items = CadObjectChanges.Of(kind, records);
+            _tableIndex = _tableIndex ?? CadTableIndex.Capture(Database);
+            HashSet<string> told = null;
+
+            // An entity put in or taken out of a block definition by the step (the Block Editor's edits) is told with its block, and noted
+            // in what is kept, so that a later step that changes a table does not find it new or gone.
+            for (int i = 0; i < items.Count; i++)
+            {
+                CadObjectItem item = items[i];
+
+                if (item.Space == null || !item.Space.StartsWith(CadBlockEditor.SpacePrefix, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string blockName = item.Space.Substring(CadBlockEditor.SpacePrefix.Length);
+                DxfBlockTableRecord block = Database.BlockTable.Has(blockName)
+                    ? Database.BlockTable[blockName] as DxfBlockTableRecord
+                    : null;
+
+                if (block == null || string.IsNullOrEmpty(block.Handle))
+                {
+                    continue;
+                }
+
+                bool there = item.Change != CadObjectChange.Erased;
+                DxfEntity entity = there ? FindEntity(item.Handle) : null;
+                items[i] = new CadObjectItem(
+                    item.Handle,
+                    item.Change,
+                    new CadTableObject
+                    {
+                        Handle = item.Handle,
+                        Block = block.Name,
+                        Entity = entity,
+                    },
+                    item.Space
+                );
+                _tableIndex.Fold(block.Handle, item.Handle, there, entity, block.Name);
+                (told ?? (told = new HashSet<string>(StringComparer.OrdinalIgnoreCase))).Add(item.Handle);
+            }
 
             if (tablesChanged)
             {
-                Dictionary<string, CadTableObject> after = CadTableObjects.Capture(Database);
-
-                if (_tableIndex != null)
+                foreach (
+                    KeyValuePair<CadObjectChange, CadTableObject> change in _tableIndex.Update(kind, Database, records)
+                )
                 {
-                    tables = CadTableObjects.Diff(kind, _tableIndex, after);
+                    if (told == null || !told.Contains(change.Value.Handle))
+                    {
+                        items.Add(new CadObjectItem(change.Value.Handle, change.Key, change.Value));
+                    }
                 }
 
-                _tableIndex = after;
+                CadObjectChanges.SortByHandle(items);
             }
 
-            List<CadObjectItem> items = CadObjectChanges.Of(kind, records, tables);
             return items.Count == 0 ? null : items;
         }
 
@@ -265,7 +331,7 @@ namespace OpenCAD2D
                                 RunObjectHandlers(
                                     modifiedList,
                                     nameof(ObjectModified),
-                                    new CadObjectEventArgs(this, item.Handle, kind, false, null)
+                                    new CadObjectEventArgs(this, item.Handle, kind, false, item.Table)
                                 );
                             }
 

@@ -14,25 +14,31 @@ namespace OpenCAD2D
         // The variables a command sets as its result, which AutoCAD 2021 tells of (the audit of 2026-12-12 and the probes of EV-1b):
         // the current layer, colour, linetype and text style, the dimension style, the layout, the user coordinate system, the radius
         // and distances of FILLET and CHAMFER, the polyline width, the multiline's justification and scale, the text's size and
-        // justification, the toggles of the drawing aids, and the hatch settings. A variable a command only reads, or one AutoCAD
+        // justification, the toggles of the drawing aids, the hatch settings and the units (-UNITS). The list is in ordinal order of the names.
+        // HPANG is not in it: its text follows the angle units, so -UNITS would tell it changed. A variable a command only reads, or one AutoCAD
         // does not tell of (LASTPOINT, OFFSETDIST, AREA), is not in the list.
         private static readonly string[] WatchedVariables =
         {
+            "ANGBASE",
+            "ANGDIR",
+            "AUNITS",
+            "AUPREC",
+            "CECOLOR",
+            "CELTYPE",
             "CHAMFERA",
             "CHAMFERB",
             "CLAYER",
             "CMLJUST",
             "CMLSCALE",
-            "CECOLOR",
-            "CELTYPE",
             "DIMSTYLE",
             "FILLETRAD",
             "GRIDMODE",
-            "HPANG",
             "HPDOUBLE",
             "HPNAME",
             "HPSCALE",
             "HPSPACE",
+            "LUNITS",
+            "LUPREC",
             "ORTHOMODE",
             "OSMODE",
             "PLINEWID",

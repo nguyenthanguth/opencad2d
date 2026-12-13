@@ -90,7 +90,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the name of the block definition the entity is inside, where the object is an entity of a block definition (what
-        /// <c>-BLOCK</c> copied into the definition, or a file inserted gave it); null for an entity of a space and for a record.
+        /// <c>-BLOCK</c> copied into the definition, or a file inserted gave it, or the Block Editor drew there); null for an entity of a space and for a record.
         /// </summary>
         public string Block => _table?.Block;
     }

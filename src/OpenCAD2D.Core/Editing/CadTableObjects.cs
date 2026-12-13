@@ -31,56 +31,83 @@ namespace OpenCAD2D
     }
 
     /// <summary>
-    /// The table records and the entities inside block definitions of a drawing, by handle, and what a step of the drawing did to
-    /// them: the objects <see cref="CadDocument.ObjectAppended"/> and <see cref="CadDocument.ObjectErased"/> tell of beside the entities
-    /// of the spaces (AutoCAD 2021's <c>ObjectAppended</c> for a layer, a block record, the entities of a block).
+    /// The table records and the entities inside block definitions of a drawing, by handle, kept between steps, and what a step of
+    /// the drawing did to them: the objects <see cref="CadDocument.ObjectAppended"/> and <see cref="CadDocument.ObjectErased"/> tell
+    /// of beside the entities of the spaces (AutoCAD 2021's <c>ObjectAppended</c> for a layer, a block record, the entities of a block).
     /// </summary>
-    internal static class CadTableObjects
+    /// <remarks>
+    /// A step that changes a table reads the symbol tables again (cheap: a few records) and the entities of only those blocks whose
+    /// record is new or gone, or that a record of the step names. The entities a step adds to or erases from a block with a record of
+    /// their own (the Block Editor's) are folded in at once (<see cref="Fold"/>), so that a later step does not find them new.
+    /// </remarks>
+    internal sealed class CadTableIndex
     {
-        /// <summary>
-        /// Reads every record of the tables of the drawing and every entity of its block definitions (a layout's block and the
-        /// two spaces are left out: their entities are what the records of the edits tell of).
-        /// </summary>
+        // The records of the symbol tables, by handle, letter case ignored.
+        private Dictionary<string, CadTableObject> _records = NewMap();
+
+        // The entities of each block definition that is no layout, by the handle of the block record.
+        private readonly Dictionary<string, Dictionary<string, CadTableObject>> _blocks = new Dictionary<
+            string,
+            Dictionary<string, CadTableObject>
+        >(StringComparer.OrdinalIgnoreCase);
+
+        private static Dictionary<string, CadTableObject> NewMap() =>
+            new Dictionary<string, CadTableObject>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Reads every record of the tables of the drawing and every entity of its block definitions that are no layout.</summary>
         /// <param name="database">The drawing's database.</param>
-        /// <returns>The objects by handle, letter case ignored; records and entities with no handle are left out.</returns>
-        internal static Dictionary<string, CadTableObject> Capture(DxfDatabase database)
+        /// <returns>The index; records and entities with no handle are left out.</returns>
+        internal static CadTableIndex Capture(DxfDatabase database)
         {
-            var index = new Dictionary<string, CadTableObject>(StringComparer.OrdinalIgnoreCase);
-            AddRecords(index, "LAYER", database.LayerTable);
-            AddRecords(index, "LTYPE", database.LinetypeTable);
-            AddRecords(index, "STYLE", database.TextStyleTable);
-            AddRecords(index, "DIMSTYLE", database.DimStyleTable);
-            AddRecords(index, "UCS", database.UcsTable);
-            AddRecords(index, "VIEW", database.ViewTable);
-            AddRecords(index, "VPORT", database.ViewportTable);
-            AddRecords(index, "BLOCK_RECORD", database.BlockTable);
+            var index = new CadTableIndex { _records = CaptureRecords(database) };
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
-                if (block.IsLayout)
+                if (!block.IsLayout && !string.IsNullOrEmpty(block.Handle))
                 {
-                    continue;
-                }
-
-                foreach (DxfEntity entity in block)
-                {
-                    if (!string.IsNullOrEmpty(entity.Handle) && !entity.IsErased)
-                    {
-                        index[entity.Handle] = new CadTableObject
-                        {
-                            Handle = entity.Handle,
-                            Block = block.Name,
-                            Entity = entity,
-                        };
-                    }
+                    index._blocks[block.Handle] = CaptureBlock(block);
                 }
             }
 
             return index;
         }
 
+        private static Dictionary<string, CadTableObject> CaptureRecords(DxfDatabase database)
+        {
+            Dictionary<string, CadTableObject> map = NewMap();
+            AddRecords(map, "LAYER", database.LayerTable);
+            AddRecords(map, "LTYPE", database.LinetypeTable);
+            AddRecords(map, "STYLE", database.TextStyleTable);
+            AddRecords(map, "DIMSTYLE", database.DimStyleTable);
+            AddRecords(map, "UCS", database.UcsTable);
+            AddRecords(map, "VIEW", database.ViewTable);
+            AddRecords(map, "VPORT", database.ViewportTable);
+            AddRecords(map, "BLOCK_RECORD", database.BlockTable);
+            return map;
+        }
+
+        private static Dictionary<string, CadTableObject> CaptureBlock(DxfBlockTableRecord block)
+        {
+            Dictionary<string, CadTableObject> map = NewMap();
+
+            foreach (DxfEntity entity in block)
+            {
+                if (!string.IsNullOrEmpty(entity.Handle) && !entity.IsErased)
+                {
+                    map[entity.Handle] = new CadTableObject
+                    {
+                        Handle = entity.Handle,
+                        Block = block.Name,
+                        Entity = entity,
+                    };
+                }
+            }
+
+            return map;
+        }
+
         private static void AddRecords(
-            Dictionary<string, CadTableObject> index,
+            Dictionary<string, CadTableObject> map,
             string table,
             IEnumerable<DxfSymbolTableRecord> records
         )
@@ -94,7 +121,7 @@ namespace OpenCAD2D
             {
                 if (!string.IsNullOrEmpty(record.Handle))
                 {
-                    index[record.Handle] = new CadTableObject
+                    map[record.Handle] = new CadTableObject
                     {
                         Handle = record.Handle,
                         Table = table,
@@ -106,32 +133,64 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// What a step did to these objects: those there after and not before are <c>appended</c> after an edit and <c>unerased</c>
-        /// after an undo, a redo or a rollback; those there before and not after are <c>erased</c>. One there both times is not told
-        /// (a layer given a colour is a change of a record the object events do not follow).
+        /// Notes an entity a step added to or took out of a block definition (the Block Editor's edits), so that the next step that
+        /// changes a table does not find it new or gone.
+        /// </summary>
+        /// <param name="blockHandle">The handle of the block record.</param>
+        /// <param name="handle">The handle of the entity.</param>
+        /// <param name="there">Whether the entity is in the block after the step.</param>
+        /// <param name="entity">The entity, where it is there and found.</param>
+        /// <param name="blockName">The name of the block.</param>
+        internal void Fold(string blockHandle, string handle, bool there, DxfEntity entity, string blockName)
+        {
+            if (!_blocks.TryGetValue(blockHandle, out Dictionary<string, CadTableObject> entities))
+            {
+                return;
+            }
+
+            if (there)
+            {
+                entities[handle] = new CadTableObject
+                {
+                    Handle = handle,
+                    Block = blockName,
+                    Entity = entity,
+                };
+            }
+            else
+            {
+                entities.Remove(handle);
+            }
+        }
+
+        /// <summary>
+        /// What a step that changed a table did to the table records and to the entities of the blocks it changed, and makes the
+        /// index as the drawing is now: those there after and not before are <c>appended</c> after an edit and <c>unerased</c> after
+        /// an undo, a redo or a rollback; those there before and not after are <c>erased</c>. One there both times is not told (a
+        /// layer given a colour is a change of a record the object events do not follow).
         /// </summary>
         /// <param name="kind">What made the change.</param>
-        /// <param name="before">The objects before the step.</param>
-        /// <param name="after">The objects after it.</param>
+        /// <param name="database">The drawing's database, as it is after the step.</param>
+        /// <param name="records">The records of the step; the blocks they name are read again.</param>
         /// <returns>What happened, unordered.</returns>
-        internal static List<KeyValuePair<CadObjectChange, CadTableObject>> Diff(
+        internal List<KeyValuePair<CadObjectChange, CadTableObject>> Update(
             CadChangeKind kind,
-            Dictionary<string, CadTableObject> before,
-            Dictionary<string, CadTableObject> after
+            DxfDatabase database,
+            IReadOnlyList<CadEditRecord> records
         )
         {
             var result = new List<KeyValuePair<CadObjectChange, CadTableObject>>();
+            CadObjectChange added = kind == CadChangeKind.Edit ? CadObjectChange.Appended : CadObjectChange.Unerased;
+            Dictionary<string, CadTableObject> before = _records;
+            Dictionary<string, CadTableObject> after = CaptureRecords(database);
+            var walk = new List<DxfBlockTableRecord>();
+            var walked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (KeyValuePair<string, CadTableObject> now in after)
             {
                 if (!before.ContainsKey(now.Key))
                 {
-                    result.Add(
-                        new KeyValuePair<CadObjectChange, CadTableObject>(
-                            kind == CadChangeKind.Edit ? CadObjectChange.Appended : CadObjectChange.Unerased,
-                            now.Value
-                        )
-                    );
+                    result.Add(new KeyValuePair<CadObjectChange, CadTableObject>(added, now.Value));
                 }
             }
 
@@ -140,7 +199,101 @@ namespace OpenCAD2D
                 if (!after.ContainsKey(was.Key))
                 {
                     result.Add(new KeyValuePair<CadObjectChange, CadTableObject>(CadObjectChange.Erased, was.Value));
+
+                    // A block gone takes its entities with it.
+                    if (was.Value.Table == "BLOCK_RECORD" && _blocks.TryGetValue(was.Key, out var gone))
+                    {
+                        foreach (CadTableObject entity in gone.Values)
+                        {
+                            result.Add(
+                                new KeyValuePair<CadObjectChange, CadTableObject>(CadObjectChange.Erased, entity)
+                            );
+                        }
+
+                        _blocks.Remove(was.Key);
+                    }
                 }
+            }
+
+            _records = after;
+
+            // The blocks to read: new ones, and those a record of the step names (a redefinition, a rename).
+            foreach (DxfBlockTableRecord block in database.BlockTable)
+            {
+                if (!block.IsLayout && !string.IsNullOrEmpty(block.Handle) && !_blocks.ContainsKey(block.Handle))
+                {
+                    walk.Add(block);
+                    walked.Add(block.Handle);
+                }
+            }
+
+            bool unnamed = false;
+
+            foreach (CadEditRecord record in records)
+            {
+                if (
+                    record.Kind != CadEditRecordKind.TableChanged
+                    || record.Property == null
+                    || record.Property.IndexOf("block", StringComparison.OrdinalIgnoreCase) < 0
+                )
+                {
+                    continue;
+                }
+
+                string name = record.NewValue ?? record.OldValue;
+                DxfBlockTableRecord named =
+                    name != null && database.BlockTable.Has(name)
+                        ? database.BlockTable[name] as DxfBlockTableRecord
+                        : null;
+
+                if (named == null)
+                {
+                    unnamed |= name == null;
+                }
+                else if (!named.IsLayout && !string.IsNullOrEmpty(named.Handle) && walked.Add(named.Handle))
+                {
+                    walk.Add(named);
+                }
+            }
+
+            if (unnamed)
+            {
+                foreach (DxfBlockTableRecord block in database.BlockTable)
+                {
+                    if (!block.IsLayout && !string.IsNullOrEmpty(block.Handle) && walked.Add(block.Handle))
+                    {
+                        walk.Add(block);
+                    }
+                }
+            }
+
+            foreach (DxfBlockTableRecord block in walk)
+            {
+                Dictionary<string, CadTableObject> now = CaptureBlock(block);
+                _blocks.TryGetValue(block.Handle, out Dictionary<string, CadTableObject> was);
+
+                foreach (KeyValuePair<string, CadTableObject> entity in now)
+                {
+                    if (was == null || !was.ContainsKey(entity.Key))
+                    {
+                        result.Add(new KeyValuePair<CadObjectChange, CadTableObject>(added, entity.Value));
+                    }
+                }
+
+                if (was != null)
+                {
+                    foreach (KeyValuePair<string, CadTableObject> entity in was)
+                    {
+                        if (!now.ContainsKey(entity.Key))
+                        {
+                            result.Add(
+                                new KeyValuePair<CadObjectChange, CadTableObject>(CadObjectChange.Erased, entity.Value)
+                            );
+                        }
+                    }
+                }
+
+                _blocks[block.Handle] = now;
             }
 
             return result;

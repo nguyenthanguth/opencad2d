@@ -181,6 +181,77 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ALineDrawnInTheBlockEditor_IsToldOnceWithItsBlock_AndNotAgainByTheNextTableStepOrBsave()
+        {
+            CadCommandSession session = Drawing(out CadDocument document);
+            string source = All<DxfEntity>(document.ModelSpace).First().Handle;
+            Run(session, "-BLOCK", "B1", P(0, 0), new[] { source }, Enter);
+            List<string> log = Listen(document, session);
+            string known = string.Join(
+                ",",
+                ((IEnumerable<DxfEntity>)document.Database.BlockTable["B1"]).Select(e => e.Handle)
+            );
+
+            Run(session, "-BEDIT", "B1");
+            Run(session, "LINE", P(0, 0), P(0, 50), Enter);
+            string line = ((IEnumerable<DxfEntity>)document.Database.BlockTable["B1"])
+                .Select(e => e.Handle)
+                .Single(h => !known.Split(',').Contains(h));
+            Run(session, "-LAYER", "M", "X1", Enter);
+            Run(session, "BSAVE");
+            Run(session, "BCLOSE");
+
+            string[] told = log.Where(l => l.Contains(":" + line + ":") || l.Contains(line + ":")).ToArray();
+            Assert.Equal(new[] { "Appended:" + Tag(line, null, null, "B1", "Edit") }, told);
+            Assert.Equal(
+                1,
+                log.Count(l => l.StartsWith("Appended:", StringComparison.Ordinal) && l.Contains(":LAYER:X1:"))
+            );
+        }
+
+        [Fact]
+        public void AnEntityErasedInTheBlockEditor_IsToldOnceWithItsBlock_AndNotAgainByBsave()
+        {
+            CadCommandSession session = Drawing(out CadDocument document);
+            string source = All<DxfEntity>(document.ModelSpace).First().Handle;
+            Run(session, "-BLOCK", "B1", P(0, 0), new[] { source }, Enter);
+            string inner = ((IEnumerable<DxfEntity>)document.Database.BlockTable["B1"]).Single().Handle;
+            List<string> log = Listen(document, session);
+
+            Run(session, "-BEDIT", "B1");
+            Run(session, "ERASE", new[] { inner }, Enter);
+            Run(session, "-LAYER", "M", "X1", Enter);
+            Run(session, "BSAVE");
+            Run(session, "BCLOSE");
+
+            Assert.Equal(
+                new[] { "Erased:" + Tag(inner, null, null, "B1", "Edit") },
+                log.Where(l => l.Contains(inner)).ToArray()
+            );
+        }
+
+        [Fact]
+        public void TheReactorsOfAutoLisp_HearALineOfTheBlockEditorOnce()
+        {
+            CadCommandSession session = Drawing(out CadDocument document);
+            string source = All<DxfEntity>(document.ModelSpace).First().Handle;
+            Run(session, "-BLOCK", "B1", P(0, 0), new[] { source }, Enter);
+            Run(
+                session,
+                "(setq n 0)",
+                "(defun cb (r a) (setq n (1+ n)))",
+                "(vlr-acdb-reactor nil '((:vlr-objectAppended . cb)))"
+            );
+            Run(session, "-BEDIT", "B1");
+            Run(session, "LINE", P(0, 0), P(0, 50), Enter);
+            Run(session, "-LAYER", "M", "X1", Enter);
+            Run(session, "BSAVE");
+
+            // The line once, and the layer X1.
+            Assert.Equal("2", LispInterpreter.Print(session.Lisp.GetValue("N"), false));
+        }
+
+        [Fact]
         public void ALayerMadeInAGroupThatIsCancelled_IsToldAppendedThenErasedAsARollback()
         {
             Drawing(out CadDocument document);

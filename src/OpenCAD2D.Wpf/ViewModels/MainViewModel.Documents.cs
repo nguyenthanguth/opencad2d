@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Interop;
@@ -30,6 +31,25 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // How many questions about closing a drawing or the app are open: a dialog runs a message loop of its own, where the window's
+        // thread goes idle, and a handler of Idle that closed or opened a drawing there would change what the question is about.
+        private int _closeQuestions;
+
+        /// <summary>Asks a question about closing a drawing or the app, with <see cref="CadDocuments.Idle"/> held back while its dialog is open.</summary>
+        private T Question<T>(Func<T> ask)
+        {
+            _closeQuestions++;
+
+            try
+            {
+                return ask();
+            }
+            finally
+            {
+                _closeQuestions--;
+            }
+        }
+
         /// <summary>Starts or stops raising <see cref="CadDocuments.Idle"/> each time the window's thread has nothing to do, as the first handler is added and the last is taken off.</summary>
         private void WatchIdle(bool on)
         {
@@ -43,7 +63,13 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void OnThreadIdle(object sender, System.EventArgs e) => PluginDocuments.RaiseIdle();
+        private void OnThreadIdle(object sender, System.EventArgs e)
+        {
+            if (_closeQuestions == 0)
+            {
+                PluginDocuments.RaiseIdle();
+            }
+        }
 
         /// <summary>Notes that a drawing was just made and listed, so that <see cref="CadDocuments.DocumentCreated"/> is raised when it is shown, after <see cref="CadDocuments.DocumentToBeActivated"/>.</summary>
         private void NoteCreated(CadDocument document) => _createdPending = document;

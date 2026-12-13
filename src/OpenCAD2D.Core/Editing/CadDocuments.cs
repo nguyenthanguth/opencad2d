@@ -59,6 +59,9 @@ namespace OpenCAD2D
         private readonly ICadDocumentHost _host;
         private readonly CadDocument _own;
         private EventHandler _idle;
+
+        // The handlers of Idle that threw and were written to the log: each is written once, not at every tick.
+        private readonly HashSet<Delegate> _idleFailed = new HashSet<Delegate>();
         private int _depth;
 
         // How many handlers of the events that change what is open are running: they may read the list, not change it.
@@ -113,7 +116,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Raised when the window has nothing to do, each time its thread goes idle between messages, as AutoCAD 2021's
         /// <c>Application.Idle</c>: the place for work that waits for the user to stop typing or moving the mouse. It is raised often
-        /// (each time the message queue empties), so a handler is kept short. The window watches for it only while a handler is added.
+        /// (each time the message queue empties), so a handler is kept short. The window watches for it only while a handler is added, and holds it back while a question about closing a drawing or quitting is open. A handler that keeps throwing is written to the log once.
         /// </summary>
         public event EventHandler Idle
         {
@@ -131,6 +134,7 @@ namespace OpenCAD2D
             {
                 bool had = _idle != null;
                 _idle -= value;
+                _idleFailed.Remove(value);
 
                 if (had && _idle == null)
                 {
@@ -200,7 +204,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>Raises <see cref="Idle"/>.</summary>
-        internal void RaiseIdle() => Run(_idle, "Idle", h => ((EventHandler)h)(this, EventArgs.Empty));
+        internal void RaiseIdle() => Run(_idle, "Idle", h => ((EventHandler)h)(this, EventArgs.Empty), _idleFailed);
+
+        /// <summary>Gets how many handlers of <see cref="Idle"/> that threw have been written to the log, each once.</summary>
+        internal int IdleHandlersFailed => _idleFailed.Count;
 
         private void RaiseDocument(
             EventHandler<CadDocumentEventArgs> handlers,
@@ -216,9 +223,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Calls each handler in the order it was added, over a copy of the list; one that throws is written to the log and the next
-        /// is called; handlers that raise events inside handlers stop at <see cref="MaxDepth"/> deep.
+        /// is called; a handler of Idle that keeps throwing is written once. Handlers that raise events inside handlers stop at <see cref="MaxDepth"/> deep.
         /// </summary>
-        private void Run(Delegate handlers, string name, Action<Delegate> call)
+        private void Run(Delegate handlers, string name, Action<Delegate> call, HashSet<Delegate> failed = null)
         {
             if (handlers == null)
             {
@@ -244,6 +251,11 @@ namespace OpenCAD2D
                     }
                     catch (Exception exception)
                     {
+                        if (failed != null && !failed.Add(handler))
+                        {
+                            continue;
+                        }
+
                         GeometryHelperLog.Warn("CadDocuments: a handler of " + name + " threw.", exception);
                     }
                 }
