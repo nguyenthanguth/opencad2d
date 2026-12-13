@@ -28,7 +28,15 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             if (!thread.Join(TimeSpan.FromSeconds(JoinSeconds)))
             {
-                thread.IsBackground = true;
+                try
+                {
+                    thread.IsBackground = true;
+                }
+                catch (ThreadStateException)
+                {
+                    // The thread ended just after the wait gave up: nothing is left to keep the process alive.
+                }
+
                 Assert.Fail("The test's thread did not end within " + JoinSeconds + " seconds (a hang or a deadlock).");
             }
         }

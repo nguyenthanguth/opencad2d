@@ -4,7 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
-- **FIXED.** Closing the channel that hands a file double-clicked in Explorer to the running app (`CadLaunchChannel.Dispose`) no longer leaves a start's serving thread running with its pipe still open: a thread that began after the stop flag was set removed itself from the list `Dispose` waits on before it closed its pipe, so `Dispose` returned while that pipe still held the name. A serving thread now stays in the list until it has ended. Seen as one failure in a full run of the Wpf suite; 1 of 48 runs of a 300-times stress test under load failed before, 0 of 72 after.
+- **FIXED.** When the app closes, the channel that takes a drawing double-clicked in Explorer is now fully released before the app goes on: a second start that arrived just as the app was closing could keep the channel's name held for a moment, so a new start at once could fail to reach the next app. Under load, 1 of 48 stress runs of 300 close-and-reopen cycles failed before, 0 of 72 after.
 
 ## 3.2.0 (2026-12-13)
 
