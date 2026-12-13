@@ -79,5 +79,29 @@ namespace OpenCAD2D.UnitTest
 
             Assert.IsType<DxfPolyline2d>(Assert.Single(made));
         }
+
+        [Fact]
+        public void ATaperedHeavyPolylineOffsetByTen_KeepsTheWidthsOfItsSegments()
+        {
+            // (0, 0) to (100, 0) with a bulge of 0.3, widening from 0 to 5, then (100, 0) to (100, 50) narrowing from 5 to 0.
+            CadDocument document = Plan();
+            var tapered = new DxfPolyline2d { Layer = "Steel" };
+            tapered.AppendVertex(new DxfVertex2d(new GeoPoint3(0, 0, 0), 0.3, 0.0, 5.0, 0.0));
+            tapered.AppendVertex(new DxfVertex2d(new GeoPoint3(100, 0, 0), 0.0, 5.0, 0.0, 0.0));
+            tapered.AppendVertex(new DxfVertex2d(new GeoPoint3(100, 50, 0), 0.0, 0.0, 0.0, 0.0));
+            document.Database.ModelSpace.AppendEntity(tapered);
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tight;
+
+            IReadOnlyList<DxfCurve> made = session.Editor.Offset(tapered, 10.0, P(50, 30));
+
+            DxfPolyline2d offset = Assert.IsType<DxfPolyline2d>(Assert.Single(made));
+            List<DxfVertex2d> vertices = offset.ToList();
+            Assert.Equal(3, vertices.Count);
+            Assert.Equal(0.0, vertices[0].StartWidth, 9);
+            Assert.Equal(5.0, vertices[0].EndWidth, 9);
+            Assert.Equal(5.0, vertices[1].StartWidth, 9);
+            Assert.Equal(0.0, vertices[1].EndWidth, 9);
+        }
     }
 }

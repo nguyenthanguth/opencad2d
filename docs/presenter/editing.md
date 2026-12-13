@@ -702,7 +702,10 @@ In OFFSET Multiple, `Undo` takes back the last offset and returns to `Select obj
 AutoCAD 2021 does. `OFFSET` honours `OFFSETGAPTYPE` (`0` extends polyline corners, `1` fillets them with an arc of the offset
 radius, `2` chamfers them at the offset distance; `0`–`2`, kept in app settings and undone by `U`) and preserves per-vertex
 start and end widths on lightweight polylines (inserted fillet or chamfer corner vertices inherit the preceding segment's
-ending width). In PEDIT Multiple, `Undo` after `Join` brings the joined polylines back into the editing set so following
+ending width). `OFFSET` also takes a heavy 2D `POLYLINE` and gives a heavy polyline of the same layer and look, its
+per-vertex widths kept along the segments they belong to (a taper from 0 to 5 stays a taper from 0 to 5); `OFFSETGAPTYPE`
+applies to lightweight polylines only, a heavy one being offset with extended corners, and a curve-fit or spline-fit heavy
+polyline gives a plain polyline through the points it is drawn through. In PEDIT Multiple, `Undo` after `Join` brings the joined polylines back into the editing set so following
 options such as `Width` apply to all restored polylines. In STRETCH, only `Crossing` boxes and `CPolygon` rings stretch
 vertices (including fit-point and CV `SPLINE` entities, simple/curve-fit/spline-fit heavy 2D `POLYLINE` entities, and
 aligned dimension origin and dimension-line points, matching AutoCAD 2021): a `Window` or left-to-right implied box moves
