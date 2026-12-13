@@ -304,6 +304,12 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(item));
             }
 
+            if (_capture != null)
+            {
+                _capture.Add(item);
+                return;
+            }
+
             DisplayClipRegion clip = item.BlockClip ?? _clip;
 
             if (clip != null)
@@ -333,6 +339,17 @@ namespace OpenCAD2D
                 _newApart = _newApart && ApartFrom(box, _olderBounds);
             }
         }
+
+        // Where the items added are put instead of the list while an entity's items are being collected, to be given their dashes
+        // before they are added: null at any other time.
+        private List<DisplayItem2> _capture;
+
+        /// <summary>Starts keeping the items added from now on in <paramref name="into"/> instead of the list (no clip, no box), until <see cref="EndCapture"/>.</summary>
+        /// <param name="into">The list the items are kept in.</param>
+        internal void BeginCapture(List<DisplayItem2> into) => _capture = into;
+
+        /// <summary>Puts the list back to taking the items added.</summary>
+        internal void EndCapture() => _capture = null;
 
         /// <summary>The box an item adds to the list's: its visible bounds, or empty for an infinite ray or xline.</summary>
         private static DisplayBox BoxOf(DisplayItem2 item) =>

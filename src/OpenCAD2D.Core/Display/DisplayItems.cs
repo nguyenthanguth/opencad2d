@@ -34,8 +34,48 @@ namespace OpenCAD2D
             DashPhase = dashPhase;
         }
 
+        /// <summary>
+        /// Makes a style whose dashes start part way along their pattern and whose line is drawn on for a stretch at its start
+        /// and at its end, for a line or a curve that AutoCAD lays its pattern out along from the middle (<see cref="DashPlacement"/>).
+        /// </summary>
+        /// <param name="rgb">The colour as 0xRRGGBB.</param>
+        /// <param name="lineWeight">The line weight in millimetres.</param>
+        /// <param name="dashes">The dash pattern in drawing units.</param>
+        /// <param name="dashPhase">How far along the pattern the item starts, in drawing units.</param>
+        /// <param name="extendStart">How much of the item's start is drawn on whatever the pattern says, in drawing units.</param>
+        /// <param name="extendEnd">How much of the item's end is drawn on whatever the pattern says, in drawing units.</param>
+        internal DisplayStyle(
+            int rgb,
+            double lineWeight,
+            double[] dashes,
+            double dashPhase,
+            double extendStart,
+            double extendEnd
+        )
+            : this(rgb, lineWeight, dashes, dashPhase)
+        {
+            DashExtendStart = extendStart;
+            DashExtendEnd = extendEnd;
+        }
+
         /// <summary>Gets how far along the dash pattern an item starts, in drawing units; nought for an item that starts the pattern.</summary>
         internal double DashPhase { get; }
+
+        /// <summary>Gets how much of the start of an item is drawn on whatever the dashes say, in drawing units: the gap a pattern laid out from the middle would leave there is a dash made longer. Nought for none.</summary>
+        internal double DashExtendStart { get; }
+
+        /// <summary>Gets how much of the end of an item is drawn on whatever the dashes say, in drawing units. Nought for none.</summary>
+        internal double DashExtendEnd { get; }
+
+        /// <summary>
+        /// Gets or sets the pattern an item is drawn with inside a viewport, which does not lay a pattern out along a line, so that
+        /// it starts at the start of the line there; null for an item whose <see cref="Dashes"/> are what it is drawn with. Set once,
+        /// where the style is made, before any item holds it.
+        /// </summary>
+        internal double[] ViewportDashes { get; set; }
+
+        /// <summary>Gets or sets whether a second item has been given the style: its items then share a look, where the first holds one of its own.</summary>
+        internal bool Reused { get; set; }
 
         /// <summary>
         /// Gets or sets the colour index (1 to 255) the style's colour was set by, which a colour-dependent plot style table is
@@ -391,6 +431,43 @@ namespace OpenCAD2D
             return more;
         }
 
+        /// <summary>
+        /// The look of an item that has another style which items share (<see cref="DisplayStyle.Reused"/>): the style's own look
+        /// of this layer and these flags where the item has nothing else of its own, else a look of one item alone.
+        /// </summary>
+        /// <param name="style">The style of the new look.</param>
+        public DisplayLook WithSharedStyle(DisplayStyle style) =>
+            !IsOwned
+            && BlockClip == null
+            && PdfClipFrame == null
+            && !IsFrameInside
+            && !IsClipFrame
+            && !IsNotPlotted
+            && !IsHatchFill
+            && SnapMeta == null
+            && !IsXref
+            && ReferenceLayers == null
+                ? style.LookFor(Layer).WithChain(Chain)
+                : WithStyle(style);
+
+        /// <summary>A look of one item alone, of the same layer and state and the same flags, that has another style.</summary>
+        /// <param name="style">The style of the new look.</param>
+        public DisplayLook WithStyle(DisplayStyle style) =>
+            new DisplayLook(style, Layer)
+            {
+                IsOwned = true,
+                BlockClip = BlockClip,
+                PdfClipFrame = PdfClipFrame,
+                IsFrameInside = IsFrameInside,
+                IsClipFrame = IsClipFrame,
+                IsNotPlotted = IsNotPlotted,
+                IsHatchFill = IsHatchFill,
+                SnapMeta = SnapMeta,
+                IsXref = IsXref,
+                ReferenceLayers = ReferenceLayers,
+                Chain = Chain,
+            };
+
         /// <summary>A look of the same style and layer, and the same state, that one item may change.</summary>
         public DisplayLook Owned() =>
             new DisplayLook(Style, Layer)
@@ -429,6 +506,10 @@ namespace OpenCAD2D
         private DisplayLook _look;
 
         private DisplayLook Owned() => _look.IsOwned ? _look : (_look = _look.Owned());
+
+        /// <summary>Gives the item another style, keeping its layer, its flags and the rest of its look.</summary>
+        internal void Restyle(DisplayStyle style) =>
+            _look = style.Reused ? _look.WithSharedStyle(style) : _look.WithStyle(style);
 
         /// <summary>The flags a <see cref="DisplayPolyline2"/> keeps in its look, as <see cref="DisplayLook.Chain"/> says.</summary>
         internal int ChainFlags => _look.Chain;
@@ -2202,6 +2283,12 @@ namespace OpenCAD2D
         /// </summary>
         public bool IsQuick { get; internal set; }
 
+        /// <summary>
+        /// Gets whether the text is one of a complex linetype's, set along a line at the places its pattern was laid out for: the
+        /// canvas leaves it out inside a viewport that does not draw the pattern as it was laid out.
+        /// </summary>
+        internal bool IsLinetypeText { get; set; }
+
         /// <summary>Gets whether the canvas draws the letters in the bold face of <see cref="FontName"/>, as a run of an MTEXT coded <c>|b1</c> is drawn.</summary>
         public bool IsBold
         {
@@ -2340,6 +2427,7 @@ namespace OpenCAD2D
         {
             IsField = from.IsField;
             IsQuick = from.IsQuick;
+            IsLinetypeText = from.IsLinetypeText;
             _backward = from._backward;
             FontName = from.FontName;
             Text = from.Text;

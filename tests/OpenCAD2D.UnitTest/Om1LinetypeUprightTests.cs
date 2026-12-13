@@ -81,16 +81,22 @@ namespace OpenCAD2D.UnitTest
             DisplayText2[] texts = list.Items.OfType<DisplayText2>().OrderByDescending(t => t.X).ToArray();
             Assert.Equal(4, texts.Length);
 
-            // GAS is set at 17.78, 41.91, 66.04 and 90.17 from the start of the line, 100. Unturned its start would be at x = 100 - d
+            // GAS is set at 13.17, 37.3, 61.43 and 85.56 from the start of the line, 100 (17.78, 41.91, 66.04 and 90.17 less the 4.61 the
+            // pattern starts before the line, as AutoCAD lays it out). Unturned its start would be at x = 100 - d
             // - (-2.54) and y = 1.27 (its offset turned half round with the line) and its middle at that less the middle (cx, cy);
             // turned about that middle it keeps the place and reads along the X axis.
-            double[] along = { 17.78, 41.91, 66.04, 90.17 };
+            double[] along = { 13.17, 37.3, 61.43, 85.56 };
 
             for (int i = 0; i < 4; i++)
             {
                 DisplayText2 text = texts[i];
                 Assert.Equal(0.0, Turn(text.Rotation), 9);
-                Assert.Equal(100 - along[i] + 2.54 - cx - cx, text.X, 6);
+                // The phase of a pattern is kept to 1/4096 of its length (0.006): a few thousandths.
+                Assert.InRange(
+                    text.X,
+                    100 - along[i] + 2.54 - cx - cx - 0.005,
+                    100 - along[i] + 2.54 - cx - cx + 0.005
+                );
                 Assert.Equal(1.27 - cy - cy, text.Y, 6);
             }
         }
@@ -116,9 +122,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(-Math.PI / 2.0, Turn(down.Rotation), 9);
             Assert.Equal(Math.PI / 2.0, Turn(up.Rotation), 9);
 
-            // Down: the line's left is to the east, so the start is at (-1.27, -17.78 + 2.54).
+            // Down: the line's left is to the east, so the start is at (-1.27, -14.365 + 2.54): 30 is a pattern of 24.13 and 5.87, which
+            // starts 3.415 before the line.
             Assert.Equal(-1.27, down.X, 9);
-            Assert.Equal(-17.78 + 2.54, down.Y, 9);
+            Assert.InRange(down.Y, -14.365 + 2.54 - 0.005, -14.365 + 2.54 + 0.005);
         }
 
         [Fact]
@@ -130,8 +137,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(5, texts.Length);
             Assert.All(texts, t => Assert.True(Math.Cos(t.Rotation) > -1E-9, "turned " + t.Rotation));
 
-            // The first is at 17.78 round, 50.9 degrees, where the tangent runs at 140.9: it is turned half round, to 320.9.
-            double first = 17.78 / 20.0 + Math.PI / 2.0 + Math.PI;
+            // 125.66 round is 5.2 patterns of 24.13, laid out as 5 of 25.13 (the pattern is stretched by 1.0415, to go round whole times),
+            // so the first is at 18.52 round, 53.05 degrees, where the tangent runs at 143.05: it is turned half round, to 323.05.
+            double first = 17.78 * (2.0 * Math.PI * 20.0 / (5.0 * 24.13)) / 20.0 + Math.PI / 2.0 + Math.PI;
             Assert.Contains(texts, t => Math.Abs(Turn(t.Rotation - first)) < 1E-6);
         }
 

@@ -266,6 +266,12 @@ namespace OpenCAD2D
 
                     if (placed != null)
                     {
+                        // A text at the places of a laid-out pattern is told from the others, for a viewport that draws it from the start.
+                        if (style.ViewportDashes != null && placed is DisplayText2 linetypeText)
+                        {
+                            linetypeText.IsLinetypeText = true;
+                        }
+
                         list.Add(placed);
                     }
                 }
