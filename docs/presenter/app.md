@@ -160,8 +160,27 @@ screenshot `--dialog plot-style-table` draws it.
 | Hardware Acceleration, Current Pointing Device, Touch Experience | grey: Graphics Performance, the certification update, the pointing device and where it is taken from, the touch mode ribbon panel |
 | Layout Regen Options | **Regen when switching layouts**, **Cache model tab and last layout** and **Cache model tab and all layouts**: LAYOUTREGENCTL 0, 1 and 2 of the drawing shown (2 by default); held until Apply, and grey with no drawing open |
 | General Options | **Hidden Messages Settings** (below), **Beep on error in user input** (off by default: the window plays the system beep when the command line refuses an answer, "Invalid point." or "Requires numeric value." among them); Display OLE Text Size Dialog and Allow long symbol names (EXTNAMES, always on here) are grey |
-| Help, InfoCenter, dbConnect Options | grey |
+| Help | **Access online content when available** (on by default; see [Help, online or on this machine](#help-online-or-on-this-machine)) |
+| InfoCenter, dbConnect Options | grey |
 | Security | **Security Options…**, [as above](#the-security-page) |
+
+#### Help, online or on this machine
+
+Every Help entry of the app (HELP and F1, the **?** button of the title bar, and the Help button of each dialog) opens its page
+of the guide through one rule. With **Access online content when available** ticked, the page is opened on the documentation
+site, `https://nguyenthanguth.github.io/opencad2d/`, in the browser, but only after the site has answered a HEAD request within
+2 seconds; the request is made off the window's thread, so that the window is not held while it waits, and the answer, yes or no,
+is kept for 10 minutes. Where the site does not answer (no network, a firewall, the site down), or the box is cleared, the same
+page opens from the copy the setup installed in the `help` folder beside the exe, at the same heading: the address
+`https://nguyenthanguth.github.io/opencad2d/guides/presenter/plot.html#the-page-setup` opens the file
+`C:\Users\me\AppData\Local\Programs\OpenCAD2D\help\guides\presenter\plot.html` at `#the-page-setup`. Windows turns a `file:` address into a
+plain path and drops the heading, so a page with a heading (or a query) is opened through a small redirect page, `go.html` in the
+`OpenCAD2D-help` folder of the temporary folder (UTF-8, one file, written over each time), which sends the browser on to the address;
+a page with no heading is opened as the file itself. Where the `help` folder has no such
+file (the app run from a build folder, or from a setup made without the guides), the online address is opened whatever the box says.
+The setting is `GlobalSettings.AccessOnlineContent` (`options.accessOnlineContent` of `settings.json`), on until a settings file says
+otherwise. From `file://` the sidebar, the search and the header menu of the documentation site do not load (a browser keeps a local
+page from running the site's scripts); the text of the page and its links do.
 
 **Hidden Message Settings** (Hidden Messages Settings of the System tab) is AutoCAD's dialog: a search box, "Check messages to show:", a
 tree of the messages the app can hide, and a preview of the message chosen. The three are Command Line › Close Window
@@ -1491,6 +1510,7 @@ JRSoftware.InnoSetup -e --scope user`), which publishes the app self-contained f
 | C# compiler | included, for plugins given as source: Roslyn 4.14.0 (`Microsoft.CodeAnalysis.dll` and `Microsoft.CodeAnalysis.CSharp.dll`, 9.3 MB installed) |
 | NuGet client | included, for the packages a plugin's `.csproj` names: `NuGet.Protocol` 7.9.0 (Apache-2.0), its five libraries and `Newtonsoft.Json`, 7 files and 2.9 MB installed; it downloads nothing without a yes ([a plugin as C# source](plugins.md#a-plugin-as-c-source)) |
 | Samples | `Plugins\HelloWorld`, `Plugins\DrawingInfo` and `Plugins\DrawRandom` (C# source) and `Pythons\HelloWorld`, `Pythons\DrawingInfo` and `Pythons\DrawRandom` (Python tools); every setup writes them as they ship, so an upgrade brings the fixes made to a sample, and a sample you edited or deleted comes back as it was (copy a sample to a folder of your own to change it: setup never touches a file it does not ship); the `__pycache__` folders Python writes in the Python samples are removed on uninstall |
+| Guides | included where the build had them: the documentation site as `docfx build` writes it (the guides, the presenter pages, the .NET and Python reference), in `help` beside the exe, for Help to open where the online guide cannot be reached ([Help, online or on this machine](#help-online-or-on-this-machine)). `publish-installer.yml` builds it with the steps of `docs.yml` into `artifacts\help` before the setup is compiled; a setup made by hand with no `artifacts\help` has no `help` folder, and Help opens the online page. Installed, the folder is about 82 MB (5 829 files); every setup deletes the folder first and writes it again, so a page the new version no longer has does not stay. Uninstalling removes the folder |
 | Notices | `THIRD-PARTY-NOTICES.md` beside the exe: the fonts, the word list, NuGet, and the four Python wheels and the bundled Python |
 
 A second setup of the same or a newer version installs over the first, after closing a running OpenCAD2D. Uninstalling

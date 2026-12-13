@@ -265,6 +265,13 @@ namespace OpenCAD2D
         public bool BeepOnError { get; set; }
 
         /// <summary>
+        /// Gets or sets whether Help opens the guide on the documentation site when it can be reached, as Options' "Access online
+        /// content when available": on by default. While off, or where the site cannot be reached, Help opens the copy of the guide
+        /// the setup installed in the help folder beside the exe.
+        /// </summary>
+        public bool AccessOnlineContent { get; set; } = true;
+
+        /// <summary>
         /// Gets what a system variable the app keeps on this machine was last given, as a whole number, for the settings that read
         /// one without a session (the canvas, the Options window).
         /// </summary>
@@ -303,6 +310,7 @@ namespace OpenCAD2D
             w.Value("defaultObjectPlotStyle", _defaultObjectPlotStyle);
             w.Value("shortcutMenuDuration", _shortcutMenuDuration);
             w.Value("beepOnError", BeepOnError);
+            w.Value("accessOnlineContent", AccessOnlineContent);
 
             if (_windowColors.Count > 0)
             {

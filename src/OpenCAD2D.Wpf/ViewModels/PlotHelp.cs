@@ -1,9 +1,3 @@
-using System;
-using System.ComponentModel;
-using System.Diagnostics;
-using System.IO;
-using GeometryHelper;
-
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
@@ -23,27 +17,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>The guide's page at the heading "PUBLISH and -PUBLISH": the Publish dialog and the sheet list file.</summary>
         internal static string Publish => Page + "#publish-and--publish";
 
-        /// <summary>Opens a page in the browser; a browser that cannot be started is logged and left, never thrown.</summary>
+        /// <summary>Opens a page in the browser, from the site or from the copy installed beside the exe, as <see cref="HelpSite"/> decides.</summary>
         /// <param name="url">The address.</param>
-        internal static void Open(string url)
-        {
-            if (string.IsNullOrEmpty(url))
-            {
-                return;
-            }
-
-            try
-            {
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            }
-            catch (Exception exception)
-                when (exception is Win32Exception
-                    || exception is InvalidOperationException
-                    || exception is FileNotFoundException
-                )
-            {
-                GeometryHelperLog.Warn("PlotHelp: " + url + " could not be opened.", exception);
-            }
-        }
+        internal static void Open(string url) => HelpSite.Current.Open(url);
     }
 }

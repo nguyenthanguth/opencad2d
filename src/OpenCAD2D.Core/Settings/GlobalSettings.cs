@@ -2365,6 +2365,7 @@ namespace OpenCAD2D
                 Text("options", "defaultObjectPlotStyle", v => _s.DefaultObjectPlotStyle = v);
                 Number("options", "shortcutMenuDuration", v => _s.ShortcutMenuDuration = Whole(v));
                 Flag("options", "beepOnError", v => _s.BeepOnError = v);
+                Flag("options", "accessOnlineContent", v => _s.AccessOnlineContent = v);
                 Map("options", "windowColors", v => _s.SetWindowColors(v));
                 Flag("sheetSets", "locate", v => _s.SheetSetLocate = v);
                 Flag("sheetSets", "autoOpen", v => _s.SheetSetAutoOpen = v);

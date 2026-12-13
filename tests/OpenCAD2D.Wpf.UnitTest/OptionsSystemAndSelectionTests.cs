@@ -129,7 +129,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Display touch mode ribbon panel",
                 "Display OLE Text Size Dialog",
                 "Allow long symbol names",
-                "Access online content when available",
                 "Store Links index in drawing file",
                 "Open tables in read-only mode",
             };

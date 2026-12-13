@@ -135,6 +135,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the view model with no drawing open.</summary>
         public MainViewModel()
         {
+            ConnectHelpSite();
             Snap = new ObjectSnap(Tolerance.Default)
             {
                 Modes = CadSnapModes.All & ~CadSnapModes.Nearest,

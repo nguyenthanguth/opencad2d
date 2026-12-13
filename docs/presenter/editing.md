@@ -3727,7 +3727,8 @@ commands and 30 (HELP and 29 more) open the index. The anchor is the one docfx g
 hyphens, any mark but `-` and `_` dropped (a dot too: `The .NET names` is `the-net-names`). A test, `HelpPagesTests`,
 runs the same rules over these guides and fails with the text the file should have when a heading is renamed or a
 command moves, and when an anchor of the file is no heading. The window opens the address through
-`MainViewModel.OpenGuide`, which starts the browser as the Help buttons of the plot dialogs do; with none, HELP writes
+`MainViewModel.OpenGuide`, which hands it to the one rule every Help entry shares, the online page or the copy in the `help` folder beside the exe
+(see [Help, online or on this machine](app.md#help-online-or-on-this-machine)), and starts the browser as the Help buttons of the plot dialogs do; with none, HELP writes
 `The guide is at <address>.` on the command line.
 
 ### Associative arrays and ARRAYEDIT
