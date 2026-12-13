@@ -214,6 +214,7 @@ namespace OpenCAD2D
             _undoLimit = 0;
             _undoGroup = 0;
             UndoListEnded = false;
+            UndoTookNothingAt = -1;
             _realTimeStep = null;
             _realTimeViewStep = null;
             ClearLayerHistory();

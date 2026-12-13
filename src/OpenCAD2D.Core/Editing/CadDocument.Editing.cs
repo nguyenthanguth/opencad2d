@@ -2093,6 +2093,7 @@ namespace OpenCAD2D
         {
             _redoneMarks.Clear();
             _lastUndoBatch = 0;
+            UndoTookNothingAt = -1;
 
             if (_steps.Count > _position)
             {

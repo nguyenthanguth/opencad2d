@@ -353,5 +353,49 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify new length or [Points] <5.0000>:", firstSession.PromptText);
             Run(firstSession, Esc);
         }
+
+        [Theory]
+        [InlineData(1, "30d", "75d", 45.0, "45d0'", "30d0'", "75d0'")]
+        [InlineData(2, "50g", "100g", 45.0, "50.00g", "50.00g", "100.00g")]
+        [InlineData(3, "0.5r", "1r", 28.6479, "0.50r", "0.50r", "1.00r")]
+        [InlineData(4, "N30E", "N60E", 330.0, "S 60d0' E", "N 30d0' E", "N 60d0' E")]
+        public void RotateReference_ReadsTheAnglesInTheirUnitsAndOffersThemAgainInThoseUnits(
+            int aunits,
+            string reference,
+            string target,
+            double degrees,
+            string offeredRotation,
+            string offeredReference,
+            string offeredTarget
+        )
+        {
+            // AutoCAD 2021 (accoreconsole, AUPREC 2): ROTATE Reference typed in the units of AUNITS turns by the difference, and the next
+            // ROTATE offers the angle turned, the reference and the new angle in the same units.
+            CadDocument document = Blank();
+            document.Database.Aunits = aunits;
+            document.Database.Auprec = 2;
+            string line = AddLine(document, 0, 0, 10, 0);
+
+            CadCommandSession session = Start(
+                document,
+                "ROTATE",
+                new[] { line },
+                Enter,
+                P(0, 0),
+                "R",
+                reference,
+                target
+            );
+            DxfLine turned = Entity<DxfLine>(document, line);
+            double angle = Math.Atan2(turned.EndPoint.Y, turned.EndPoint.X) * 180.0 / Math.PI;
+            Assert.Equal(degrees, (angle + 360.0) % 360.0, 3);
+
+            Run(session, "ROTATE", new[] { line }, Enter, P(0, 0));
+            Assert.Equal("Specify rotation angle or [Copy/Reference] <" + offeredRotation + ">:", session.PromptText);
+            Run(session, "R");
+            Assert.Equal("Specify the reference angle <" + offeredReference + ">:", session.PromptText);
+            Run(session, Enter);
+            Assert.Equal("Specify the new angle or [Points] <" + offeredTarget + ">:", session.PromptText);
+        }
     }
 }
