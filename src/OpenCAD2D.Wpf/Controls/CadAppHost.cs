@@ -59,7 +59,7 @@ namespace OpenCAD2D.Wpf
     /// Plugins, Settings or the header of a tab a host adds; another name exits with 2); <c>--plugin</c> loads a command
     /// plugin, every file trusted.
     /// <c>--layers</c> draws the Layer manager instead, and <c>--dialog</c> one of the presenter's dialogs or menus:
-    /// <c>save-changes</c>, <c>mtext-unsaved</c>, <c>options</c> or <c>settings:Category</c> (Global settings), <c>plugins</c>,
+    /// <c>save-changes</c>, <c>mtext-unsaved</c>, <c>options</c> or <c>settings:Tab</c> (Options), <c>plugins</c>,
     /// <c>plugin-untrusted</c>, <c>plugin-settings</c> (Plugin Settings of the plugin or Python tool <c>--plugin</c> loads, which must declare settings), <c>color</c>, <c>truecolor</c>, <c>truecolor-rgb</c>,
     /// <c>dsettings[:Tab]</c>, <c>osnap-menu</c>, <c>snap-menu</c>, <c>canvas-menu</c>, <c>drawings-menu</c>, <c>scale-menu</c>,
     /// <c>missing-shx</c>, <c>missing-shx-replace</c>, <c>missing-fonts</c>, <c>missing-fonts-truetype</c>, <c>ptype</c>, <c>linetype</c>, <c>linetype-load</c>,
@@ -1563,7 +1563,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (dialogName != null && GlobalCategory(dialogName, out string category))
             {
-                // Global settings on a category, as OPTIONS shows it: --dialog options, or --dialog "settings:Canvas and cursor".
+                // Options on a tab, as OPTIONS shows it: --dialog options, or --dialog "settings:Selection" (an old category name opens its tab).
                 var dialog = new GlobalSettingsWindow(model.CreateGlobalSettings(category));
                 root = dialog.Body;
                 window = dialog;

@@ -831,7 +831,7 @@
                         <TextBlock
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
-                            Text="One profile: the settings of this machine, kept in %AppData%\OpenCAD2D\settings.json. Export writes a copy of them to a .json file; Import reads one back, applied on OK or Apply, keeping the security settings, the Python and the startup suites of this machine. Reset puts every setting back to its default."
+                            Text="One profile: the settings of this machine, kept in %AppData%\OpenCAD2D\settings.json. Export writes a copy of them to a .json file; Import reads one back, applied on OK or Apply, keeping this machine's security settings, Python, startup suites, support search folders and the permission for other programs to connect. Reset puts every setting back to its default."
                         />
                     </Border>
                 </Grid>

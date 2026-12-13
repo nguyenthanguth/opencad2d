@@ -103,6 +103,7 @@ namespace OpenCAD2D.Wpf
         private OptionsTab _tab;
         private OptionsSubDialog _pendingSubDialog;
         private Action _subDialogUndo;
+        private bool _subDialogFromName;
         private GlobalSettingRow _lengthExample;
         private GlobalSettingRow _angleExample;
 
@@ -190,12 +191,17 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Takes the dialog <see cref="PendingSubDialog"/> names, so that it is shown once.</summary>
+        /// <summary>
+        /// Takes the dialog <see cref="PendingSubDialog"/> names, so that it is shown once. A dialog taken so was asked for by
+        /// name (CUI, ALIASEDIT, the SECURELOAD warning), not by a button of Options: OK of it applies and saves the settings and
+        /// closes Options too (<see cref="EndSubDialog"/>), so that one OK is enough, as it was before the tabs.
+        /// </summary>
         /// <returns>The dialog, or <see cref="OptionsSubDialog.None"/>.</returns>
         public OptionsSubDialog TakePendingSubDialog()
         {
             OptionsSubDialog taken = _pendingSubDialog;
             _pendingSubDialog = OptionsSubDialog.None;
+            _subDialogFromName = taken != OptionsSubDialog.None;
             return taken;
         }
 
@@ -228,8 +234,9 @@ namespace OpenCAD2D.Wpf
             }
             else if (dialog == OptionsSubDialog.CommandAliases)
             {
-                var before = _allShortcuts
-                    .Select(r => new
+                // Reset to AutoCAD defaults makes the rows again, so the list is kept as well as the values of its rows.
+                List<ShortcutRowViewModel> rows = _allShortcuts;
+                var before = rows.Select(r => new
                     {
                         Row = r,
                         r.Aliases,
@@ -238,6 +245,8 @@ namespace OpenCAD2D.Wpf
                     .ToList();
                 _subDialogUndo = () =>
                 {
+                    _allShortcuts = rows;
+
                     foreach (var one in before)
                     {
                         one.Row.Aliases = one.Aliases;
@@ -245,11 +254,18 @@ namespace OpenCAD2D.Wpf
                     }
 
                     ShortcutSearch = string.Empty;
+                    FindConflicts();
+                    FilterShortcuts();
+                    Notice = string.Empty;
                 };
             }
         }
 
-        /// <summary>Ends a sub-dialog: with false, the settings it edited go back to what <see cref="BeginSubDialog"/> found.</summary>
+        /// <summary>
+        /// Ends a sub-dialog: with false, the settings it edited go back to what <see cref="BeginSubDialog"/> found. With true,
+        /// the changes wait for Apply or OK of Options, unless the dialog was taken from <see cref="TakePendingSubDialog"/>:
+        /// then they are applied and saved at once (<see cref="Ok"/>) and Options closes.
+        /// </summary>
         /// <param name="accepted">True after OK, false after Cancel.</param>
         public void EndSubDialog(bool accepted)
         {
@@ -260,6 +276,13 @@ namespace OpenCAD2D.Wpf
 
             _subDialogUndo = null;
             RaiseErrors();
+
+            if (accepted && _subDialogFromName)
+            {
+                Ok();
+            }
+
+            _subDialogFromName = false;
         }
 
         private static KeyValuePair<string, OptionsSubDialog> Alias(
@@ -275,7 +298,11 @@ namespace OpenCAD2D.Wpf
             MakeProfileCommands();
         }
 
-        private void RequestSubDialog(OptionsSubDialog dialog) => SubDialogRequested?.Invoke(this, dialog);
+        private void RequestSubDialog(OptionsSubDialog dialog)
+        {
+            _subDialogFromName = false;
+            SubDialogRequested?.Invoke(this, dialog);
+        }
 
         private static GlobalSettingSection Group(string title, params GlobalSettingRow[] rows) =>
             new GlobalSettingSection(title, rows);

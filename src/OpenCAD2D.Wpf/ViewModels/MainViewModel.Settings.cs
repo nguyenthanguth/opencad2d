@@ -35,7 +35,7 @@ namespace OpenCAD2D.Wpf
         public bool IsAvailable { get; }
     }
 
-    /// <summary>The Settings ribbon tab: a button per category of Global settings, each opening the dialog on it.</summary>
+    /// <summary>The Settings ribbon tab: a button per category of the window before it had tabs, each opening Options on the tab that holds it.</summary>
     public sealed class SettingsRibbonViewModel
     {
         internal SettingsRibbonViewModel(MainViewModel model)
@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf
             OpenCommand = new DelegateCommand(p => model.RequestSettings(p as string));
         }
 
-        /// <summary>Gets the command that opens Global settings, given the category to show; null for Appearance.</summary>
+        /// <summary>Gets the command that opens Options, given the old category name or the tab to show; null for Files.</summary>
         public ICommand OpenCommand { get; }
     }
 
@@ -82,7 +82,7 @@ namespace OpenCAD2D.Wpf
                 s.PropertiesOnLeft = propertiesOnLeft;
             });
 
-        /// <summary>Raised by OPTIONS and the Settings tab: the window shows Global settings over <see cref="CreateGlobalSettings"/>, on the category given (null for the first).</summary>
+        /// <summary>Raised by OPTIONS and the Settings tab: the window shows Options over <see cref="CreateGlobalSettings"/>, on the tab or old category name given (null for Files).</summary>
         public event EventHandler<string> SettingsRequested
         {
             add => _settingsRequested += value;
@@ -1255,8 +1255,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Makes the view model of Global settings over a copy of the settings in use, on a category; null for the first.</summary>
-        /// <param name="category">The category shown first, as Shortcuts; null for Appearance.</param>
+        /// <summary>Makes the view model of Options over a copy of the settings in use, on a tab or on a category of the window before it had tabs, which stands for one; null for Files.</summary>
+        /// <param name="category">The tab shown first, as Selection, or an old category name, as Shortcuts; null for Files.</param>
         /// <returns>The view model.</returns>
         public GlobalSettingsViewModel CreateGlobalSettings(string category = null) =>
             new GlobalSettingsViewModel(this, category);
@@ -1558,7 +1558,7 @@ namespace OpenCAD2D.Wpf
             return registry;
         }
 
-        /// <summary>Asks the window for Global settings on a category.</summary>
+        /// <summary>Asks the window for Options on a tab or an old category name.</summary>
         internal void RequestSettings(string category) => _settingsRequested?.Invoke(this, category);
 
         /// <summary>

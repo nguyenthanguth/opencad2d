@@ -333,7 +333,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Table Indicator Color, of the right-click menu of a table selected: the Select Color dialog on the fill of the bands
-        /// of column letters and row numbers, kept in Global settings › Appearance, not in the drawing.
+        /// of column letters and row numbers, kept in Options › OpenCAD2D, not in the drawing.
         /// </summary>
         private void PickTableIndicatorColor()
         {

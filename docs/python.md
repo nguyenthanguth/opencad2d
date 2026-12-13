@@ -1698,7 +1698,7 @@ The same library runs in the app's tools. OpenCAD2D loads a Python tool, a folde
 and a `plugin.json`, from a Pythons folder at start, from APPLOAD and PYLOAD, and runs a lone `.py` with PYRUN; a function
 marked `@command("C1")` becomes a command that asks the user for points, distances and objects through `opencad2d.cad`, with
 one undo step for the whole run. Python does not run inside the app: each tool runs in a `python.exe` of its own, started at its
-first command, with a venv of its own made from the Python set in Global settings, a 64-bit CPython 3.11 to 3.15 installed on
+first command, with a venv of its own made from the Python set in Options › Files › Python, a 64-bit CPython 3.11 to 3.15 installed on
 the machine, or the Python 3.12.10 runtime the setup ships in `python\runtime\python.exe`; the wheel is
 not installed there, as the app brings its own copy of the package. [Python commands and tools](presenter/python.md) is the guide.
 

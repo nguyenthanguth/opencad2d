@@ -21,15 +21,15 @@ namespace OpenCAD2D.Wpf.UnitTest
         // Label, tooltip and the page it opens (null for Options, which opens the dialog where it was last left).
         private static readonly string[][] Buttons =
         {
-            new[] { "Options", "Global settings (OPTIONS)", null },
-            new[] { "Appearance", "Global settings › Appearance", "Appearance" },
-            new[] { "Canvas", "Global settings › Canvas and cursor", "Canvas and cursor" },
-            new[] { "Units", "Global settings › Units and rounding", "Units and rounding" },
-            new[] { "Text and fonts", "Global settings › Text and fonts", "Text and fonts" },
-            new[] { "Folders", "Global settings › Folder preference", "Folder preference" },
-            new[] { "Security", "Global settings › Security", "Security" },
-            new[] { "Shortcuts", "Global settings › Shortcuts", "Shortcuts" },
-            new[] { "Save and export", "Global settings › Save and export", "Save and export" },
+            new[] { "Options", "Options (OPTIONS)", null },
+            new[] { "Appearance", "Options › Display", "Appearance" },
+            new[] { "Canvas", "Options › Drafting", "Canvas and cursor" },
+            new[] { "Units", "Options › OpenCAD2D", "Units and rounding" },
+            new[] { "Text and fonts", "Options › OpenCAD2D", "Text and fonts" },
+            new[] { "Folders", "Options › Files", "Folder preference" },
+            new[] { "Security", "Options › System › Security Options", "Security" },
+            new[] { "Shortcuts", "Options › User Preferences › Command Aliases and Keys", "Shortcuts" },
+            new[] { "Save and export", "Options › Open and Save", "Save and export" },
         };
 
         [Fact]
@@ -110,14 +110,14 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheSettingsTab_HasOneGlobalSettingsPanel_AndEveryButtonDrawsAnIcon()
+        public void TheSettingsTab_HasOneOptionsPanel_AndEveryButtonDrawsAnIcon()
         {
             OnSettingsTab(
                 (model, workspace, buttons) =>
                 {
                     TextBlock title = Descendants(workspace)
                         .OfType<TextBlock>()
-                        .Single(t => t.Text == "Global settings" && t.DataContext is SettingsRibbonViewModel);
+                        .Single(t => t.Text == "Options" && t.DataContext is SettingsRibbonViewModel);
                     Assert.NotNull(title);
                     Assert.All(buttons, b => Assert.Single(Descendants(b).OfType<IconView>()));
                     Assert.All(buttons, b =>

@@ -2582,7 +2582,7 @@ footers, folder monitoring, an xref's own objects, the notifications of out-of-d
 While cells are selected the table is framed by its column letters (A, B ... Z, AA) and row numbers, those of the
 selection on amber, as AutoCAD 2021 draws them with TABLEINDICATOR 1; TABLEINDICATOR 0 hides them, and the variable is
 kept on the machine, as AutoCAD keeps it in the registry. Their fill is Table Indicator Color, on the right-click menu of
-a whole table and in Global settings › Appearance. A press in a cell dragged across others selects the range from it to
+a whole table and in Options › OpenCAD2D › Colours. A press in a cell dragged across others selects the range from it to
 the cell under the cursor, held at the table's edge off it and grown to every merged block it meets, so that a range
 touching the title takes every column. The cells carry a grip at the middle of each side and the autofill diamond at
 their bottom right corner. An edge grip moves that line of the table: the column left of it (or the row above it)
@@ -4107,7 +4107,7 @@ holds its lines, in the colour of its line, turned with it, the words and the gr
 A text too small to read is not left out, as AutoCAD draws it: the canvas draws a text under 5 pixels high as a solid bar of its colour,
 the size of its box and never under a pixel each way, so that the lines of a sheet zoomed out to its extents still show where the words
 are. The bar is the text's frame (its height from the foot of the letters that reach below the baseline to the top of the capitals, its width as the drawing's fonts measure the words, or 0.6 of the height a letter where they do not), so it is what QTEXT draws as a box, filled; a text of several lines is a bar for each line, each as wide as its own line, ragged on the right, with a gap between the lines. One of 0.2 pixels is still a pixel of its colour. A selected one is a bar
-in the selection colour. Global settings keep the choice (`GlobalSettings.SmallTextAsBars`, on by default; Appearance, Display, "Draw text too small to read (as AutoCAD; off hides it when zoomed out)"); the variable `SMALLTEXTBARS`
+in the selection colour. Global settings keep the choice (`GlobalSettings.SmallTextAsBars`, on by default; Options › Display › Display performance, "Draw text too small to read, as bars"); the variable `SMALLTEXTBARS`
 (`ON` or `OFF`, OpenCAD2D's own, with no AutoCAD counterpart) sets it, and off, a text under 3 pixels high is left out and one of 3 to 5
 pixels is drawn in its letters, as before. The pictures of PNG and SVG and the masks of Python follow the canvas; a plot and a PDF are not affected, drawing every text in its letters.
 
@@ -4802,8 +4802,8 @@ grip on with its bit 2, and its bit 1 turns on Ctrl cycling (see [Hover menus](#
 SELECTIONPREVIEW, 0 to 3 and 3 by default (`"selectionPreview": 3`), controls live selection preview on the canvas as
 AutoCAD 2021 does: bit 1 previews when no command is active, bit 2 when a command asks for objects (`Select objects:` or
 a single-object prompt), 3 both and 0 off; prompts that do not ask for objects (such as point prompts) show no preview
-whatever its value. Both bits are also exposed as the two ticks under Global settings › Canvas and cursor › Selection
-("Selection preview: when a command is active" and "Selection preview: when no command is active"). While a window or
+whatever its value. Both bits are also exposed as the two ticks under Options › Selection › Selection Preview
+("When a command is active" and "When no command is active"). While a window or
 crossing selection box (or a closed lasso) is dragged on the canvas, each render tick runs the same window/crossing
 query as final selection, excludes objects on locked layers and objects filtered out by the active prompt, caps the
 preview at 2 000 handles (first in ordinal handle order), and draws previewed and hovered items in their colour mixed

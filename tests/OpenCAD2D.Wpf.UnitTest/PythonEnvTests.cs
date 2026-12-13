@@ -653,7 +653,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(
                 "The Python at "
                     + withoutPip.Executable
-                    + " has no pip: install Python from python.org with pip, or set another in Global settings > Python.",
+                    + " has no pip: install Python from python.org with pip, or set another in Options > Files > Python.",
                 environment.Error
             );
         }

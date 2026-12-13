@@ -193,7 +193,7 @@
                         MinWidth="75"
                         Margin="0,0,12,0"
                         Command="{Binding OptionsCommand}"
-                        ToolTip="Open Global settings on Canvas and cursor"
+                        ToolTip="Open Options on the Drafting tab"
                     />
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button

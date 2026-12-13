@@ -13,7 +13,7 @@ namespace OpenCAD2D.Wpf
     /// What the View ribbon tab shows of the drawing and the window, as AutoCAD 2021's: the UCS Icon toggle (lit while UCSICON is
     /// on), the named view box (Unsaved View, then the views of the space shown, a pick restoring one as -VIEW Restore does), New
     /// View and Viewport Configuration's Named button (the View Manager and the Viewports dialog opened on the page AutoCAD's
-    /// button names) and the launcher of Interface (Global settings on Appearance). The tab binds them through
+    /// button names) and the launcher of Interface (Options on Display). The tab binds them through
     /// <see cref="ViewRibbonViewModel.Model"/>.
     /// </summary>
     public sealed partial class MainViewModel
@@ -254,7 +254,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the command of the launcher of View > Interface: Global settings opened on its Appearance page.</summary>
+        /// <summary>Gets the command of the launcher of View > Interface: Options opened on the Display tab (by its old name, Appearance).</summary>
         public ICommand AppearanceSettingsCommand =>
             _appearanceSettingsCommand
             ?? (_appearanceSettingsCommand = new DelegateCommand(_ => RequestSettings("Appearance")));

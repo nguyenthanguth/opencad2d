@@ -602,7 +602,7 @@ namespace OpenCAD2D.Wpf
             ["MATCHPROP"] = "Copy properties from one object to others",
             ["LAYER"] = "Open the Layer manager",
             ["LAYERCLOSE"] = "Close the Layer Properties Manager",
-            ["OPTIONS"] = "Open Global settings",
+            ["OPTIONS"] = "Open Options",
             ["IMAGEADJUST"] = "Brightness, contrast and fade of images",
             ["IMAGEQUALITY"] = "Draw images in high or draft quality",
             ["-IMAGEADJUST"] = "Adjust images on the command line",

@@ -1005,7 +1005,7 @@ namespace OpenCAD2D.Wpf
         /// The commands and variables the application menu's search lists for a text: first those whose name holds it, as the
         /// command line's AutoComplete orders them; then, below a rule, the commands whose name and description together hold
         /// every word of it ("draw circle" finds CIRCLE and ARC by their descriptions), the commands whose description holds the
-        /// words as typed first, then by name. The description is the one the Shortcuts page of Global settings shows; a command
+        /// words as typed first, then by name. The description is the one the Command Aliases and Keys dialog of Options shows; a command
         /// with none is found by its name alone. No more than 100 rows; none where no drawing is open.
         /// </summary>
         internal IReadOnlyList<CommandSuggestionViewModel> SearchCommands(string text)

@@ -727,6 +727,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 LegacyCodeSearch = true,
                 PythonPath = @"D:\Theirs\python.exe",
                 AlwaysLoadedFiles = new[] { new string('a', 64) + @"|D:\Theirs\x.lsp" },
+                AllowRemoteConnections = true,
+                SupportSearchFolders = new[] { @"D:\Theirs\Lisp" },
+                LispStartupSuite = new[] { @"D:\Theirs\start.lsp" },
+                FileListWidth = 333,
             };
             File.WriteAllText(path, other.ToJson());
             var mine = new GlobalSettings
@@ -735,6 +739,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 TrustedPaths = @"D:\Mine",
                 PythonPath = @"D:\Mine\python.exe",
                 AlwaysLoadedFiles = new[] { new string('b', 64) + @"|D:\Mine\y.lsp" },
+                AllowRemoteConnections = false,
+                SupportSearchFolders = new[] { @"D:\Mine\Lisp" },
             };
             mine.NoteFileOpened(Path.Combine(_folder.FullPath, "plan.dxf"), DateTime.UtcNow);
             MainViewModel model = Model(mine);
@@ -748,7 +754,12 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(@"D:\Mine\python.exe", dialog.PythonPath);
             Assert.Equal(1, dialog.AlwaysLoadedCount);
             Assert.Single(dialog.Working.RecentFiles);
+            Assert.False(dialog.Working.AllowRemoteConnections);
+            Assert.Equal(new[] { @"D:\Mine\Lisp" }, dialog.Working.SupportSearchFolders.ToArray());
+            Assert.Empty(dialog.Working.LispStartupSuite);
+            Assert.Equal(333, dialog.Working.FileListWidth);
             Assert.Contains("kept", dialog.Notice);
+            Assert.Contains("window layout and panel sizes come from the file", dialog.Notice);
         }
 
         [Fact]
@@ -851,6 +862,106 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.EndSubDialog(true);
 
             Assert.Equal("LL", line.Aliases);
+        }
+
+        [Fact]
+        public void CancelOfCommandAliasesAndKeys_AfterResetToAutoCADDefaults_GivesTheCustomAliasBack()
+        {
+            var settings = new GlobalSettings();
+            settings.SetShortcuts(
+                new[] { new KeyValuePair<string, string>("LQQ", "LINE") },
+                new List<KeyValuePair<string, string>>()
+            );
+            MainViewModel model = Model(settings);
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("User Preferences");
+            Assert.Equal("LQQ", dialog.Shortcuts.Single(r => r.Command == "LINE").Aliases);
+
+            dialog.BeginSubDialog(OptionsSubDialog.CommandAliases);
+            dialog.ResetShortcutsCommand.Execute(null);
+            Assert.DoesNotContain("LQQ", dialog.Shortcuts.Single(r => r.Command == "LINE").Aliases);
+            Assert.NotEqual(string.Empty, dialog.Notice);
+            dialog.EndSubDialog(false);
+
+            Assert.Equal("LQQ", dialog.Shortcuts.Single(r => r.Command == "LINE").Aliases);
+            Assert.Equal(string.Empty, dialog.Notice);
+            Assert.False(dialog.HasErrors);
+            Assert.True(dialog.Apply());
+            Assert.Equal("LINE", model.Settings.Aliases["LQQ"]);
+        }
+
+        [Fact]
+        public void CancelOfSecurityOptions_AfterForget_GivesTheFilesAlwaysLoadedBack()
+        {
+            MainViewModel model = Model(
+                new GlobalSettings { AlwaysLoadedFiles = new[] { new string('a', 64) + @"|D:\x\1.lsp" } }
+            );
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("System");
+
+            dialog.BeginSubDialog(OptionsSubDialog.SecurityOptions);
+            dialog.ForgetAlwaysLoadedCommand.Execute(null);
+            Assert.Equal(0, dialog.AlwaysLoadedCount);
+            Assert.False(dialog.ForgetAlwaysLoadedCommand.CanExecute(null));
+            dialog.EndSubDialog(false);
+
+            Assert.Equal(1, dialog.AlwaysLoadedCount);
+            Assert.True(dialog.ForgetAlwaysLoadedCommand.CanExecute(null));
+            Assert.Equal("Files always loaded: 1", dialog.AlwaysLoadedText);
+        }
+
+        [Fact]
+        public void OkOfADialogAskedForByName_AppliesAndSavesAndClosesOptions_SoOneOkIsEnough()
+        {
+            MainViewModel model = Model();
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Shortcuts");
+            var closed = new List<bool>();
+            dialog.CloseRequested += (s, ok) => closed.Add(ok);
+
+            OptionsSubDialog which = dialog.TakePendingSubDialog();
+            Assert.Equal(OptionsSubDialog.CommandAliases, which);
+            dialog.BeginSubDialog(which);
+            ShortcutRowViewModel line = dialog.Shortcuts.Single(r => r.Command == "LINE");
+            line.Aliases = line.Aliases + ", LLL";
+            dialog.EndSubDialog(true);
+
+            Assert.Equal(new[] { true }, closed.ToArray());
+            Assert.Equal("LINE", model.Settings.Aliases["LLL"]);
+            Assert.Contains("LLL", File.ReadAllText(SettingsFile));
+        }
+
+        [Fact]
+        public void OkOfADialogAskedForByName_StaysInOptions_WhenAValueIsStillRefused()
+        {
+            GlobalSettingsViewModel dialog = Model().CreateGlobalSettings("Security");
+            var closed = new List<bool>();
+            dialog.CloseRequested += (s, ok) => closed.Add(ok);
+            dialog.Row("Appearance", "Pickbox").Value = "abc";
+
+            dialog.BeginSubDialog(dialog.TakePendingSubDialog());
+            dialog.EndSubDialog(true);
+
+            Assert.Empty(closed);
+            Assert.Equal("Put the values in red right first.", dialog.Notice);
+        }
+
+        [Fact]
+        public void OkOfADialogOpenedByItsButtonInsideOptions_OnlyKeepsTheEditsUntilApply()
+        {
+            MainViewModel model = Model();
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("User Preferences");
+            var closed = new List<bool>();
+            dialog.CloseRequested += (s, ok) => closed.Add(ok);
+            Assert.Equal(OptionsSubDialog.None, dialog.TakePendingSubDialog());
+
+            dialog.CommandAliasesCommand.Execute(null);
+            dialog.BeginSubDialog(OptionsSubDialog.CommandAliases);
+            ShortcutRowViewModel line = dialog.Shortcuts.Single(r => r.Command == "LINE");
+            line.Aliases = line.Aliases + ", LLL";
+            dialog.EndSubDialog(true);
+
+            Assert.Empty(closed);
+            Assert.False(model.Settings.Aliases.ContainsKey("LLL"));
+            Assert.True(dialog.Apply());
+            Assert.Equal("LINE", model.Settings.Aliases["LLL"]);
         }
 
         private static void Sta(Action action)

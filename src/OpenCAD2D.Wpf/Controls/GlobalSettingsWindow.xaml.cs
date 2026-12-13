@@ -68,7 +68,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Help: the guide's page on Global settings.</summary>
+        /// <summary>Help: the guide's page on Options.</summary>
         private void OnHelp(object sender, RoutedEventArgs e) => PlotHelp.Open(Guide);
 
         /// <summary>Shows Security Options or Command Aliases and Keys over this window; Cancel of it gives the settings back as it found them.</summary>
