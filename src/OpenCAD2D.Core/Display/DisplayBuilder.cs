@@ -4303,6 +4303,9 @@ namespace OpenCAD2D
                 return;
             }
 
+            // Everything the reference adds to the list is marked as its content, so that the canvas fades it (XDWGFADECTL).
+            int firstOfXref = list.Count;
+
             try
             {
                 string key = block.Name + "|" + content.FullPath;
@@ -4391,6 +4394,7 @@ namespace OpenCAD2D
                 if (clip == null)
                 {
                     builder.DrawReferenced(inner, list, _document.RefEditHiddenInFile(content.FullPath));
+                    MarkXrefItems(list, firstOfXref);
                     return;
                 }
 
@@ -4420,11 +4424,23 @@ namespace OpenCAD2D
                     }
                 }
 
+                MarkXrefItems(list, firstOfXref);
                 DrawClipFrame(frameRing, list, handle, layerName, style);
             }
             finally
             {
                 xrefs.Leave();
+            }
+        }
+
+        /// <summary>Marks the items added to a list from the one given on as the content of an external reference.</summary>
+        private static void MarkXrefItems(DisplayList2 list, int first)
+        {
+            IReadOnlyList<DisplayItem2> items = list.Items;
+
+            for (int i = first; i < items.Count; i++)
+            {
+                items[i].MarkXref();
             }
         }
 

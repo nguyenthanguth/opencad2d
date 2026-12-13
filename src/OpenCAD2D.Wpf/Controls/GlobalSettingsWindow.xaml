@@ -108,10 +108,58 @@
                 </Grid>
             </HierarchicalDataTemplate>
 
+            <!-- The words of a row, with the page mark of a variable the drawing keeps and the chip of a setting OpenCAD2D alone has; muted where the control is grey. -->
+            <DataTemplate x:Key="OptionCaption" DataType="{x:Type local:GlobalSettingRow}">
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" MaxWidth="340" VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                        <Setter Property="Foreground" Value="#6B7480" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <local:IconView
+                        Size="12"
+                        StrokeThickness="1.3"
+                        Stroke="{StaticResource GhTextMuted}"
+                        Data="M3 1.5h7l3 3v10H3zM10 1.5v3h3M5.5 9h5M5.5 11.5h5"
+                        VerticalAlignment="Center"
+                        Margin="5,0,0,0"
+                        ToolTip="Saved in the drawing"
+                        Visibility="{Binding InDrawing, Converter={StaticResource Shown}}"
+                    />
+                    <Border
+                        Background="#1F3A2E"
+                        CornerRadius="3"
+                        Padding="5,0"
+                        Margin="6,0,0,0"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsOwn, Converter={StaticResource Shown}}"
+                    >
+                        <TextBlock Text="OpenCAD2D" FontSize="10" Foreground="#7EE2A8" />
+                    </Border>
+                </WrapPanel>
+            </DataTemplate>
+
             <!-- A row of a group: its value as its kind draws it at the left, as AutoCAD's Options puts its boxes, then its words. -->
             <DataTemplate x:Key="OptionRow" DataType="{x:Type local:GlobalSettingRow}">
-                <StackPanel Margin="0,3,0,0">
-                    <Grid>
+                <StackPanel
+                    Margin="0,3,0,0"
+                    IsEnabled="{Binding IsEnabled}"
+                    ToolTip="{Binding ToolTip}"
+                    ToolTipService.ShowOnDisabled="True"
+                >
+                    <ContentPresenter
+                        Margin="{Binding IndentMargin}"
+                        Content="{Binding}"
+                        ContentTemplate="{StaticResource OptionCaption}"
+                        Visibility="{Binding HasSliderCaption, Converter={StaticResource Shown}}"
+                    />
+                    <Grid Margin="{Binding IndentMargin}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -133,6 +181,15 @@
                                 </Style>
                             </Border.Style>
                             <DockPanel>
+                                <Button
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource Secondary}"
+                                    Margin="6,-2,-4,-2"
+                                    Padding="8,0"
+                                    Content="{Binding InlineButton.Caption}"
+                                    Command="{Binding InlineButton.Command}"
+                                    Visibility="{Binding HasInlineButton, Converter={StaticResource Shown}}"
+                                />
                                 <TextBlock
                                     DockPanel.Dock="Right"
                                     Text="{Binding Unit}"
@@ -143,13 +200,13 @@
                                 <TextBox
                                     Style="{StaticResource GhTextBox}"
                                     Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
-                                    AutomationProperties.Name="{Binding Caption}"
+                                    AutomationProperties.Name="{Binding AutomationName}"
                                 />
                             </DockPanel>
                         </Border>
                         <ComboBox
                             Style="{StaticResource GhComboBox}"
-                            Width="130"
+                            Width="{Binding ChoiceWidth}"
                             ItemsSource="{Binding Options}"
                             SelectedItem="{Binding Value, Mode=TwoWay}"
                             Visibility="{Binding IsChoice, Converter={StaticResource Shown}}"
@@ -212,15 +269,15 @@
                                 ToolTip="A named colour"
                             />
                         </StackPanel>
-                        <TextBlock
+                        <ContentPresenter
                             Grid.Column="1"
-                            Text="{Binding Caption}"
-                            TextWrapping="Wrap"
+                            Content="{Binding}"
+                            ContentTemplate="{StaticResource OptionCaption}"
                             VerticalAlignment="Center"
                             Margin="8,0,0,0"
                         >
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock">
+                            <ContentPresenter.Style>
+                                <Style TargetType="ContentPresenter">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsToggle}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed" />
@@ -231,17 +288,39 @@
                                         <DataTrigger Binding="{Binding IsChecks}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsRadios}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsButton}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsSlider}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
+                            </ContentPresenter.Style>
+                        </ContentPresenter>
+                        <!-- A number with a slider beside its box, as the crosshair size and the fades. -->
+                        <Slider
+                            Grid.Column="1"
+                            Margin="10,0,0,0"
+                            VerticalAlignment="Center"
+                            Minimum="{Binding Minimum}"
+                            Maximum="{Binding Maximum}"
+                            Value="{Binding SliderValue, Mode=TwoWay}"
+                            TickFrequency="1"
+                            IsSnapToTickEnabled="True"
+                            Visibility="{Binding IsSlider, Converter={StaticResource Shown}}"
+                            AutomationProperties.Name="{Binding Label}"
+                        />
                         <CheckBox
                             Grid.ColumnSpan="2"
                             Style="{StaticResource GhCheckBox}"
                             IsChecked="{Binding IsOn, Mode=TwoWay}"
                             Visibility="{Binding IsToggle, Converter={StaticResource Shown}}"
                         >
-                            <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" MaxWidth="340" />
+                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource OptionCaption}" />
                         </CheckBox>
                         <TextBlock
                             Grid.ColumnSpan="2"
@@ -249,7 +328,7 @@
                             TextWrapping="Wrap"
                             Visibility="{Binding IsInfo, Converter={StaticResource Shown}}"
                         >
-                            <Run Text="{Binding Caption, Mode=OneWay}" /><Run Text=": " /><Run
+                            <Run Text="{Binding Caption, Mode=OneWay}" /><Run Text="{Binding InfoSeparator, Mode=OneWay}" /><Run
                                 Foreground="{StaticResource GhText}"
                                 Text="{Binding Value, Mode=OneWay}"
                             />
@@ -273,6 +352,52 @@
                                         IsChecked="{Binding IsOn, Mode=TwoWay}"
                                         Margin="0,2,10,2"
                                         VerticalAlignment="Center"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- Radio buttons, one chosen: a round button with its words, as the security choices are drawn. -->
+                        <ItemsControl
+                            Grid.ColumnSpan="2"
+                            ItemsSource="{Binding Checks}"
+                            Focusable="False"
+                            Visibility="{Binding IsRadios, Converter={StaticResource Shown}}"
+                        >
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:GlobalSettingCheck}">
+                                    <RadioButton
+                                        Style="{StaticResource SecurityRadio}"
+                                        GroupName="{Binding Group}"
+                                        Content="{Binding Name}"
+                                        IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                        Margin="0,2,0,2"
+                                    />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <!-- Buttons that open a dialog, side by side; one OpenCAD2D has no dialog for is grey. -->
+                        <ItemsControl
+                            Grid.ColumnSpan="2"
+                            ItemsSource="{Binding Buttons}"
+                            Focusable="False"
+                            Visibility="{Binding IsButton, Converter={StaticResource Shown}}"
+                        >
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:GlobalSettingButton}">
+                                    <Button
+                                        Style="{StaticResource Secondary}"
+                                        Margin="0,2,8,2"
+                                        Padding="12,3"
+                                        Content="{Binding Caption}"
+                                        Command="{Binding Command}"
+                                        IsEnabled="{Binding IsEnabled}"
+                                        ToolTip="{Binding ToolTip}"
+                                        ToolTipService.ShowOnDisabled="True"
                                     />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -568,7 +693,7 @@
                     </Grid>
                 </ScrollViewer>
 
-                <!-- Plot and Publish: nothing of OpenCAD2D's is on it yet. -->
+                <!-- Plot and Publish. -->
                 <ScrollViewer
                     VerticalScrollBarVisibility="Auto"
                     Focusable="False"
@@ -590,13 +715,6 @@
                             ItemsSource="{Binding Tabs[3].Right}"
                             ItemTemplate="{StaticResource OptionGroup}"
                             Focusable="False"
-                        />
-                        <TextBlock
-                            Grid.ColumnSpan="3"
-                            Foreground="{StaticResource GhTextMuted}"
-                            TextWrapping="Wrap"
-                            Text="No setting of OpenCAD2D's is on this tab yet. The page setup and plot settings are in the Plot dialog (PLOT) and Page Setup Manager (PAGESETUP)."
-                            Visibility="{Binding Tabs[3].HasNoGroups, Converter={StaticResource Shown}}"
                         />
                     </Grid>
                 </ScrollViewer>

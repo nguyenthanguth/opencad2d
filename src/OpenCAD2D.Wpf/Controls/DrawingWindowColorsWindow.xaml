@@ -1,0 +1,299 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.DrawingWindowColorsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Drawing Window Colors"
+    Width="660"
+    Height="580"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/OptionsDialog.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Drawing Window Colors, as AutoCAD 2021's: the context, its interface element and the colour of it, and a sketch of 2D model space in the colours chosen. -->
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        CornerRadius="6"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="6,6,0,0"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock
+                        Text="Drawing Window Colors"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="0,0,6,6"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Secondary}"
+                        Content="Help"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnHelp"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Secondary}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsCancel="True"
+                        Click="OnCancel"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Primary}"
+                        Content="Apply &amp; Close"
+                        Padding="18,5"
+                        MinWidth="75"
+                        IsDefault="True"
+                        Click="OnOk"
+                    />
+                    <TextBlock />
+                </DockPanel>
+            </Border>
+
+            <Grid Margin="16,12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="210" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Context:" Margin="0,0,0,4" />
+                        <Border
+                            Background="{StaticResource GhInput}"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Height="190"
+                        >
+                            <ListBox
+                                ItemsSource="{Binding Contexts}"
+                                SelectedItem="{Binding SelectedContext, Mode=TwoWay}"
+                                ItemContainerStyle="{StaticResource OptionsListItem}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                AutomationProperties.Name="Context"
+                            />
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="Interface element:" Margin="0,0,0,4" />
+                        <Border
+                            Background="{StaticResource GhInput}"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Height="190"
+                        >
+                            <ListBox
+                                ItemsSource="{Binding Elements}"
+                                SelectedItem="{Binding SelectedElement, Mode=TwoWay}"
+                                ItemContainerStyle="{StaticResource OptionsListItem}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                AutomationProperties.Name="Interface element"
+                            />
+                        </Border>
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="Color:" Margin="0,0,0,4" />
+                        <DockPanel IsEnabled="{Binding IsColorEnabled}">
+                            <Border
+                                DockPanel.Dock="Left"
+                                Width="22"
+                                Height="22"
+                                BorderBrush="#5A6270"
+                                BorderThickness="1"
+                                Margin="0,0,6,0"
+                                Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
+                            />
+                            <ComboBox
+                                Style="{StaticResource GhComboBox}"
+                                ItemsSource="{Binding ColorOptions}"
+                                SelectedItem="{Binding ColorName, Mode=TwoWay}"
+                                AutomationProperties.Name="Color"
+                            />
+                        </DockPanel>
+                        <CheckBox
+                            Style="{StaticResource GhCheckBox}"
+                            Margin="0,10,0,10"
+                            IsChecked="{Binding TintForXyz, Mode=OneWay}"
+                            IsEnabled="False"
+                            Content="Tint for X, Y, Z"
+                        />
+                        <Button
+                            Style="{StaticResource Secondary}"
+                            Margin="0,0,0,6"
+                            Padding="12,3"
+                            Content="Restore current element"
+                            Command="{Binding RestoreElementCommand}"
+                        />
+                        <Button
+                            Style="{StaticResource Secondary}"
+                            Margin="0,0,0,6"
+                            Padding="12,3"
+                            Content="Restore current context"
+                            Command="{Binding RestoreContextCommand}"
+                        />
+                        <Button
+                            Style="{StaticResource Secondary}"
+                            Margin="0,0,0,6"
+                            Padding="12,3"
+                            Content="Restore all contexts"
+                            Command="{Binding RestoreAllCommand}"
+                        />
+                        <Button
+                            Style="{StaticResource Secondary}"
+                            Margin="0,0,0,0"
+                            Padding="12,3"
+                            Content="Restore classic colors"
+                            Command="{Binding RestoreClassicCommand}"
+                        />
+                    </StackPanel>
+                </Grid>
+
+                <DockPanel Grid.Row="1" Margin="0,14,0,0">
+                    <TextBlock DockPanel.Dock="Top" Text="Preview:" Margin="0,0,0,4" />
+                    <Border
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        CornerRadius="2"
+                        ClipToBounds="True"
+                    >
+                        <!-- A sketch of 2D model space: a grid, a rectangle and a circle, the line the cursor tracks, the marker of the snap, the crosshairs and their tip. -->
+                        <Viewbox Stretch="Fill">
+                            <Canvas
+                                Width="626"
+                                Height="220"
+                                Background="{Binding PreviewBackground, Converter={StaticResource RgbBrush}}"
+                            >
+                                <Rectangle
+                                    Canvas.Left="30"
+                                    Canvas.Top="14"
+                                    Width="566"
+                                    Height="192"
+                                    Fill="{Binding PreviewPaper, Converter={StaticResource RgbBrush}}"
+                                    Visibility="{Binding ShowsPaper, Converter={StaticResource Shown}}"
+                                />
+                                <Path
+                                    Stroke="#262A31"
+                                    StrokeThickness="1"
+                                    Data="M0 44h626M0 88h626M0 132h626M0 176h626M78 0v220M156 0v220M234 0v220M312 0v220M390 0v220M468 0v220M546 0v220"
+                                />
+                                <Path Stroke="#4A515C" StrokeThickness="1" Data="M0 110h626M312 0v220" />
+                                <Path
+                                    Stroke="{Binding PreviewInk, Converter={StaticResource RgbBrush}}"
+                                    StrokeThickness="1.4"
+                                    Data="M96 168 L232 168 L232 64 L96 64 Z"
+                                />
+                                <Ellipse
+                                    Canvas.Left="134"
+                                    Canvas.Top="86"
+                                    Width="60"
+                                    Height="60"
+                                    Stroke="{Binding PreviewInk, Converter={StaticResource RgbBrush}}"
+                                    StrokeThickness="1.4"
+                                />
+                                <Path
+                                    Stroke="{Binding PreviewAutotrack, Converter={StaticResource RgbBrush}}"
+                                    StrokeThickness="1"
+                                    StrokeDashArray="6 4"
+                                    Data="M232 64 L470 64"
+                                />
+                                <Rectangle
+                                    Canvas.Left="226"
+                                    Canvas.Top="58"
+                                    Width="12"
+                                    Height="12"
+                                    Stroke="{Binding PreviewAutosnap, Converter={StaticResource RgbBrush}}"
+                                    StrokeThickness="2"
+                                />
+                                <Path
+                                    Stroke="{Binding PreviewCrosshair, Converter={StaticResource RgbBrush}}"
+                                    StrokeThickness="1"
+                                    Data="M400 64h140M470 0v220"
+                                />
+                                <Rectangle
+                                    Canvas.Left="465"
+                                    Canvas.Top="59"
+                                    Width="10"
+                                    Height="10"
+                                    Stroke="{Binding PreviewCrosshair, Converter={StaticResource RgbBrush}}"
+                                    StrokeThickness="1"
+                                />
+                                <Border
+                                    Canvas.Left="482"
+                                    Canvas.Top="76"
+                                    Width="118"
+                                    Height="22"
+                                    CornerRadius="2"
+                                    Background="#2E343D"
+                                    BorderBrush="#5A6270"
+                                    BorderThickness="1"
+                                >
+                                    <TextBlock
+                                        Text="Endpoint &lt; 0°"
+                                        Foreground="#E6E9ED"
+                                        FontSize="11"
+                                        Margin="8,3,0,0"
+                                    />
+                                </Border>
+                            </Canvas>
+                        </Viewbox>
+                    </Border>
+                </DockPanel>
+            </Grid>
+        </DockPanel>
+    </Border>
+</Window>

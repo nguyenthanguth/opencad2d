@@ -16,6 +16,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Command Aliases and Keys, of the User Preferences tab: the commands with their aliases and keys.</summary>
         CommandAliases,
+
+        /// <summary>Drawing Window Colors, of the Display tab's Colors... and the Drafting tab's: the colours of the elements of the drawing window.</summary>
+        DrawingWindowColors,
+
+        /// <summary>Plot Style Table Settings, of the Plot and Publish tab: the plot style behaviour and the default table of new drawings.</summary>
+        PlotStyleTableSettings,
     }
 
     /// <summary>
@@ -215,7 +221,51 @@ namespace OpenCAD2D.Wpf
         {
             _subDialogUndo = null;
 
-            if (dialog == OptionsSubDialog.SecurityOptions)
+            if (dialog == OptionsSubDialog.DrawingWindowColors)
+            {
+                int canvas = _working.CanvasBackground;
+                int paper = _working.Paper;
+                int block = _working.BlockEditorBackground;
+                var colours = _working.WindowColors.ToList();
+                WindowColors = new DrawingWindowColorsViewModel(_working, _colorsContext, _colorsElement);
+                _colorsContext = null;
+                _colorsElement = null;
+                _subDialogUndo = () =>
+                {
+                    _working.CanvasBackground = canvas;
+                    _working.Paper = paper;
+                    _working.BlockEditorBackground = block;
+
+                    foreach (string key in GlobalSettings.WindowColorKeys)
+                    {
+                        _working.SetWindowColor(key, null);
+                    }
+
+                    foreach (KeyValuePair<string, int> pair in colours)
+                    {
+                        _working.SetWindowColor(pair.Key, pair.Value);
+                    }
+
+                    RefreshAppearanceRows();
+                };
+            }
+            else if (dialog == OptionsSubDialog.PlotStyleTableSettings)
+            {
+                int policy = AppWhole("PSTYLEPOLICY", 1);
+                string table = _working.DefaultPlotStyleTable;
+                string layer = _working.DefaultLayerPlotStyle;
+                string objects = _working.DefaultObjectPlotStyle;
+                RaisePlotStyleSettings();
+                _subDialogUndo = () =>
+                {
+                    SetApp("PSTYLEPOLICY", policy);
+                    _working.DefaultPlotStyleTable = table;
+                    _working.DefaultLayerPlotStyle = layer;
+                    _working.DefaultObjectPlotStyle = objects;
+                    RaisePlotStyleSettings();
+                };
+            }
+            else if (dialog == OptionsSubDialog.SecurityOptions)
             {
                 int secureLoad = _working.SecureLoad;
                 string trusted = _working.TrustedPaths;
@@ -275,6 +325,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _subDialogUndo = null;
+            RefreshAppearanceRows();
             RaiseErrors();
 
             if (accepted && _subDialogFromName)
@@ -294,8 +345,18 @@ namespace OpenCAD2D.Wpf
         {
             SecurityOptionsCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.SecurityOptions));
             CommandAliasesCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.CommandAliases));
+            MakeDisplayCommands();
             MakeFileCommands();
             MakeProfileCommands();
+        }
+
+        // The rows of Appearance that Drawing Window Colors changes in the settings, read again after it gave them back.
+        private void RefreshAppearanceRows()
+        {
+            foreach (string label in new[] { "Canvas background", "Paper", "Block Editor background" })
+            {
+                Row("Appearance", label)?.Refresh();
+            }
         }
 
         private void RequestSubDialog(OptionsSubDialog dialog)
@@ -326,35 +387,18 @@ namespace OpenCAD2D.Wpf
 
             Tab("Display")
                 .SetGroups(
-                    new[]
-                    {
-                        Group("Window Elements", Row(appearance, "Mode").WithCaption("Color theme")),
-                        Group(
-                            "Drawing window colors",
-                            Row(appearance, "Canvas background").WithCaption("2D model space background"),
-                            Row(appearance, "Paper").WithCaption("Sheet / layout background"),
-                            Row(appearance, "Block Editor background").WithCaption("Block editor background")
-                        ),
-                        Group(
-                            "Crosshair size",
-                            Row(appearance, "Crosshair size").WithCaption("Crosshair size, as a share of the canvas")
-                        ),
-                    },
-                    new[] { Group("Display performance", tinyText.WithCaption("Draw text too small to read, as bars")) }
+                    DisplayLeft(Row(appearance, "Mode").WithCaption("Color theme")),
+                    DisplayRight(tinyText, Row(appearance, "Crosshair size"))
                 );
             Tab("Open and Save")
                 .SetGroups(
-                    new[]
-                    {
-                        Group(
-                            "File Safety Precautions",
-                            Row(save, "Autosave every").WithCaption("Minutes between saves (0 for never)"),
-                            Row(save, "Autosave format")
-                        ),
-                    },
-                    null
+                    OpenAndSaveLeft(
+                        Row(save, "Autosave every").WithCaption("Minutes between saves"),
+                        Row(save, "Autosave format").WithCaption("Automatic save format")
+                    ),
+                    OpenAndSaveRight()
                 );
-            Tab("Plot and Publish").SetGroups(null, null);
+            Tab("Plot and Publish").SetGroups(PlotLeft(), PlotRight());
             Tab("System")
                 .SetGroups(
                     new[]
@@ -371,7 +415,9 @@ namespace OpenCAD2D.Wpf
                 .SetGroups(new[] { Group("Lineweight Settings", Row(appearance, "Show lineweights")) }, null);
             Tab("Drafting")
                 .SetGroups(
-                    new[] { Group("Aperture Size", Row(canvas, "Aperture").WithCaption("Aperture size")) },
+                    DraftingAutoSnap()
+                        .Concat(new[] { Group("Aperture Size", Row(canvas, "Aperture").WithCaption("Aperture size")) })
+                        .ToList(),
                     null
                 );
             Tab("Selection")

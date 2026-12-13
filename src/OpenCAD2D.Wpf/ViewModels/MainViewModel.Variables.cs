@@ -320,6 +320,61 @@ namespace OpenCAD2D.Wpf
                     .Integer("LAYOUTTAB", 0, 1, () => AreSpaceTabsShown ? 1 : 0, v => SetSpaceTabsShown(v != 0))
                     .KeptIn(CadVariableStorage.App)
             );
+            // TOOLTIPS and CURSORSIZE: Options' Show ToolTips and Crosshair size, kept on this machine as AutoCAD keeps them.
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "TOOLTIPS",
+                        0,
+                        1,
+                        () => _settings.ShowToolTips ? 1 : 0,
+                        v => ChangeSettings(s => s.ShowToolTips = v != 0)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Integer(
+                        "CURSORSIZE",
+                        1,
+                        100,
+                        () => (int)Math.Round(_settings.CrosshairPercent),
+                        v => ChangeSettings(s => s.CrosshairPercent = v)
+                    )
+                    .KeptIn(CadVariableStorage.App)
+            );
+
+            // DEFLPLSTYLE and DEFPLSTYLE: the plot styles layer 0 and a new object take in a drawing plotted by named styles.
+            registry.AddVariable(
+                CadSystemVariable
+                    .Text(
+                        "DEFLPLSTYLE",
+                        () => _settings.DefaultLayerPlotStyle,
+                        v =>
+                        {
+                            ChangeSettings(s => s.DefaultLayerPlotStyle = v);
+                            return true;
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .AllowingSpaces()
+                    .WithoutUndo()
+            );
+            registry.AddVariable(
+                CadSystemVariable
+                    .Text(
+                        "DEFPLSTYLE",
+                        () => _settings.DefaultObjectPlotStyle,
+                        v =>
+                        {
+                            ChangeSettings(s => s.DefaultObjectPlotStyle = v);
+                            return true;
+                        }
+                    )
+                    .KeptIn(CadVariableStorage.App)
+                    .AllowingSpaces()
+                    .WithoutUndo()
+            );
             registry.AddVariable(
                 CadSystemVariable
                     .Integer(

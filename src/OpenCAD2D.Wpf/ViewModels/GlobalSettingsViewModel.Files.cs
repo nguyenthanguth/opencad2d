@@ -202,7 +202,7 @@ namespace OpenCAD2D.Wpf
     // work on the node selected.
     public sealed partial class GlobalSettingsViewModel
     {
-        private const string NotAvailable = "Not available in OpenCAD2D yet.";
+        internal const string NotAvailable = "Not available in OpenCAD2D yet.";
 
         private OptionsFileNode _fileSelected;
         private bool _loading;

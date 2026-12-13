@@ -26,6 +26,99 @@ namespace OpenCAD2D.Wpf
             space.IsModel ? (space.IsBlockEditor ? BlockEditorBackground : Background) : Paper;
 
         /// <summary>
+        /// Gets or sets whether a layout shows its paper in the paper colour: true by default. False, the paper has the colour of
+        /// the canvas round it, as AutoCAD's Display paper background off.
+        /// </summary>
+        public bool ShowPaperBackground { get; set; } = true;
+
+        /// <summary>Gets or sets whether a layout draws the shadow of its paper: true by default.</summary>
+        public bool ShowPaperShadow { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets how far the content of external references is faded towards the background, 0 (none, the default) to 0.9:
+        /// AutoCAD's XDWGFADECTL as a share. Every item drawn as part of an external reference is faded, on whatever layer it is,
+        /// the reference's layer 0 content (drawn on the INSERT's layer) included.
+        /// </summary>
+        public double XrefFade { get; set; }
+
+        /// <summary>Gets or sets whether a layout draws its printable area as a dashed rectangle inside the paper: false by default, as the pictures a plot or an export draws have none.</summary>
+        public bool ShowPrintableArea { get; set; }
+
+        /// <summary>
+        /// Gets or sets the colours the drawer chose for the elements of the drawing window, by the keys of
+        /// <see cref="GlobalSettings.WindowColorKeys"/>, each as 0xRRGGBB; null, the default, draws every element as it always
+        /// was. The colour round the paper of a layout is read from it here; the crosshairs, the tracking vector and the
+        /// autosnap marker are drawn by the canvas that reads them (<see cref="WindowColorOf"/>).
+        /// </summary>
+        public IReadOnlyDictionary<string, int> WindowColors { get; set; }
+
+        /// <summary>The colour of the crosshairs on a background where the drawer chose none: light on a dark one, dark on a light one.</summary>
+        /// <param name="background">The background as 0xRRGGBB.</param>
+        /// <returns>The colour as 0xRRGGBB.</returns>
+        public static int AutomaticCrosshair(int background)
+        {
+            double luminance =
+                (
+                    0.2126 * ((background >> 16) & 0xFF)
+                    + 0.7152 * ((background >> 8) & 0xFF)
+                    + 0.0722 * (background & 0xFF)
+                ) / 255.0;
+            return luminance < 0.5 ? 0xE6E9ED : 0x1A1A1A;
+        }
+
+        /// <summary>
+        /// The colour the drawer chose for the crosshairs, the tracking vector or the autosnap marker of a space.
+        /// </summary>
+        /// <param name="space">The space shown.</param>
+        /// <param name="element">crosshairs, autotrack or autosnap.</param>
+        /// <returns>The colour as 0xRRGGBB; null where none was chosen.</returns>
+        internal int? WindowColorOf(CadSpace space, string element)
+        {
+            string prefix =
+                space == null || (space.IsModel && !space.IsBlockEditor) ? "model"
+                : space.IsBlockEditor ? "block"
+                : "layout";
+            return WindowColors != null && WindowColors.TryGetValue(prefix + "." + element, out int rgb)
+                ? rgb
+                : (int?)null;
+        }
+
+        /// <summary>
+        /// The options a space is drawn with: these, or for a layout a copy with the colour the drawer chose for the area round the
+        /// paper in place of the canvas's, and the paper left out where Display paper background is off.
+        /// </summary>
+        /// <param name="space">The space shown.</param>
+        /// <returns>The options.</returns>
+        internal CanvasOptions ForSpace(CadSpace space)
+        {
+            if (space == null || space.IsModel)
+            {
+                return this;
+            }
+
+            bool ground = WindowColors != null && WindowColors.ContainsKey(GlobalSettings.LayoutUniform);
+
+            if (!ground && ShowPaperBackground)
+            {
+                return this;
+            }
+
+            var copy = (CanvasOptions)MemberwiseClone();
+
+            if (ground)
+            {
+                copy.Background = WindowColors[GlobalSettings.LayoutUniform];
+            }
+
+            if (!ShowPaperBackground)
+            {
+                copy.Paper = copy.Background;
+            }
+
+            return copy;
+        }
+
+        /// <summary>
         /// Gets or sets the id mode: where given, every item is drawn in the flat colour this returns for it (0xRRGGBB, 0 being
         /// the ground; a negative number draws nothing), with no antialiasing, no tint, no clip shade and no paper, picture or frame, so that each pixel holds the
         /// id of the item on top of it exactly (<see cref="CadRender.DrawLabels"/>); null, the default, draws the picture.
@@ -1484,7 +1577,7 @@ namespace OpenCAD2D.Wpf
 
             fill.Color = Color(options.Background, 255);
             canvas.DrawPaint(fill);
-            DrawPaper(canvas, paper, m, options);
+            DrawPaper(canvas, paper, m, options, DisplayBox.Empty);
         }
 
         private void BlankViewport(
@@ -2754,7 +2847,13 @@ namespace OpenCAD2D.Wpf
 
             if (!space.IsModel && options.IdOf == null)
             {
-                DrawPaper(canvas, space.PaperBounds, m, options);
+                DrawPaper(
+                    canvas,
+                    space.PaperBounds,
+                    m,
+                    options,
+                    options.ShowPrintableArea ? space.PrintableBounds : DisplayBox.Empty
+                );
             }
 
             HashSet<string> selected = selection == null ? null : HandleSet(selection);
@@ -2867,7 +2966,13 @@ namespace OpenCAD2D.Wpf
             return Math.Abs(m.B) <= eps && Math.Abs(m.C) <= eps;
         }
 
-        private void DrawPaper(SKCanvas canvas, DisplayBox sheet, Affine2 m, CanvasOptions options)
+        private void DrawPaper(
+            SKCanvas canvas,
+            DisplayBox sheet,
+            Affine2 m,
+            CanvasOptions options,
+            DisplayBox printable
+        )
         {
             if (sheet.IsEmpty)
             {
@@ -2878,9 +2983,12 @@ namespace OpenCAD2D.Wpf
             {
                 SKRect rect = ScreenRect(sheet, m);
 
-                using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                if (options.ShowPaperShadow)
                 {
-                    canvas.DrawRect(rect.Left + 4f, rect.Top + 4f, rect.Width, rect.Height, shadow);
+                    using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                    {
+                        canvas.DrawRect(rect.Left + 4f, rect.Top + 4f, rect.Width, rect.Height, shadow);
+                    }
                 }
 
                 using (var paper = new SKPaint { Color = Color(options.Paper, 255) })
@@ -2888,20 +2996,70 @@ namespace OpenCAD2D.Wpf
                     canvas.DrawRect(rect, paper);
                 }
 
+                DrawPrintableArea(canvas, sheet, m, options, printable);
                 return;
             }
 
             double[][] ring = { Frame(sheet) };
             var shifted = new Affine2(m.A, m.B, m.C, m.D, m.E + 4.0, m.F + 4.0);
 
-            using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+            if (options.ShowPaperShadow)
             {
-                canvas.DrawPath(RingsPath(ring, shifted), shadow);
+                using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                {
+                    canvas.DrawPath(RingsPath(ring, shifted), shadow);
+                }
             }
 
             using (var paper = new SKPaint { Color = Color(options.Paper, 255), IsAntialias = true })
             {
                 canvas.DrawPath(RingsPath(ring, m), paper);
+            }
+
+            DrawPrintableArea(canvas, sheet, m, options, printable);
+        }
+
+        private static bool SameBox(DisplayBox a, DisplayBox b)
+        {
+            double tolerance = 1e-9 * Math.Max(1.0, Math.Max(a.MaxX - a.MinX, a.MaxY - a.MinY));
+            return Math.Abs(a.MinX - b.MinX) <= tolerance
+                && Math.Abs(a.MinY - b.MinY) <= tolerance
+                && Math.Abs(a.MaxX - b.MaxX) <= tolerance
+                && Math.Abs(a.MaxY - b.MaxY) <= tolerance;
+        }
+
+        // The printable area of a layout, a dashed line in the colour that shows on the paper; none where it is the whole sheet.
+        private void DrawPrintableArea(
+            SKCanvas canvas,
+            DisplayBox sheet,
+            Affine2 m,
+            CanvasOptions options,
+            DisplayBox printable
+        )
+        {
+            if (printable.IsEmpty || SameBox(printable, sheet))
+            {
+                return;
+            }
+
+            double[][] ring = { Frame(printable) };
+
+            using (var dashes = SKPathEffect.CreateDash(new[] { 4f, 3f }, 0f))
+            using (
+                var line = new SKPaint
+                {
+                    Color = Color(
+                        CanvasOptions.AutomaticCrosshair(options.Paper) == 0x1A1A1A ? 0x7A7A7A : 0xB8C0CC,
+                        255
+                    ),
+                    IsStroke = true,
+                    StrokeWidth = 1f,
+                    IsAntialias = true,
+                    PathEffect = dashes,
+                }
+            )
+            {
+                canvas.DrawPath(RingsPath(ring, m), line);
             }
         }
 
@@ -3195,6 +3353,11 @@ namespace OpenCAD2D.Wpf
             )
             {
                 fade = 1.0 - (1.0 - fade) * (1.0 - _lockedLayerFade);
+            }
+
+            if (options.XrefFade > 0.0 && item != null && item.IsXref)
+            {
+                fade = 1.0 - (1.0 - fade) * (1.0 - options.XrefFade);
             }
 
             return fade;

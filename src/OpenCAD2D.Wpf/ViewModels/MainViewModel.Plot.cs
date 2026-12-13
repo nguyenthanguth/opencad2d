@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper;
 
 namespace OpenCAD2D.Wpf
@@ -59,6 +60,7 @@ namespace OpenCAD2D.Wpf
             }
 
             var dialog = new PlotDialogViewModel(document, e.Plot, isPageSetup, Printers(), _settings.CustomPixelSizes);
+            UsePlotDefaults(dialog, e.Plot.Settings, sender as CadCommandSession);
 
             // A size of an image made with Custom… is kept in the settings file, as AutoCAD keeps it in the device's PC3.
             dialog.CustomSizeMade += (s, size) =>
@@ -114,7 +116,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            string path = AskPlotFile?.Invoke(dialog.SuggestedFolder, dialog.SuggestedFileName);
+            string path = AskPlotFile?.Invoke(PlotFolder(dialog), dialog.SuggestedFileName);
 
             if (path != null)
             {
@@ -134,7 +136,10 @@ namespace OpenCAD2D.Wpf
 
             CadPlotJob job = e.Plot;
             var dialog = new PlotDialogViewModel(document, job, false, Printers());
-            var preview = new PlotPreviewViewModel(document, job.Space, dialog.Settings, job.Display);
+            var preview = new PlotPreviewViewModel(document, job.Space, dialog.Settings, job.Display)
+            {
+                GroundRgb = PlotPreviewGround(),
+            };
             e.Handled = true;
 
             if (preview.Page.IsEmpty)
@@ -152,7 +157,7 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                string path = AskPlotFile?.Invoke(dialog.SuggestedFolder, dialog.SuggestedFileName);
+                string path = AskPlotFile?.Invoke(PlotFolder(dialog), dialog.SuggestedFileName);
 
                 if (path != null)
                 {
@@ -336,8 +341,85 @@ namespace OpenCAD2D.Wpf
             ShowPageSetupManager(manager);
         }
 
+        /// <summary>
+        /// The folder a plot to a file is offered in: Options' "Default location for plot to file operations" where it names a
+        /// folder that exists, else the drawing's own.
+        /// </summary>
+        private string PlotFolder(PlotDialogViewModel dialog) =>
+            !string.IsNullOrWhiteSpace(_settings.PlotToFileFolder)
+            && System.IO.Directory.Exists(_settings.PlotToFileFolder)
+                ? _settings.PlotToFileFolder
+                : dialog.SuggestedFolder;
+
+        /// <summary>
+        /// The plot defaults of Options' Plot and Publish tab: a layout that was never given a plotter opens the dialog on the
+        /// default output device where Use as default output device is on and this computer has it, and a printer chosen takes
+        /// the device's own paper where PAPERUPDATE is 1.
+        /// </summary>
+        private void UsePlotDefaults(PlotDialogViewModel dialog, CadPlotSettings layout, CadCommandSession session)
+        {
+            dialog.PreviewGround = PlotPreviewGround();
+            dialog.UsesDevicePaper =
+                session != null
+                && session.Remembered.TryGetValue(CadCommands.PaperUpdateKey, out double update)
+                && update != 0.0;
+
+            if (_settings.UseDefaultPlotDevice && layout != null && layout.HasNoneDevice)
+            {
+                PlotDeviceRow device = dialog.Devices.FirstOrDefault(d =>
+                    d.IsEnabled
+                    && string.Equals(d.Name, _settings.DefaultPlotDevice, StringComparison.OrdinalIgnoreCase)
+                );
+
+                if (device != null)
+                {
+                    dialog.Device = device;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Plot Stamp Settings... of Options: the Plot Stamp dialog over the stamp the drawing shown plots with, as the Plot dialog's
+        /// button shows it; on OK the stamp takes what the dialog set.
+        /// </summary>
+        /// <param name="show">How the dialog is shown: true when OK was pressed.</param>
+        /// <returns>True where OK was pressed.</returns>
+        internal bool EditPlotStampSettings(Func<PlotStampViewModel, bool> show)
+        {
+            CadPlotStamp stamp = _current?.Session?.PlotStamp ?? _plotStamp;
+            CadPlotStamp edited = stamp.Clone();
+
+            if (show == null || !show(new PlotStampViewModel(edited)))
+            {
+                return false;
+            }
+
+            stamp.CopyFrom(edited);
+            return true;
+        }
+
+        // The colour the drawer chose for behind the sheet of a plot preview; null for the preview's own grey.
+        private int? PlotPreviewGround() =>
+            _settings.TryGetWindowColor(GlobalSettings.PreviewUniform, out int rgb) ? rgb : (int?)null;
+
+        /// <summary>Gets the names of the plotters Options' Default output device lists: the presenter's own writers, then the printers of Windows unless they are hidden.</summary>
+        internal IReadOnlyList<string> PlotDeviceNames() =>
+            new[] { CadPlotSettings.PdfDevice, CadPlotSettings.PngDevice, CadPlotSettings.JpgDevice }
+                .Concat(
+                    (Printers() ?? Array.Empty<IPlotPrinter>())
+                        .Select(p => p.Name)
+                        .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(n => n, StringComparer.Ordinal)
+                )
+                .ToList();
+
         private IEnumerable<IPlotPrinter> Printers()
         {
+            if (_settings.HideSystemPrinters)
+            {
+                return null;
+            }
+
             try
             {
                 return WindowsPrinters?.Invoke();

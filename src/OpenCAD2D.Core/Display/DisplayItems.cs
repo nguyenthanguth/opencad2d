@@ -139,6 +139,9 @@ namespace OpenCAD2D
         public bool IsHatchFill;
         public DisplaySnapMeta SnapMeta;
 
+        /// <summary>Whether the item is drawn as part of an external reference's content, whatever layer it is on.</summary>
+        public bool IsXref;
+
         /// <summary>
         /// The four flags a <see cref="DisplayPolyline2"/> has (closed, sampled and which corner of its box each end of a
         /// chain of two is at), kept here and not in the chain, which they made 8 bytes larger in each of the 780 000 chains of
@@ -203,6 +206,7 @@ namespace OpenCAD2D
                         IsNotPlotted = IsNotPlotted,
                         IsHatchFill = IsHatchFill,
                         SnapMeta = SnapMeta,
+                        IsXref = IsXref,
                         Chain = chain,
                         _chains = all,
                     };
@@ -215,7 +219,60 @@ namespace OpenCAD2D
 
         /// <summary>A shared look of the same style, layer and chain flags clipped by <paramref name="clip"/>.</summary>
         public DisplayLook WithClip(DisplayClipRegion clip) =>
-            new DisplayLook(Style, Layer) { BlockClip = clip, Chain = Chain };
+            new DisplayLook(Style, Layer)
+            {
+                BlockClip = clip,
+                Chain = Chain,
+                IsXref = IsXref,
+            };
+
+        // The look of the same style, layer and state that marks an item as drawn from an external reference, made once.
+        private DisplayLook _xref;
+
+        /// <summary>
+        /// The look of the same style and layer, and the same state, of an item drawn as part of an external reference: this look
+        /// where it is one already, one shared by every item of this look where this look is shared, and this look changed where
+        /// one item holds it alone.
+        /// </summary>
+        public DisplayLook WithXref()
+        {
+            if (IsXref)
+            {
+                return this;
+            }
+
+            if (IsOwned)
+            {
+                IsXref = true;
+                return this;
+            }
+
+            DisplayLook found = Volatile.Read(ref _xref);
+
+            if (found != null)
+            {
+                return found;
+            }
+
+            lock (ChainLock)
+            {
+                return _xref
+                    ?? (
+                        _xref = new DisplayLook(Style, Layer)
+                        {
+                            BlockClip = BlockClip,
+                            PdfClipFrame = PdfClipFrame,
+                            IsFrameInside = IsFrameInside,
+                            IsClipFrame = IsClipFrame,
+                            IsNotPlotted = IsNotPlotted,
+                            IsHatchFill = IsHatchFill,
+                            SnapMeta = SnapMeta,
+                            Chain = Chain,
+                            IsXref = true,
+                        }
+                    );
+            }
+        }
 
         /// <summary>A look of the same style and layer, and the same state, that one item may change.</summary>
         public DisplayLook Owned() =>
@@ -229,6 +286,7 @@ namespace OpenCAD2D
                 IsNotPlotted = IsNotPlotted,
                 IsHatchFill = IsHatchFill,
                 SnapMeta = SnapMeta,
+                IsXref = IsXref,
                 Chain = Chain,
             };
     }
@@ -268,6 +326,12 @@ namespace OpenCAD2D
 
         /// <summary>Gets the layer the item is drawn on.</summary>
         public string Layer => _look.Layer;
+
+        /// <summary>Gets whether the item is drawn as part of an external reference's content, on any layer.</summary>
+        internal bool IsXref => _look.IsXref;
+
+        /// <summary>Marks the item as drawn as part of an external reference's content.</summary>
+        internal void MarkXref() => _look = _look.WithXref();
 
         /// <summary>Gets the box that holds the item.</summary>
         public abstract DisplayBox Bounds { get; }

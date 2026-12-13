@@ -42,12 +42,12 @@ grey, never hidden, with the tooltip "Not available in OpenCAD2D yet."
 | Tab | Holds today |
 |---|---|
 | Files | the tree of search paths, file names and file locations: Support File Search Path (the hatch pattern and linetype folders you add), Font File Search Path, the read-only Working Support File Search Path (yours, then the default folders beside the dll), Trusted Locations, Alternate Font File (FONTALT), Font Mapping File (FONTMAP), Plot Style Table Search Path, Automatic Save File Location (SAVEFILEPATH), Template Settings (the template folder, the default template for QNEW), Drawing Save Location, Python (the executable, the Startup Suite and the Pythons folder, read-only except the executable) and the read-only Plugins folder; the nodes of AutoCAD's tree that OpenCAD2D does not use are listed grey |
-| Display | the colour theme (Dark; Light comes later), the colours of the canvas, the paper and the Block Editor, the crosshair size, draw text too small to read |
-| Open and Save | the autosave interval and its format |
-| Plot and Publish | nothing of OpenCAD2D's yet |
+| Display | AutoCAD's Display tab (see [The Display tab](#the-display-tab)): the colour theme, tool tips, **Colors…** (Drawing Window Colors), the layout elements, the display resolution and performance, the crosshair size, the fades, draw text too small to read |
+| Open and Save | AutoCAD's Open and Save tab (see [The Open and Save tab](#the-open-and-save-tab)): the type a new drawing is saved as, the automatic save and its format, the backup copy, the recent files, the title, the external references |
+| Plot and Publish | AutoCAD's Plot and Publish tab (see [The Plot and Publish tab](#the-plot-and-publish-tab)): the default output device, where a plot to a file starts, background plotting, the paper, the OLE quality, the plot offset, **Plot Stamp Settings…** and **Plot Style Table Settings…** |
 | System | the hidden messages (Esc in the MTEXT editor with changes, the Missing Fonts dialog) and **Security Options…** |
 | User Preferences | show lineweights and **Command Aliases and Keys…** |
-| Drafting | the aperture size |
+| Drafting | the aperture size, and **Colors…** of the AutoSnap settings (Drawing Window Colors on the 2d Autosnap marker) |
 | Selection | the pickbox size, press and drag to select a window, the selection effect colour, the grip colour and size, the selection preview |
 | Profiles | the one profile, `<<Unnamed Profile>>`, and Export…, Import…, Reset; Set Current, Add to List…, Rename… and Delete are grey |
 | OpenCAD2D | the settings with no twin in AutoCAD: the interface font, colour 7 on a dark background, the table indicator, the grid at start, the wheel zoom and its direction, whether other programs may connect, the decimals and separators of the numbers shown, F3 toggling the snaps, the command history kept, and the font substitutions |
@@ -82,6 +82,76 @@ the Settings tab's Security and Shortcuts buttons), applies and saves the settin
 enough, as it was before the tabs; opened by its button inside Options, OK only keeps the changes until Apply or OK of Options.
 In a screenshot `--dialog settings:Security` draws the System tab of Options (no dialog is opened over it), `--dialog
 settings-security` draws the Security Options dialog itself, and `--dialog command-aliases` draws Command Aliases and Keys.
+
+### The Display tab
+
+Two columns of groups, as AutoCAD's. A control AutoCAD has that OpenCAD2D does not do is grey: scroll bars, large buttons, ribbon
+icon size, the seconds of the tool tips, extended and rollover tool tips, file tabs, **Fonts…**, the rendered object smoothness and
+contour lines, raster and OLE pan and zoom, true silhouettes. A variable of the drawing shown (the page mark of AutoCAD's Options)
+shows that drawing's value and is set in it by Apply, not before, and is grey with no drawing open.
+
+| Group | Controls |
+|---|---|
+| Window Elements | **Color theme** (Dark), **Show ToolTips** (TOOLTIPS; off, no tool tip opens), **Show shortcut keys in ToolTips** (off, the tip of a status bar button reads "Display grid (GRIDMODE)", not "Display grid (GRIDMODE, F7)"), **Colors…** |
+| Layout elements | Display Layout and Model tabs (LAYOUTTAB), **Display printable area** (a dashed line inside the paper), **Display paper background**, **Display paper shadow**, Show Page Setup Manager for new layouts, **Create viewport in new layouts** (LAYOUTCREATEVIEWPORT: `LAYOUT New` also makes a viewport over the layout's printable area; on by default, as AutoCAD's) |
+| Display resolution | Arc and circle smoothness (VIEWRES's circle zoom percent, 1 to 20 000, 100 here), Segments in a polyline curve (SPLINESEGS) |
+| Display performance | Highlight raster image frame only (IMAGEHLT), Apply solid fill (FILLMODE), Show text boundary frame only (QTEXTMODE), and OpenCAD2D's draw text too small to read as bars |
+| Crosshair size | 1 to 100 per cent, a box and a slider (CURSORSIZE) |
+| Fade control | **Xref display** (XDWGFADECTL, 0 to 90; an external reference is drawn that far towards the background, all of its content, the layer 0 content that takes the INSERT's layer included; it starts at 50, AutoCAD 2021's value, and a negative value keeps the fade off) and In-place edit and annotative representations (XFADECTL) |
+
+**Drawing Window Colors** (Colors… of the Display tab, and Colors… of the AutoSnap settings on Drafting, which opens it on the 2d
+Autosnap marker) is AutoCAD's dialog: a **Context** (2D model space, Sheet / layout, 3D parallel projection and 3D perspective
+projection, grey, Block editor, Command line and Plot preview), an **Interface element** of it, its **Color** (Black, Red, Yellow,
+Green, Cyan, Blue, Magenta, White, **Select Color…**), the greyed Tint for X, Y, Z, the four Restore buttons and a preview sketch of
+2D model space in the colours chosen. What it changes:
+
+| Context | Element | Setting |
+|---|---|---|
+| 2D model space | Uniform background | the canvas background (`canvasBackground`) |
+| Sheet / layout | Paper background; Uniform background | the paper (`paper`); the area round the paper, which follows the canvas background until a colour is chosen |
+| Block editor | Uniform background | the Block Editor's background (`blockEditorBackground`) |
+| Plot preview | Uniform background | the ground behind the sheet of a plot preview, #5B6573 until a colour is chosen |
+| the three drawing contexts | Crosshairs, Autotrack vector, 2d Autosnap marker | a colour for each, kept in `options` › `windowColors`; none chosen, they are drawn as they always were (light on a dark background, dark on a light one; the markers yellow on a dark background) |
+
+Every other element of AutoCAD's lists (the grid lines, the dynamic dimension lines, the drafting tool tip, the control vertices
+hull, the light and camera glyphs, and all of the command line) is listed grey. **Restore current element** and **Restore current
+context** and **Restore all contexts** give the defaults of the settings above (nothing chosen for the crosshairs, the markers and the
+layout's ground); **Restore classic colors** is a black 2D model space and a white sheet of paper with the other colours as they
+always were, leaving the Block Editor's background and the plot preview's ground alone. **Apply & Close** keeps the colours until
+Apply or OK of Options takes them; **Cancel** gives back everything the dialog changed. In a screenshot `--dialog window-colors`
+draws the dialog, and `--dialog window-colors:Sheet / layout` opens it on another context.
+
+### The Open and Save tab
+
+| Group | Controls |
+|---|---|
+| File Save | **Save as**: the type Save As offers a drawing with no file yet (AutoCAD 2018 Drawing (*.dwg) by default; the other DWG and DXF types of Save As; a drawing that has a file is offered its own type); Maintain visual fidelity, Maintain drawing size compatibility, Thumbnail Preview Settings… and Incremental save percentage are grey |
+| File Safety Precautions | **Automatic save** (the minutes being above 0; unticked, 0, and ticked again the last minutes), **Minutes between saves** (SAVETIME), OpenCAD2D's **Automatic save format** (DXF or DWG), **Create backup copy with each save** (ISAVEBAK); full-time CRC, the log file, the temporary file extension and the digital signatures are grey |
+| File Open | **Number of recently-used files** (0 to 9: the start screen's list, and how many the settings keep unless the menu's is larger), **Display full path in title** (the title bar names the path of a drawing that has a file) |
+| Application Menu | **Number of recently-used files** (0 to 50: the Recent Documents of the application menu; pinned files are listed besides) |
+| External References (Xrefs) | **Demand load Xrefs** (XLOADCTL: Disabled, Enabled, Enabled with copy), Retain changes to Xref layers (VISRETAIN) and Allow other users to Refedit current drawing (XEDIT) of the drawing shown |
+| ObjectARX Applications | all grey |
+
+### The Plot and Publish tab
+
+| Group | Controls |
+|---|---|
+| Default plot settings for new drawings | **Use as default output device** and its list (OpenCAD2D PDF, PNG, JPG, and the printers of Windows unless hidden): a layout that was never given a plotter opens the Plot dialog on it where this computer has it; **Use last successful plot settings** leaves it on the PDF writer. Add or Configure Plotters… is grey |
+| Plot to file | **Default location for plot to file operations**: the folder Browse for Plot File starts in, where it exists, else the drawing's |
+| Background processing options | Plotting and Publishing, the two bits of BACKGROUNDPLOT |
+| Plot and publish log file, Auto publish | grey |
+| General plot options | **When changing the plot device** (PAPERUPDATE: keep the layout paper size if the printer has it, or take the printer's first sheet), **OLE plot quality** (OLEQUALITY), **Hide system printers** (the Plot dialog lists the OpenCAD2D writers alone), OpenCAD2D's **Plot transparency override**; the spool alert and the OLE application are grey |
+| Specify plot offset relative to | Printable area or Edge of paper (PLOTOFFSET) |
+| (buttons) | **Plot Stamp Settings…** (the Plot Stamp dialog over the stamp the drawing shown plots with) and **Plot Style Table Settings…** |
+
+**Plot Style Table Settings** is AutoCAD's dialog: **Use color dependent plot styles** or **Use named plot styles** (PSTYLEPOLICY; a
+drawing started with no template, by NEW's Open with no Template or by QNEW where no template is set, is a colour-dependent drawing
+or a named-styles one accordingly), the **Default plot style table** (None, or the .ctb or .stb tables of the plot styles folder for
+the behaviour chosen; the layouts of such a drawing plot with it where the folder has it), the **default plot style for layer 0** and
+**for objects** (DEFLPLSTYLE and DEFPLSTYLE, enabled with named styles; kept, and not yet given to a new drawing's layer 0 and
+objects), and **Add or Edit Plot Style Tables…**, which opens the Plot Styles folder (STYLESMANAGER). OK keeps the choices until Apply
+or OK of Options takes them; Cancel gives them back. A drawing started from a template keeps the template's own plot styles. In a
+screenshot `--dialog plot-style-table` draws it.
 
 ### The categories
 
@@ -1392,7 +1462,7 @@ and LISP registry are kept in a folder of the run under the temporary folder. Th
 The dialogs are `save-changes`; `mtext-unsaved` (Multiline Text - Unsaved Changes); `options` or `settings:Selection` (Options on a tab; an old category name opens its tab); `plugins` (Load/Unload Applications),
 `plugin-untrusted` and `plugin-settings` (Plugin Settings of the first plugin or Python tool `--plugin` loads that declares
 settings; exit 2 with `--dialog plugin-settings: needs --plugin of a plugin or a Python tool that declares settings.` where it
-has none); `secureload` (the load warning), `writable-folder`, `settings-security` (Security Options) and `command-aliases` (Command Aliases and
+has none); `secureload` (the load warning), `writable-folder`, `settings-security` (Security Options), `window-colors` (Drawing Window Colors, `window-colors:Block editor` on a context), `plot-style-table` (Plot Style Table Settings) and `command-aliases` (Command Aliases and
 Keys); `color`, `truecolor` and `truecolor-rgb` (Select Color on index 30);
 `dsettings[:Tab]`; the menus `osnap-menu`, `snap-menu` (after `--run "LINE"`), `canvas-menu` (the canvas's right-click menu, after `--run "SELECTALL"` the Edit menu, after `--run "LINE;0,0;100,0"` the Command menu), `drawings-menu` and `scale-menu` (the status bar's scale list); `missing-shx` and
 `missing-shx-replace`; `ptype`; `linetype`, `linetype-load`, `select-linetype`, `hatch`, `hatch-gradient`, `hatch-user`,

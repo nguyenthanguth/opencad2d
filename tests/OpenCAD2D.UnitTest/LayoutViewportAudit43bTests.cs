@@ -55,6 +55,7 @@ namespace OpenCAD2D.UnitTest
             string vp1 = l1Vps[0].Handle;
             string vp2 = l1Vps[1].Handle;
 
+            Run(session, "SETVAR", "LAYOUTCREATEVIEWPORT", "0"); // LAYOUTCREATEVIEWPORT 1 gives a new layout a viewport of its own; this test adds its viewport itself, on an empty layout.
             Run(session, "LAYOUT", "N", "Zeta");
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "Zeta");
             Run(session, "MV", P(10, 10), P(110, 90));

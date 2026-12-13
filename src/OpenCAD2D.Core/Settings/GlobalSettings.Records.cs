@@ -613,7 +613,7 @@ namespace OpenCAD2D
                 .OrderByDescending(f => f.Opened)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(f => f.Path, StringComparer.Ordinal)
-                .Take(RecentFilesShown);
+                .Take(RecentFilesKept);
             _recent = pinned.Concat(others).ToList();
         }
 

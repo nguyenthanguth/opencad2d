@@ -293,6 +293,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = TwoViewports(out CadCommandSession session, out string first, out string second);
             // Add a second layout with its own viewport to verify All affects viewports across all layouts.
+            Run(session, "SETVAR", "LAYOUTCREATEVIEWPORT", "0"); // LAYOUTCREATEVIEWPORT 1 gives a new layout a viewport of its own; this test adds its viewport itself, on an empty layout.
             Run(session, "LAYOUT", "N", "Layout2");
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout2");
             Run(session, "MV", P(10, 10), P(100, 100));

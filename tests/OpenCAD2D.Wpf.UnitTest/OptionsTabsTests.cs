@@ -134,9 +134,6 @@ namespace OpenCAD2D.Wpf.UnitTest
         private static readonly string[][] TheRows =
         {
             new[] { "Appearance", "Mode" },
-            new[] { "Appearance", "Canvas background" },
-            new[] { "Appearance", "Paper" },
-            new[] { "Appearance", "Block Editor background" },
             new[] { "Appearance", "Visible lines on dark" },
             new[] { "Appearance", "Selected objects" },
             new[] { "Appearance", "Grip" },
@@ -210,6 +207,9 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Dynamic input at the cursor (DYN, F12)",
                 "Zoom about the cursor",
                 "Middle double-click",
+                "Canvas background",
+                "Paper",
+                "Block Editor background",
                 "Command line",
                 "Unit",
                 "Format",
@@ -241,9 +241,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         {
             var typed = new Dictionary<string, string>
             {
-                ["Canvas background"] = "#112233",
-                ["Paper"] = "#EEEEEE",
-                ["Block Editor background"] = "#101010",
+                ["Mode"] = "Dark",
                 ["Visible lines on dark"] = "#DDDDDD",
                 ["Selected objects"] = "#00FF00",
                 ["Grip"] = "#FF0000",

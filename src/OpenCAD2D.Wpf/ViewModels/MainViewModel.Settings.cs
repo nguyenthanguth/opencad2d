@@ -269,11 +269,13 @@ namespace OpenCAD2D.Wpf
             "INSUNITSDEFSOURCE",
             "INSUNITSDEFTARGET",
             "LAYLOCKFADECTL",
+            "LAYOUTCREATEVIEWPORT",
             "LISPINIT",
             "MATCHMODE",
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
             "OLEQUALITY",
+            "PAPERUPDATE",
             "PARAMETERCOPYMODE",
             "PDFOSNAP",
             "PDFSHX",
@@ -300,6 +302,7 @@ namespace OpenCAD2D.Wpf
             "SHOWPAGESETUPFORNEWLAYOUTS",
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
+            "XDWGFADECTL",
             "XFADECTL",
             "XLOADCTL",
             "XREFTYPE",
@@ -573,6 +576,12 @@ namespace OpenCAD2D.Wpf
                 file.Document.PlotStyleFolder = PlotStyleFolder;
             }
 
+            foreach (StatusToggleViewModel toggle in Toggles)
+            {
+                toggle.ShowShortcutKeys = _settings.ShowShortcutKeysInToolTips;
+            }
+
+            Raise(nameof(Title));
             SetCursor(0.0, 0.0);
             RebuildRecent();
 
