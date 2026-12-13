@@ -417,6 +417,52 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ConvertToStaticBlock_OfAPlainBlockReference_KeepsTheBlocksAttributeFlagCommentsAndExtendedData()
+        {
+            CadCommandSession session = Door(out CadDocument document);
+            DxfBlockTableRecord plain = document.Database.BlockTable["PLAIN"];
+            plain.AppendEntity(
+                new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "v", "TAG1", "Tag", null) { Height = 2.5 }
+            );
+            plain.Comments = "a note";
+            plain.XData = new[] { new DxfTypedValue(1001, "GHAPP"), new DxfTypedValue(1000, "hello") };
+
+            Assert.Equal("nil", Value(session, "(vla-converttostaticblock plain \"STATICX\")"));
+
+            DxfBlockTableRecord copy = document.Database.BlockTable["STATICX"];
+            Assert.True(copy.HasAttributeDefinitions);
+            Assert.Equal("a note", copy.Comments);
+            Assert.Equal("hello", Assert.Single(copy.GetXDataForApplication("GHAPP"), v => v.TypeCode == 1000).Value);
+            Assert.Equal(2, copy.Count(e => !e.IsErased));
+        }
+
+        [Fact]
+        public void ConvertToStaticBlock_OfANameThatStartsWithAStar_MakesAnAnonymousBlock_ExceptStarUAndDigits()
+        {
+            CadCommandSession session = Door(out CadDocument document);
+
+            // AutoCAD 2021: "*X" is no error and the reference places an anonymous *U block; "*U9" is Invalid input.
+            Assert.Equal("Automation Error. Invalid input", Error(session, "(vla-converttostaticblock plain \"*U9\")"));
+            Assert.Equal("\"PLAIN\"", Value(session, "(vla-get-name plain)"));
+            Assert.Equal("nil", Value(session, "(vla-converttostaticblock plain \"*X\")"));
+            Assert.StartsWith("\"*U", Value(session, "(vla-get-name plain)"));
+            Assert.False(document.Database.BlockTable.Has("*X"));
+        }
+
+        [Fact]
+        public void AProperty_IsNoObjectWithAnID_SoWriteEnabledAndReadEnabledSayUnableToGetObjectID()
+        {
+            CadCommandSession session = Door(out _);
+
+            // AutoCAD 2021: vlax-write-enabled-p and vlax-read-enabled-p of a property are unable to get ObjectID, as vlax-erased-p is,
+            // also when the block reference is on a locked layer (which is nil for the block reference).
+            string expected = "unable to get ObjectID: #<VLA-OBJECT IAcadDynamicBlockReferenceProperty @>";
+            Assert.Equal(expected, Error(session, "(vlax-write-enabled-p (car props))"));
+            Assert.Equal(expected, Error(session, "(vlax-read-enabled-p (car props))"));
+            Assert.Equal("T", Value(session, "(vlax-write-enabled-p ins)"));
+        }
+
+        [Fact]
         public void AProperty_OfAnErasedBlockReference_IsAnObjectWasErasedError()
         {
             CadCommandSession session = Door(out _);
@@ -443,6 +489,9 @@ namespace OpenCAD2D.UnitTest
                 "Automation Error. On locked layer",
                 Error(session, "(vla-put-value w (vlax-make-variant 1000.0 vlax-vbDouble))")
             );
+            Assert.Equal("Automation Error. On locked layer", Error(session, "(vla-resetblock ins)"));
+            Assert.Equal("Automation Error. On locked layer", Error(session, "(vla-converttostaticblock ins \"X1\")"));
+            Assert.False(document.Database.BlockTable.Has("X1"));
             Assert.Equal("900.0", Value(session, "(vlax-get w 'Value)"));
         }
     }

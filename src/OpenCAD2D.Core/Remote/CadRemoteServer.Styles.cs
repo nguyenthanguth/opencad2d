@@ -375,7 +375,8 @@ namespace OpenCAD2D
                     fragment.File.Copies = null;
                 }
 
-                notes[note].Value.Blocks[carried.Name] = new List<string> { carried.Name };
+                // Keyed by the name in the drawing it comes from (DOOR of grid|DOOR), as the library keys what it copies.
+                notes[note].Value.Blocks[carried.Block.Name] = new List<string> { carried.Name };
             }
 
             foreach (KeyValuePair<DxfDatabase, DxfFile.InsertCopies> note in notes)

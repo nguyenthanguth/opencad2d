@@ -141,6 +141,7 @@ namespace OpenCAD2D.UnitTest
                 new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0))
             );
             DxfBlockTableRecord door = source.BlockTable["DOOR"];
+            door.AppendEntity(new DxfBlockReference(new GeoPoint3(100, 10, 0), bolt));
             string before = Shape(CadDynamicBlocks.Describe(door));
             var target = new DxfDatabase("AC1032");
 
@@ -148,6 +149,78 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(before, Shape(CadDynamicBlocks.Describe(target.BlockTable["DOOR"])));
             Assert.Single(target.BlockTable["BOLT"], e => !e.IsErased);
+            DxfBlockReference placed = Assert.Single(target.BlockTable["DOOR"].OfType<DxfBlockReference>(), e =>
+                !e.IsErased
+            );
+            Assert.Equal("BOLT", placed.Name);
+            Assert.Equal(5, target.BlockTable["DOOR"].Count(e => !e.IsErased));
+        }
+
+        [Fact]
+        public void APlainBlockThatInsertsADynamicOne_ComesWithItsInsertDynamic_WhetherTheDynamicBlockIsNamedOrNot()
+        {
+            foreach (string[] names in new[] { new[] { "FRAME", "DOOR" }, new[] { "FRAME" } })
+            {
+                DxfDatabase source = DynamicBlockDrawings.Door(out _);
+                DxfBlockTableRecord frame = PlainBlockDrawings.AddBlock(
+                    source,
+                    "FRAME",
+                    new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 0, 0))
+                );
+                frame.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 100, 0), source.BlockTable["DOOR"]));
+                string expected = Shape(CadDynamicBlocks.Describe(source.BlockTable["DOOR"]));
+                var target = new DxfDatabase("AC1032");
+
+                CadTableRecords.Add(target, source, None, None, names, None);
+
+                string label = string.Join(",", names);
+                Assert.True(target.BlockTable.Has("DOOR"), label);
+                Assert.Equal(expected, Shape(CadDynamicBlocks.Describe(target.BlockTable["DOOR"])));
+                Assert.Single(target.BlockTable["FRAME"].OfType<DxfBlockReference>(), e => !e.IsErased);
+                DxfBlockReference outer = Place(target, "FRAME", 0);
+                DxfBlockReference inner = target
+                    .BlockTable[outer.Name]
+                    .OfType<DxfBlockReference>()
+                    .Single(e => !e.IsErased);
+                Assert.True(CadDynamicBlocks.IsDynamic(inner), label);
+                DxfDynamicBlockReferenceProperty width = inner.DynamicBlockReferencePropertyCollection.Single(p =>
+                    p.PropertyName == "Width"
+                );
+                width.Value = 1130.0;
+                Assert.Equal(
+                    1100.0,
+                    (double)inner.DynamicBlockReferencePropertyCollection.Single(p => p.PropertyName == "Width").Value,
+                    6
+                );
+            }
+        }
+
+        [Fact]
+        public void ADynamicBlockThatInsertsAnotherDynamicOne_KeepsBothDynamic_NamedOrNot()
+        {
+            foreach (string[] names in new[] { new[] { "DOOR", "SIGN" }, new[] { "DOOR" } })
+            {
+                DxfDatabase source = DynamicBlockDrawings.Door(out _);
+                DynamicBlockDrawings.Sign(out _, source);
+                source
+                    .BlockTable["DOOR"]
+                    .AppendEntity(new DxfBlockReference(new GeoPoint3(0, 100, 0), source.BlockTable["SIGN"]));
+                string door = Shape(CadDynamicBlocks.Describe(source.BlockTable["DOOR"]));
+                string sign = Shape(CadDynamicBlocks.Describe(source.BlockTable["SIGN"]));
+                var target = new DxfDatabase("AC1032");
+
+                CadTableRecords.Add(target, source, None, None, names, None);
+
+                string label = string.Join(",", names);
+                Assert.Equal(door, Shape(CadDynamicBlocks.Describe(target.BlockTable["DOOR"])));
+                Assert.True(target.BlockTable.Has("SIGN"), label);
+                Assert.Equal(sign, Shape(CadDynamicBlocks.Describe(target.BlockTable["SIGN"])));
+                DxfBlockReference inner = target
+                    .BlockTable["DOOR"]
+                    .OfType<DxfBlockReference>()
+                    .Single(e => !e.IsErased);
+                Assert.True(CadDynamicBlocks.IsDynamic(inner), label);
+            }
         }
 
         [Fact]

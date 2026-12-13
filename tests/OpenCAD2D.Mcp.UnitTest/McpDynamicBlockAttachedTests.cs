@@ -67,6 +67,45 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
+        public async Task get_block_in_an_app_gives_the_dynamic_section_with_the_first_page_only()
+        {
+            string path = Save(DynamicBlockDrawings.Door(out _));
+            string expected;
+
+            await using (McpHarness file = await McpHarness.StartAsync(new McpOptions { File = path }))
+            {
+                expected = await SectionOf(file, "DOOR");
+            }
+
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(path);
+            await using McpHarness attached = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = app.Folder }
+            );
+
+            foreach (int page in new[] { 1, 2 })
+            {
+                JsonNode answer = await attached.CallAsync(
+                    "get_block",
+                    ("name", "DOOR"),
+                    ("page", page),
+                    ("page_size", 2)
+                );
+                Assert.Equal(2, answer["entities"].AsArray().Count);
+
+                // The section comes with the first page only (a later page would carry the whole block again).
+                if (page == 1)
+                {
+                    Assert.Equal(expected, answer["dynamic"].ToJsonString());
+                }
+                else
+                {
+                    Assert.Null(answer["dynamic"]);
+                }
+            }
+        }
+
+        [Fact]
         public async Task get_block_in_an_app_of_a_plain_block_has_no_dynamic_section()
         {
             DxfDatabase database = PlainBlockDrawings.Door(out _);

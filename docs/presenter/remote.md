@@ -293,11 +293,14 @@ drawing whose INSERTs place blocks that nest can answer with most of the drawing
   under a megabyte, and the 40 000 blocks of a large drawing are not copied to read one. `take` 0 gives the attribute definitions
   alone, which is all that inserting a block with attributes needs. An INSERT among the entities places a block of its name with its
   attribute definitions only; read that with `GetBlock` in turn. It is null where the drawing has no block of the name, and answers
-  the blocks `drawing.Blocks` lists (so `grid  For a dynamic block it also gives `Dynamic`, the block whole in a small drawing of its own (all its entities, its parameters and its
-  actions) whatever page was asked for, since what makes a block dynamic names entities a page does not hold: a door of four lines
-  read with `take` 2 has two lines in `Block` and four in `Dynamic`. It is null for a block that is not dynamic, for a `take` of nought,
-  for a block of more than 100 000 objects and for an app of an older version.
-|TAG` of a loaded reference, not a layout or `*D1`).
+  the blocks `drawing.Blocks` lists (so `grid|TAG` of a loaded reference, not a layout or `*D1`).
+  `drawing.GetBlock(name, skip, take, dynamic: true)` also gives a dynamic block whole as `Dynamic`: all its entities, its parameters and
+  its actions, in a small drawing of its own, whatever page was asked for, since what makes a block dynamic names entities a page does
+  not hold (a door of four lines read with `take` 2 has two lines in `Block` and four in `Dynamic`). Ask for it once, with the first
+  page: it comes whole with each request that asks, and the pages without it stay under a megabyte. The named plain blocks the
+  definition inserts arrive as stubs, as the INSERTs of a shallow read do. `Dynamic` is null for a block that is not dynamic, when
+  `dynamic` is not asked for, for a block of more than 100 000 objects or one that does not fit what is left of the answer's 64 MiB, and for
+  an app of an older version.
 
 What is shallow and what is not, exactly. Left to attribute definitions: every **named** block an INSERT among the objects places, and
 every named block that one of the blocks below inserts. Still carried whole, because an INSERT of them cannot be cut: the

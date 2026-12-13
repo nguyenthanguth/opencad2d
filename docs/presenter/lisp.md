@@ -2554,12 +2554,14 @@ steps of 100 given 1130 reads 1100, given 5 reads 600 and given 99999 reads 1200
 then placing an anonymous `*U` block (`EffectiveName` stays `DOOR`). A value of another type, an integer given for a distance
 and a read only property are `Automation Error. Invalid input`, a label a lookup lacks too, while a state a visibility parameter
 lacks is passed over with no error and nothing changed (AutoCAD 2021 does so); a reference on a locked layer is `Automation Error.
-On locked layer`. A put is one undo step of the evaluation. `ResetBlock` puts every property back to the block's own and the
+On locked layer` (AutoCAD 2021 gives that error but still changes the value, which here stays; `ResetBlock` and `ConvertToStaticBlock` on such a reference are refused the same way). `vlax-write-enabled-p` and `vlax-read-enabled-p` of a property are `unable to get ObjectID`, as AutoCAD answers: a property has no ID, ask the block reference. A put is one undo step of the evaluation. `ResetBlock` puts every property back to the block's own and the
 reference back to the dynamic block (`Name` is `DOOR` again); on a reference that places no dynamic block it does nothing.
 `ConvertToStaticBlock(name)` makes the reference place a new block of that name that draws what it draws now, and it is
-no dynamic block's (`IsDynamicBlock` false, no property); an empty name makes an anonymous `*U` block, a name of a block the
-drawing has (either case) is `Automation Error. Duplicate key`, one a block cannot have (`a/b`) `Automation Error. Invalid input`,
-and on a reference that places no dynamic block it places a copy of its block under the name.
+no dynamic block's (`IsDynamicBlock` false, no property); an empty name makes an anonymous `*U` block, and so does a name that
+starts with `*` (`*X`) while `*U9` and the like are `Automation Error. Invalid input`, as AutoCAD 2021 answers them. A name of a block
+the drawing has (either case) is `Automation Error. Duplicate key`, one a block cannot have (`a/b`) `Automation Error. Invalid
+input`, and on a reference that places no dynamic block it places a copy of its block under the name, keeping the block's
+attribute flag, comments and extended data.
 
 ```text
 Command: (setq ps (vlax-safearray->list (vlax-variant-value (vla-GetDynamicBlockProperties door))))

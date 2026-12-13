@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -78,7 +79,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 foreach (int take in new[] { 500, 1, 2 })
                 {
-                    CadRemoteBlockPage page = remote.GetBlock("door", 0, take);
+                    CadRemoteBlockPage page = remote.GetBlock("door", 0, take, true);
 
                     Assert.Equal(Math.Min(take, 4), page.Block.Count(e => !e.IsErased));
                     Assert.NotNull(page.Dynamic);
@@ -90,9 +91,139 @@ namespace OpenCAD2D.Remote.UnitTest
                     Assert.Equal(3, info.Actions[0].Entities);
                 }
 
-                CadRemoteBlockPage later = remote.GetBlock("DOOR", 3, 500);
+                CadRemoteBlockPage later = remote.GetBlock("DOOR", 3, 500, true);
                 Assert.Equal(1, later.Block.Count(e => !e.IsErased));
                 Assert.NotNull(later.Dynamic);
+            }
+        }
+
+        private static JsonObject AskBlock(
+            CadApplication app,
+            CadRemoteDocument remote,
+            string name,
+            int skip,
+            int take,
+            bool dynamic
+        )
+        {
+            JsonObject request = new JsonObject()
+                .Set("op", RemoteOps.Block)
+                .Set("doc", (long)remote.Id)
+                .Set("name", name)
+                .Set("skip", (long)skip)
+                .Set("take", (long)take);
+
+            if (dynamic)
+            {
+                request.Set("dynamic", true);
+            }
+
+            return app.Connection.Request(request);
+        }
+
+        [Fact]
+        public void PagingADynamicBlock_CarriesNoDynamicFragment_ButARequestThatAsksCarriesItOnce()
+        {
+            DxfDatabase database = Door(out _);
+            DxfBlockTableRecord door = database.BlockTable["DOOR"];
+
+            for (int i = 0; i < 1200; i++)
+            {
+                door.AppendEntity(new DxfLine(new GeoPoint3(i, 100, 0), new GeoPoint3(i, 101, 0)));
+            }
+
+            var (harness, app, _) = Serve(CadDocument.From(database, "door.dxf"));
+
+            using (harness)
+            {
+                CadRemoteDocument remote = app.Documents.Single();
+                int lines = 0;
+
+                for (int skip = 0; skip < 1204; skip += 500)
+                {
+                    JsonObject answer = AskBlock(app, remote, "DOOR", skip, 500, false);
+                    Assert.Null(answer.GetString("dynamicFragment"));
+                    CadRemoteBlockPage page = remote.GetBlock("DOOR", skip, 500);
+                    Assert.Null(page.Dynamic);
+                    lines += page.Block.Count(e => !e.IsErased);
+                }
+
+                Assert.Equal(1204, lines);
+                JsonObject asked = AskBlock(app, remote, "DOOR", 0, 500, true);
+                Assert.NotNull(asked.GetString("dynamicFragment"));
+                CadRemoteBlockPage first = remote.GetBlock("DOOR", 0, 500, true);
+                Assert.Equal(500, first.Block.Count(e => !e.IsErased));
+                Assert.Equal(1204, first.Dynamic.Count(e => !e.IsErased));
+                Assert.Equal(
+                    "Linear parameter",
+                    Assert.Single(CadDynamicBlocks.Describe(first.Dynamic).Parameters).Kind
+                );
+            }
+        }
+
+        [Fact]
+        public void ADynamicBlockThatDoesNotFitWhatIsLeftOfTheAnswer_IsLeftOut_AndThePageIsStillAnswered()
+        {
+            CadDocument document = CadDocument.From(Door(out _), "door.dxf");
+            var (harness, app, _) = Serve(document);
+
+            using (harness)
+            {
+                CadRemoteDocument remote = app.Documents.Single();
+                JsonObject all = AskBlock(app, remote, "DOOR", 0, 500, true);
+                int page = all.GetString("fragment").Length;
+                int whole = all.GetString("dynamicFragment").Length;
+
+                try
+                {
+                    CadRemoteServer.s_limitedDocument = document;
+                    CadRemoteServer.s_limitedTo = page + whole - 1;
+                    JsonObject left = AskBlock(app, remote, "DOOR", 0, 500, true);
+                    Assert.True(left.GetBool("found"));
+                    Assert.Null(left.GetString("dynamicFragment"));
+                    CadRemoteBlockPage read = remote.GetBlock("DOOR", 0, 500, true);
+                    Assert.Null(read.Dynamic);
+                    Assert.Equal(4, read.Block.Count(e => !e.IsErased));
+
+                    CadRemoteServer.s_limitedTo = page + whole;
+                    Assert.NotNull(AskBlock(app, remote, "DOOR", 0, 500, true).GetString("dynamicFragment"));
+                    Assert.NotNull(remote.GetBlock("DOOR", 0, 500, true).Dynamic);
+                }
+                finally
+                {
+                    CadRemoteServer.s_limitedDocument = null;
+                    CadRemoteServer.s_limitedTo = 0;
+                }
+            }
+        }
+
+        [Fact]
+        public void ADynamicBlockOfALoadedExternalReference_IsDynamicInTheBlocksAndInTheDynamicBlockOfAPage()
+        {
+            var harness = new Harness();
+            Door(out _).Save(Path.Combine(harness.Folder, "grid.dxf"));
+            var host = new DxfDatabase("AC1032");
+            DxfBlockTableRecord reference = host.AttachXref("grid.dxf", "grid");
+            host.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), reference));
+            string path = Path.Combine(harness.Folder, "A-101.dxf");
+            host.Save(path);
+            CadDocument document = CadDocument.Open(path);
+            var testHost = new TestHost();
+            testHost.Add(document);
+            harness.Serve(testHost);
+
+            using (harness)
+            {
+                CadRemoteDocument remote = harness.Connect().Documents.Single();
+
+                DxfBlockTableRecord listed = remote.Blocks.Single(b => b.Name == "grid|DOOR");
+                Assert.True(listed.IsDependent);
+                Assert.Equal("Linear parameter", Assert.Single(CadDynamicBlocks.Describe(listed).Parameters).Kind);
+                CadRemoteBlockPage page = remote.GetBlock("grid|DOOR", 0, 500, true);
+                Assert.Equal(4, page.Block.Count(e => !e.IsErased));
+                Assert.NotNull(page.Dynamic);
+                Assert.Equal("Stretch action", Assert.Single(CadDynamicBlocks.Describe(page.Dynamic).Actions).Kind);
+                Assert.False(document.Database.BlockTable.Has("grid|DOOR"));
             }
         }
 
@@ -110,7 +241,9 @@ namespace OpenCAD2D.Remote.UnitTest
                 CadRemoteDocument remote = app.Documents.Single();
 
                 Assert.Null(remote.GetBlock("DOOR", 0, 0).Dynamic);
-                Assert.Null(remote.GetBlock("PLAIN", 0, 500).Dynamic);
+                Assert.Null(remote.GetBlock("DOOR", 0, 500).Dynamic);
+                Assert.NotNull(remote.GetBlock("DOOR", 0, 0, true).Dynamic);
+                Assert.Null(remote.GetBlock("PLAIN", 0, 500, true).Dynamic);
                 Assert.Single(remote.GetBlock("PLAIN", 0, 500).Block, e => !e.IsErased);
             }
         }

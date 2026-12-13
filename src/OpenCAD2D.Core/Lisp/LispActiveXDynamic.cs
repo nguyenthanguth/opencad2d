@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -237,12 +238,24 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// <c>ConvertToStaticBlock</c>: the block reference places a block of the name that draws what it draws now. Where it places
         /// a dynamic block, as the library makes it static (an empty name making an anonymous block, as AutoCAD does); where it
-        /// places none, a copy of its block under the name, as AutoCAD copies it. A name of a block the drawing has is
-        /// <c>Automation Error. Duplicate key</c>, one AutoCAD does not take <c>Automation Error. Invalid input</c>.
+        /// places none, a copy of its block under the name, as AutoCAD copies it, with the block's flags, comments and extended
+        /// data (its annotative state among them). A name of a block the drawing has is <c>Automation Error. Duplicate key</c>,
+        /// one AutoCAD does not take <c>Automation Error. Invalid input</c>. A name that starts with <c>*</c> makes an anonymous
+        /// block, as AutoCAD 2021 does for <c>*X</c> (measured), except <c>*U</c> and digits, which it refuses.
         /// </summary>
         private void ConvertToStatic(LispVlaObject target, string name)
         {
             DxfDatabase database = Document.Database;
+
+            if (name.StartsWith("*", StringComparison.Ordinal))
+            {
+                if (Regex.IsMatch(name, @"^\*[Uu][0-9]+$"))
+                {
+                    throw Automation("Invalid input");
+                }
+
+                name = string.Empty;
+            }
 
             if (name.Length > 0)
             {
@@ -285,14 +298,24 @@ namespace OpenCAD2D.Lisp
                     Units = source.Units,
                     Explodable = source.Explodable,
                     BlockScaling = source.BlockScaling,
+                    Comments = source.Comments,
+                    MadeFlags = (source.HasAttributeDefinitions ? 2 : 0) | (name.Length == 0 ? 1 : 0),
                 };
 
                 if (name.Length == 0)
                 {
-                    copy.MadeFlags = 1;
+                    database.BlockTable.AddAnonymous(copy);
+                }
+                else
+                {
+                    database.BlockTable.Add(copy);
                 }
 
-                database.BlockTable.Add(copy);
+                if (source.XData.Count > 0)
+                {
+                    copy.WriteXData(source.XData, false);
+                }
+
                 database.WblockCloneObjects(source.Where(x => !x.IsErased).ToList(), copy);
                 e.BlockTableRecord = copy;
             });
