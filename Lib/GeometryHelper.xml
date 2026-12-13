@@ -63590,6 +63590,23 @@
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the index is out of the pattern.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the linetype is erased, or of a file of R12.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.ShapeIsUprightAt(System.Int32)">
+            <summary>
+            Gets whether a dash's text is kept upright (flag 8 of group 74, the <c>U</c> of <c>["GAS",STANDARD,S=2.54,U=0.0,X=-2.54,Y=-1.27]</c>
+            in AutoCAD 2021's acadiso.lin): it is turned to read from left to right along a line that runs to the left, and is
+            not turned to follow one that runs up or down. AutoCAD writes GAS_LINE's dash as <c>74 10</c>, a text (2) kept upright (8).
+            </summary>
+            <param name="index">The dash, from nought.</param>
+            <returns>Whether it is.</returns>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the index is out of the pattern.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.SetShapeIsUprightAt(System.Int32,System.Boolean)">
+            <summary>Sets whether a dash's text is kept upright (flag 8 of group 74), which <see cref="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.SetShapeIsUcsOrientedAt(System.Int32,System.Boolean)"/> leaves as it is.</summary>
+            <param name="index">The dash, from nought.</param>
+            <param name="isUpright">Whether it is.</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the index is out of the pattern.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the linetype is erased, or of a file of R12.</exception>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Erase">
             <summary>
             Erases the linetype from its table, as AutoCAD's <c>Erase</c> of a linetype nothing draws with: its LTYPE record taken
