@@ -110,13 +110,67 @@ namespace OpenCAD2D
                 CloneAll(carried.Source, page, record, (k, copy) => { });
             }
 
-            return Bounded(
-                new JsonObject()
-                    .Set("found", true)
-                    .Set("name", carried.Name)
-                    .Set("total", (long)others.Count)
-                    .Set("fragment", fragment.ToText())
+            JsonObject answer = new JsonObject()
+                .Set("found", true)
+                .Set("name", carried.Name)
+                .Set("total", (long)others.Count)
+                .Set("fragment", fragment.ToText());
+
+            // A dynamic block is also given whole, in a small drawing of its own: what makes it dynamic names its entities, which
+            // the page does not hold all of. Not asked for with a take of nought, which asks for the definition alone.
+            if (take > 0)
+            {
+                DxfDatabase whole = DynamicWhole(carried);
+
+                if (whole != null)
+                {
+                    answer.Set("dynamicFragment", whole.ToText());
+                }
+            }
+
+            return Bounded(answer);
+        }
+
+        /// <summary>
+        /// A small drawing that holds a dynamic block whole, with its parameters and actions, as <see cref="CarryBlocks(DxfDatabase, List{CarriedBlock})"/> carries
+        /// it; null where the block is not dynamic or the answer could not hold it: a block of more than
+        /// <see cref="MostWholeEntities"/> objects is not carried whole.
+        /// </summary>
+        private static DxfDatabase DynamicWhole(CarriedBlock carried)
+        {
+            DxfBlockTableRecord block = carried.Block;
+
+            if (!block.IsDynamicBlock || block.IsFromExternalReference || block.IsFromOverlayReference)
+            {
+                return null;
+            }
+
+            List<DxfEntity> entities = block.Where(e => !e.IsErased).ToList();
+
+            if (entities.Count > MostWholeEntities)
+            {
+                return null;
+            }
+
+            var whole = new DxfDatabase(RemoteFragment.Version);
+
+            try
+            {
+                CarryStubs(whole, carried.Source, entities);
+            }
+            catch (Refusal)
+            {
+                return null;
+            }
+
+            CarryBlocks(
+                whole,
+                new List<CarriedBlock>
+                {
+                    new CarriedBlock(block, carried.Name, carried.Source, carried.Dependent, carried.Resolved),
+                }
             );
+            return whole.BlockTable.Has(carried.Name) ? whole : null;
         }
 
         /// <summary>

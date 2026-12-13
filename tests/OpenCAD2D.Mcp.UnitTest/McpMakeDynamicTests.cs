@@ -408,7 +408,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             Assert.Equal("DOOR", (string)made["block"]);
             Assert.Equal("Width", (string)made["properties"][0]);
-            Assert.Null(made["dynamic"]);
+            Assert.Equal("Linear parameter", (string)made["dynamic"]["parameters"][0]["kind"]);
             await Set(harness, d.Insert, "Width", "1130");
             Near(1100, Property(await Properties(harness, d.Insert), "Width")["value"]);
             AssertBox(new[] { 0.0, 0.0, 1100.0, 50.0 }, await Box(harness, d.Insert));

@@ -162,7 +162,21 @@ namespace OpenCAD2D.Remote
                 throw new CadRemoteException("The app's fragment does not contain block '" + blockName + "'.");
             }
 
-            return new CadRemoteBlockPage(fragment.BlockTable[blockName], answer.GetInt("total"), skip, fragment);
+            DxfBlockTableRecord dynamic = null;
+
+            if (answer.GetString("dynamicFragment") != null)
+            {
+                DxfDatabase whole = ParseFragment(answer, "dynamicFragment");
+                dynamic = whole.BlockTable.Has(blockName) ? whole.BlockTable[blockName] : null;
+            }
+
+            return new CadRemoteBlockPage(
+                fragment.BlockTable[blockName],
+                answer.GetInt("total"),
+                skip,
+                fragment,
+                dynamic
+            );
         }
     }
 }

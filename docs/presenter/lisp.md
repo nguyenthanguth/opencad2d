@@ -2231,7 +2231,8 @@ older `vlax-get-property`, `vlax-put-property` and `vlax-invoke-method`, and the
 | a spline | `ControlPoints`, `FitPoints` (writable), `Degree`, `Closed`, `Area`, `IsPeriodic`, `IsPlanar` | |
 | a text | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `TextAlignmentPoint`, `Alignment`, `ScaleFactor`, `ObliqueAngle` (all writable) | `FieldCode` |
 | an MText | `TextString`, `Height`, `Rotation`, `StyleName`, `InsertionPoint`, `Width`, `AttachmentPoint` (all writable) | `FieldCode` |
-| a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes` |
+| a block reference | `Name`, `InsertionPoint`, `Rotation`, `XScaleFactor`, `YScaleFactor`, `ZScaleFactor` (all writable), `EffectiveName`, `HasAttributes`, `IsDynamicBlock` | `GetAttributes`, `GetConstantAttributes`, `GetDynamicBlockProperties`, `ResetBlock`, `ConvertToStaticBlock` |
+| a property of a dynamic block reference | `PropertyName`, `Description`, `ReadOnly`, `Show`, `UnitsType`, `AllowedValues`, `Value` (writable) | |
 | an attribute of a reference | `TagString`, `TextString`, `Height`, `Rotation`, `InsertionPoint`, `StyleName`, `Invisible` (all writable), `Constant` | |
 | an attribute definition | the same, and `PromptString` (writable) | |
 
@@ -2533,6 +2534,53 @@ nil
 Command: (vla-put-Name bo "NoSuch")
 ; error: Automation Error. Key not found
 ```
+
+#### Dynamic blocks
+
+`GetDynamicBlockProperties` of a block reference gives the properties of the dynamic block it places as a variant of type 8201,
+an array of `IAcadDynamicBlockReferenceProperty` objects, every property the block has, those the Properties palette hides
+among them (the `Origin` of a linear parameter, shown by none); a reference that places no dynamic block gives an array with
+upper bound -1 and no error, as `vlax-invoke` gives `nil` for it. A property has `PropertyName`, `Description` (`""` where the
+parameter gives none), `ReadOnly`, `Show`, `UnitsType` (0 none, 1 an angle, 2 a distance, 3 an area), `AllowedValues` (a variant
+8204 of variants: the visibility states or lookup labels, a flip's 0 and 1, none for a distance, which `vlax-get` gives as `nil`)
+and `Value`, the only one that is written. The value is a variant of a double 5 for a distance or an angle in radians, of a string 8
+for a visibility state or a lookup's label, of an integer 2 for a flip's state and of an array of two doubles 8197 for an `Origin`.
+Each read gives new objects, so two reads of a property are not `equal`, and `vlax-erased-p` of one says `unable to get ObjectID`,
+as AutoCAD's does; a property of a reference that was erased is `Automation Error. Object was erased`.
+
+`vla-put-Value` takes a real or a variant of a double for a distance or an angle, a string for a state or a label and a variant of
+an integer for a flip, and takes a distance to the parameter's value set as AutoCAD does: a door whose Width is 600 to 1 200 in
+steps of 100 given 1130 reads 1100, given 5 reads 600 and given 99999 reads 1200, at once and before `vla-Update`, the reference
+then placing an anonymous `*U` block (`EffectiveName` stays `DOOR`). A value of another type, an integer given for a distance
+and a read only property are `Automation Error. Invalid input`, a label a lookup lacks too, while a state a visibility parameter
+lacks is passed over with no error and nothing changed (AutoCAD 2021 does so); a reference on a locked layer is `Automation Error.
+On locked layer`. A put is one undo step of the evaluation. `ResetBlock` puts every property back to the block's own and the
+reference back to the dynamic block (`Name` is `DOOR` again); on a reference that places no dynamic block it does nothing.
+`ConvertToStaticBlock(name)` makes the reference place a new block of that name that draws what it draws now, and it is
+no dynamic block's (`IsDynamicBlock` false, no property); an empty name makes an anonymous `*U` block, a name of a block the
+drawing has (either case) is `Automation Error. Duplicate key`, one a block cannot have (`a/b`) `Automation Error. Invalid input`,
+and on a reference that places no dynamic block it places a copy of its block under the name.
+
+```text
+Command: (setq ps (vlax-safearray->list (vlax-variant-value (vla-GetDynamicBlockProperties door))))
+(#<VLA-OBJECT IAcadDynamicBlockReferenceProperty 000001e4a7f3cf00> #<VLA-OBJECT IAcadDynamicBlockReferenceProperty 000001e4a7f3cf60>)
+Command: (mapcar 'vla-get-PropertyName ps)
+("Width" "Origin")
+Command: (vla-put-Value (car ps) (vlax-make-variant 1130.0 vlax-vbDouble))
+nil
+Command: (list (vlax-get (car ps) 'Value) (vla-get-EffectiveName door) (vla-get-IsDynamicBlock door))
+(1100.0 "DOOR" :vlax-true)
+Command: (vla-put-Value (car ps) (vlax-make-variant "abc" vlax-vbString))
+; error: Automation Error. Invalid input
+Command: (vla-ResetBlock door)
+nil
+Command: (vla-get-Name door)
+"DOOR"
+```
+
+These rows match the full AutoCAD 2021 on DOOR, SIGN, NEEDLE and PANEL made by `define_dynamic_block`, but for the number of an
+anonymous block (AutoCAD names the first `*U2`, a drawing here `*U1`) and for `ConvertToAnonymousBlock`, which is not built; an
+integer given where AutoCAD turns it to the text `"5"` for the name of `ConvertToStaticBlock` is a type error here.
 
 #### Text boxes
 

@@ -232,7 +232,8 @@ namespace OpenCAD2D.Mcp
                 page.Block,
                 parts.OfType<DxfAttributeDefinition>().ToList(),
                 parts.Where(e => !(e is DxfAttributeDefinition)).ToList(),
-                page.Total
+                page.Total,
+                page.Dynamic
             );
         }
 

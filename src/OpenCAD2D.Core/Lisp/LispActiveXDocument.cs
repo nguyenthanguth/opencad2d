@@ -172,6 +172,7 @@ namespace OpenCAD2D.Lisp
 
             switch (target.Kind)
             {
+                case LispVlaKind.DynamicProperty:
                 case LispVlaKind.Entity:
                 case LispVlaKind.Object:
                     ItemOf(target);
@@ -195,6 +196,7 @@ namespace OpenCAD2D.Lisp
         {
             switch (target.Kind)
             {
+                case LispVlaKind.DynamicProperty:
                 case LispVlaKind.Entity:
                 case LispVlaKind.Object:
                     return FindItemOf(target) == null;

@@ -293,7 +293,11 @@ drawing whose INSERTs place blocks that nest can answer with most of the drawing
   under a megabyte, and the 40 000 blocks of a large drawing are not copied to read one. `take` 0 gives the attribute definitions
   alone, which is all that inserting a block with attributes needs. An INSERT among the entities places a block of its name with its
   attribute definitions only; read that with `GetBlock` in turn. It is null where the drawing has no block of the name, and answers
-  the blocks `drawing.Blocks` lists (so `grid|TAG` of a loaded reference, not a layout or `*D1`).
+  the blocks `drawing.Blocks` lists (so `grid  For a dynamic block it also gives `Dynamic`, the block whole in a small drawing of its own (all its entities, its parameters and its
+  actions) whatever page was asked for, since what makes a block dynamic names entities a page does not hold: a door of four lines
+  read with `take` 2 has two lines in `Block` and four in `Dynamic`. It is null for a block that is not dynamic, for a `take` of nought,
+  for a block of more than 100 000 objects and for an app of an older version.
+|TAG` of a loaded reference, not a layout or `*D1`).
 
 What is shallow and what is not, exactly. Left to attribute definitions: every **named** block an INSERT among the objects places, and
 every named block that one of the blocks below inserts. Still carried whole, because an INSERT of them cannot be cut: the
@@ -304,6 +308,10 @@ definitions, not 2 000 lines. Carried as always: what other objects bring, as th
 dimension's arrowheads. The objects in the blocks carried whole are counted before anything is built: more than 100 000, and the
 request is refused in words that say so, where a read of one block at a time with `GetBlock` is the way to see it. A named dynamic block
 is carried whole in the request that names an INSERT of it, so a dynamic INSERT written back is still dynamic.
+
+A dynamic block given to `AddRecords` (or to `CadTableRecords.Add`, which a commit writes its blocks with) is written dynamic too: its
+parameters and actions, and the INSERTs placed after it, take a value as the block they were made as; into a drawing older than R2010 it
+is written as a static copy, as before.
 
 An INSERT read this way **goes back only into a drawing that has its block**. The block in the answer is a stub: put into a drawing
 that has no block of that name (another drawing, or the same one after the block was renamed or purged), it would be made there with

@@ -32,6 +32,9 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>An AcCmColor, a copy of a color.</summary>
         Color,
+
+        /// <summary>A property of a dynamic block reference (<c>IAcadDynamicBlockReferenceProperty</c>): the key is the handle of the block reference, the state says which property it is.</summary>
+        DynamicProperty,
     }
 
     /// <summary>

@@ -9,12 +9,19 @@ namespace OpenCAD2D.Remote
     /// </summary>
     public sealed class CadRemoteBlockPage
     {
-        internal CadRemoteBlockPage(DxfBlockTableRecord block, int total, int skip, DxfDatabase source = null)
+        internal CadRemoteBlockPage(
+            DxfBlockTableRecord block,
+            int total,
+            int skip,
+            DxfDatabase source = null,
+            DxfBlockTableRecord dynamic = null
+        )
         {
             Block = block;
             Total = total;
             Skip = skip;
             Source = source;
+            Dynamic = dynamic;
         }
 
         internal DxfDatabase Source { get; }
@@ -25,6 +32,14 @@ namespace OpenCAD2D.Remote
         /// definitions; read that block with <see cref="CadRemoteDocument.GetBlock"/> to see the rest.
         /// </summary>
         public DxfBlockTableRecord Block { get; }
+
+        /// <summary>
+        /// Gets a dynamic block whole, a copy in a small drawing of its own with all its entities, its parameters and its actions,
+        /// so that the parameters and actions can be read, and the block written into another drawing as a record
+        /// (<see cref="CadRemoteDocument.AddRecords"/>) stays dynamic; null for a block that is not dynamic, for a page asked with a
+        /// take of nought, for a block of more than 100 000 objects, and for an app of a version that does not send it.
+        /// </summary>
+        public DxfBlockTableRecord Dynamic { get; }
 
         /// <summary>Gets the number of entities the block holds that are not attribute definitions, which the pages are cut from.</summary>
         public int Total { get; }
