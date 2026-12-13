@@ -1437,6 +1437,7 @@ downloads; its content follows the state:
 | No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
 | Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
+| Programs open | `Close these programs first: OpenCAD2D.Mcp.exe, python.exe (2)` | Retry, Install Anyway, Cancel |
 
 Esc and the x do what Cancel does, or Remind Me Later where the update is shown. **Skip This Version** keeps the version in
 the settings: the notice at start is not shown for it again, and is for a later release; Check for Updates still shows it.
@@ -1451,21 +1452,39 @@ still for 60 seconds, leaves no file. A release with no digest is not downloaded
 on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
 `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
 redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the
-version of the tag; the setup is refused over 500 MB, GitHub's answer over 1 MB.
+version of the tag; the setup is refused over 500 MB, or over the size the release gives, GitHub's answer over 1 MB.
 
-**Installing.** **Install and Restart** asks about the drawings with changes as closing the app does (one question for all of
-them, Save, Don't save or Cancel; Cancel keeps the app, the dialog and the file), then starts the setup with
-`/SILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1` and closes the app without asking a second time. The app is
-gone, or going, as the setup starts, so the setup closes it if it is still there (`/CLOSEAPPLICATIONS`: the Restart Manager waits
-for it to end before any file is replaced, so no file is in use) and, since nothing is left for the setup's own restart of
-programs to start, starts OpenCAD2D itself once it is done: `tools\installer\OpenCAD2D.iss` has a `[Run]` entry for
-`{app}\OpenCAD2D.exe`, `nowait`, taken only where the command line has `/RELAUNCH=1` (`/NORESTARTAPPLICATIONS` keeps the Restart
-Manager from starting a second one). A setup run by hand does not start the app. The setup is
-started through the shell, so one that asks for permission is asked for it; the setup of the releases installs for the
-current user and asks for none. Where Windows does not start it the app is left as it was and the dialog says why.
+**Installing.** **Install and Restart** goes through these steps, in this order, and stops at the first that says no, with the setup
+not started and the app running as it was; Cancel, Esc or the x at any step stops it too (the app looks again after each wait).
+
+1. It looks for programs other than this one that run from the app's own folder: `OpenCAD2D.Mcp.exe` started by an AI client, the
+   bundled `python.exe`, another OpenCAD2D window. If there are any, the dialog says `Close these programs first:
+   OpenCAD2D.Mcp.exe, python.exe (2)` (a name run more than once is followed by how many) with **Retry** (looks again),
+   **Install Anyway** (goes on with them open; the setup asks you itself if files are still in use) and **Cancel**.
+2. It asks about the drawings with changes as closing the app does (one question for all of them, Save, Don't save or Cancel; a
+   drawing being saved, or a sheet set publish that is kept running, says no).
+3. It opens the setup so that nothing may write to or delete it while it is open (`FileShare.Read`), works out its SHA-256
+   through that handle and compares it with the one the release published; a file that does not match is deleted.
+4. It makes the checks of closing the app once more (a save or a publish started meanwhile says no), then starts the setup
+   with the handle still open, and lets the handle go once the setup has started.
+
+The setup is started with `/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1` and the app closes without
+asking a second time. `/SUPPRESSMSGBOXES` is left out, so that if the setup still finds files in use it shows its own Retry
+or Abort question instead of stopping silently. The app is gone, or going, as the setup starts, so the setup closes it if it is
+still there (`/CLOSEAPPLICATIONS`: the Restart Manager waits for it to end before any file is replaced, so no file is in use)
+and, since nothing is left for the setup's own restart of programs to start, starts OpenCAD2D itself once it is done:
+`tools\installer\OpenCAD2D.iss` has a `[Run]` entry for `{app}\OpenCAD2D.exe`, `nowait`, taken only where the command line has
+`/RELAUNCH=1` (`/NORESTARTAPPLICATIONS` keeps the Restart Manager from starting a second one). A setup run by hand does not
+start the app. The setup is started through the shell, so one that asks for permission is asked for it; the setup of the
+releases installs for the current user and asks for none. Where Windows does not start it the app is left as it was and the
+dialog says why.
+
+Asking GitHub, downloading, tidying the download folder and working out a file's SHA-256 all run on threads of the pool, so the
+window keeps answering; the progress is posted back to the window's thread. Requests go through the system proxy and send the
+Windows user's credentials to a proxy that asks for them.
 
 **At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
-the bottom right, 12 px from the edge and 10 px above the status bar, when the release is newer than the running app and not
+the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
 the skipped one: `OpenCAD2D 3.2.0 is available`, `You have 3.1.0.` and a **Details** button that opens the dialog at the
 release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
 start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
@@ -1476,7 +1495,7 @@ screenshot, a test, the MCP server and a program driving the app (Remote) never 
 `Last checked: never`. The settings file keeps them as `updates.checkAtStart`, `updates.lastChecked` (UTC, as
 `2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`3.2.0`); the last two are kept as the recent files are, so
 Reset and Import do not change them. `--dialog updates:checking`, `up-to-date`, `available`, `downloading`, `ready`,
-`no-connection`, `digest-mismatch` and `setup-failed` draw the dialog in each state over a sample release, `updates:notice`
+`no-connection`, `digest-mismatch`, `setup-failed` and `programs-open` draw the dialog in each state over a sample release, `updates:notice`
 the window with the notice and `updates:help` the Help menu; none of them asks the network.
 
 ### Crashes and the crash log

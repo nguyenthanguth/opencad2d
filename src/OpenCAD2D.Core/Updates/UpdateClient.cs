@@ -36,7 +36,7 @@ namespace OpenCAD2D.Updates
     /// rate-limited, the version alone is read from where the website's download link
     /// (<c>https://opencad2d.com/download/windows</c>) leads. Only HTTPS addresses on <c>github.com</c>,
     /// <c>objects.githubusercontent.com</c>, <c>release-assets.githubusercontent.com</c> and <c>opencad2d.com</c> are asked, the
-    /// setup is cut off at 500 MB, and what is downloaded is kept only when its SHA-256 is the one the release published.
+    /// setup is cut off at 500 MB or, where the release gives its size, at that size, and what is downloaded is kept only when its SHA-256 is the one the release published.
     /// </summary>
     internal sealed class UpdateClient
     {
@@ -248,6 +248,17 @@ namespace OpenCAD2D.Updates
             }
         }
 
+        /// <summary>Works out the SHA-256 of what a stream holds from its start to its end.</summary>
+        /// <param name="stream">The stream, read from its current position.</param>
+        /// <returns>The SHA-256 as 64 lower-case hex digits.</returns>
+        public static string Sha256Of(Stream stream)
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+            {
+                return CadSettingsFile.ToLowerHex(sha.ComputeHash(stream));
+            }
+        }
+
         /// <summary>Gets whether a file has the SHA-256 given, whatever the case of its hex digits.</summary>
         /// <param name="path">The file.</param>
         /// <param name="sha256">The SHA-256 as 64 hex digits.</param>
@@ -402,12 +413,16 @@ namespace OpenCAD2D.Updates
                         Check(response, address);
                         long total = response.Content.Headers.ContentLength ?? release.SetupSize;
 
-                        if (total > UpdateRelease.MostSetup)
+                        // No more than the size the release gives where it gives one, and never more than the limit.
+                        long most = release.SetupSize > 0 ? release.SetupSize : UpdateRelease.MostSetup;
+
+                        if (total > most)
                         {
                             throw TooBig(address);
                         }
 
-                        return await CopyAsync(response, part, total, progress, cancel).ConfigureAwait(false);
+                        return await CopyAsync(response, address, part, total, most, progress, cancel)
+                            .ConfigureAwait(false);
                     }
                 }
             }
@@ -419,8 +434,10 @@ namespace OpenCAD2D.Updates
 
         private async Task<string> CopyAsync(
             HttpResponseMessage response,
+            Uri address,
             string part,
             long total,
+            long most,
             IProgress<UpdateProgress> progress,
             CancellationToken cancel
         )
@@ -447,9 +464,9 @@ namespace OpenCAD2D.Updates
 
                     done += read;
 
-                    if (done > UpdateRelease.MostSetup)
+                    if (done > most)
                     {
-                        throw TooBig(response.RequestMessage.RequestUri);
+                        throw TooBig(address);
                     }
 
                     hash.TransformBlock(buffer, 0, read, null, 0);
@@ -468,6 +485,16 @@ namespace OpenCAD2D.Updates
                         progress.Report(new UpdateProgress(done, Math.Max(total, done)));
                         lastReport.Restart();
                     }
+                }
+
+                try
+                {
+                    // A disk that fills up shows when the last bytes are written out, which is not the network's fault either.
+                    target.Flush();
+                }
+                catch (IOException e)
+                {
+                    throw Unwritable(Path.GetDirectoryName(part), e);
                 }
 
                 hash.TransformFinalBlock(buffer, 0, 0);

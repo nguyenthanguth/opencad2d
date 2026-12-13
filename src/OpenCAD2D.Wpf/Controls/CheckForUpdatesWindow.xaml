@@ -56,6 +56,10 @@
                         <Setter Property="Stroke" Value="{StaticResource Amber}" />
                         <Setter Property="Data" Value="M12 3l10 18H2zM12 10v5M12 18h.01" />
                     </DataTrigger>
+                    <DataTrigger Binding="{Binding State}" Value="{x:Static local:CheckForUpdatesState.ProgramsOpen}">
+                        <Setter Property="Stroke" Value="{StaticResource Amber}" />
+                        <Setter Property="Data" Value="M12 3l10 18H2zM12 10v5M12 18h.01" />
+                    </DataTrigger>
                     <DataTrigger Binding="{Binding State}" Value="{x:Static local:CheckForUpdatesState.DigestMismatch}">
                         <Setter Property="Stroke" Value="{StaticResource ErrorRed}" />
                         <Setter
@@ -191,6 +195,15 @@
                             Command="{Binding RetryCommand}"
                             IsDefault="{Binding ShowsRetry}"
                             Visibility="{Binding ShowsRetry, Converter={StaticResource Show}}"
+                        />
+                        <Button
+                            Style="{StaticResource GhDialogButton}"
+                            Padding="14,5"
+                            MinWidth="75"
+                            Margin="8,0,0,0"
+                            Content="Install Anyway"
+                            Command="{Binding InstallAnywayCommand}"
+                            Visibility="{Binding ShowsInstallAnyway, Converter={StaticResource Show}}"
                         />
                         <Button
                             Style="{StaticResource GhDialogButton}"

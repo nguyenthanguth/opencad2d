@@ -37,6 +37,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Windows did not start the setup.</summary>
         SetupFailed,
+
+        /// <summary>Other programs run from the folder of the app, which the setup would find in use: Retry, Install Anyway or Cancel.</summary>
+        ProgramsOpen,
     }
 
     /// <summary>One line of the release notes in the dialog: a heading in bold, a paragraph, or an item with a bullet.</summary>
@@ -65,7 +68,7 @@ namespace OpenCAD2D.Wpf
     /// what is new, downloads the setup (<see cref="UpdateClient.DownloadAsync"/>) while the user goes on working, and checks
     /// its SHA-256 against the one the release published; Install and Restart then asks to save the drawings with changes as
     /// closing the app does (Cancel there keeps the app and this dialog), starts the setup with
-    /// <c>/SILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1</c> and ends the app. It asks the network only as the user
+    /// <c>/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1</c> and ends the app. It asks the network only as the user
     /// moves from one state to the next, never by itself, and Cancel or closing the window stops what is going on.
     /// </summary>
     public sealed class CheckForUpdatesViewModel : ObservableObject
@@ -96,7 +99,8 @@ namespace OpenCAD2D.Wpf
             SkipCommand = new DelegateCommand(_ => Skip());
             LaterCommand = new DelegateCommand(_ => Close());
             CancelCommand = new DelegateCommand(_ => Close());
-            InstallCommand = new DelegateCommand(_ => Completion = InstallAsync());
+            InstallCommand = new DelegateCommand(_ => Completion = InstallAsync(false));
+            InstallAnywayCommand = new DelegateCommand(_ => Completion = InstallAsync(true));
             RetryCommand = new DelegateCommand(_ => _retry?.Invoke());
             CloseCommand = new DelegateCommand(_ => Close());
             HelpCommand = new DelegateCommand(_ => _model.OpenGuide?.Invoke(CadHelp.Guide + "app.html#updates"));
@@ -133,6 +137,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Install and Restart.</summary>
         public ICommand InstallCommand { get; }
 
+        /// <summary>Gets the command of Install Anyway: the install again, with the programs found open let be.</summary>
+        public ICommand InstallAnywayCommand { get; }
+
         /// <summary>Gets the command of Retry.</summary>
         public ICommand RetryCommand { get; }
 
@@ -166,8 +173,14 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.DigestMismatch"/>.</summary>
         public bool IsDigestMismatch => _state == CheckForUpdatesState.DigestMismatch;
 
-        /// <summary>Gets whether the footer shows Cancel: while looking up, downloading and once downloaded.</summary>
-        public bool ShowsCancel => IsChecking || IsDownloading || IsReady;
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.ProgramsOpen"/>.</summary>
+        public bool IsProgramsOpen => _state == CheckForUpdatesState.ProgramsOpen;
+
+        /// <summary>Gets whether the footer shows Install Anyway: where programs of the app's folder are open.</summary>
+        public bool ShowsInstallAnyway => IsProgramsOpen;
+
+        /// <summary>Gets whether the footer shows Cancel: while looking up, downloading, once downloaded and while programs of the app's folder are open.</summary>
+        public bool ShowsCancel => IsChecking || IsDownloading || IsReady || IsProgramsOpen;
 
         /// <summary>Gets whether the footer shows Close: where the dialog has told its end, up to date or failed.</summary>
         public bool ShowsClose => IsUpToDate || IsFailed;
@@ -175,8 +188,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether the footer shows Help: up to date and update available.</summary>
         public bool ShowsHelp => IsUpToDate || IsAvailable;
 
-        /// <summary>Gets whether the footer shows Retry: after a failure.</summary>
-        public bool ShowsRetry => IsFailed;
+        /// <summary>Gets whether the footer shows Retry: after a failure, and while programs of the app's folder are open.</summary>
+        public bool ShowsRetry => IsFailed || IsProgramsOpen;
 
         /// <summary>Gets the headline, in bold.</summary>
         public string Headline => _headline;
@@ -301,7 +314,10 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                UpdateRelease release = await _model.UpdateClient.LatestAsync(_cancel.Token);
+                // On a thread of the pool: the lookup never holds the window's thread.
+                UpdateClient client = _model.UpdateClient;
+                CancellationToken token = _cancel.Token;
+                UpdateRelease release = await Task.Run(() => client.LatestAsync(token), token);
                 _release = release;
                 _model.NoteUpdateChecked();
                 Found();
@@ -373,13 +389,14 @@ namespace OpenCAD2D.Wpf
 
             try
             {
+                // Made here, on the window's thread, so that what the download reports is posted back to it; the download itself, its
+                // tidying of the folder and its hash of a file it reuses run on a thread of the pool.
                 var progress = new Progress<UpdateProgress>(Progressed);
-                _setupPath = await _model.UpdateClient.DownloadAsync(
-                    _release,
-                    _model.UpdateFolder,
-                    progress,
-                    _cancel.Token
-                );
+                UpdateClient client = _model.UpdateClient;
+                UpdateRelease release = _release;
+                string folder = _model.UpdateFolder;
+                CancellationToken token = _cancel.Token;
+                _setupPath = await Task.Run(() => client.DownloadAsync(release, folder, progress, token), token);
                 Ready();
             }
             catch (OperationCanceledException) { }
@@ -468,59 +485,136 @@ namespace OpenCAD2D.Wpf
             RaiseAll();
         }
 
-        // Install and Restart: the file checked once more, the drawings asked about as closing the app asks, then the setup.
-        private async Task InstallAsync()
+        // Install and Restart: the programs of the app's folder that are open looked for, the drawings asked about as closing the app
+        // asks, the setup file opened so that nothing may write to or delete it and hashed through that handle, the checks of closing
+        // the app made once more, and only then the setup started, the handle held until it has started. Cancel, Esc or the x at any
+        // step, and any answer but go on, ends the install with the setup not started and the app running.
+        private async Task InstallAsync(bool ignorePrograms)
         {
             if (_installing)
             {
                 return;
             }
 
-            _retry = Ready;
             _installing = true;
-            string path = _setupPath;
-            string actual;
 
             try
             {
-                actual = await Task.Run(() => FileDigest(path));
+                if (await InstallCoreAsync(ignorePrograms))
+                {
+                    Close();
+                    _model.ExitForUpdate();
+                }
             }
             finally
             {
                 _installing = false;
             }
+        }
 
-            if (!string.Equals(actual, _release.Sha256, StringComparison.OrdinalIgnoreCase))
+        private bool Stopped => _isClosed || _cancel.IsCancellationRequested;
+
+        // True where the setup was started and the app is to end.
+        private async Task<bool> InstallCoreAsync(bool ignorePrograms)
+        {
+            _retry = Ready;
+            string path = _setupPath;
+
+            if (!ignorePrograms)
             {
-                TryDelete(path);
-                _setupPath = string.Empty;
-                _retry = Download;
-                Mismatch(_release.Sha256, actual);
-                return;
+                IReadOnlyList<string> programs = await Task.Run(() => _model.ProgramsInUse());
+
+                if (Stopped)
+                {
+                    return false;
+                }
+
+                if (programs.Count > 0)
+                {
+                    Enter(CheckForUpdatesState.ProgramsOpen);
+                    _retry = () => Completion = InstallAsync(false);
+                    _headline = "Close these programs first: " + string.Join(", ", programs);
+                    Line = "OpenCAD2D cannot be updated while they use its files. Close them, then choose Retry.";
+                    SecondLine = "Install Anyway starts the setup now; it asks you itself if files are still in use.";
+                    RaiseAll();
+                    return false;
+                }
             }
 
-            if (!_model.AskSaveBeforeExit())
+            if (_model.IsSaving)
             {
-                return;
+                _model.Say("A drawing is being saved: choose Install and Restart again when it is done.");
+                return false;
             }
+
+            if (!_model.AskSaveBeforeExit() || Stopped)
+            {
+                return false;
+            }
+
+            FileStream held = null;
 
             try
             {
-                UpdateSetup.Start(path, _model.StartSetup);
-            }
-            catch (Exception e) when (e is Win32Exception || e is InvalidOperationException || e is IOException)
-            {
-                Enter(CheckForUpdatesState.SetupFailed);
-                _headline = "The setup could not be started.";
-                Line = "OpenCAD2D was not changed and is still open.";
-                SecondLine =
-                    "Details: " + e.Message + " (error " + ErrorCode(e).ToString(CultureInfo.InvariantCulture) + ")";
-                RaiseAll();
-                return;
-            }
+                string actual = string.Empty;
 
-            Close();
-            _model.ExitForUpdate();
+                try
+                {
+                    held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    FileStream open = held;
+                    actual = await Task.Run(() => UpdateClient.Sha256Of(open));
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    actual = string.Empty;
+                }
+
+                if (Stopped)
+                {
+                    return false;
+                }
+
+                if (!string.Equals(actual, _release.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    held?.Dispose();
+                    held = null;
+                    TryDelete(path);
+                    _setupPath = string.Empty;
+                    _retry = Download;
+                    Mismatch(_release.Sha256, actual);
+                    return false;
+                }
+
+                if (!_model.CanExitForUpdate() || Stopped)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    UpdateSetup.Start(path, _model.StartSetup);
+                }
+                catch (Exception e) when (e is Win32Exception || e is InvalidOperationException || e is IOException)
+                {
+                    Enter(CheckForUpdatesState.SetupFailed);
+                    _headline = "The setup could not be started.";
+                    Line = "OpenCAD2D was not changed and is still open.";
+                    SecondLine =
+                        "Details: "
+                        + e.Message
+                        + " (error "
+                        + ErrorCode(e).ToString(CultureInfo.InvariantCulture)
+                        + ")";
+                    RaiseAll();
+                    return false;
+                }
+
+                return true;
+            }
+            finally
+            {
+                held?.Dispose();
+            }
         }
 
         private void Skip()
@@ -603,18 +697,6 @@ namespace OpenCAD2D.Wpf
         // The first and last 8 digits, as 9f2c41d0…7be3e41a.
         private static string Shorten(string hash) =>
             hash.Length < 16 ? hash : hash.Substring(0, 8) + "…" + hash.Substring(hash.Length - 8);
-
-        private static string FileDigest(string path)
-        {
-            try
-            {
-                return CadSettingsFile.Sha256OfFile(path);
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            {
-                return string.Empty;
-            }
-        }
 
         private static void TryDelete(string path)
         {

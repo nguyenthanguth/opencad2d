@@ -469,7 +469,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Whether a button or menu command can run through <see cref="Execute"/> with no drawing open: MCPCONFIG, RECOVER,
-        /// DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET and SHEETSETHIDE.
+        /// DRAWINGRECOVERY (DRM), NEWSHEETSET, OPENSHEETSET, SHEETSET, SHEETSETHIDE, CHECKUPDATES and HELP.
         /// </summary>
         private static bool CanRunWithoutDocument(string word)
         {

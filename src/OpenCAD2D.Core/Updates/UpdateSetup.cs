@@ -7,14 +7,13 @@ namespace OpenCAD2D.Updates
     internal static class UpdateSetup
     {
         /// <summary>
-        /// The switches the setup is started with: no wizard and no message box (<c>/SILENT /SUPPRESSMSGBOXES</c>), the computer never
+        /// The switches the setup is started with: no wizard (<c>/SILENT</c>; the setup still shows its own Retry or Abort question if files are in use, which <c>/SUPPRESSMSGBOXES</c> would answer by aborting), the computer never
         /// restarted (<c>/NORESTART</c>), the program closed if it is still open (<c>/CLOSEAPPLICATIONS</c>, through the Restart
         /// Manager, which waits for it to end before any file is replaced: the app exits as it starts the setup, so this is what
         /// makes the setup wait), the setup's own restart of closed programs off (<c>/NORESTARTAPPLICATIONS</c>, which would start
         /// the app a second time) and <c>/RELAUNCH=1</c>, which makes the setup start OpenCAD2D when it is done.
         /// </summary>
-        internal const string Arguments =
-            "/SILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1";
+        internal const string Arguments = "/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1";
 
         /// <summary>Makes what starts the setup: the file itself, through the shell, so that a setup that asks for permission is asked for it.</summary>
         /// <param name="setupPath">The full path of the setup.</param>

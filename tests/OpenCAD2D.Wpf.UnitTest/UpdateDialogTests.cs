@@ -69,6 +69,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             _disposables.Add(http);
             model.UpdateClient = new UpdateClient(http, model.UpdateCurrentVersion);
             model.UpdateFolder = UpdateFolder;
+            model.ProgramsInUse = () => Array.Empty<string>();
             model.UpdateClock = () => _now;
             model.OpenGuide = _guides.Add;
             model.OpenLink = address =>
@@ -182,7 +183,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(1, closes);
             Assert.True(dialog.IsClosed);
             Assert.Equal(CheckForUpdatesState.Checking, dialog.State);
-            Assert.Single(_server.Requests);
+
+            // The lookup runs on a thread of the pool: cancelled at once, it may never have sent its request.
+            Assert.InRange(_server.Requests.Count, 0, 1);
         }
 
         // ---- Up to date
@@ -565,10 +568,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(1, asked);
             Assert.Equal(dialog.SetupPath, started.FileName);
-            Assert.Equal(
-                "/SILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1",
-                started.Arguments
-            );
+            Assert.Equal("/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1", started.Arguments);
             Assert.Equal(1, quits);
             Assert.True(dialog.IsClosed);
 
@@ -672,6 +672,355 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(model.ConfirmExit());
 
             Assert.Equal(1, asked);
+        }
+
+        // ---- The checks before the setup starts
+
+        private static void SetSaving(MainViewModel model, int count) =>
+            typeof(MainViewModel)
+                .GetField("_saving", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(model, count);
+
+        // A sheet set publish running, as PublishSheetSet leaves it while its job goes on.
+        private static void StartPublishing(MainViewModel model)
+        {
+            System.Reflection.BindingFlags flags =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            Type active = typeof(MainViewModel).GetNestedType(
+                "ActivePublish",
+                System.Reflection.BindingFlags.NonPublic
+            );
+            typeof(MainViewModel)
+                .GetField("_activePublish", flags)
+                .SetValue(model, Activator.CreateInstance(active, flags, null, new object[] { null }, null));
+            typeof(MainViewModel).GetField("_publishing", flags).SetValue(model, 1);
+        }
+
+        [Fact]
+        public async Task WhileADrawingIsBeingSaved_TheSetupIsNotStarted_AndTheAppSaysWhy()
+        {
+            MainViewModel model = Model();
+            bool started = false;
+            model.StartSetup = info => started = true;
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            SetSaving(model, 1);
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.False(started);
+            Assert.False(dialog.IsClosed);
+            Assert.Equal(CheckForUpdatesState.Ready, dialog.State);
+            Assert.Contains(model.History, l => l.StartsWith("A drawing is being saved", StringComparison.Ordinal));
+            Assert.False(model.CanExitForUpdate());
+
+            SetSaving(model, 0);
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.True(started);
+        }
+
+        [Theory]
+        [InlineData(CadPublishExitChoice.KeepOpen, false)]
+        [InlineData(CadPublishExitChoice.CancelPublish, true)]
+        public async Task WhileASheetSetPublishRuns_ItIsAskedAboutAsClosingTheAppAsks_AnyAnswerButGoOnKeepsTheApp(
+            CadPublishExitChoice choice,
+            bool starts
+        )
+        {
+            MainViewModel model = Model();
+            bool started = false;
+            model.StartSetup = info => started = true;
+            int asked = 0;
+            bool canceled = false;
+            model.AskPublishInProgress = info =>
+            {
+                asked++;
+                Assert.True(info.ClosingApp);
+                return choice;
+            };
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            StartPublishing(model);
+            model.TrackPublishJob(() => canceled = true, () => { });
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(starts, started);
+            Assert.Equal(starts, dialog.IsClosed);
+            Assert.Equal(CheckForUpdatesState.Ready, dialog.State);
+            Assert.Equal(choice == CadPublishExitChoice.CancelPublish, canceled);
+            Assert.Equal(1, asked);
+        }
+
+        [Fact]
+        public async Task TheDrawingsAreAskedAboutFirst_ThenTheFileIsHeldAgainstWritingAndDeleting_UntilTheSetupHasStarted()
+        {
+            MainViewModel model = Model();
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            AddLine(model);
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            string path = dialog.SetupPath;
+            bool writableDuringQuestion = false;
+            bool writableWhileStarting = true;
+            bool deletableWhileStarting = true;
+            bool startedFromTheFile = false;
+            model.AskSaveAll = list =>
+            {
+                try
+                {
+                    using (File.Open(path, FileMode.Open, FileAccess.Write, FileShare.None)) { }
+                    writableDuringQuestion = true;
+                }
+                catch (IOException) { }
+
+                return CadSaveChoice.DontSave;
+            };
+            model.StartSetup = info =>
+            {
+                startedFromTheFile = info.FileName == path;
+
+                try
+                {
+                    File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose();
+                }
+                catch (IOException)
+                {
+                    writableWhileStarting = false;
+                }
+
+                try
+                {
+                    File.Delete(path);
+                }
+                catch (IOException)
+                {
+                    deletableWhileStarting = false;
+                }
+            };
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.True(writableDuringQuestion);
+            Assert.True(startedFromTheFile);
+            Assert.False(writableWhileStarting);
+            Assert.False(deletableWhileStarting);
+            Assert.True(File.Exists(path));
+
+            // Started, so the hold is let go.
+            File.Open(path, FileMode.Open, FileAccess.Write, FileShare.None).Dispose();
+        }
+
+        [Fact]
+        public async Task CancelDuringTheLookForOpenPrograms_StopsTheInstall()
+        {
+            MainViewModel model = Model();
+            bool started = false;
+            int asked = 0;
+            model.StartSetup = info => started = true;
+            model.AskSaveAll = list =>
+            {
+                asked++;
+                return CadSaveChoice.DontSave;
+            };
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            AddLine(model);
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            model.ProgramsInUse = () =>
+            {
+                dialog.CancelCommand.Execute(null);
+                return Array.Empty<string>();
+            };
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.False(started);
+            Assert.Equal(0, asked);
+            Assert.True(dialog.IsClosed);
+        }
+
+        [Fact]
+        public async Task CancelWhileTheFileIsBeingHashed_StopsTheInstall_BeforeTheSetupStarts()
+        {
+            MainViewModel model = Model();
+            bool started = false;
+            model.StartSetup = info => started = true;
+            var big = new byte[96 * 1024 * 1024];
+            Serve(setup: big);
+            CheckForUpdatesViewModel dialog = await Looked(model);
+            Directory.CreateDirectory(UpdateFolder);
+            string path = Path.Combine(UpdateFolder, "OpenCAD2D-Setup-3.2.0.exe");
+            File.WriteAllBytes(path, big);
+            dialog.DownloadCommand.Execute(null);
+            await dialog.Completion;
+            Assert.Equal(CheckForUpdatesState.Ready, dialog.State);
+
+            // The hash holds the file: once it cannot be opened for writing, the hash is running, and Esc comes.
+            var watcher = Task.Run(() =>
+            {
+                var limit = System.Diagnostics.Stopwatch.StartNew();
+
+                while (limit.Elapsed < TimeSpan.FromSeconds(20))
+                {
+                    try
+                    {
+                        File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose();
+                    }
+                    catch (IOException)
+                    {
+                        dialog.CancelCommand.Execute(null);
+                        return;
+                    }
+                }
+            });
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+            await watcher;
+
+            Assert.False(started);
+            Assert.True(dialog.IsClosed);
+        }
+
+        // ---- Programs of the app's folder that are open
+
+        [Fact]
+        public async Task WhereProgramsOfTheAppsFolderAreOpen_TheDialogNamesThem_AndNothingIsAskedOrStarted()
+        {
+            MainViewModel model = Model();
+            model.ProgramsInUse = () => new[] { "OpenCAD2D.Mcp.exe", "python.exe (2)" };
+            model.OpenDocument(CadDocument.From(new DxfDatabase("AC1027"), "a.dxf"));
+            AddLine(model);
+            int asked = 0;
+            model.AskSaveAll = list =>
+            {
+                asked++;
+                return CadSaveChoice.DontSave;
+            };
+            bool started = false;
+            model.StartSetup = info => started = true;
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(CheckForUpdatesState.ProgramsOpen, dialog.State);
+            Assert.Equal("Close these programs first: OpenCAD2D.Mcp.exe, python.exe (2)", dialog.Headline);
+            Assert.True(dialog.ShowsRetry);
+            Assert.True(dialog.ShowsInstallAnyway);
+            Assert.True(dialog.ShowsCancel);
+            Assert.False(dialog.ShowsClose);
+            Assert.False(dialog.IsBusy);
+            Assert.False(started);
+            Assert.Equal(0, asked);
+            Assert.False(dialog.IsClosed);
+        }
+
+        [Fact]
+        public async Task RetryAfterTheProgramsWereClosed_Installs_AndInstallAnywayInstallsWithThemOpen()
+        {
+            MainViewModel model = Model();
+            var open = new[] { "OpenCAD2D.Mcp.exe" };
+            int looks = 0;
+            model.ProgramsInUse = () =>
+            {
+                looks++;
+                return open;
+            };
+            var starts = new List<string>();
+            model.StartSetup = info => starts.Add(info.FileName);
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+            Assert.Equal(CheckForUpdatesState.ProgramsOpen, dialog.State);
+
+            // Retry looks again, and they are still there.
+            dialog.RetryCommand.Execute(null);
+            await dialog.Completion;
+            Assert.Equal(2, looks);
+            Assert.Empty(starts);
+            Assert.Equal(CheckForUpdatesState.ProgramsOpen, dialog.State);
+
+            // Install Anyway does not look at all.
+            dialog.InstallAnywayCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(2, looks);
+            Assert.Single(starts);
+            Assert.True(dialog.IsClosed);
+        }
+
+        [Fact]
+        public async Task RetryWithTheProgramsClosed_StartsTheSetup()
+        {
+            MainViewModel model = Model();
+            string[] open = { "python.exe" };
+            model.ProgramsInUse = () => open;
+            int starts = 0;
+            model.StartSetup = info => starts++;
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            open = Array.Empty<string>();
+            dialog.RetryCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(1, starts);
+            Assert.True(dialog.IsClosed);
+        }
+
+        [Fact]
+        public async Task CancelInTheProgramsState_ClosesTheDialog_AndKeepsTheFile()
+        {
+            MainViewModel model = Model();
+            model.ProgramsInUse = () => new[] { "python.exe" };
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            dialog.CancelCommand.Execute(null);
+
+            Assert.True(dialog.IsClosed);
+            Assert.True(File.Exists(dialog.SetupPath));
+        }
+
+        [Fact]
+        public void TheDefaultLookForOpenPrograms_AsksTheSystem_AndNeverNamesThisProcess()
+        {
+            var model = new MainViewModel();
+
+            IReadOnlyList<string> found = model.ProgramsInUse();
+
+            Assert.NotNull(found);
+            string own = Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
+            int others =
+                System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(own)).Length - 1;
+            Assert.Equal(others > 0, found.Any(n => n.StartsWith(own, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        [Fact]
+        public void TheHandlerOfTheUpdateRequests_FollowsNoRedirect_AndSendsTheWindowsUsersCredentialsToAProxy()
+        {
+            System.Net.Http.HttpClientHandler handler = MainViewModel.UpdateHandler();
+
+            Assert.False(handler.AllowAutoRedirect);
+#if NET8_0_OR_GREATER
+            Assert.Same(System.Net.CredentialCache.DefaultCredentials, handler.DefaultProxyCredentials);
+#else
+            Assert.Same(System.Net.CredentialCache.DefaultCredentials, handler.Proxy.Credentials);
+#endif
         }
 
         // ---- The check at start
@@ -1141,7 +1490,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             List<System.Xml.Linq.XElement> buttons = DialogXaml.FooterButtons(
                 Path.Combine(DialogXaml.SourceFolder(), "Controls", "CheckForUpdatesWindow.xaml")
             );
-            Assert.Equal(8, buttons.Count);
+            Assert.Equal(9, buttons.Count);
             Assert.All(buttons, b => Assert.Equal("14,5", (string)b.Attribute("Padding")));
             Assert.All(buttons, b => Assert.Equal("75", (string)b.Attribute("MinWidth")));
         }
@@ -1228,7 +1577,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public async Task TheNotice_IsShownBottomRight_AboveTheStatusBar_WithItsTexts_NeverTakesTheKeyboard_AndItsXHidesIt()
+        public async Task TheNotice_IsShownBottomRight_AboveTheCommandLine_WithItsTexts_NeverTakesTheKeyboard_AndItsXHidesIt()
         {
             MainViewModel model = Model();
             Serve();
@@ -1254,10 +1603,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                     List<Button> inside = RibbonWave4Harness.Descendants(notice).OfType<Button>().ToList();
                     buttons.AddRange(inside.Select(b => AutomationProperties.GetName(b) + "/" + b.Content));
                     anyFocusable = inside.Any(b => b.Focusable);
-                    fromRight = 1600 - notice.TranslatePoint(new Point(notice.ActualWidth, 0), workspace).X;
-
-                    // The status bar is 26 high at the bottom, and the notice stands 10 above it.
-                    fromBottom = 960 - notice.TranslatePoint(new Point(0, notice.ActualHeight), workspace).Y;
+                    // 12 from the right edge of the drawing area, and 10 above the command line, whose first row (6 down and a 1 px
+                    // border below its top) is seen from here: the notice never covers the command line.
+                    var area = (FrameworkElement)notice.Parent;
+                    fromRight = area.ActualWidth - notice.TranslatePoint(new Point(notice.ActualWidth, 0), area).X;
+                    var history = (FrameworkElement)workspace.FindName("HistoryRow");
+                    fromBottom =
+                        history.TranslatePoint(new Point(0, 0), workspace).Y
+                        - notice.TranslatePoint(new Point(0, notice.ActualHeight), workspace).Y;
 
                     model.UpdateNotice.CloseCommand.Execute(null);
                     Layout(workspace);
@@ -1277,7 +1630,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Contains(buttons, b => b.StartsWith("Close/", StringComparison.Ordinal));
             Assert.False(anyFocusable);
             Assert.Equal(12, fromRight, 0);
-            Assert.Equal(36, fromBottom, 0);
+            Assert.Equal(17, fromBottom, 0);
         }
 
         // The window laid out at the size it opens at, its bindings let run, as they run before a window shown is drawn.

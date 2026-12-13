@@ -246,6 +246,26 @@ namespace OpenCAD2D.UnitTest
             Assert.False(release.HasSetup);
         }
 
+        [Fact]
+        public void ANameOrADigestWithATrailingNewLine_IsNoSetupAndNoDigest()
+        {
+            string json = FakeUpdateServer.Release("3.2.0", FakeUpdateServer.Setup(10));
+
+            Assert.False(
+                UpdateRelease
+                    .Parse(json.Replace("OpenCAD2D-Setup-3.2.0.exe\",\"size", "OpenCAD2D-Setup-3.2.0.exe\\n\",\"size"))
+                    .HasSetup
+            );
+            Assert.False(
+                UpdateRelease
+                    .Parse(
+                        json.Replace("\"digest\":\"sha256:", "\"digest\":\"sha256:")
+                            .Replace("\",\"browser", "\\n\",\"browser")
+                    )
+                    .HasDigest
+            );
+        }
+
         // ---- The addresses that may be asked
 
         [Theory]
@@ -555,6 +575,39 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(UpdateFault.Refused, e.Fault);
             Assert.Empty(Directory.GetFileSystemEntries(Folder));
+        }
+
+        [Fact]
+        public async Task AServerThatSendsMoreThanTheSizeTheReleaseGives_IsCutOff_AndLeavesNoFile()
+        {
+            byte[] published = FakeUpdateServer.Setup(5000);
+            byte[] served = FakeUpdateServer.Setup(7000);
+            _server.Respond = (r, c) =>
+            {
+                HttpResponseMessage answer = FakeUpdateServer.File(served);
+                answer.Content.Headers.ContentLength = null;
+                return Task.FromResult(answer);
+            };
+
+            UpdateException e = await Assert.ThrowsAsync<UpdateException>(() =>
+                Client().DownloadAsync(ReleaseOf(published), Folder, null)
+            );
+
+            Assert.Equal(UpdateFault.Refused, e.Fault);
+            Assert.Empty(Directory.GetFileSystemEntries(Folder));
+        }
+
+        [Fact]
+        public async Task AServerThatSaysItSendsMoreThanTheSizeTheReleaseGives_IsRefusedAtTheHeader()
+        {
+            byte[] published = FakeUpdateServer.Setup(5000);
+            _server.Respond = (r, c) => Task.FromResult(FakeUpdateServer.File(FakeUpdateServer.Setup(5001)));
+
+            UpdateException e = await Assert.ThrowsAsync<UpdateException>(() =>
+                Client().DownloadAsync(ReleaseOf(published), Folder, null)
+            );
+
+            Assert.Equal(UpdateFault.Refused, e.Fault);
         }
 
         [Fact]
@@ -870,10 +923,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(1, calls);
             Assert.Equal(@"C:\Temp\OpenCAD2D-update\OpenCAD2D-Setup-3.2.0.exe", started.FileName);
-            Assert.Equal(
-                "/SILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1",
-                started.Arguments
-            );
+            Assert.Equal("/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1", started.Arguments);
             Assert.True(started.UseShellExecute);
         }
 

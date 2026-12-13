@@ -21,11 +21,11 @@ namespace OpenCAD2D.Updates
         internal static readonly Uri DownloadPage = new Uri("https://opencad2d.com/download");
 
         private static readonly Regex SetupName = new Regex(
-            @"^OpenCAD2D-Setup-(\d+\.\d+\.\d+)\.exe$",
+            @"^OpenCAD2D-Setup-(\d+\.\d+\.\d+)\.exe\z",
             RegexOptions.CultureInvariant
         );
 
-        private static readonly Regex Digest = new Regex(@"^sha256:([0-9A-Fa-f]{64})$", RegexOptions.CultureInvariant);
+        private static readonly Regex Digest = new Regex(@"^sha256:([0-9A-Fa-f]{64})\z", RegexOptions.CultureInvariant);
 
         private UpdateRelease(UpdateVersion version) => Version = version;
 

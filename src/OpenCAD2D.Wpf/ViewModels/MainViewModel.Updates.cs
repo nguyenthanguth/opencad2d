@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -20,7 +22,7 @@ namespace OpenCAD2D.Wpf
     public sealed partial class MainViewModel
     {
         private static readonly Lazy<HttpClient> UpdateHttp = new Lazy<HttpClient>(() =>
-            new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+            new HttpClient(UpdateHandler())
         );
         private UpdateClient _updateClient;
         private CheckForUpdatesViewModel _updates;
@@ -78,6 +80,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets how the setup is started; null starts it for real. A test sets its own, so that no setup ever runs.</summary>
         internal Action<ProcessStartInfo> StartSetup { get; set; }
+
+        /// <summary>
+        /// Gets or sets which programs run from the folder of the app, other than this one (OpenCAD2D.Mcp.exe started by an AI
+        /// client, the bundled python.exe, another OpenCAD2D window), as the names of their files; the update's setup would find
+        /// their files in use. The default looks at the processes of the user, and skips one whose path it may not read. A test sets
+        /// its own.
+        /// </summary>
+        internal Func<IReadOnlyList<string>> ProgramsInUse { get; set; } = ProgramsUnderApp;
 
         /// <summary>
         /// Gets or sets what the releases are asked through: GitHub's API over one shared <see cref="HttpClient"/>, made on first use
@@ -165,10 +175,12 @@ namespace OpenCAD2D.Wpf
             }
 
             UpdateRelease release;
+            UpdateClient client = UpdateClient;
 
             try
             {
-                release = await UpdateClient.LatestAsync(CancellationToken.None);
+                // On a thread of the pool: the lookup (and its DNS, proxy and TLS work) never holds the window's thread.
+                release = await Task.Run(() => client.LatestAsync(CancellationToken.None));
             }
             catch (UpdateException e)
             {
@@ -206,6 +218,90 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The notice's x: it is hidden until the next start.</summary>
         internal void DismissUpdateNotice() => UpdateNotice = null;
+
+        /// <summary>
+        /// Gets whether the app may end now for an update, by the checks <see cref="ConfirmExit"/> makes: no drawing is being saved
+        /// (said on the command line where one is), and a sheet set publish running is asked about as closing the app asks (keep the
+        /// app open, wait for it, or cancel it). Any answer but go on says no, and the setup is not started.
+        /// </summary>
+        /// <returns>True where nothing holds the app back.</returns>
+        internal bool CanExitForUpdate()
+        {
+            if (IsSaving)
+            {
+                Say("A drawing is being saved: choose Install and Restart again when it is done.");
+                return false;
+            }
+
+            return !HasActivePublish || ResolvePublishBeforeClose(true, null);
+        }
+
+        // The programs of the user that run from the folder of the app but are not this one, by file name, a name that is run more
+        // than once followed by how many (OpenCAD2D.exe (2)), in name order.
+        private static IReadOnlyList<string> ProgramsUnderApp()
+        {
+            string folder = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
+
+            if (!folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
+            {
+                folder += Path.DirectorySeparatorChar;
+            }
+
+            int own = Process.GetCurrentProcess().Id;
+            var names = new List<string>();
+
+            foreach (Process process in Process.GetProcesses())
+            {
+                using (process)
+                {
+                    try
+                    {
+                        string file = process.Id == own ? null : process.MainModule?.FileName;
+
+                        if (file != null && file.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                        {
+                            names.Add(Path.GetFileName(file));
+                        }
+                    }
+                    catch (Exception e)
+                        when (e is System.ComponentModel.Win32Exception
+                            || e is InvalidOperationException
+                            || e is NotSupportedException
+                        )
+                    {
+                        // A process whose path cannot be read is not one of the app's: it is another user's or the system's.
+                    }
+                }
+            }
+
+            return names
+                .GroupBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(g => g.Key, StringComparer.Ordinal)
+                .Select(g =>
+                    g.Count() == 1 ? g.Key : g.Key + " (" + g.Count().ToString(CultureInfo.InvariantCulture) + ")"
+                )
+                .ToList();
+        }
+
+        /// <summary>
+        /// Makes the handler the update requests go through: it follows no redirect (the client follows its own, checking each address)
+        /// and sends the credentials of the Windows user to a proxy that asks for them, as <c>DefaultProxyCredentials</c> where the
+        /// target has it (net8.0-windows, the one the app runs on) and, on .NET Framework, as the credentials of the system proxy.
+        /// </summary>
+        /// <returns>The handler.</returns>
+        internal static HttpClientHandler UpdateHandler()
+        {
+            var handler = new HttpClientHandler { AllowAutoRedirect = false };
+#if NET8_0_OR_GREATER
+            handler.DefaultProxyCredentials = System.Net.CredentialCache.DefaultCredentials;
+#else
+            System.Net.IWebProxy proxy = System.Net.WebRequest.GetSystemWebProxy();
+            proxy.Credentials = System.Net.CredentialCache.DefaultCredentials;
+            handler.Proxy = proxy;
+#endif
+            return handler;
+        }
 
         /// <summary>
         /// Ends the app once its setup has started and the drawings were asked about: the window closes, and its own question about

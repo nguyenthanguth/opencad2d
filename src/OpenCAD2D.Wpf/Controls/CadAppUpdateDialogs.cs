@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -16,7 +17,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>
     /// The pictures <c>--dialog updates:name</c> draws in screenshot mode: Check for Updates in each of its states
     /// (<c>checking</c>, <c>up-to-date</c>, <c>available</c>, <c>downloading</c>, <c>ready</c>, <c>no-connection</c>,
-    /// <c>digest-mismatch</c>, <c>setup-failed</c>), the start-up notice on the main window (<c>notice</c>) and the menu of the Help
+    /// <c>digest-mismatch</c>, <c>setup-failed</c>, <c>programs-open</c>), the start-up notice on the main window (<c>notice</c>) and the menu of the Help
     /// button (<c>help</c>). Each state is reached as the user reaches it, through the dialog's own commands, over a
     /// release of sample values that a handler of this class serves: nothing asks GitHub, nothing is downloaded and no setup is
     /// started.
@@ -34,6 +35,7 @@ namespace OpenCAD2D.Wpf
             "updates:no-connection",
             "updates:digest-mismatch",
             "updates:setup-failed",
+            "updates:programs-open",
             "updates:notice",
             "updates:help",
         };
@@ -81,6 +83,10 @@ namespace OpenCAD2D.Wpf
             model.UpdateClient = new UpdateClient(new HttpClient(handler), model.UpdateCurrentVersion);
             model.UpdateFolder = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(model.SettingsPath)), "update");
             model.StartSetup = info => throw new Win32Exception(1223);
+            model.ProgramsInUse =
+                state == "programs-open"
+                    ? (Func<IReadOnlyList<string>>)(() => new[] { "OpenCAD2D.Mcp.exe", "python.exe (2)" })
+                    : Array.Empty<string>;
             isWindow = false;
             window = null;
             root = null;
@@ -156,7 +162,7 @@ namespace OpenCAD2D.Wpf
 
             dialog.Completion.Wait(TimeSpan.FromSeconds(30));
 
-            if (state == "setup-failed")
+            if (state == "setup-failed" || state == "programs-open")
             {
                 dialog.InstallCommand.Execute(null);
                 dialog.Completion.Wait(TimeSpan.FromSeconds(30));
