@@ -157,7 +157,22 @@ namespace OpenCAD2D
 
                     DxfEntity entity = s.Document.FindEntity(record.Handle);
                     Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _);
+
+                    // A justified text, or an attribute a row of its tag changes, starts its baseline again where what drives that changed.
+                    var held = new List<DxfEntity> { entity };
+
+                    if (entity is DxfBlockReference reference)
+                    {
+                        held.AddRange(reference.AttributeCollection.Where(a => !a.IsErased && a.Tag == label));
+                    }
+
+                    List<string> keys = held.Select(CadCommands.StartKey).ToList();
                     each(entity);
+
+                    for (int i = 0; i < held.Count; i++)
+                    {
+                        CadCommands.RealignIfDriven(s.Document, held[i], keys[i]);
+                    }
                 }
             });
         }

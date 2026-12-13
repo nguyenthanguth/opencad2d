@@ -853,7 +853,7 @@ namespace OpenCAD2D
                     }
 
                     s.Append(space, Current(c, insert));
-                    AddAttributes(insert, record, null);
+                    AddAttributes(s.Document, insert, record, null);
                 }
             });
 
@@ -955,6 +955,7 @@ namespace OpenCAD2D
         /// definition on layer 0 takes the INSERT's layer, as AutoCAD's does.
         /// </summary>
         private static void AddAttributes(
+            CadDocument document,
             DxfBlockReference insert,
             DxfBlockTableRecord record,
             IReadOnlyList<string> values
@@ -988,6 +989,9 @@ namespace OpenCAD2D
                 }
 
                 insert.AttributeCollection.AppendAttribute(attribute);
+
+                // The attribute starts where its value stands, not where the definition's tag does.
+                RealignMade(document, attribute);
                 i++;
             }
 
@@ -2315,7 +2319,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> values
         )
         {
-            AddAttributes(insert, block, values);
+            AddAttributes(s.Document, insert, block, values);
             DxfAnnotationScale current =
                 block.Annotative == DxfAnnotativeStates.True ? CurrentScale(s.Database, space.IsModel) : null;
 
@@ -3624,6 +3628,7 @@ namespace OpenCAD2D
                     }
 
                     SetValue(definition, value, FieldContext(c.Session, CadFieldContexts.Demand));
+                    RealignMade(s.Document, definition);
 
                     if (request.MultipleLines)
                     {
@@ -3937,6 +3942,7 @@ namespace OpenCAD2D
                         DxfAttributeReference attribute = insert.AttributeCollection.First(a =>
                             string.Equals(a.Handle, pair.Value.Handle, StringComparison.OrdinalIgnoreCase)
                         );
+                        string before = StartKey(attribute);
                         Write(
                             attribute,
                             pair.Key,
@@ -3944,6 +3950,7 @@ namespace OpenCAD2D
                             s.Database,
                             FieldContext(c.Session, CadFieldContexts.Demand)
                         );
+                        RealignIfDriven(s.Document, attribute, before);
                     }
                 }
             );
@@ -4679,6 +4686,14 @@ namespace OpenCAD2D
                     foreach (KeyValuePair<DxfBlockTableRecord, DxfBlockReference> pair in InsertsOf(s.Database, name))
                     {
                         Sync(pair.Value, definitions, formerTags);
+
+                        foreach (DxfAttributeReference attribute in pair.Value.AttributeCollection)
+                        {
+                            if (!attribute.IsErased)
+                            {
+                                RealignMade(s.Document, attribute);
+                            }
+                        }
 
                         if (pair.Value.AnonymousBlockTableRecord != null)
                         {
