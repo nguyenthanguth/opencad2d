@@ -369,7 +369,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource Primary}"
                         Content="OK"
-                        Padding="22,5"
+                        Padding="14,5"
                         MinWidth="75"
                         Command="{Binding OkCommand}"
                     />
