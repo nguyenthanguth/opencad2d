@@ -861,18 +861,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets how the space is drawn: background, paper and selection colours, the entity under the cursor.</summary>
         public CanvasOptions Options { get; } = new CanvasOptions { FadeLockedLayers = true };
 
-        /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Global settings › Canvas and cursor).</summary>
+        /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Options › OpenCAD2D).</summary>
         public double WheelZoomFactor { get; set; } = 1.2;
 
-        /// <summary>Gets or sets whether the wheel turned forward zooms out, as AutoCAD's ZOOMWHEEL 1; off by default, forward zooms in (Global settings › Canvas and cursor).</summary>
+        /// <summary>Gets or sets whether the wheel turned forward zooms out, as AutoCAD's ZOOMWHEEL 1; off by default, forward zooms in (Options › OpenCAD2D).</summary>
         public bool WheelReversed { get; set; }
 
         /// <summary>Gets or sets how far from the cursor a click picks an entity, in device-independent pixels: 5 by default, as AutoCAD's PICKBOX.</summary>
         public double PickboxPixels { get; set; } = 5.0;
 
         /// <summary>
-        /// Gets or sets the size of the grips, 1 to 255: 5 by default, as AutoCAD's GRIPSIZE (Global settings › Appearance ›
-        /// Cursor). A plain grip is a square <c>2 × size + 5</c> device-independent pixels across (15 at 5, 25 at 10); the bar
+        /// Gets or sets the size of the grips, 1 to 255: 5 by default, as AutoCAD's GRIPSIZE (Options › Selection ›
+        /// Grips). A plain grip is a square <c>2 × size + 5</c> device-independent pixels across (15 at 5, 25 at 10); the bar
         /// of a polyline's segment middle is 22 by 6 at 5, and the table, MTEXT and dynamic block grips scale with it.
         /// </summary>
         public int GripSize

@@ -265,7 +265,7 @@ namespace OpenCAD2D.Wpf
                     target,
                     "The Python at "
                         + python.Executable
-                        + " has no pip: install Python from python.org with pip, or set another in Global settings > Python."
+                        + " has no pip: install Python from python.org with pip, or set another in Options > Files > Python."
                 );
             }
 

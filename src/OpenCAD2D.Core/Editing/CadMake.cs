@@ -1078,7 +1078,9 @@ namespace OpenCAD2D
                         {
                             if (string.Equals(a.Tag, tag, StringComparison.OrdinalIgnoreCase))
                             {
+                                string before = CadCommands.StartKey(a);
                                 a.TextString = value;
+                                CadCommands.RealignIfDriven(scope.Document, a, before);
                             }
                         }
                     }

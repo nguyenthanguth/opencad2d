@@ -89,7 +89,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     + ")",
                 dialog.PythonFound
             );
-            Assert.Equal("Global settings", dialog.PythonSource);
+            Assert.Equal("Options", dialog.PythonSource);
             Assert.Empty(dialog.PythonPassedOver);
             Assert.False(dialog.HasPythonPassedOver);
         }
@@ -114,8 +114,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.PythonPath = path;
 
             Assert.False(dialog.IsPythonUsable);
-            Assert.Equal("The Python set in Global settings (" + path + ") was not found.", dialog.PythonFound);
-            Assert.Equal("Global settings", dialog.PythonSource);
+            Assert.Equal("The Python set in Options (" + path + ") was not found.", dialog.PythonFound);
+            Assert.Equal("Options", dialog.PythonSource);
         }
 
         [Fact]

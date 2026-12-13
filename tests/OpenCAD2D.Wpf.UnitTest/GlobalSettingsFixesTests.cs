@@ -210,29 +210,28 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void CheckRowsPutTheSnapNameInsideTheCheckBox_SoAutomationNameAndContentMatch()
+        public void TheSnapCheckBoxesOfDraftingSettings_AreNamedAfterTheirSnap_ForAutomation()
         {
             PythonWindowKit.OnWindowThread(() =>
             {
-                GlobalSettingsViewModel dialog = MakeModel().CreateGlobalSettings("Canvas and cursor");
-                GlobalSettingRow snapRow = dialog.Row("Canvas and cursor", "Snap to");
-                string[] expected = snapRow.Checks.Select(c => c.Name).ToArray();
-                Assert.NotEmpty(expected);
+                DraftingSettingsViewModel dialog = MakeModel()
+                    .CreateDraftingSettings(DraftingSettingsViewModel.ObjectSnapTab);
+                string[] expected = dialog.Modes.Select(m => m.Name).ToArray();
+                Assert.Equal(14, expected.Length);
 
-                var window = new GlobalSettingsWindow(dialog);
-                FrameworkElement body = window.Body;
+                var window = new DraftingSettingsWindow(dialog);
+                var body = (FrameworkElement)window.Content;
                 window.Content = null;
                 body.DataContext = dialog;
-                PythonWindowKit.Layout(body, 840, 600);
+                PythonWindowKit.Layout(body, window.Width, window.Height);
 
                 List<CheckBox> boxes = PythonWindowKit
                     .Descendants(body)
                     .OfType<CheckBox>()
-                    .Where(b => b.DataContext is GlobalSettingCheck)
+                    .Where(b => b.DataContext is SnapModeRowViewModel)
                     .ToList();
 
                 Assert.Equal(expected.Length, boxes.Count);
-                Assert.Equal(expected, boxes.Select(b => b.Content as string).ToArray());
                 Assert.Equal(expected, boxes.Select(b => new CheckBoxAutomationPeer(b).GetName()).ToArray());
 
                 window.Close();

@@ -1536,16 +1536,12 @@
                 </local:PluginPanelsControl>
             </DataTemplate>
 
-            <!-- The groups of the Settings tab: Global settings, opened on a category. -->
+            <!-- The groups of the Settings tab: Options, opened on the tab that holds a category. -->
             <DataTemplate DataType="{x:Type local:SettingsRibbonViewModel}">
                 <StackPanel Orientation="Horizontal">
                     <Border Style="{StaticResource GroupBorder}">
                         <DockPanel>
-                            <TextBlock
-                                DockPanel.Dock="Bottom"
-                                Style="{StaticResource GroupTitle}"
-                                Text="Global settings"
-                            />
+                            <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource GroupTitle}" Text="Options" />
                             <StackPanel Orientation="Horizontal">
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1553,7 +1549,7 @@
                                     Content="Options"
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
-                                    ToolTip="Global settings (OPTIONS)"
+                                    ToolTip="Options (OPTIONS)"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1562,7 +1558,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Appearance"
-                                    ToolTip="Global settings › Appearance"
+                                    ToolTip="Options › Display"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1571,7 +1567,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Canvas and cursor"
-                                    ToolTip="Global settings › Canvas and cursor"
+                                    ToolTip="Options › Drafting"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1580,7 +1576,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Units and rounding"
-                                    ToolTip="Global settings › Units and rounding"
+                                    ToolTip="Options › OpenCAD2D"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1589,7 +1585,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Text and fonts"
-                                    ToolTip="Global settings › Text and fonts"
+                                    ToolTip="Options › OpenCAD2D"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1598,7 +1594,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Folder preference"
-                                    ToolTip="Global settings › Folder preference"
+                                    ToolTip="Options › Files"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1607,7 +1603,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Security"
-                                    ToolTip="Global settings › Security"
+                                    ToolTip="Options › System › Security Options"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1616,7 +1612,7 @@
                                     IsEnabled="True"
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Shortcuts"
-                                    ToolTip="Global settings › Shortcuts"
+                                    ToolTip="Options › User Preferences › Command Aliases and Keys"
                                 />
                                 <Button
                                     Style="{StaticResource BigButton}"
@@ -1626,7 +1622,7 @@
                                     Command="{Binding OpenCommand}"
                                     CommandParameter="Save and export"
                                     Margin="0"
-                                    ToolTip="Global settings › Save and export"
+                                    ToolTip="Options › Open and Save"
                                 />
                             </StackPanel>
                         </DockPanel>
@@ -4069,7 +4065,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
             <!--
             The View tab, as AutoCAD 2021's: Viewport Tools (UCS Icon), Named Views (the named view box, New View, View Manager), Model
             Viewports (Viewport Configuration, Named, Join, Restore), Palettes (Tool Palettes, Properties and the tiles), Interface (Drawings,
-            the launcher of Global settings), then ours: Navigate, Views and the drafting toggles of the status bar. Ours shrink first, then
+            the launcher of Options), then ours: Navigate, Views and the drafting toggles of the status bar. Ours shrink first, then
             AutoCAD's panels below 1 100: Drafting and Navigate draw their small buttons by their icons, Views collapses, then Drafting and
             Navigate collapse, Named Views and Model Viewports go medium and Interface collapses. Viewport Tools and Palettes never shrink.
             The widths are those of the content: no panel has a floor of its own.
@@ -4396,7 +4392,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                         MinFullWidth="79"
                         RibbonIcon="{StaticResource GhIconPanelLeft.Color}"
                         Launcher="{Binding Model.AppearanceSettingsCommand}"
-                        LauncherToolTip="Global settings: Appearance"
+                        LauncherToolTip="Options: Display"
                     >
                         <ToggleButton
                             Style="{StaticResource BigToggle}"
@@ -4968,7 +4964,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                 IsEnabled="{Binding Model.HasDocument}"
                                 Command="{Binding Model.StartCommandCommand}"
                                 CommandParameter="CUI"
-                                ToolTip="User Interface (CUI): Global settings, Shortcuts: the keys and the aliases"
+                                ToolTip="User Interface (CUI): Options › User Preferences › Command Aliases and Keys: the keys and the aliases"
                             />
                             <Button
                                 Style="{StaticResource BigButton}"
@@ -4987,7 +4983,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                                     IsEnabled="{Binding Model.HasDocument}"
                                     Command="{Binding Model.StartCommandCommand}"
                                     CommandParameter="ALIASEDIT"
-                                    ToolTip="Edit Aliases (ALIASEDIT): Global settings, Shortcuts"
+                                    ToolTip="Edit Aliases (ALIASEDIT): Options › User Preferences › Command Aliases and Keys"
                                 />
                                 <Button
                                     Style="{StaticResource SmallButton}"

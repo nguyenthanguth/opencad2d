@@ -232,7 +232,7 @@ transparent built-in such as `'ID` still wins over `c:id`, while a non-transpare
 `(load "name")` reads the file and evaluates its forms one at a time, and gives back the value of the last. Any rooted
 path — a full path, a root-relative path (`\tools.lsp`, `/tools.lsp`), or a drive-relative path (`D:tools.lsp`) — is
 resolved directly against the current folder or drive rather than searching the support folders; any unrooted name is
-looked for in the support folders, in order, those of Global settings' Folder preference (the support file search path)
+looked for in the support folders, in order, those of Options › Files › Support File Search Path
 and then [the Lisps folder](#the-lisps-folder) of the program, and `.lsp` is added where the name has no extension.
 A name with a relative folder in it (`Sub/x`, `./x.lsp`, `..\x`) is looked for the same way, in the same folders in the
 same order, so a subfolder of a support folder is reached by naming it; `./` does not mean the folder of
@@ -344,8 +344,8 @@ LISPLOAD (Manage tab, Applications, Load Lisp) loads AutoLISP files without open
 dialog filtered to "Lisp files (\*.lsp)", several files allowed, opened in the folder of the last load (`appLoadFolder`), and
 loads the files chosen in the order chosen, as Load… does, with the same lines on the command history; the folder of the last
 file is kept for the next time. Cancelling the dialog loads nothing. A window with no Open dialog
-(`MainViewModel.AskLispFiles` null) says `LISPLOAD needs a file dialog, which the window cannot show here.` The Shortcuts page of
-Global settings lists it as "Choose AutoLISP files to load". The Applications panel of the Manage tab has Load Plugin (NETLOAD,
+(`MainViewModel.AskLispFiles` null) says `LISPLOAD needs a file dialog, which the window cannot show here.` Command Aliases and Keys (Options › User Preferences)
+lists it as "Choose AutoLISP files to load". The Applications panel of the Manage tab has Load Plugin (NETLOAD,
 the Open dialog for a plugin `.dll` or `.csproj`) and Load Python (PYLOAD, the Open dialog for the `requirements.txt` of a Python tool).
 
 #### SHAREDOWNLOAD
@@ -516,10 +516,10 @@ Startup Suite entry.
   writes the same refusal a `load` of it does, once for each drawing, and the rest load. `acad.lsp` and `acaddoc.lsp` put
   in the folder itself are found as those two files (steps 1 and 2) and load once, not again in step 3; a file of the same
   name in a support folder wins. One in a subfolder is an ordinary file and loads in its turn.
-- **Search path.** The folder is on the search path after the support folders of Folder preference, where it exists, so
+- **Search path.** The folder is on the search path after the support folders of Options › Files › Support File Search Path, where it exists, so
   `load`, `findfile` and `load_dialog` find a file in it by its bare name, and a routine can `(load "helpers")` the file
   beside it. Its subfolders are not on the path, so a file in one is named with its folder, `(load "Acme/helpers")`. It is
-  not on the path of linetypes and hatch patterns. A folder you list yourself in Folder preference, the
+  not on the path of linetypes and hatch patterns. A folder you list yourself in Support File Search Path, the
   Lisps folder included, is searched once, where you put it.
 - **Trusted.** The folder lies under the program folder, which [SECURELOAD](#trusted-folders-and-secureload) always
   trusts, so its files load with no question at SECURELOAD 1 and 2. A test or a host that places `Lisps` elsewhere gets the
@@ -528,7 +528,7 @@ Startup Suite entry.
   The presenter ships one sample routine in it, `DrawingInfo.lsp`, [below](#the-sample-routine), and a `README.txt`. The Python wheel has no `Lisps` folder and runs no
   startup.
 
-Global settings, Folder preference shows the folder read-only under the other default folders, with Open folder.
+Options › Files lists the folder read-only under Working Support File Search Path with the other default folders; Browse… opens it in Explorer.
 
 #### The sample routine
 
@@ -1628,7 +1628,7 @@ that opens a file should close it.
 `(findfile name)` gives the full path of a file or folder, with backslashes, or `nil`. A full path is checked where it
 points. Any other name, a bare one or one with a relative folder like `files/notes.txt` or `./notes.txt`, is looked for in
 the current folder, then in the folder of the drawing (none for a drawing that was never saved), then in the support folders
-in order, those of Global settings' Folder preference, then in [the Lisps folder](#the-lisps-folder). The first place that
+in order, those of Options › Files › Support File Search Path, then in [the Lisps folder](#the-lisps-folder). The first place that
 has it wins: a file `Sub/x.txt` is found in a support folder's `Sub`, as AutoCAD 2021 finds `en-us/3d.lsp` of its
 support folder. A name of a file of code (`.lsp`, `.dcl`, `.fas` and eight more, `.py` among them) skips the first two places while
 LEGACYCODESEARCH is 0, its initial value, as in AutoCAD 2021 ([Trusted folders and

@@ -1,116 +1,55 @@
 using System;
-using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Threading;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
 using Xunit;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
-    /// The default-folder tables of Folder preference lay out in a page measured off the screen (no window is shown): every kind
-    /// ("Hatch patterns", "Drawing templates") is written whole and leaves a gap before its path, and the paths of all the rows
-    /// start at one place, as the rows of AutoCAD's Options > Files do.
+    /// The default folders of the Files tab, under Working Support File Search Path, are listed whole: every kind ("Hatch
+    /// patterns", "Drawing templates") is written with its full path and "(default)", as "Hatch patterns: D:\...\Hatches
+    /// (default)", and none is cut off, as the rows of AutoCAD's Options > Files are not.
     /// </summary>
     public sealed class FolderPreferenceLabelTests : IDisposable
     {
-        private const double Gap = 8;
-
         private readonly TestFolder _folder = new TestFolder();
 
         public void Dispose() => _folder.Dispose();
 
-        private static IEnumerable<T> Descendants<T>(DependencyObject root)
-            where T : DependencyObject
-        {
-            int count = VisualTreeHelper.GetChildrenCount(root);
-
-            for (int i = 0; i < count; i++)
-            {
-                DependencyObject child = VisualTreeHelper.GetChild(root, i);
-
-                if (child is T match)
-                {
-                    yield return match;
-                }
-
-                foreach (T deeper in Descendants<T>(child))
-                {
-                    yield return deeper;
-                }
-            }
-        }
-
         [Fact]
-        public void EveryKindIsWholeAndLeavesAGapBeforeItsPath_AndThePathsStartAtOnePlace()
+        public void EveryDefaultFolderKindIsListedWhole_AsKindPathAndDefault_UnderTheWorkingSupportPath()
         {
-            Exception failure = null;
-            var kinds = new List<string>();
-            var gaps = new List<double>();
-            var starts = new List<double>();
-            var thread = new Thread(() =>
+            string program = Path.Combine(_folder.FullPath, "dll");
+            Directory.CreateDirectory(Path.Combine(program, "Fonts"));
+            Directory.CreateDirectory(Path.Combine(program, "Hatches"));
+            var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Files");
+            dialog.SupportRoots = new CadSupportFolders(program);
+
+            OptionsFileNode working = dialog.FileNodes.Single(n => n.Label == "Working Support File Search Path");
+            string[] texts = working.Children.Select(c => c.Text).ToArray();
+            var expected = new[]
             {
-                try
-                {
-                    var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
-                    GlobalSettingsViewModel dialog = model.CreateGlobalSettings("Folder preference");
-                    dialog.SupportRoots = new CadSupportFolders(@"D:\OpenCAD2D-run");
-                    var window = new GlobalSettingsWindow(dialog);
-                    FrameworkElement body = window.Body;
-                    window.Content = null;
-                    body.DataContext = dialog;
-                    body.Measure(new Size(840, 600));
-                    body.Arrange(new Rect(0, 0, 840, 600));
-                    body.UpdateLayout();
+                ("Fonts", CadSupportKind.Fonts, true),
+                ("Hatch patterns", CadSupportKind.Hatches, true),
+                ("Linetypes", CadSupportKind.Linetypes, false),
+                ("Lisps", CadSupportKind.Lisps, false),
+                ("Drawing templates", CadSupportKind.DrawingTemplates, false),
+            };
 
-                    foreach (
-                        string kind in dialog
-                            .DefaultFontFolders.Concat(dialog.DefaultSupportFolders)
-                            .Select(r => r.Kind)
-                    )
-                    {
-                        TextBlock label = Descendants<TextBlock>(body).First(t => t.Text == kind);
-                        TextBlock path = Descendants<TextBlock>(body)
-                            .First(t => t.Parent == label.Parent && t != label);
-                        var natural = new FormattedText(
-                            kind,
-                            CultureInfo.InvariantCulture,
-                            FlowDirection.LeftToRight,
-                            new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch),
-                            label.FontSize,
-                            Brushes.Black,
-                            1.0
-                        );
-                        double labelLeft = label.TransformToAncestor(body).Transform(new Point(0, 0)).X;
-                        double pathLeft = path.TransformToAncestor(body).Transform(new Point(0, 0)).X;
-                        kinds.Add(kind);
-                        gaps.Add(pathLeft - (labelLeft + natural.WidthIncludingTrailingWhitespace));
-                        starts.Add(pathLeft);
-                    }
-
-                    window.Close();
-                }
-                catch (Exception ex)
-                {
-                    failure = ex;
-                }
-            });
-            thread.SetApartmentState(ApartmentState.STA);
-            thread.Start();
-            thread.Join();
-
-            Assert.Null(failure);
-            Assert.Equal(new[] { "Fonts", "Hatch patterns", "Linetypes", "Lisps", "Drawing templates" }, kinds);
-
-            for (int i = 0; i < kinds.Count; i++)
+            foreach ((string kind, CadSupportKind support, bool exists) in expected)
             {
-                Assert.True(gaps[i] >= Gap, kinds[i] + ": gap " + gaps[i] + " before the path");
-                Assert.True(Math.Abs(starts[i] - starts[0]) < 0.5, kinds[i] + ": path starts at " + starts[i]);
+                string folder = new CadSupportFolders(program).FolderOf(support);
+                string whole = kind + ": " + folder + (exists ? " (default)" : " (default) not found");
+                Assert.Contains(whole, texts);
             }
+
+            // None is cut off: the text of an entry is the whole of it, and the tree trims nothing by itself.
+            Assert.Equal(expected.Length, texts.Count(t => t.Contains("(default)")));
+            Assert.Equal(
+                new[] { "Fonts", "Hatch patterns", "Linetypes", "Lisps", "Drawing templates" },
+                texts.Select(t => t.Substring(0, t.IndexOf(':'))).ToArray()
+            );
         }
     }
 }

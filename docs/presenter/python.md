@@ -10,7 +10,7 @@ in its list of open drawings with the same names ([Driving the app from another 
 write commands: the app has no Python console.
 
 The app needs a CPython 3.11 to 3.15, 64-bit, with pip, and finds one as [Finding Python](#finding-python) says: the Python of
-Global settings, else the one installed on the machine, else the Python 3.12 the setup carries in `python\runtime` beside the
+Options › Files › Python, else the one installed on the machine, else the Python 3.12 the setup carries in `python\runtime` beside the
 exe, so that a machine with neither .NET nor Python runs the tools of the setup as it is. Where the app is run from a build
 folder with none of the three, it works as it did, and says what to install where a tool is used. This page is about Python
 tools in the app; a script that runs outside it, on the library alone or against a running app, is on [Python](../python.md) and [Driving the app from another program](remote.md).
@@ -153,35 +153,35 @@ A tool shows no WPF content of its own in the window; a tool that needs a window
 The app looks for Python when a tool's environment is made, at the tool's first command, in this order, and takes the first that
 is set:
 
-1. The Python set in Global settings, Folder preference, **Python** (`GlobalSettings.PythonPath`): a `python.exe`, of a
+1. The Python set in Options › Files › **Python** › Python Executable (`GlobalSettings.PythonPath`): a `python.exe`, of a
    virtual environment or of an install, or the folder that holds it. Empty is automatic. A setting that does not work is
    a problem to show, never replaced silently by another Python.
 2. The Python launcher's registry entries (PEP 514), `HKCU` then `HKLM`, under `Software\Python\PythonCore\<tag>`: the newest
    64-bit 3.11 to 3.15 whose files are there, `HKCU` before `HKLM` at one version.
 3. The Python the setup installs, `python\runtime\python.exe` beside the app's exe (python.org's Python 3.12.10, 64-bit, with
    `venv`, `pip` and its licence, 41 MB installed), taken only where steps 1 and 2 found none. It is run once to ask its version,
-   as a setting is. Global settings shows it as the source **Bundled with OpenCAD2D**; where it does not run, its reason is in
+   as a setting is. The help line of Options › Files › Python Executable shows it as the source **Bundled with OpenCAD2D**; where it does not run, its reason is in
    the "Passed over" lines (`Bundled: <path> did not run as Python.`) and the sentence of an empty search below is the one shown.
 
 A process needs the `python.exe` alone, so nothing else of an install is checked. The registry holds more than what is installed: it may list 3.10 with no install path, 3.13 whose
 `python.exe` is gone from the disk, and 3.14 (3.14.4, 64-bit). The finder checks the files, so it takes 3.14 and keeps the
 others, each with its reason: `3.10: no InstallPath`, `3.13: ...\Python313\python.exe is missing`. The reasons are what
-Global settings lists as "Passed over". Where both hives register the same tag, each line names its hive: `3.10 (HKCU): no InstallPath`,
+the help line of Options › Files › Python Executable lists as "Passed over". Where both hives register the same tag, each line names its hive: `3.10 (HKCU): no InstallPath`,
 `3.10 (HKLM): no InstallPath`. What is wrong is written where a tool is used, on the command line, in one of these
 sentences:
 
 | When | The sentence |
 |---|---|
-| nothing found automatically | `No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Global settings > Python.` |
-| the setting names nothing | `The Python set in Global settings (<path>) was not found.` |
+| nothing found automatically | `No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python.` |
+| the setting names nothing | `The Python set in Options (<path>) was not found.` |
 | a file that is no Python | `<path> did not run: it is not a Python program.` or `<path> did not run as Python.` |
 | another version | `<path> is Python 3.<n>: OpenCAD2D needs 3.11 to 3.15.` |
 | a 32-bit Python | `<path> is a 32-bit Python: OpenCAD2D needs a 64-bit one.` |
-| a Python without pip | `The Python at <path> has no pip: install Python from python.org with pip, or set another in Global settings > Python.` |
+| a Python without pip | `The Python at <path> has no pip: install Python from python.org with pip, or set another in Options > Files > Python.` |
 
 A tool never uses your own Python environment: its packages go in a venv of its own ([A venv for each tool](#a-venv-for-each-tool)).
-A path set in Global settings takes effect when a tool's process starts next: where a process is running already, the setting
-waits until the tool is unloaded or the app starts again, and Global settings says so.
+A path set in Options › Files › Python takes effect when a tool's process starts next: where a process is running already, the setting
+waits until the tool is unloaded or the app starts again, and the help line of Python Executable says so.
 
 ## PYRUN
 
@@ -695,7 +695,7 @@ launcher of its venv, whenever the app lets it go, even when the app is killed.
 
 PYLOAD, APPLOAD, PYRUN and the Startup Suite go through the gate AutoLISP's `load` goes through, with the same trusted folders
 and the same answers: SECURELOAD, TRUSTEDPATHS and the files answered Always Load, set with SETVAR or on
-[the Security page](app.md#the-security-page) of Global settings, as
+[the Security page](app.md#the-security-page) (Options › System › Security Options), as
 [Trusted folders and SECURELOAD](lisp.md#trusted-folders-and-secureload) describes. The file asked about is the tool's
 `__init__.py` (a PYRUN file is the file). At SECURELOAD 1, the app's default, one outside the trusted folders brings AutoCAD's
 warning, **Security - Unsigned Executable File**: Load Once runs it and does not ask about that file again until the app
@@ -733,7 +733,7 @@ the app closes.
 ### A venv for each tool
 
 A tool has a venv of its own, `%LocalAppData%\OpenCAD2D\python\envs\<name>-<8 hex>` (the hex is the start of the SHA-256 of the
-tool folder's full path, so two tools of one name in two places have two), made from the Python of Global settings > Python, else
+tool folder's full path, so two tools of one name in two places have two), made from the Python of Options > Files > Python, else
 the newest 64-bit 3.11 to 3.15 the registry lists, else the Python the setup carries, and never from your own Python environment. It holds the packages of the
 tool's `requirements.txt`, so a tool that pins `numpy==1.26.4` and another that pins `numpy==2.3.5` both install and both run.
 The venv is made at the tool's first command, off the window's thread, while the drawing waits at `STAIRSPY is working...`.

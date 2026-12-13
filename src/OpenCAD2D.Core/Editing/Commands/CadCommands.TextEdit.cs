@@ -396,7 +396,10 @@ namespace OpenCAD2D
                 {
                     if (!s.IsHandled(handle))
                     {
-                        CadFields.Set(s.Document.FindEntity(handle), words, context);
+                        DxfEntity edited = s.Document.FindEntity(handle);
+                        string before = StartKey(edited);
+                        CadFields.Set(edited, words, context);
+                        RealignIfDriven(s.Document, edited, before);
                     }
                 }
             );

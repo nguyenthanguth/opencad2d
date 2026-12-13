@@ -22,7 +22,8 @@ namespace OpenCAD2D
     /// lower left corner of their extents, or the point COPYBASE was given. Pasted, they bring those along where the drawing
     /// has none of the name, and take the drawing's own where it has one, as AutoCAD keeps the target's definitions: a line
     /// on a layer Steel of colour 1 pasted into a drawing whose Steel is of colour 5 is drawn in 5. Text another app copied
-    /// is pasted as an MTEXT. Each paste and each cut is one undo step; a copy changes nothing.
+    /// is pasted as an MTEXT. Objects copied in AutoCAD are read from the temporary drawing it names (<see cref="CadAutoCadClipboard"/>)
+    /// and pasted the same way, their base point the one AutoCAD gives. Each paste and each cut is one undo step; a copy changes nothing.
     /// </remarks>
     internal static partial class CadCommands
     {
@@ -308,6 +309,30 @@ namespace OpenCAD2D
             {
                 c.Write("The Clipboard holds nothing to paste.");
                 yield break;
+            }
+
+            // Objects copied in AutoCAD come as a record naming its temporary drawing: read, they are pasted like any other objects.
+            // Where the drawing is gone or unreadable, PASTECLIP says so and pastes what else the clipboard holds (its words, else
+            // its picture), as it did before; PASTEBLOCK and PASTEORIG only say so.
+            if (!data.HasObjects && data.AutoCad != null)
+            {
+                CadClipboardData objects = CadAutoCadClipboard.ReadObjects(data.AutoCad, out string problem);
+
+                if (objects == null)
+                {
+                    c.Write(problem);
+
+                    if (mode != PasteMode.Clip || (data.Text == null && data.Picture == null))
+                    {
+                        yield break;
+                    }
+
+                    data = new CadClipboardData(null, data.Text, picture: data.Picture);
+                }
+                else
+                {
+                    data = objects;
+                }
             }
 
             if (!data.HasObjects)

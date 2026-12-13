@@ -507,14 +507,25 @@ namespace OpenCAD2D
                 {
                     DxfEntity entity = s.Document.FindEntity(handle);
 
+                    string before = StartKey(entity);
+
                     foreach (Action<DxfEntity> change in changes)
                     {
                         change(entity);
                     }
 
-                    if (twoPoints && entity is DxfDBText updated)
+                    if (entity is DxfDBText updated)
                     {
-                        RealignDbText(s.Document, updated);
+                        // A text held by another point than its baseline start moves it where its words, style, height or turn
+                        // changed; a text only moved keeps its first point.
+                        if (twoPoints)
+                        {
+                            RealignDbText(s.Document, updated);
+                        }
+                        else
+                        {
+                            RealignIfDriven(s.Document, updated, before);
+                        }
                     }
                 });
             }

@@ -808,6 +808,24 @@ on the Windows clipboard (a bitmap another application copied, read as a PNG) ma
 objects and no text, as AutoCAD pastes words as an MTEXT before a picture; PASTESPEC offers it as Image (PNG), and PASTEBLOCK and
 PASTEORIG refuse it.
 
+Objects copied in AutoCAD (Ctrl+C, COPYCLIP, or Ctrl+Shift+C, COPYBASE) are pasted here by PASTECLIP (Ctrl+V), PASTEBLOCK (Ctrl+Shift+V)
+and PASTEORIG, as AutoCAD pastes them between two of its own windows. AutoCAD puts no objects on the Windows clipboard: it writes
+them with WBLOCK to a temporary drawing (`A$C1B2C3D4E.DWG` in the temp folder) and puts a record that names the file under a format
+called `AutoCAD.r` and a number (`AutoCAD.r22` from AutoCAD 2021; any number is accepted, and the newest `AutoCAD.r` format on the
+clipboard is read). The window reads the record (the file's name, the drawing copied from, and the base point: the point picked
+after Ctrl+Shift+C, and after Ctrl+C a point AutoCAD chooses itself, which need not be a corner of the objects) and the drawing:
+PASTECLIP asks `Specify insertion point` and puts the objects there, each keeping its offset from that base point as AutoCAD
+pastes them (a line from (100, 200) to (300, 200) copied with Ctrl+Shift+C by the base point (100, 200) and pasted at
+(1000, 500) runs from (1000, 500) to (1200, 500)); PASTEBLOCK makes one
+block named `A$C` and eight hexadecimal digits and inserts it there; PASTEORIG puts the objects where they were in AutoCAD. Layers,
+linetypes, text and dimension styles and blocks come along, those of the drawing keeping their own where the name exists, and the
+objects are scaled by the temporary drawing's INSUNITS as objects copied here are. Where the clipboard holds objects copied here
+too, they are pasted, not AutoCAD's. Where AutoCAD's temporary drawing has gone or cannot be read, or the record is not one
+this reads, the command line says so (`The drawing AutoCAD copied the objects to, ..., is gone: copy the objects in AutoCAD
+again.`) and PASTECLIP then pastes the words the clipboard holds beside them as an MTEXT, or else its picture as an OLE object
+(as it would with no AutoCAD objects), while PASTEBLOCK and PASTEORIG paste nothing. Paste Special lists the picture as Image
+(PNG) too. Only this way is done: what is copied here is not put on the clipboard in AutoCAD's format.
+
 OLEOPEN and OLERESET are the Open and Reset of the OLE menu of the Edit menu (the right-click menu of an object that is an OLE
 frame, after Group: Open, Reset, and Text Size... and Convert... grey, as they are not built). They ask `Select OLE objects:`, taking the
 OLE frames among the objects selected before, and act on them as the menu items do (accoreconsole 2021 has no command of either name,
@@ -2564,7 +2582,7 @@ footers, folder monitoring, an xref's own objects, the notifications of out-of-d
 While cells are selected the table is framed by its column letters (A, B ... Z, AA) and row numbers, those of the
 selection on amber, as AutoCAD 2021 draws them with TABLEINDICATOR 1; TABLEINDICATOR 0 hides them, and the variable is
 kept on the machine, as AutoCAD keeps it in the registry. Their fill is Table Indicator Color, on the right-click menu of
-a whole table and in Global settings › Appearance. A press in a cell dragged across others selects the range from it to
+a whole table and in Options › OpenCAD2D › Colours. A press in a cell dragged across others selects the range from it to
 the cell under the cursor, held at the table's edge off it and grown to every merged block it meets, so that a range
 touching the title takes every column. The cells carry a grip at the middle of each side and the autofill diamond at
 their bottom right corner. An edge grip moves that line of the table: the column left of it (or the row above it)
@@ -4089,7 +4107,7 @@ holds its lines, in the colour of its line, turned with it, the words and the gr
 A text too small to read is not left out, as AutoCAD draws it: the canvas draws a text under 5 pixels high as a solid bar of its colour,
 the size of its box and never under a pixel each way, so that the lines of a sheet zoomed out to its extents still show where the words
 are. The bar is the text's frame (its height from the foot of the letters that reach below the baseline to the top of the capitals, its width as the drawing's fonts measure the words, or 0.6 of the height a letter where they do not), so it is what QTEXT draws as a box, filled; a text of several lines is a bar for each line, each as wide as its own line, ragged on the right, with a gap between the lines. One of 0.2 pixels is still a pixel of its colour. A selected one is a bar
-in the selection colour. Global settings keep the choice (`GlobalSettings.SmallTextAsBars`, on by default; Appearance, Display, "Draw text too small to read (as AutoCAD; off hides it when zoomed out)"); the variable `SMALLTEXTBARS`
+in the selection colour. Global settings keep the choice (`GlobalSettings.SmallTextAsBars`, on by default; Options › Display › Display performance, "Draw text too small to read, as bars"); the variable `SMALLTEXTBARS`
 (`ON` or `OFF`, OpenCAD2D's own, with no AutoCAD counterpart) sets it, and off, a text under 3 pixels high is left out and one of 3 to 5
 pixels is drawn in its letters, as before. The pictures of PNG and SVG and the masks of Python follow the canvas; a plot and a PDF are not affected, drawing every text in its letters.
 
@@ -4784,8 +4802,8 @@ grip on with its bit 2, and its bit 1 turns on Ctrl cycling (see [Hover menus](#
 SELECTIONPREVIEW, 0 to 3 and 3 by default (`"selectionPreview": 3`), controls live selection preview on the canvas as
 AutoCAD 2021 does: bit 1 previews when no command is active, bit 2 when a command asks for objects (`Select objects:` or
 a single-object prompt), 3 both and 0 off; prompts that do not ask for objects (such as point prompts) show no preview
-whatever its value. Both bits are also exposed as the two ticks under Global settings › Canvas and cursor › Selection
-("Selection preview: when a command is active" and "Selection preview: when no command is active"). While a window or
+whatever its value. Both bits are also exposed as the two ticks under Options › Selection › Selection Preview
+("When a command is active" and "When no command is active"). While a window or
 crossing selection box (or a closed lasso) is dragged on the canvas, each render tick runs the same window/crossing
 query as final selection, excludes objects on locked layers and objects filtered out by the active prompt, caps the
 preview at 2 000 handles (first in ordinal handle order), and draws previewed and hovered items in their colour mixed

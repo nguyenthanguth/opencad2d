@@ -52,7 +52,7 @@ namespace OpenCAD2D
         private List<CadTextFrame> _frames;
 
         // The TrueType files the words are measured in, by font and cut, found once for the list.
-        private readonly Dictionary<string, CadFontFace> _faces = new Dictionary<string, CadFontFace>(
+        private static readonly Dictionary<string, CadFontFace> _faces = new Dictionary<string, CadFontFace>(
             StringComparer.OrdinalIgnoreCase
         );
 
@@ -640,7 +640,7 @@ namespace OpenCAD2D
         /// and the depth the font's descenders reach, in place of the display's guess of 0.6 of the height a letter and none.
         /// A text of an SHX font, whose strokes the display measured, one with parts and one whose font has no file is as it is.
         /// </summary>
-        private DisplayText2 Measured(DisplayText2 text)
+        internal static DisplayText2 Measured(DisplayText2 text)
         {
             if (text.Strokes != null || string.IsNullOrEmpty(text.FontName) || !(text.Height > 0.0))
             {
@@ -649,10 +649,15 @@ namespace OpenCAD2D
 
             string key = text.FontName;
 
-            if (!_faces.TryGetValue(key, out CadFontFace face))
+            CadFontFace face;
+
+            lock (_faces)
             {
-                face = new CadFontFace(text.FontName, null, null, null);
-                _faces[key] = face;
+                if (!_faces.TryGetValue(key, out face))
+                {
+                    face = new CadFontFace(text.FontName, null, null, null);
+                    _faces[key] = face;
+                }
             }
 
             CadTextInk ink = CadTextInk.Of(face, text.IsBold, text.IsItalic);

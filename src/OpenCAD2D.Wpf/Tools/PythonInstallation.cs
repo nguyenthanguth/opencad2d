@@ -10,7 +10,7 @@ using Microsoft.Win32;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The Python the tools' environments are made from, found before anything is made. It is the one named in Global settings;
+    /// The Python the tools' environments are made from, found before anything is made. It is the one named in Options (Files, Python);
     /// failing that the newest 64-bit CPython 3.11 to 3.15 registered under PEP 514 (HKCU before HKLM at the same version);
     /// failing that the Python the setup carries, <c>python\runtime\python.exe</c> beside the app's exe (a machine with no
     /// Python of its own runs the tools on it). A tool's process needs only its <c>python.exe</c>, so nothing but that file is
@@ -36,7 +36,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the version, <c>3.14.4</c> as the interpreter or the registry gives it, else <c>3.14</c> from the registry's tag; null where no Python was found.</summary>
         public string Version { get; private set; }
 
-        /// <summary>Gets where it came from: <c>Global settings</c>, <c>Registry (PEP 514)</c> or <c>Bundled with OpenCAD2D</c>; null where no Python was found.</summary>
+        /// <summary>Gets where it came from: <c>Options</c>, <c>Registry (PEP 514)</c> or <c>Bundled with OpenCAD2D</c>; null where no Python was found.</summary>
         public string Source { get; private set; }
 
         /// <summary>Gets what the app shows when no Python can be used, or null when one can.</summary>
@@ -52,7 +52,7 @@ namespace OpenCAD2D.Wpf
         public string Tag => Version == null ? null : "cp3" + MinorOf(Version).ToString(CultureInfo.InvariantCulture);
 
         /// <summary>Finds the Python to use, as the class describes: the bundled one is <c>python\runtime</c> beside the app's exe.</summary>
-        /// <param name="configured">The <c>python.exe</c> (or its folder) set in Global settings; empty or null for the automatic order.</param>
+        /// <param name="configured">The <c>python.exe</c> (or its folder) set in Options (Files, Python); empty or null for the automatic order.</param>
         /// <returns>The installation, with a <see cref="Problem"/> where none can be used.</returns>
         public static PythonInstallation Find(string configured) =>
             Find(configured, ReadRegistry(), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "python", "runtime"));
@@ -73,12 +73,12 @@ namespace OpenCAD2D.Wpf
                 return found.IsUsable || bundledFolder == null ? found : found.FromBundled(bundledFolder);
             }
 
-            found.Source = "Global settings";
+            found.Source = "Options";
             string exe = Directory.Exists(setting) ? Path.Combine(setting, "python.exe") : setting;
 
             if (!File.Exists(exe))
             {
-                return found.Fail("The Python set in Global settings (" + setting + ") was not found.");
+                return found.Fail("The Python set in Options (" + setting + ") was not found.");
             }
 
             string reason = Ask(exe, out string version);
@@ -245,7 +245,7 @@ namespace OpenCAD2D.Wpf
             {
                 Source = null;
                 return Fail(
-                    "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Global settings > Python."
+                    "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python."
                 );
             }
 

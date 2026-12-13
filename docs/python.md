@@ -1698,7 +1698,7 @@ The same library runs in the app's tools. OpenCAD2D loads a Python tool, a folde
 and a `plugin.json`, from a Pythons folder at start, from APPLOAD and PYLOAD, and runs a lone `.py` with PYRUN; a function
 marked `@command("C1")` becomes a command that asks the user for points, distances and objects through `opencad2d.cad`, with
 one undo step for the whole run. Python does not run inside the app: each tool runs in a `python.exe` of its own, started at its
-first command, with a venv of its own made from the Python set in Global settings, a 64-bit CPython 3.11 to 3.15 installed on
+first command, with a venv of its own made from the Python set in Options › Files › Python, a 64-bit CPython 3.11 to 3.15 installed on
 the machine, or the Python 3.12.10 runtime the setup ships in `python\runtime\python.exe`; the wheel is
 not installed there, as the app brings its own copy of the package. [Python commands and tools](presenter/python.md) is the guide.
 
@@ -1707,7 +1707,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 967 types and 19 832 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 967 types and 19 833 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

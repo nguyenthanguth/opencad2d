@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     public sealed class PythonEnvFinderTests : IDisposable
     {
         private const string NoPython =
-            "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Global settings > Python.";
+            "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python.";
 
         private readonly string _folder = Path.Combine(
             Path.GetTempPath(),
@@ -141,8 +141,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             );
 
             Assert.False(found.IsUsable);
-            Assert.Equal("The Python set in Global settings (" + missing + ") was not found.", found.Problem);
-            Assert.Equal("Global settings", found.Source);
+            Assert.Equal("The Python set in Options (" + missing + ") was not found.", found.Problem);
+            Assert.Equal("Options", found.Source);
         }
 
         [Fact]
@@ -170,7 +170,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(exe, byFile.Executable);
             Assert.Equal(byFile.Executable, byFolder.Executable);
             Assert.StartsWith("3.", byFile.Version, StringComparison.Ordinal);
-            Assert.Equal("Global settings", byFile.Source);
+            Assert.Equal("Options", byFile.Source);
             Assert.Equal("cp3" + byFile.Version.Split('.')[1], byFile.Tag);
         }
 
@@ -207,9 +207,9 @@ namespace OpenCAD2D.Wpf.UnitTest
             PythonInstallation gone = PythonInstallation.Find(missing, registered, Path.GetDirectoryName(real));
 
             Assert.Equal(real, set.Executable);
-            Assert.Equal("Global settings", set.Source);
+            Assert.Equal("Options", set.Source);
             Assert.False(gone.IsUsable);
-            Assert.Equal("The Python set in Global settings (" + missing + ") was not found.", gone.Problem);
+            Assert.Equal("The Python set in Options (" + missing + ") was not found.", gone.Problem);
         }
 
         [Fact]

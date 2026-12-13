@@ -30,6 +30,6 @@ wheel. The guide, [Python examples](../../../docs/python-examples.md), shows wha
 The library scripts run in the virtual environment the wheel is installed in (`pip install opencad2d[numpy]`, then
 `python <file>`). Each folder in `tools` is a tool: PYLOAD its `requirements.txt` (or put the folder in the `Pythons` folder of the app), and
 its commands are there; its Python process starts the first time one is typed. The
-scripts in `remote` need OpenCAD2D running, with "Allow other programs to connect" on in Global settings; each takes the `App` that
+scripts in `remote` need OpenCAD2D running, with "Allow other programs to connect" on in Options (OpenCAD2D tab, Other programs); each takes the `App` that
 `connect()` gives. `library/batch_folder.py` and `library/convert.py` stay on `DxfDatabase` and the writer: they need the DXF version and the
 writer's warnings, which the Drawing API does not give.

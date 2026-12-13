@@ -4,7 +4,7 @@ Another program can read and edit the drawings of a running OpenCAD2D, run comma
 the user to pick a point or objects on the canvas and save, in the way a Tekla Open API program drives a running Tekla
 Structures. The client is the project `OpenCAD2D.Remote` (netstandard2.0, referencing only GeometryHelper, so a
 Tekla 2020 plugin on .NET Framework 4.8 can use it as well as a console program or a tool on .NET 8). Nothing is
-installed on the app's side: the app opens the channel when it starts, and Global settings can close it
+installed on the app's side: the app opens the channel when it starts, and Options (OpenCAD2D tab, Other programs) can close it
 ([the setting](#the-setting)).
 
 Entities travel as DXF text, so the program works with the library's own types, `DxfLine`, `DxfPolyline`, `DxfMText`,
@@ -639,7 +639,7 @@ refused too. The feeds and steps of a tool that is already running are not refus
 
 ## The setting
 
-Global settings › Save and export › Other programs: **Allow other programs to connect**, on by default and kept in the settings
+Options › OpenCAD2D › Other programs: **Allow other programs to connect**, on by default and kept in the settings
 file as `"remote": { "allowRemoteConnections": true }`. It is applied when the settings are, with no restart:
 
 - off: the app closes its pipe, deletes its instance file and drops the connections it has; no program finds it, and a program
@@ -1022,4 +1022,4 @@ open drawings, are in [Python examples](../python-examples.md#driving-a-running-
 
 - [The 2D presenter](index.md) for the projects and the command line the channel types on.
 - [Owners](owners.md) for the refusals an owner makes of an edit.
-- [Settings, autosave and the window](app.md) for Global settings.
+- [Settings, autosave and the window](app.md) for Options.

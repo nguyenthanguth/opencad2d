@@ -14,11 +14,33 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- 2026-12-13 campaign (the maintainer: "do everything", .reports/AcDbText, .reports/NewTasks; plan
+  .claude/tmp/lead/plan-2026-12-13.md; int44 from main d4ff75f7):
+  - [x] txt1: justified TEXT/ATTDEF/ATTRIB saved with group 10 = 11, so AutoCAD showed them shifted (the field report's
+        "72/73 dropped" was wrong); baseline start worked out on every make/edit path, ATTDEF by its tag (int44).
+  - [x] clip1: paste objects copied in AutoCAD (AutoCAD.r22 record + temp DWG), checked on the real clipboard of
+        AutoCAD 2021 with the maintainer's leave (int44).
+  - [x] opt1: OPTIONS as AutoCAD 2021's tabbed Options, package 1 of 4 (frame, Files, Profiles, Security Options,
+        Command Aliases and Keys) (int44); design boards "Options (AutoCAD 2021 style)", audit .reports/options/AUDIT.md.
+  - [x] r2 canvas speed (dots into the pixels, float-box band prefilter, pictures weigh in bands) (int44, after the
+        first main merge).
+  - [ ] (running) opt2: Display, Open and Save, Plot and Publish tabs + Drawing Window Colors, Plot Style Table Settings.
+  - [ ] opt3: System, User Preferences, Drafting, Selection tabs + Hidden Messages, Right-Click, Field Update, Grip Colors
+        (boards "Options sub-dialogs"); opt4: OpenCAD2D tab leftovers, docs sweep.
+  - [ ] (running) par1: small parked parity rows (REDO message, LENGTHEN prompt, UNGROUP All, -EXPORT Pdf default, field
+        typo, DIESEL numbers, layout delete order, FILLET closed polyline, Reference angles and AUNITS).
+  - [ ] H4 offline help; parked events/OLE/G4 rows; release 3.2.0 (GeometryHelper first if it changed).
+  - Fixed on the side: AutoCAD 2021 crashed at start because Gemini sandbox runs had written nested .agy-parallel paths
+    into 8 profile values (memory acad-profile-sandbox-paths).
+  - Parked from this campaign: normal -Z TEXT with no fonts measured in world, annotative ATTDEF tag alignment per scale
+    (needs a core API), mipmap-nearest pictures (19-41% pixels change: quality call for the maintainer), opt1 dead public
+    flags (IsSecurityPage, IsShortcutsPage, IsTextAndFontsPage, IsFolderPreferencePage, Intro, CategoryCommand).
+
 - Canvas speed (the maintainer, 2026-12-06: full authority to the lead). The GPU spike (.reports/gpu1/REPORT.md) showed
   Skia GPU slower than the CPU (the time is the managed walk over the items, not raster), so the GPU plan was dropped
   at the maintainer's word; the spike branch spike/gpu1 is kept for reference only. Speed work instead:
-  - [ ] R1 banded multi-threaded scene drawing + R3 BigDrawing hatches (Claude coder, perf/r1-bands from main 4638eba5).
-  - [ ] R2 cut the per-frame managed walk (DrawWhole, dot path; after R1, profile first).
+  - [x] R1 banded multi-threaded scene drawing + R3 BigDrawing hatches (merged int25).
+  - [x] R2 cut the per-frame managed walk (fix3/r2, int44, 2026-12-13; .reports/r2/REPORT.md).
 
 - REVIEW BY GEMINI (the maintainer, 2026-12-03): five review streams (speed, commands, ui, api, robustness), reports in
   .reports/gemini/review-<area>/REPORT.md, each verified by a Claude reviewer (VERIFY.md) before any fix.
