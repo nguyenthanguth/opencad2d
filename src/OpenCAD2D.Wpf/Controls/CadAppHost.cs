@@ -143,7 +143,7 @@ namespace OpenCAD2D.Wpf
         protected virtual string Usage =>
             "Usage: "
             + (Assembly.GetEntryAssembly()?.GetName().Name ?? "app")
-            + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|Settings] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|command-aliases|window-colors[:Context]|plot-style-table|hidden-messages|right-click|field-update|grip-colors|options|settings:Tab|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll]";
+            + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|Settings] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|command-aliases|window-colors[:Context]|plot-style-table|hidden-messages|right-click|field-update|grip-colors|options|settings:Tab|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|updates[:checking|up-to-date|available|downloading|ready|no-connection|digest-mismatch|setup-failed|programs-open|notice|help]|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll]";
 
         /// <summary>
         /// Gets whether <see cref="Run"/> opens the window for these arguments: false where the first is <c>--screenshot</c>,
@@ -407,6 +407,16 @@ namespace OpenCAD2D.Wpf
                 // The window runs: a drawing handed over while the app started opens now.
                 running = true;
                 ui.BeginInvoke(DispatcherPriority.Background, retry);
+
+                // The check for a newer release, once the window has drawn, at most once in 24 hours and where Options allow it. Only
+                // this start makes it: a screenshot, a test and the MCP server never do.
+                EventHandler updateCheck = null;
+                updateCheck = (s, e) =>
+                {
+                    window.ContentRendered -= updateCheck;
+                    _ = model.CheckForUpdatesAtStartAsync();
+                };
+                window.ContentRendered += updateCheck;
 
                 steps.Window();
                 return app.Run(window);
@@ -1591,6 +1601,35 @@ namespace OpenCAD2D.Wpf
 
                 width = (int)window.Width;
                 height = double.IsNaN(window.Height) ? MeasuredHeight(root, width) : (int)window.Height;
+            }
+            else if (CadAppUpdateDialogs.Knows(dialogName))
+            {
+                // Check for Updates in each state, the start-up notice on the main window, and the menu of the Help button.
+                if (
+                    !CadAppUpdateDialogs.TryCreate(
+                        model,
+                        dialogName,
+                        AppName,
+                        out window,
+                        out root,
+                        out bool mainWindow
+                    )
+                )
+                {
+                    return 2;
+                }
+
+                if (window is CheckForUpdatesWindow)
+                {
+                    // Its panels show and hide by what its state binds, so the height is the one with the bindings let run.
+                    width = (int)window.Width;
+                    height = BoundHeight(root, width);
+                }
+                else if (!mainWindow)
+                {
+                    width = 260;
+                    height = BoundHeight(root, width);
+                }
             }
             else if (dialogName != null && dialogName.StartsWith("app-menu", StringComparison.OrdinalIgnoreCase))
             {

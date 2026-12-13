@@ -74,6 +74,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Writes the ProgID and the Open with entries under HKEY_CURRENT_USER\Software\Classes; shows no window and exits at once.
 Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: associate; StatusMsg: "Associating .dxf and .dwg files..."
+; Starts the app again at the end of an update the app started itself (Check for Updates runs this setup with /RELAUNCH=1 and exits, so
+; the Restart Manager has no app left to start again: /NORESTARTAPPLICATIONS keeps it from starting a second one). Not started for any
+; other setup, and nowait, so that setup ends at once.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested; StatusMsg: "Starting {#AppName}..."
 
 [UninstallDelete]
 ; The compiled copies Python writes beside the package opencad2d when a tool imports it from here: made by the app, not by this
@@ -93,3 +97,10 @@ Type: filesandordirs; Name: "{app}\python\runtime"
 ; when it runs: --unregister leaves an association that names another folder's OpenCAD2D.exe (a copy run from a USB stick, a
 ; build folder) and removes the one that names this install, or none.
 Filename: "{app}\{#AppExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "Unregister"
+
+[Code]
+// True where the setup was started with /RELAUNCH=1, as the app starts it for an update.
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

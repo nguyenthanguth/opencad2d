@@ -50,7 +50,7 @@ grey, never hidden, with the tooltip "Not available in OpenCAD2D yet."
 | Drafting | AutoCAD's Drafting tab (see [The Drafting tab](#the-drafting-tab)): the AutoSnap settings and marker size, the object snap options, the AutoTrack settings, alignment point acquisition and the aperture size |
 | Selection | AutoCAD's Selection tab (see [The Selection tab](#the-selection-tab)): the pickbox size, the selection modes and the window selection method, the selection effect colour, the grips and **Grip Colors…**, the selection preview |
 | Profiles | the one profile, `<<Unnamed Profile>>`, and Export…, Import…, Reset; Set Current, Add to List…, Rename… and Delete are grey |
-| OpenCAD2D | the settings with no twin in AutoCAD: the interface font, colour 7 on a dark background, the table indicator, the grid at start, the wheel zoom and its direction, whether other programs may connect, the decimals and separators of the numbers shown, F3 toggling the snaps, the command history kept, and the font substitutions |
+| OpenCAD2D | the settings with no twin in AutoCAD: the interface font, colour 7 on a dark background, the table indicator, the grid at start, the wheel zoom and its direction, whether other programs may connect, **Updates** (check at start, **Check Now**, see [Updates](#updates)), the decimals and separators of the numbers shown, F3 toggling the snaps, the command history kept, and the font substitutions |
 
 The object snap modes, the polar angle and dynamic input, which the window had under Canvas and cursor, are in Drafting
 Settings (DSETTINGS), which holds the same settings. The lines that only said what is always so (zoom about the cursor, the
@@ -1505,6 +1505,95 @@ them again, after asking. Silent installs take the same switches as any
 Inno Setup: `OpenCAD2D-Setup-3.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
+### Updates
+
+OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest
+release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/3.1.0` and with no token);
+where that fails or is rate-limited, it reads the version alone from where `https://opencad2d.com/download/windows`
+leads (the file name `OpenCAD2D-Setup-3.2.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
+dialog says the notes are on the website and its main button, **Open Download Page**, opens
+`https://opencad2d.com/download` in the browser, since nothing is installed that has no SHA-256 to check. A tag with a
+pre-release part (`v3.2.0-beta.1`) is never a newer version; versions are compared number by number, so 3.10.0 is newer
+than 3.9.0.
+
+**Check for Updates.** The **?** button at the right of the title bar, before the window's own buttons, runs HELP as F1
+does (with no drawing open it opens the index of the guide); the arrow beside it opens a menu with **Help** (F1) and
+**Check for Updates...**, which runs `CHECKUPDATES`. The command can be typed at the command line too, and needs no drawing
+open. It opens one window, 520 wide, owned by the main window and not modal, so a drawing can be worked in while the setup
+downloads; its content follows the state:
+
+| State | Says | Buttons |
+|---|---|---|
+| Checking | `Checking for updates...` | Cancel |
+| Up to date | `OpenCAD2D 3.1.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
+| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-3.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
+| Downloading | the file name, a bar, `36.1 MB of 86.4 MB` and `5.0 MB/s, about 11 s left` (over the last five seconds; `about 3 min left` above 90 s); `You can keep working while it downloads.` | Cancel (stops it and deletes the partial file) |
+| Verified | `OpenCAD2D 3.2.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
+| No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
+| Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
+| Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
+| Programs open | `Close these programs first: OpenCAD2D.Mcp.exe, python.exe (2)` | Retry, Install Anyway, Cancel |
+
+Esc and the x do what Cancel does, or Remind Me Later where the update is shown. **Skip This Version** keeps the version in
+the settings: the notice at start is not shown for it again, and is for a later release; Check for Updates still shows it.
+Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the
+front instead of starting a second; in any other state it looks again.
+
+**The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-3.2.0.exe` (first to a `.part` file) while its
+SHA-256 is worked out as it arrives, and is kept only if that is the `sha256:` digest GitHub publishes for the asset (the
+case of the hex digits does not matter); a file that does not match, or a download that is cancelled, breaks off or stands
+still for 60 seconds, leaves no file. A release with no digest is not downloaded at all. Before a download starts, the setups of earlier releases and tries and any
+`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. A verified file left by Cancel is used
+on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
+`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
+redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the
+version of the tag; the setup is refused over 500 MB, or over the size the release gives, GitHub's answer over 1 MB.
+
+**Installing.** **Install and Restart** goes through these steps, in this order, and stops at the first that says no, with the setup
+not started and the app running as it was; Cancel, Esc or the x at any step stops it too (the app looks again after each wait).
+
+1. It looks for programs other than this one that run from the app's own folder: `OpenCAD2D.Mcp.exe` started by an AI client, the
+   bundled `python.exe`, another OpenCAD2D window. If there are any, the dialog says `Close these programs first:
+   OpenCAD2D.Mcp.exe, python.exe (2)` (a name run more than once is followed by how many) with **Retry** (looks again),
+   **Install Anyway** (goes on with them open; the setup asks you itself if files are still in use) and **Cancel**.
+2. It asks about the drawings with changes as closing the app does (one question for all of them, Save, Don't save or Cancel; a
+   drawing being saved, or a sheet set publish that is kept running, says no).
+3. It opens the setup so that nothing may write to or delete it while it is open (`FileShare.Read`), works out its SHA-256
+   through that handle and compares it with the one the release published; a file that does not match is deleted, but one that cannot be opened or read (a program has it open
+   for writing) is kept and the dialog says `The update could not be read:` and the reason, with **Retry** going back to the verified state.
+4. It makes the checks of closing the app once more (a save or a publish started meanwhile says no), then starts the setup
+   with the handle still open, and lets the handle go once the setup has started.
+
+The setup is started with `/SILENT /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1` and the app closes without
+asking a second time. `/SUPPRESSMSGBOXES` is left out, so that if the setup still finds files in use it shows its own Retry
+or Abort question instead of stopping silently. The app is gone, or going, as the setup starts, so the setup closes it if it is
+still there (`/CLOSEAPPLICATIONS`: the Restart Manager waits for it to end before any file is replaced, so no file is in use)
+and, since nothing is left for the setup's own restart of programs to start, starts OpenCAD2D itself once it is done:
+`tools\installer\OpenCAD2D.iss` has a `[Run]` entry for `{app}\OpenCAD2D.exe`, `nowait`, taken only where the command line has
+`/RELAUNCH=1` (`/NORESTARTAPPLICATIONS` keeps the Restart Manager from starting a second one). A setup run by hand does not
+start the app. The setup is started through the shell, so one that asks for permission is asked for it; the setup of the
+releases installs for the current user and asks for none. Where Windows does not start it the app is left as it was and the
+dialog says why.
+
+Asking GitHub, downloading, tidying the download folder and working out a file's SHA-256 all run on threads of the pool, so the
+window keeps answering; the progress is posted back to the window's thread. Requests go through the system proxy and send the
+Windows user's credentials to a proxy that asks for them.
+
+**At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
+the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
+the skipped one: `OpenCAD2D 3.2.0 is available`, `You have 3.1.0.` and a **Details** button that opens the dialog at the
+release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
+start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
+screenshot, a test, the MCP server and a program driving the app (Remote) never do, and nothing is ever downloaded by itself.
+
+**Options.** The **Updates** group of the OpenCAD2D tab has **Check for updates when OpenCAD2D starts** (on by default),
+**Check Now**, which opens the dialog at once over Options and needs no OK or Apply, and `Last checked: 2026-12-13 15:52` or
+`Last checked: never`. The settings file keeps them as `updates.checkAtStart`, `updates.lastChecked` (UTC, as
+`2026-12-13T08:30:15.0000000Z`) and `updates.skippedVersion` (`3.2.0`); the last two are kept as the recent files are, so
+Reset and Import do not change them. `--dialog updates:checking`, `up-to-date`, `available`, `downloading`, `ready`,
+`no-connection`, `digest-mismatch`, `setup-failed` and `programs-open` draw the dialog in each state over a sample release, `updates:notice`
+the window with the notice and `updates:help` the Help menu; none of them asks the network.
+
 ### Crashes and the crash log
 
 An exception nobody caught does not close the app without a word. Every exception that reaches the top is written to
@@ -1559,7 +1648,7 @@ The dialogs are `save-changes`; `mtext-unsaved` (Multiline Text - Unsaved Change
 settings; exit 2 with `--dialog plugin-settings: needs --plugin of a plugin or a Python tool that declares settings.` where it
 has none); `secureload` (the load warning), `writable-folder`, `settings-security` (Security Options), `window-colors` (Drawing Window Colors, `window-colors:Block editor` on a context), `plot-style-table` (Plot Style Table Settings), `hidden-messages` (Hidden Message Settings), `right-click` (Right-Click Customization), `field-update` (Field Update Settings), `grip-colors` (Grip Colors) and `command-aliases` (Command Aliases and
 Keys); `color`, `truecolor` and `truecolor-rgb` (Select Color on index 30);
-`dsettings[:Tab]`; the menus `osnap-menu`, `snap-menu` (after `--run "LINE"`), `canvas-menu` (the canvas's right-click menu, after `--run "SELECTALL"` the Edit menu, after `--run "LINE;0,0;100,0"` the Command menu), `drawings-menu` and `scale-menu` (the status bar's scale list); `missing-shx` and
+`dsettings[:Tab]`; `updates:checking`, `updates:available` and the other states of Check for Updates, `updates:notice` and `updates:help` ([Updates](#updates)); the menus `osnap-menu`, `snap-menu` (after `--run "LINE"`), `canvas-menu` (the canvas's right-click menu, after `--run "SELECTALL"` the Edit menu, after `--run "LINE;0,0;100,0"` the Command menu), `drawings-menu` and `scale-menu` (the status bar's scale list); `missing-shx` and
 `missing-shx-replace`; `ptype`; `linetype`, `linetype-load`, `select-linetype`, `hatch`, `hatch-gradient`, `hatch-user`,
 `hatch-solid` and `hatch-file`; `block`, `insert`, `wblock`, `attdef` and `eattedit[:Tab]`; `battman`,
 `battman-edit[:Tab]`, `battman-settings` and `attdia` (on the first block with attributes); `purge` and

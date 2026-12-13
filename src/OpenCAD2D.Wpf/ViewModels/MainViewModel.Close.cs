@@ -198,7 +198,11 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether the window may close.</returns>
         public bool ConfirmExit()
         {
-            if (IsSaving || (!SessionEndAnswered && !AskSaveBeforeExit()))
+            // The drawings were asked about before the setup of an update was started: they are not asked a second time.
+            bool exitAnswered = _exitForUpdate;
+            _exitForUpdate = false;
+
+            if (IsSaving || (!SessionEndAnswered && !exitAnswered && !AskSaveBeforeExit()))
             {
                 return false;
             }

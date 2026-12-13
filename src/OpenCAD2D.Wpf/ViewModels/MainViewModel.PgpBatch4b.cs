@@ -92,7 +92,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Runs a command of the window that needs no drawing, typed or as an alias, with none open: QUIT and EXIT, COMMANDLINE
-        /// and CLI, COMMANDLINEHIDE, HIDEPALETTES and POFF, SHOWPALETTES and PON.
+        /// and CLI, COMMANDLINEHIDE, HIDEPALETTES and POFF, SHOWPALETTES and PON, MCPCONFIG, CHECKUPDATES and HELP.
         /// </summary>
         private bool RunWindowCommandWithoutDocument(string word)
         {
@@ -125,6 +125,12 @@ namespace OpenCAD2D.Wpf
                     return true;
                 case McpConfigName:
                     CopyMcpConfig();
+                    return true;
+                case "CHECKUPDATES":
+                    OpenCheckForUpdates();
+                    return true;
+                case "HELP":
+                    HelpWithoutDocument();
                     return true;
                 default:
                     return false;

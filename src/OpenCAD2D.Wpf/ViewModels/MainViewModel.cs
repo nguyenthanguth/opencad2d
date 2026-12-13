@@ -3010,6 +3010,9 @@ namespace OpenCAD2D.Wpf
                 case "HELP":
                     OnHelpRequested(e);
                     break;
+                case "CHECKUPDATES":
+                    OnCheckForUpdatesRequested(e);
+                    break;
                 case "GRAPHSCR":
                     OnGraphScreenRequested(e);
                     break;

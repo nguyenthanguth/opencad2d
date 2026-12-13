@@ -236,7 +236,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             }
 
-            Assert.Equal(55, seen);
+            Assert.Equal(57, seen);
         }
 
         [Fact]
@@ -327,6 +327,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Reverse the wheel",
                     "Allow other programs to connect",
                     "Now",
+                    "Check for updates when OpenCAD2D starts",
+                    "Check Now",
                     "Coordinate decimals",
                     "Thousands separator",
                     "Decimal separator",
@@ -339,7 +341,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 labels
             );
             Assert.Equal(
-                new[] { "Interface", "Colours", "Start-up", "Zoom and pan", "Other programs" },
+                new[] { "Interface", "Colours", "Start-up", "Zoom and pan", "Other programs", "Updates" },
                 tab.Left.Select(g => g.Title).ToArray()
             );
             Assert.Equal(new[] { "Numbers shown", "Command line and keys" }, tab.Right.Select(g => g.Title).ToArray());
