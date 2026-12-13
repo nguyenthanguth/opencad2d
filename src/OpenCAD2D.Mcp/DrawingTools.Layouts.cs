@@ -43,7 +43,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Adds a layout (a sheet of paper) with its paper size, in millimetres, plotted at 1:1 on that sheet, as LAYOUT New and the page setup do (no command is typed). It is not made the current one (set_current_layout). One undo step."
+            "Adds a layout (a sheet of paper) with its paper size, in millimetres, plotted at 1:1 on that sheet, as LAYOUT New and the page setup do (no command is typed), with no viewport on it (add_viewport adds one; LAYOUT New typed on the command line makes one unless LAYOUTCREATEVIEWPORT is 0). It is not made the current one (set_current_layout). One undo step."
         )]
         public LayoutResult CreateLayout(
             [Description("The layout's name, as A3 Plan.")] string name,

@@ -34,7 +34,7 @@ namespace OpenCAD2D.Mcp
                     Units = block.Units.ToString(),
                     Explodable = block.Explodable,
                     AttributeDefinitions = slice.Definitions.Select(DefinitionRow).ToList(),
-                    Dynamic = DynamicRow(block),
+                    Dynamic = DynamicRow(slice.Dynamic),
                     Total = slice.Total,
                     Page = page,
                     PageSize = page_size,

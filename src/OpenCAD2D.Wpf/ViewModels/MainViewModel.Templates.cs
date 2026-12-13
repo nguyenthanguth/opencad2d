@@ -81,10 +81,47 @@ namespace OpenCAD2D.Wpf
                 database.Textsize = _settings.TextHeight;
             }
 
+            UsePlotStyleDefaults(database);
             string name = NextDrawingName();
             CadDocument document = CadDocument.From(database, name);
             OpenDocument(document, name);
             return document;
+        }
+
+        /// <summary>
+        /// What Options' Plot Style Table Settings say of a drawing started with no template: it plots by named styles where
+        /// PSTYLEPOLICY is 0, and its layouts plot with the default plot style table, where one is chosen and the plot styles folder
+        /// has it for the way the drawing plots.
+        /// </summary>
+        private void UsePlotStyleDefaults(DxfDatabase database)
+        {
+            if (_settings.SavedVariables.TryGetValue("PSTYLEPOLICY", out string policy) && policy.Trim() == "0")
+            {
+                database.SetHeader("$PSTYLEMODE", new DxfTypedValue(290, "0"));
+            }
+
+            string table = _settings.DefaultPlotStyleTable;
+
+            if (table.Length == 0)
+            {
+                return;
+            }
+
+            string found = CadPlotStyleFolder
+                .Names(PlotStyleFolder, !database.PlotStyleMode)
+                .FirstOrDefault(n => string.Equals(n, table, StringComparison.OrdinalIgnoreCase));
+
+            if (found == null)
+            {
+                return;
+            }
+
+            database.StyleSheet = found;
+
+            foreach (DxfLayout layout in database.Layouts)
+            {
+                layout.CurrentStyleSheet = found;
+            }
         }
 
         /// <summary>

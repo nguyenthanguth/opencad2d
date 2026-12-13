@@ -58,6 +58,13 @@ namespace OpenCAD2D
         /// </summary>
         internal bool UndoListEnded { get; set; }
 
+        /// <summary>
+        /// Gets or sets the undo position at which the last U or UNDO took nothing back (the list was at its beginning), or -1 when
+        /// the last one took a step or REDO has put one again. A REDO that finds nothing to redo says "REDO must immediately follow
+        /// the U or UNDO command." right after such a U, as AutoCAD 2021 does, and "Nothing to redo" otherwise.
+        /// </summary>
+        internal int UndoTookNothingAt { get; set; } = -1;
+
         /// <summary>Gets whether UNDO BEgin has opened a group that UNDO End has not closed.</summary>
         internal bool IsUndoGroupOpen => _undoGroup != 0;
 

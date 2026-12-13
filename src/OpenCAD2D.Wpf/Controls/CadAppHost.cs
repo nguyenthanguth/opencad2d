@@ -143,7 +143,7 @@ namespace OpenCAD2D.Wpf
         protected virtual string Usage =>
             "Usage: "
             + (Assembly.GetEntryAssembly()?.GetName().Name ?? "app")
-            + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|Settings] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|command-aliases|options|settings:Tab|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll]";
+            + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|Settings] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|command-aliases|window-colors[:Context]|plot-style-table|options|settings:Tab|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll]";
 
         /// <summary>
         /// Gets whether <see cref="Run"/> opens the window for these arguments: false where the first is <c>--screenshot</c>,
@@ -1165,6 +1165,39 @@ namespace OpenCAD2D.Wpf
                 window = dialog;
                 width = (int)dialog.Width;
                 height = (int)dialog.Height;
+            }
+            else if (
+                (dialogName ?? string.Empty).StartsWith("window-colors", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(dialogName, "plot-style-table", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                // Drawing Window Colors on a context (window-colors:Sheet / layout, window-colors:Block editor) or Plot Style Table
+                // Settings, the dialogs of the Display and Plot and Publish tabs, over the settings Options edits.
+                GlobalSettingsViewModel settings = model.CreateGlobalSettings(
+                    dialogName.StartsWith("window-colors", StringComparison.OrdinalIgnoreCase)
+                        ? "Display"
+                        : "Plot and Publish"
+                );
+
+                if (dialogName.StartsWith("window-colors", StringComparison.OrdinalIgnoreCase))
+                {
+                    int colon = dialogName.IndexOf(':');
+                    settings.BeginDrawingWindowColors(colon < 0 ? null : dialogName.Substring(colon + 1).Trim());
+                    var dialog = new DrawingWindowColorsWindow(settings);
+                    root = dialog.Body;
+                    window = dialog;
+                    width = (int)dialog.Width;
+                    height = (int)dialog.Height;
+                }
+                else
+                {
+                    settings.BeginSubDialog(OptionsSubDialog.PlotStyleTableSettings);
+                    var dialog = new PlotStyleTableSettingsWindow(settings);
+                    root = dialog.Body;
+                    window = dialog;
+                    width = (int)dialog.Width;
+                    height = (int)dialog.Height;
+                }
             }
             else if (string.Equals(dialogName, "command-aliases", StringComparison.OrdinalIgnoreCase))
             {

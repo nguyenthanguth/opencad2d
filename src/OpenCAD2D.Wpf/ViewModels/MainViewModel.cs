@@ -559,9 +559,13 @@ namespace OpenCAD2D.Wpf
                     return string.Empty;
                 }
 
-                string title =
-                    (_current.Info(_extensions)?.Title ?? _current.Document.Title)
-                    + (HasUnsavedChanges ? "*" : string.Empty);
+                string named =
+                    _settings.ShowFullPathInTitle
+                    && _current.Document.HasFile
+                    && System.IO.Path.IsPathRooted(_current.Document.FileName)
+                        ? _current.Document.FileName
+                        : _current.Document.Title;
+                string title = (_current.Info(_extensions)?.Title ?? named) + (HasUnsavedChanges ? "*" : string.Empty);
                 CadSpace space = Space;
                 return space == null || space.IsModel ? title : title + " · " + space.Name;
             }
@@ -2275,9 +2279,15 @@ namespace OpenCAD2D.Wpf
             string own = document.SaveVersion ?? document.Database.Version;
             string dxf = CadExportJob.DxfTypeOfVersion(own);
             bool isTemplate = CadDrawingFile.IsTemplateName(document.FileName ?? document.Title);
+            // A drawing with no file yet is offered the type of Options' File Save "Save as".
+            string offered = !document.HasFile && !isTemplate ? _settings.DefaultSaveFormat : null;
             bool dwg =
                 isTemplate
-                || (document.FileName ?? document.Title).EndsWith(".dwg", StringComparison.OrdinalIgnoreCase);
+                || (
+                    offered != null
+                        ? CadExportJob.DwgVersionOfType(offered) != null
+                        : (document.FileName ?? document.Title).EndsWith(".dwg", StringComparison.OrdinalIgnoreCase)
+                );
             string name = document.Title;
 
             if (CadDrawingFile.IsDrawingName(name) || isTemplate)
@@ -2305,10 +2315,12 @@ namespace OpenCAD2D.Wpf
             }
 
             string file = folder == null ? name : System.IO.Path.Combine(folder, name);
-            string type = dwg
-                ? CadExportJob.DwgTypeOfVersion(
-                    CadDrawingFile.IsDwgVersion(document.SaveVersion) ? document.SaveVersion : "AC1032"
-                )
+            string type =
+                offered != null ? offered
+                : dwg
+                    ? CadExportJob.DwgTypeOfVersion(
+                        CadDrawingFile.IsDwgVersion(document.SaveVersion) ? document.SaveVersion : "AC1032"
+                    )
                 : dxf;
 
             if (listTemplate && (isTemplate || _saveAsTemplate))

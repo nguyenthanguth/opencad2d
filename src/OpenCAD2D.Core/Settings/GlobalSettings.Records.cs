@@ -119,7 +119,7 @@ namespace OpenCAD2D
         /// <summary>How many times a misspelling has to be followed by one command before AutoCorrect offers it: 3, as AutoCAD.</summary>
         public const int AutoCorrectAfter = 3;
 
-        /// <summary>How many recent files the lists show, the pinned ones first: 9, as AutoCAD's "Number of recently-used files".</summary>
+        /// <summary>The default number of recent files the lists show, the pinned ones first: 9, as AutoCAD's "Number of recently-used files" (<see cref="RecentFilesCount"/> and <see cref="RecentFilesInMenu"/> set it).</summary>
         public const int RecentFilesShown = 9;
 
         // Misspellings not yet remembered are kept up to this many, the oldest dropped first.
@@ -326,8 +326,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets the recent files: the pinned ones first in the order they were pinned, then the others by the date they were
-        /// opened, newest first, the newest <see cref="RecentFilesShown"/> of them kept. The lists show the first
-        /// <see cref="RecentFilesShown"/> of these, and every pinned file where more are pinned.
+        /// opened, newest first, the newest of them kept: as many as the larger of <see cref="RecentFilesCount"/> and
+        /// <see cref="RecentFilesInMenu"/> say (<see cref="RecentFilesShown"/>, 9, by default). The start screen lists the first
+        /// <see cref="RecentFilesCount"/> of these and the application menu the first <see cref="RecentFilesInMenu"/>, and every pinned file where more are pinned.
         /// </summary>
         public IReadOnlyList<GlobalRecentFile> RecentFiles => _recent;
 
@@ -499,7 +500,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Notes that a file was opened: it goes to the top of the files not pinned, or keeps its place where it is pinned, its
-        /// date the one given. Past <see cref="RecentFilesShown"/> files not pinned, the oldest are dropped. A file noted at the
+        /// date the one given. Past the larger of <see cref="RecentFilesCount"/> and <see cref="RecentFilesInMenu"/> files not pinned, the oldest are dropped. A file noted at the
         /// very instant of another not pinned (files opened within one tick of the clock) is given one tick more for each file
         /// in its way, so that the file noted last stands above them, as the order opened.
         /// </summary>
@@ -613,7 +614,7 @@ namespace OpenCAD2D
                 .OrderByDescending(f => f.Opened)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(f => f.Path, StringComparer.Ordinal)
-                .Take(RecentFilesShown);
+                .Take(RecentFilesKept);
             _recent = pinned.Concat(others).ToList();
         }
 

@@ -246,6 +246,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Blank();
             session = Session(document);
+            Run(session, "SETVAR", "LAYOUTCREATEVIEWPORT", "0"); // LAYOUTCREATEVIEWPORT 1 gives a new layout a viewport of its own; this test adds its viewport itself, on an empty layout.
             Run(session, "-LAYOUT", "N", "Layout2");
             Assert.True(CadLayerEditor.Add(document, "DIM").Succeeded);
             document.CurrentSpace = document.Spaces.Single(s => s.Name == "Layout2");

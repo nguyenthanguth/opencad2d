@@ -60,12 +60,19 @@ namespace OpenCAD2D
             return Bounded(Pack(document, found, true).Set("missing", missing));
         }
 
+        /// <summary>The document whose dynamic fragment is bounded by <see cref="s_limitedTo"/> instead of <see cref="MostFragment"/>: a hook for tests, so that a block too big for the answer need not be 64 MiB.</summary>
+        internal static CadDocument s_limitedDocument;
+
+        /// <summary>The bound of <see cref="s_limitedDocument"/>, in bytes.</summary>
+        internal static int s_limitedTo;
+
         /// <summary>
         /// Gives a block of the drawing as <see cref="Blocks"/> lists it, and a page of its entities: the block with all its
         /// attribute definitions, and the entities that are not attribute definitions from <c>skip</c>, at most <c>take</c> of
         /// them (500 at most), each with the blocks it places left out as <see cref="Pack"/> leaves them. <c>total</c> is the
         /// number of entities that are not attribute definitions, so that a client can ask for the pages; <c>found</c> is false
-        /// where the drawing has no such block.
+        /// where the drawing has no such block. With <c>dynamic</c> set, a dynamic block is also given whole as <c>dynamicFragment</c>,
+        /// left out where it does not fit what is left of the answer's bound.
         /// </summary>
         private static JsonObject BlockPage(CadDocument document, JsonObject request)
         {
@@ -110,13 +117,72 @@ namespace OpenCAD2D
                 CloneAll(carried.Source, page, record, (k, copy) => { });
             }
 
-            return Bounded(
-                new JsonObject()
-                    .Set("found", true)
-                    .Set("name", carried.Name)
-                    .Set("total", (long)others.Count)
-                    .Set("fragment", fragment.ToText())
+            JsonObject answer = new JsonObject()
+                .Set("found", true)
+                .Set("name", carried.Name)
+                .Set("total", (long)others.Count)
+                .Set("fragment", fragment.ToText());
+
+            // A dynamic block is also given whole, in a small drawing of its own, where the request asks for it (<c>dynamic</c>):
+            // what makes it dynamic names its entities, which the page does not hold all of, and a client that pages through a
+            // block does not want the whole block with each page. It is left out where it would not fit what the answer may hold.
+            if (request.GetBool("dynamic"))
+            {
+                DxfDatabase whole = DynamicWhole(carried);
+                string text = whole?.ToText();
+                long room =
+                    (document == s_limitedDocument ? s_limitedTo : MostFragment)
+                    - Utf8Length(answer.GetString("fragment"), MostFragment);
+
+                if (text != null && room > 0 && Utf8Length(text, (int)room) <= room)
+                {
+                    answer.Set("dynamicFragment", text);
+                }
+            }
+
+            return Bounded(answer);
+        }
+
+        /// <summary>
+        /// A small drawing that holds a dynamic block whole, with its parameters and actions, as <see cref="CarryBlocks(DxfDatabase, List{CarriedBlock})"/> carries
+        /// it; null where the block is not dynamic or the answer could not hold it: a block of more than
+        /// <see cref="MostWholeEntities"/> objects is not carried whole.
+        /// </summary>
+        private static DxfDatabase DynamicWhole(CarriedBlock carried)
+        {
+            DxfBlockTableRecord block = carried.Block;
+
+            if (!block.IsDynamicBlock || block.IsFromExternalReference || block.IsFromOverlayReference)
+            {
+                return null;
+            }
+
+            List<DxfEntity> entities = block.Where(e => !e.IsErased).ToList();
+
+            if (entities.Count > MostWholeEntities)
+            {
+                return null;
+            }
+
+            var whole = new DxfDatabase(RemoteFragment.Version);
+
+            try
+            {
+                CarryStubs(whole, carried.Source, entities);
+            }
+            catch (Refusal)
+            {
+                return null;
+            }
+
+            CarryBlocks(
+                whole,
+                new List<CarriedBlock>
+                {
+                    new CarriedBlock(block, carried.Name, carried.Source, carried.Dependent, carried.Resolved),
+                }
             );
+            return whole.BlockTable.Has(carried.Name) ? whole : null;
         }
 
         /// <summary>

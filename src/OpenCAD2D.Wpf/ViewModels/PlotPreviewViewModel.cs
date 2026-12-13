@@ -43,6 +43,12 @@ namespace OpenCAD2D.Wpf
             CenterY = Page.SheetHeight / 2.0;
         }
 
+        /// <summary>
+        /// Gets or sets the colour behind the sheet as 0xRRGGBB, the "Uniform background" of Drawing Window Colors' Plot preview
+        /// context; null, the default, for the grey the preview always had.
+        /// </summary>
+        public int? GroundRgb { get; set; }
+
         /// <summary>Gets the document.</summary>
         public CadDocument Document { get; }
 

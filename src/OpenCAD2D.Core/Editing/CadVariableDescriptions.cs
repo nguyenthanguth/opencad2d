@@ -329,7 +329,7 @@ namespace OpenCAD2D
             ["PSTYLEMODE"] =
                 "Read only: 1 when the current drawing uses colour-dependent plot styles (CTB), 0 when it uses named plot styles (STB).",
             ["PSTYLEPOLICY"] =
-                "Controls whether new drawings use colour-dependent (1) or named (0) plot styles by default. OpenCAD2D keeps the value but does not act on it.",
+                "Controls whether new drawings use colour-dependent (1) or named (0) plot styles by default: a drawing started with no template (NEW with Open with no Template, QNEW with no template) follows it.",
             ["PLOTOFFSET"] =
                 "Controls whether the plot offset is relative to the printable area (0) or to the edge of the paper (1). OpenCAD2D keeps the value but does not act on it.",
             ["PLOTROTMODE"] =
@@ -491,6 +491,19 @@ namespace OpenCAD2D
             ["XLOADCTL"] =
                 "Controls external reference demand-loading: 0 off, 1 enabled (original file locked), 2 enabled using a copy. OpenCAD2D keeps the value but does not act on it.",
             ["XREFTYPE"] = "The default reference type in the Attach External Reference dialog: 0 Attach, 1 Overlay.",
+            ["LAYOUTCREATEVIEWPORT"] =
+                "1, the default, makes a viewport over the printable area in a layout made with LAYOUT New, as AutoCAD does; 0 leaves the layout empty.",
+            ["TOOLTIPS"] = "1 shows tool tips on the buttons and the ribbon, 0 hides them.",
+            ["CURSORSIZE"] =
+                "The length of the crosshair lines as a share of the canvas, 1 to 100 percent; 100 runs them across the whole canvas.",
+            ["DEFLPLSTYLE"] =
+                "The plot style layer 0 takes in a drawing that plots by named plot styles. Normal by default.",
+            ["DEFPLSTYLE"] =
+                "The plot style a new object takes in a drawing that plots by named plot styles. ByLayer by default.",
+            ["PAPERUPDATE"] =
+                "What the Plot dialog does with the paper when the plot device is changed: 0 keeps the layout paper size if the device has it, 1 takes the device's own.",
+            ["XDWGFADECTL"] =
+                "How much all of an external reference is faded, 0 to 90 percent; a negative value keeps the fade off and the size of it for when it is turned on. 50 by default, as AutoCAD 2021.",
 
             // Dimension variables: the style of the dimensions new dimensions take.
             ["DIMSTYLE"] = "The current dimension style, the one new dimensions are drawn in. Change it with DIMSTYLE.",

@@ -1700,6 +1700,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             // Layout1 starts uninitialized (default bits 1); Layout2 starts initialized with sheet viewport 1.
+            Run(session, "SETVAR", "LAYOUTCREATEVIEWPORT", "0"); // LAYOUTCREATEVIEWPORT 1 gives a new layout a viewport of its own; this test adds its viewport itself, on an empty layout.
             Run(session, "LAYOUT", "New", "Layout2");
             Run(session, "(setvar \"CTAB\" \"Layout2\")");
             Run(session, "MVIEW", P(10, 10), P(100, 100));
@@ -1847,6 +1848,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
 
             // Layout2 and Layout3 both start initialized; Layout2 gets a floating viewport (bits 3) before save.
+            Run(session, "SETVAR", "LAYOUTCREATEVIEWPORT", "0"); // LAYOUTCREATEVIEWPORT 1 gives a new layout a viewport of its own; this test adds its viewport itself, on an empty layout.
             Run(session, "LAYOUT", "New", "Layout2");
             Run(session, "LAYOUT", "New", "Layout3");
             Run(session, "(setvar \"CTAB\" \"Layout2\")");

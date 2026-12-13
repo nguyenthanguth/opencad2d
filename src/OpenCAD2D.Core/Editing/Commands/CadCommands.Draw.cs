@@ -3526,7 +3526,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             IReadOnlyList<MViewSpec> specs,
             DxfPolyline polygonal = null,
-            string clipHandle = null
+            string clipHandle = null,
+            CadSpace space = null
         )
         {
             foreach (MViewSpec spec in specs)
@@ -3547,7 +3548,7 @@ namespace OpenCAD2D
                 model = CadLimits.ModelBox(c.Document);
             }
 
-            CadSpace space = c.Space;
+            space = space ?? c.Space;
             c.Apply(null, s =>
             {
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first of its own.

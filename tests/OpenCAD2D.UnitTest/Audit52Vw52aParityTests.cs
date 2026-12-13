@@ -295,6 +295,7 @@ namespace OpenCAD2D.UnitTest
             AssertPoint3(new GeoPoint3(5.0, 6.0, 0.0), PointVar(session, "EXTMAX"), Tol);
 
             // Secondary layout (Layout2) has its own extents.
+            Run(session, "SETVAR", "LAYOUTCREATEVIEWPORT", "0"); // an empty layout, so that its extents are the line's alone: a viewport (LAYOUTCREATEVIEWPORT 1) adds its own box
             Run(session, "LAYOUT", "N", "Layout2");
             Run(session, "LAYOUT", "S", "Layout2");
             Run(session, "LINE", "20,30", "40,50", Enter);

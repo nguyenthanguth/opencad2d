@@ -34,6 +34,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>A font family: typed, or chosen from the families installed on Windows, each shown in its own face.</summary>
         Font,
+
+        /// <summary>Radio buttons, one of them chosen: the value is the chosen one's name.</summary>
+        Radios,
+
+        /// <summary>A button that opens a dialog or runs a command.</summary>
+        Button,
     }
 
     /// <summary>A check box of a row of Global settings, as a snap of Snap to.</summary>
@@ -42,15 +48,19 @@ namespace OpenCAD2D.Wpf
         private readonly Func<bool> _get;
         private readonly Action<bool> _set;
 
-        internal GlobalSettingCheck(string name, Func<bool> get, Action<bool> set)
+        internal GlobalSettingCheck(string name, Func<bool> get, Action<bool> set, string group = null)
         {
             Name = name;
             _get = get;
             _set = set;
+            Group = group ?? string.Empty;
         }
 
         /// <summary>Gets its name.</summary>
         public string Name { get; }
+
+        /// <summary>Gets the name of the set of radio buttons it is one of; empty for a check box.</summary>
+        public string Group { get; }
 
         /// <summary>Gets or sets whether it is on.</summary>
         public bool IsOn
@@ -115,6 +125,131 @@ namespace OpenCAD2D.Wpf
             return this;
         }
 
+        private Func<bool> _enabledWhen;
+        private bool _unavailable;
+        private int _indent;
+        private double _minimum;
+        private double _maximum;
+
+        /// <summary>Gets whether the control can be used: false for one drawn grey because OpenCAD2D does not do what it asks yet, or because another control it depends on is off.</summary>
+        public bool IsEnabled => !_unavailable && (_enabledWhen?.Invoke() ?? true);
+
+        /// <summary>Gets the words under the pointer on a control drawn grey: that OpenCAD2D does not do it yet; empty for any other.</summary>
+        public string ToolTip => _unavailable ? GlobalSettingsViewModel.NotAvailable : string.Empty;
+
+        /// <summary>Gets whether the value is the current drawing's, shown with the page mark of AutoCAD's Options and kept in the drawing, not on this machine.</summary>
+        public bool InDrawing { get; private set; }
+
+        /// <summary>Gets how far the control is drawn in from the left of its group, in pixels: 20 for one that belongs to the check box above it.</summary>
+        public int Indent => _indent;
+
+        /// <summary>Gets the least of a number drawn with a slider.</summary>
+        public double Minimum => _minimum;
+
+        /// <summary>Gets the greatest of a number drawn with a slider; 0 for a number with none.</summary>
+        public double Maximum => _maximum;
+
+        /// <summary>Gets whether the number is drawn with a slider beside its box.</summary>
+        public bool IsSlider => _maximum > _minimum;
+
+        /// <summary>Gets the name a screen reader gives the control: the words beside it, or the label where it has none.</summary>
+        public string AutomationName => Caption.Length > 0 ? Caption : Label;
+
+        /// <summary>Gets whether the words of a number with a slider are drawn above it: they are for a fade, and left out for the crosshair size, whose group is titled with them.</summary>
+        public bool HasSliderCaption => IsSlider && Caption.Length > 0;
+
+        /// <summary>Gets or sets the value of a number drawn with a slider, which moves in whole steps.</summary>
+        public double SliderValue
+        {
+            get =>
+                double.TryParse(_value, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
+                    ? Math.Max(_minimum, Math.Min(_maximum, number))
+                    : _minimum;
+            set => Value = Math.Round(value).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Gets the space left of the control: 20 pixels for each level a control is indented.</summary>
+        public System.Windows.Thickness IndentMargin => new System.Windows.Thickness(_indent, 0, 0, 0);
+
+        /// <summary>Gets the width of the list of a choice: wider where one of its choices is long.</summary>
+        public double ChoiceWidth => Options != null && Options.Any(o => o.Length > 17) ? 200.0 : 130.0;
+
+        /// <summary>Gets the buttons of a row of buttons.</summary>
+        public IReadOnlyList<GlobalSettingButton> Buttons { get; private set; } = Array.Empty<GlobalSettingButton>();
+
+        /// <summary>Gets the button drawn inside the box of a text, as the ... that asks for a folder; null for none.</summary>
+        public GlobalSettingButton InlineButton { get; private set; }
+
+        /// <summary>Gets whether a button is drawn inside the box.</summary>
+        public bool HasInlineButton => InlineButton != null;
+
+        /// <summary>Gets whether the setting is OpenCAD2D's own, which AutoCAD's Options has no control for: marked with a small OpenCAD2D chip.</summary>
+        public bool IsOwn { get; private set; }
+
+        /// <summary>Gets the colon between the words and the value of a row that only shows a value; nothing where it shows no value.</summary>
+        public string InfoSeparator => _value.Length == 0 ? string.Empty : ": ";
+
+        /// <summary>Gets whether the row is a set of radio buttons.</summary>
+        public bool IsRadios => Kind == GlobalSettingKind.Radios;
+
+        /// <summary>Gets whether the row is a button.</summary>
+        public bool IsButton => Kind == GlobalSettingKind.Button;
+
+        internal GlobalSettingRow Unavailable()
+        {
+            _unavailable = true;
+            return this;
+        }
+
+        internal GlobalSettingRow EnabledWhen(Func<bool> enabled)
+        {
+            _enabledWhen = enabled;
+            return this;
+        }
+
+        internal GlobalSettingRow InTheDrawing()
+        {
+            InDrawing = true;
+            return this;
+        }
+
+        internal GlobalSettingRow Indented(int pixels)
+        {
+            _indent = pixels;
+            return this;
+        }
+
+        internal GlobalSettingRow WithSlider(double minimum, double maximum)
+        {
+            _minimum = minimum;
+            _maximum = maximum;
+            return this;
+        }
+
+        internal GlobalSettingRow WithButtons(params GlobalSettingButton[] buttons)
+        {
+            Buttons = buttons;
+            return this;
+        }
+
+        internal GlobalSettingRow WithInlineButton(GlobalSettingButton button)
+        {
+            InlineButton = button;
+            return this;
+        }
+
+        internal GlobalSettingRow Own()
+        {
+            IsOwn = true;
+            return this;
+        }
+
+        /// <summary>Says again that the control may have been enabled or disabled by a value changed elsewhere.</summary>
+        internal void RefreshEnabled()
+        {
+            Raise(nameof(IsEnabled));
+        }
+
         /// <summary>Gets the unit after a number; empty for none.</summary>
         public string Unit { get; }
 
@@ -153,6 +288,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Raise(nameof(Value));
+                Raise(nameof(SliderValue));
                 Raise(nameof(IsOn));
                 Raise(nameof(Rgb));
 
@@ -239,6 +375,7 @@ namespace OpenCAD2D.Wpf
             {
                 _value = _get();
                 Raise(nameof(Value));
+                Raise(nameof(InfoSeparator));
                 Raise(nameof(IsOn));
                 Raise(nameof(Rgb));
 
@@ -257,6 +394,28 @@ namespace OpenCAD2D.Wpf
 
         /// <inheritdoc/>
         public override string ToString() => Label + " = " + _value;
+    }
+
+    /// <summary>A button of a row of buttons of Options, as Colors... or Plot Stamp Settings...: the dialog it opens, or greyed where OpenCAD2D has none.</summary>
+    public sealed class GlobalSettingButton
+    {
+        internal GlobalSettingButton(string caption, ICommand command)
+        {
+            Caption = caption;
+            Command = command;
+        }
+
+        /// <summary>Gets the words on the button.</summary>
+        public string Caption { get; }
+
+        /// <summary>Gets what the button does; null for a button drawn grey.</summary>
+        public ICommand Command { get; }
+
+        /// <summary>Gets whether the button can be pressed.</summary>
+        public bool IsEnabled => Command != null;
+
+        /// <summary>Gets the words under the pointer on a button drawn grey.</summary>
+        public string ToolTip => Command == null ? GlobalSettingsViewModel.NotAvailable : string.Empty;
     }
 
     /// <summary>A titled group of rows of a category.</summary>
@@ -1351,6 +1510,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets whether a value is refused or a shortcut clashes, so that Apply and OK wait.</summary>
         public bool HasErrors =>
             _pages.Values.SelectMany(p => p).SelectMany(s => s.Rows).Any(r => r.HasError)
+            || Tabs.SelectMany(t => t.Rows).Any(r => r.HasError)
             || _allShortcuts.Any(r => r.HasConflict);
 
         /// <summary>Gets a line at the foot: what Apply or OK did, or why not.</summary>
@@ -1525,6 +1685,7 @@ namespace OpenCAD2D.Wpf
         {
             _working = settings;
             _loading = true;
+            _drawingValues.Clear();
             Build();
             FontFolders.Clear();
             FontSubstitutions.Clear();
@@ -1563,6 +1724,11 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            if (!ApplyDrawingValues())
+            {
+                return false;
+            }
+
             try
             {
                 _working.FontSearchFolders = FontFolders.Select(r => r.Folder).ToList();
@@ -1595,7 +1761,7 @@ namespace OpenCAD2D.Wpf
                     "Colours",
                     new[]
                     {
-                        Info("Mode", "Dark (Light comes later)"),
+                        Choice("Mode", new[] { "Dark" }, () => "Dark", v => { }),
                         Colour("Canvas background", () => s.CanvasBackground, v => s.CanvasBackground = v),
                         Colour("Paper", () => s.Paper, v => s.Paper = v),
                         Colour(
@@ -2173,7 +2339,11 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void Changed() => RaiseErrors();
+        private void Changed()
+        {
+            RaiseErrors();
+            RefreshEnabled();
+        }
 
         private void RaiseErrors()
         {

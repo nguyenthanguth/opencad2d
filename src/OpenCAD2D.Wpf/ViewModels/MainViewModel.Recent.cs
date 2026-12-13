@@ -742,8 +742,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gets the recent files the right shows, the pinned ones first: the window's list.</summary>
-        public IReadOnlyList<RecentDocumentViewModel> RecentDocuments => _model.RecentDocuments;
+        /// <summary>Gets the recent files the right shows, the pinned ones first: the window's list as the application menu keeps it (<see cref="MainViewModel.MenuDocuments"/>).</summary>
+        public IReadOnlyList<RecentDocumentViewModel> RecentDocuments => _model.MenuDocuments;
 
         /// <summary>Gets or sets the text of the search box; the right then lists the commands whose name or description holds it.</summary>
         public string SearchText
@@ -1085,19 +1085,21 @@ namespace OpenCAD2D.Wpf
             SettingsChanged?.Invoke(this, EventArgs.Empty);
         }
 
+        /// <summary>
+        /// Gets the recent files the application menu lists: the pinned ones, then the others newest first, as many in all as
+        /// Options' Application Menu "Number of recently-used files" says (<see cref="GlobalSettings.RecentFilesInMenu"/>, 9 by
+        /// default) unless more are pinned.
+        /// </summary>
+        public IReadOnlyList<RecentDocumentViewModel> MenuDocuments => _menuDocuments;
+
+        private IReadOnlyList<RecentDocumentViewModel> _menuDocuments = Array.Empty<RecentDocumentViewModel>();
+
         /// <summary>Makes the rows of Recent Documents again from the settings in use.</summary>
         private void RebuildRecent()
         {
             int pinned = _settings.RecentFiles.Count(f => f.IsPinned);
-            _recentDocuments = _settings
-                .RecentFiles.Where(f => f.IsPinned)
-                .Concat(
-                    _settings
-                        .RecentFiles.Where(f => !f.IsPinned)
-                        .Take(Math.Max(0, GlobalSettings.RecentFilesShown - pinned))
-                )
-                .Select(f => new RecentDocumentViewModel(f, Now, d => OpenRecent(d), d => PinRecent(d, !d.IsPinned)))
-                .ToList();
+            _recentDocuments = RecentRows(_settings.RecentFilesCount);
+            _menuDocuments = RecentRows(_settings.RecentFilesInMenu);
 
             if (pinned > 0 && pinned < _recentDocuments.Count)
             {
@@ -1105,11 +1107,23 @@ namespace OpenCAD2D.Wpf
             }
 
             Raise(nameof(RecentDocuments));
+            Raise(nameof(MenuDocuments));
             Raise(nameof(PinnedDocuments));
             Raise(nameof(UnpinnedDocuments));
             Raise(nameof(HasPinnedDocuments));
             Raise(nameof(HasUnpinnedDocuments));
             Raise(nameof(HasRecentDocuments));
+        }
+
+        // The pinned files, then the others newest first, up to the count in all unless more are pinned.
+        private List<RecentDocumentViewModel> RecentRows(int count)
+        {
+            int pinned = _settings.RecentFiles.Count(f => f.IsPinned);
+            return _settings
+                .RecentFiles.Where(f => f.IsPinned)
+                .Concat(_settings.RecentFiles.Where(f => !f.IsPinned).Take(Math.Max(0, count - pinned)))
+                .Select(f => new RecentDocumentViewModel(f, Now, d => OpenRecent(d), d => PinRecent(d, !d.IsPinned)))
+                .ToList();
         }
     }
 }

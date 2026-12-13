@@ -311,10 +311,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("4 lines were filleted", session.History);
             var polyline = Entity<DxfPolyline>(document, "B1");
             Assert.Equal(8, polyline.NumberOfVertices);
-            Near(P(0, 10), polyline.GetPoint2dAt(0));
-            Assert.Equal(Math.Tan(Math.PI / 8), polyline.GetBulgeAt(0), 12);
-            Near(P(10, 0), polyline.GetPoint2dAt(1));
-            Assert.Equal(10.0, polyline.GetArcSegment2dAt(0).Radius, 9);
+            // AutoCAD 2021 (accoreconsole) starts a closed polyline whose first corner was rounded at the end of that corner's arc: (10,0) first, (0,10) last.
+            Near(P(10, 0), polyline.GetPoint2dAt(0));
+            Near(P(0, 10), polyline.GetPoint2dAt(7));
+            Assert.Equal(Math.Tan(Math.PI / 8), polyline.GetBulgeAt(7), 12);
+            Assert.Equal(10.0, polyline.GetArcSegment2dAt(7).Radius, 9);
             UndoesToStart(document, start, "FILLET");
 
             session = Start(document, "F", "P", "R", "30", P(50, 0));
@@ -443,9 +444,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("4 lines were chamfered", session.History);
             var polyline = Entity<DxfPolyline>(document, "B1");
             Assert.Equal(8, polyline.NumberOfVertices);
-            Near(P(0, 5), polyline.GetPoint2dAt(0));
-            Near(P(5, 0), polyline.GetPoint2dAt(1));
-            Assert.Equal(0.0, polyline.GetBulgeAt(0));
+            // AutoCAD 2021 (accoreconsole): the ring starts at (5,0), where the first corner's cut ends, and finishes at (0,5).
+            Near(P(5, 0), polyline.GetPoint2dAt(0));
+            Near(P(0, 5), polyline.GetPoint2dAt(7));
+            Assert.Equal(0.0, polyline.GetBulgeAt(7));
         }
 
         [Fact]

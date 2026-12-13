@@ -861,6 +861,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets how the space is drawn: background, paper and selection colours, the entity under the cursor.</summary>
         public CanvasOptions Options { get; } = new CanvasOptions { FadeLockedLayers = true };
 
+        /// <summary>The options the space shown is drawn with: <see cref="Options"/>, or for a layout where the drawer chose the colour round the paper or turned the paper off, a copy with that.</summary>
+        private CanvasOptions RenderOptions => Options.ForSpace(Space);
+
         /// <summary>Gets or sets how much a notch of the wheel zooms: 1.2 by default, as AutoCAD's ZOOMFACTOR (Options › OpenCAD2D).</summary>
         public double WheelZoomFactor { get; set; } = 1.2;
 
@@ -1230,7 +1233,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (empty)
                     {
-                        int rgb = Options.Background;
+                        int rgb = Options.ForSpace(Space).Background;
                         surface.Canvas.Clear(new SKColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
                     }
                     else
@@ -1388,6 +1391,11 @@ namespace OpenCAD2D.Wpf
                     scale,
                     o.Background,
                     o.Paper,
+                    o.ForSpace(space).Background,
+                    o.ForSpace(space).Paper,
+                    o.ShowPaperShadow,
+                    o.ShowPrintableArea,
+                    o.XrefFade,
                     o.BlockEditorBackground,
                     o.ShowLineWeights,
                     o.LineweightScale,
@@ -1431,7 +1439,15 @@ namespace OpenCAD2D.Wpf
 
             Fit(ref _scene, info);
 
-            _renderer.RenderSceneBanded(info, _scene.GetPixels(), _scene.RowBytes, document, space, view, Options);
+            _renderer.RenderSceneBanded(
+                info,
+                _scene.GetPixels(),
+                _scene.RowBytes,
+                document,
+                space,
+                view,
+                Options.ForSpace(space)
+            );
 
             // In a layout, the grid of each viewport whose grid is on, each in its frame, as AutoCAD keeps a grid by viewport;
             // then the grid of model space and the Block Editor, of a layout's paper space, or of the viewport worked through.
@@ -1663,8 +1679,16 @@ namespace OpenCAD2D.Wpf
                 {
                     Copy(_scene, info, _marked.GetPixels(), _marked.RowBytes);
                     Fade(surface.Canvas, document, locked, LockedShare(document));
-                    _renderer.RenderFaded(surface.Canvas, document, Space, View, Options, new[] { live.Handle }, 0.0);
-                    _renderer.RenderItems(surface.Canvas, document, Space, View, Options, typed);
+                    _renderer.RenderFaded(
+                        surface.Canvas,
+                        document,
+                        Space,
+                        View,
+                        RenderOptions,
+                        new[] { live.Handle },
+                        0.0
+                    );
+                    _renderer.RenderItems(surface.Canvas, document, Space, View, RenderOptions, typed);
                     Highlight(surface.Canvas, document, highlighted, false, pixels);
                     surface.Canvas.Flush();
                 }
@@ -1985,7 +2009,7 @@ namespace OpenCAD2D.Wpf
         protected override void OnRender(DrawingContext drawingContext)
         {
             var whole = new Rect(0, 0, ActualWidth, ActualHeight);
-            int rgb = Space != null && Space.IsBlockEditor ? Options.BlockEditorBackground : Options.Background;
+            int rgb = Space != null && Space.IsBlockEditor ? Options.BlockEditorBackground : RenderOptions.Background;
 
             if (_backgroundBrush == null || _backgroundRgb != rgb)
             {
@@ -2803,7 +2827,15 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                using (SKBitmap picture = CadRasterWriter.Draw(Document, job.Space, view, Options, job.Handles))
+                using (
+                    SKBitmap picture = CadRasterWriter.Draw(
+                        Document,
+                        job.Space,
+                        view,
+                        Options.ForSpace(job.Space).WithoutPrintableArea(),
+                        job.Handles
+                    )
+                )
                 {
                     if (job.Handles == null && ShowGrid && (job.Space.IsModel || job.Space.IsBlockEditor))
                     {
@@ -2952,9 +2984,9 @@ namespace OpenCAD2D.Wpf
             int stride = picture.RowBytes / 4;
             int rgb =
                 (
-                    paper ? Options.Paper
+                    paper ? RenderOptions.Paper
                     : Space != null && Space.IsBlockEditor ? Options.BlockEditorBackground
-                    : Options.Background
+                    : RenderOptions.Background
                 ) & 0xFFFFFF;
             int background = unchecked((int)0xFF000000) | rgb;
             int Lighter(double share) =>
@@ -3772,7 +3804,7 @@ namespace OpenCAD2D.Wpf
             Func<Affine2, List<int>, IReadOnlyList<double[]>> rays
         )
         {
-            int background = Options.BackgroundOf(WorkSpace);
+            int background = Options.ForSpace(WorkSpace).BackgroundOf(WorkSpace);
             Affine2 screen = ScreenOf(view, scale);
             DisplayBox visible = view.VisibleBox.Inflate(4.0 * scale / view.PixelsPerUnit);
             int stamp = _ghost.StampOf(paths);
@@ -4669,7 +4701,7 @@ namespace OpenCAD2D.Wpf
                 return figures;
             }
 
-            int background = Options.BackgroundOf(WorkSpace);
+            int background = Options.ForSpace(WorkSpace).BackgroundOf(WorkSpace);
             var order = new List<int>();
             var geometries = new Dictionary<int, StreamGeometry>();
             var contexts = new Dictionary<int, StreamGeometryContext>();
@@ -4738,7 +4770,7 @@ namespace OpenCAD2D.Wpf
 
             if (items.Count > 0)
             {
-                int background = Options.BackgroundOf(WorkSpace);
+                int background = Options.ForSpace(WorkSpace).BackgroundOf(WorkSpace);
 
                 // One figure of lines and one of fills for each colour, drawn in the order the colours first come.
                 var colours = new List<int>();
@@ -6359,7 +6391,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            int rgb = Options.Paper;
+            int rgb = RenderOptions.Paper;
             double luminance =
                 (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
             Pen pen = luminance < 0.5 ? ActiveFrameLight : ActiveFrameDark;
@@ -6390,13 +6422,13 @@ namespace OpenCAD2D.Wpf
 
             if (through == null)
             {
-                _renderer.RenderHighlight(canvas, document, Space, View, Options, handles, hover, pixels);
+                _renderer.RenderHighlight(canvas, document, Space, View, RenderOptions, handles, hover, pixels);
                 return;
             }
 
             canvas.Save();
             ClipToFrame(canvas, through);
-            _renderer.RenderHighlight(canvas, document, document.ModelSpace, WorkView, Options, handles, hover);
+            _renderer.RenderHighlight(canvas, document, document.ModelSpace, WorkView, RenderOptions, handles, hover);
             canvas.Restore();
         }
 
@@ -6412,11 +6444,21 @@ namespace OpenCAD2D.Wpf
 
             if (through == null)
             {
-                _renderer.RenderFaded(canvas, document, Space, View, Options, handles, share);
+                _renderer.RenderFaded(canvas, document, Space, View, RenderOptions, handles, share);
                 return;
             }
 
-            _renderer.RenderFadedThrough(canvas, document, Space, through, View, WorkView, Options, handles, share);
+            _renderer.RenderFadedThrough(
+                canvas,
+                document,
+                Space,
+                through,
+                View,
+                WorkView,
+                RenderOptions,
+                handles,
+                share
+            );
         }
 
         /// <summary>
@@ -6892,7 +6934,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The edge of a selection window, lasso or polygon: in the crosshair's colour for the background, solid for a window and dashed for a crossing.</summary>
         private Pen BoxPen(bool crossing)
         {
-            int rgb = Space != null ? Options.BackgroundOf(Space) : Options.Background;
+            int rgb = Space != null ? RenderOptions.BackgroundOf(Space) : Options.Background;
             double luminance =
                 (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
             return luminance < 0.5 ? (crossing ? CrossingPenLight : CrossPenLight)
@@ -6918,10 +6960,9 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            int rgb = Space != null ? Options.BackgroundOf(Space) : Options.Background;
-            double luminance =
-                (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
-            Pen pen = luminance < 0.5 ? CrossPenLight : CrossPenDark;
+            int rgb = Space != null ? RenderOptions.BackgroundOf(Space) : Options.Background;
+            bool onDark = CanvasOptions.AutomaticCrosshair(rgb) == 0xE6E9ED;
+            Pen pen = CrosshairPenOn(rgb);
             Point at = _mouse.Value;
 
             // Over a grip's box the crosshair is drawn on the grip, as AutoCAD pulls it; the pointer of the system stays put.
@@ -6986,7 +7027,7 @@ namespace OpenCAD2D.Wpf
                 dc.DrawRectangle(null, pen, new Rect(at.X - box, at.Y - box, 2.0 * box, 2.0 * box));
             }
 
-            DrawBadge(dc, at, luminance < 0.5);
+            DrawBadge(dc, at, onDark);
         }
 
         /// <summary>
@@ -7119,7 +7160,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            int rgb = Options.BackgroundOf(Space);
+            int rgb = RenderOptions.BackgroundOf(Space);
             double luminance =
                 (0.2126 * ((rgb >> 16) & 0xFF) + 0.7152 * ((rgb >> 8) & 0xFF) + 0.0722 * (rgb & 0xFF)) / 255.0;
             bool light = luminance < 0.5;
@@ -7568,7 +7609,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private void DrawTracking(DrawingContext dc, CadView view, double scale, GeoPoint2? basePoint)
         {
-            Pen pen = MarkerPen(Options.Background);
+            Pen pen = MarkerPenOf("autotrack");
             ObjectSnap snap = Snap;
 
             if (snap != null)
@@ -7627,7 +7668,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            Pen pen = MarkerPen(Options.Background);
+            Pen pen = MarkerPen(RenderOptions.Background);
             Point at = ToScreen(view, mark.Value, scale);
             dc.DrawLine(pen, new Point(at.X - 5.0, at.Y - 5.0), new Point(at.X + 5.0, at.Y + 5.0));
             dc.DrawLine(pen, new Point(at.X - 5.0, at.Y + 5.0), new Point(at.X + 5.0, at.Y - 5.0));
@@ -7682,7 +7723,7 @@ namespace OpenCAD2D.Wpf
                     ? CadSnapMarker.StrokesOf(snapped.CustomSnap)
                     : CadSnapMarker.Strokes(snapped.Kind),
                 p,
-                MarkerPen(Options.Background)
+                MarkerPenOf("autosnap")
             );
         }
 
@@ -7728,7 +7769,43 @@ namespace OpenCAD2D.Wpf
             return rgb == 0xFFFF00 ? DarkMarkerPen : LightMarkerPen;
         }
 
-        private static Pen DottedPen(Pen pen) => pen == LightMarkerPen ? LightDottedPen : DarkDottedPen;
+        private static Pen DottedPen(Pen pen) =>
+            pen == LightMarkerPen ? LightDottedPen
+            : pen == DarkMarkerPen ? DarkDottedPen
+            : DottedChosen.GetValue(pen, p =>
+                Frozen(new Pen(p.Brush, 1.0) { DashStyle = new DashStyle(new[] { 1.0, 2.0 }, 0.0) })
+            );
+
+        // The dotted pens of the colours the drawer chose, one for each pen of a colour chosen.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Pen, Pen> DottedChosen =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Pen, Pen>();
+
+        private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, Pen> ChosenPens =
+            new System.Collections.Concurrent.ConcurrentDictionary<long, Pen>();
+
+        /// <summary>A pen of a colour the drawer chose in Drawing Window Colors, of a width.</summary>
+        private static Pen ChosenPen(int rgb, double width) =>
+            ChosenPens.GetOrAdd(((long)(rgb & 0xFFFFFF) << 8) | (long)Math.Round(width * 10.0), key =>
+                Frozen(new Pen(Solid(rgb & 0xFFFFFF), width))
+            );
+
+        /// <summary>The pen of the crosshairs on a background: the colour the drawer chose for the space shown, else light on a dark background and dark on a light one.</summary>
+        internal Pen CrosshairPenOn(int background)
+        {
+            int? chosen = Options.WindowColorOf(Space, "crosshairs");
+            return chosen.HasValue ? ChosenPen(chosen.Value, 1.0)
+                : CanvasOptions.AutomaticCrosshair(background) == 0xE6E9ED ? CrossPenLight
+                : CrossPenDark;
+        }
+
+        /// <summary>The pen of the autosnap marker or the tracking vector: the colour chosen for the space shown, else the one that shows on the canvas.</summary>
+        internal Pen MarkerPenOf(string element)
+        {
+            int? chosen = Options.WindowColorOf(Space, element);
+            return chosen.HasValue
+                ? ChosenPen(chosen.Value, CadSnapMarker.LineWidth)
+                : MarkerPen(RenderOptions.Background);
+        }
 
         private void RequestRender()
         {

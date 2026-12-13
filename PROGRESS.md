@@ -24,12 +24,21 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         Command Aliases and Keys) (int44); design boards "Options (AutoCAD 2021 style)", audit .reports/options/AUDIT.md.
   - [x] r2 canvas speed (dots into the pixels, float-box band prefilter, pictures weigh in bands) (int44, after the
         first main merge).
-  - [ ] (running) opt2: Display, Open and Save, Plot and Publish tabs + Drawing Window Colors, Plot Style Table Settings.
-  - [ ] opt3: System, User Preferences, Drafting, Selection tabs + Hidden Messages, Right-Click, Field Update, Grip Colors
-        (boards "Options sub-dialogs"); opt4: OpenCAD2D tab leftovers, docs sweep.
-  - [ ] (running) par1: small parked parity rows (REDO message, LENGTHEN prompt, UNGROUP All, -EXPORT Pdf default, field
-        typo, DIESEL numbers, layout delete order, FILLET closed polyline, Reference angles and AUNITS).
-  - [ ] H4 offline help; parked events/OLE/G4 rows; release 3.2.0 (GeometryHelper first if it changed).
+  - [x] opt2: Display, Open and Save, Plot and Publish tabs + Drawing Window Colors, Plot Style Table Settings
+        (LAYOUTCREATEVIEWPORT 1, XDWGFADECTL 50 as AutoCAD 2021) (int44).
+  - [ ] (approved, merging) opt3: System, User Preferences, Drafting, Selection tabs + Hidden Messages, Right-Click,
+        Field Update, Grip Colors; then opt4: OpenCAD2D tab leftovers, docs sweep.
+  - [x] par1: REDO after a U that took nothing, FILLET/CHAMFER closed ring start (int44); UNGROUP All, DIESEL numbers,
+        Reference angles already matched AutoCAD; LENGTHEN prompt same headless; -EXPORT monochrome default and the
+        mistyped-field variable left (a PDF default decision; needs AutoCAD's variable list); layout delete order needs
+        the GUI.
+  - [x] db3: dynamic blocks kept in attached mode (G4), AutoLISP dynamic block properties (G6), AutoCAD 2021 GUI check
+        (G9) (int44).
+  - [ ] (running) upd: check for updates, download, verify SHA-256, install and relaunch (the maintainer's request);
+        design boards "Updates"; real install probe of the relaunch after the 3.2.0 setup is built.
+  - [ ] (running) Gemini audit of GeometryHelper and OpenCAD2D (the maintainer's request): 300 findings, Gemini
+        cross-check unreliable, Claude verifies the Highs -> .reports/feedback-2026-12-13/FEEDBACK.md.
+  - [ ] H4 offline help; parked events/OLE rows; release 3.2.0 (GeometryHelper first if it changed).
   - Fixed on the side: AutoCAD 2021 crashed at start because Gemini sandbox runs had written nested .agy-parallel paths
     into 8 profile values (memory acad-profile-sandbox-paths).
   - Parked from this campaign: normal -Z TEXT with no fonts measured in world, annotative ATTDEF tag alignment per scale

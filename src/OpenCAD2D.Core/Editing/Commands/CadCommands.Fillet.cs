@@ -2820,6 +2820,15 @@ namespace OpenCAD2D
                 }
             }
 
+            // AutoCAD 2021 starts a closed polyline whose first vertex was rounded or cut at the end of that corner: a closed 20 by 20
+            // square from (0,0) with a fillet of 3 reads (3,0) (17,0) ... (0,17) (0,3), the corner's first point last.
+            if (source.Closed && byVertex[0] != null)
+            {
+                PolyVert head = verts[0];
+                verts.RemoveAt(0);
+                verts.Add(head);
+            }
+
             for (int k = 0; k < verts.Count; k++)
             {
                 PolyVert v = verts[k];

@@ -1888,6 +1888,23 @@ namespace OpenCAD2D.Wpf
             CanvasView.Options.Background = settings.CanvasBackground;
             CanvasView.Options.Paper = settings.Paper;
             CanvasView.Options.BlockEditorBackground = settings.BlockEditorBackground;
+            CanvasView.Options.WindowColors = settings.WindowColors;
+            CanvasView.Options.ShowPaperBackground = settings.ShowPaperBackground;
+            CanvasView.Options.ShowPaperShadow = settings.ShowPaperShadow;
+            CanvasView.Options.ShowPrintableArea = settings.ShowPrintableArea;
+            // XDWGFADECTL is 50 where none was kept (AutoCAD 2021's default); a negative value keeps the fade off.
+            CanvasView.Options.XrefFade =
+                !settings.SavedVariables.TryGetValue("XDWGFADECTL", out string xrefFade) ? 0.5
+                : int.TryParse(
+                    xrefFade,
+                    System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out int fade
+                )
+                && fade > 0
+                    ? Math.Min(90, fade) / 100.0
+                : 0.0;
+            CadToolTips.IsShown = settings.ShowToolTips;
             CanvasView.Options.SelectionColor = settings.Selection;
             CanvasView.Options.ShowLineWeights = _model.ShowLineWeights;
             CanvasView.Options.LineweightScale = settings.LineweightDisplayScale;

@@ -390,7 +390,7 @@ namespace OpenCAD2D
         }
 
         private const string ViewresFastZoomKey = "viewres.fast";
-        private const string ViewresPercentKey = "viewres.percent";
+        internal const string ViewresPercentKey = "viewres.percent";
 
         /// <summary>VIEWRES: asks fast zooms and circle zoom percent (1-20000), remembering the last setting and regenerating when changed.</summary>
         private static IEnumerable<CadPrompt> Viewres(CadCommandContext c)

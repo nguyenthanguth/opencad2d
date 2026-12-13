@@ -26,6 +26,112 @@ namespace OpenCAD2D.Wpf
             space.IsModel ? (space.IsBlockEditor ? BlockEditorBackground : Background) : Paper;
 
         /// <summary>
+        /// Gets or sets whether a layout shows its paper in the paper colour: true by default. False, the paper has the colour of
+        /// the canvas round it, as AutoCAD's Display paper background off.
+        /// </summary>
+        public bool ShowPaperBackground { get; set; } = true;
+
+        /// <summary>Gets or sets whether a layout draws the shadow of its paper: true by default.</summary>
+        public bool ShowPaperShadow { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets how far the content of external references is faded towards the background, 0 (none, the default) to 0.9:
+        /// AutoCAD's XDWGFADECTL as a share. Every item drawn as part of an external reference is faded, on whatever layer it is,
+        /// the reference's layer 0 content (drawn on the INSERT's layer) included.
+        /// </summary>
+        public double XrefFade { get; set; }
+
+        /// <summary>The options of a picture that is output, not the screen: these, with no printable area drawn.</summary>
+        internal CanvasOptions WithoutPrintableArea()
+        {
+            if (!ShowPrintableArea)
+            {
+                return this;
+            }
+
+            var copy = (CanvasOptions)MemberwiseClone();
+            copy.ShowPrintableArea = false;
+            return copy;
+        }
+
+        /// <summary>Gets or sets whether a layout draws its printable area as a dashed rectangle inside the paper: false by default, as the pictures a plot or an export draws have none.</summary>
+        public bool ShowPrintableArea { get; set; }
+
+        /// <summary>
+        /// Gets or sets the colours the drawer chose for the elements of the drawing window, by the keys of
+        /// <see cref="GlobalSettings.WindowColorKeys"/>, each as 0xRRGGBB; null, the default, draws every element as it always
+        /// was. The colour round the paper of a layout is read from it here; the crosshairs, the tracking vector and the
+        /// autosnap marker are drawn by the canvas that reads them (<see cref="WindowColorOf"/>).
+        /// </summary>
+        public IReadOnlyDictionary<string, int> WindowColors { get; set; }
+
+        /// <summary>The colour of the crosshairs on a background where the drawer chose none: light on a dark one, dark on a light one.</summary>
+        /// <param name="background">The background as 0xRRGGBB.</param>
+        /// <returns>The colour as 0xRRGGBB.</returns>
+        public static int AutomaticCrosshair(int background)
+        {
+            double luminance =
+                (
+                    0.2126 * ((background >> 16) & 0xFF)
+                    + 0.7152 * ((background >> 8) & 0xFF)
+                    + 0.0722 * (background & 0xFF)
+                ) / 255.0;
+            return luminance < 0.5 ? 0xE6E9ED : 0x1A1A1A;
+        }
+
+        /// <summary>
+        /// The colour the drawer chose for the crosshairs, the tracking vector or the autosnap marker of a space.
+        /// </summary>
+        /// <param name="space">The space shown.</param>
+        /// <param name="element">crosshairs, autotrack or autosnap.</param>
+        /// <returns>The colour as 0xRRGGBB; null where none was chosen.</returns>
+        internal int? WindowColorOf(CadSpace space, string element)
+        {
+            string prefix =
+                space == null || (space.IsModel && !space.IsBlockEditor) ? "model"
+                : space.IsBlockEditor ? "block"
+                : "layout";
+            return WindowColors != null && WindowColors.TryGetValue(prefix + "." + element, out int rgb)
+                ? rgb
+                : (int?)null;
+        }
+
+        /// <summary>
+        /// The options a space is drawn with: these, or for a layout a copy with the colour the drawer chose for the area round the
+        /// paper in place of the canvas's, and the paper left out where Display paper background is off.
+        /// </summary>
+        /// <param name="space">The space shown.</param>
+        /// <returns>The options.</returns>
+        internal CanvasOptions ForSpace(CadSpace space)
+        {
+            if (space == null || space.IsModel)
+            {
+                return this;
+            }
+
+            bool ground = WindowColors != null && WindowColors.ContainsKey(GlobalSettings.LayoutUniform);
+
+            if (!ground && ShowPaperBackground)
+            {
+                return this;
+            }
+
+            var copy = (CanvasOptions)MemberwiseClone();
+
+            if (ground)
+            {
+                copy.Background = WindowColors[GlobalSettings.LayoutUniform];
+            }
+
+            if (!ShowPaperBackground)
+            {
+                copy.Paper = copy.Background;
+            }
+
+            return copy;
+        }
+
+        /// <summary>
         /// Gets or sets the id mode: where given, every item is drawn in the flat colour this returns for it (0xRRGGBB, 0 being
         /// the ground; a negative number draws nothing), with no antialiasing, no tint, no clip shade and no paper, picture or frame, so that each pixel holds the
         /// id of the item on top of it exactly (<see cref="CadRender.DrawLabels"/>); null, the default, draws the picture.
@@ -275,6 +381,22 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Fade fraction (0 to 0.9) for locked layers on screen, from LAYLOCKFADECTL.</summary>
         private double _lockedLayerFade;
+
+        /// <summary>
+        /// The canvas of the picture a frame is drawn into pixel by pixel through <see cref="RenderSceneBanded"/> (a band's, or the
+        /// whole picture's), and the picture it is made over; null elsewhere. A list drawn on it with an identity matrix and a
+        /// rectangular clip lets its one-pixel dots be written into the pixels (<see cref="Dots"/>), not drawn.
+        /// </summary>
+        private SKCanvas _frameCanvas;
+
+        /// <summary>The pixels of the picture <see cref="_frameCanvas"/> draws on, when they are 32-bit blue, green, red, alpha (premultiplied or opaque); zero otherwise.</summary>
+        private IntPtr _framePixels;
+
+        /// <summary>The bytes from one row of <see cref="_framePixels"/> to the next.</summary>
+        private int _frameRowBytes;
+
+        /// <summary>The columns and rows of the picture <see cref="_framePixels"/> holds.</summary>
+        private SKSizeI _frameSize;
 
         /// <summary>Dedicated fill paint for cached gradient shaders so DrawGradient avoids resetting fill.Shader each item.</summary>
         private SKPaint _gradientFill;
@@ -1484,7 +1606,7 @@ namespace OpenCAD2D.Wpf
 
             fill.Color = Color(options.Background, 255);
             canvas.DrawPaint(fill);
-            DrawPaper(canvas, paper, m, options);
+            DrawPaper(canvas, paper, m, options, DisplayBox.Empty);
         }
 
         private void BlankViewport(
@@ -2754,7 +2876,13 @@ namespace OpenCAD2D.Wpf
 
             if (!space.IsModel && options.IdOf == null)
             {
-                DrawPaper(canvas, space.PaperBounds, m, options);
+                DrawPaper(
+                    canvas,
+                    space.PaperBounds,
+                    m,
+                    options,
+                    options.ShowPrintableArea ? space.PrintableBounds : DisplayBox.Empty
+                );
             }
 
             HashSet<string> selected = selection == null ? null : HandleSet(selection);
@@ -2867,7 +2995,13 @@ namespace OpenCAD2D.Wpf
             return Math.Abs(m.B) <= eps && Math.Abs(m.C) <= eps;
         }
 
-        private void DrawPaper(SKCanvas canvas, DisplayBox sheet, Affine2 m, CanvasOptions options)
+        private void DrawPaper(
+            SKCanvas canvas,
+            DisplayBox sheet,
+            Affine2 m,
+            CanvasOptions options,
+            DisplayBox printable
+        )
         {
             if (sheet.IsEmpty)
             {
@@ -2878,9 +3012,12 @@ namespace OpenCAD2D.Wpf
             {
                 SKRect rect = ScreenRect(sheet, m);
 
-                using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                if (options.ShowPaperShadow)
                 {
-                    canvas.DrawRect(rect.Left + 4f, rect.Top + 4f, rect.Width, rect.Height, shadow);
+                    using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                    {
+                        canvas.DrawRect(rect.Left + 4f, rect.Top + 4f, rect.Width, rect.Height, shadow);
+                    }
                 }
 
                 using (var paper = new SKPaint { Color = Color(options.Paper, 255) })
@@ -2888,20 +3025,70 @@ namespace OpenCAD2D.Wpf
                     canvas.DrawRect(rect, paper);
                 }
 
+                DrawPrintableArea(canvas, sheet, m, options, printable);
                 return;
             }
 
             double[][] ring = { Frame(sheet) };
             var shifted = new Affine2(m.A, m.B, m.C, m.D, m.E + 4.0, m.F + 4.0);
 
-            using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+            if (options.ShowPaperShadow)
             {
-                canvas.DrawPath(RingsPath(ring, shifted), shadow);
+                using (var shadow = new SKPaint { Color = new SKColor(0, 0, 0, 90), IsAntialias = true })
+                {
+                    canvas.DrawPath(RingsPath(ring, shifted), shadow);
+                }
             }
 
             using (var paper = new SKPaint { Color = Color(options.Paper, 255), IsAntialias = true })
             {
                 canvas.DrawPath(RingsPath(ring, m), paper);
+            }
+
+            DrawPrintableArea(canvas, sheet, m, options, printable);
+        }
+
+        private static bool SameBox(DisplayBox a, DisplayBox b)
+        {
+            double tolerance = 1e-9 * Math.Max(1.0, Math.Max(a.MaxX - a.MinX, a.MaxY - a.MinY));
+            return Math.Abs(a.MinX - b.MinX) <= tolerance
+                && Math.Abs(a.MinY - b.MinY) <= tolerance
+                && Math.Abs(a.MaxX - b.MaxX) <= tolerance
+                && Math.Abs(a.MaxY - b.MaxY) <= tolerance;
+        }
+
+        // The printable area of a layout, a dashed line in the colour that shows on the paper; none where it is the whole sheet.
+        private void DrawPrintableArea(
+            SKCanvas canvas,
+            DisplayBox sheet,
+            Affine2 m,
+            CanvasOptions options,
+            DisplayBox printable
+        )
+        {
+            if (printable.IsEmpty || SameBox(printable, sheet))
+            {
+                return;
+            }
+
+            double[][] ring = { Frame(printable) };
+
+            using (var dashes = SKPathEffect.CreateDash(new[] { 4f, 3f }, 0f))
+            using (
+                var line = new SKPaint
+                {
+                    Color = Color(
+                        CanvasOptions.AutomaticCrosshair(options.Paper) == 0x1A1A1A ? 0x7A7A7A : 0xB8C0CC,
+                        255
+                    ),
+                    IsStroke = true,
+                    StrokeWidth = 1f,
+                    IsAntialias = true,
+                    PathEffect = dashes,
+                }
+            )
+            {
+                canvas.DrawPath(RingsPath(ring, m), line);
             }
         }
 
@@ -2978,6 +3165,20 @@ namespace OpenCAD2D.Wpf
                 shown != null && texts != null ? FewTextsForRows(texts, items, visible, m, options, rows) : null;
             bool preRejectQuery = shown == null && filterRows && texts != null;
 
+            // Of a list read in full, a band looks at the boxes kept as floats first (see MakeBoxes), and so touches only the
+            // items that may reach it.
+            float[] boxes = null;
+
+            if (preRejectQuery)
+            {
+                BoxesOf.TryGetValue(list, out boxes);
+            }
+
+            double queryMinX = query.MinX;
+            double queryMinY = query.MinY;
+            double queryMaxX = query.MaxX;
+            double queryMaxY = query.MaxY;
+
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
             bool ownLocked =
@@ -3007,6 +3208,7 @@ namespace OpenCAD2D.Wpf
                 using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
                 using (var dashes = new DashCache(stroke))
                 {
+                    WriteDotsDirectly(canvas, dots);
                     bool canAtlasGradient =
                         _plot == null
                         && options.PlotPreview == null
@@ -3045,6 +3247,21 @@ namespace OpenCAD2D.Wpf
                             }
 
                             itemIndex = more[b++];
+                        }
+
+                        if (boxes != null)
+                        {
+                            int k = 4 * itemIndex;
+
+                            if (
+                                boxes[k + 2] < queryMinX
+                                || boxes[k] > queryMaxX
+                                || boxes[k + 3] < queryMinY
+                                || boxes[k + 1] > queryMaxY
+                            )
+                            {
+                                continue;
+                            }
                         }
 
                         DisplayItem2 item = items[itemIndex];
@@ -3149,6 +3366,33 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Has the dots of a list written into the pixels of the picture where the canvas is the frame's own (<see cref="_frameCanvas"/>),
+        /// drawn with no turn or shift of its own and clipped to a rectangle: a band of rows, or the whole picture. The dots keep to
+        /// that rectangle, so a point the canvas would clip is clipped. Any other canvas, a viewport's clip to a ring among them,
+        /// leaves the dots to be drawn by the canvas.
+        /// </summary>
+        private void WriteDotsDirectly(SKCanvas canvas, Dots dots)
+        {
+            if (
+                _framePixels == IntPtr.Zero
+                || !ReferenceEquals(canvas, _frameCanvas)
+                || !canvas.IsClipRect
+                || !canvas.TotalMatrix.IsIdentity
+            )
+            {
+                return;
+            }
+
+            SKRectI clip = canvas.DeviceClipBounds;
+            clip = SKRectI.Intersect(clip, new SKRectI(0, 0, _frameSize.Width, _frameSize.Height));
+
+            if (!clip.IsEmpty)
+            {
+                dots.Direct(_framePixels, _frameRowBytes, clip);
+            }
+        }
+
+        /// <summary>
         /// Collects the names of locked layers and the positive fade fraction from <see cref="CadDocument.LayerLockFadeControl"/>
         /// for a screen render pass; leaves <paramref name="layers"/> null when fading is off or no layer is locked.
         /// </summary>
@@ -3195,6 +3439,11 @@ namespace OpenCAD2D.Wpf
             )
             {
                 fade = 1.0 - (1.0 - fade) * (1.0 - _lockedLayerFade);
+            }
+
+            if (options.XrefFade > 0.0 && item != null && item.IsXref)
+            {
+                fade = 1.0 - (1.0 - fade) * (1.0 - options.XrefFade);
             }
 
             return fade;
@@ -6906,11 +7155,20 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Single pixels of one colour gathered from items too small to draw, drawn in one call when the colour changes or a
-        /// larger item comes: 50 000 items of a sheet shown whole cost a few calls, not 50 000 paths.
+        /// larger item comes: 50 000 items of a sheet shown whole cost a few calls, not 50 000 paths. Where the frame is drawn
+        /// into pixels the dots can reach (<see cref="Direct"/>), an opaque dot is written into its pixel at once and nothing waits
+        /// for a call: a view of a million items in blocks of a few colours made a call for every 28 dots, and the calls cost more
+        /// than the dots.
         /// </summary>
         private sealed class Dots : IDisposable
         {
             private const int CachedLengths = 16;
+            private IntPtr _pixels;
+            private int _rowBytes;
+            private int _left;
+            private int _top;
+            private int _right;
+            private int _bottom;
             private SKPoint[] _points = new SKPoint[64];
             private SKPoint[][] _exact;
             private int _count;
@@ -6931,8 +7189,53 @@ namespace OpenCAD2D.Wpf
             /// <summary>Gets the clip of the run of items the dots are drawn among.</summary>
             public ClipRun Clip { get; }
 
-            public void Add(SKCanvas canvas, float x, float y, SKColor color)
+            /// <summary>
+            /// Has the dots written straight into the pixels of a picture of 32-bit blue, green, red, alpha, within a box of it, as the
+            /// canvas draws a one-pixel point of an opaque colour there with no smoothing: the pixel the point lies in (its
+            /// coordinates rounded down) takes the colour whole. A point outside the box, or not a number, touches none. A colour
+            /// not opaque is still drawn by the canvas, after the dots held for it.
+            /// </summary>
+            /// <param name="pixels">The address of the first pixel of the picture.</param>
+            /// <param name="rowBytes">The bytes from one row to the next.</param>
+            /// <param name="bounds">The columns and rows, in the picture, the dots may be written in.</param>
+            public void Direct(IntPtr pixels, int rowBytes, SKRectI bounds)
             {
+                _pixels = pixels;
+                _rowBytes = rowBytes;
+                _left = bounds.Left;
+                _top = bounds.Top;
+                _right = bounds.Right;
+                _bottom = bounds.Bottom;
+            }
+
+            public unsafe void Add(SKCanvas canvas, float x, float y, SKColor color)
+            {
+                if (_pixels != IntPtr.Zero)
+                {
+                    if (color.Alpha == 255)
+                    {
+                        if (_count > 0)
+                        {
+                            Flush(canvas);
+                        }
+
+                        if (x >= _left && x < _right && y >= _top && y < _bottom)
+                        {
+                            var row = (uint*)((byte*)_pixels + (long)(int)Math.Floor(y) * _rowBytes);
+                            row[(int)Math.Floor(x)] =
+                                0xFF000000u | ((uint)color.Red << 16) | ((uint)color.Green << 8) | color.Blue;
+                        }
+
+                        return;
+                    }
+
+                    // Nothing of a transparent colour is seen.
+                    if (color.Alpha == 0)
+                    {
+                        return;
+                    }
+                }
+
                 if (_count > 0 && color != _color)
                 {
                     Flush(canvas);

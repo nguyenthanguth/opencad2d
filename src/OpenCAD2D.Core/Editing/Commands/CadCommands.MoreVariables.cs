@@ -29,6 +29,15 @@ namespace OpenCAD2D
     {
         internal const string TextEvalKey = "text.eval";
 
+        /// <summary>The key LAYOUTCREATEVIEWPORT is kept under in a session: 1 makes a viewport in a new layout, 0 does not.</summary>
+        internal const string LayoutCreateViewportKey = "layoutcreateviewport";
+
+        /// <summary>The key PAPERUPDATE is kept under in a session: 1 takes the plot device's paper size when the device is changed, 0 keeps the layout's.</summary>
+        internal const string PaperUpdateKey = "paperupdate";
+
+        /// <summary>The key XDWGFADECTL is kept under in a session: the fade of external references, 50 by default, negative while the fade is off.</summary>
+        internal const string XrefFadeKey = "xdwgfadectl";
+
         private const string TextFillKey = "text.fill";
 
         private const string TSpaceFacKey = "mtext.spacing";
@@ -307,6 +316,11 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
             registry.AddVariable(KeptWhole("XREFTYPE", 0, 1, XrefTypeKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("XLOADCTL", 0, 2, "xloadctl", 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                KeptWhole("LAYOUTCREATEVIEWPORT", 0, 1, LayoutCreateViewportKey, 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(KeptWhole("PAPERUPDATE", 0, 1, PaperUpdateKey, 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("XDWGFADECTL", -90, 90, XrefFadeKey, 50).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OSNAPCOORD", 0, 2, "osnapcoord", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 CadSystemVariable

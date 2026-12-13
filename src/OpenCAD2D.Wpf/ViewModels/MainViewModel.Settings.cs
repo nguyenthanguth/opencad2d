@@ -269,11 +269,13 @@ namespace OpenCAD2D.Wpf
             "INSUNITSDEFSOURCE",
             "INSUNITSDEFTARGET",
             "LAYLOCKFADECTL",
+            "LAYOUTCREATEVIEWPORT",
             "LISPINIT",
             "MATCHMODE",
             "OBJECTISOLATIONMODE",
             "OLEHIDE",
             "OLEQUALITY",
+            "PAPERUPDATE",
             "PARAMETERCOPYMODE",
             "PDFOSNAP",
             "PDFSHX",
@@ -300,6 +302,7 @@ namespace OpenCAD2D.Wpf
             "SHOWPAGESETUPFORNEWLAYOUTS",
             "TRIMEXTENDMODE",
             "UCSSELECTMODE",
+            "XDWGFADECTL",
             "XFADECTL",
             "XLOADCTL",
             "XREFTYPE",
@@ -427,6 +430,12 @@ namespace OpenCAD2D.Wpf
                 },
                 session.LastCommandName ?? "SETVAR"
             );
+
+            // A variable the canvas draws by (the fade of external references) reaches it at once, as one of Options does.
+            if (changed.Any(c => string.Equals(c.Key, "XDWGFADECTL", StringComparison.OrdinalIgnoreCase)))
+            {
+                SettingsApplied?.Invoke(this, EventArgs.Empty);
+            }
 
             foreach (KnownFile file in _files.Values)
             {
@@ -573,6 +582,12 @@ namespace OpenCAD2D.Wpf
                 file.Document.PlotStyleFolder = PlotStyleFolder;
             }
 
+            foreach (StatusToggleViewModel toggle in Toggles)
+            {
+                toggle.ShowShortcutKeys = _settings.ShowShortcutKeysInToolTips;
+            }
+
+            Raise(nameof(Title));
             SetCursor(0.0, 0.0);
             RebuildRecent();
 
