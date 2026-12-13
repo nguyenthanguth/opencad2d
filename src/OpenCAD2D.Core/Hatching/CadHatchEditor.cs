@@ -100,12 +100,103 @@ namespace OpenCAD2D
             IReadOnlyList<string> handles,
             CadHatchSettings settings,
             out string fault
+        ) => ApplySettingsOf(document, handles, h => settings.Clone(), out fault);
+
+        /// <summary>
+        /// Changes one thing in each hatch: the settings of each hatch are read from it, <paramref name="edit"/> changes them, and
+        /// they are written back, so that a hatch the edit does not touch keeps its own pattern, scale and angle (an angle typed
+        /// for an ANSI31 hatch at scale 10 and a BRICK hatch at scale 50 leaves each at its own scale); one undo step.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="handles">The handles of the hatches.</param>
+        /// <param name="edit">Changes the settings it is given, those of one hatch.</param>
+        /// <param name="fault">The fault of a pattern that is in no file, or null.</param>
+        /// <returns>What came of it.</returns>
+        internal static CadEditResult ApplyChange(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            Action<CadHatchSettings> edit,
+            out string fault
+        ) =>
+            ApplySettingsOf(
+                document,
+                handles,
+                h =>
+                {
+                    CadHatchSettings own = CadCommands.HatchSettingsOf(h, document);
+                    edit(own);
+                    return own;
+                },
+                out fault
+            );
+
+        /// <summary>
+        /// Gives each hatch a colour as its own type shows one: a gradient its first colour, or its second where
+        /// <paramref name="background"/> is true (nothing for no colour); any other hatch its colour or its background, which is
+        /// <paramref name="current"/> (or by layer) for no colour, and none for no background. One undo step.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="handles">The handles of the hatches.</param>
+        /// <param name="color">The colour; null for the current colour, or no background.</param>
+        /// <param name="background">Whether the colour is the second colour of a gradient, or the background of the others.</param>
+        /// <param name="current">The colour a new object takes, for no colour; null for by layer.</param>
+        /// <param name="fault">The fault of a pattern that is in no file, or null.</param>
+        /// <returns>What came of it.</returns>
+        internal static CadEditResult Recolor(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            DxfColor color,
+            bool background,
+            DxfColor current,
+            out string fault
         )
         {
             string said = null;
             CadEditResult result = Edit(document, handles, (s, h) =>
             {
-                CadHatchSettings own = settings.Clone();
+                if (CadHatchSettings.Of(h).Type == CadHatchType.Gradient)
+                {
+                    if (color != null)
+                    {
+                        CadHatchSettings own = CadCommands.HatchSettingsOf(h, document);
+
+                        if (background)
+                        {
+                            own.GradientColor2 = color;
+                        }
+                        else
+                        {
+                            own.GradientColor1 = color;
+                        }
+
+                        own.Associative = h.Associative;
+                        said = CadCommands.ApplyEditedSettings(s, h.Handle, own) ?? said;
+                    }
+                }
+                else if (background)
+                {
+                    h.BackgroundColor = color ?? DxfColor.FromColorIndex(DxfColorMethod.None, 0);
+                }
+                else
+                {
+                    h.Color = color ?? current ?? DxfColor.ByLayer;
+                }
+            });
+            fault = said;
+            return result;
+        }
+
+        private static CadEditResult ApplySettingsOf(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            Func<DxfHatch, CadHatchSettings> settingsOf,
+            out string fault
+        )
+        {
+            string said = null;
+            CadEditResult result = Edit(document, handles, (s, h) =>
+            {
+                CadHatchSettings own = settingsOf(h);
                 GeoPoint2 origin = CadHatchOrigin.Of(h, document);
                 own.OriginX = origin.X;
                 own.OriginY = origin.Y;

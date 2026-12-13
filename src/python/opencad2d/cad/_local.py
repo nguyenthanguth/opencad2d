@@ -554,6 +554,8 @@ class _LocalBackend:
             if isinstance(copy, _dxf.DxfDimension) and not any(not e.IsErased for e in copy.DimBlock):
                 _cad.CadDimensionPicture.Redraw(copy)
             scope.Added(space, copy)
+            # A justified text gets the start of its baseline as its first point, which is what AutoCAD draws it from.
+            _cad.CadTextStart.RealignAdded(self.document, copy)
             inserted.append(str(copy.Handle))
         for layer in missing:
             scope.Record(_cad.CadEditRecord(_cad.CadEditRecordKind.TableChanged, None, "Layer", None, layer))
@@ -583,10 +585,20 @@ class _LocalBackend:
         if isinstance(fresh, _dxf.DxfDimension) and isinstance(old, _dxf.DxfDimension) and old.DimBlock is not None:
             spare = fresh.DimBlock
             fresh.DimBlock = old.DimBlock
+        key_before = _cad.CadTextStart.KeyOf(old)
+        first_before = old.Position if isinstance(old, _dxf.DxfDBText) else None
         old.HandOverTo(fresh, True, True)
         if spare is not None and spare.IsAnonymous:
             spare.Erase()
         drawn = self.document.FindEntity(handle)
+        # A justified text whose words, height or the like changed, and whose first point was left as it was, has it worked out again.
+        if (
+            first_before is not None
+            and isinstance(drawn, _dxf.DxfDBText)
+            and abs(drawn.Position.X - first_before.X) < 1e-12
+            and abs(drawn.Position.Y - first_before.Y) < 1e-12
+        ):
+            _cad.CadTextStart.RealignChanged(self.document, drawn, key_before)
         if isinstance(drawn, _dxf.DxfDimension):
             _cad.CadDimensionPicture.Redraw(drawn)
 

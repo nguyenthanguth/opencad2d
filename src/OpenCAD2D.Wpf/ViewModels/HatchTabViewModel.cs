@@ -165,10 +165,14 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                // The gallery shown is the first hatch's: what it lists is what every hatch selected becomes.
+                bool gradient = IsGradient;
+
                 Change(s =>
                 {
-                    if (s.Type == CadHatchType.Gradient)
+                    if (gradient)
                     {
+                        s.Type = CadHatchType.Gradient;
                         s.GradientName = value;
                     }
                     else
@@ -236,12 +240,18 @@ namespace OpenCAD2D.Wpf
             {
                 int index = Array.IndexOf(TypeNames, value);
 
-                if (index >= 0 && index != (int)Settings.Type)
+                if (index >= 0 && (IsCreation ? index != (int)Settings.Type : AnyHatchNotOfType(index)))
                 {
                     Change(s => s.Type = (CadHatchType)index);
                 }
             }
         }
+
+        /// <summary>Whether a hatch selected is not of the type, by its own settings (the tab shows the first hatch's).</summary>
+        private bool AnyHatchNotOfType(int type) =>
+            _handles.Any(h =>
+                Document?.FindEntity(h) is DxfHatch hatch && (int)CadHatchSettings.Of(hatch).Type != type
+            );
 
         /// <summary>Gets whether the type is Pattern.</summary>
         public bool IsPattern => Settings.Type == CadHatchType.Pattern;
@@ -722,9 +732,7 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                CadHatchSettings changed = _read.Clone();
-                edit(changed);
-                CadEditResult result = CadHatchEditor.ApplySettings(document, _handles, changed, out string fault);
+                CadEditResult result = CadHatchEditor.ApplyChange(document, _handles, edit, out string fault);
                 Report(result, fault);
             }
 
@@ -828,9 +836,32 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Gives the hatch or the next hatch a colour, or the current one and no background for null; a gradient's two colours are its first and second.</summary>
+        /// <summary>
+        /// Gives the hatches or the next hatch a colour, or the current one and no background for null: each hatch selected takes
+        /// it as its own type shows a colour, a gradient as its first and second colour, the others as their colour and background.
+        /// </summary>
         private void SetColor(DxfColor color, bool background)
         {
+            if (!IsCreation)
+            {
+                if (Document != null && _telling == 0)
+                {
+                    DxfColor current = _hatch == null ? null : CurrentColor();
+                    CadEditResult result = CadHatchEditor.Recolor(
+                        Document,
+                        _handles,
+                        color,
+                        background,
+                        current,
+                        out string fault
+                    );
+                    Report(result, fault);
+                    Refresh();
+                }
+
+                return;
+            }
+
             if (IsGradient)
             {
                 if (color != null)
@@ -851,32 +882,15 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (IsCreation)
-            {
-                Change(s =>
-                {
-                    if (background)
-                    {
-                        s.BackgroundColor = color;
-                    }
-                    else
-                    {
-                        s.Color = color;
-                    }
-                });
-                return;
-            }
-
-            DxfColor current = _hatch == null ? null : CurrentColor();
-            Edit(h =>
+            Change(s =>
             {
                 if (background)
                 {
-                    h.BackgroundColor = color ?? DxfColor.FromColorIndex(DxfColorMethod.None, 0);
+                    s.BackgroundColor = color;
                 }
                 else
                 {
-                    h.Color = color ?? current ?? DxfColor.ByLayer;
+                    s.Color = color;
                 }
             });
         }
