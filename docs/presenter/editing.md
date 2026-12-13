@@ -3115,7 +3115,7 @@ PDF underlays (a page of a PDF placed in the drawing, `DxfPdfUnderlay`, R2010 an
 2021 does them, from the reader of the presenter itself: a PDF is read with no library (its cross-reference tables and streams, its object streams,
 and the Flate, LZW, ASCII85, ASCIIHex and run-length filters), and the content of a page is run for its paths, rectangles, curves, strokes and fills, its
 colours in DeviceGray, DeviceRGB, DeviceCMYK, CalGray, CalRGB, Lab, ICCBased, Indexed, Separation and DeviceN (tint functions of types 0, 2, 3 and 4), its
-clips (rectangular and polygonal), its forms and their matrices, its pictures (a JPEG as it is, other samples of 1 to 16 bits with their soft, stencil or color-key masks as PNGs), its optional
+clips (rectangular and polygonal), its forms and their matrices, its pictures (a JPEG as it is, with the alpha of its soft or stencil mask laid on it when it is decoded, so that a logo on a transparent ground shows what is under it; other samples of 1 to 16 bits with their soft, stencil or color-key masks as PNGs), its optional
 content (the layers) and its text, drawn as the outlines of an embedded TrueType font (the fonts Skia, Word's PDF printer and most CAD plots embed) or, for
 a font of other kind, as the words in the font of that name on the machine. What it leaves out is said once in the log at Debug and not drawn: shadings
 (`sh`), tiling patterns, Type 3 fonts, the outlines of fonts of CFF or Type 1 programs, a JPEG in CMYK, fax (CCITT), JBIG2 and JPEG 2000 pictures, and PDFs

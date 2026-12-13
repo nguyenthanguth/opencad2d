@@ -116,6 +116,7 @@ namespace OpenCAD2D
             var modified = new Dictionary<string, DxfEntity>(StringComparer.OrdinalIgnoreCase);
             var layerLocks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             var layersAdded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var lockedDeletes = new List<DxfEntity>();
             HashSet<string> linetypesAdded = LinetypesAdded(request);
 
             foreach (object item in request.GetArray("operations"))
@@ -189,19 +190,7 @@ namespace OpenCAD2D
 
                         if (operation.GetBool("refuseLocked"))
                         {
-                            string deleteLayer = modified.TryGetValue(toDelete.Handle, out DxfEntity modDelete)
-                                ? modDelete.Layer
-                                : toDelete.Layer;
-                            bool deleteLocked = layerLocks.TryGetValue(deleteLayer, out bool plannedDeleteLock)
-                                ? plannedDeleteLock
-                                : CadLayerEditor.IsLocked(document.Database, deleteLayer);
-
-                            if (deleteLocked)
-                            {
-                                throw new Refusal(
-                                    "The object " + toDelete.Handle + " is on the locked layer " + deleteLayer + "."
-                                );
-                            }
+                            lockedDeletes.Add(toDelete);
                         }
 
                         if (!deleted.Add(handle))
@@ -227,6 +216,23 @@ namespace OpenCAD2D
                 if (step.Kind == StepKind.Modify && deleted.Contains(step.Handle))
                 {
                     throw new Refusal("The object " + step.Handle + " is erased by the same commit.");
+                }
+            }
+
+            // A refuseLocked delete looks at the locks the layers have once the commit is made: the layer steps are applied before
+            // the object steps, whatever the order they were written in.
+            foreach (DxfEntity toDelete in lockedDeletes)
+            {
+                string deleteLayer = modified.TryGetValue(toDelete.Handle, out DxfEntity modDelete)
+                    ? modDelete.Layer
+                    : toDelete.Layer;
+                bool deleteLocked = layerLocks.TryGetValue(deleteLayer, out bool plannedDeleteLock)
+                    ? plannedDeleteLock
+                    : CadLayerEditor.IsLocked(document.Database, deleteLayer);
+
+                if (deleteLocked)
+                {
+                    throw new Refusal("The object " + toDelete.Handle + " is on the locked layer " + deleteLayer + ".");
                 }
             }
 

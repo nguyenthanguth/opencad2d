@@ -488,7 +488,7 @@ times LTSCALE, the entity's own scale, the enclosing block's scale, and in Model
 (without affecting Paper Space entities or layout viewports, which follow `PSLTSCALE` alone). The LTSCALE is that of the drawing
 shown: the dashes of an external reference are scaled by the LTSCALE of the drawing that attaches it, not by the one the
 referenced drawing was saved with (an xref saved with LTSCALE 100 in a drawing at 1 has its DASHED line drawn with 12.7 mm
-dashes, as the drawing's own are). One entity that cannot be drawn never stops the others: it is passed over.
+dashes, as the drawing's own are). A line, polyline, arc, circle, ellipse or spline drawn in a complex linetype that carries a text has the text set along it, as texts of the display list, so that the canvas and every plot, PDF, SVG and metafile draw them: `GAS_LINE` in a metric drawing is a dash of 12.7, a gap of 5.08 that carries `GAS` (2.54 high, offset -2.54 along the line and -1.27 across it) and a gap of 6.35, so a line from (0, 0) to (100, 0) gets four `GAS` texts at x = 15.24, 39.37, 63.5 and 87.63, and one up the Y axis has them turned with it; a text whose rotation is absolute (`U` or `A` in the LIN file) keeps its own angle. The words follow the entity as its own: picking the line picks them, and they take its layer, colour and transparency. The shapes of a complex linetype (those of an SHX file, as TRACKS and BATTING have) are not drawn: only the dashes of those show. One entity that cannot be drawn never stops the others: it is passed over.
 
 ### MTEXT
 

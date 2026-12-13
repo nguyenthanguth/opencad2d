@@ -52,7 +52,7 @@ namespace OpenCAD2D
                     );
                 case "ASCII85Decode":
                 case "A85":
-                    return Ascii85(data);
+                    return Ascii85(data, MostBytes);
                 case "ASCIIHexDecode":
                 case "AHx":
                     return AsciiHex(data);
@@ -374,7 +374,8 @@ namespace OpenCAD2D
             return output.ToArray();
         }
 
-        private static byte[] Ascii85(byte[] data)
+        /// <summary>Decodes ASCII base-85, refusing an output of more than <paramref name="most"/> bytes: a "z" is four of them, and 100 million of them are 400 million.</summary>
+        internal static byte[] Ascii85(byte[] data, long most)
         {
             var output = new MemoryStream();
             var group = new int[5];
@@ -403,6 +404,12 @@ namespace OpenCAD2D
                 if (c == 'z' && count == 0)
                 {
                     output.Write(new byte[4], 0, 4);
+
+                    if (output.Length > most)
+                    {
+                        throw new PdfException("A stream decodes to more than " + most + " bytes.");
+                    }
+
                     continue;
                 }
 
@@ -427,6 +434,11 @@ namespace OpenCAD2D
                     output.WriteByte((byte)(value >> 8));
                     output.WriteByte((byte)value);
                     count = 0;
+
+                    if (output.Length > most)
+                    {
+                        throw new PdfException("A stream decodes to more than " + most + " bytes.");
+                    }
                 }
             }
 

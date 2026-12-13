@@ -21,6 +21,12 @@ namespace OpenCAD2D
         /// </summary>
         private const long MostBandBytes = 0x7FFFFFC7L - 4096;
 
+        /// <summary>The most values a tag with one value for each sample of a pixel (BitsPerSample, SampleFormat, ExtraSamples) may hold: 64 samples, where a pixel has four.</summary>
+        private const long MostPerSample = 64;
+
+        /// <summary>The most values a colour map may hold: three 16-bit tables of 65 536 entries.</summary>
+        private const long MostColours = 3L * 65536;
+
         /// <summary>Whether a band of strips or tiles, <paramref name="rows"/> rows of <paramref name="rowBytes"/> bytes in each of <paramref name="chunks"/> chunks, and a row of <paramref name="width"/> pixels fit in an array each.</summary>
         internal static bool BandFits(long rows, long rowBytes, long chunks, int width) =>
             rows * rowBytes * chunks <= MostBandBytes && (long)width * 4 <= MostBandBytes;
@@ -91,14 +97,14 @@ namespace OpenCAD2D
 
             int width = (int)tiff.One(tags, 256, 0);
             int height = (int)tiff.One(tags, 257, 0);
-            long[] bitsOf = tiff.Many(tags, 258);
+            long[] bitsOf = tiff.Many(tags, 258, MostPerSample);
             int bits = bitsOf.Length > 0 ? (int)bitsOf[0] : 1;
             int compression = (int)tiff.One(tags, 259, 1);
             int photometric = (int)tiff.One(tags, 262, 1);
             int samples = (int)tiff.One(tags, 277, 1);
             int planar = (int)tiff.One(tags, 284, 1);
             int predictor = (int)tiff.One(tags, 317, 1);
-            long[] formats = tiff.Many(tags, 339);
+            long[] formats = tiff.Many(tags, 339, MostPerSample);
             bool tiled = tags.ContainsKey(322) && tags.ContainsKey(323);
             bool supportedFormat = true;
 
@@ -230,8 +236,8 @@ namespace OpenCAD2D
 
             int chunkRowBytes = (int)chunkRowBytesLong;
             long[] counts = tiff.Many(tags, tiled ? 325 : 279);
-            long[] colourMap = tiff.Many(tags, 320);
-            long[] extra = tiff.Many(tags, 338);
+            long[] colourMap = tiff.Many(tags, 320, MostColours);
+            long[] extra = tiff.Many(tags, 338, MostPerSample);
             int t4 = (int)tiff.One(tags, 292, 0);
             int fillOrder = (int)tiff.One(tags, 266, 1);
             int baseSamples =
@@ -839,24 +845,10 @@ namespace OpenCAD2D
                 }
             }
 
-            /// <summary>The whole numbers a tag holds (bytes, shorts and longs); none for a tag the file lacks.</summary>
-            internal long[] Many(Dictionary<int, Entry> tags, int tag)
+            /// <summary>The whole numbers a tag holds (bytes, shorts and longs); none for a tag the file lacks, or one that holds more than <paramref name="most"/>.</summary>
+            internal long[] Many(Dictionary<int, Entry> tags, int tag, long most = 1 << 26)
             {
-                if (!tags.TryGetValue(tag, out Entry e) || e.Count <= 0 || e.Count > 1 << 26)
-                {
-                    return new long[0];
-                }
-
-                int size = Size(e.Type);
-
-                if (
-                    size == 0
-                    || e.Type == 5
-                    || e.Type == 10
-                    || e.Type == 11
-                    || e.Type == 12
-                    || e.At + size * e.Count > _length
-                )
+                if (!Holds(tags, tag, most, out Entry e, out int size))
                 {
                     return new long[0];
                 }
@@ -865,21 +857,40 @@ namespace OpenCAD2D
 
                 for (long i = 0; i < e.Count; i++)
                 {
-                    long at = e.At + i * size;
-                    values[i] =
-                        size == 1 ? _byte(at)
-                        : size == 2 ? U16(at)
-                        : U32(at);
+                    values[i] = ValueAt(e.At + i * size, size);
                 }
 
                 return values;
             }
 
-            internal long One(Dictionary<int, Entry> tags, int tag, long fallback)
+            /// <summary>The first whole number a tag holds, read alone: a tag of 64 million bytes costs no array.</summary>
+            internal long One(Dictionary<int, Entry> tags, int tag, long fallback) =>
+                Holds(tags, tag, 1 << 26, out Entry e, out int size) ? ValueAt(e.At, size) : fallback;
+
+            private bool Holds(Dictionary<int, Entry> tags, int tag, long most, out Entry e, out int size)
             {
-                long[] values = Many(tags, tag);
-                return values.Length > 0 ? values[0] : fallback;
+                size = 0;
+
+                if (!tags.TryGetValue(tag, out e) || e.Count <= 0 || e.Count > most)
+                {
+                    return false;
+                }
+
+                size = Size(e.Type);
+                return !(
+                    size == 0
+                    || e.Type == 5
+                    || e.Type == 10
+                    || e.Type == 11
+                    || e.Type == 12
+                    || e.At + size * e.Count > _length
+                );
             }
+
+            private long ValueAt(long at, int size) =>
+                size == 1 ? _byte(at)
+                : size == 2 ? U16(at)
+                : U32(at);
 
             internal double[] Rational(Dictionary<int, Entry> tags, int tag)
             {

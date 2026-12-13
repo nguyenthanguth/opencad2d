@@ -178,11 +178,18 @@ namespace OpenCAD2D.Wpf
         /// The check the app makes as it starts, which only the app's own start calls (never a test, a screenshot or a program
         /// driving the app): where Global settings ask for it and the last answer is 24 hours old or more, the latest release is
         /// asked for; a release newer than the running app and not the one skipped puts <see cref="UpdateNotice"/> up. A failure is
-        /// written to the log and is no one's business: the next start asks again.
+        /// written to the log and is no one's business: the next start asks again. Before it asks, the setups of the running version or
+        /// an older one are deleted from the download folder (<see cref="UpdateFolder"/>).
         /// </summary>
         /// <returns>A task that ends when the check has.</returns>
         internal async Task CheckForUpdatesAtStartAsync()
         {
+            // The setup of an update installed leaves its file (about 100 MB) in the download folder: the first start of the new
+            // version deletes it, whatever Global settings say of the check. A setup of a newer version waiting there is kept.
+            string folder = UpdateFolder;
+            UpdateVersion running = UpdateCurrentVersion;
+            await Task.Run(() => UpdateClient.TidyInstalled(folder, running));
+
             if (!_settings.CheckForUpdates || !UpdatePolicy.IsDue(_settings.LastUpdateCheck, UpdateClock()))
             {
                 return;

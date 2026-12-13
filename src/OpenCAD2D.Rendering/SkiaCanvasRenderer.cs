@@ -3959,12 +3959,17 @@ namespace OpenCAD2D.Wpf
 
                         using (var paint = new SKPaint { IsAntialias = true })
                         {
-                            if (!picture.IsTransparent)
+                            // A plot with transparency on draws the picture as opaque as its layer or its own transparency says.
+                            byte alpha = _plot != null ? _plot.AlphaFor(picture) : (byte)255;
+
+                            // The background it blanks under it is left where the picture lets what is under it show.
+                            if (!picture.IsTransparent && alpha == 255)
                             {
                                 paint.Color = Color(background, 255);
                                 canvas.DrawRect(SKRect.Create((float)w, (float)h), paint);
-                                paint.Color = SKColors.Black;
                             }
+
+                            paint.Color = SKColors.Black.WithAlpha(alpha);
 
                             if (!blanking || picture.IsTransparent)
                             {
@@ -4063,7 +4068,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// A colour matrix that draws a bitonal picture as AutoCAD does: every pixel the colour of the image object, as opaque
         /// as the pixel is dark, so that the black lines of a scan are drawn in that colour and the white of the page lets
-        /// the background (or, with transparency on, what is under the image) show.
+        /// the background (or, with transparency on, what is under the image) show; as opaque as the colour is, that of a plot with
+        /// transparency on of an image on a half transparent layer.
         /// </summary>
         private static SKColorFilter Bitonal(SKColor colour) =>
             SKColorFilter.CreateColorMatrix(
@@ -4084,11 +4090,11 @@ namespace OpenCAD2D.Wpf
                     0f,
                     0f,
                     colour.Blue / 255f,
-                    -0.2126f,
-                    -0.7152f,
-                    -0.0722f,
+                    -0.2126f * (colour.Alpha / 255f),
+                    -0.7152f * (colour.Alpha / 255f),
+                    -0.0722f * (colour.Alpha / 255f),
                     0f,
-                    1f,
+                    colour.Alpha / 255f,
                 }
             );
 

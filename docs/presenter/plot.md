@@ -42,7 +42,7 @@ Read back after the drawing is saved and opened again, every one of them is as i
 AC1032 saved after a page setup applied to Model and to a layout pass AutoCAD 2021's AUDIT with 0 errors. Plot transparency
 is not written to DXF (which keeps it in no group of `AcDbPlotSettings`), and controls whether entity and layer
 transparency plots blended or solid, governed by `PLOTTRANSPARENCYOVERRIDE` (0 never plot transparency, 1 obey the plot
-setting — AutoCAD 2021's default, 2 always plot transparency).
+setting — AutoCAD 2021's default, 2 always plot transparency). A raster image on a half transparent layer plots half transparent over what is under it, as a hatch there does (it was always solid), and a bitonal image takes the colour's transparency too.
 
 A sheet the layout names is the standard one of its name and margins, else one made of the layout's size and margins,
 so a layout of `LAYOUT New`, A3 with margins of 7.5 at the sides and 20 above and below, plots on the sheet its tab shows.
@@ -628,8 +628,8 @@ Latin-1 glyphs print as written (`café` writes `(caf\351)` in `/Helvetica-Latin
 viewports>:`, and writes an SVG 1.1 file in UTF-8 whose viewBox is the box of the objects in drawing units with y turned
 down, and whose width and height are in pixels, the longer side 1 333.33 of them (13.9 inches at 96 to the inch) and any zero-length axis of 1D geometry padded by at least half the stroke width (and at least 1 pixel) so the stroke sits inside the viewBox without clipping. Lines
 are polylines of their colour and a stroke as wide as their line weight would be on that page (0.25 millimetres is 0.94
-pixel, keeping positive significant digits for sizes and stroke widths below 0.00005 drawing units so they never round to zero), fills are paths of the even-odd rule, and a text is a `text` element with its font family, size, weight, style,
-anchor, angle, width factor and slant.
+pixel, keeping positive significant digits for sizes and stroke widths below 0.00005 drawing units so they never round to zero; coordinates are written to four decimals, and to more where a drawing is so small that four would be over a hundredth of a pixel: a line 0.05 by 0.0123456 in metres keeps its 0.0123456), fills are paths of the even-odd rule, and a text is a `text` element with its font family, size, weight, style,
+anchor, angle, width factor and slant (the slant is the text's own whatever its width factor: oblique 30 degrees with width factor 0.5 is `skewX(-30) scale(0.5 1)`, so the letters lean 30 degrees).
 
 **EXPORT** goes on as these do after its file: Metafile as WMFOUT (`Select objects:`), Encapsulated PS as PSOUT (from `What
 to plot`), Lithography as STLOUT, Block as -WBLOCK (`Enter name of existing block or [= (block=output file)/* (whole

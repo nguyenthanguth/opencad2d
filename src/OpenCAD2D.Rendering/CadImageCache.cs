@@ -239,7 +239,8 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// The picture of the bytes of a bitmap file, or of a metafile where the key starts with <see cref="CadMetafileBitmap.KeyPrefix"/>
+        /// The picture of the bytes of a bitmap file, or of a JPEG with the alpha of its mask where the key starts with <see cref="PdfImages.AlphaKeyPrefix"/>,
+        /// or of a metafile where the key starts with <see cref="CadMetafileBitmap.KeyPrefix"/>
         /// (played into a bitmap first), an OLE frame's, under a key that tells it from any other: decoded at once
         /// where <paramref name="wait"/> is true; else as decoded, null while it is being decoded on a worker thread. Its alpha
         /// is ignored, as a bitmap of 32 bits with no alpha holds none. Null for bytes that cannot be decoded.
@@ -266,6 +267,12 @@ namespace OpenCAD2D.Wpf
             bool exact = false
         )
         {
+            // A JPEG of a PDF with the alpha of its soft mask beside it: decoded, and the alpha laid on it.
+            if (key.StartsWith(PdfImages.AlphaKeyPrefix, StringComparison.Ordinal))
+            {
+                return Fetch(key, key, unused => DecodeWithAlpha(bytes, key), wait, scene);
+            }
+
             // A metafile is played into pixels now that it is drawn, and not when the display was made.
             if (key.StartsWith(CadMetafileBitmap.KeyPrefix, StringComparison.Ordinal))
             {
@@ -300,6 +307,61 @@ namespace OpenCAD2D.Wpf
                 wait,
                 scene
             );
+        }
+
+        /// <summary>A JPEG with the alpha plane of its mask (<see cref="PdfImages.WithAlpha"/>) as one bitmap; null where either cannot be read.</summary>
+        private static SKBitmap DecodeWithAlpha(byte[] container, string key)
+        {
+            if (
+                !PdfImages.TrySplit(
+                    container,
+                    out byte[] jpeg,
+                    out byte[] alpha,
+                    out int alphaWidth,
+                    out int alphaHeight
+                )
+            )
+            {
+                return null;
+            }
+
+            using (var codec = SKCodec.Create(new SKMemoryStream(jpeg)))
+            using (SKBitmap decoded = DecodeCodec(codec, SKAlphaType.Opaque, key, out _))
+            {
+                if (decoded == null)
+                {
+                    return null;
+                }
+
+                var made = new SKBitmap(
+                    new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Bgra8888, SKAlphaType.Premul)
+                );
+
+                try
+                {
+                    SKColor[] pixels = decoded.Pixels;
+
+                    for (int y = 0; y < decoded.Height; y++)
+                    {
+                        int row = (int)Math.Min(alphaHeight - 1, (long)y * alphaHeight / decoded.Height) * alphaWidth;
+
+                        for (int x = 0; x < decoded.Width; x++)
+                        {
+                            SKColor c = pixels[y * decoded.Width + x];
+                            byte a = alpha[row + (int)Math.Min(alphaWidth - 1, (long)x * alphaWidth / decoded.Width)];
+                            pixels[y * decoded.Width + x] = new SKColor(c.Red, c.Green, c.Blue, a);
+                        }
+                    }
+
+                    made.Pixels = pixels;
+                    return made;
+                }
+                catch
+                {
+                    made.Dispose();
+                    throw;
+                }
+            }
         }
 
         /// <summary>

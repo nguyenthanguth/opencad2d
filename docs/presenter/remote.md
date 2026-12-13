@@ -540,7 +540,7 @@ IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), tr
   distance, x, y, through, eraseSource}`. The answer adds `edited`, one list of handles per edit operation in order (the objects it gives back), and
   `objects`, what `get` answers for all of them (`objects` is omitted when the `commit` sets `handlesOnly: true`, returning `edited`
   handles alone). A `delete` operation also accepts `refuseLocked: true` on an app that announces `refuseLockedDelete` in
-  `Features`, refusing objects on locked layers in the app without a separate read. A ticket of an object not committed is refused as a handle the drawing has
+  `Features`, refusing objects on locked layers in the app without a separate read; the lock looked at is the one the layer has once the whole commit is made, whatever the order of its operations (a `delete` written before a `modifyLayer` that locks the layer is refused, one before a `modifyLayer` that unlocks it goes through), as a commit makes its layer changes before its object changes. A ticket of an object not committed is refused as a handle the drawing has
   not, as `Delete` refuses it in the client.
 - **Offset through a point, and with the source erased.** `Offset(curve, through, eraseSource)` is OFFSET with its Through and Erase
   options: a line from (0, 0) to (100, 0) offset through (50, 30) adds a line from (0, 30) to (100, 30) on the layer of the line, and

@@ -752,7 +752,9 @@ namespace OpenCAD2D
                         )
                         {
                             Picture = picture.Bytes,
-                            PictureKey = PictureKeyOf(picture.Bytes),
+                            PictureKey = PdfImages.HasAlpha(picture.Bytes)
+                                ? PictureKeyOf(picture.Bytes, PdfImages.AlphaKeyPrefix)
+                                : PictureKeyOf(picture.Bytes),
                             IsTransparent = true,
                             Fade = underlay.Fade,
                             IsMonochrome = underlay.Monochrome,

@@ -3037,6 +3037,8 @@ namespace OpenCAD2D
                 result[i] = dash;
             }
 
+            NoteLinetypeText(linetype, factor, result);
+
             if (entry.Pattern != null && altEntry.Pattern == null)
             {
                 altEntry.Pattern = pattern;
@@ -3208,6 +3210,11 @@ namespace OpenCAD2D
         {
             int from = list.Items.Count;
             DrawEntity(entity, frame, list, forcedHandle, shown);
+
+            if (System.Threading.Volatile.Read(ref s_anyLinetypeText) != 0)
+            {
+                AddLinetypeText(list, from);
+            }
 
             if (list.Items.Count == from)
             {
