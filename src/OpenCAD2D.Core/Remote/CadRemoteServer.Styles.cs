@@ -321,16 +321,67 @@ namespace OpenCAD2D
                 }
             }
 
+            // A dynamic block carried whole stays dynamic where the small drawing can keep one (R2010 or later): its objects are
+            // copied under a note of what is copied, as the library notes it for an INSERT, so that what makes it dynamic (its
+            // evaluation graph, which names its entities) is copied after them and names their copies.
+            var notes = new List<KeyValuePair<DxfDatabase, DxfFile.InsertCopies>>();
+
+            foreach (CarriedBlock carried in made)
+            {
+                if (carried.AttributesOnly || !carried.Block.IsDynamicBlock || !fragment.File.KeepsDynamicBlocks)
+                {
+                    continue;
+                }
+
+                if (!notes.Exists(n => ReferenceEquals(n.Key, carried.Source)))
+                {
+                    notes.Add(
+                        new KeyValuePair<DxfDatabase, DxfFile.InsertCopies>(
+                            carried.Source,
+                            new DxfFile.InsertCopies { BringsDynamicBlocks = true }
+                        )
+                    );
+                }
+            }
+
             foreach (CarriedBlock carried in made)
             {
                 var objects = carried.AttributesOnly
                     ? new List<DxfEntity>(carried.Block.OfType<DxfAttributeDefinition>().Where(a => !a.IsErased))
                     : new List<DxfEntity>(carried.Block);
 
-                if (objects.Count > 0)
+                if (objects.Count == 0)
+                {
+                    continue;
+                }
+
+                int note = notes.FindIndex(n => ReferenceEquals(n.Key, carried.Source));
+
+                if (note < 0 || carried.AttributesOnly)
+                {
+                    carried.Source.WblockCloneObjects(objects, fragment.BlockTable[carried.Name]);
+                    continue;
+                }
+
+                // The library copies without a note of its own while one is set, and the note says what was copied.
+                fragment.File.Copies = notes[note].Value;
+
+                try
                 {
                     carried.Source.WblockCloneObjects(objects, fragment.BlockTable[carried.Name]);
                 }
+                finally
+                {
+                    fragment.File.Copies = null;
+                }
+
+                // Keyed by the name in the drawing it comes from (DOOR of grid|DOOR), as the library keys what it copies.
+                notes[note].Value.Blocks[carried.Block.Name] = new List<string> { carried.Name };
+            }
+
+            foreach (KeyValuePair<DxfDatabase, DxfFile.InsertCopies> note in notes)
+            {
+                fragment.File.CopyDynamicBlocks(note.Key.File, note.Value);
             }
         }
     }

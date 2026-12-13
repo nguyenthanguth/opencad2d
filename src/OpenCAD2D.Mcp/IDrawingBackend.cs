@@ -33,17 +33,22 @@ namespace OpenCAD2D.Mcp
             DxfBlockTableRecord block,
             IReadOnlyList<DxfAttributeDefinition> definitions,
             IReadOnlyList<DxfEntity> entities,
-            int total
+            int total,
+            DxfBlockTableRecord dynamic = null
         )
         {
             Block = block;
             Definitions = definitions;
             Entities = entities;
             Total = total;
+            Dynamic = dynamic ?? block;
         }
 
         /// <summary>Gets the block: its name, base point, units and whether it can be exploded. Read its facts, not its entities, which may be only the page.</summary>
         public DxfBlockTableRecord Block { get; }
+
+        /// <summary>Gets the block whole, to read its parameters and actions from: the block itself where it holds all its entities, and for a dynamic block of a drawing in the app the copy that holds them all.</summary>
+        public DxfBlockTableRecord Dynamic { get; }
 
         /// <summary>Gets all the attribute definitions of the block that are not erased, in the order the block holds them.</summary>
         public IReadOnlyList<DxfAttributeDefinition> Definitions { get; }

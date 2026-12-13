@@ -58,7 +58,7 @@ namespace OpenCAD2D.Remote
         /// Reads objects by their handles in as few requests as the app takes (500 handles to a request), each with the layers and
         /// styles it needs but not the blocks it places: an INSERT comes with a block of its name that holds only its attribute
         /// definitions, and a viewport, which <see cref="GetObject"/> leaves out, comes as any other object. The answer
-        /// does not grow with the size of the drawing's blocks. Use <see cref="GetBlock"/> for what a block holds.
+        /// does not grow with the size of the drawing's blocks. Use <see cref="GetBlock(string, int, int)"/> for what a block holds.
         /// </summary>
         /// <remarks>
         /// <para>
@@ -128,7 +128,26 @@ namespace OpenCAD2D.Remote
         /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the skip is negative or the take is not from 0 to 500.</exception>
         /// <exception cref="CadRemoteException">Thrown when the drawing is closed or the app does not know the request.</exception>
-        public CadRemoteBlockPage GetBlock(string name, int skip, int take)
+        public CadRemoteBlockPage GetBlock(string name, int skip, int take) => GetBlock(name, skip, take, false);
+
+        /// <summary>
+        /// Reads a block as <see cref="GetBlock(string, int, int)"/> does and, for a dynamic block, gives it whole in
+        /// <see cref="CadRemoteBlockPage.Dynamic"/>: its entities, parameters and actions, which a page of its entities cannot hold.
+        /// </summary>
+        /// <remarks>
+        /// The whole block comes with each such request, so ask for it once, with the first page, and not with every page of a block
+        /// read in many. It is left out where it would not fit the answer (<see cref="CadRemoteBlockPage.Dynamic"/> is null then),
+        /// and an app of a version before this one never sends it.
+        /// </remarks>
+        /// <param name="name">The name of the block, either case.</param>
+        /// <param name="skip">How many entities, not counting attribute definitions, to skip: nought or more.</param>
+        /// <param name="take">How many entities to give, from 0 to 500.</param>
+        /// <param name="dynamic">True to ask for the dynamic block whole.</param>
+        /// <returns>The block and its page, or null where the drawing has no such block.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the name is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the skip is negative or the take is not from 0 to 500.</exception>
+        /// <exception cref="CadRemoteException">Thrown when the drawing is closed or the app does not know the request.</exception>
+        public CadRemoteBlockPage GetBlock(string name, int skip, int take, bool dynamic)
         {
             if (name == null)
             {
@@ -146,8 +165,14 @@ namespace OpenCAD2D.Remote
             }
 
             JsonObject answer = Ask(RemoteOps.Block, request =>
-                request.Set("name", name).Set("skip", (long)skip).Set("take", (long)take)
-            );
+            {
+                request.Set("name", name).Set("skip", (long)skip).Set("take", (long)take);
+
+                if (dynamic)
+                {
+                    request.Set("dynamic", true);
+                }
+            });
 
             if (!answer.GetBool("found"))
             {
@@ -162,7 +187,21 @@ namespace OpenCAD2D.Remote
                 throw new CadRemoteException("The app's fragment does not contain block '" + blockName + "'.");
             }
 
-            return new CadRemoteBlockPage(fragment.BlockTable[blockName], answer.GetInt("total"), skip, fragment);
+            DxfBlockTableRecord whole = null;
+
+            if (answer.GetString("dynamicFragment") != null)
+            {
+                DxfDatabase wholeDatabase = ParseFragment(answer, "dynamicFragment");
+                whole = wholeDatabase.BlockTable.Has(blockName) ? wholeDatabase.BlockTable[blockName] : null;
+            }
+
+            return new CadRemoteBlockPage(
+                fragment.BlockTable[blockName],
+                answer.GetInt("total"),
+                skip,
+                fragment,
+                whole
+            );
         }
     }
 }

@@ -818,7 +818,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The properties of an INSERT of a dynamic block; none where it places none or they cannot be read.</summary>
-        private static IReadOnlyList<DxfDynamicBlockReferenceProperty> PropertiesOf(DxfBlockReference insert)
+        internal static IReadOnlyList<DxfDynamicBlockReferenceProperty> PropertiesOf(DxfBlockReference insert)
         {
             try
             {

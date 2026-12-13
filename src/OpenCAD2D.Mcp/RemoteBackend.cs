@@ -220,7 +220,9 @@ namespace OpenCAD2D.Mcp
                 return whole == null ? null : BlockSlice.Of(whole, skip, take);
             }
 
-            CadRemoteBlockPage page = Document.GetBlock(name, skip, take);
+            // A dynamic block comes whole with the first page of a read only, so that reading a block in pages does not carry the
+            // whole of it with each.
+            CadRemoteBlockPage page = Document.GetBlock(name, skip, take, take > 0 && skip == 0);
 
             if (page == null)
             {
@@ -232,7 +234,8 @@ namespace OpenCAD2D.Mcp
                 page.Block,
                 parts.OfType<DxfAttributeDefinition>().ToList(),
                 parts.Where(e => !(e is DxfAttributeDefinition)).ToList(),
-                page.Total
+                page.Total,
+                page.Dynamic
             );
         }
 

@@ -27,6 +27,7 @@ namespace OpenCAD2D.Lisp
             RegisterTextMembers();
             RegisterMTextMembers();
             RegisterReferenceMembers();
+            RegisterDynamicBlockMembers();
             RegisterAttributeMembers();
             RegisterTextBox();
         }
