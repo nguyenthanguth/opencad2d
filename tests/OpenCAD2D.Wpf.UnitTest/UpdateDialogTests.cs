@@ -847,46 +847,63 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public async Task CancelWhileTheFileIsBeingHashed_StopsTheInstall_BeforeTheSetupStarts()
+        public async Task CancelOnceTheFileIsHeld_StopsTheInstall_WithNoMismatchNoDeleteAndNoSetup()
         {
             MainViewModel model = Model();
             bool started = false;
             model.StartSetup = info => started = true;
-            var big = new byte[96 * 1024 * 1024];
-            Serve(setup: big);
-            CheckForUpdatesViewModel dialog = await Looked(model);
-            Directory.CreateDirectory(UpdateFolder);
-            string path = Path.Combine(UpdateFolder, "OpenCAD2D-Setup-3.2.0.exe");
-            File.WriteAllBytes(path, big);
-            dialog.DownloadCommand.Execute(null);
-            await dialog.Completion;
-            Assert.Equal(CheckForUpdatesState.Ready, dialog.State);
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            var states = new List<CheckForUpdatesState>();
+            dialog.PropertyChanged += (s, e) => states.Add(dialog.State);
 
-            // The hash holds the file: once it cannot be opened for writing, the hash is running, and Esc comes.
-            var watcher = Task.Run(() =>
-            {
-                var limit = System.Diagnostics.Stopwatch.StartNew();
-
-                while (limit.Elapsed < TimeSpan.FromSeconds(20))
-                {
-                    try
-                    {
-                        File.Open(path, FileMode.Open, FileAccess.Write, FileShare.ReadWrite).Dispose();
-                    }
-                    catch (IOException)
-                    {
-                        dialog.CancelCommand.Execute(null);
-                        return;
-                    }
-                }
-            });
-
+            // Cancel from inside the hold, as Esc would come while the hash runs.
+            dialog.SetupHeld = () => dialog.CancelCommand.Execute(null);
             dialog.InstallCommand.Execute(null);
             await dialog.Completion;
-            await watcher;
 
             Assert.False(started);
             Assert.True(dialog.IsClosed);
+            Assert.DoesNotContain(CheckForUpdatesState.DigestMismatch, states);
+            Assert.DoesNotContain(CheckForUpdatesState.SetupFailed, states);
+            Assert.True(File.Exists(dialog.SetupPath));
+        }
+
+        [Fact]
+        public async Task AFileThatCannotBeOpenedForTheHold_IsNotAMismatch_IsKept_AndRetryGoesBackToReady()
+        {
+            MainViewModel model = Model();
+            var starts = new List<string>();
+            model.StartSetup = info => starts.Add(info.FileName);
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            string path = dialog.SetupPath;
+            var states = new List<CheckForUpdatesState>();
+            dialog.PropertyChanged += (s, e) => states.Add(dialog.State);
+
+            using (new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None))
+            {
+                dialog.InstallCommand.Execute(null);
+                await dialog.Completion;
+
+                Assert.Equal(CheckForUpdatesState.SetupFailed, dialog.State);
+                Assert.StartsWith("The update could not be read: ", dialog.Headline, StringComparison.Ordinal);
+                Assert.False(dialog.HasHashes);
+                Assert.DoesNotContain(CheckForUpdatesState.DigestMismatch, states);
+                Assert.True(File.Exists(path));
+                Assert.Empty(starts);
+                Assert.False(dialog.IsClosed);
+                Assert.True(dialog.ShowsRetry);
+            }
+
+            Assert.Equal(Setup, File.ReadAllBytes(path));
+            dialog.RetryCommand.Execute(null);
+            Assert.Equal(CheckForUpdatesState.Ready, dialog.State);
+
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+
+            Assert.Equal(path, Assert.Single(starts));
         }
 
         // ---- Programs of the app's folder that are open
@@ -996,18 +1013,85 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(File.Exists(dialog.SetupPath));
         }
 
+        // A small program copied to a folder of the test's own and started hidden, so that it is a process that runs from that folder.
+        private static System.Diagnostics.Process StartChild(string folder, string name)
+        {
+            Directory.CreateDirectory(folder);
+            string copy = Path.Combine(folder, name);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "ping.exe"), copy, true);
+            var info = new System.Diagnostics.ProcessStartInfo(copy, "-n 60 127.0.0.1")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden,
+            };
+            return System.Diagnostics.Process.Start(info);
+        }
+
+        private static void Stop(params System.Diagnostics.Process[] processes)
+        {
+            foreach (System.Diagnostics.Process process in processes)
+            {
+                try
+                {
+                    process.Kill();
+                    process.WaitForExit(10000);
+                }
+                catch (InvalidOperationException) { }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+        }
+
         [Fact]
-        public void TheDefaultLookForOpenPrograms_AsksTheSystem_AndNeverNamesThisProcess()
+        public void TheLookForOpenPrograms_NamesTheProcessesThatRunFromTheFolder_AndLeavesOutTheOneGivenAsOwn()
+        {
+            string folder = Path.Combine(_folder.FullPath, "app");
+            System.Diagnostics.Process one = StartChild(folder, "OpenCAD2D.Mcp.exe");
+            System.Diagnostics.Process two = StartChild(Path.Combine(folder, "python", "runtime"), "python.exe");
+            System.Diagnostics.Process three = StartChild(Path.Combine(folder, "python", "tools"), "python.exe");
+
+            try
+            {
+                Assert.True(
+                    SpinWait.SpinUntil(
+                        () => MainViewModel.ProgramsUnder(folder, -1).Count == 2,
+                        TimeSpan.FromSeconds(10)
+                    )
+                );
+
+                Assert.Equal(new[] { "OpenCAD2D.Mcp.exe", "python.exe (2)" }, MainViewModel.ProgramsUnder(folder, -1));
+                // A folder of the same start but another name is not under it, and the process given as own is left out.
+                Assert.Empty(MainViewModel.ProgramsUnder(folder + "-other", -1));
+                Assert.Equal(new[] { "python.exe (2)" }, MainViewModel.ProgramsUnder(folder, one.Id));
+                Assert.Equal(new[] { "OpenCAD2D.Mcp.exe", "python.exe" }, MainViewModel.ProgramsUnder(folder, two.Id));
+            }
+            finally
+            {
+                Stop(one, two, three);
+            }
+
+            Assert.True(
+                SpinWait.SpinUntil(() => MainViewModel.ProgramsUnder(folder, -1).Count == 0, TimeSpan.FromSeconds(10))
+            );
+        }
+
+        [Fact]
+        public void TheDefaultLookForOpenPrograms_NeverNamesThisProcess_WhereverItRunsFrom()
         {
             var model = new MainViewModel();
+            string own = Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
 
             IReadOnlyList<string> found = model.ProgramsInUse();
 
+            // Another process of the same file may run from the app's folder, and would be named; this one is not, and a
+            // test host of another kind that lives elsewhere is not under the folder at all.
             Assert.NotNull(found);
-            string own = Path.GetFileName(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName);
-            int others =
-                System.Diagnostics.Process.GetProcessesByName(Path.GetFileNameWithoutExtension(own)).Length - 1;
-            Assert.Equal(others > 0, found.Any(n => n.StartsWith(own, StringComparison.OrdinalIgnoreCase)));
+            Assert.DoesNotContain(found, n =>
+                n.Equals(own, StringComparison.OrdinalIgnoreCase) && !n.EndsWith(")", StringComparison.Ordinal)
+            );
         }
 
         [Fact]
@@ -1228,6 +1312,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Same(first, second);
             Assert.Equal(new[] { first, first }, _shown);
+
+            // The lookup runs on a thread of the pool: it is let send its one request, and no second follows.
+            Assert.True(SpinWait.SpinUntil(() => _server.Requests.Count >= 1, TimeSpan.FromSeconds(10)));
+            await Task.Delay(100);
             Assert.Single(_server.Requests);
 
             first.CancelCommand.Execute(null);
@@ -1268,6 +1356,36 @@ namespace OpenCAD2D.Wpf.UnitTest
             await next.Completion;
 
             Assert.NotSame(dialog, next);
+        }
+
+        [Fact]
+        public async Task ProgramsToCloseAndASetupThatDidNotStart_KeepTheirDialog_WhenCheckForUpdatesIsChosenAgain()
+        {
+            MainViewModel model = Model();
+            string[] open = { "python.exe" };
+            model.ProgramsInUse = () => open;
+            model.StartSetup = info => throw new Win32Exception(1223);
+            Serve();
+            CheckForUpdatesViewModel dialog = await Downloaded(model);
+            dialog.InstallCommand.Execute(null);
+            await dialog.Completion;
+            Assert.Equal(CheckForUpdatesState.ProgramsOpen, dialog.State);
+            int requests = _server.Requests.Count;
+
+            Assert.Same(dialog, model.OpenCheckForUpdates());
+
+            Assert.Equal(CheckForUpdatesState.ProgramsOpen, dialog.State);
+            Assert.Equal(requests, _server.Requests.Count);
+
+            dialog.InstallAnywayCommand.Execute(null);
+            await dialog.Completion;
+            Assert.Equal(CheckForUpdatesState.SetupFailed, dialog.State);
+
+            Assert.Same(dialog, model.OpenCheckForUpdates());
+
+            Assert.Equal(CheckForUpdatesState.SetupFailed, dialog.State);
+            Assert.Equal(requests, _server.Requests.Count);
+            Assert.Equal(new[] { dialog, dialog, dialog }, _shown);
         }
 
         // ---- CHECKUPDATES

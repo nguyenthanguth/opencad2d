@@ -87,7 +87,8 @@ namespace OpenCAD2D.Wpf
         /// their files in use. The default looks at the processes of the user, and skips one whose path it may not read. A test sets
         /// its own.
         /// </summary>
-        internal Func<IReadOnlyList<string>> ProgramsInUse { get; set; } = ProgramsUnderApp;
+        internal Func<IReadOnlyList<string>> ProgramsInUse { get; set; } =
+            () => ProgramsUnder(AppDomain.CurrentDomain.BaseDirectory, Process.GetCurrentProcess().Id);
 
         /// <summary>
         /// Gets or sets what the releases are asked through: GitHub's API over one shared <see cref="HttpClient"/>, made on first use
@@ -118,7 +119,14 @@ namespace OpenCAD2D.Wpf
 
             if (open != null && !open.IsClosed)
             {
-                if (!open.IsBusy && open.State != CheckForUpdatesState.Ready)
+                // What the user is in the middle of is kept: a lookup or download going on, a setup downloaded and waiting, programs to
+                // close first, a setup that did not start.
+                if (
+                    !open.IsBusy
+                    && open.State != CheckForUpdatesState.Ready
+                    && open.State != CheckForUpdatesState.ProgramsOpen
+                    && open.State != CheckForUpdatesState.SetupFailed
+                )
                 {
                     if (known != null)
                     {
@@ -236,18 +244,22 @@ namespace OpenCAD2D.Wpf
             return !HasActivePublish || ResolvePublishBeforeClose(true, null);
         }
 
-        // The programs of the user that run from the folder of the app but are not this one, by file name, a name that is run more
-        // than once followed by how many (OpenCAD2D.exe (2)), in name order.
-        private static IReadOnlyList<string> ProgramsUnderApp()
+        /// <summary>
+        /// The programs of the user that run from a folder, or one below it, but are not one process, by file name, a name that is run
+        /// more than once followed by how many (<c>OpenCAD2D.exe (2)</c>), in name order. A process whose path cannot be read is left out.
+        /// </summary>
+        /// <param name="folder">The folder, as the app's own.</param>
+        /// <param name="own">The id of the process to leave out: this one.</param>
+        /// <returns>The names.</returns>
+        internal static IReadOnlyList<string> ProgramsUnder(string folder, int own)
         {
-            string folder = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory);
+            folder = Path.GetFullPath(folder);
 
             if (!folder.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal))
             {
                 folder += Path.DirectorySeparatorChar;
             }
 
-            int own = Process.GetCurrentProcess().Id;
             var names = new List<string>();
 
             foreach (Process process in Process.GetProcesses())

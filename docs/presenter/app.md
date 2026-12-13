@@ -1441,7 +1441,7 @@ downloads; its content follows the state:
 
 Esc and the x do what Cancel does, or Remind Me Later where the update is shown. **Skip This Version** keeps the version in
 the settings: the notice at start is not shown for it again, and is for a later release; Check for Updates still shows it.
-Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, `CHECKUPDATES` brings that window to the
+Chosen while a lookup or a download goes on, or with a setup downloaded and waiting, programs to close first or a setup that did not start, `CHECKUPDATES` brings that window to the
 front instead of starting a second; in any other state it looks again.
 
 **The download.** The setup goes to `%TEMP%\OpenCAD2D-update\OpenCAD2D-Setup-3.2.0.exe` (first to a `.part` file) while its
@@ -1464,7 +1464,8 @@ not started and the app running as it was; Cancel, Esc or the x at any step stop
 2. It asks about the drawings with changes as closing the app does (one question for all of them, Save, Don't save or Cancel; a
    drawing being saved, or a sheet set publish that is kept running, says no).
 3. It opens the setup so that nothing may write to or delete it while it is open (`FileShare.Read`), works out its SHA-256
-   through that handle and compares it with the one the release published; a file that does not match is deleted.
+   through that handle and compares it with the one the release published; a file that does not match is deleted, but one that cannot be opened or read (a program has it open
+   for writing) is kept and the dialog says `The update could not be read:` and the reason, with **Retry** going back to the verified state.
 4. It makes the checks of closing the app once more (a save or a publish started meanwhile says no), then starts the setup
    with the handle still open, and lets the handle go once the setup has started.
 

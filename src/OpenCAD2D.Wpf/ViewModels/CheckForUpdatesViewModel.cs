@@ -512,6 +512,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>Gets or sets what is called when the setup file has been opened and held, before its SHA-256 is worked out; a test cancels from it.</summary>
+        internal Action SetupHeld { get; set; }
+
         private bool Stopped => _isClosed || _cancel.IsCancellationRequested;
 
         // True where the setup was started and the app is to end.
@@ -556,17 +559,30 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                string actual = string.Empty;
+                string actual;
 
                 try
                 {
                     held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                    SetupHeld?.Invoke();
                     FileStream open = held;
                     actual = await Task.Run(() => UpdateClient.Sha256Of(open));
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    actual = string.Empty;
+                    // Not what the file says it is is one thing; a file that cannot be had is another, and it is kept.
+                    if (Stopped)
+                    {
+                        return false;
+                    }
+
+                    Enter(CheckForUpdatesState.SetupFailed);
+                    _headline = "The update could not be read: " + e.Message.TrimEnd();
+                    Line =
+                        "The setup file was kept and OpenCAD2D was not changed. Close any program using it, then choose Retry.";
+                    SecondLine = string.Empty;
+                    RaiseAll();
+                    return false;
                 }
 
                 if (Stopped)
