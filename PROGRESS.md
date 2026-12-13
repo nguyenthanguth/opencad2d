@@ -40,7 +40,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
         Highs -> .reports/feedback-2026-12-13/FEEDBACK.md. All 12 real Highs fixed: GH ghfix1 (GeometryHelper 13.20.0,
         released), fb1 and fb2 (int44); Mediums CMD-16, WPF-11, O7-12 in fb3 (int44). Other Mediums parked.
   - [x] H4 offline help in the installer, F1 falls back to it (int44); MCP page renamed OpenCAD2D.Mcp.Readme.md.
-  - [ ] parked events/OLE rows; release 3.2.0 (GeometryHelper 13.20.0 first: released 2026-12-13).
+  - [x] release 3.2.0 (GeometryHelper 13.20.0 first, on NuGet 2026-12-13; OpenCAD2D 3.2.0 from int45).
+  - [ ] parked events/OLE rows and the other parked rows below; real install probe of the update relaunch.
+  - Flaky under load (passed alone 5/5, test unchanged): LaunchChannelTests.DisposeWithAnIdleClientAndReclaimRepeatedly
+    (a thread still alive at the check) and RibbonAnnotatePanelsTests FIND (27/27 alone); one wpf full run hung silent
+    after 4 min (F3INT45A, exit 124), the rerun with --blame-hang finished in 24 min with no hang.
   - Fixed on the side: AutoCAD 2021 crashed at start because Gemini sandbox runs had written nested .agy-parallel paths
     into 8 profile values (memory acad-profile-sandbox-paths).
   - Parked from this campaign: normal -Z TEXT with no fonts measured in world, annotative ATTDEF tag alignment per scale

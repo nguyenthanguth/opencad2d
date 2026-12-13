@@ -1415,7 +1415,7 @@ still read in the command line's history and in the text window.
 ### The start-up window
 
 OpenCAD2D.exe shows a start-up window as soon as it starts, as AutoCAD does: 600 by 340 device-independent units with no frame, the mark and the
-name of the app, "Free 2D CAD for Windows", its version (`Version 3.1.0`, from the exe), the step the start is at, the copyright
+name of the app, "Free 2D CAD for Windows", its version (`Version 3.2.0`, from the exe), the step the start is at, the copyright
 and a thin bar. It is drawn on a thread of its own, so it paints while the main thread builds the window, and it is centred on
 the monitor the main window opens on (the one it was closed on, see [Where the window opens](#where-the-window-opens); the middle
 of the screen where no place is kept). It is not topmost, not on the taskbar and does not move, as AutoCAD's does not. It closes,
@@ -1522,13 +1522,13 @@ the plot styles and the plugin list, as AutoCAD leaves its user folders. What th
 `%LocalAppData%\OpenCAD2D`: the NuGet packages of plugins (`NuGet`), the builds of source plugins (`PluginCache`), and the
 venv of each Python tool with the base they share (`python`); delete the folder to take them back, and the next use makes
 them again, after asking. Silent installs take the same switches as any
-Inno Setup: `OpenCAD2D-Setup-3.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
+Inno Setup: `OpenCAD2D-Setup-3.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /DIR=D:\Apps\OpenCAD2D /TASKS=""` installs with no
 association and no desktop shortcut.
 
 ### Updates
 
 OpenCAD2D can look for a newer release and, when you say so, download and install it. It asks GitHub for the latest
-release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/3.1.0` and with no token);
+release (`https://api.github.com/repos/nguyenthanguth/opencad2d/releases/latest`, as `OpenCAD2D/3.2.0` and with no token);
 where that fails or is rate-limited, it reads the version alone from where `https://opencad2d.com/download/windows`
 leads (the file name `OpenCAD2D-Setup-3.2.0.exe` in the redirect), and then has no notes, no size and no SHA-256: the
 dialog says the notes are on the website and its main button, **Open Download Page**, opens
@@ -1545,8 +1545,8 @@ downloads; its content follows the state:
 | State | Says | Buttons |
 |---|---|---|
 | Checking | `Checking for updates...` | Cancel |
-| Up to date | `OpenCAD2D 3.1.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
-| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-3.1.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
+| Up to date | `OpenCAD2D 3.2.0 is the latest version.` and `Last checked: 2026-12-13 15:52` (local time) | Close, Help |
+| Update available | `A newer version of OpenCAD2D is available.`, the installed and the new version, the day it was released, the setup (`OpenCAD2D-Setup-3.3.0.exe, 92.3 MB`, a megabyte being 1 048 576 bytes) and the release notes as plain text: `#` headings in bold, `-`, `*` and `1.` items as bullets, a link as its words, no image or HTML, never rendered, at most 20 000 characters | Download and Install, Skip This Version, Remind Me Later, Help |
 | Downloading | the file name, a bar, `36.1 MB of 86.4 MB` and `5.0 MB/s, about 11 s left` (over the last five seconds; `about 3 min left` above 90 s); `You can keep working while it downloads.` | Cancel (stops it and deletes the partial file) |
 | Verified | `OpenCAD2D 3.2.0 is downloaded and verified.` and which drawings have unsaved changes | Install and Restart, Cancel |
 | No connection | `Could not reach the update server.` and `Details: No such host is known. (api.github.com)`; `The download could not be saved.` where the folder cannot be written and `The download was refused.` where an address or size is not allowed | Retry, Close |
@@ -1601,7 +1601,7 @@ Windows user's credentials to a proxy that asks for them.
 
 **At start.** Where Options allows it, the app asks once the window has drawn, at most once in 24 hours, and puts a notice at
 the bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden), when the release is newer than the running app and not
-the skipped one: `OpenCAD2D 3.2.0 is available`, `You have 3.1.0.` and a **Details** button that opens the dialog at the
+the skipped one: `OpenCAD2D 3.3.0 is available`, `You have 3.2.0.` and a **Details** button that opens the dialog at the
 release with no new request. The notice takes no focus, so the command line keeps the keyboard; its x hides it until the next
 start. A start-up check that fails says nothing and is tried again at the next start. Only the app's own start asks: a
 screenshot, a test, the MCP server and a program driving the app (Remote) never do, and nothing is ever downloaded by itself.
