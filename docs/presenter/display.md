@@ -675,9 +675,9 @@ Esc ends an edit in place as AutoCAD 2021 ends it. In the edit box of a single-l
 TEXT that read "ROOM 1" and was typed over as "ROOM 2" still reads "ROOM 1", and nothing is added to the undo list. In
 the MTEXT editor with nothing changed it closes the editor; with changes it asks Multiline Text - Unsaved Changes, "Do
 you want to save your text changes?": Yes (Enter) writes them and closes, No drops them and closes, and Cancel (Esc)
-goes back to the editor. A Yes or No given with Always perform my current choice ticked is kept in Global settings
+goes back to the editor. A Yes or No given with Always perform my current choice ticked is kept in the settings file
 (`MTextUnsavedChanges`, `"hiddenMessages"` in the JSON), as AutoCAD keeps it in its Hidden Message Settings, and Esc then
-does it with no question; Cancel is never kept. Text and fonts › Hidden messages, set back to Ask, or Reset to defaults,
+does it with no question; Cancel is never kept. Options › System › Hidden Messages Settings, set back to Ask, or Reset to defaults,
 shows the question again. A host that sets no `AskKeepMTextChanges` keeps the changes, as Close Text Editor does.
 
 ### Viewports

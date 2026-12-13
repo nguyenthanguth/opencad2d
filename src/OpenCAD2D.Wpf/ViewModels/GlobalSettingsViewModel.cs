@@ -172,8 +172,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the space left of the control: 20 pixels for each level a control is indented.</summary>
         public System.Windows.Thickness IndentMargin => new System.Windows.Thickness(_indent, 0, 0, 0);
 
-        /// <summary>Gets the width of the list of a choice: wider where one of its choices is long.</summary>
-        public double ChoiceWidth => Options != null && Options.Any(o => o.Length > 17) ? 200.0 : 130.0;
+        /// <summary>Gets the width of the list of a choice: 130 pixels, 200 where one of its choices is over 17 characters long and 240 where one is over 30.</summary>
+        public double ChoiceWidth =>
+            Options == null ? 130.0
+            : Options.Any(o => o.Length > 30) ? 240.0
+            : Options.Any(o => o.Length > 17) ? 200.0
+            : 130.0;
 
         /// <summary>Gets the buttons of a row of buttons.</summary>
         public IReadOnlyList<GlobalSettingButton> Buttons { get; private set; } = Array.Empty<GlobalSettingButton>();
