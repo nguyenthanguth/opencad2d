@@ -18,7 +18,8 @@ namespace OpenCAD2D.Wpf
             ICadRemoteOwnerThread,
             ICadRemoteDialogs,
             ICadRemoteDiagnostics,
-            ICadRemoteOutput
+            ICadRemoteOutput,
+            ICadRemoteDocumentEvents
     {
         private readonly MainViewModel _model;
         private readonly Func<string> _title;
@@ -48,6 +49,8 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<CadDocument> Documents => _model.RemoteDocuments();
 
         public CadDocument ActiveDocument => _model.Document;
+
+        public CadDocuments DocumentEvents => _model.PluginDocuments;
 
         public CadDocument Open(string path) => _model.OpenForRemote(path);
 

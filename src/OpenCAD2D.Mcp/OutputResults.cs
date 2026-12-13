@@ -203,6 +203,100 @@ namespace OpenCAD2D.Mcp
         public string Note { get; set; }
     }
 
+    /// <summary>One event in <c>get_events</c>: the words of its kind are filled, the others left out.</summary>
+    internal sealed class EventRow
+    {
+        /// <summary>Gets or sets its number in the app's log.</summary>
+        public long Seq { get; set; }
+
+        public string Kind { get; set; }
+
+        /// <summary>Gets or sets the title of the drawing it happened in; empty for <c>beginQuit</c>.</summary>
+        public string Document { get; set; }
+
+        /// <summary>Gets or sets the time the app logged it, UTC, as <c>2026-12-14T08:30:00.125Z</c>.</summary>
+        public string Time { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Command { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Variable { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Handle { get; set; }
+
+        /// <summary>Gets or sets the DXF name of the entity, as <c>LINE</c>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Entity { get; set; }
+
+        /// <summary>Gets or sets the table of a record, as <c>LAYER</c>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Table { get; set; }
+
+        /// <summary>Gets or sets the name of a record of a table.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Name { get; set; }
+
+        /// <summary>Gets or sets the block definition an entity is inside.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Block { get; set; }
+
+        /// <summary>Gets or sets what changed the drawing: <c>edit</c>, <c>undo</c>, <c>redo</c> or <c>rollback</c>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Cause { get; set; }
+
+        /// <summary>Gets or sets whether an <c>objectErased</c> erased the object (true) or brought it back (false).</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public bool? Erased { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string File { get; set; }
+
+        /// <summary>Gets or sets the first line of an AutoLISP form, for <c>lispWillStart</c>.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string Text { get; set; }
+
+        /// <summary>Makes the row of an event the app logged.</summary>
+        /// <param name="entry">The event.</param>
+        /// <returns>The row.</returns>
+        public static EventRow Of(OpenCAD2D.Remote.CadRemoteEvent entry) =>
+            new EventRow
+            {
+                Seq = entry.Sequence,
+                Kind = entry.Kind,
+                Document = entry.Document,
+                Time = entry.Time.ToString(
+                    "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
+                    System.Globalization.CultureInfo.InvariantCulture
+                ),
+                Command = entry.Command,
+                Variable = entry.Variable,
+                Handle = entry.Handle,
+                Entity = entry.Entity,
+                Table = entry.Table,
+                Name = entry.Name,
+                Block = entry.Block,
+                Cause = entry.Cause,
+                Erased = entry.Erased,
+                File = entry.File,
+                Text = entry.Text,
+            };
+    }
+
+    /// <summary>What <c>get_events</c> answers.</summary>
+    internal sealed class EventsResult
+    {
+        /// <summary>Gets or sets the events, the oldest first.</summary>
+        public IReadOnlyList<EventRow> Events { get; set; }
+
+        /// <summary>Gets or sets the number to give as <c>since</c> next time.</summary>
+        public long Next { get; set; }
+
+        /// <summary>Gets or sets whether events after <c>since</c> were lost because the app's log went round.</summary>
+        public bool Dropped { get; set; }
+    }
+
     /// <summary>What <c>dump_drawing</c> answers.</summary>
     internal sealed class DumpResult
     {

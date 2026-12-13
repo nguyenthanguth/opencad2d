@@ -67,6 +67,11 @@ namespace OpenCAD2D
                     // the window's thread waits for it, or is busy.
                     answer = ToolSettingRequest(op, request, token);
                 }
+                else if (op == RemoteOps.Events)
+                {
+                    // The log is read under its own lock: a poll is not held up by another request, a dialog or a pick.
+                    answer = Events(request);
+                }
                 else if (op == RemoteOps.Hello && _forTools)
                 {
                     // A tool's first request: it is answered with no dispatch, so that a tool started while the window's thread waits
@@ -167,7 +172,11 @@ namespace OpenCAD2D
                 try
                 {
                     ran = true;
+
+                    // A drawing the host listed since the last request is listened to before the work runs, and one the work makes after it.
+                    _events.Sync();
                     result = work();
+                    _events.Sync();
                 }
                 catch (Exception ex) when (!(ex is OutOfMemoryException))
                 {

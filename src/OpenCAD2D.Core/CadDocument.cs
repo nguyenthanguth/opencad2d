@@ -788,7 +788,7 @@ namespace OpenCAD2D
         /// <summary>Gets the name of the file without its folder, or "Drawing" where it has none.</summary>
         public string Title => TitleOf(FileName);
 
-        private static string TitleOf(string path)
+        internal static string TitleOf(string path)
         {
             if (string.IsNullOrEmpty(path))
             {
