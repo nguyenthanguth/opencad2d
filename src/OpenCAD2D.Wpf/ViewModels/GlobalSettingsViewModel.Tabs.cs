@@ -473,6 +473,7 @@ namespace OpenCAD2D.Wpf
                     {
                         Group(
                             "Numbers shown",
+                            Caption("Units are millimetres throughout; these change how values are shown."),
                             Row(units, "Coordinate decimals"),
                             Row(units, "Thousands separator"),
                             Row(units, "Decimal separator"),

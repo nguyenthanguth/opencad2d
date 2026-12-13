@@ -329,6 +329,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Now",
                     "Check for updates when OpenCAD2D starts",
                     "Check Now",
+                    "Units are millimetres throughout; these change how values are shown.",
                     "Coordinate decimals",
                     "Thousands separator",
                     "Decimal separator",
