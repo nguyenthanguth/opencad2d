@@ -932,6 +932,40 @@ namespace OpenCAD2D.Wpf
         public bool SelectByDragging { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a press and drag on nothing, with no box dragged (<see cref="SelectByDragging"/> off), draws a lasso: on
+        /// by default, as PICKDRAG 2 with PICKAUTO's 4 on. Off for PICKDRAG 0, where a box is only clicked at its two corners, or with
+        /// PICKAUTO's 4 off.
+        /// </summary>
+        public bool LassoSelection { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets whether a click on nothing starts a selection window by itself, and a press and drag on nothing draws one
+        /// (<see cref="SelectByDragging"/>), as PICKAUTO's 1, implied windowing: on by default.
+        /// </summary>
+        public bool ImpliedWindow { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets whether a press that begins on an object, dragged, draws a selection window where <see cref="SelectByDragging"/>
+        /// is on, as PICKAUTO's 2: on until set, as the canvas always was; the window's settings give it PICKAUTO's own, off by default.
+        /// </summary>
+        public bool DragOnObject { get; set; } = true;
+
+        /// <summary>Gets or sets whether a double click edits the object under it (text in its editor, attributes, a table cell), as AutoCAD's DBLCLKEDIT: on by default.</summary>
+        public bool DoubleClickEdit { get; set; } = true;
+
+        /// <summary>Gets or sets how long, in milliseconds, the right button is held for the shortcut menu while SHORTCUTMENU's 16 is on, as SHORTCUTMENUDURATION: 250 by default.</summary>
+        public int ShortcutMenuDuration { get; set; } = 250;
+
+        /// <summary>Gets or sets whether the aperture box, a square the size of <see cref="AperturePixels"/>, is drawn at the cursor while a point is asked and an object snap is on, as AutoCAD's APBOX: off by default.</summary>
+        public bool ApertureBox { get; set; }
+
+        /// <summary>Gets or sets the size of the AutoSnap marker, 1 to 20, as AUTOSNAPSIZE: 5 draws it 9 pixels across, as the canvas always did.</summary>
+        public int MarkerSize { get; set; } = 5;
+
+        /// <summary>Gets or sets which alignment paths are drawn, as TRACKPATH: 1 an object snap tracking path only between the point acquired and the cursor, 2 no polar tracking path; 0, the default, the full-length object snap tracking paths and the polar one.</summary>
+        public int TrackPath { get; set; }
+
+        /// <summary>
         /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3: 3 by
         /// default, as AutoCAD 2021's SELECTIONPREVIEW (bit 1 when no command is active, bit 2 when a command asks for
         /// objects). At prompts that do not ask for objects, no preview is shown whatever the value.
@@ -2204,6 +2238,7 @@ namespace OpenCAD2D.Wpf
                 e.ChangedButton == MouseButton.Left
                 && e.ClickCount == 2
                 && !IsRunning
+                && DoubleClickEdit
                 && CellDoubleClicked != null
                 && InsideCell(p)
                 && CellDoubleClicked(DrawingAt(p))
@@ -2229,7 +2264,13 @@ namespace OpenCAD2D.Wpf
                 HyperlinkClicked(this, new CadObjectEventArgs(linked));
                 e.Handled = true;
             }
-            else if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2 && !IsRunning && EditAttributesAt(p))
+            else if (
+                e.ChangedButton == MouseButton.Left
+                && e.ClickCount == 2
+                && !IsRunning
+                && DoubleClickEdit
+                && EditAttributesAt(p)
+            )
             {
                 _swallowUp = true;
                 e.Handled = true;
@@ -2238,6 +2279,7 @@ namespace OpenCAD2D.Wpf
                 e.ChangedButton == MouseButton.Left
                 && e.ClickCount == 2
                 && !IsRunning
+                && DoubleClickEdit
                 && ObjectDoubleClicked != null
                 && ObjectAt(p) is string handle
             )
@@ -2452,7 +2494,7 @@ namespace OpenCAD2D.Wpf
                         SelectionChanged?.Invoke(this, EventArgs.Empty);
                     }
                 }
-                else if (boxing && SelectByDragging)
+                else if (boxing && SelectByDragging && ImpliedWindow)
                 {
                     // An object snap override waiting snaps the corner the drag began at, as it snaps the first corner of a box
                     // clicked, and is spent there: the corner the button is let go at is taken as it lies.
@@ -2464,7 +2506,7 @@ namespace OpenCAD2D.Wpf
                     CancelGesture();
                     SelectBox(corner, from, at, shift);
                 }
-                else if (_pressOnObject || !TakesBox)
+                else if (_pressOnObject || !TakesBox || !ImpliedWindow)
                 {
                     // An object pressed is the one picked, wherever the button is let go.
                     CancelGesture();
@@ -2538,13 +2580,10 @@ namespace OpenCAD2D.Wpf
         // When the right button was last pressed, by the event's clock in milliseconds; null before any press.
         private int? _rightPressedAt;
 
-        // How long SHORTCUTMENU's 16 wants the right button held for a menu, as AutoCAD 2021's SHORTCUTMENUDURATION 250.
-        private const int MenuHold = 250;
-
-        /// <summary>Whether SHORTCUTMENU's 16 makes a right-click let go of before <see cref="MenuHold"/> Enter.</summary>
+        /// <summary>Whether SHORTCUTMENU's 16 makes a right-click let go of before <see cref="ShortcutMenuDuration"/> milliseconds Enter.</summary>
         private bool IsQuickRightClick(MouseButtonEventArgs e) =>
             (ShortcutMenu & 16) != 0
-            && (!_rightPressedAt.HasValue || unchecked(e.Timestamp - _rightPressedAt.Value) < MenuHold);
+            && (!_rightPressedAt.HasValue || unchecked(e.Timestamp - _rightPressedAt.Value) < ShortcutMenuDuration);
 
         /// <inheritdoc/>
         protected override void OnMouseLeave(MouseEventArgs e)
@@ -5211,7 +5250,15 @@ namespace OpenCAD2D.Wpf
 
                 // Select by dragging off, a press on nothing dragged draws a lasso, as AutoCAD's: its points kept in drawing
                 // units, one every 2 pixels.
-                if (_lasso == null && far && !_boxOpen && !SelectByDragging && !_pressOnObject && TakesBox)
+                if (
+                    _lasso == null
+                    && far
+                    && !_boxOpen
+                    && !SelectByDragging
+                    && LassoSelection
+                    && !_pressOnObject
+                    && TakesBox
+                )
                 {
                     _lasso = new List<GeoPoint2> { _boxCorner };
                 }
@@ -5230,7 +5277,7 @@ namespace OpenCAD2D.Wpf
 
                 // A press on an object picks it unless a box may be dragged.
                 bool wasBoxing = _boxing;
-                _boxing |= far && (SelectByDragging || !_pressOnObject);
+                _boxing |= ImpliedWindow && far && (!_pressOnObject || (SelectByDragging && DragOnObject));
 
                 if (_boxing)
                 {
@@ -7026,6 +7073,12 @@ namespace OpenCAD2D.Wpf
             {
                 dc.DrawRectangle(null, pen, new Rect(at.X - box, at.Y - box, 2.0 * box, 2.0 * box));
             }
+            else if (ApertureBox && !windowing && Snap != null && Snap.IsOn && Snap.Modes != CadSnapModes.None)
+            {
+                // APBOX: the box a snap is looked for in, a square the size of the aperture, while a point is asked and a snap is on.
+                double side = AperturePixels;
+                dc.DrawRectangle(null, pen, new Rect(at.X - side, at.Y - side, 2.0 * side, 2.0 * side));
+            }
 
             DrawBadge(dc, at, onDark);
         }
@@ -7640,10 +7693,20 @@ namespace OpenCAD2D.Wpf
                 {
                     dc.DrawLine(DottedPen(pen), ToScreen(view, track[i - 1], scale), ToScreen(view, track[i], scale));
                 }
+
+                // TRACKPATH 0: an object snap tracking path runs on across the whole canvas, both ways from the point acquired and the
+                // cursor's, as AutoCAD's does; with TRACKPATH's 1 it stays between them.
+                if ((TrackPath & 1) == 0 && _snapped.Kind == CadSnapKind.Tracking && track.Count >= 2)
+                {
+                    Point first = ToScreen(view, track[0], scale);
+                    Point last = ToScreen(view, track[track.Count - 1], scale);
+                    DrawBeyond(dc, DottedPen(pen), last, last - ToScreen(view, track[track.Count - 2], scale));
+                    DrawBeyond(dc, DottedPen(pen), first, first - ToScreen(view, track[1], scale));
+                }
             }
 
             // Polar tracking: the alignment path from the base point through the cursor on to the edge of the view.
-            if (_snapped.Kind == CadSnapKind.Polar && basePoint.HasValue)
+            if (_snapped.Kind == CadSnapKind.Polar && basePoint.HasValue && (TrackPath & 2) == 0)
             {
                 Point from = ToScreen(view, basePoint.Value, scale);
                 Point through = ToScreen(view, _snapped.Point, scale);
@@ -7656,6 +7719,19 @@ namespace OpenCAD2D.Wpf
                     dc.DrawLine(DottedPen(pen), from, from + way * reach);
                 }
             }
+        }
+
+        /// <summary>Draws a dotted path on from a point in a direction (a way of the screen, not one of length 1) to the far edge of the canvas; none where the way has no length.</summary>
+        private void DrawBeyond(DrawingContext dc, Pen pen, Point from, Vector way)
+        {
+            if (way.Length <= 0.5)
+            {
+                return;
+            }
+
+            way.Normalize();
+            double reach = 2.0 * (ActualWidth + ActualHeight) + (from - new Point()).Length;
+            dc.DrawLine(pen, from, from + way * reach);
         }
 
         /// <summary>The point the prompt waiting marks (<see cref="CadPrompt.Mark"/>), as -ATTEDIT marks the attribute it edits: a cross, 10 pixels across, in the colour of the snap markers.</summary>
@@ -7723,7 +7799,8 @@ namespace OpenCAD2D.Wpf
                     ? CadSnapMarker.StrokesOf(snapped.CustomSnap)
                     : CadSnapMarker.Strokes(snapped.Kind),
                 p,
-                MarkerPenOf("autosnap")
+                MarkerPenOf("autosnap"),
+                MarkerSize / 5.0
             );
         }
 
@@ -7731,8 +7808,14 @@ namespace OpenCAD2D.Wpf
         internal static void DrawMarker(DrawingContext dc, CadSnapKind kind, Point p, Pen pen) =>
             DrawMarker(dc, CadSnapMarker.Strokes(kind), p, pen);
 
-        /// <summary>Draws strokes in pixels about a point with a pen: a snap kind's marker, or the glyph of a plugin's snap.</summary>
-        internal static void DrawMarker(DrawingContext dc, IReadOnlyList<CadMarkerStroke> strokes, Point p, Pen pen)
+        /// <summary>Draws strokes in pixels about a point with a pen, each stroke's points <paramref name="scale"/> times as far from it (1 draws them as they are): a snap kind's marker, or the glyph of a plugin's snap.</summary>
+        internal static void DrawMarker(
+            DrawingContext dc,
+            IReadOnlyList<CadMarkerStroke> strokes,
+            Point p,
+            Pen pen,
+            double scale = 1.0
+        )
         {
             foreach (CadMarkerStroke stroke in strokes)
             {
@@ -7744,7 +7827,7 @@ namespace OpenCAD2D.Wpf
 
                 var figure = new PathFigure
                 {
-                    StartPoint = new Point(p.X + stroke.Points[0].X, p.Y + stroke.Points[0].Y),
+                    StartPoint = new Point(p.X + stroke.Points[0].X * scale, p.Y + stroke.Points[0].Y * scale),
                     IsClosed = stroke.IsClosed,
                     IsFilled = stroke.IsFilled,
                 };
@@ -7752,7 +7835,10 @@ namespace OpenCAD2D.Wpf
                 for (int i = 1; i < stroke.Points.Count; i++)
                 {
                     figure.Segments.Add(
-                        new LineSegment(new Point(p.X + stroke.Points[i].X, p.Y + stroke.Points[i].Y), true)
+                        new LineSegment(
+                            new Point(p.X + stroke.Points[i].X * scale, p.Y + stroke.Points[i].Y * scale),
+                            true
+                        )
                     );
                 }
 

@@ -1008,7 +1008,7 @@ document.Selection.Changed += (s, e) => { /* Properties and grips follow */ };
 
 `Add`, `Remove`, `Toggle`, `Set` and `Clear` raise `Changed` only when the set changes. On the canvas a click picks within the
 pickbox, Shift+click toggles, and a click on nothing starts a box that the next click ends: left to right a window, right to left
-a crossing, Esc dropping it (Press and drag to select a window, in Options › Selection, lets it be dragged too) (see [Settings, autosave and the window](app.md#the-keys-and-the-mouse)).
+a crossing, Esc dropping it (Window selection method, in Options › Selection, set to Press and drag, lets it be dragged too) (see [Settings, autosave and the window](app.md#the-keys-and-the-mouse)).
 
 ## See also
 

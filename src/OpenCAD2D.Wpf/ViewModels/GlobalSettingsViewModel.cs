@@ -430,6 +430,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the title.</summary>
         public string Title { get; }
 
+        /// <summary>Gets whether the group is boxed with its title; a group with none (the buttons that end a tab) is drawn bare.</summary>
+        public bool HasTitle => !string.IsNullOrEmpty(Title);
+
         /// <summary>Gets the rows.</summary>
         public IReadOnlyList<GlobalSettingRow> Rows { get; }
     }
@@ -1832,9 +1835,10 @@ namespace OpenCAD2D.Wpf
                     "Selection",
                     new[]
                     {
-                        Info("Window, left to right", "On"),
+                        // PICKAUTO's 1, implied windowing, and PICKFIRST, which the Selection tab of Options shows as check boxes.
+                        AppBit("Window, left to right", "PICKAUTO", 5, 1),
                         Info("Crossing, right to left", "On"),
-                        Info("Select first, then command", "On"),
+                        AppToggle("Select first, then command", "PICKFIRST", true),
                         Toggle("Select by dragging", () => s.SelectByDragging, v => s.SelectByDragging = v),
                         Toggle(
                             "Selection preview: when a command is active",

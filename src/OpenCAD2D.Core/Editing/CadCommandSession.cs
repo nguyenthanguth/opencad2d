@@ -230,6 +230,13 @@ namespace OpenCAD2D
         public event EventHandler PromptChanged;
 
         /// <summary>
+        /// Raised when the command line writes the refusal of an answer: "Invalid point.", "Requires numeric value." or the like,
+        /// from a typed answer or a click (not from the answer of a value set through <see cref="CadEditor.SetVariable"/>). The
+        /// window beeps on it where Options' Beep on error in user input is on.
+        /// </summary>
+        public event EventHandler InputRefused;
+
+        /// <summary>
         /// Raised when a system variable is changed through SETVAR, a typed variable name, AutoLISP <c>setvar</c>, or
         /// <see cref="CadEditor.SetVariable"/> (including app-kept variables set over Remote), carrying the variable's name, after
         /// the value is written and after <see cref="SystemVariableChanging"/>. A value the variable refuses raises nothing; a
@@ -1998,6 +2005,11 @@ namespace OpenCAD2D
             {
                 _captured.Add(line ?? string.Empty);
                 return;
+            }
+
+            if (InputRefused != null && IsRefusalLine(line))
+            {
+                InputRefused(this, EventArgs.Empty);
             }
 
             if (Quiet)

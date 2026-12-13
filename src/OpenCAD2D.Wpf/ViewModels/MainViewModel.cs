@@ -2578,6 +2578,13 @@ namespace OpenCAD2D.Wpf
             file.Session.TypedWordTaker = word =>
                 ReferenceEquals(_current?.Session, file.Session) && TakeSnapOverride(file.Session, word);
             file.Session.UiRequested += OnUiRequested;
+            file.Session.InputRefused += (s, e) =>
+            {
+                if (_settings.BeepOnError)
+                {
+                    Beep?.Invoke();
+                }
+            };
             file.Session.ViewChanged += OnSessionViewChanged;
             file.Session.Documents = PluginDocuments;
             file.Session.DclHost = _dclHost;
@@ -3643,7 +3650,13 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<CadSelectionKind> kinds = CadProperties.Kinds(_current.Document, handles);
             CadSelectionKind kindChosen = kinds.FirstOrDefault(k => k.Name == _kindName) ?? kinds.FirstOrDefault();
             _kindName = kindChosen?.Name;
-            List<string> shown = kindChosen == null ? handles : kindChosen.Handles.ToList();
+            // PROPOBJLIMIT, Options' Object limit for Properties palette: a selection of more objects shows no properties.
+            int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
+            bool tooMany = limit > 0 && handles.Count > limit;
+            List<string> shown =
+                tooMany ? new List<string>()
+                : kindChosen == null ? handles
+                : kindChosen.Handles.ToList();
             // In the Block Editor a parameter or an action selected shows its own properties, as AutoCAD's palette does.
             CadAuthoringElement element = null;
 
@@ -3703,7 +3716,12 @@ namespace OpenCAD2D.Wpf
                 SelectionKinds = labels;
             }
 
-            PropertiesBanner = banner;
+            PropertiesBanner = tooMany
+                ? handles.Count.ToString(CultureInfo.InvariantCulture)
+                    + " objects are selected; the limit for the Properties palette is "
+                    + limit.ToString(CultureInfo.InvariantCulture)
+                    + " (PROPOBJLIMIT)."
+                : banner;
             var groups = new List<PropertyGroupViewModel>();
             int byLayer = LayerSwatch(info);
 

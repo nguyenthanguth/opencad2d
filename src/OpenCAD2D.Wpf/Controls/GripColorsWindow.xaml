@@ -1,0 +1,137 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.GripColorsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Grip Colors"
+    Width="480"
+    Height="290"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/OptionsDialog.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- A colour of the dialog: its words, a swatch of the colour as the canvas draws it, and the list of colours. -->
+            <DataTemplate x:Key="GripColor" DataType="{x:Type local:GripColorItem}">
+                <StackPanel Margin="0,0,0,10">
+                    <TextBlock Text="{Binding Label}" Margin="0,0,0,4" />
+                    <DockPanel>
+                        <Border
+                            DockPanel.Dock="Left"
+                            Width="22"
+                            Height="22"
+                            BorderBrush="#5A6270"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Margin="0,0,6,0"
+                            Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
+                        />
+                        <ComboBox
+                            Style="{StaticResource GhComboBox}"
+                            ItemsSource="{Binding ColorOptions}"
+                            SelectedItem="{Binding ColorName, Mode=TwoWay}"
+                            AutomationProperties.Name="{Binding Label}"
+                        />
+                    </DockPanel>
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Grip Colors, as AutoCAD 2021's dialog of Options' Selection tab: the colours of an unselected grip, one the cursor rests on, a selected one and the outline. -->
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        CornerRadius="6"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="6,6,0,0"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock Text="Grip Colors" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="0,0,6,6"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Secondary}"
+                        Content="Help"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnHelp"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Secondary}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsCancel="True"
+                        Click="OnCancel"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Primary}"
+                        Content="OK"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsDefault="True"
+                        Click="OnOk"
+                    />
+                    <TextBlock />
+                </DockPanel>
+            </Border>
+
+            <GroupBox Style="{StaticResource StyleGroupBox}" Header="Settings" Margin="16,12">
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <ContentPresenter Content="{Binding Unselected}" ContentTemplate="{StaticResource GripColor}" />
+                        <ContentPresenter Content="{Binding Selected}" ContentTemplate="{StaticResource GripColor}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <ContentPresenter Content="{Binding Hover}" ContentTemplate="{StaticResource GripColor}" />
+                        <ContentPresenter Content="{Binding Contour}" ContentTemplate="{StaticResource GripColor}" />
+                    </StackPanel>
+                </Grid>
+            </GroupBox>
+        </DockPanel>
+    </Border>
+</Window>

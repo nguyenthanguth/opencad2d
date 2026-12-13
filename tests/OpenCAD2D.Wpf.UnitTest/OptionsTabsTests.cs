@@ -136,20 +136,16 @@ namespace OpenCAD2D.Wpf.UnitTest
             new[] { "Appearance", "Mode" },
             new[] { "Appearance", "Visible lines on dark" },
             new[] { "Appearance", "Selected objects" },
-            new[] { "Appearance", "Grip" },
             new[] { "Appearance", "Table indicator" },
             new[] { "Appearance", "Crosshair size" },
             new[] { "Appearance", "Pickbox" },
             new[] { "Appearance", "Grip size" },
             new[] { "Appearance", "Grid" },
-            new[] { "Appearance", "Show lineweights" },
             new[] { "Appearance", "Draw text too small to read (as AutoCAD; off hides it when zoomed out)" },
             new[] { "Canvas and cursor", "Wheel zoom factor" },
             new[] { "Canvas and cursor", "Reverse the wheel" },
             new[] { "Canvas and cursor", "Window, left to right" },
-            new[] { "Canvas and cursor", "Crossing, right to left" },
             new[] { "Canvas and cursor", "Select first, then command" },
-            new[] { "Canvas and cursor", "Select by dragging" },
             new[] { "Canvas and cursor", "Selection preview: when a command is active" },
             new[] { "Canvas and cursor", "Selection preview: when no command is active" },
             new[] { "Canvas and cursor", "Aperture" },
@@ -160,8 +156,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             new[] { "Units and rounding", "Decimal separator" },
             new[] { "Units and rounding", "Decimals" },
             new[] { "Text and fonts", "UI font" },
-            new[] { "Text and fonts", "Esc in the MTEXT editor with changes" },
-            new[] { "Text and fonts", "Show the missing fonts dialog on opening a drawing" },
             new[] { "Save and export", "Autosave every" },
             new[] { "Save and export", "Autosave format" },
             new[] { "Save and export", "Allow other programs to connect" },
@@ -206,6 +200,15 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Polar angle",
                 "Dynamic input at the cursor (DYN, F12)",
                 "Zoom about the cursor",
+                // The rows the Selection and User Preferences tabs and their dialogs took over: Grip Colors writes the grip variables, not
+                // the settings Grip; Window selection method is the same store as Select by dragging; Lineweight Settings opens LWEIGHT;
+                // Hidden Message Settings holds the answers of the two hidden messages; Implied windowing is one box for both windows.
+                "Grip",
+                "Show lineweights",
+                "Select by dragging",
+                "Crossing, right to left",
+                "Esc in the MTEXT editor with changes",
+                "Show the missing fonts dialog on opening a drawing",
                 "Middle double-click",
                 "Canvas background",
                 "Paper",
@@ -302,7 +305,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Same(dialog.Row("Appearance", "Pickbox"), pickbox);
             Assert.Equal("11", dialog.Row("Appearance", "Pickbox").Value);
-            Assert.Equal("Pickbox size", pickbox.Caption);
+            Assert.Equal("Selection effect color", dialog.Row("Appearance", "Selected objects").Caption);
             Assert.Equal("Wheel zoom factor", dialog.Row("Canvas and cursor", "Wheel zoom factor").Caption);
         }
 

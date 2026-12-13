@@ -22,6 +22,18 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Plot Style Table Settings, of the Plot and Publish tab: the plot style behaviour and the default table of new drawings.</summary>
         PlotStyleTableSettings,
+
+        /// <summary>Hidden Message Settings, of the System tab: the messages of the app that can be hidden, and the answer kept for each.</summary>
+        HiddenMessages,
+
+        /// <summary>Right-Click Customization, of the User Preferences tab: what a right-click means, and how long it is held for the shortcut menu.</summary>
+        RightClickCustomization,
+
+        /// <summary>Field Update Settings, of the User Preferences tab: the events at which the fields of the drawing are updated by themselves.</summary>
+        FieldUpdateSettings,
+
+        /// <summary>Grip Colors, of the Selection tab: the colours of an unselected grip, one hovered, a selected one and the outline.</summary>
+        GripColors,
     }
 
     /// <summary>
@@ -274,6 +286,15 @@ namespace OpenCAD2D.Wpf
                     RaisePlotStyleSettings();
                 };
             }
+            else if (
+                dialog == OptionsSubDialog.HiddenMessages
+                || dialog == OptionsSubDialog.RightClickCustomization
+                || dialog == OptionsSubDialog.FieldUpdateSettings
+                || dialog == OptionsSubDialog.GripColors
+            )
+            {
+                _subDialogUndo = BeginPreferenceDialog(dialog);
+            }
             else if (dialog == OptionsSubDialog.SecurityOptions)
             {
                 int secureLoad = _working.SecureLoad;
@@ -355,17 +376,29 @@ namespace OpenCAD2D.Wpf
             SecurityOptionsCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.SecurityOptions));
             CommandAliasesCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.CommandAliases));
             MakeDisplayCommands();
+            MakePreferenceCommands();
             MakeFileCommands();
             MakeProfileCommands();
         }
 
-        // The rows of Appearance that Drawing Window Colors changes in the settings, read again after it gave them back.
+        // The rows that a sub-dialog changes in the settings (Drawing Window Colors the colours of Appearance, Right-Click Customization
+        // the shortcut menus of User Preferences, Hidden Message Settings the answers of Text and fonts), read again after it ended.
         private void RefreshAppearanceRows()
         {
             foreach (string label in new[] { "Canvas background", "Paper", "Block Editor background" })
             {
                 Row("Appearance", label)?.Refresh();
             }
+
+            Row("Text and fonts", "Esc in the MTEXT editor with changes")?.Refresh();
+            Row("Text and fonts", "Show the missing fonts dialog on opening a drawing")?.Refresh();
+
+            foreach (GlobalSettingRow row in Tabs.SelectMany(t => t.Rows))
+            {
+                row.Refresh();
+            }
+
+            RefreshEnabled();
         }
 
         private void RequestSubDialog(OptionsSubDialog dialog)
@@ -408,60 +441,10 @@ namespace OpenCAD2D.Wpf
                     OpenAndSaveRight()
                 );
             Tab("Plot and Publish").SetGroups(PlotLeft(), PlotRight());
-            Tab("System")
-                .SetGroups(
-                    new[]
-                    {
-                        Group(
-                            "Hidden Messages Settings",
-                            Row(text, "Esc in the MTEXT editor with changes"),
-                            Row(text, "Show the missing fonts dialog on opening a drawing")
-                        ),
-                    },
-                    null
-                );
-            Tab("User Preferences")
-                .SetGroups(new[] { Group("Lineweight Settings", Row(appearance, "Show lineweights")) }, null);
-            Tab("Drafting")
-                .SetGroups(
-                    DraftingAutoSnap()
-                        .Concat(new[] { Group("Aperture Size", Row(canvas, "Aperture").WithCaption("Aperture size")) })
-                        .ToList(),
-                    null
-                );
-            Tab("Selection")
-                .SetGroups(
-                    new[]
-                    {
-                        Group("Pickbox Size", Row(appearance, "Pickbox").WithCaption("Pickbox size")),
-                        Group(
-                            "Selection Modes",
-                            Row(canvas, "Select first, then command"),
-                            Row(canvas, "Window, left to right"),
-                            Row(canvas, "Crossing, right to left"),
-                            Row(canvas, "Select by dragging").WithCaption("Press and drag to select a window")
-                        ),
-                        Group(
-                            "Selection effect color",
-                            Row(appearance, "Selected objects").WithCaption("Selection effect color")
-                        ),
-                    },
-                    new[]
-                    {
-                        Group(
-                            "Grips",
-                            Row(appearance, "Grip").WithCaption("Unselected grip color"),
-                            Row(appearance, "Grip size")
-                        ),
-                        Group(
-                            "Selection Preview",
-                            Row(canvas, "Selection preview: when a command is active")
-                                .WithCaption("When a command is active"),
-                            Row(canvas, "Selection preview: when no command is active")
-                                .WithCaption("When no command is active")
-                        ),
-                    }
-                );
+            Tab("System").SetGroups(SystemLeft(), SystemRight());
+            Tab("User Preferences").SetGroups(UserPreferencesLeft(), UserPreferencesRight());
+            Tab("Drafting").SetGroups(DraftingLeft(), DraftingRight(Row(canvas, "Aperture")));
+            Tab("Selection").SetGroups(SelectionLeft(), SelectionRight());
             Tab("OpenCAD2D")
                 .SetGroups(
                     new[]
