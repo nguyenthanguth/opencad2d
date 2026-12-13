@@ -80,7 +80,7 @@ Source: "{#HelpDir}\*"; DestDir: "{app}\help"; Flags: ignoreversion recursesubdi
 Source: "..\..\src\OpenCAD2D.Core\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
-; The MCP server's page was MCP_README.md up to 3.1; it is OpenCAD2D.Mcp.md now, so an upgrade does not leave the old copy.
+; The MCP server's page was MCP_README.md up to 3.1; it is OpenCAD2D.Mcp.Readme.md now, so an upgrade does not leave the old copy.
 Type: files; Name: "{app}\MCP_README.md"
 ; The guides are written afresh by every setup: a page an older version had and this one has not does not stay.
 Type: filesandordirs; Name: "{app}\help"

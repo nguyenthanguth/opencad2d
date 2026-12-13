@@ -27,12 +27,12 @@
 
     <!--
     The guide, docs/presenter/mcp.md, is built into the exe (one source, no copy in the repository): the help tool and the
-    resources opencad2d://guide read it, so an agent has the guide of the installed version with no network. OpenCAD2D.Mcp.md is the
+    resources opencad2d://guide read it, so an agent has the guide of the installed version with no network. OpenCAD2D.Mcp.Readme.md is the
     short page for people, copied beside the exe in the build output and in every publish (the app's publish of the server too).
   -->
     <ItemGroup>
         <EmbeddedResource Include="..\..\docs\presenter\mcp.md" Link="mcp.md" LogicalName="OpenCAD2D.Mcp.mcp.md" />
-        <None Include="OpenCAD2D.Mcp.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <None Include="OpenCAD2D.Mcp.Readme.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>
