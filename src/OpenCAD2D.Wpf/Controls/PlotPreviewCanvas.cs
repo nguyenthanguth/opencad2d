@@ -66,8 +66,9 @@ namespace OpenCAD2D.Wpf
 
             using (var canvas = new SKCanvas(bitmap))
             {
-                canvas.Clear(new SKColor(0x5B, 0x65, 0x73));
                 PlotPreviewViewModel model = Model;
+                int ground = model?.GroundRgb ?? 0x5B6573;
+                canvas.Clear(new SKColor((byte)(ground >> 16), (byte)(ground >> 8), (byte)ground));
 
                 if (model != null)
                 {

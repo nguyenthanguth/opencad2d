@@ -205,7 +205,11 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(new[] { "Model", "Layout1", "Layout2" }, document.Spaces.Select(s => s.Name));
             Assert.DoesNotContain(session.History, l => l.StartsWith("Layout \"", StringComparison.Ordinal));
-            Assert.Single(All<DxfViewport>(document.Spaces[2]));
+            // Layout2 has the sheet's viewport 1 and, as LAYOUTCREATEVIEWPORT 1 says (AutoCAD's default), a viewport 2 of its own.
+            Assert.Equal(
+                new[] { 1, 2 },
+                All<DxfViewport>(document.Spaces[2]).Select(v => v.Number).OrderBy(n => n).ToArray()
+            );
             AssertReopens(document);
 
             Assert.True(document.Undo());

@@ -150,10 +150,19 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                c.Apply(
+                CadEditResult made = c.Apply(
                     new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layout", null, name) },
                     s => AddLayout(s.Database, name)
                 );
+
+                // LAYOUTCREATEVIEWPORT 1: the new layout gets a viewport over its printable area, as MVIEW Fit makes one.
+                CadSpace added =
+                    made.Succeeded && c.Remembered(LayoutCreateViewportKey, 1.0) != 0.0 ? FindLayout(c, name) : null;
+
+                if (added != null)
+                {
+                    CreateMViewViewports(c, new[] { new MViewSpec(added.PrintableBounds) }, space: added);
+                }
             }
             else if (option == "Rename")
             {

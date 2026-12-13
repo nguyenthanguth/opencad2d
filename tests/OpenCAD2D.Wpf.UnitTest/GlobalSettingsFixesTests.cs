@@ -188,8 +188,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             PythonWindowKit.OnWindowThread(() =>
             {
-                GlobalSettingsViewModel uiDialog = MakeModel().CreateGlobalSettings("Appearance");
-                GlobalSettingRow bg = uiDialog.Row("Appearance", "Canvas background");
+                // The colour rows of the window are on the OpenCAD2D tab (the canvas colours are in Drawing Window Colors now).
+                GlobalSettingsViewModel uiDialog = MakeModel().CreateGlobalSettings("OpenCAD2D");
+                GlobalSettingRow bg = uiDialog.Row("Appearance", "Visible lines on dark");
                 var window = new GlobalSettingsWindow(uiDialog);
                 FrameworkElement body = window.Body;
                 window.Content = null;
@@ -200,10 +201,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .Descendants(body)
                     .OfType<ComboBox>()
                     .First(c => c.DataContext == bg && c.Visibility == Visibility.Visible);
-                Assert.Equal("Black · #000000", combo.SelectedItem);
-
-                bg.Value = "#FFFFFF";
                 Assert.Equal("White · #FFFFFF", combo.SelectedItem);
+
+                bg.Value = "#000000";
+                Assert.Equal("Black · #000000", combo.SelectedItem);
 
                 window.Close();
             });

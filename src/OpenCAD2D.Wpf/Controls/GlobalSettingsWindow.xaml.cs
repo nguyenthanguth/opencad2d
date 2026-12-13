@@ -35,6 +35,13 @@ namespace OpenCAD2D.Wpf
             model.ChooseProfileExportFile = ChooseProfileToWrite;
             model.ChooseProfileImportFile = ChooseProfileToRead;
             model.OpenFolder = OpenInExplorer;
+            model.ShowPlotStamp = dialog => PlotStampWindow.Show(this, dialog);
+            model.ShowPlotStyles = dialog =>
+            {
+                dialog.ShowEditor = editor => PlotStyleEditorWindow.Show(this, editor);
+                dialog.ShowNew = made => PlotStyleNewWindow.Show(this, made);
+                return PlotStylesWindow.Show(this, dialog);
+            };
             model.SubDialogRequested += (s, dialog) => ShowSubDialog(dialog);
             model.CloseRequested += (s, done) =>
             {
@@ -71,7 +78,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Help: the guide's page on Options.</summary>
         private void OnHelp(object sender, RoutedEventArgs e) => PlotHelp.Open(Guide);
 
-        /// <summary>Shows Security Options or Command Aliases and Keys over this window; Cancel of it gives the settings back as it found them.</summary>
+        /// <summary>Shows Security Options, Command Aliases and Keys, Drawing Window Colors or Plot Style Table Settings over this window; Cancel of it gives the settings back as it found them.</summary>
         private void ShowSubDialog(OptionsSubDialog which)
         {
             if (which == OptionsSubDialog.None)
@@ -80,10 +87,24 @@ namespace OpenCAD2D.Wpf
             }
 
             Model.BeginSubDialog(which);
-            Window dialog =
-                which == OptionsSubDialog.SecurityOptions
-                    ? (Window)new SecurityOptionsWindow(Model)
-                    : new CommandAliasesWindow(Model);
+            Window dialog;
+
+            switch (which)
+            {
+                case OptionsSubDialog.SecurityOptions:
+                    dialog = new SecurityOptionsWindow(Model);
+                    break;
+                case OptionsSubDialog.DrawingWindowColors:
+                    dialog = new DrawingWindowColorsWindow(Model);
+                    break;
+                case OptionsSubDialog.PlotStyleTableSettings:
+                    dialog = new PlotStyleTableSettingsWindow(Model);
+                    break;
+                default:
+                    dialog = new CommandAliasesWindow(Model);
+                    break;
+            }
+
             dialog.Owner = this;
             Model.EndSubDialog(dialog.ShowDialog() == true);
         }

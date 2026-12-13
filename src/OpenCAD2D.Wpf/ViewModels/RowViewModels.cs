@@ -168,6 +168,7 @@ namespace OpenCAD2D.Wpf
     {
         private bool _isOn;
         private bool _isShown = true;
+        private bool _showKeys = true;
 
         /// <summary>Makes a toggle.</summary>
         /// <param name="name">The name shown, as GRID.</param>
@@ -204,6 +205,43 @@ namespace OpenCAD2D.Wpf
         /// "Display grid (GRIDMODE, F7)" for GRID.
         /// </summary>
         public string ToolTip
+        {
+            get
+            {
+                string full = FullToolTip;
+                return _showKeys || full == null ? full : WithoutKey(full);
+            }
+        }
+
+        /// <summary>Gets or sets whether the tooltip names the key that runs the toggle ("Display grid (GRIDMODE, F7)", not "Display grid (GRIDMODE)"): true by default, as Options' Show shortcut keys in ToolTips.</summary>
+        public bool ShowShortcutKeys
+        {
+            get => _showKeys;
+            set
+            {
+                if (Set(ref _showKeys, value))
+                {
+                    Raise(nameof(ToolTip));
+                }
+            }
+        }
+
+        // The tooltip without the key after the variable: "Display grid (GRIDMODE, F7)" is "Display grid (GRIDMODE)".
+        private static string WithoutKey(string tip)
+        {
+            int open = tip.LastIndexOf(" (", StringComparison.Ordinal);
+
+            if (open < 0 || !tip.EndsWith(")", StringComparison.Ordinal))
+            {
+                return tip;
+            }
+
+            string inside = tip.Substring(open + 2, tip.Length - open - 3);
+            int comma = inside.IndexOf(", ", StringComparison.Ordinal);
+            return comma < 0 ? tip : tip.Substring(0, open + 2) + inside.Substring(0, comma) + ")";
+        }
+
+        private string FullToolTip
         {
             get
             {

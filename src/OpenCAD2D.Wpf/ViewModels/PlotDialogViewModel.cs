@@ -571,6 +571,15 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Gets or sets whether choosing a printer takes the sheet the printer lists first, as PAPERUPDATE 1 says; false, the
+        /// default, keeps the layout's paper size where the printer has it.
+        /// </summary>
+        internal bool UsesDevicePaper { get; set; }
+
+        /// <summary>Gets or sets the colour behind the sheet of the preview this dialog opens, as 0xRRGGBB; null for the preview's own grey.</summary>
+        internal int? PreviewGround { get; set; }
+
+        /// <summary>
         /// Gets the plotters of the Printer/plotter list: None greyed, OpenCAD2D PDF, PNG and JPG, then the printers of
         /// Windows, to choose from.
         /// </summary>
@@ -602,7 +611,9 @@ namespace OpenCAD2D.Wpf
                     {
                         CadPaper wanted = _settings.Paper.IsPixels ? _mmPaper : _settings.Paper;
                         _settings.UsePrinter(value.Name);
-                        _settings.Paper = ClosestPaper(PrinterPapers(value.Printer), wanted);
+                        IReadOnlyList<CadPaper> sheets = PrinterPapers(value.Printer);
+                        _settings.Paper =
+                            UsesDevicePaper && sheets.Count > 0 ? sheets[0] : ClosestPaper(sheets, wanted);
                     }
                     else
                     {
@@ -1360,7 +1371,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the preview of the plot as the dialog has it, as Preview… shows it.</summary>
         /// <returns>The preview.</returns>
         public PlotPreviewViewModel CreatePreview() =>
-            new PlotPreviewViewModel(Document, Space, _settings, _job.Display);
+            new PlotPreviewViewModel(Document, Space, _settings, _job.Display) { GroundRgb = PreviewGround };
 
         /// <summary>
         /// Gets or sets how the window shows the preview of Preview…, over the dialog and left open on its Plot or Close: true
