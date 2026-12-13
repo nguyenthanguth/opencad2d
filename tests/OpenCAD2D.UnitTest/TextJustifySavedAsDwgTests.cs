@@ -690,6 +690,71 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(TagCases))]
+        public void AnAttributeTheBlockDialogConvertsAnAttributeDefinitionIntoStartsWhereItsValueStands(bool fonts)
+        {
+            CadDocument document = fonts ? WithFonts() : Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", Enter, "DRAWING_NUMBER", "Prompt", "1", "Justify", "MC", P(100, 50), "10", "0");
+            DxfAttributeDefinition definition = document.Database.ModelSpace.OfType<DxfAttributeDefinition>().Single();
+            GeoPoint3 byTag = definition.Position;
+            string[] objects = { definition.Handle };
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "BLOCK")
+                {
+                    var request = (CadBlockDefinitionRequest)e.Payload;
+                    request.Name = "TB";
+                    request.Objects = objects;
+                    request.BasePoint = new GeoPoint3(100, 50, 0);
+                    request.ObjectAction = CadBlockObjectAction.ConvertToBlock;
+                    request.Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+            Run(session, "BLOCK");
+
+            DxfAttributeReference attribute = All<DxfBlockReference>(document.ModelSpace)
+                .Single()
+                .AttributeCollection.Single();
+            DxfDBText value = OneJustifiedText(document, "MC", 0.0, "1", false);
+
+            // The value "1" stands at the held point, as the text "1" does, and the tag DRAWING_NUMBER, much longer, started further left.
+            Assert.Equal(value.Position.X, attribute.Position.X, 6);
+            Assert.Equal(value.Position.Y, attribute.Position.Y, 6);
+            Assert.True(byTag.X < attribute.Position.X - 20.0);
+        }
+
+        [Fact]
+        public void AnAnnotativeAttributeDefinitionKeepsWhatTheLibraryWorkedOutForAllItsScales()
+        {
+            // Each scale of an annotative text is worked out by the same words, so the tag is not put in for one of them: the first point stays with its scales.
+            CadDocument document = WithFonts();
+            CadCommandSession session = Session(document);
+            Run(
+                session,
+                "-ATTDEF",
+                Enter,
+                "TAG",
+                "Prompt",
+                "A much longer default",
+                "Justify",
+                "MC",
+                P(100, 50),
+                "10",
+                "0"
+            );
+            DxfAttributeDefinition definition = document.Database.ModelSpace.OfType<DxfAttributeDefinition>().Single();
+            Assert.Null(CadCommands.MakeAnnotative(document.Database, definition));
+            DxfDBText value = OneJustifiedText(document, "MC", 0.0, "A much longer default", false);
+
+            CadCommands.RealignMade(document, definition);
+
+            Assert.Equal(value.Position.X, definition.Position.X, 6);
+            Assert.Equal(value.Position.Y, definition.Position.Y, 6);
+        }
+
+        [Theory]
+        [MemberData(nameof(TagCases))]
         public void AnAttributeDefinitionIsAlignedByItsTagNotByItsDefaultValue(bool fonts)
         {
             CadDocument document = fonts ? WithFonts() : Blank();

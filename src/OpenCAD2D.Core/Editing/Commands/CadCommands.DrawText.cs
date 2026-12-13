@@ -692,7 +692,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gives a text sent by a program the first point AutoCAD draws it from, where the program left the first point at the point
-        /// the text is held by (or sent none): a program that sent a first point of its own, one read from an AutoCAD drawing, keeps it.
+        /// the text is held by: a program that sent a first point of its own, one read from an AutoCAD drawing, keeps it. A first point at
+        /// (0, 0) is not taken for one not sent, since the library does not say whether group 10 was in what was sent and a text can stand there.
         /// </summary>
         internal static void RealignAdded(CadDocument document, DxfEntity entity)
         {
@@ -704,10 +705,7 @@ namespace OpenCAD2D
             GeoPoint3 first = text.Position;
             GeoPoint3 held = text.AlignmentPoint;
 
-            if (
-                (Math.Abs(first.X - held.X) < 1E-9 && Math.Abs(first.Y - held.Y) < 1E-9)
-                || (Math.Abs(first.X) < 1E-12 && Math.Abs(first.Y) < 1E-12)
-            )
+            if (Math.Abs(first.X - held.X) < 1E-9 && Math.Abs(first.Y - held.Y) < 1E-9)
             {
                 RealignMade(document, text);
             }
@@ -785,9 +783,11 @@ namespace OpenCAD2D
         /// </summary>
         private static void RealignAttributeDefinitionByItsTag(CadDocument document, DxfDBText text)
         {
+            // An annotative one keeps what the library worked out, for each of its scales is worked out by the same words and the tag is put in for none.
             if (
                 !(text is DxfAttributeDefinition definition)
                 || string.IsNullOrEmpty(definition.Tag)
+                || definition.Annotative == DxfAnnotativeStates.True
                 || CadFields.Has(definition)
             )
             {

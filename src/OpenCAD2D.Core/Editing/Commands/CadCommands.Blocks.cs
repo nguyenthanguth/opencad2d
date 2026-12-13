@@ -853,7 +853,7 @@ namespace OpenCAD2D
                     }
 
                     s.Append(space, Current(c, insert));
-                    AddAttributes(insert, record, null);
+                    AddAttributes(s.Document, insert, record, null);
                 }
             });
 
@@ -955,6 +955,7 @@ namespace OpenCAD2D
         /// definition on layer 0 takes the INSERT's layer, as AutoCAD's does.
         /// </summary>
         private static void AddAttributes(
+            CadDocument document,
             DxfBlockReference insert,
             DxfBlockTableRecord record,
             IReadOnlyList<string> values
@@ -988,6 +989,9 @@ namespace OpenCAD2D
                 }
 
                 insert.AttributeCollection.AppendAttribute(attribute);
+
+                // The attribute starts where its value stands, not where the definition's tag does.
+                RealignMade(document, attribute);
                 i++;
             }
 
@@ -2315,13 +2319,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> values
         )
         {
-            AddAttributes(insert, block, values);
-
-            foreach (DxfAttributeReference attribute in insert.AttributeCollection)
-            {
-                RealignMade(s.Document, attribute);
-            }
-
+            AddAttributes(s.Document, insert, block, values);
             DxfAnnotationScale current =
                 block.Annotative == DxfAnnotativeStates.True ? CurrentScale(s.Database, space.IsModel) : null;
 

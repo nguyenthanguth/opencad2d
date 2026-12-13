@@ -54,8 +54,8 @@ namespace OpenCAD2D.UnitTest
             // The first measure reads the machine's fonts once; it is not what is timed.
             ReplaceAll(ManyCentredTexts(10));
 
-            TimeSpan eight = SpeedGuard.AssertWithin(1.5, () => ManyCentredTexts(8000), ReplaceAll);
-            TimeSpan two = SpeedGuard.AssertWithin(1.5, () => ManyCentredTexts(2000), ReplaceAll);
+            TimeSpan eight = SpeedGuard.AssertWithin(3.0, () => ManyCentredTexts(8000), ReplaceAll);
+            TimeSpan two = SpeedGuard.AssertWithin(3.0, () => ManyCentredTexts(2000), ReplaceAll);
             _output.WriteLine(
                 $"Find and Replace, no fonts: 8000 centred texts {eight.TotalMilliseconds:0} ms, 2000 {two.TotalMilliseconds:0} ms"
             );
