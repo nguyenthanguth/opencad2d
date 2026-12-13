@@ -59,7 +59,13 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            var dialog = new PlotDialogViewModel(document, e.Plot, isPageSetup, Printers(), _settings.CustomPixelSizes);
+            var dialog = new PlotDialogViewModel(
+                document,
+                e.Plot,
+                isPageSetup,
+                DialogPrinters(e.Plot.Settings),
+                _settings.CustomPixelSizes
+            );
             UsePlotDefaults(dialog, e.Plot.Settings, sender as CadCommandSession);
 
             // A size of an image made with Custom… is kept in the settings file, as AutoCAD keeps it in the device's PC3.
@@ -135,7 +141,7 @@ namespace OpenCAD2D.Wpf
             }
 
             CadPlotJob job = e.Plot;
-            var dialog = new PlotDialogViewModel(document, job, false, Printers());
+            var dialog = new PlotDialogViewModel(document, job, false, DialogPrinters(job.Settings));
             var preview = new PlotPreviewViewModel(document, job.Space, dialog.Settings, job.Display)
             {
                 GroundRgb = PlotPreviewGround(),
@@ -330,7 +336,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>PAGESETUP's manager, given the printers; a size of an image it made is kept in the settings file. The window gives it its dialogs.</summary>
         private void OpenPageSetupManager(CadDocument document, CadSpace space)
         {
-            var manager = new PageSetupManagerViewModel(document, space, Printers(), _settings.CustomPixelSizes);
+            var manager = new PageSetupManagerViewModel(
+                document,
+                space,
+                DialogPrinters(CadPlotSettings.Read(document, space)),
+                _settings.CustomPixelSizes
+            );
             manager.CustomSizeMade += (s, size) =>
             {
                 _settings.NoteCustomPixelSize(size);
@@ -406,20 +417,42 @@ namespace OpenCAD2D.Wpf
         internal IReadOnlyList<string> PlotDeviceNames() =>
             new[] { CadPlotSettings.PdfDevice, CadPlotSettings.PngDevice, CadPlotSettings.JpgDevice }
                 .Concat(
-                    (Printers() ?? Array.Empty<IPlotPrinter>())
+                    (DialogPrinters(null) ?? Array.Empty<IPlotPrinter>())
                         .Select(p => p.Name)
                         .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                         .ThenBy(n => n, StringComparer.Ordinal)
                 )
                 .ToList();
 
-        private IEnumerable<IPlotPrinter> Printers()
+        /// <summary>
+        /// The printers a Plot or Page Setup dialog lists: those of Windows, or with Options' Hide system printers on only the one
+        /// the layout plots with now, so that its own device is never lost. -PLOT, PUBLISH and the publishing of a sheet set reach
+        /// every printer through <see cref="Printers"/>, as AutoCAD's hidden printers are hidden from its lists alone.
+        /// </summary>
+        /// <param name="current">The plot settings of the layout the dialog is opened on; null for none.</param>
+        private IEnumerable<IPlotPrinter> DialogPrinters(CadPlotSettings current)
         {
-            if (_settings.HideSystemPrinters)
+            IEnumerable<IPlotPrinter> all = Printers();
+
+            if (!_settings.HideSystemPrinters || all == null)
             {
-                return null;
+                return all;
             }
 
+            return all.Where(p =>
+                current != null
+                && (
+                    string.Equals(p.Name, current.SavedPlotter, StringComparison.OrdinalIgnoreCase)
+                    || (
+                        current.IsPrinter
+                        && string.Equals(p.Name, current.DeviceName, StringComparison.OrdinalIgnoreCase)
+                    )
+                )
+            );
+        }
+
+        private IEnumerable<IPlotPrinter> Printers()
+        {
             try
             {
                 return WindowsPrinters?.Invoke();

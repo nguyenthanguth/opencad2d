@@ -434,9 +434,25 @@ namespace OpenCAD2D.Wpf.UnitTest
             dialog.EndSubDialog(false);
 
             Assert.True(dialog.UsesColorDependentStyles);
+            Assert.DoesNotContain("PSTYLEPOLICY", dialog.Working.SavedVariables.Keys);
             Assert.Equal(string.Empty, dialog.Working.DefaultPlotStyleTable);
             Assert.Equal("Normal", dialog.Working.DefaultLayerPlotStyle);
             Assert.Equal("ByLayer", dialog.Working.DefaultObjectPlotStyle);
+        }
+
+        [Fact]
+        public void CancelOfPlotStyleTableSettings_PutsBackAPolicyThatWasKept_AsItWas()
+        {
+            GlobalSettings settings = new GlobalSettings();
+            settings.SavedVariables["PSTYLEPOLICY"] = "0";
+            GlobalSettingsViewModel dialog = Model(settings).CreateGlobalSettings("Plot and Publish");
+            dialog.BeginSubDialog(OptionsSubDialog.PlotStyleTableSettings);
+            dialog.UsesColorDependentStyles = true;
+
+            dialog.EndSubDialog(false);
+
+            Assert.Equal("0", dialog.Working.SavedVariables["PSTYLEPOLICY"]);
+            Assert.True(dialog.UsesNamedStyles);
         }
 
         [Fact]
@@ -503,6 +519,32 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void ANamedStylesDrawingStartedWithNoTemplate_IsComplete_ANormalPlaceholderAndLayerZeroOnIt_AndSavesAsDwgAndDxf()
+        {
+            GlobalSettings settings = new GlobalSettings();
+            settings.SavedVariables["PSTYLEPOLICY"] = "0";
+            MainViewModel model = Model(settings);
+            DxfDatabase made = model.NewDrawingWithNoTemplate(true).Database;
+
+            Assert.False(made.PlotStyleMode);
+            Assert.NotNull(made.PlotStyleNameDictionary);
+            Assert.Contains("Normal", made.PlotStyleNameDictionary.Select(e => e.Key));
+            Assert.Equal("Normal", made.LayerTable["0"].PlotStyleName);
+
+            // Saved and read again as AutoCAD would read it (AUDIT of the same files in AutoCAD 2021's console found 0 errors).
+            foreach (string name in new[] { "named.dwg", "named.dxf" })
+            {
+                string path = Path.Combine(_folder.FullPath, name);
+                CadDrawingFile.Save(made, path);
+                DxfDatabase read = CadDrawingFile.Open(path);
+
+                Assert.False(read.PlotStyleMode);
+                Assert.Contains("Normal", read.PlotStyleNameDictionary.Select(e => e.Key));
+                Assert.Equal("Normal", read.LayerTable["0"].PlotStyleName);
+            }
+        }
+
+        [Fact]
         public void TheLayoutsOfADrawingStartedWithNoTemplate_TakeTheDefaultPlotStyleTable_WhereTheFolderHasIt()
         {
             MainViewModel model = Model(new GlobalSettings { DefaultPlotStyleTable = "monochrome.ctb" });
@@ -549,6 +591,76 @@ namespace OpenCAD2D.Wpf.UnitTest
             GlobalSettings loaded = GlobalSettings.Load(model.SettingsPath);
 
             Assert.Equal("1", loaded.SavedVariables["PAPERUPDATE"]);
+        }
+
+        [Fact]
+        public void HideSystemPrinters_KeepsThePrinterTheLayoutPlotsWithNow_InThePlotDialogsList()
+        {
+            MainViewModel model = ModelWithPlan(new GlobalSettings { HideSystemPrinters = true });
+            model.WindowsPrinters = () =>
+                new IPlotPrinter[] { new FakePlotPrinter("Office printer"), new FakePlotPrinter("Other printer") };
+            model.Document.Database.Layouts.Single(l => l.ModelType).PlotConfigurationName = "Office printer";
+
+            string[] names = ShowPlot(model).Devices.Select(d => d.Name).ToArray();
+
+            Assert.Contains("Office printer", names);
+            Assert.DoesNotContain("Other printer", names);
+        }
+
+        [Fact]
+        public void HideSystemPrinters_DoesNotStopMinusPlotReachingAPrinterByName()
+        {
+            MainViewModel model = ModelWithPlan(new GlobalSettings { HideSystemPrinters = true });
+            var printer = new FakePlotPrinter("Office printer");
+            model.WindowsPrinters = () => new IPlotPrinter[] { printer };
+
+            model.Execute("-PLOT");
+            model.Execute("Y");
+            model.Execute(string.Empty);
+            model.Execute("Office printer");
+
+            Assert.StartsWith("Enter paper size or [?] <", model.Session.PromptText);
+            for (
+                int i = 0;
+                i < 40
+                    && model.Session.IsRunning
+                    && !model.Session.PromptText.StartsWith("Proceed with plot", StringComparison.Ordinal);
+                i++
+            )
+            {
+                model.Execute(string.Empty);
+            }
+
+            model.Execute(string.Empty);
+            PlotPrintJob job = Assert.Single(printer.Jobs);
+            Assert.Equal("Office printer", model.History.Last().Replace("Plot sent to ", string.Empty).TrimEnd('.'));
+            Assert.Equal(1, job.Copies);
+        }
+
+        [Fact]
+        public void HideSystemPrinters_DoesNotStopPublishPrintingOnThePrinterAPageSetupNames()
+        {
+            PythonWindowKit.OnWindowThread(() =>
+            {
+                CadDocument plan = PlotPdfTests.Plan();
+                plan.Spaces.Single(s => s.Name == "Layout1").Layout.PlotConfigurationName = "Office printer";
+                var model = new MainViewModel { SettingsPath = Path.Combine(_folder.FullPath, "settings.json") };
+                model.ApplySettings(new GlobalSettings { HideSystemPrinters = true });
+                Assert.True(model.Open(_folder.Write("plan.dxf", plan.Database)));
+                var printer = new FakePlotPrinter("Office printer");
+                model.WindowsPrinters = () => new IPlotPrinter[] { printer };
+                model.ShowPublish = dialog =>
+                {
+                    dialog.List.Options.IncludeModel = false;
+                    dialog.List.Options.PublishTo = CadPublishTo.PlotterNamedInPageSetup;
+                    dialog.List.Options.OutputFolder = Path.Combine(_folder.FullPath, "out");
+                    return true;
+                };
+
+                model.Execute("PUBLISH");
+
+                Assert.Single(printer.Jobs);
+            });
         }
     }
 }

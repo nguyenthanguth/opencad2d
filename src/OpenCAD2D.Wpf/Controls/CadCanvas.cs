@@ -1233,7 +1233,7 @@ namespace OpenCAD2D.Wpf
                 {
                     if (empty)
                     {
-                        int rgb = Options.Background;
+                        int rgb = Options.ForSpace(Space).Background;
                         surface.Canvas.Clear(new SKColor((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
                     }
                     else
@@ -2827,7 +2827,15 @@ namespace OpenCAD2D.Wpf
 
             try
             {
-                using (SKBitmap picture = CadRasterWriter.Draw(Document, job.Space, view, Options, job.Handles))
+                using (
+                    SKBitmap picture = CadRasterWriter.Draw(
+                        Document,
+                        job.Space,
+                        view,
+                        Options.ForSpace(job.Space).WithoutPrintableArea(),
+                        job.Handles
+                    )
+                )
                 {
                     if (job.Handles == null && ShowGrid && (job.Space.IsModel || job.Space.IsBlockEditor))
                     {

@@ -364,6 +364,25 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void APictureThatIsOutput_DrawsNoPrintableArea_ButKeepsTheRestOfTheOptions()
+        {
+            var options = new CanvasOptions
+            {
+                Background = 0x202020,
+                ShowPrintableArea = true,
+                ShowPaperShadow = false,
+            };
+
+            CanvasOptions output = options.WithoutPrintableArea();
+
+            Assert.False(output.ShowPrintableArea);
+            Assert.True(options.ShowPrintableArea);
+            Assert.Equal(0x202020, output.Background);
+            Assert.False(output.ShowPaperShadow);
+            Assert.Same(output, output.WithoutPrintableArea());
+        }
+
+        [Fact]
         public void TheOptionsOfASpace_AreTheSameObject_WhereNothingChangesThem()
         {
             CadDocument document = Blank();

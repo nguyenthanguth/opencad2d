@@ -431,6 +431,12 @@ namespace OpenCAD2D.Wpf
                 session.LastCommandName ?? "SETVAR"
             );
 
+            // A variable the canvas draws by (the fade of external references) reaches it at once, as one of Options does.
+            if (changed.Any(c => string.Equals(c.Key, "XDWGFADECTL", StringComparison.OrdinalIgnoreCase)))
+            {
+                SettingsApplied?.Invoke(this, EventArgs.Empty);
+            }
+
             foreach (KnownFile file in _files.Values)
             {
                 if (file.Session == null || ReferenceEquals(file.Session, session))

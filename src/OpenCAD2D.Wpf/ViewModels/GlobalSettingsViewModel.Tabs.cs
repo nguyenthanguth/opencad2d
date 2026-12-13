@@ -251,14 +251,23 @@ namespace OpenCAD2D.Wpf
             }
             else if (dialog == OptionsSubDialog.PlotStyleTableSettings)
             {
-                int policy = AppWhole("PSTYLEPOLICY", 1);
+                bool hadPolicy = _working.SavedVariables.TryGetValue("PSTYLEPOLICY", out string policy);
                 string table = _working.DefaultPlotStyleTable;
                 string layer = _working.DefaultLayerPlotStyle;
                 string objects = _working.DefaultObjectPlotStyle;
                 RaisePlotStyleSettings();
                 _subDialogUndo = () =>
                 {
-                    SetApp("PSTYLEPOLICY", policy);
+                    // Exactly as it was: a policy never kept is not kept now.
+                    if (hadPolicy)
+                    {
+                        _working.SavedVariables["PSTYLEPOLICY"] = policy;
+                    }
+                    else
+                    {
+                        _working.SavedVariables.Remove("PSTYLEPOLICY");
+                    }
+
                     _working.DefaultPlotStyleTable = table;
                     _working.DefaultLayerPlotStyle = layer;
                     _working.DefaultObjectPlotStyle = objects;

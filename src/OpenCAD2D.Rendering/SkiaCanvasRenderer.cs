@@ -41,6 +41,19 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public double XrefFade { get; set; }
 
+        /// <summary>The options of a picture that is output, not the screen: these, with no printable area drawn.</summary>
+        internal CanvasOptions WithoutPrintableArea()
+        {
+            if (!ShowPrintableArea)
+            {
+                return this;
+            }
+
+            var copy = (CanvasOptions)MemberwiseClone();
+            copy.ShowPrintableArea = false;
+            return copy;
+        }
+
         /// <summary>Gets or sets whether a layout draws its printable area as a dashed rectangle inside the paper: false by default, as the pictures a plot or an export draws have none.</summary>
         public bool ShowPrintableArea { get; set; }
 
