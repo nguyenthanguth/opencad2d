@@ -1,6 +1,8 @@
 // Checks the offline copy of the documentation site (tools/docs/offline.py) the way a reader meets it: opened from the
-// disk (file://) in Edge or Chrome, run headless. A page must show its navbar, an API page its sidebar with a link that
-// opens the right page, and the search must find a page by a word of its text and say so when it finds none.
+// disk (file://) in Edge or Chrome, run headless. A page must show its navbar, an API page its sidebar, the filter of
+// that sidebar and a link of it that opens the right page, the code blocks must be highlighted, and the search must find
+// a page by a word of its text and say so when it finds none. A script or data file that fails to load, or a script
+// error, fails the check.
 //
 //     node tools/docs/check-offline.mjs artifacts/help
 //
@@ -8,7 +10,7 @@
 // environment variable BROWSER. Exit 0 when every check passes, 1 with the failing checks listed.
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -27,11 +29,10 @@ if (!browser) {
     process.exit(1);
 }
 
-const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(join(tmpdir(), "ocad-help-"));
 const child = spawn(
     browser,
-    ["--headless", "--disable-gpu", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "about:blank"],
+    ["--headless", "--disable-gpu", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"],
     { stdio: "ignore" },
 );
 
@@ -45,6 +46,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function connect() {
     for (let i = 0; i < 100; i++) {
         try {
+            // The browser picks a free port and writes it, first line, to DevToolsActivePort of its profile.
+            const port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0].trim();
             const list = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
             const page = list.find((t) => t.type === "page");
             if (page) return page.webSocketDebuggerUrl;
@@ -62,6 +65,7 @@ try {
     let id = 0;
     const pending = new Map();
     const problems = [];
+    const requests = new Map();
     ws.onmessage = (m) => {
         const msg = JSON.parse(m.data);
         if (msg.id && pending.has(msg.id)) {
@@ -69,6 +73,13 @@ try {
             pending.delete(msg.id);
         } else if (msg.method === "Runtime.exceptionThrown") {
             problems.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
+        } else if (msg.method === "Runtime.consoleAPICalled" && msg.params.type === "error") {
+            problems.push("console.error: " + msg.params.args.map((a) => a.value ?? a.description).join(" "));
+        } else if (msg.method === "Network.requestWillBeSent") {
+            requests.set(msg.params.requestId, msg.params.request.url);
+        } else if (msg.method === "Network.loadingFailed" && !msg.params.canceled) {
+            // A script, a data file or a style that did not load; a load cut short by the next navigation is "canceled".
+            problems.push(`load failed: ${requests.get(msg.params.requestId) ?? msg.params.requestId} (${msg.params.errorText})`);
         }
     };
     const send = (method, params = {}) =>
@@ -96,6 +107,7 @@ try {
     };
     await send("Runtime.enable");
     await send("Page.enable");
+    await send("Network.enable");
 
     // A guide: the navbar menu of the sections, the breadcrumb.
     await open("guides/presenter/plot.html");
@@ -128,6 +140,20 @@ try {
         const more = await until(`document.querySelectorAll('#toc li').length`, "the sidebar of the page opened");
         check(more > 1, "the page opened has its sidebar too", String(more));
     }
+
+    // The filter of the sidebar: a word of one name leaves fewer entries, and the filter's own entries stay.
+    const filtered = await evaluate(`(async () => {
+        const input = document.querySelector('#toc form.filter input');
+        input.value = 'Affine2';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        for (let i = 0; i < 50; i++) {
+            await new Promise((r) => setTimeout(r, 200));
+            const n = document.querySelectorAll('#toc li').length;
+            if (n > 0 && n < ${entries} / 2) return n;
+        }
+        return 0;
+    })()`);
+    check(filtered > 0, "the filter of the sidebar narrows its entries", `${entries} -> ${filtered}`);
 
     // A code block of a guide is highlighted by the highlighter the page loads.
     await open("guides/presenter/lisp.html");

@@ -36,6 +36,10 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
       - name: Install DocFX
         run: dotnet tool install -g docfx --version 2.80.1
 
@@ -65,7 +69,9 @@ jobs:
         # fails here, not in a release.
         run: |
           python -I tools/docs/offline.py --site _site --out artifacts/help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tools/docs/check-offline.mjs artifacts/help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && vars.DOCS_PAGES == 'true'

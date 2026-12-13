@@ -24,9 +24,11 @@ script stops with an error if a page has one. The pages themselves are not touch
 
     python -I tools/docs/offline.py --site artifacts/site --out artifacts/help
 
-Standard library only. The folder given to --out is deleted and written again, with the same bytes on every run. Exit 0
-on success, 1 with `error: <reason>` on standard error when the site is not what the script knows (another docfx
-version), 2 on wrong arguments.
+Standard library only. The copy is written in a folder beside --out (its name and `.partial`) and takes the place of --out
+only when it is whole, so a failure leaves --out as it was; it has the same bytes on every run. --out and --site must be two
+folders, neither inside the other. Exit 0 on success, 1 with `error: <reason>` on standard error when the site is not what
+the script knows (another docfx version, a main.js that holds something, a page with a diagram) or the folders overlap, 2 on
+wrong arguments.
 """
 
 from __future__ import annotations
@@ -201,6 +203,12 @@ def build_template_script(public: Path) -> str:
         raise SiteError(f"{chunk_name} has no export")
     shared = "window.__ocadChunk=(function(){" + chunk[: exported.start()] + export_object(exported.group(1)) + "})();\n"
 
+    # The template reads the site's own main.js for the settings of a page; the copy answers with an empty object, which is
+    # what a main.js that holds nothing but `export default {}` gives.
+    main_js = public / "main.js"
+    if not main_js.is_file() or strip_trailer(main_js.read_text(encoding="utf-8")).strip() != "export default {}":
+        raise SiteError("public/main.js is not `export default {}`: the offline copy would drop its settings")
+
     body = docfx[chunk_match.end():]
     destructure = "const{" + import_names(chunk_match.group(1)) + "}=window.__ocadChunk;"
     body = replace_once(body, r'import\("\./main\.js"\)\.then\(\w+=>\w+\.default\)', "Promise.resolve({})", "main.js")
@@ -226,16 +234,18 @@ def build_template_script(public: Path) -> str:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--site", required=True, type=Path, help="the site docfx built")
-    parser.add_argument("--out", required=True, type=Path, help="the folder to write, deleted first")
+    parser.add_argument("--out", required=True, type=Path, help="the folder to write, replaced when the copy is whole")
     args = parser.parse_args(argv)
     site: Path = args.site
     out: Path = args.out
+    work = None
 
     try:
         if not (site / "index.html").is_file() or not (site / "public" / "docfx.min.js").is_file():
             raise SiteError(f"{site} is not a built docfx site (no index.html or public/docfx.min.js)")
-        if site.resolve() == out.resolve():
-            raise SiteError("--out is the site itself")
+        site_path, out_path = site.resolve(), out.resolve()
+        if site_path == out_path or site_path in out_path.parents or out_path in site_path.parents:
+            raise SiteError("--out and --site must be two folders, neither inside the other")
 
         template = build_template_script(site / "public")
         highlighter = next(iter(sorted((site / "public").glob("es-*.min.js"))), None)
@@ -243,9 +253,11 @@ def main(argv: list[str]) -> int:
             raise SiteError("no public/es-*.min.js (the highlighter)")
         highlighter_script = to_function(highlighter.read_text(encoding="utf-8"), "es")
 
-        if out.exists():
-            shutil.rmtree(out)
-        public_out = out / "public"
+        # Written in a folder beside --out and renamed at the end, so that a failure leaves --out as it was.
+        work = out_path.parent / (out_path.name + ".partial")
+        if work.exists():
+            shutil.rmtree(work)
+        public_out = work / "public"
 
         def skip(directory: str, names: list[str]) -> list[str]:
             at_public = Path(directory).resolve() == (site / "public").resolve()
@@ -257,7 +269,7 @@ def main(argv: list[str]) -> int:
                 skipped += [n for n in names if n in ("xrefmap.yml", "manifest.json", "index.json")]
             return skipped
 
-        shutil.copytree(site, out, ignore=skip)
+        shutil.copytree(site, work, ignore=skip)
 
         def write(path: Path, text: str) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -278,7 +290,7 @@ def main(argv: list[str]) -> int:
 
         tag = re.compile(r'<script type="module" src="([^"]*)public/docfx\.min\.js"></script>')
         rewritten = 0
-        for page in sorted(out.rglob("*.html")):
+        for page in sorted(work.rglob("*.html")):
             text = page.read_text(encoding="utf-8")
             # No page may need what is not copied.
             if "lang-mermaid" in text or 'class="math' in text or "data-mermaid" in text:
@@ -290,10 +302,17 @@ def main(argv: list[str]) -> int:
                     f.write(changed)
         if rewritten == 0:
             raise SiteError("no page loads public/docfx.min.js")
+        if out.exists():
+            shutil.rmtree(out)
+        work.rename(out)
+        work = None
         print(f"offline copy of {site} written to {out}: {rewritten} pages rewritten")
     except SiteError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    finally:
+        if work is not None and work.exists():
+            shutil.rmtree(work)
     return 0
 
 
