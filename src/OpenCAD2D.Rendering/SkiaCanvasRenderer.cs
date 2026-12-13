@@ -276,6 +276,22 @@ namespace OpenCAD2D.Wpf
         /// <summary>Fade fraction (0 to 0.9) for locked layers on screen, from LAYLOCKFADECTL.</summary>
         private double _lockedLayerFade;
 
+        /// <summary>
+        /// The canvas of the picture a frame is drawn into pixel by pixel through <see cref="RenderSceneBanded"/> (a band's, or the
+        /// whole picture's), and the picture it is made over; null elsewhere. A list drawn on it with an identity matrix and a
+        /// rectangular clip lets its one-pixel dots be written into the pixels (<see cref="Dots"/>), not drawn.
+        /// </summary>
+        private SKCanvas _frameCanvas;
+
+        /// <summary>The pixels of the picture <see cref="_frameCanvas"/> draws on, when they are 32-bit blue, green, red, alpha (premultiplied or opaque); zero otherwise.</summary>
+        private IntPtr _framePixels;
+
+        /// <summary>The bytes from one row of <see cref="_framePixels"/> to the next.</summary>
+        private int _frameRowBytes;
+
+        /// <summary>The columns and rows of the picture <see cref="_framePixels"/> holds.</summary>
+        private SKSizeI _frameSize;
+
         /// <summary>Dedicated fill paint for cached gradient shaders so DrawGradient avoids resetting fill.Shader each item.</summary>
         private SKPaint _gradientFill;
 
@@ -2978,6 +2994,20 @@ namespace OpenCAD2D.Wpf
                 shown != null && texts != null ? FewTextsForRows(texts, items, visible, m, options, rows) : null;
             bool preRejectQuery = shown == null && filterRows && texts != null;
 
+            // Of a list read in full, a band looks at the boxes kept as floats first (see MakeBoxes), and so touches only the
+            // items that may reach it.
+            float[] boxes = null;
+
+            if (preRejectQuery)
+            {
+                BoxesOf.TryGetValue(list, out boxes);
+            }
+
+            double queryMinX = query.MinX;
+            double queryMinY = query.MinY;
+            double queryMaxX = query.MaxX;
+            double queryMaxY = query.MaxY;
+
             // In id mode nothing is antialiased: a pixel holds the id of one item or none.
             bool smooth = options.IdOf == null;
             bool ownLocked =
@@ -3007,6 +3037,7 @@ namespace OpenCAD2D.Wpf
                 using (var dots = new Dots(new ClipRun(canvas, m, smooth)))
                 using (var dashes = new DashCache(stroke))
                 {
+                    WriteDotsDirectly(canvas, dots);
                     bool canAtlasGradient =
                         _plot == null
                         && options.PlotPreview == null
@@ -3045,6 +3076,21 @@ namespace OpenCAD2D.Wpf
                             }
 
                             itemIndex = more[b++];
+                        }
+
+                        if (boxes != null)
+                        {
+                            int k = 4 * itemIndex;
+
+                            if (
+                                boxes[k + 2] < queryMinX
+                                || boxes[k] > queryMaxX
+                                || boxes[k + 3] < queryMinY
+                                || boxes[k + 1] > queryMaxY
+                            )
+                            {
+                                continue;
+                            }
                         }
 
                         DisplayItem2 item = items[itemIndex];
@@ -3145,6 +3191,33 @@ namespace OpenCAD2D.Wpf
                 }
 
                 TrimChainPath();
+            }
+        }
+
+        /// <summary>
+        /// Has the dots of a list written into the pixels of the picture where the canvas is the frame's own (<see cref="_frameCanvas"/>),
+        /// drawn with no turn or shift of its own and clipped to a rectangle: a band of rows, or the whole picture. The dots keep to
+        /// that rectangle, so a point the canvas would clip is clipped. Any other canvas, a viewport's clip to a ring among them,
+        /// leaves the dots to be drawn by the canvas.
+        /// </summary>
+        private void WriteDotsDirectly(SKCanvas canvas, Dots dots)
+        {
+            if (
+                _framePixels == IntPtr.Zero
+                || !ReferenceEquals(canvas, _frameCanvas)
+                || !canvas.IsClipRect
+                || !canvas.TotalMatrix.IsIdentity
+            )
+            {
+                return;
+            }
+
+            SKRectI clip = canvas.DeviceClipBounds;
+            clip = SKRectI.Intersect(clip, new SKRectI(0, 0, _frameSize.Width, _frameSize.Height));
+
+            if (!clip.IsEmpty)
+            {
+                dots.Direct(_framePixels, _frameRowBytes, clip);
             }
         }
 
@@ -6906,11 +6979,20 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Single pixels of one colour gathered from items too small to draw, drawn in one call when the colour changes or a
-        /// larger item comes: 50 000 items of a sheet shown whole cost a few calls, not 50 000 paths.
+        /// larger item comes: 50 000 items of a sheet shown whole cost a few calls, not 50 000 paths. Where the frame is drawn
+        /// into pixels the dots can reach (<see cref="Direct"/>), an opaque dot is written into its pixel at once and nothing waits
+        /// for a call: a view of a million items in blocks of a few colours made a call for every 28 dots, and the calls cost more
+        /// than the dots.
         /// </summary>
         private sealed class Dots : IDisposable
         {
             private const int CachedLengths = 16;
+            private IntPtr _pixels;
+            private int _rowBytes;
+            private int _left;
+            private int _top;
+            private int _right;
+            private int _bottom;
             private SKPoint[] _points = new SKPoint[64];
             private SKPoint[][] _exact;
             private int _count;
@@ -6931,8 +7013,53 @@ namespace OpenCAD2D.Wpf
             /// <summary>Gets the clip of the run of items the dots are drawn among.</summary>
             public ClipRun Clip { get; }
 
-            public void Add(SKCanvas canvas, float x, float y, SKColor color)
+            /// <summary>
+            /// Has the dots written straight into the pixels of a picture of 32-bit blue, green, red, alpha, within a box of it, as the
+            /// canvas draws a one-pixel point of an opaque colour there with no smoothing: the pixel the point lies in (its
+            /// coordinates rounded down) takes the colour whole. A point outside the box, or not a number, touches none. A colour
+            /// not opaque is still drawn by the canvas, after the dots held for it.
+            /// </summary>
+            /// <param name="pixels">The address of the first pixel of the picture.</param>
+            /// <param name="rowBytes">The bytes from one row to the next.</param>
+            /// <param name="bounds">The columns and rows, in the picture, the dots may be written in.</param>
+            public void Direct(IntPtr pixels, int rowBytes, SKRectI bounds)
             {
+                _pixels = pixels;
+                _rowBytes = rowBytes;
+                _left = bounds.Left;
+                _top = bounds.Top;
+                _right = bounds.Right;
+                _bottom = bounds.Bottom;
+            }
+
+            public unsafe void Add(SKCanvas canvas, float x, float y, SKColor color)
+            {
+                if (_pixels != IntPtr.Zero)
+                {
+                    if (color.Alpha == 255)
+                    {
+                        if (_count > 0)
+                        {
+                            Flush(canvas);
+                        }
+
+                        if (x >= _left && x < _right && y >= _top && y < _bottom)
+                        {
+                            var row = (uint*)((byte*)_pixels + (long)(int)Math.Floor(y) * _rowBytes);
+                            row[(int)Math.Floor(x)] =
+                                0xFF000000u | ((uint)color.Red << 16) | ((uint)color.Green << 8) | color.Blue;
+                        }
+
+                        return;
+                    }
+
+                    // Nothing of a transparent colour is seen.
+                    if (color.Alpha == 0)
+                    {
+                        return;
+                    }
+                }
+
                 if (_count > 0 && color != _color)
                 {
                     Flush(canvas);

@@ -22,6 +22,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>The items a frame shows for each band it is drawn in, up to <see cref="MostBands"/>.</summary>
         private const double ItemsPerBand = 600.0;
 
+        /// <summary>The items a picture (an image or an OLE sheet) in view counts for, before its size: setting up its clip and paint costs as much as several lines.</summary>
+        private const double PictureItems = 8.0;
+
+        /// <summary>The pixels of a picture that count for one more item: a picture is drawn by the pixel, a 300 by 300 pixel one taking about as long as a thousand lines.</summary>
+        private const double PicturePixelsPerItem = 80.0;
+
         /// <summary>The renderers of the bands after the first, made as a frame needs them and kept: each holds the typefaces of its own.</summary>
         private readonly List<SkiaCanvasRenderer> _bandHelpers = new List<SkiaCanvasRenderer>();
 
@@ -51,6 +57,19 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private const double MostOblique = 1.5;
 
+        /// <summary>The pictures of a display list, in the order of the list, kept as long as the list is: a frame looks only at these to see how heavy its pictures are.</summary>
+        private static readonly ConditionalWeakTable<DisplayList2, DisplayImage2[]> PicturesOf =
+            new ConditionalWeakTable<DisplayList2, DisplayImage2[]>();
+
+        /// <summary>
+        /// The boxes of the items of a display list as four floats each (least X, least Y, greatest X, greatest Y), grown a little
+        /// so each holds the item's own box, and the whole line for a text or a ray (which a band never rejects by its box): a band
+        /// that must look at every item of a list too large to look up reads these in turn, a few bytes each, and touches an item
+        /// only where its box can reach the band.
+        /// </summary>
+        private static readonly ConditionalWeakTable<DisplayList2, float[]> BoxesOf =
+            new ConditionalWeakTable<DisplayList2, float[]>();
+
         /// <summary>The texts of a display list sorted out for the bands (<see cref="TextInks"/>): how far their letters reach past their boxes, and the few a band looks at itself.</summary>
         private static readonly ConditionalWeakTable<DisplayList2, TextInks> TextsOf =
             new ConditionalWeakTable<DisplayList2, TextInks>();
@@ -60,7 +79,9 @@ namespace OpenCAD2D.Wpf
         /// save, and up to 8 (never more than the processors, nor one to each 48 rows) for one that shows many. The choice is
         /// based on the items left after view culling (through the pick index, stopping once the band cap is reached), so a
         /// stray far-off entity cannot inflate extents and disable banding, and the answer depends only on the drawing, the view
-        /// and the machine, never on timing.
+        /// and the machine, never on timing. A picture of the space in view counts for more than an item, by its size on the
+        /// canvas (<see cref="PicturesLoad"/>): 37 OLE sheets filling the canvas take as long to draw as about 15 000 lines, and a
+        /// frame of them is drawn in bands though it shows 37 items.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="space">The space drawn.</param>
@@ -84,9 +105,90 @@ namespace OpenCAD2D.Wpf
             DisplayList2 list = document.GetDisplay(space);
             DisplayBox seen = view.VisibleBox;
             int cap = (int)Math.Ceiling(Math.Max(most * ItemsPerBand, LeastBandedItems));
-            int items = CountVisibleItems(document, space, list, seen, cap);
+            double items = CountVisibleItems(document, space, list, seen, cap);
+
+            if (items < cap)
+            {
+                items += PicturesLoad(list, seen, view);
+            }
 
             return items < LeastBandedItems ? 1 : (int)Math.Max(1.0, Math.Min(most, Math.Floor(items / ItemsPerBand)));
+        }
+
+        /// <summary>
+        /// What the pictures of a list that lie in view add to the count of items of a frame: <see cref="PictureItems"/> for
+        /// each, and one more for each <see cref="PicturePixelsPerItem"/> pixels of the canvas its frame covers (a picture
+        /// held to the canvas's size, as one much larger shows no more of itself).
+        /// </summary>
+        private static double PicturesLoad(DisplayList2 list, DisplayBox seen, CadView view)
+        {
+            DisplayImage2[] pictures = PicturesOf.GetValue(list, MakePictures);
+            double scale = view.PixelsPerUnit;
+            double canvasPixels = view.Width * view.Height;
+            double load = 0.0;
+
+            for (int i = 0; i < pictures.Length; i++)
+            {
+                DisplayImage2 picture = pictures[i];
+                DisplayBox box = picture.BlockClip == null ? picture.Bounds : picture.VisibleBounds;
+
+                if (!box.Intersects(seen))
+                {
+                    continue;
+                }
+
+                double pixels = Math.Abs(picture.Ux * picture.Vy - picture.Uy * picture.Vx) * scale * scale;
+                load += PictureItems + Math.Min(pixels, canvasPixels) / PicturePixelsPerItem;
+            }
+
+            return load;
+        }
+
+        /// <summary>
+        /// The boxes of the items of a list for <see cref="BoxesOf"/>. Each is grown by a millionth of its size and a millionth of a
+        /// millimetre, which is more than a float rounds by, so that an item whose float box misses a region has its own box miss it.
+        /// </summary>
+        private static float[] MakeBoxes(DisplayList2 list)
+        {
+            IReadOnlyList<DisplayItem2> items = list.Items;
+            var boxes = new float[4 * items.Count];
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                DisplayItem2 item = items[i];
+                int k = 4 * i;
+
+                if (item is DisplayText2 || item is DisplayRay2)
+                {
+                    boxes[k] = boxes[k + 1] = float.NegativeInfinity;
+                    boxes[k + 2] = boxes[k + 3] = float.PositiveInfinity;
+                    continue;
+                }
+
+                DisplayBox box = item.Bounds;
+                boxes[k] = (float)(box.MinX - (Math.Abs(box.MinX) * 1E-6 + 1E-6));
+                boxes[k + 1] = (float)(box.MinY - (Math.Abs(box.MinY) * 1E-6 + 1E-6));
+                boxes[k + 2] = (float)(box.MaxX + (Math.Abs(box.MaxX) * 1E-6 + 1E-6));
+                boxes[k + 3] = (float)(box.MaxY + (Math.Abs(box.MaxY) * 1E-6 + 1E-6));
+            }
+
+            return boxes;
+        }
+
+        /// <summary>The pictures among the items of a list, in the order of the list.</summary>
+        private static DisplayImage2[] MakePictures(DisplayList2 list)
+        {
+            var pictures = new List<DisplayImage2>();
+
+            foreach (DisplayItem2 item in list.Items)
+            {
+                if (item is DisplayImage2 picture)
+                {
+                    pictures.Add(picture);
+                }
+            }
+
+            return pictures.ToArray();
         }
 
         /// <summary>The model-space box visible through a layout viewport (shared with <see cref="DrawViewport"/>).</summary>
@@ -277,9 +379,43 @@ namespace OpenCAD2D.Wpf
 
             using (SKSurface surface = SKSurface.Create(info, pixels, rowBytes))
             {
-                RenderScene(surface.Canvas, document, space, view, options);
+                BeginFrame(surface.Canvas, info, pixels, rowBytes);
+
+                try
+                {
+                    RenderScene(surface.Canvas, document, space, view, options);
+                }
+                finally
+                {
+                    EndFrame();
+                }
+
                 surface.Canvas.Flush();
             }
+        }
+
+        /// <summary>
+        /// Notes the canvas that draws a picture's pixels and where they are, so that the one-pixel dots of a list drawn on it can
+        /// be written into them (<see cref="WriteDotsDirectly"/>). Only a picture of 32-bit blue, green, red, alpha, with no colour space or sRGB, is.
+        /// </summary>
+        private void BeginFrame(SKCanvas canvas, SKImageInfo info, IntPtr pixels, int rowBytes)
+        {
+            _frameCanvas = canvas;
+            _framePixels =
+                info.ColorType == SKColorType.Bgra8888
+                && info.AlphaType != SKAlphaType.Unpremul
+                && (info.ColorSpace == null || info.ColorSpace.IsSrgb)
+                    ? pixels
+                    : IntPtr.Zero;
+            _frameRowBytes = rowBytes;
+            _frameSize = new SKSizeI(info.Width, info.Height);
+        }
+
+        /// <summary>Forgets the canvas and pixels <see cref="BeginFrame"/> noted.</summary>
+        private void EndFrame()
+        {
+            _frameCanvas = null;
+            _framePixels = IntPtr.Zero;
         }
 
         /// <summary>The picture drawn in bands; false, with the picture in an unknown state, where a band failed.</summary>
@@ -299,12 +435,14 @@ namespace OpenCAD2D.Wpf
             _ = space.PaperBounds;
             var indexes = new Dictionary<CadSpace, PickIndex> { [space] = document.GetPickIndex(space) };
             TextsOf.GetValue(indexes[space].List, MakeTexts);
+            BoxesOf.GetValue(indexes[space].List, MakeBoxes);
 
             if (!space.IsModel)
             {
                 // The viewports of a layout draw model space (the Block Editor's space, like model space's, has none).
                 indexes[document.ModelSpace] = document.GetPickIndex(document.ModelSpace);
                 TextsOf.GetValue(indexes[document.ModelSpace].List, MakeTexts);
+                BoxesOf.GetValue(indexes[document.ModelSpace].List, MakeBoxes);
             }
 
             while (_bandHelpers.Count < bands - 1)
@@ -591,6 +729,7 @@ namespace OpenCAD2D.Wpf
                 SKCanvas canvas = surface.Canvas;
                 canvas.ClipRect(new SKRect(0f, top, info.Width, bottom));
                 _banded = true;
+                BeginFrame(canvas, info, pixels, rowBytes);
 
                 try
                 {
@@ -599,6 +738,7 @@ namespace OpenCAD2D.Wpf
                 finally
                 {
                     _banded = false;
+                    EndFrame();
                 }
 
                 canvas.Flush();
