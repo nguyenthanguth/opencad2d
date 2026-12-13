@@ -78,4 +78,4 @@ A,12,-3,0,-3,0,-3,0,-3
 *ACAD_ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm
 A,12,-3,12,-3,0,-3,0,-3,0,-3
 *GAS_LINE,Gas line ----GAS----GAS----GAS----
-A,12.7,-5.08,["GAS",STANDARD,S=2.54,R=0,X=-2.54,Y=-1.27],-6.35
+A,12.7,-5.08,["GAS",STANDARD,S=2.54,U=0.0,X=-2.54,Y=-1.27],-6.35

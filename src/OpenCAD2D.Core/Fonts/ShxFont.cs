@@ -330,6 +330,11 @@ namespace OpenCAD2D
             var codes = new Dictionary<int, byte[]>();
             byte[] head = null;
 
+            // The entries of a big font follow one another; one that overlaps the rest (65 534 of them each pointing at the same 65 535
+            // bytes would copy 4 GB) is no font, so what the copies add up to is held to a few times the file.
+            long copied = 0;
+            long copyBudget = (4L * bytes.Length) + (1L << 20);
+
             for (int i = 0; i < count; i++)
             {
                 int entry = at + (i * 8);
@@ -344,7 +349,9 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (place + length > bytes.Length)
+                copied += length;
+
+                if (place + length > bytes.Length || copied > copyBudget)
                 {
                     return null;
                 }
@@ -553,9 +560,11 @@ namespace OpenCAD2D
                 }
                 else if (code == 9 || code == 13)
                 {
-                    // A list of moves, or of arcs by their bulge, up to (0, 0).
-                    while (i + 2 <= c.Length)
+                    // A list of moves, or of arcs by their bulge, up to (0, 0); each is counted as a code, so that a glyph of lists is as
+                    // short as the others (a list of 21 844 drawn by shapes that call one another 100 000 times would be 2 thousand million).
+                    while (i + 2 <= c.Length && pen.Codes < MostCodes)
                     {
+                        pen.Codes++;
                         int dx = (sbyte)c[i];
                         int dy = (sbyte)c[i + 1];
                         i += 2;

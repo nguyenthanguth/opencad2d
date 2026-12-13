@@ -231,10 +231,14 @@ namespace OpenCAD2D
 
             if (_entries.TryGetValue(number, out Entry entry) && entry.Kind != 0)
             {
+                bool found = false;
+
                 try
                 {
                     value =
-                        entry.Kind == 1 ? ReadAt(entry.A, number) : ReadCompressed((int)entry.A, (int)entry.B, number);
+                        entry.Kind == 1
+                            ? ReadAt(entry.A, number, out found)
+                            : ReadCompressed((int)entry.A, (int)entry.B, number);
                 }
                 catch (PdfException)
                 {
@@ -245,9 +249,10 @@ namespace OpenCAD2D
                     value = null;
                 }
 
-                if (value == null && entry.Kind == 1 && !_rebuilt)
+                if (value == null && entry.Kind == 1 && !found && !_rebuilt)
                 {
-                    // The table pointed at no object of that number: the tables of the file are not to be trusted.
+                    // The table pointed at no object of that number (an object that is the word null is found, and is null): the
+                    // tables of the file are not to be trusted.
                     Rebuild();
                     return Load(number);
                 }
@@ -257,8 +262,10 @@ namespace OpenCAD2D
             return value;
         }
 
-        private object ReadAt(long offset, int number)
+        private object ReadAt(long offset, int number, out bool found)
         {
+            found = false;
+
             if (offset < 0 || offset >= _data.Length || _reading.Count >= 32 || !_reading.Add(number))
             {
                 return null;
@@ -282,7 +289,9 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                return ReadBody(parser);
+                object body = ReadBody(parser);
+                found = true;
+                return body;
             }
             finally
             {
@@ -299,7 +308,7 @@ namespace OpenCAD2D
                 // A /Length that is a reference to the object being read is resolved with no cache of it: read plainly.
                 object resolved =
                     value is PdfRef reference && _entries.TryGetValue(reference.Number, out Entry e) && e.Kind == 1
-                        ? ReadAt(e.A, reference.Number)
+                        ? ReadAt(e.A, reference.Number, out _)
                         : Resolve(value);
 
                 if (resolved is double d && d >= 0 && d < _data.Length)
@@ -372,6 +381,10 @@ namespace OpenCAD2D
                             offsets.Add(new KeyValuePair<int, int>((int)num, (int)off));
                         }
 
+                        // Entries that name one offset are one object read once: a stream of 50 000 of them all at 0 would otherwise
+                        // read the object at 0 (up to the whole stream) 50 000 times.
+                        var read = new Dictionary<long, object>();
+
                         foreach (KeyValuePair<int, int> pair in offsets)
                         {
                             long start = (long)first + pair.Value;
@@ -381,8 +394,14 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            var body = new PdfParser(bytes, (int)start, bytes.Length, true);
-                            objects.Add(new KeyValuePair<int, object>(pair.Key, body.Read()));
+                            if (!read.TryGetValue(start, out object value))
+                            {
+                                var body = new PdfParser(bytes, (int)start, bytes.Length, true);
+                                value = body.Read();
+                                read[start] = value;
+                            }
+
+                            objects.Add(new KeyValuePair<int, object>(pair.Key, value));
                         }
                     }
                 }
@@ -806,7 +825,7 @@ namespace OpenCAD2D
 
                 try
                 {
-                    value = ReadAt(_entries[number].A, number);
+                    value = ReadAt(_entries[number].A, number, out _);
                 }
                 catch (PdfException)
                 {

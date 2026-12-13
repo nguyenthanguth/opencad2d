@@ -141,6 +141,17 @@ namespace OpenCAD2D.Updates
             return release;
         }
 
+        /// <summary>Reads the version a setup's file name names: <c>OpenCAD2D-Setup-3.2.0.exe</c> is 3.2.0.</summary>
+        /// <param name="fileName">The file name, with no folder.</param>
+        /// <param name="version">The version; the default where the name is no setup's.</param>
+        /// <returns>True where the name is that of a setup of OpenCAD2D.</returns>
+        internal static bool TryVersionOfSetup(string fileName, out UpdateVersion version)
+        {
+            version = default;
+            Match match = SetupName.Match(fileName ?? string.Empty);
+            return match.Success && UpdateVersion.TryParse(match.Groups[1].Value, out version);
+        }
+
         /// <summary>
         /// Makes the release of the fallback: the version only, read from the file name in the address the website's download
         /// link leads to (<c>.../releases/download/v3.2.0/OpenCAD2D-Setup-3.2.0.exe</c>).

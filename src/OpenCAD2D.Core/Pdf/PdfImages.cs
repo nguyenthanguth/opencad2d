@@ -7,7 +7,8 @@ using GeometryHelper;
 namespace OpenCAD2D
 {
     /// <summary>
-    /// The pictures of a PDF page turned into files the canvas decodes: a JPEG stays the JPEG it is, any other picture (raw
+    /// The pictures of a PDF page turned into files the canvas decodes: a JPEG stays the JPEG it is (with the alpha of its soft or
+    /// stencil mask beside it, in a container the renderer splits), any other picture (raw
     /// samples of 1, 2, 4, 8 or 16 bits, in any of the colour spaces the reader knows, with its soft mask or stencil mask) is
     /// written as a PNG of 8-bit red, green, blue and alpha. A picture of a kind the reader does not decode (JPEG 2000,
     /// JBIG2, CCITT fax, a JPEG in CMYK) gives null and the page notes it was left out.
@@ -16,6 +17,14 @@ namespace OpenCAD2D
     {
         /// <summary>The most pixels a picture may have: a picture of more is left out rather than read into memory.</summary>
         private const long MostPixels = 40_000_000;
+
+        /// <summary>
+        /// The start of the picture key of a JPEG that carries a soft or stencil mask (<see cref="WithAlpha"/>): it tells the renderer's
+        /// cache that the bytes are the container, to be split and its alpha laid on the decoded JPEG.
+        /// </summary>
+        internal const string AlphaKeyPrefix = "pdfmask:";
+
+        private static readonly byte[] AlphaMagic = { (byte)'O', (byte)'C', (byte)'J', (byte)'A' };
 
         /// <summary>
         /// Makes the file of a picture.
@@ -59,7 +68,8 @@ namespace OpenCAD2D
             {
                 if ((imageFilter == "DCTDecode" || imageFilter == "DCT") && space.Components != 4 && !mask)
                 {
-                    return data;
+                    byte[] alpha = MaskAlpha(file, dictionary, width, height, resources);
+                    return alpha == null ? data : WithAlpha(data, alpha, width, height);
                 }
 
                 why =
@@ -185,7 +195,7 @@ namespace OpenCAD2D
                 }
             }
 
-            ApplyMasks(file, dictionary, rgba, width, height, resources);
+            ApplyMasks(file, dictionary, rgba, 4, 3, width, height, resources);
             return Png(rgba, width, height);
         }
 
@@ -216,11 +226,104 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The soft mask or stencil mask of a picture, laid into its alpha.</summary>
+        /// <summary>
+        /// The alpha a picture's soft mask or stencil mask gives, one byte for each pixel of <paramref name="width"/> by
+        /// <paramref name="height"/>, for a picture that stays a JPEG (which this code does not decode).
+        /// </summary>
+        /// <returns>The alpha plane, the top row first; null where the picture has no mask, or the mask leaves every pixel whole.</returns>
+        private static byte[] MaskAlpha(PdfFile file, PdfDict dictionary, int width, int height, PdfDict resources)
+        {
+            if (file.Stream(file.Get(dictionary, "SMask")) == null && file.Stream(file.Get(dictionary, "Mask")) == null)
+            {
+                return null;
+            }
+
+            var alpha = new byte[width * height];
+
+            for (int i = 0; i < alpha.Length; i++)
+            {
+                alpha[i] = 255;
+            }
+
+            ApplyMasks(file, dictionary, alpha, 1, 0, width, height, resources);
+            return Array.Exists(alpha, a => a != 255) ? alpha : null;
+        }
+
+        /// <summary>A JPEG and the alpha plane of its mask in one array: "OCJA", the width, the height and the length of the JPEG (each 4 bytes, little endian), the JPEG, then width times height bytes of alpha.</summary>
+        /// <param name="jpeg">The JPEG file.</param>
+        /// <param name="alpha">The alpha, a byte for each pixel, the top row first.</param>
+        /// <param name="width">The pixels across the alpha.</param>
+        /// <param name="height">The pixels down.</param>
+        /// <returns>The container, which the renderer's image cache reads under a key that starts with <see cref="AlphaKeyPrefix"/>.</returns>
+        internal static byte[] WithAlpha(byte[] jpeg, byte[] alpha, int width, int height)
+        {
+            var container = new byte[16 + jpeg.Length + alpha.Length];
+            Buffer.BlockCopy(AlphaMagic, 0, container, 0, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(width), 0, container, 4, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(height), 0, container, 8, 4);
+            Buffer.BlockCopy(BitConverter.GetBytes(jpeg.Length), 0, container, 12, 4);
+            Buffer.BlockCopy(jpeg, 0, container, 16, jpeg.Length);
+            Buffer.BlockCopy(alpha, 0, container, 16 + jpeg.Length, alpha.Length);
+            return container;
+        }
+
+        /// <summary>Whether the bytes are a container made by <see cref="WithAlpha"/>.</summary>
+        internal static bool HasAlpha(byte[] bytes) =>
+            bytes != null
+            && bytes.Length >= 16
+            && bytes[0] == AlphaMagic[0]
+            && bytes[1] == AlphaMagic[1]
+            && bytes[2] == AlphaMagic[2]
+            && bytes[3] == AlphaMagic[3];
+
+        /// <summary>Splits a container made by <see cref="WithAlpha"/>.</summary>
+        /// <param name="container">The container.</param>
+        /// <param name="jpeg">The JPEG file.</param>
+        /// <param name="alpha">The alpha plane.</param>
+        /// <param name="width">The pixels across the alpha.</param>
+        /// <param name="height">The pixels down.</param>
+        /// <returns>True where the bytes are a whole container.</returns>
+        internal static bool TrySplit(
+            byte[] container,
+            out byte[] jpeg,
+            out byte[] alpha,
+            out int width,
+            out int height
+        )
+        {
+            jpeg = null;
+            alpha = null;
+            width = 0;
+            height = 0;
+
+            if (!HasAlpha(container))
+            {
+                return false;
+            }
+
+            width = BitConverter.ToInt32(container, 4);
+            height = BitConverter.ToInt32(container, 8);
+            int length = BitConverter.ToInt32(container, 12);
+
+            if (width <= 0 || height <= 0 || length < 0 || 16L + length + (long)width * height != container.Length)
+            {
+                return false;
+            }
+
+            jpeg = new byte[length];
+            alpha = new byte[width * height];
+            Buffer.BlockCopy(container, 16, jpeg, 0, length);
+            Buffer.BlockCopy(container, 16 + length, alpha, 0, alpha.Length);
+            return true;
+        }
+
+        /// <summary>The soft mask or stencil mask of a picture, laid into its alpha: the byte at <c>offset</c> of every <c>stride</c> bytes (3 of 4 in red, green, blue and alpha; 0 of 1 in an alpha plane).</summary>
         private static void ApplyMasks(
             PdfFile file,
             PdfDict dictionary,
             byte[] rgba,
+            int stride,
+            int offset,
             int width,
             int height,
             PdfDict resources
@@ -273,7 +376,7 @@ namespace OpenCAD2D
 
                         // A stencil: 1 masks the sample out (transparent), 0 keeps it. A soft mask is the alpha itself.
                         double alpha = soft != null ? v : 1.0 - v;
-                        int at = (y * width + x) * 4 + 3;
+                        int at = (y * width + x) * stride + offset;
                         rgba[at] = (byte)Math.Max(0, Math.Min(255, (int)(alpha * rgba[at] + 0.5)));
                     }
                 }
