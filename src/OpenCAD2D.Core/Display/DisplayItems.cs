@@ -207,6 +207,7 @@ namespace OpenCAD2D
                         IsHatchFill = IsHatchFill,
                         SnapMeta = SnapMeta,
                         IsXref = IsXref,
+                        ReferenceLayers = ReferenceLayers,
                         Chain = chain,
                         _chains = all,
                     };
@@ -224,6 +225,7 @@ namespace OpenCAD2D
                 BlockClip = clip,
                 Chain = Chain,
                 IsXref = IsXref,
+                ReferenceLayers = ReferenceLayers,
             };
 
         // The look of the same style, layer and state that marks an item as drawn from an external reference, made once.
@@ -269,9 +271,124 @@ namespace OpenCAD2D
                             SnapMeta = SnapMeta,
                             Chain = Chain,
                             IsXref = true,
+                            ReferenceLayers = ReferenceLayers,
                         }
                     );
             }
+        }
+
+        /// <summary>
+        /// The layers of the block references and external references the item stands in, that of each one's own layer, outermost
+        /// last, except the layer of the item itself; null for an item that stands in none. The item is not drawn where any of them
+        /// is frozen. The array is never changed once it is held.
+        /// </summary>
+        public string[] ReferenceLayers;
+
+        // The looks of the same style, layer and state that stand in a reference on a layer, by that layer, made as they are asked
+        // for, and the last asked for: the items of one reference come one after the other and ask for the same layer.
+        private ConcurrentDictionary<string, DisplayLook> _inside;
+        private ReferenceLook _lastInside;
+
+        /// <summary>A look made for a reference's layer, kept by the look it was made from.</summary>
+        private sealed class ReferenceLook
+        {
+            public ReferenceLook(string layer, DisplayLook look)
+            {
+                Layer = layer;
+                Look = look;
+            }
+
+            public string Layer { get; }
+
+            public DisplayLook Look { get; }
+        }
+
+        /// <summary>
+        /// The look of the same style, layer and state, that stands in a block reference or an external reference on a layer: this
+        /// look where it stands in one on that layer already or the reference is on the item's own layer, one shared by every
+        /// item of this look where this look is shared, and this look changed where one item holds it alone.
+        /// </summary>
+        /// <param name="layer">The layer of the reference.</param>
+        public DisplayLook WithReferenceLayer(string layer)
+        {
+            if (string.IsNullOrEmpty(layer) || string.Equals(layer, Layer, StringComparison.OrdinalIgnoreCase))
+            {
+                return this;
+            }
+
+            string[] held = ReferenceLayers;
+
+            if (held != null && IndexOfLayer(held, layer) >= 0)
+            {
+                return this;
+            }
+
+            if (IsOwned)
+            {
+                ReferenceLayers = Appended(held, layer);
+                return this;
+            }
+
+            ReferenceLook last = Volatile.Read(ref _lastInside);
+
+            if (last != null && ReferenceEquals(last.Layer, layer))
+            {
+                return last.Look;
+            }
+
+            ConcurrentDictionary<string, DisplayLook> inside = Volatile.Read(ref _inside);
+
+            if (inside == null)
+            {
+                Interlocked.CompareExchange(
+                    ref _inside,
+                    new ConcurrentDictionary<string, DisplayLook>(StringComparer.OrdinalIgnoreCase),
+                    null
+                );
+                inside = _inside;
+            }
+
+            DisplayLook found = inside.GetOrAdd(layer, key => new DisplayLook(Style, Layer)
+            {
+                BlockClip = BlockClip,
+                PdfClipFrame = PdfClipFrame,
+                IsFrameInside = IsFrameInside,
+                IsClipFrame = IsClipFrame,
+                IsNotPlotted = IsNotPlotted,
+                IsHatchFill = IsHatchFill,
+                SnapMeta = SnapMeta,
+                IsXref = IsXref,
+                Chain = Chain,
+                ReferenceLayers = Appended(held, key),
+            });
+            Volatile.Write(ref _lastInside, new ReferenceLook(layer, found));
+            return found;
+        }
+
+        private static int IndexOfLayer(string[] layers, string layer)
+        {
+            for (int i = 0; i < layers.Length; i++)
+            {
+                if (string.Equals(layers[i], layer, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static string[] Appended(string[] layers, string layer)
+        {
+            if (layers == null)
+            {
+                return new[] { layer };
+            }
+
+            var more = new string[layers.Length + 1];
+            Array.Copy(layers, more, layers.Length);
+            more[layers.Length] = layer;
+            return more;
         }
 
         /// <summary>A look of the same style and layer, and the same state, that one item may change.</summary>
@@ -287,6 +404,7 @@ namespace OpenCAD2D
                 IsHatchFill = IsHatchFill,
                 SnapMeta = SnapMeta,
                 IsXref = IsXref,
+                ReferenceLayers = ReferenceLayers,
                 Chain = Chain,
             };
     }
@@ -332,6 +450,44 @@ namespace OpenCAD2D
 
         /// <summary>Marks the item as drawn as part of an external reference's content.</summary>
         internal void MarkXref() => _look = _look.WithXref();
+
+        /// <summary>Marks the item as standing in a block reference or an external reference on a layer, nested ones adding their own.</summary>
+        /// <param name="layer">The layer of the reference.</param>
+        internal void MarkReferenceLayer(string layer) => _look = _look.WithReferenceLayer(layer);
+
+        /// <summary>
+        /// Gets whether the item is left out where the layers given are frozen, as in a viewport: its own layer is one of them, or
+        /// the layer of a block reference or an external reference it stands in, a reference on a frozen layer showing nothing of
+        /// what it holds.
+        /// </summary>
+        /// <param name="frozen">The layers frozen; null or empty for none.</param>
+        internal bool IsHiddenBy(ISet<string> frozen)
+        {
+            if (frozen == null || frozen.Count == 0)
+            {
+                return false;
+            }
+
+            if (frozen.Contains(Layer ?? string.Empty))
+            {
+                return true;
+            }
+
+            string[] references = _look.ReferenceLayers;
+
+            if (references != null)
+            {
+                for (int i = 0; i < references.Length; i++)
+                {
+                    if (frozen.Contains(references[i]))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
 
         /// <summary>Gets the box that holds the item.</summary>
         public abstract DisplayBox Bounds { get; }

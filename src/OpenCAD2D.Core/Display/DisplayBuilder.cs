@@ -260,7 +260,12 @@ namespace OpenCAD2D
                 scale = 1.0;
             }
 
-            _ltScale = scale > 0.0 && !double.IsInfinity(scale) ? scale : 1.0;
+            // The LTSCALE of the drawing that shows a reference scales its dashes, as AutoCAD scales them, not the one the
+            // referenced drawing was saved with.
+            _ltScale =
+                host != null ? host._ltScale
+                : scale > 0.0 && !double.IsInfinity(scale) ? scale
+                : 1.0;
 
             try
             {
@@ -3441,7 +3446,11 @@ namespace OpenCAD2D
                         list.AddInsertionPoint(handle, frame.Matrix.X(at.X, at.Y), frame.Matrix.Y(at.X, at.Y));
                     }
 
+                    // Everything the reference adds to the list is marked with its layer, so that freezing the layer in a viewport
+                    // hides what it holds on other layers too.
+                    int firstOfReference = list.Count;
                     DrawInsert(reference, read, placing, frame, list, handle, layerName, style);
+                    MarkReferenceItems(list, firstOfReference, layerName);
                     return;
                 case DxfAttributeDefinition definition when frame.RootHandle != null && !definition.Constant:
                     // An INSERT shows the values of its ATTRIBs, not the definitions of its block, as AutoCAD shows it; a constant
@@ -4430,6 +4439,22 @@ namespace OpenCAD2D
             finally
             {
                 xrefs.Leave();
+            }
+        }
+
+        /// <summary>Marks the items added to a list from the one given on as standing in a block reference or an external reference on a layer.</summary>
+        private static void MarkReferenceItems(DisplayList2 list, int first, string layerName)
+        {
+            if (string.IsNullOrEmpty(layerName))
+            {
+                return;
+            }
+
+            IReadOnlyList<DisplayItem2> items = list.Items;
+
+            for (int i = first; i < items.Count; i++)
+            {
+                items[i].MarkReferenceLayer(layerName);
             }
         }
 

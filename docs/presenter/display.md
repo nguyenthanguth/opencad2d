@@ -485,7 +485,10 @@ An entity that is not visible, or lies on a layer that is off or frozen, is left
 and linetype are resolved here, a line weight left at the default being 0.25 mm, and dashes are the linetype's pattern
 (adjacent on-segments and adjacent gaps merged so complex linetypes such as `GAS_LINE` keep their on/off polarity)
 times LTSCALE, the entity's own scale, the enclosing block's scale, and in Model Space `1 / CANNOSCALEVALUE` when `MSLTSCALE` is 1
-(without affecting Paper Space entities or layout viewports, which follow `PSLTSCALE` alone). One entity that cannot be drawn never stops the others: it is passed over.
+(without affecting Paper Space entities or layout viewports, which follow `PSLTSCALE` alone). The LTSCALE is that of the drawing
+shown: the dashes of an external reference are scaled by the LTSCALE of the drawing that attaches it, not by the one the
+referenced drawing was saved with (an xref saved with LTSCALE 100 in a drawing at 1 has its DASHED line drawn with 12.7 mm
+dashes, as the drawing's own are). One entity that cannot be drawn never stops the others: it is passed over.
 
 ### MTEXT
 
@@ -683,6 +686,10 @@ A layout shows model space through its viewports. A `DisplayViewport2` has the f
 `Width`, `Height`), the point of model space at the middle of the frame (`ViewCenterX`, `ViewCenterY`), `Scale`, the paper
 length of one unit of model space (a viewport at 1:20 has 0.05), the `Twist` in radians, counter-clockwise as AutoCAD
 turns the view, the layers frozen in that viewport only, and the model-space display list it draws, clipped to the frame.
+A block reference or an external reference on a layer frozen in the viewport is not drawn there, nor is anything it holds, on
+whatever layers (an INSERT on `BLK` whose block holds a line on `GEOM` shows nothing in a viewport that freezes `BLK`, and
+still shows the line in the others), on the screen, in a plot and in a PDF; a reference inside a block counts the same, by its
+own layer. Each item knows the layers of the references it stands in, so the writers and the canvas leave it out together.
 `ModelToPaper` is the matrix from one to the other. The viewport's own view centre, which AutoCAD keeps about the view's
 target and turned by the twist, is taken back to the point of model space it stands for.
 Because a viewport draws model space, an edit in model space drops the display lists of every layout too. When a viewport is zoomed in on screen or rendered offscreen (`CadRender.Draw`, `WritePng`, `WriteSvg`), `DrawViewport` narrows its model-space query to the canvas's clip bounds (preserving TrueType text reach across the edge) so off-screen geometry inside the viewport is skipped (a 20x zoomed viewport corner over 200 000 model lines renders in 1.0 ms instead of 174 ms). For `WriteSvg` on a layout, model paths hidden outside a viewport clip are therefore omitted while the visible picture remains identical.

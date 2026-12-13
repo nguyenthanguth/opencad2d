@@ -354,6 +354,9 @@ namespace OpenCAD2D.Wpf
                     Document
                 );
                 publish.List.Options.PublishTo = to;
+
+                // The drawings the list opened plot with the plot style tables the window's own drawings do, with none open too.
+                publish.List.PlotStyleFolder = PlotStyleFolder;
                 publish.List.SnapshotDisplays(_current?.Session);
                 Say(publish.Summary);
 

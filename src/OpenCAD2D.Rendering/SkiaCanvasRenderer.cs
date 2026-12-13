@@ -1107,7 +1107,7 @@ namespace OpenCAD2D.Wpf
                 {
                     DisplayItem2 item = visibleModel[i];
 
-                    if (!vp.FrozenLayers.Contains(item.Layer ?? string.Empty) && item.Handle != null)
+                    if (!item.IsHiddenBy(vp.FrozenLayers) && item.Handle != null)
                     {
                         kept.Add(item.Handle);
                     }
@@ -3287,7 +3287,7 @@ namespace OpenCAD2D.Wpf
                             continue;
                         }
 
-                        if (frozen != null && frozen.Contains(item.Layer ?? string.Empty))
+                        if (item.IsHiddenBy(frozen))
                         {
                             continue;
                         }

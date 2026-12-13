@@ -4720,7 +4720,7 @@ namespace OpenCAD2D.Wpf
                     || box.MinX > region.MaxX
                     || box.MaxY < region.MinY
                     || box.MinY > region.MaxY
-                    || viewport.FrozenLayers.Contains(item.Layer ?? string.Empty)
+                    || item.IsHiddenBy(viewport.FrozenLayers)
                 )
                 {
                     continue;

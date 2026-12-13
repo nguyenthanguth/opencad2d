@@ -119,6 +119,11 @@ namespace OpenCAD2D.Wpf
             int total = steps.Count(s => s.Skipped == null);
             int done = 0;
 
+            foreach (CadPublishStep step in steps)
+            {
+                SayMissingStyleTable(step, result);
+            }
+
             try
             {
                 foreach (CadPublishStep step in steps)
@@ -165,6 +170,25 @@ namespace OpenCAD2D.Wpf
                     + "."
             );
             return result;
+        }
+
+        /// <summary>
+        /// Says on the command line that the plot style table a sheet's page setup names is not in the plot style folder of its
+        /// drawing nor one the presenter makes, as AutoCAD reports a table it cannot find; the sheet is plotted all the same.
+        /// </summary>
+        private static void SayMissingStyleTable(CadPublishStep step, CadPublishResult result)
+        {
+            if (step.Skipped != null || step.Sheet.Document == null || step.Settings == null)
+            {
+                return;
+            }
+
+            string name = step.Settings.EffectiveStyleSheet.Trim();
+
+            if (name.Length != 0 && CadPlotStyleResolver.Create(step.Sheet.Document, name).Sheet == null)
+            {
+                result.Say(step.Sheet.Name + ": Incompatible or missing plot style (" + name + ").");
+            }
         }
 
         private static bool SameFile(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
