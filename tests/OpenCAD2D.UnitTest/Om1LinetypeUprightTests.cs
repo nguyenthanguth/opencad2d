@@ -164,7 +164,7 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
-        [Fact(Skip = "needs GeometryHelper ghm2")]
+        [Fact]
         public void TheBuiltInGasLine_IsWrittenToADrawingWithItsTextUpright()
         {
             CadDocument document = Blank();
@@ -174,7 +174,7 @@ namespace OpenCAD2D.UnitTest
                 CadLinetypeFile.BuiltInName
             );
 
-            Assert.True(CadLinetypeUpright.Of(document.Database.LinetypeTable["GAS_LINE"], 1));
+            Assert.True(document.Database.LinetypeTable["GAS_LINE"].ShapeIsUprightAt(1));
         }
     }
 }

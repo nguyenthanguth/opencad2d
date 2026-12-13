@@ -101,7 +101,7 @@ namespace OpenCAD2D
                             Height = (scale > 0.0 ? scale : 1.0) * fixedHeight * factor,
                             Rotation = record.ShapeRotationAt(i),
                             Absolute = record.ShapeIsUcsOrientedAt(i),
-                            Upright = CadLinetypeUpright.Of(record, i),
+                            Upright = record.ShapeIsUprightAt(i),
                             X = offset.X * factor,
                             Y = offset.Y * factor,
                         }
