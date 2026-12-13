@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -17,24 +18,63 @@ namespace OpenCAD2D.Wpf.UnitTest
 
         public void Dispose() => _folder.Dispose();
 
-        private SKColor PlotCentre(bool transparency)
+        /// <summary>A 1-bit BMP of 8 by 8 pixels, every pixel black (index 0), which AutoCAD takes for a bitonal image.</summary>
+        private static void WriteBitonal(string path)
         {
-            string png = Path.Combine(_folder.FullPath, "blue.png");
+            var bytes = new List<byte>();
+            void Int(int v) => bytes.AddRange(BitConverter.GetBytes(v));
+            void Short(short v) => bytes.AddRange(BitConverter.GetBytes(v));
+            const int offset = 14 + 40 + 8;
+            bytes.AddRange(new byte[] { (byte)'B', (byte)'M' });
+            Int(offset + 8 * 4);
+            Int(0);
+            Int(offset);
+            Int(40);
+            Int(8);
+            Int(8);
+            Short(1);
+            Short(1);
+            Int(0);
+            Int(8 * 4);
+            Int(2835);
+            Int(2835);
+            Int(2);
+            Int(0);
+            bytes.AddRange(new byte[] { 0, 0, 0, 0, 255, 255, 255, 0 });
+            bytes.AddRange(new byte[8 * 4]);
+            File.WriteAllBytes(path, bytes.ToArray());
+        }
 
-            using (var bitmap = new SKBitmap(8, 8, SKColorType.Bgra8888, SKAlphaType.Premul))
+        private SKColor PlotCentre(bool transparency, bool bitonal = false)
+        {
+            string png = Path.Combine(_folder.FullPath, bitonal ? "scan.bmp" : "blue.png");
+
+            if (bitonal)
             {
-                bitmap.Erase(new SKColor(0, 0, 255, 255));
-
-                using (SKImage image = SKImage.FromBitmap(bitmap))
-                using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
-                using (FileStream stream = File.Create(png))
-                {
-                    data.SaveTo(stream);
-                }
+                WriteBitonal(png);
             }
+            else
+                using (var bitmap = new SKBitmap(8, 8, SKColorType.Bgra8888, SKAlphaType.Premul))
+                {
+                    bitmap.Erase(new SKColor(0, 0, 255, 255));
+
+                    using (SKImage image = SKImage.FromBitmap(bitmap))
+                    using (SKData data = image.Encode(SKEncodedImageFormat.Png, 100))
+                    using (FileStream stream = File.Create(png))
+                    {
+                        data.SaveTo(stream);
+                    }
+                }
 
             var db = new DxfDatabase("AC1027");
-            db.LayerTable.Add(new DxfLayerTableRecord { Name = "Half", Transparency = new DxfTransparency(127) });
+            db.LayerTable.Add(
+                new DxfLayerTableRecord
+                {
+                    Name = "Half",
+                    Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+                    Transparency = new DxfTransparency(127),
+                }
+            );
             var red = new DxfHatch { Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1) };
             db.ModelSpace.AppendEntity(red);
             red.SetHatchPattern(DxfHatchPatternType.PreDefined, "SOLID");
@@ -81,6 +121,27 @@ namespace OpenCAD2D.Wpf.UnitTest
                 blended.Red >= 120 && blended.Red <= 136 && blended.Blue >= 120 && blended.Blue <= 136,
                 "Expected about (128, 0, 127), got " + blended
             );
+        }
+
+        [Fact]
+        public void ABitonalScanOnAHalfTransparentLayer_PlotsHalfTransparentOnce_NotTwice()
+        {
+            SKColor blended = PlotCentre(true, bitonal: true);
+
+            // The scan's black is drawn in the layer's blue, half transparent over the red hatch: about (128, 0, 127), where an
+            // alpha taken twice would give a quarter blue, (191, 0, 64).
+            Assert.True(
+                blended.Red >= 120 && blended.Red <= 136 && blended.Blue >= 120 && blended.Blue <= 136,
+                "Expected about (128, 0, 127), got " + blended
+            );
+        }
+
+        [Fact]
+        public void ABitonalScanOnAHalfTransparentLayer_PlotsSolid_WhenPlotTransparencyIsOff()
+        {
+            SKColor solid = PlotCentre(false, bitonal: true);
+
+            Assert.True(solid.Red < 10 && solid.Blue > 245, "Expected solid blue, got " + solid);
         }
 
         [Fact]

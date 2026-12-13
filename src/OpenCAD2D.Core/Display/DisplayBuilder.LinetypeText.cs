@@ -33,6 +33,9 @@ namespace OpenCAD2D
 
             public bool Absolute;
 
+            /// <summary>Whether the text is kept upright (the U of a linetype file): turned half round about its middle where its direction points to the left.</summary>
+            public bool Upright;
+
             /// <summary>The offset of the text's start along the line and to its left.</summary>
             public double X;
 
@@ -71,6 +74,10 @@ namespace OpenCAD2D
                 var plan = new LinetypePlan();
                 double along = 0.0;
 
+                // The dashes of the display start where the pattern's first dash does (a leading gap is moved to the end), so
+                // the places of the texts count from there.
+                double start = PatternStartOf(record) * factor;
+
                 for (int i = 0; i < record.NumDashes; i++)
                 {
                     along += Math.Abs(record.DashLengthAt(i)) * factor;
@@ -88,12 +95,13 @@ namespace OpenCAD2D
                     plan.Marks.Add(
                         new LinetypeMark
                         {
-                            At = along,
+                            At = along - start,
                             Text = text,
                             Style = style?.Name ?? "Standard",
                             Height = (scale > 0.0 ? scale : 1.0) * fixedHeight * factor,
                             Rotation = record.ShapeRotationAt(i),
                             Absolute = record.ShapeIsUcsOrientedAt(i),
+                            Upright = CadLinetypeUpright.Of(record, i),
                             X = offset.X * factor,
                             Y = offset.Y * factor,
                         }
@@ -106,6 +114,12 @@ namespace OpenCAD2D
                 }
 
                 plan.Length = along;
+
+                foreach (LinetypeMark mark in plan.Marks)
+                {
+                    mark.At = ((mark.At % along) + along) % along;
+                }
+
                 s_linetypeText.Remove(scaled);
                 s_linetypeText.Add(scaled, plan);
                 System.Threading.Volatile.Write(ref s_anyLinetypeText, 1);
@@ -114,6 +128,66 @@ namespace OpenCAD2D
             {
                 // A linetype whose texts cannot be read is drawn with dashes alone.
             }
+        }
+
+        /// <summary>
+        /// How far along a linetype (in its own units) the pattern of the display starts: <see cref="DashesOf"/> begins at the first
+        /// run that is drawn, moving a leading gap to the end, and joins a last run to the first of its kind. A pattern whose first
+        /// run is a gap of 4 starts 4 on; one of a dash 6, a gap 6 and a dash 2 starts 8 on, where its last dash begins.
+        /// </summary>
+        private static double PatternStartOf(DxfLinetypeTableRecord record)
+        {
+            var runs = new List<double>();
+            bool firstOn = true;
+            bool lastOn = true;
+
+            for (int i = 0; i < record.NumDashes; i++)
+            {
+                double raw = record.DashLengthAt(i);
+
+                if (double.IsNaN(raw) || double.IsInfinity(raw))
+                {
+                    return 0.0;
+                }
+
+                bool on = raw >= 0.0;
+                double length = Math.Abs(raw);
+
+                if (runs.Count == 0)
+                {
+                    firstOn = on;
+                    lastOn = on;
+                    runs.Add(length);
+                }
+                else if (on == lastOn)
+                {
+                    runs[runs.Count - 1] += length;
+                }
+                else
+                {
+                    lastOn = on;
+                    runs.Add(length);
+                }
+            }
+
+            if (runs.Count < 2)
+            {
+                return 0.0;
+            }
+
+            if (runs.Count % 2 != 0 && firstOn)
+            {
+                double total = 0.0;
+
+                foreach (double run in runs)
+                {
+                    total += run;
+                }
+
+                return total - runs[runs.Count - 1];
+            }
+
+            return firstOn ? 0.0 : runs[0];
         }
 
         /// <summary>
@@ -160,29 +234,120 @@ namespace OpenCAD2D
                 DisplayStyle textStyle = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
                 var frame = new Frame(Affine2.Identity);
 
+                // A text is laid out once for each turn it has on this item (all along a straight line, each place of an arc) at the
+                // origin, and moved to its places: the layout of the letters is the cost, and moving a text only adds to its numbers.
+                var laid = new Dictionary<LinetypeLayoutKey, DisplayText2>();
+
                 foreach (LinetypeSpot spot in texts)
                 {
                     LinetypeMark mark = spot.Mark;
                     double rotation = mark.Absolute ? mark.Rotation : spot.Angle + mark.Rotation;
                     double cos = Math.Cos(spot.Angle);
                     double sin = Math.Sin(spot.Angle);
-                    var text = new DxfDBText
+                    bool flipped = mark.Upright && Math.Cos(rotation) < -1E-9;
+                    var key = new LinetypeLayoutKey(mark, rotation, flipped);
+
+                    if (!laid.TryGetValue(key, out DisplayText2 prototype))
                     {
-                        Position = new GeoPoint3(
-                            spot.X + mark.X * cos - mark.Y * sin,
-                            spot.Y + mark.X * sin + mark.Y * cos,
-                            0.0
-                        ),
-                        TextString = mark.Text,
-                        Height = mark.Height,
-                        Rotation = rotation,
-                        TextStyleName = mark.Style,
-                    };
-                    DrawText(text, frame, list, textStyle, item.Handle, item.Layer);
+                        prototype = LayLinetypeText(mark, rotation, flipped, textStyle, item, frame);
+                        laid[key] = prototype;
+                    }
+
+                    if (prototype == null)
+                    {
+                        continue;
+                    }
+
+                    // A text kept upright is turned half round about its middle: the same place, read the other way.
+                    DisplayItem2 placed = prototype.Moved(
+                        spot.X + mark.X * cos - mark.Y * sin,
+                        spot.Y + mark.X * sin + mark.Y * cos
+                    );
+
+                    if (placed != null)
+                    {
+                        list.Add(placed);
+                    }
                 }
             }
 
             _linetypeTextDone = list.Items.Count;
+        }
+
+        /// <summary>What decides the layout of a text of a pattern on one item: the text, its turn, and whether it is turned over.</summary>
+        private readonly struct LinetypeLayoutKey : IEquatable<LinetypeLayoutKey>
+        {
+            private readonly LinetypeMark _mark;
+            private readonly long _rotation;
+            private readonly bool _flipped;
+
+            public LinetypeLayoutKey(LinetypeMark mark, double rotation, bool flipped)
+            {
+                _mark = mark;
+                _rotation = BitConverter.DoubleToInt64Bits(rotation);
+                _flipped = flipped;
+            }
+
+            public bool Equals(LinetypeLayoutKey other) =>
+                ReferenceEquals(_mark, other._mark) && _rotation == other._rotation && _flipped == other._flipped;
+
+            public override bool Equals(object obj) => obj is LinetypeLayoutKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                (RuntimeHelpers.GetHashCode(_mark) * 397) ^ _rotation.GetHashCode() ^ (_flipped ? 1 : 0);
+        }
+
+        /// <summary>
+        /// A text of a pattern laid out at the origin, turned by <paramref name="rotation"/>: or, where it is <paramref name="flipped"/>
+        /// (a text kept upright on a line that runs to the left), turned half round about the middle of its ink, which is its
+        /// place moved by twice the middle's distance from its start along its own axes. Null where it has nothing to draw.
+        /// </summary>
+        private DisplayText2 LayLinetypeText(
+            LinetypeMark mark,
+            double rotation,
+            bool flipped,
+            DisplayStyle style,
+            DisplayItem2 item,
+            Frame frame
+        )
+        {
+            double x = 0.0;
+            double y = 0.0;
+            double turn = rotation;
+
+            if (flipped)
+            {
+                var plain = new DxfDBText
+                {
+                    Position = new GeoPoint3(0.0, 0.0, 0.0),
+                    TextString = mark.Text,
+                    Height = mark.Height,
+                    TextStyleName = mark.Style,
+                };
+                double middleX = InkOf(plain, out _, out double left, out double right)
+                    ? (left + right) / 2.0
+                    : WidthOf(plain) / 2.0;
+                double middleY = InkHeightOf(plain, out double bottom, out double top)
+                    ? (bottom + top) / 2.0
+                    : mark.Height / 2.0;
+                double cos = Math.Cos(rotation);
+                double sin = Math.Sin(rotation);
+                x = 2.0 * (middleX * cos - middleY * sin);
+                y = 2.0 * (middleX * sin + middleY * cos);
+                turn = rotation + Math.PI;
+            }
+
+            var text = new DxfDBText
+            {
+                Position = new GeoPoint3(x, y, 0.0),
+                TextString = mark.Text,
+                Height = mark.Height,
+                Rotation = turn,
+                TextStyleName = mark.Style,
+            };
+            var scratch = new DisplayList2();
+            DrawText(text, frame, scratch, style, item.Handle, item.Layer);
+            return scratch.Items.Count == 1 ? scratch.Items[0] as DisplayText2 : null;
         }
 
         /// <summary>A place a text is set at: a point of the line and the direction the line runs there.</summary>
