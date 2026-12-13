@@ -811,11 +811,12 @@ PASTEORIG refuse it.
 Objects copied in AutoCAD (Ctrl+C, COPYCLIP, or Ctrl+Shift+C, COPYBASE) are pasted here by PASTECLIP (Ctrl+V), PASTEBLOCK (Ctrl+Shift+V)
 and PASTEORIG, as AutoCAD pastes them between two of its own windows. AutoCAD puts no objects on the Windows clipboard: it writes
 them with WBLOCK to a temporary drawing (`A$C1B2C3D4E.DWG` in the temp folder) and puts a record that names the file under a format
-called `AutoCAD.r` and the number of its release (any number is accepted, and the newest `AutoCAD.r` format on the clipboard is
-read). The window reads the record (the file's name, the drawing copied from, and the insertion point, which is the lower left
-corner of the objects' extents after Ctrl+C and the point picked after Ctrl+Shift+C) and the drawing: PASTECLIP asks `Specify
-insertion point` and puts the objects there, each keeping its offset from the AutoCAD insertion point (a line from (100, 200) to
-(300, 200) copied by its lower left corner and pasted at (1000, 500) runs from (1000, 500) to (1200, 500)); PASTEBLOCK makes one
+called `AutoCAD.r` and a number (`AutoCAD.r22` from AutoCAD 2021; any number is accepted, and the newest `AutoCAD.r` format on the
+clipboard is read). The window reads the record (the file's name, the drawing copied from, and the base point: the point picked
+after Ctrl+Shift+C, and after Ctrl+C a point AutoCAD chooses itself, which need not be a corner of the objects) and the drawing:
+PASTECLIP asks `Specify insertion point` and puts the objects there, each keeping its offset from that base point as AutoCAD
+pastes them (a line from (100, 200) to (300, 200) copied with Ctrl+Shift+C by the base point (100, 200) and pasted at
+(1000, 500) runs from (1000, 500) to (1200, 500)); PASTEBLOCK makes one
 block named `A$C` and eight hexadecimal digits and inserts it there; PASTEORIG puts the objects where they were in AutoCAD. Layers,
 linetypes, text and dimension styles and blocks come along, those of the drawing keeping their own where the name exists, and the
 objects are scaled by the temporary drawing's INSUNITS as objects copied here are. Where the clipboard holds objects copied here

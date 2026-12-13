@@ -23,8 +23,9 @@ namespace OpenCAD2D
     /// characters, <c>R15</c>) at 1040, flags at 1048, the insertion point (3 doubles) at 1056 and a bounding rectangle at 1080.
     /// What follows, a view pointer, a thread number and data AutoCAD adds, is 4 or 8 bytes wider by the program's pointer, and
     /// is not read: the fields this reads lie before it, at the same place in the record of a 32-bit and a 64-bit AutoCAD.
-    /// The insertion point is the base point of the copy: the lower left corner of the objects' extents for COPYCLIP, the point
-    /// picked for COPYBASE.
+    /// The insertion point is the base point of the copy, the same as the temporary drawing's INSBASE: the point picked for
+    /// COPYBASE, and for COPYCLIP a point AutoCAD chooses itself, which need not be a corner of the objects (AutoCAD 2021
+    /// wrote (-5.00136, -4.10124) for a line from (100, 200) in a blank drawing). AutoCAD 2021 writes the format AutoCAD.r22.
     /// </remarks>
     internal sealed class CadAutoCadClipboard
     {
