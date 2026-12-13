@@ -197,39 +197,81 @@ namespace OpenCAD2D.UnitTest
             Assert.True(dropped);
         }
 
-        [Fact]
-        public async Task Writers_and_a_poller_on_other_threads_see_every_event_once_and_in_order()
+        private sealed class Polled
         {
-            const int writers = 4;
-            const int each = 5000;
-            var log = new CadEventLog(64);
-            var seen = new List<long>();
-            bool anyDropped = false;
+            public readonly List<long> Seen = new List<long>();
+            public readonly List<string> Faults = new List<string>();
+            public int Drops;
+            public long Last;
+        }
+
+        // Writers add events of two kinds while a poller reads in pages of the given size, holding the next of each answer. Every page
+        // is checked as it comes: after the number asked from, in order, of the kinds asked for, and with no gap unless dropped is true.
+        private static async Task<Polled> PollWhileWriting(
+            int capacity,
+            int writers,
+            int each,
+            int page,
+            ISet<string> kinds
+        )
+        {
+            var log = new CadEventLog(capacity);
+            var polled = new Polled();
             using (var done = new CancellationTokenSource())
             {
                 Task poller = Task.Run(() =>
                 {
                     long since = 0;
 
-                    while (!done.IsCancellationRequested)
+                    while (true)
                     {
-                        IReadOnlyList<CadLoggedEvent> page = log.Read(since, 16, null, out bool dropped, out long next);
+                        bool finished = done.IsCancellationRequested;
+                        IReadOnlyList<CadLoggedEvent> events = log.Read(
+                            since,
+                            page,
+                            kinds,
+                            out bool dropped,
+                            out long next
+                        );
+                        long previous = since;
+                        polled.Drops += dropped ? 1 : 0;
 
-                        foreach (CadLoggedEvent e in page)
+                        for (int i = 0; i < events.Count; i++)
                         {
-                            seen.Add(e.Sequence);
+                            CadLoggedEvent e = events[i];
+
+                            if (e.Sequence <= previous)
+                            {
+                                polled.Faults.Add("event " + e.Sequence + " is not after " + previous);
+                            }
+
+                            if (kinds != null && !kinds.Contains(e.Kind))
+                            {
+                                polled.Faults.Add("event " + e.Sequence + " is of the kind " + e.Kind);
+                            }
+
+                            if (kinds == null && (!dropped || i > 0) && e.Sequence != previous + 1)
+                            {
+                                polled.Faults.Add(
+                                    "gap from " + previous + " to " + e.Sequence + " with dropped " + dropped
+                                );
+                            }
+
+                            polled.Seen.Add(e.Sequence);
+                            previous = e.Sequence;
                         }
 
-                        anyDropped |= dropped;
+                        if (next < since && !dropped)
+                        {
+                            polled.Faults.Add("next went back from " + since + " to " + next);
+                        }
+
                         since = next;
-                    }
 
-                    IReadOnlyList<CadLoggedEvent> rest = log.Read(since, int.MaxValue, null, out bool lost, out _);
-                    anyDropped |= lost;
-
-                    foreach (CadLoggedEvent e in rest)
-                    {
-                        seen.Add(e.Sequence);
+                        if (finished && events.Count == 0 && since == log.Last)
+                        {
+                            break;
+                        }
                     }
                 });
                 Task[] tasks = Enumerable
@@ -239,7 +281,7 @@ namespace OpenCAD2D.UnitTest
                         {
                             for (int i = 0; i < each; i++)
                             {
-                                log.Add(Event());
+                                log.Add(Event(i % 3 == 0 ? "objectAppended" : "commandEnded"));
                             }
                         })
                     )
@@ -249,15 +291,56 @@ namespace OpenCAD2D.UnitTest
                 await poller;
             }
 
-            Assert.Equal(writers * each, log.Last);
-            Assert.Equal(seen.OrderBy(s => s).ToArray(), seen.ToArray());
-            Assert.Equal(seen.Count, seen.Distinct().Count());
+            polled.Last = log.Last;
+            return polled;
+        }
 
-            // Nothing was skipped unless the ring was said to have gone round.
-            if (!anyDropped)
-            {
-                Assert.Equal(Enumerable.Range(1, writers * each).Select(i => (long)i).ToArray(), seen.ToArray());
-            }
+        [Fact]
+        public async Task A_poller_on_a_small_ring_sees_events_in_order_and_a_gap_only_where_dropped_is_true()
+        {
+            Polled polled = await PollWhileWriting(64, 4, 5000, 16, null);
+
+            Assert.Equal(20000, polled.Last);
+            Assert.Empty(polled.Faults);
+            Assert.Equal(polled.Seen.OrderBy(n => n).ToArray(), polled.Seen.ToArray());
+            Assert.Equal(polled.Seen.Count, polled.Seen.Distinct().Count());
+            Assert.Equal(polled.Last, polled.Seen.Last());
+        }
+
+        [Fact]
+        public async Task A_poller_on_a_ring_that_never_goes_round_is_never_told_dropped_and_misses_nothing()
+        {
+            Polled polled = await PollWhileWriting(20000, 4, 5000, 16, null);
+
+            Assert.Empty(polled.Faults);
+            Assert.Equal(0, polled.Drops);
+            Assert.Equal(Enumerable.Range(1, 20000).Select(n => (long)n).ToArray(), polled.Seen.ToArray());
+        }
+
+        [Fact]
+        public async Task A_poller_that_asks_for_one_event_at_a_time_reads_them_all_once()
+        {
+            Polled polled = await PollWhileWriting(10000, 3, 2000, 1, null);
+
+            Assert.Empty(polled.Faults);
+            Assert.Equal(0, polled.Drops);
+            Assert.Equal(Enumerable.Range(1, 6000).Select(n => (long)n).ToArray(), polled.Seen.ToArray());
+        }
+
+        [Fact]
+        public async Task A_poller_that_asks_for_a_kind_reads_every_event_of_it_once_whatever_the_page()
+        {
+            var kinds = new HashSet<string> { "objectAppended" };
+
+            Polled one = await PollWhileWriting(10000, 3, 2000, 1, kinds);
+            Polled many = await PollWhileWriting(10000, 3, 2000, 40, kinds);
+
+            Assert.Empty(one.Faults);
+            Assert.Empty(many.Faults);
+            Assert.Equal(3 * 667, one.Seen.Count);
+            Assert.Equal(one.Seen.Count, one.Seen.Distinct().Count());
+            Assert.Equal(3 * 667, many.Seen.Count);
+            Assert.Equal(many.Seen.Count, many.Seen.Distinct().Count());
         }
     }
 }

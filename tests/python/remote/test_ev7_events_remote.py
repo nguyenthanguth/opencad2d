@@ -23,6 +23,7 @@ def test_the_first_call_starts_the_log_and_a_line_typed_afterwards_is_read_in_or
     assert seen.Events[0].Command == "LINE"
     assert seen.Events[1].Entity == "LINE" and seen.Events[1].Handle and seen.Events[1].Table is None
     assert seen.Events[1].Document == drawing.name
+    assert all(e.Path == "" for e in seen.Events)  # a new drawing has no file yet
     assert seen.Next == 3 and not seen.Dropped
     assert list(cad.events(seen.Next).Events) == []
 

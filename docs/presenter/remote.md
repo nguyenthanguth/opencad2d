@@ -786,19 +786,19 @@ left out) and, where `kinds` is given, only those kinds; it returns a [`CadRemot
 the `Events`, `Next`, the number to give as `since` the next time (that of the last event given where `max` cut the answer, otherwise
 the last the app has logged, so that events of kinds not asked for are not read twice), and `Dropped`, true where events after `since`
 are gone because the ring went round while the program was away, or where `since` is past the last event (the app was started again);
-the events given then begin at the oldest the app still has. A program that polls at least often enough to see fewer than 10 000
+the events given then begin at the oldest the app still has. A program that polls the same app for a long time can also keep the process id the `hello` answer gave (`app.Running.ProcessId`) and compare it when a call fails and it connects again: another process id is an app that was started again, whose numbers began at 1. A program that polls at least often enough to see fewer than 10 000
 events between two calls loses none.
 
 Each [`CadRemoteEvent`](xref:OpenCAD2D.Remote.CadRemoteEvent) has its `Sequence`, `Kind`, the `Document` (the drawing's title, as
-`A-101.dwg`; empty for the one event that belongs to the app) and the `Time` (UTC), and the words of its kind; the others are null:
+`A-101.dwg`; empty for the one event that belongs to the app), its `Path` (the full path of its file as the `documents` request gives it, empty where it has none yet, so that two drawings of one name in different folders are told apart) and the `Time` (UTC), and the words of its kind; the others are null:
 
 | Kind | Words | Raised as |
 |---|---|---|
 | `commandWillStart`, `commandEnded`, `commandCancelled`, `commandFailed`, `unknownCommand` | `Command`, in capitals | [`CadCommandSession`](xref:OpenCAD2D.CadCommandSession) `CommandWillStart` and the others |
 | `lispWillStart`, `lispEnded`, `lispCancelled` | `Text`, the first line of the form for the first, cut at 200 characters | `LispWillStart`, `LispEnded`, `LispCancelled` |
 | `systemVariableChanged` | `Variable` | `SystemVariableChanged`, after the value is written |
-| `objectAppended`, `objectModified`, `objectErased` | `Handle`, `Cause` (`edit`, `undo`, `redo`, `rollback`), `Entity` (the DXF name, `LINE`) or, for a record of a table, `Table` and `Name` (`LAYER`, `WALLS`), `Block` for an entity inside a block definition, and for `objectErased` `Erased` (true erased, false brought back by U) | [`CadDocument.ObjectAppended`](xref:OpenCAD2D.CadDocument.ObjectAppended) and the others, once for each object a step touched |
-| `beginSave`, `saveComplete`, `abortSave` | `File`, the full path, for the first two | `CadDocument.BeginSave`, `SaveComplete`, `AbortSave` |
+| `objectAppended`, `objectModified`, `objectErased` | `Handle`, `Cause` (`edit`, `undo`, `redo`, `rollback`), `Entity` (the DXF name, `LINE`; null where the entity is no longer there to read: an erase by U, an entity taken out of a block definition) or, for a record of a table, `Table` and `Name` (`LAYER`, `WALLS`), `Block` for an entity inside a block definition, and for `objectErased` `Erased` (true erased, false brought back by U) | [`CadDocument.ObjectAppended`](xref:OpenCAD2D.CadDocument.ObjectAppended) and the others, once for each object a step touched |
+| `beginSave`, `saveComplete`, `abortSave` | `File`, the full path, for the first two (the `Path` of the drawing is its file once saved) | `CadDocument.BeginSave`, `SaveComplete`, `AbortSave` |
 | `documentCreated`, `documentToBeActivated`, `documentActivated`, `documentToBeDeactivated`, `documentToBeDestroyed`, `documentDestroyed` | `Document`; `File` for the last | [`CadDocuments`](xref:OpenCAD2D.CadDocuments) events of the window |
 | `beginQuit` | none; `Document` is empty | `CadDocuments.BeginQuit` (the log never vetoes it) |
 
@@ -809,10 +809,10 @@ are told for what a step touched, as the plugins hear them ([object events](plug
 
 The app pays nothing for events until a program asks: the log, and the listening to every drawing's command line and objects, start
 at the first `events` request and stay on for as long as the app runs, and a drawing opened later is listened to from its first
-command. While it listens, each event costs the app one small record in the ring (0.08 microseconds to take it in), and a drawing keeps a copy of its tables to work out what a step touched, as it does while a
-plugin hears the object events. Measured on .NET Framework 4.8: 200 `LINE` commands typed one after the other took 26 to 31 ms with no program listening and 44 to 48 ms
-with one (0.14 ms a command, 0.23 ms), one edit appending 3 000 lines 21 ms and 28 ms, 300 edits of one line each 40 to 46 ms and 43 to 48 ms, and a thousand requests
-and answers 56 to 62 ms, listening or not. `GetEvents` is answered without waiting for the app's other requests, a dialog or a pick, and
+command. While it listens, taking an event into the ring costs 0.1 to 0.14 microseconds, and a drawing keeps a copy of its tables to work out what a step touched, as it does while a
+plugin hears the object events. Measured on .NET Framework 4.8, with no program listening and then with one: a command costs about 0.09 ms more (200 `LINE` commands typed one after the other took 26 to 31 ms and 44 to 48 ms, 0.14 ms a command
+and 0.23 ms), one edit appending 3 000 lines 21 ms and 28 ms (about 2.7 microseconds an object event), 300 edits of one line each 40 to 46 ms and 43 to 48 ms (no difference beyond the noise), and a thousand requests
+and answers 56 to 62 ms either way. `GetEvents` is answered without waiting for the app's other requests, a dialog or a pick, and
 never changes a drawing. The channel of the tools (a Python tool's) reads the same ring as the app's own, so a tool sees
 what the user did. An app of an older version answers "does not know the request" and lacks `events` in `Features`. A kind the app
 does not log is refused with the list of kinds. The protocol stays at version 1.

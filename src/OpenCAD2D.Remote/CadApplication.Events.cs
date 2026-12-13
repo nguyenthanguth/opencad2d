@@ -58,6 +58,7 @@ namespace OpenCAD2D.Remote
                             row.GetLong("seq"),
                             row.GetString("kind") ?? string.Empty,
                             row.GetString("document") ?? string.Empty,
+                            row.GetString("path") ?? string.Empty,
                             Stamp(row.GetString("time")),
                             row.GetString("command"),
                             row.GetString("variable"),

@@ -209,24 +209,31 @@ namespace OpenCAD2D.Mcp
         /// <summary>Gets or sets its number in the app's log.</summary>
         public long Seq { get; set; }
 
+        /// <summary>Gets or sets what happened, as <c>commandWillStart</c> or <c>objectAppended</c>.</summary>
         public string Kind { get; set; }
 
         /// <summary>Gets or sets the title of the drawing it happened in; empty for <c>beginQuit</c>.</summary>
         public string Document { get; set; }
 
+        /// <summary>Gets or sets the full path of the drawing's file; empty where the drawing has no file yet and for <c>beginQuit</c>.</summary>
+        public string Path { get; set; }
+
         /// <summary>Gets or sets the time the app logged it, UTC, as <c>2026-12-14T08:30:00.125Z</c>.</summary>
         public string Time { get; set; }
 
+        /// <summary>Gets or sets the command's name in capitals, for the command events.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string Command { get; set; }
 
+        /// <summary>Gets or sets the name of the system variable, for <c>systemVariableChanged</c>.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string Variable { get; set; }
 
+        /// <summary>Gets or sets the handle of the object, for the object events.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string Handle { get; set; }
 
-        /// <summary>Gets or sets the DXF name of the entity, as <c>LINE</c>.</summary>
+        /// <summary>Gets or sets the DXF name of the entity, as <c>LINE</c>; left out for a table record and where the entity is no longer there to read (an erase by U, an entity taken out of a block definition).</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string Entity { get; set; }
 
@@ -250,6 +257,7 @@ namespace OpenCAD2D.Mcp
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public bool? Erased { get; set; }
 
+        /// <summary>Gets or sets the file's full path, for the save events and <c>documentDestroyed</c>.</summary>
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string File { get; set; }
 
@@ -266,6 +274,7 @@ namespace OpenCAD2D.Mcp
                 Seq = entry.Sequence,
                 Kind = entry.Kind,
                 Document = entry.Document,
+                Path = entry.Path,
                 Time = entry.Time.ToString(
                     "yyyy-MM-dd'T'HH:mm:ss.fff'Z'",
                     System.Globalization.CultureInfo.InvariantCulture

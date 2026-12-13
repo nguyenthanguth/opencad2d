@@ -95,6 +95,7 @@ namespace OpenCAD2D
                 .Set("seq", entry.Sequence)
                 .Set("kind", entry.Kind)
                 .Set("document", entry.Document ?? string.Empty)
+                .Set("path", entry.Path ?? string.Empty)
                 .Set("time", entry.Time.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));
 
             SetIfAny(row, "command", entry.Command);

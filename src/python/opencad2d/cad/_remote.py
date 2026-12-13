@@ -802,7 +802,7 @@ class App:
 
     def events(self, since: int = 0, max_events: int = 1000, kinds: list[str] | None = None) -> Any:
         """The events the app logged after the one numbered ``since``, as a ``CadRemoteEvents``: its ``Events`` (each a
-        ``CadRemoteEvent`` with ``Sequence``, ``Kind``, ``Document``, ``Time`` and the words of its kind, ``Command``,
+        ``CadRemoteEvent`` with ``Sequence``, ``Kind``, ``Document``, ``Path``, ``Time`` and the words of its kind, ``Command``,
         ``Variable``, ``Handle``, ``Entity``, ``Table``, ``Name``, ``Block``, ``Cause``, ``Erased``, ``File`` and ``Text``,
         the ones that do not belong to the kind being ``None``), its ``Next``, the number to give as ``since`` next time, and
         ``Dropped``, true where the app's ring of the last 10000 events went round and some after ``since`` were lost.

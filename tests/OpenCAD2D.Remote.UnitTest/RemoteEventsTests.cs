@@ -78,6 +78,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Null(read.Events[1].Table);
                 Assert.Equal("LINE", read.Events[2].Command);
                 Assert.All(read.Events, e => Assert.Equal("A-101.dxf", e.Document));
+                Assert.All(read.Events, e => Assert.Equal(string.Empty, e.Path));
                 Assert.Equal(
                     Enumerable.Range((int)start + 1, 3).Select(i => (long)i).ToArray(),
                     read.Events.Select(e => e.Sequence).ToArray()
@@ -384,6 +385,7 @@ namespace OpenCAD2D.Remote.UnitTest
                     );
                     Assert.Equal("A-101.dxf", read.Events[0].Document);
                     Assert.Equal(string.Empty, read.Events[3].Document);
+                    Assert.Equal(string.Empty, read.Events[3].Path);
                     Assert.Equal("A-101.dxf", read.Events[5].Document);
                     Assert.Equal("A-101.dxf", read.Events[5].File);
                 }
@@ -417,6 +419,113 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
+        private static CadRemoteEvents Typed(Harness harness, string text, params string[] kinds)
+        {
+            var host = new TestHost();
+            host.Add(Blank("A-101.dxf"));
+            harness.Serve(host);
+            CadApplication app = harness.Connect();
+            app.GetEvents();
+            app.Documents.Single().SendCommand(text);
+            return app.GetEvents(0, 1000, kinds);
+        }
+
+        [Fact]
+        public void ALayerMade_IsLoggedAsATableRecord_WithItsTableAndName_AndNoEntity()
+        {
+            using (var harness = new Harness())
+            {
+                CadRemoteEvents read = Typed(harness, "-LAYER\nM\nWALLS\n\n", "objectAppended");
+
+                CadRemoteEvent layer = Assert.Single(read.Events);
+                Assert.Equal("LAYER", layer.Table);
+                Assert.Equal("WALLS", layer.Name);
+                Assert.Null(layer.Entity);
+                Assert.Null(layer.Block);
+                Assert.False(string.IsNullOrEmpty(layer.Handle));
+                Assert.Equal("edit", layer.Cause);
+            }
+        }
+
+        [Fact]
+        public void ABlockMade_IsLoggedWithItsRecord_AndEachEntityInsideItNamesItsBlock()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                host.Add(Blank("A-101.dxf"));
+                harness.Serve(host);
+                CadApplication app = harness.Connect();
+                CadRemoteDocument drawing = app.Documents.Single();
+                drawing.SendCommand("LINE 0,0 100,0\n\n");
+                app.GetEvents();
+
+                drawing.SendCommand("-BLOCK\nB1\n0,0\nALL\n\n");
+                CadRemoteEvents read = app.GetEvents(0, 1000, new[] { "objectAppended", "objectErased" });
+
+                CadRemoteEvent record = Assert.Single(read.Events, e => e.Table == "BLOCK_RECORD");
+                Assert.Equal("B1", record.Name);
+                Assert.Null(record.Entity);
+                CadRemoteEvent inside = Assert.Single(read.Events, e => e.Block != null);
+                Assert.Equal("B1", inside.Block);
+                Assert.Equal("objectAppended", inside.Kind);
+                Assert.Equal("LINE", inside.Entity);
+                Assert.Null(inside.Table);
+                Assert.Null(inside.Name);
+            }
+        }
+
+        [Fact]
+        public void ALineOfAutoLisp_IsLoggedWithItsFirstLine_CutAtTwoHundredCharactersWithNoPairOfSurrogatesSplit()
+        {
+            using (var harness = new Harness())
+            {
+                string longLine = "(setq s \"" + new string('a', 300) + "\")";
+                string pairAt199 = "(setq s \"" + new string('b', 190) + "\U0001F600" + new string('c', 50) + "\")";
+
+                CadRemoteEvents read = Typed(
+                    harness,
+                    "(setq n 1)\n" + longLine + "\n" + pairAt199 + "\n",
+                    "lispWillStart"
+                );
+
+                Assert.Equal(3, read.Events.Count);
+                Assert.Equal("(setq n 1)", read.Events[0].Text);
+                Assert.Equal(200, read.Events[1].Text.Length);
+                Assert.Equal(longLine.Substring(0, 200), read.Events[1].Text);
+                Assert.Equal(199, read.Events[2].Text.Length);
+                Assert.Equal(pairAt199.Substring(0, 199), read.Events[2].Text);
+                Assert.False(char.IsHighSurrogate(read.Events[2].Text[198]));
+                Assert.Null(read.Events[0].Command);
+            }
+        }
+
+        [Fact]
+        public void AnObjectErasedByU_IsLoggedErasedWithTheCauseUndo_AndNoEntityToRead()
+        {
+            using (var harness = new Harness())
+            {
+                var host = new TestHost();
+                CadDocument document = host.Add(Blank("A-101.dxf"));
+                harness.Serve(host);
+                CadApplication app = harness.Connect();
+                CadRemoteDocument drawing = app.Documents.Single();
+                app.GetEvents();
+                drawing.SendCommand("LINE 0,0 100,0\n\n");
+                string handle = Handle(document);
+
+                drawing.Undo();
+                CadRemoteEvents read = app.GetEvents(0, 1000, new[] { "objectErased" });
+
+                CadRemoteEvent erased = Assert.Single(read.Events);
+                Assert.Equal(handle, erased.Handle);
+                Assert.True(erased.Erased);
+                Assert.Equal("undo", erased.Cause);
+                Assert.Null(erased.Entity);
+                Assert.Null(erased.Table);
+            }
+        }
+
         [Fact]
         public void ASaveIsLoggedWithTheFilesFullPath()
         {
@@ -435,6 +544,10 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 Assert.Equal(new[] { "beginSave", "saveComplete" }, read.Events.Select(e => e.Kind).ToArray());
                 Assert.All(read.Events, e => Assert.Equal(path, e.File));
+
+                // The drawing has a file now: its events carry the path, as the documents request gives it.
+                Assert.Equal(path, read.Events[1].Path);
+                Assert.Equal("saved.dxf", read.Events[1].Document);
             }
         }
     }

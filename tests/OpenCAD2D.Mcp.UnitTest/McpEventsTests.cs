@@ -43,6 +43,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal("LINE", (string)read["events"][0]["command"]);
             Assert.Equal("LINE", (string)appended["entity"]);
             Assert.Equal("plate.dxf", (string)appended["document"]);
+            Assert.Equal(System.IO.Path.GetFullPath(path), System.IO.Path.GetFullPath((string)appended["path"]));
             Assert.Equal("edit", (string)appended["cause"]);
             Assert.NotNull(appended["handle"]);
             Assert.Null(appended["table"]);

@@ -186,7 +186,12 @@ namespace OpenCAD2D
 
         private void Add(string kind, CadDocument document, Action<CadLoggedEvent> fill = null)
         {
-            var entry = new CadLoggedEvent { Kind = kind, Document = document?.Title ?? string.Empty };
+            var entry = new CadLoggedEvent
+            {
+                Kind = kind,
+                Document = document?.Title ?? string.Empty,
+                Path = document != null && document.HasFile ? RootedPath(document.FileName) : string.Empty,
+            };
             fill?.Invoke(entry);
             Log.Add(entry);
         }
@@ -256,15 +261,44 @@ namespace OpenCAD2D
                     {
                         Kind = CadEventKinds.DocumentDestroyed,
                         Document = CadDocument.TitleOf(e.FileName),
+                        Path = RootedPath(e.FileName),
                         File = e.FileName,
                     }
                 );
             documents.BeginQuit += (s, e) => Add(CadEventKinds.BeginQuit, null);
         }
 
-        private static string Cut(string line) =>
-            line != null && line.Length > CadEventLog.MostTextLength
-                ? line.Substring(0, CadEventLog.MostTextLength)
-                : line;
+        /// <summary>The file name where it is a full path, otherwise empty, as <c>documents</c> gives a drawing's path.</summary>
+        private static string RootedPath(string fileName)
+        {
+            try
+            {
+                return !string.IsNullOrEmpty(fileName) && System.IO.Path.IsPathRooted(fileName)
+                    ? fileName
+                    : string.Empty;
+            }
+            catch (ArgumentException)
+            {
+                return string.Empty;
+            }
+        }
+
+        /// <summary>The line cut at <see cref="CadEventLog.MostTextLength"/> characters, a pair of surrogates not split.</summary>
+        private static string Cut(string line)
+        {
+            if (line == null || line.Length <= CadEventLog.MostTextLength)
+            {
+                return line;
+            }
+
+            int length = CadEventLog.MostTextLength;
+
+            if (char.IsHighSurrogate(line[length - 1]))
+            {
+                length--;
+            }
+
+            return line.Substring(0, length);
+        }
     }
 }

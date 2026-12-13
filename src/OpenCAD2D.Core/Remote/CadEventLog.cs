@@ -23,6 +23,9 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the title of the drawing it happened in (<c>A-101.dwg</c>); empty where it belongs to the app (<c>beginQuit</c>).</summary>
         public string Document { get; set; }
 
+        /// <summary>Gets or sets the drawing's file, as the <c>documents</c> request gives it: the full path where it has one, otherwise empty (as <see cref="Document"/>, empty for <c>beginQuit</c>).</summary>
+        public string Path { get; set; }
+
         /// <summary>Gets or sets the command's name, in capitals; for the command events.</summary>
         public string Command { get; set; }
 
@@ -32,7 +35,10 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the handle of the object; for the object events.</summary>
         public string Handle { get; set; }
 
-        /// <summary>Gets or sets the DXF name of the entity (<c>LINE</c>); for an object event about an entity of a space or of a block definition.</summary>
+        /// <summary>
+        /// Gets or sets the DXF name of the entity (<c>LINE</c>); for an object event about an entity of a space or of a block definition,
+        /// and null where the entity is no longer there to read (an erase by U, an entity taken out of a block definition) or for a table record.
+        /// </summary>
         public string Entity { get; set; }
 
         /// <summary>Gets or sets the table a record belongs to (<c>LAYER</c>); for an object event about a table record.</summary>

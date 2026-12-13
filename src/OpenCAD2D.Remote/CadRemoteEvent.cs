@@ -25,6 +25,7 @@ namespace OpenCAD2D.Remote
             long sequence,
             string kind,
             string document,
+            string path,
             DateTime time,
             string command,
             string variable,
@@ -42,6 +43,7 @@ namespace OpenCAD2D.Remote
             Sequence = sequence;
             Kind = kind;
             Document = document;
+            Path = path;
             Time = time;
             Command = command;
             Variable = variable;
@@ -65,6 +67,9 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets the title of the drawing it happened in, as <c>A-101.dwg</c>; empty for <c>beginQuit</c>, which belongs to the app.</summary>
         public string Document { get; }
 
+        /// <summary>Gets the full path of the drawing's file as the <c>documents</c> request gives it; empty where the drawing has no file yet, and for <c>beginQuit</c>. It tells two drawings of one name in different folders apart.</summary>
+        public string Path { get; }
+
         /// <summary>Gets the time the app logged it, in UTC.</summary>
         public DateTime Time { get; }
 
@@ -77,7 +82,7 @@ namespace OpenCAD2D.Remote
         /// <summary>Gets the handle of the object; for the object events, otherwise null.</summary>
         public string Handle { get; }
 
-        /// <summary>Gets the DXF name of the entity, as <c>LINE</c>; for an object event about an entity, null for a table record.</summary>
+        /// <summary>Gets the DXF name of the entity, as <c>LINE</c>; for an object event about an entity. Null for a table record, and where the entity is no longer there to read: an <c>objectErased</c> by U, an entity taken out of a block definition.</summary>
         public string Entity { get; }
 
         /// <summary>Gets the table a record belongs to, as <c>LAYER</c>; for an object event about a table record, otherwise null.</summary>
