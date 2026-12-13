@@ -263,7 +263,14 @@ namespace OpenCAD2D.Wpf
                     Toggle("Beep on error in user input", () => s.BeepOnError, v => s.BeepOnError = v),
                     GreyToggle("Allow long symbol names", true).InTheDrawing()
                 ),
-                Group("Help", GreyToggle("Access online content when available", false)),
+                Group(
+                    "Help",
+                    Toggle(
+                        "Access online content when available",
+                        () => s.AccessOnlineContent,
+                        v => s.AccessOnlineContent = v
+                    )
+                ),
                 Group("InfoCenter", Buttons("Balloon notifications", Button("Balloon Notifications...", null))),
                 Group("Security", Buttons("Security", Button("Security Options...", SecurityOptionsCommand))),
                 Group(
