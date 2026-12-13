@@ -13,7 +13,7 @@ namespace OpenCAD2D.Wpf
     /// The Windows clipboard as the presenter's (<see cref="ICadClipboard"/>): objects go under the private format
     /// <see cref="CadClipboardData.Format"/>, so that any copy of the app reads them, and their words as Unicode text, which
     /// every other app reads; text another app put there comes back as text, and a picture as the bytes of a PNG; the objects AutoCAD
-    /// copied come back as the bytes of its own format (<c>AutoCAD.r22</c> and the like), which PASTECLIP reads. Windows may hold the clipboard for a moment for
+    /// copied come back as the bytes of its own format (<c>AutoCAD.r</c> and the number of its release), which PASTECLIP reads. Windows may hold the clipboard for a moment for
     /// another app: each call tries a few times before it gives up (5 tries 20 ms apart, under a quarter of a second), and a
     /// read that gives up is logged and reads as empty, a write that gives up is logged and refused, never thrown as a COMException.
     /// A program that watches the clipboard asks the app that set it for the text, and the app answers only while its
@@ -134,14 +134,16 @@ namespace OpenCAD2D.Wpf
                     }
                 }
 
-                // A picture another app copied, taken as a PNG, which PASTECLIP pastes where there are no objects and no text.
-                if (read == null || (!read.HasObjects && read.Text == null && read.AutoCad == null))
+                // A picture another app copied, taken as a PNG, which PASTECLIP pastes where there are no objects and no text; it is
+                // read beside AutoCAD's objects too, as AutoCAD's Paste Special offers it, and PASTECLIP falls back on it where
+                // AutoCAD's temporary drawing is gone.
+                if (read == null || (!read.HasObjects && (read.Text == null || read.AutoCad != null)))
                 {
                     byte[] picture = PictureOf(held);
 
                     if (picture != null)
                     {
-                        read = new CadClipboardData(null, null, picture: picture);
+                        read = new CadClipboardData(null, read?.Text, picture: picture, autoCad: read?.AutoCad);
                     }
                 }
             });
@@ -178,35 +180,67 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// The bytes of the format AutoCAD put on the clipboard (<c>AutoCAD.r</c> and a release number, the newest of them that
         /// gives any); null where the clipboard holds none. They are only fetched here: <see cref="CadAutoCadClipboard"/> reads them.
+        /// A format Windows cannot give is logged and passed over for the next one, never emptying the rest of the clipboard's read.
         /// </summary>
         private static byte[] AutoCadBytesOf(IDataObject held)
         {
-            foreach (string name in CadAutoCadClipboard.FormatsNewestFirst(held.GetFormats(false)))
+            string[] names;
+
+            try
             {
-                object data = held.GetData(name, false);
+                names = held.GetFormats(false);
+            }
+            catch (Exception exception) when (IsUnreadable(exception))
+            {
+                GeometryHelperLog.Debug(
+                    "CadWindowsClipboard: the formats on the clipboard could not be listed (" + exception.Message + ")."
+                );
+                return null;
+            }
 
-                if (data is byte[] bytes)
+            foreach (string name in CadAutoCadClipboard.FormatsNewestFirst(names))
+            {
+                try
                 {
-                    return bytes;
-                }
+                    object data = held.GetData(name, false);
 
-                if (data is MemoryStream memory)
-                {
-                    return memory.ToArray();
-                }
-
-                if (data is Stream stream)
-                {
-                    using (var copy = new MemoryStream())
+                    if (data is byte[] bytes)
                     {
-                        stream.CopyTo(copy);
-                        return copy.ToArray();
+                        return bytes;
                     }
+
+                    if (data is MemoryStream memory)
+                    {
+                        return memory.ToArray();
+                    }
+
+                    if (data is Stream stream)
+                    {
+                        using (var copy = new MemoryStream())
+                        {
+                            stream.CopyTo(copy);
+                            return copy.ToArray();
+                        }
+                    }
+                }
+                catch (Exception exception) when (IsUnreadable(exception))
+                {
+                    GeometryHelperLog.Debug(
+                        "CadWindowsClipboard: the format " + name + " could not be read (" + exception.Message + ")."
+                    );
                 }
             }
 
             return null;
         }
+
+        /// <summary>Whether an exception is one Windows or the data raises for a format it cannot give, as <see cref="PictureOf"/> passes over.</summary>
+        private static bool IsUnreadable(Exception exception) =>
+            exception is COMException
+            || exception is ArgumentException
+            || exception is NotSupportedException
+            || exception is InvalidOperationException
+            || exception is IOException;
 
         /// <summary>The bitmap the clipboard holds written as a PNG, with its alpha; null where it holds none or Windows cannot give it.</summary>
         private static byte[] PictureOf(IDataObject held)

@@ -12,8 +12,8 @@ namespace OpenCAD2D
     /// <summary>
     /// What AutoCAD puts on the Windows clipboard when objects are copied (COPYCLIP, COPYBASE): not the objects themselves but
     /// a drawing file of them, written the way WBLOCK writes one, to a temporary file such as <c>A$C1B2C3D4E.DWG</c> in the
-    /// user's temp folder, and under a private clipboard format named <c>AutoCAD.r</c> and a number that follows the release
-    /// (<c>AutoCAD.r22</c> is read from AutoCAD 2022) a record that names that file. This reads the record and the drawing, so
+    /// user's temp folder, and under a private clipboard format named <c>AutoCAD.r</c> and the number of the release a record
+    /// that names that file; any number is accepted, the newest on the clipboard first. This reads the record and the drawing, so
     /// that PASTECLIP, PASTEBLOCK and PASTEORIG paste what AutoCAD copied; the other way, objects copied here for AutoCAD, is not
     /// done.
     /// </summary>
@@ -118,13 +118,9 @@ namespace OpenCAD2D
             string tempFile = ReadText(bytes, 0, NameChars);
             string signature = ReadText(bytes, SignatureOffset, SignatureChars);
 
-            // A file on a network share is not followed: a program that puts a name there would have this one reach for it.
-            if (
-                string.IsNullOrEmpty(tempFile)
-                || signature == null
-                || tempFile.StartsWith(@"\\", StringComparison.Ordinal)
-                || !IsRooted(tempFile)
-            )
+            // Only a file on a drive is followed, a mapped one included: a program that puts a network name there (\\srv\share,
+            // //srv/share, \??\UNC\srv\share, \\?\UNC\srv\share) would have this one reach for it.
+            if (string.IsNullOrEmpty(tempFile) || signature == null || !IsOnADrive(tempFile))
             {
                 return null;
             }
@@ -133,7 +129,7 @@ namespace OpenCAD2D
             double y = BitConverter.ToDouble(bytes, InsertOffset + sizeof(double));
             double z = BitConverter.ToDouble(bytes, InsertOffset + 2 * sizeof(double));
 
-            if (!IsFinite(x) || !IsFinite(y) || !IsFinite(z))
+            if (!Guard.IsFinite(x) || !Guard.IsFinite(y) || !Guard.IsFinite(z))
             {
                 return null;
             }
@@ -219,18 +215,33 @@ namespace OpenCAD2D
             return text.Any(char.IsControl) ? null : text;
         }
 
-        private static bool IsRooted(string path)
+        /// <summary>
+        /// Whether a name is a letter, a colon and a separator, and its full path does not begin with two separators: a path
+        /// that reaches a network share in any spelling is not.
+        /// </summary>
+        private static bool IsOnADrive(string path)
         {
+            if (
+                path.Length < 3
+                || !((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z'))
+                || path[1] != ':'
+                || (path[2] != '\\' && path[2] != '/')
+            )
+            {
+                return false;
+            }
+
             try
             {
-                return Path.IsPathRooted(path);
+                string full = Path.GetFullPath(path);
+                return !full.StartsWith(@"\\", StringComparison.Ordinal)
+                    && !full.StartsWith("//", StringComparison.Ordinal);
             }
-            catch (ArgumentException)
+            catch (Exception exception)
+                when (exception is ArgumentException || exception is NotSupportedException || exception is IOException)
             {
                 return false;
             }
         }
-
-        private static bool IsFinite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
     }
 }

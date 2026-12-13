@@ -312,14 +312,26 @@ namespace OpenCAD2D
             }
 
             // Objects copied in AutoCAD come as a record naming its temporary drawing: read, they are pasted like any other objects.
+            // Where the drawing is gone or unreadable, PASTECLIP says so and pastes what else the clipboard holds (its words, else
+            // its picture), as it did before; PASTEBLOCK and PASTEORIG only say so.
             if (!data.HasObjects && data.AutoCad != null)
             {
-                data = CadAutoCadClipboard.ReadObjects(data.AutoCad, out string problem);
+                CadClipboardData objects = CadAutoCadClipboard.ReadObjects(data.AutoCad, out string problem);
 
-                if (data == null)
+                if (objects == null)
                 {
                     c.Write(problem);
-                    yield break;
+
+                    if (mode != PasteMode.Clip || (data.Text == null && data.Picture == null))
+                    {
+                        yield break;
+                    }
+
+                    data = new CadClipboardData(null, data.Text, picture: data.Picture);
+                }
+                else
+                {
+                    data = objects;
                 }
             }
 

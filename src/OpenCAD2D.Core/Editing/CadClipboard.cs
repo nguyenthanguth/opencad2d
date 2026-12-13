@@ -74,7 +74,7 @@ namespace OpenCAD2D
         /// <param name="spaceName">The space copied from, Model or a layout's name; null for none.</param>
         /// <param name="count">How many objects were copied.</param>
         /// <param name="picture">The bytes of a bitmap file or a PNG another app copied; null for none.</param>
-        /// <param name="autoCad">The bytes AutoCAD put under its own clipboard format (<c>AutoCAD.r22</c> and the like); null for none.</param>
+        /// <param name="autoCad">The bytes AutoCAD put under its own clipboard format (<c>AutoCAD.r</c> and the number of its release); null for none.</param>
         /// <exception cref="ArgumentException">Thrown when there is no drawing, no text, no picture and no AutoCAD objects.</exception>
         public CadClipboardData(
             string drawing,

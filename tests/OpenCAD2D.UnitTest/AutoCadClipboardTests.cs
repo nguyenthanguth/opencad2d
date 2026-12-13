@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using GeometryHelper.Dwg;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using SkiaSharp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -171,6 +172,17 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Null(CadAutoCadClipboard.TryParse(Record(@"A$C1.DWG", "", 0, 0)));
             Assert.Null(CadAutoCadClipboard.TryParse(Record(@"\\server\share\A$C1.DWG", "", 0, 0)));
+
+            // Every other spelling of a network name, and the device path of a drive, are refused; a drive letter, either separator, is read.
+            Assert.Null(CadAutoCadClipboard.TryParse(Record("//srv/share/a.dwg", "", 0, 0)));
+            Assert.Null(CadAutoCadClipboard.TryParse(Record(@"/\srv\share\a.dwg", "", 0, 0)));
+            Assert.Null(CadAutoCadClipboard.TryParse(Record(@"\??\UNC\srv\share\a.dwg", "", 0, 0)));
+            Assert.Null(CadAutoCadClipboard.TryParse(Record(@"\\?\C:\x.dwg", "", 0, 0)));
+            Assert.Null(CadAutoCadClipboard.TryParse(Record(@"\\?\UNC\srv\share\a.dwg", "", 0, 0)));
+            Assert.Null(CadAutoCadClipboard.TryParse(Record(@"C:a.dwg", "", 0, 0)));
+            Assert.Null(CadAutoCadClipboard.TryParse(Record(@"1:\a.dwg", "", 0, 0)));
+            Assert.NotNull(CadAutoCadClipboard.TryParse(Record(@"C:/Temp/a.dwg", "", 0, 0)));
+            Assert.NotNull(CadAutoCadClipboard.TryParse(Record(@"Z:\a.dwg", "", 0, 0)));
             Assert.Null(CadAutoCadClipboard.TryParse(Record("C:\\Temp\\A\tB.DWG", "", 0, 0)));
             Assert.Null(CadAutoCadClipboard.TryParse(Record(@"C:\Temp\A$C1.DWG", "", double.NaN, 0)));
             Assert.Null(CadAutoCadClipboard.TryParse(Record(@"C:\Temp\A$C1.DWG", "", 0, double.PositiveInfinity)));
@@ -322,6 +334,112 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Empty(All<DxfLine>(document.ModelSpace));
             Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        /// <summary>A PNG of 40 by 30 pixels, which a frame sizes at 96 dots an inch.</summary>
+        private static byte[] Png()
+        {
+            using (var bitmap = new SKBitmap(new SKImageInfo(40, 30, SKColorType.Rgba8888, SKAlphaType.Unpremul)))
+            {
+                bitmap.Erase(SKColors.Red);
+
+                using (SKData data = bitmap.Encode(SKEncodedImageFormat.Png, 100))
+                {
+                    return data.ToArray();
+                }
+            }
+        }
+
+        private string UnreadableDrawing()
+        {
+            string path = Path.Combine(_folder, "A$CBAD2.DWG");
+            File.WriteAllBytes(path, new byte[] { 0x41, 0x43, 0x31, 0x30, 0x33, 0x32, 1, 2, 3 });
+            return path;
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void PasteClip_WithTheDrawingGone_SaysSoAndPastesTheWordsBesideItAsAnMText(bool unreadable)
+        {
+            string temp = unreadable ? UnreadableDrawing() : Path.Combine(_folder, "A$CGONE.DWG");
+            CadDocument document = Blank();
+            CadCommandSession session = Session(
+                document,
+                new CadClipboardData(null, "NOTE", picture: Png(), autoCad: Record(temp, "", 0, 0))
+            );
+
+            Run(session, "PASTECLIP", P(10, 20));
+
+            Assert.Contains(session.History, l =>
+                l.StartsWith("The drawing AutoCAD copied the objects to", StringComparison.Ordinal)
+            );
+            DxfMText mtext = Assert.Single(All<DxfMText>(document.ModelSpace));
+            Assert.Contains("NOTE", mtext.Contents);
+            Assert.Empty(All<DxfOle2Frame>(document.ModelSpace));
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void PasteClip_WithTheDrawingGoneAndNoWords_SaysSoAndPastesThePictureAsAnOleObject(bool unreadable)
+        {
+            string temp = unreadable ? UnreadableDrawing() : Path.Combine(_folder, "A$CGONE.DWG");
+            CadDocument document = Blank();
+            CadCommandSession session = Session(
+                document,
+                new CadClipboardData(null, null, picture: Png(), autoCad: Record(temp, "", 0, 0))
+            );
+
+            Run(session, "PASTECLIP");
+
+            Assert.Contains(session.History, l =>
+                l.StartsWith("The drawing AutoCAD copied the objects to", StringComparison.Ordinal)
+            );
+            Assert.Single(All<DxfOle2Frame>(document.ModelSpace));
+            Assert.Empty(All<DxfMText>(document.ModelSpace));
+        }
+
+        [Theory]
+        [InlineData("PASTEBLOCK")]
+        [InlineData("PASTEORIG")]
+        public void PasteBlockAndPasteOrig_WithTheDrawingGone_OnlySayIt_EvenWithWordsAndAPictureBesideIt(string command)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(
+                document,
+                new CadClipboardData(
+                    null,
+                    "NOTE",
+                    picture: Png(),
+                    autoCad: Record(Path.Combine(_folder, "A$CGONE.DWG"), "", 0, 0)
+                )
+            );
+
+            Run(session, command, P(1, 1));
+
+            Assert.Contains(session.History, l => l.Contains("is gone: copy the objects in AutoCAD again."));
+            Assert.False(session.IsRunning);
+            Assert.Empty(All<DxfMText>(document.ModelSpace));
+            Assert.Empty(All<DxfOle2Frame>(document.ModelSpace));
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void PasteClip_WithTheDrawingThere_PastesItsObjects_NotTheWordsOrPictureBesideThem()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(
+                document,
+                new CadClipboardData(null, "NOTE", picture: Png(), autoCad: Record(TempDrawing(), "", 100, 200))
+            );
+
+            Run(session, "PASTECLIP", P(0, 0));
+
+            Assert.Single(All<DxfLine>(document.ModelSpace));
+            Assert.Empty(All<DxfMText>(document.ModelSpace));
+            Assert.Empty(All<DxfOle2Frame>(document.ModelSpace));
         }
 
         [Fact]
