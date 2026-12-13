@@ -573,6 +573,53 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void RedoAfterAUThatTookNothingAndAnotherCommand_SaysNothingToRedo()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (accoreconsole): U -> "Everything has been undone", ID 1,1 (or REGEN, or LAYERP), REDO -> "Nothing to redo".
+            Run(session, "U");
+            Run(session, "ID", P(1, 1));
+            Run(session, "REDO");
+            Assert.Equal("Nothing to redo", session.History.Last());
+
+            Run(session, "U");
+            Run(session, "REGEN");
+            Run(session, "REDO");
+            Assert.Equal("Nothing to redo", session.History.Last());
+        }
+
+        [Fact]
+        public void RedoAfterUndoBackThatTookNothing_SaysItMustFollowTheUndo()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            // AutoCAD 2021 (accoreconsole), a new drawing: UNDO Back, Y -> "Everything has been undone", REDO -> "REDO must
+            // immediately follow the U or UNDO command."; UNDO Back, Y again -> "Nothing to undo", U -> "Nothing to undo", REDO -> the same.
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal("Everything has been undone", session.History.Last());
+            Run(session, "REDO");
+            Assert.Equal("REDO must immediately follow the U or UNDO command.", session.History.Last());
+
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal("Nothing to undo", session.History.Last());
+            Run(session, "U");
+            Run(session, "REDO");
+            Assert.Equal("REDO must immediately follow the U or UNDO command.", session.History.Last());
+
+            // Steps taken back by UNDO Back are put again by REDO, and "Everything has been undone" comes with the names.
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "LINE", P(0, 5), P(10, 5), Enter);
+            Run(session, "UNDO", "B", "Y");
+            Assert.Equal("Everything has been undone", session.History.Last());
+            Run(session, "REDO");
+            Assert.Equal("Everything has been redone", session.History.Last());
+            Assert.Equal(2, document.ModelSpace.Block.Count());
+        }
+
+        [Fact]
         public void Round2_LayerpAfterUndo_ClearsPendingRedo_MatchingAutoCad2021()
         {
             CadDocument document = Blank();

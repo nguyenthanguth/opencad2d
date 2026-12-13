@@ -2436,6 +2436,11 @@ namespace OpenCAD2D
             if (ops > 0)
             {
                 c.Document.LastUndoBatch = ops;
+                c.Document.UndoTookNothingAt = -1;
+            }
+            else
+            {
+                c.Document.UndoTookNothingAt = c.Document.UndoPosition;
             }
 
             // The names of the steps taken back stand on one line, as AutoCAD 2021 writes them: "LINE LINE", "Mark encountered".
@@ -2457,6 +2462,12 @@ namespace OpenCAD2D
             {
                 c.Write("Everything has been undone");
                 c.Document.UndoListEnded = true;
+
+                // As U: one that takes nothing and says so leaves REDO nothing it may put back.
+                if (names.Count == 0)
+                {
+                    c.Document.LastUndoBatch = 0;
+                }
             }
         }
 

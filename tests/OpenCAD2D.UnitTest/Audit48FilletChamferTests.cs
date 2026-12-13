@@ -737,6 +737,52 @@ namespace OpenCAD2D.UnitTest
             AssertPoint(new GeoPoint2(3.0, 0.0), corner.GetPoint2dAt(0));
             AssertPoint(new GeoPoint2(0.0, 3.0), corner.GetPoint2dAt(4));
             Assert.True(Math.Abs(corner.GetBulgeAt(4) - (Math.Sqrt(2.0) - 1.0)) <= 1E-3);
+
+            // An old-style (heavy) 2D polyline reads the same way (AutoCAD 2021: POLYLINE and VERTEX made with entmake, FILLET Polyline).
+            CadDocument heavy = Blank();
+            AddHeavyPolyline(heavy, "0", true, (0.0, 0.0, 0.0), (20.0, 0.0, 0.0), (20.0, 20.0, 0.0), (0.0, 20.0, 0.0));
+            Start(heavy, "FILLET", "R", "3", "P", P(10.0, 0.0));
+            List<DxfVertex2d> vertices = Assert
+                .Single(All<DxfPolyline2d>(heavy.ModelSpace))
+                .OfType<DxfVertex2d>()
+                .ToList();
+            Assert.Equal(8, vertices.Count);
+            AssertPoint(new GeoPoint2(3.0, 0.0), new GeoPoint2(vertices[0].Position.X, vertices[0].Position.Y));
+            AssertPoint(new GeoPoint2(0.0, 3.0), new GeoPoint2(vertices[7].Position.X, vertices[7].Position.Y));
+            Assert.True(Math.Abs(vertices[7].Bulge - (Math.Sqrt(2.0) - 1.0)) <= 1E-3);
+        }
+
+        [Fact]
+        public void ChamferOfTwoSegmentsAtTheFirstVertexOfAClosedPolyline_StartsItsRingAtTheEndOfTheCut_AsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole, probe fp6): a closed 20 by 20 polyline from (0,0), CHAMFER Distance 3 4, the segments picked
+            // (10,0) then (0,10) reads (3,0) (20,0) (20,20) (0,20) (0,4); picked (0,10) then (10,0), the distances the other way round,
+            // it reads (4,0) (20,0) (20,20) (0,20) (0,3).
+            foreach (
+                (GeoPoint2 first, GeoPoint2 second, double along, double back) in new[]
+                {
+                    (P(10.0, 0.0), P(0.0, 10.0), 3.0, 4.0),
+                    (P(0.0, 10.0), P(10.0, 0.0), 4.0, 3.0),
+                }
+            )
+            {
+                CadDocument document = Blank();
+                AddLwPolyline(
+                    document,
+                    "0",
+                    true,
+                    (0.0, 0.0, 0.0),
+                    (20.0, 0.0, 0.0),
+                    (20.0, 20.0, 0.0),
+                    (0.0, 20.0, 0.0)
+                );
+                Start(document, "CHAMFER", "D", "3", "4", first, second);
+
+                DxfPolyline polyline = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+                Assert.Equal(5, polyline.NumberOfVertices);
+                AssertPoint(new GeoPoint2(along, 0.0), polyline.GetPoint2dAt(0));
+                AssertPoint(new GeoPoint2(0.0, back), polyline.GetPoint2dAt(4));
+            }
         }
     }
 }
