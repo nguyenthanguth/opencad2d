@@ -220,7 +220,8 @@ namespace OpenCAD2D.UnitTest
             CadAnnotationScale.EnsureList(document.Database);
             CadCommandSession session = Session(document);
 
-            var modelLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)) { Linetype = "DASHED" };
+            // Long enough for a pattern of 1905 (1:100): AutoCAD draws a line shorter than one pattern continuous.
+            var modelLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5000, 0, 0)) { Linetype = "DASHED" };
             CadSpace paper = document.Spaces.First(s => !s.IsModel);
             var paperLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)) { Linetype = "DASHED" };
             document.ApplyEdit("draw", null, s =>

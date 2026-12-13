@@ -18,13 +18,21 @@ namespace OpenCAD2D
     /// <summary>A line of straight pieces: a line, a polyline, an arc taken in short chords, the stroke of a letter of an SHX font.</summary>
     internal sealed class CadVectorStroke : CadVectorItem
     {
-        public CadVectorStroke(double[] xy, bool closed, int rgb, double weight, double[] dashes)
+        public CadVectorStroke(
+            double[] xy,
+            bool closed,
+            int rgb,
+            double weight,
+            double[] dashes,
+            double dashPhase = 0.0
+        )
             : base(rgb)
         {
             Xy = xy;
             Closed = closed;
             Weight = weight;
             Dashes = dashes;
+            DashPhase = dashPhase;
         }
 
         /// <summary>The vertices as X and Y in turn, in drawing units.</summary>
@@ -38,6 +46,9 @@ namespace OpenCAD2D
 
         /// <summary>The dashes in drawing units, on and off in turn; null for a continuous line.</summary>
         public double[] Dashes { get; }
+
+        /// <summary>How far along the dashes the first vertex is, in drawing units; nought for a line that starts its pattern.</summary>
+        public double DashPhase { get; }
     }
 
     /// <summary>An area filled with its colour by the even-odd rule: a ring inside another is a hole.</summary>
@@ -256,7 +267,8 @@ namespace OpenCAD2D
             switch (item)
             {
                 case DisplayPolyline2 chain:
-                    AddStroke(chain.Xy, chain.Closed, rgb, weight, style?.Dashes, clip);
+                    AddStroke(chain.Xy, chain.Closed, rgb, weight, style?.Dashes, clip, style?.DashPhase ?? 0.0);
+                    AddDashEnds(chain.Xy, style, rgb, weight, clip);
                     break;
                 case DisplaySegments2 segments:
                     IReadOnlyList<double> xy = segments.Xy;
@@ -275,7 +287,9 @@ namespace OpenCAD2D
 
                     break;
                 case DisplayArc2 arc:
-                    AddStroke(arc.Flatten(Math.Max(arc.Radius * 1E-4, 1E-9)), false, rgb, weight, style?.Dashes, clip);
+                    double[] around = arc.Flatten(Math.Max(arc.Radius * 1E-4, 1E-9));
+                    AddStroke(around, false, rgb, weight, style?.Dashes, clip, style?.DashPhase ?? 0.0);
+                    AddDashEnds(around, style, rgb, weight, clip);
                     break;
                 case DisplayFill2 fill:
                     AddFill(fill, clip);
@@ -286,6 +300,46 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The stretches at the ends of a line that its laid-out pattern leaves drawn on, as lines of their own with no dashes.</summary>
+        private void AddDashEnds(
+            IReadOnlyList<double> xy,
+            DisplayStyle style,
+            int rgb,
+            double weight,
+            DisplayClipRegion clip
+        )
+        {
+            if (
+                style == null
+                || style.Dashes == null
+                || (!(style.DashExtendStart > 0.0) && !(style.DashExtendEnd > 0.0))
+            )
+            {
+                return;
+            }
+
+            var all = new double[xy.Count];
+
+            for (int i = 0; i < all.Length; i++)
+            {
+                all[i] = xy[i];
+            }
+
+            foreach (
+                double[] end in new[]
+                {
+                    DashEnds.Head(all, style.DashExtendStart),
+                    DashEnds.Tail(all, style.DashExtendEnd),
+                }
+            )
+            {
+                if (end != null)
+                {
+                    AddStroke(end, false, rgb, weight, null, clip);
+                }
+            }
+        }
+
         /// <summary>A line as it is, or cut into the runs of its vertices that lie inside a clip.</summary>
         private void AddStroke(
             IReadOnlyList<double> xy,
@@ -293,7 +347,8 @@ namespace OpenCAD2D
             int rgb,
             double weight,
             double[] dashes,
-            DisplayClipRegion clip
+            DisplayClipRegion clip,
+            double dashPhase = 0.0
         )
         {
             if (xy.Count < 4)
@@ -310,7 +365,7 @@ namespace OpenCAD2D
                     all[i] = xy[i];
                 }
 
-                _items.Add(new CadVectorStroke(all, closed, rgb, weight, dashes));
+                _items.Add(new CadVectorStroke(all, closed, rgb, weight, dashes, dashPhase));
                 return;
             }
 
@@ -335,14 +390,14 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        EndRun(run, rgb, weight, dashes);
+                        EndRun(run, rgb, weight, dashes, dashPhase);
                     }
                 }
             }
 
             if (closed && run.Count == xy.Count)
             {
-                _items.Add(new CadVectorStroke(run.ToArray(), true, rgb, weight, dashes));
+                _items.Add(new CadVectorStroke(run.ToArray(), true, rgb, weight, dashes, dashPhase));
                 return;
             }
 
@@ -351,24 +406,24 @@ namespace OpenCAD2D
                 if (run.Count > 0)
                 {
                     run.AddRange(firstRun);
-                    EndRun(run, rgb, weight, dashes);
+                    EndRun(run, rgb, weight, dashes, dashPhase);
                 }
                 else
                 {
-                    EndRun(firstRun, rgb, weight, dashes);
+                    EndRun(firstRun, rgb, weight, dashes, dashPhase);
                 }
 
                 return;
             }
 
-            EndRun(run, rgb, weight, dashes);
+            EndRun(run, rgb, weight, dashes, dashPhase);
         }
 
-        private void EndRun(List<double> run, int rgb, double weight, double[] dashes)
+        private void EndRun(List<double> run, int rgb, double weight, double[] dashes, double dashPhase)
         {
             if (run.Count >= 4)
             {
-                _items.Add(new CadVectorStroke(run.ToArray(), false, rgb, weight, dashes));
+                _items.Add(new CadVectorStroke(run.ToArray(), false, rgb, weight, dashes, dashPhase));
             }
 
             run.Clear();

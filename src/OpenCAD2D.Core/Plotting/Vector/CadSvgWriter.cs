@@ -216,6 +216,11 @@ namespace OpenCAD2D
                 }
 
                 svg.Append('"');
+
+                if (stroke.DashPhase > 0.0)
+                {
+                    svg.Append(" stroke-dashoffset=\"").Append(Positive(stroke.DashPhase)).Append('"');
+                }
             }
 
             svg.Append("/>\n");

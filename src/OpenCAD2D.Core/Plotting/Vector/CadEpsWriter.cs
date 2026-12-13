@@ -172,7 +172,7 @@ namespace OpenCAD2D
                     eps.Append(i > 0 ? " " : string.Empty).Append(N(Math.Max(stroke.Dashes[i] * s, 0.01)));
                 }
 
-                eps.Append("] 0 setdash ");
+                eps.Append("] ").Append(N(stroke.DashPhase * s)).Append(" setdash ");
             }
             else
             {

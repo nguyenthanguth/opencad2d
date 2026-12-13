@@ -3698,6 +3698,7 @@ namespace OpenCAD2D.Wpf
             }
 
             SKPathEffect ownedEffect = null;
+            bool entityDashes = false;
             stroke.Color = color;
             stroke.StrokeWidth =
                 _blankFilter != null ? Math.Max(width + 1f, options.SelectedLineWidth)
@@ -3716,10 +3717,22 @@ namespace OpenCAD2D.Wpf
             else
             {
                 double[] dashes = item.Style.Dashes;
+                double phase = item.Style.DashPhase;
+                bool laidOut = true;
+
+                // Inside a viewport the pattern of a line starts at its start, as it always did: how the pattern is laid out
+                // along a line depends on the length of the pattern, which a viewport scales as it draws.
+                if (_viewportDepth > 0 && item.Style.ViewportDashes != null)
+                {
+                    dashes = item.Style.ViewportDashes;
+                    phase = 0.0;
+                    laidOut = false;
+                }
 
                 if (dashes != null && dashes.Length > 0)
                 {
-                    dashCache.Apply(dashes, zoom * _dashZoomFactor, item.Style.DashPhase, out ownedEffect);
+                    dashCache.Apply(dashes, zoom * _dashZoomFactor, phase, out ownedEffect);
+                    entityDashes = laidOut && (item.Style.DashExtendStart > 0.0 || item.Style.DashExtendEnd > 0.0);
                 }
                 else
                 {
@@ -3748,6 +3761,12 @@ namespace OpenCAD2D.Wpf
                 {
                     case DisplayPolyline2 chain:
                         DrawChain(canvas, chain, m, stroke, fill, color);
+
+                        if (entityDashes)
+                        {
+                            DrawDashEnds(canvas, chain, m, zoom, stroke);
+                        }
+
                         break;
                     case DisplaySegments2 segments:
                         DrawSegments(
@@ -3768,6 +3787,12 @@ namespace OpenCAD2D.Wpf
                         break;
                     case DisplayArc2 arc:
                         DrawArc(canvas, arc, m, zoom, stroke, _plot != null ? PlotArcTolerance : 0.3);
+
+                        if (entityDashes)
+                        {
+                            DrawDashEnds(canvas, arc, m, zoom, stroke);
+                        }
+
                         break;
                     case DisplayGradient2 gradient:
                         // Hover draws the gradient as normal draw does; selection draws the solid selection fill.
@@ -3842,6 +3867,114 @@ namespace OpenCAD2D.Wpf
         }
 
         private double _dashZoomFactor = 1.0;
+
+        // How many viewports deep the item being drawn is.
+        private int _viewportDepth;
+
+        /// <summary>
+        /// Draws the stretches at the start and at the end of a dashed line or arc that its pattern is laid out to leave drawn on
+        /// (<see cref="DisplayStyle.DashExtendStart"/>), as plain lines on the dashes already drawn.
+        /// </summary>
+        private void DrawDashEnds(SKCanvas canvas, DisplayItem2 item, Affine2 m, double zoom, SKPaint stroke)
+        {
+            DisplayStyle style = item.Style;
+
+            // A line, which is nearly every item that has ends drawn on, is two plain lines and no arrays.
+            if (item is DisplayPolyline2 { Count: 2, Closed: false } line)
+            {
+                double x0 = line.VertexX(0);
+                double y0 = line.VertexY(0);
+                double dx = line.VertexX(1) - x0;
+                double dy = line.VertexY(1) - y0;
+                double length = Math.Sqrt(dx * dx + dy * dy);
+
+                if (!(length > 0.0))
+                {
+                    return;
+                }
+
+                double head = Math.Min(style.DashExtendStart, length) / length;
+                double tail = 1.0 - Math.Min(style.DashExtendEnd, length) / length;
+                SKPathEffect lineDashes = stroke.PathEffect;
+                stroke.PathEffect = null;
+
+                try
+                {
+                    if (head > 0.0)
+                    {
+                        canvas.DrawLine(
+                            (float)m.X(x0, y0),
+                            (float)m.Y(x0, y0),
+                            (float)m.X(x0 + dx * head, y0 + dy * head),
+                            (float)m.Y(x0 + dx * head, y0 + dy * head),
+                            stroke
+                        );
+                    }
+
+                    if (tail < 1.0)
+                    {
+                        canvas.DrawLine(
+                            (float)m.X(x0 + dx * tail, y0 + dy * tail),
+                            (float)m.Y(x0 + dx * tail, y0 + dy * tail),
+                            (float)m.X(x0 + dx, y0 + dy),
+                            (float)m.Y(x0 + dx, y0 + dy),
+                            stroke
+                        );
+                    }
+                }
+                finally
+                {
+                    stroke.PathEffect = lineDashes;
+                }
+
+                return;
+            }
+
+            double[] xy = item is DisplayArc2 arc
+                ? arc.Flatten((_plot != null ? PlotArcTolerance : 0.3) / zoom)
+                : ToArray(((DisplayPolyline2)item).Xy);
+
+            if (xy.Length < 4)
+            {
+                return;
+            }
+
+            SKPathEffect dashes = stroke.PathEffect;
+            stroke.PathEffect = null;
+
+            try
+            {
+                foreach (
+                    double[] end in new[]
+                    {
+                        DashEnds.Head(xy, style.DashExtendStart),
+                        DashEnds.Tail(xy, style.DashExtendEnd),
+                    }
+                )
+                {
+                    if (end != null)
+                    {
+                        canvas.DrawPath(ChainPath(end, end.Length / 2, m, false), stroke);
+                    }
+                }
+            }
+            finally
+            {
+                stroke.PathEffect = dashes;
+            }
+        }
+
+        private static double[] ToArray(IReadOnlyList<double> list)
+        {
+            var array = new double[list.Count];
+
+            for (int i = 0; i < array.Length; i++)
+            {
+                array[i] = list[i];
+            }
+
+            return array;
+        }
 
         /// <summary>
         /// Gets or sets whether the pictures of images are decoded off the calling thread, the frame alone drawn until one is
@@ -7016,6 +7149,7 @@ namespace OpenCAD2D.Wpf
             {
                 Affine2 inner = viewport.ModelToPaper.Then(m);
                 double previousDashZoomFactor = _dashZoomFactor;
+                _viewportDepth++;
                 canvas.Save();
 
                 try
@@ -7067,6 +7201,7 @@ namespace OpenCAD2D.Wpf
                 finally
                 {
                     _dashZoomFactor = previousDashZoomFactor;
+                    _viewportDepth--;
                     canvas.Restore();
                 }
             }
