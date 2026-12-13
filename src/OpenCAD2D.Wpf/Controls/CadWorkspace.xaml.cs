@@ -208,7 +208,7 @@ namespace OpenCAD2D.Wpf
             MTextEditorBox.CloseRequested += (s, e) => _model?.CloseTextEditor(true);
             MTextEditorBox.SizeChanged += (s, e) => PlaceInPlace(false);
 
-            // Autosave (Global settings › Save and export): looked at every minute while the workspace is shown, and the
+            // Autosave (Options › Open and Save): looked at every minute while the workspace is shown, and the
             // commands used since the last minute are written to the settings file.
             _autosave.Tick += (s, e) => AutosaveIfDue();
             _autosave.Tick += (s, e) => _model?.SaveCommandUse();
@@ -466,7 +466,7 @@ namespace OpenCAD2D.Wpf
             return CadWindowPlacer.PointToScreenDip(CanvasView, new Point(0, 0));
         }
 
-        /// <summary>Shows Global settings as a dialog over the window, on a category; null for the first.</summary>
+        /// <summary>Shows Options as a dialog over the window, on a tab or an old category name; null for Files.</summary>
         /// <param name="category">The category, as Shortcuts.</param>
         public void ShowGlobalSettings(string category = null)
         {
@@ -615,7 +615,7 @@ namespace OpenCAD2D.Wpf
                 && _model.RunKey(Gesture(key, modifiers))
             )
             {
-                // A user shortcut (Global settings › Shortcuts) wins over the built-in keys below; when it cannot run
+                // A user shortcut (Options › User Preferences › Command Aliases and Keys) wins over the built-in keys below; when it cannot run
                 // (for example on the start screen), execution falls through to the built-in key.
                 FocusCanvasIfCommandLineHidden();
                 e.Handled = true;
@@ -704,7 +704,7 @@ namespace OpenCAD2D.Wpf
                 && _model.RunKey(Gesture(key, modifiers))
             )
             {
-                // A key the shortcuts give a command or a toggle (Global settings › Shortcuts), as Ctrl+1 gives PROPERTIES; Ctrl+9
+                // A key the shortcuts give a command or a toggle (Options › User Preferences › Command Aliases and Keys), as Ctrl+1 gives PROPERTIES; Ctrl+9
                 // hides the command line, and the canvas then takes the keys typed.
                 FocusCanvasIfCommandLineHidden();
                 e.Handled = true;

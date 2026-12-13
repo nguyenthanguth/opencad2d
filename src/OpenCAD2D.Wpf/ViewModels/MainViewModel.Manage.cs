@@ -8,7 +8,7 @@ using OpenCAD2D.Plugins;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// The Manage ribbon tab, as AutoCAD 2021's for what the presenter has: Customization (User Interface and Edit Aliases open Global settings on Shortcuts, Tool Palettes shows the tool palettes), Applications
+    /// The Manage ribbon tab, as AutoCAD 2021's for what the presenter has: Customization (User Interface and Edit Aliases open Options on User Preferences with Command Aliases and Keys, Tool Palettes shows the tool palettes), Applications
     /// (Load Manager, which opens Load/Unload Applications, greyed where the window cannot show it; From Share, which opens Download from Share; Load Lisp, Load Plugin and Load
     /// Python, which ask for files; Run Script), CAD Standards
     /// (Layer Translator; Check and Configure parked, greyed) and Cleanup (Purge, Find Non-Purgeable Items, Overkill, Audit,
@@ -67,7 +67,7 @@ namespace OpenCAD2D.Wpf
 
     /// <summary>
     /// The Manage ribbon tab and the commands CUI, ALIASEDIT and APPLOAD, which open the window's own pages where AutoCAD opens
-    /// its dialogs: Global settings on Shortcuts for the first two, Load/Unload Applications for the third.
+    /// its dialogs: Options on User Preferences, with Command Aliases and Keys, for the first two, Load/Unload Applications for the third.
     /// </summary>
     public sealed partial class MainViewModel
     {
@@ -94,7 +94,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Adds CUI and ALIASEDIT, which show Global settings on the Shortcuts page (the aliases and the keys the presenter lets
+        /// Adds CUI and ALIASEDIT, which show Options on User Preferences and its Command Aliases and Keys dialog (the aliases and the keys the presenter lets
         /// a drafter change), APPLOAD, which shows Load/Unload Applications and says so where the window cannot, and LISPLOAD,
         /// which asks for AutoLISP files in a file dialog and loads them, and SHAREDOWNLOAD, which shows Download from Share.
         /// </summary>

@@ -120,7 +120,7 @@
                         Content="Options"
                         Command="{Binding OptionsCommand}"
                         Margin="0,0,8,0"
-                        ToolTip="Global settings (OPTIONS)"
+                        ToolTip="Options (OPTIONS)"
                     />
                     <Button
                         Style="{StaticResource GhDialogButton}"

@@ -91,7 +91,7 @@ namespace OpenCAD2D.Wpf
     /// <summary>
     /// AutoCAD's Drafting Settings (DSETTINGS, DS, OS): Snap and Grid, Polar Tracking, Object Snap, Dynamic Input, Quick
     /// Properties, and Selection Cycling. Apply gives them to the window at once, OK applies and closes, Cancel drops them;
-    /// Options… opens Global settings on Canvas and cursor while Drafting Settings stays open under it.
+    /// Options… opens Options on the Drafting tab while Drafting Settings stays open under it.
     /// </summary>
     public sealed partial class DraftingSettingsViewModel : ObservableObject
     {
@@ -167,7 +167,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Raised when the dialog is to close: true after OK, false after Cancel.</summary>
         public event EventHandler<bool> CloseRequested;
 
-        /// <summary>Raised when Options… is pressed; the dialog window opens Global settings over itself while staying open.</summary>
+        /// <summary>Raised when Options… is pressed; the dialog window opens Options over itself while staying open.</summary>
         public event EventHandler OptionsRequested;
 
         /// <summary>Gets the names of the tabs, in AutoCAD's order.</summary>
@@ -352,7 +352,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the command of Clear All: every snap off.</summary>
         public ICommand ClearAllCommand { get; }
 
-        /// <summary>Gets the command of Options…: opens Global settings on Canvas and cursor while Drafting Settings stays open.</summary>
+        /// <summary>Gets the command of Options…: opens Options on the Drafting tab while Drafting Settings stays open.</summary>
         public ICommand OptionsCommand { get; }
 
         /// <summary>Gets the command of Apply.</summary>
@@ -428,7 +428,7 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Creates a Global settings view model opened on Canvas and cursor, used by Options… in the dialog window.</summary>
+        /// <summary>Creates an Options view model opened on Canvas and cursor, which is the Drafting tab, used by Options… in the dialog window.</summary>
         internal GlobalSettingsViewModel CreateOptions() => _model.CreateGlobalSettings("Canvas and cursor");
 
         private void OpenOptions()

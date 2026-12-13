@@ -245,7 +245,7 @@ namespace OpenCAD2D.Wpf
             {
                 Source = null;
                 return Fail(
-                    "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Global settings > Python."
+                    "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python."
                 );
             }
 

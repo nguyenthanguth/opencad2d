@@ -9,11 +9,16 @@ using GeometryHelper;
 namespace OpenCAD2D.Wpf
 {
     /// <summary>
-    /// Global settings, as the design draws it: 840 by 600, the nine categories at the left, the page of the one chosen at the
-    /// right, Reset to defaults, Cancel, Apply and OK at the foot. Its logic is <see cref="GlobalSettingsViewModel"/>.
+    /// Options, as AutoCAD 2021's: 840 by 680, a header that names the profile and the drawing, the ten tabs (Files, Display,
+    /// Open and Save, Plot and Publish, System, User Preferences, Drafting, Selection, Profiles and OpenCAD2D), the page of the
+    /// one chosen, and OK, Cancel, Apply and Help at the foot. Security Options and Command Aliases and Keys open from buttons
+    /// of their tabs as dialogs over the same settings. Its logic is <see cref="GlobalSettingsViewModel"/>.
     /// </summary>
     public partial class GlobalSettingsWindow : Window
     {
+        private const string Guide =
+            "https://nguyenthanguth.github.io/opencad2d/guides/presenter/app.html#global-settings";
+
         /// <summary>Makes the dialog over its view model.</summary>
         /// <param name="model">The view model.</param>
         /// <exception cref="ArgumentNullException">Thrown when it is null.</exception>
@@ -22,16 +27,29 @@ namespace OpenCAD2D.Wpf
             Model = model ?? throw new ArgumentNullException(nameof(model));
             InitializeComponent();
             DataContext = model;
-            model.BrowsePgpFile = PickPgpFile;
             model.BrowsePythonFile = PickPythonFile;
             model.BrowseTrustedFolder = PickTrustedFolder;
             model.ConfirmWritableTrustedFolder = folder => CadQuestionWindow.ConfirmWritableTrustedFolder(this, folder);
+            model.BrowseFolder = PickFolder;
+            model.BrowseFile = PickFile;
+            model.ChooseProfileExportFile = ChooseProfileToWrite;
+            model.ChooseProfileImportFile = ChooseProfileToRead;
             model.OpenFolder = OpenInExplorer;
+            model.SubDialogRequested += (s, dialog) => ShowSubDialog(dialog);
             model.CloseRequested += (s, done) =>
             {
                 if (IsVisible)
                 {
                     Close();
+                }
+            };
+            Loaded += (s, e) =>
+            {
+                OptionsSubDialog pending = model.TakePendingSubDialog();
+
+                if (pending != OptionsSubDialog.None)
+                {
+                    ShowSubDialog(pending);
                 }
             };
         }
@@ -50,18 +68,27 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Import acad.pgp…: a .pgp file; null where none was chosen.</summary>
-        private string PickPgpFile()
+        /// <summary>Help: the guide's page on Options.</summary>
+        private void OnHelp(object sender, RoutedEventArgs e) => PlotHelp.Open(Guide);
+
+        /// <summary>Shows Security Options or Command Aliases and Keys over this window; Cancel of it gives the settings back as it found them.</summary>
+        private void ShowSubDialog(OptionsSubDialog which)
         {
-            var dialog = new Microsoft.Win32.OpenFileDialog
+            if (which == OptionsSubDialog.None)
             {
-                Filter = "Program parameters files (*.pgp)|*.pgp|All files (*.*)|*.*",
-                Title = "Import Command Aliases",
-            };
-            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+                return;
+            }
+
+            Model.BeginSubDialog(which);
+            Window dialog =
+                which == OptionsSubDialog.SecurityOptions
+                    ? (Window)new SecurityOptionsWindow(Model)
+                    : new CommandAliasesWindow(Model);
+            dialog.Owner = this;
+            Model.EndSubDialog(dialog.ShowDialog() == true);
         }
 
-        /// <summary>Browse… of the Python section: a python.exe; null where none was chosen.</summary>
+        /// <summary>Browse… of the Python Executable entry: a python.exe; null where none was chosen.</summary>
         private string PickPythonFile()
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
@@ -73,12 +100,51 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Add folder… of the Security page: a folder dialog chooses the folder, so that one the user cannot write in, such as
-        /// a folder of Program Files, can be chosen (the app's .NET 8 build). For .NET Framework's WPF, which has no folder
-        /// dialog, a Save dialog chooses it, as the Plugin manager's does; null where none was chosen.
+        /// Add… of Trusted Locations: a folder dialog chooses the folder, so that one the user cannot write in, such as a folder
+        /// of Program Files, can be chosen (the app's .NET 8 build). For .NET Framework's WPF, which has no folder dialog, a Save
+        /// dialog chooses it, as the Plugin manager's does; null where none was chosen.
         /// </summary>
         private string PickTrustedFolder() =>
             CadFolderDialog.Pick(this, "Choose a folder to trust", null, "Trust this folder");
+
+        /// <summary>Browse… and Add… of a folder entry of the Files tab; null where none was chosen.</summary>
+        private string PickFolder() => CadFolderDialog.Pick(this, "Choose a folder", null, "Use this folder");
+
+        /// <summary>Browse… of a file entry of the Files tab, given the filter of the dialog; null where none was chosen.</summary>
+        private string PickFile(string filter)
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = string.IsNullOrEmpty(filter) ? "All files (*.*)|*.*" : filter,
+                Title = "Select a file",
+            };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        }
+
+        /// <summary>Export… of Profiles: the .json file the copy of the settings is written to; null where none was chosen.</summary>
+        private string ChooseProfileToWrite()
+        {
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                Filter = "OpenCAD2D settings (*.json)|*.json",
+                FileName = "OpenCAD2D-settings.json",
+                Title = "Export the settings",
+                DefaultExt = ".json",
+                OverwritePrompt = true,
+            };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        }
+
+        /// <summary>Import… of Profiles: the .json file a copy of the settings is read from; null where none was chosen.</summary>
+        private string ChooseProfileToRead()
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "OpenCAD2D settings (*.json)|*.json|All files (*.*)|*.*",
+                Title = "Import the settings",
+            };
+            return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+        }
 
         /// <summary>Open folder: the folder shown in Explorer; a folder that cannot be opened is passed over.</summary>
         private static void OpenInExplorer(string folder)
@@ -95,29 +161,45 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private void OnKeysFocus(object sender, KeyboardFocusChangedEventArgs e) =>
-            ((sender as FrameworkElement)?.DataContext as ShortcutRowViewModel)?.BeginKeyCapture();
-
-        private void OnKeysLeft(object sender, KeyboardFocusChangedEventArgs e) =>
-            ((sender as FrameworkElement)?.DataContext as ShortcutRowViewModel)?.EndKeyCapture();
-
-        /// <summary>A key pressed in a Keys cell is taken as the command's keys, Alt's held keys read as the key itself.</summary>
-        private void OnKeysPressed(object sender, KeyEventArgs e)
+        /// <summary>The box of an entry edited in place takes the keyboard where it appears, its text selected.</summary>
+        private void OnNodeEditShown(object sender, DependencyPropertyChangedEventArgs e)
         {
-            if (!((sender as FrameworkElement)?.DataContext is ShortcutRowViewModel row))
+            if (sender is TextBox box && box.IsVisible)
+            {
+                box.Dispatcher.BeginInvoke(
+                    new Action(() =>
+                    {
+                        box.Focus();
+                        box.SelectAll();
+                    }),
+                    System.Windows.Threading.DispatcherPriority.Input
+                );
+            }
+        }
+
+        /// <summary>Enter takes what was typed into the entry; Esc keeps the value it had.</summary>
+        private void OnNodeEditKey(object sender, KeyEventArgs e)
+        {
+            if (!((sender as FrameworkElement)?.DataContext is OptionsFileNode node))
             {
                 return;
             }
 
-            Key key = e.Key == Key.System ? e.SystemKey : e.Key;
-            e.Handled = row.PressKey(key, Keyboard.Modifiers);
-
-            if (e.Handled && !row.IsCapturingKeys)
+            if (e.Key == Key.Enter)
             {
-                // Esc gave the old keys back: the cell is left, so that a second Esc reaches Cancel.
-                Keyboard.ClearFocus();
+                node.CommitEdit();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape)
+            {
+                node.CancelEdit();
+                e.Handled = true;
             }
         }
+
+        /// <summary>Leaving the box takes what was typed, as Enter does.</summary>
+        private void OnNodeEditLeft(object sender, KeyboardFocusChangedEventArgs e) =>
+            ((sender as FrameworkElement)?.DataContext as OptionsFileNode)?.CommitEdit();
 
         /// <summary>The list of fonts scrolls by families, so that only those shown are drawn, each in its own face.</summary>
         private void OnFontDropDownOpened(object sender, EventArgs e)

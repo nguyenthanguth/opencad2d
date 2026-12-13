@@ -12,7 +12,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     public sealed class PythonEnvFinderTests : IDisposable
     {
         private const string NoPython =
-            "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Global settings > Python.";
+            "No Python 3.11 to 3.15 (64-bit) was found. Install one from python.org, or set its python.exe in Options > Files > Python.";
 
         private readonly string _folder = Path.Combine(
             Path.GetTempPath(),

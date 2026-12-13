@@ -333,7 +333,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets the words beside the warning: "This drawing uses 3 SHX font files that are not in the font search folders
-        /// (Global settings › Fonts). Until you choose otherwise, text in those styles is drawn in the replacement shown."
+        /// (Options › Files › Font File Search Path). Until you choose otherwise, text in those styles is drawn in the replacement shown."
         /// </summary>
         public string Explanation =>
             "This drawing uses "
@@ -342,7 +342,7 @@ namespace OpenCAD2D.Wpf
                     ? "1 SHX font file that is"
                     : Rows.Count.ToString(CultureInfo.InvariantCulture) + " SHX font files that are"
             )
-            + " not in the font search folders (Global settings › Fonts). Until you choose otherwise, text in those styles is drawn in the replacement shown.";
+            + " not in the font search folders (Options › Files › Font File Search Path). Until you choose otherwise, text in those styles is drawn in the replacement shown.";
 
         /// <summary>
         /// Gets the words of the second choice: "Text stays in the FONTALT replacement, OpenCAD2D ISO, and gbcbig.shx

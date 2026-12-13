@@ -639,7 +639,7 @@ refused too. The feeds and steps of a tool that is already running are not refus
 
 ## The setting
 
-Global settings › Save and export › Other programs: **Allow other programs to connect**, on by default and kept in the settings
+Options › OpenCAD2D › Other programs: **Allow other programs to connect**, on by default and kept in the settings
 file as `"remote": { "allowRemoteConnections": true }`. It is applied when the settings are, with no restart:
 
 - off: the app closes its pipe, deletes its instance file and drops the connections it has; no program finds it, and a program

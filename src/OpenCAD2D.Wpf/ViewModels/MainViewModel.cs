@@ -2879,7 +2879,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else
                     {
-                        ((CadCommandSession)sender).Write("Global settings are shown by the window.");
+                        ((CadCommandSession)sender).Write("Options is shown by the window.");
                     }
 
                     e.Handled = true;

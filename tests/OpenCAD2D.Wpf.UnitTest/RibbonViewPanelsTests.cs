@@ -570,11 +570,11 @@ namespace OpenCAD2D.Wpf.UnitTest
 
                     Assert.True(model.IsFileListShown);
 
-                    // The launcher: "Global settings: Appearance", opening the page of that name; no window is shown here.
+                    // The launcher: "Options: Display", opening the Display tab through the old name Appearance; no window is shown here.
                     List<string> requests = NoteSettingsRequests(model);
 
                     Assert.NotNull(inter.Launcher);
-                    Assert.Equal("Global settings: Appearance", Assert.IsType<string>(inter.LauncherToolTip));
+                    Assert.Equal("Options: Display", Assert.IsType<string>(inter.LauncherToolTip));
                     Assert.True(inter.Launcher.CanExecute(null));
                     inter.Launcher.Execute(null);
 
