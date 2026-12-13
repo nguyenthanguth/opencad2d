@@ -167,8 +167,8 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The tooltip of the object under the cursor that has a hyperlink, as AutoCAD shows it; null for none.</summary>
-        /// <returns>The words, such as <c>Plate B-12</c> and <c>CTRL + click to follow link</c> on two lines; null where HYPERLINKOPTIONS is 0.</returns>
+        /// <summary>The tooltip of the object under the cursor that has a hyperlink, as AutoCAD shows it; null for none, and none while HYPERLINKOPTIONS is 0.</summary>
+        /// <param name="handle">The handle of the object.</param>
         /// <returns>The words, such as <c>Plate B-12</c> and <c>CTRL + click to follow link</c> on two lines.</returns>
         public string HyperlinkTooltip(string handle) =>
             _current == null || !ShowsHyperlinks ? null : CadHyperlinks.Tooltip(_current.Document.FindEntity(handle));

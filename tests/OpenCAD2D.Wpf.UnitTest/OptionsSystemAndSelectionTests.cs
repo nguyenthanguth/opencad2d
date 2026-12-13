@@ -603,6 +603,91 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheLineweightAndScaleListButtons_FeedNoCommandToARunningOne()
+        {
+            MainViewModel model = ModelWithRoom();
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("User Preferences");
+            int asked = 0;
+            dialog.ShowLineweightSettings = d =>
+            {
+                asked++;
+                return false;
+            };
+            dialog.ShowScaleList = d =>
+            {
+                asked++;
+                return false;
+            };
+            model.StartCommand("LINE");
+            string prompt = model.Session.Prompt.Text;
+            int before = model.History.Count;
+
+            dialog.LineweightSettingsCommand.Execute(null);
+            dialog.ScaleListCommand.Execute(null);
+
+            Assert.Equal(2, asked);
+            Assert.True(model.IsCommandRunning);
+            Assert.Equal("LINE", model.Session.Current.Name);
+            Assert.Equal(prompt, model.Session.Prompt.Text);
+            Assert.DoesNotContain(model.History.Skip(before), l =>
+                l.Contains("*Cancel*") || l.Contains("LWEIGHT") || l.Contains("SCALELISTEDIT")
+            );
+        }
+
+        [Fact]
+        public void TheLineweightAndScaleListButtons_ThroughOPTIONS_WriteNoCancelAndStartNoCommand()
+        {
+            MainViewModel model = ModelWithRoom();
+            int asked = 0;
+            model.SettingsRequested += (s, category) =>
+            {
+                GlobalSettingsViewModel dialog = model.CreateGlobalSettings(category);
+                dialog.ShowLineweightSettings = d =>
+                {
+                    asked++;
+                    return false;
+                };
+                dialog.ShowScaleList = d =>
+                {
+                    asked++;
+                    return false;
+                };
+                dialog.LineweightSettingsCommand.Execute(null);
+                dialog.ScaleListCommand.Execute(null);
+            };
+            int before = model.History.Count;
+
+            model.Execute("OPTIONS");
+
+            Assert.Equal(2, asked);
+            Assert.False(model.IsCommandRunning);
+            Assert.DoesNotContain(model.History.Skip(before), l => l.Contains("*Cancel*") || l.Contains("LWEIGHT"));
+        }
+
+        [Fact]
+        public void OKOfTheScaleListDialogOverOptions_WritesTheListAsOneUndoStep_WithNoCommand()
+        {
+            MainViewModel model = ModelWithRoom();
+            GlobalSettingsViewModel dialog = model.CreateGlobalSettings("User Preferences");
+            string[] names = CadCommands.ScaleNames(model.Document.Database).ToArray();
+            Assert.True(names.Length > 2);
+            dialog.ShowScaleList = d =>
+            {
+                d.Scales.Move(0, 1);
+                d.Ok();
+                return true;
+            };
+
+            dialog.ScaleListCommand.Execute(null);
+
+            string[] now = CadCommands.ScaleNames(model.Document.Database).ToArray();
+            Assert.Equal(names[1], now[0]);
+            Assert.Equal(names[0], now[1]);
+            Assert.False(model.IsCommandRunning);
+            Assert.Equal("SCALELISTEDIT", model.Document.NextUndo.Name);
+        }
+
+        [Fact]
         public void TheHyperlinkBox_IsHYPERLINKOPTIONS_AndTurnsTheTipAndTheMenuOff()
         {
             MainViewModel model = ModelWithRoom();
@@ -1195,7 +1280,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void WithImpliedWindowingOff_AClickOnNothingStartsNoWindow()
+        public void WithImpliedWindowingOff_AClickOnNothingStartsNoWindowAtSelectObjects_ButStillStartsOneAtTheCommandPrompt()
         {
             PythonWindowKit.OnWindowThread(() =>
             {
@@ -1206,14 +1291,23 @@ namespace OpenCAD2D.Wpf.UnitTest
                 canvas.RenderNow();
                 Point nothing = CanvasMouseTests.At(canvas, 3000, 1900);
 
+                // PICKAUTO's 1 is AutoCAD's implied windowing at "Select objects:"; at the Command prompt a window starts whatever it says.
+                Type(model, "PICKAUTO", "4");
                 CanvasMouseTests.Click(canvas, nothing);
                 Assert.True(model.Session.IsWindowing);
                 model.Escape();
                 model.ClearSelection();
 
-                Type(model, "PICKAUTO", "4");
+                model.StartCommand("ERASE");
+                Assert.True(model.IsCommandRunning);
                 CanvasMouseTests.Click(canvas, nothing);
                 Assert.False(model.Session.IsWindowing);
+                model.Escape();
+
+                Type(model, "PICKAUTO", "5");
+                model.StartCommand("ERASE");
+                CanvasMouseTests.Click(canvas, nothing);
+                Assert.True(model.Session.IsWindowing);
             });
         }
 
@@ -1271,7 +1365,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void ThePropertiesPalette_ShowsNoObjectsPropertiesForASelectionOverPROPOBJLIMIT()
+        public void ThePropertiesPalette_ShowsTheCountAndNoRowsForASelectionOverPROPOBJLIMIT()
         {
             MainViewModel model = ModelWithRoom();
             string none = string.Join("|", model.SelectionKinds);
@@ -1286,8 +1380,13 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Type(model, "PROPOBJLIMIT", (count - 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-            // Over the limit the palette is as with nothing selected, and says why.
-            Assert.Equal(none, string.Join("|", model.SelectionKinds));
+            // Over the limit: the count, the limit, and no row at all (not the rows of nothing selected, which set the defaults of
+            // new objects), the objects not looked over.
+            Assert.Equal(
+                new[] { count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " objects selected" },
+                model.SelectionKinds.ToArray()
+            );
+            Assert.Empty(model.PropertyGroups);
             Assert.Contains("PROPOBJLIMIT", model.PropertiesBanner);
 
             Type(model, "PROPOBJLIMIT", "0");
@@ -1315,7 +1414,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(all, string.Join("|", model.SelectionKinds));
             Assert.True(dialog.Apply(), dialog.Notice);
 
-            Assert.NotEqual(all, string.Join("|", model.SelectionKinds));
+            Assert.Empty(model.PropertyGroups);
             Assert.Contains("PROPOBJLIMIT", model.PropertiesBanner);
         }
 

@@ -82,52 +82,15 @@ namespace OpenCAD2D.Wpf
             RightClickCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.RightClickCustomization));
             FieldUpdateCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.FieldUpdateSettings));
             GripColorsCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.GripColors));
+            // Shown from their view models over Options, as AutoCAD's Options buttons show them: no command is run or fed.
             LineweightSettingsCommand = new DelegateCommand(
-                _ =>
-                    RunDialogCommand(
-                        "LWEIGHT",
-                        ShowLineweightSettings,
-                        d => _model.ShowLineweightSettings = d,
-                        () => _model.ShowLineweightSettings
-                    ),
+                _ => _model.EditLineweightSettings(ShowLineweightSettings ?? _model.ShowLineweightSettings),
                 _ => _model.Session != null
             );
             ScaleListCommand = new DelegateCommand(
-                _ =>
-                    RunDialogCommand(
-                        "SCALELISTEDIT",
-                        ShowScaleList,
-                        d => _model.ShowScaleList = d,
-                        () => _model.ShowScaleList
-                    ),
+                _ => _model.EditScaleList(ShowScaleList ?? _model.ShowScaleList),
                 _ => _model.Session != null
             );
-        }
-
-        // Runs a command of the drawing shown whose dialog the window shows over Options, not over the main window: the function that
-        // shows it is the model's for the length of the command.
-        private void RunDialogCommand<T>(
-            string command,
-            Func<T, bool> show,
-            Action<Func<T, bool>> set,
-            Func<Func<T, bool>> get
-        )
-        {
-            Func<T, bool> before = get();
-
-            if (show != null)
-            {
-                set(show);
-            }
-
-            try
-            {
-                _model.Execute(command);
-            }
-            finally
-            {
-                set(before);
-            }
         }
 
         /// <summary>Begins Hidden Message Settings, Right-Click Customization, Field Update Settings or Grip Colors, and gives back an undo that puts the settings as they were found.</summary>

@@ -939,10 +939,15 @@ namespace OpenCAD2D.Wpf
         public bool LassoSelection { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets whether a click on nothing starts a selection window by itself, and a press and drag on nothing draws one
-        /// (<see cref="SelectByDragging"/>), as PICKAUTO's 1, implied windowing: on by default.
+        /// Gets or sets whether a click on nothing starts a selection window by itself at the "Select objects:" prompt of a command,
+        /// and a press and drag on nothing draws one (<see cref="SelectByDragging"/>), as PICKAUTO's 1, implied windowing: on by
+        /// default. At the Command prompt a window is made whatever it says, as AutoCAD's documentation scopes the bit to
+        /// "Select objects:" (<see cref="ImpliedWindowNow"/>).
         /// </summary>
         public bool ImpliedWindow { get; set; } = true;
+
+        /// <summary>Whether a click on nothing makes a window now: always at the Command prompt, where PICKAUTO's 1 does not reach, and as <see cref="ImpliedWindow"/> says while a command runs.</summary>
+        private bool ImpliedWindowNow => ImpliedWindow || !IsRunning;
 
         /// <summary>
         /// Gets or sets whether a press that begins on an object, dragged, draws a selection window where <see cref="SelectByDragging"/>
@@ -2494,7 +2499,7 @@ namespace OpenCAD2D.Wpf
                         SelectionChanged?.Invoke(this, EventArgs.Empty);
                     }
                 }
-                else if (boxing && SelectByDragging && ImpliedWindow)
+                else if (boxing && SelectByDragging && ImpliedWindowNow)
                 {
                     // An object snap override waiting snaps the corner the drag began at, as it snaps the first corner of a box
                     // clicked, and is spent there: the corner the button is let go at is taken as it lies.
@@ -2506,7 +2511,7 @@ namespace OpenCAD2D.Wpf
                     CancelGesture();
                     SelectBox(corner, from, at, shift);
                 }
-                else if (_pressOnObject || !TakesBox || !ImpliedWindow)
+                else if (_pressOnObject || !TakesBox || !ImpliedWindowNow)
                 {
                     // An object pressed is the one picked, wherever the button is let go.
                     CancelGesture();
@@ -2556,7 +2561,7 @@ namespace OpenCAD2D.Wpf
             )
             {
                 // A right click is Enter while a command runs and SHORTCUTMENU gives its prompt no menu, as with AutoCAD's
-                // 11 where it offers no options; with SHORTCUTMENU's 16 a click shorter than a quarter of a second is Enter.
+                // 11 where it offers no options; with SHORTCUTMENU's 16 a click shorter than ShortcutMenuDuration milliseconds is Enter.
                 Session?.Enter();
                 SelectionChanged?.Invoke(this, EventArgs.Empty);
                 e.Handled = true;
@@ -2572,7 +2577,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets or sets what a right-click shows, as AutoCAD's SHORTCUTMENU (<see cref="GlobalSettings.ShortcutMenu"/>): while a
         /// command runs, the Command or Grips menu with 4, or with 8 where the prompt offers options, else Enter; with 16 a
-        /// click shorter than a quarter of a second is Enter whatever runs. With no command running the window's handler of
+        /// click shorter than <see cref="ShortcutMenuDuration"/> milliseconds is Enter whatever runs. With no command running the window's handler of
         /// <see cref="ShortcutMenuRequested"/> weighs 1 and 2. 11 until set, as AutoCAD 2021 starts.
         /// </summary>
         public int ShortcutMenu { get; set; } = 11;
@@ -5277,7 +5282,7 @@ namespace OpenCAD2D.Wpf
 
                 // A press on an object picks it unless a box may be dragged.
                 bool wasBoxing = _boxing;
-                _boxing |= ImpliedWindow && far && (!_pressOnObject || (SelectByDragging && DragOnObject));
+                _boxing |= ImpliedWindowNow && far && (!_pressOnObject || (SelectByDragging && DragOnObject));
 
                 if (_boxing)
                 {
@@ -7695,8 +7700,18 @@ namespace OpenCAD2D.Wpf
                 }
 
                 // TRACKPATH 0: an object snap tracking path runs on across the whole canvas, both ways from the point acquired and the
-                // cursor's, as AutoCAD's does; with TRACKPATH's 1 it stays between them.
-                if ((TrackPath & 1) == 0 && _snapped.Kind == CadSnapKind.Tracking && track.Count >= 2)
+                // cursor's, as AutoCAD's does; with TRACKPATH's 1 it stays between them. Only a path that starts at a point acquired:
+                // where a tracking path meets the polar path, the leg that starts at the base point is the polar path's, drawn or not
+                // by TRACKPATH's 2, and is not run on backwards through the base point.
+                if (
+                    (TrackPath & 1) == 0
+                    && _snapped.Kind == CadSnapKind.Tracking
+                    && track.Count >= 2
+                    && snap != null
+                    && snap.Acquired.Any(a =>
+                        (ToScreen(view, a.Point, scale) - ToScreen(view, track[0], scale)).Length < 0.5
+                    )
+                )
                 {
                     Point first = ToScreen(view, track[0], scale);
                     Point last = ToScreen(view, track[track.Count - 1], scale);

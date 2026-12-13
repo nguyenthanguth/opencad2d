@@ -230,9 +230,11 @@ namespace OpenCAD2D
         public event EventHandler PromptChanged;
 
         /// <summary>
-        /// Raised when the command line writes the refusal of an answer: "Invalid point.", "Requires numeric value." or the like,
-        /// from a typed answer or a click (not from the answer of a value set through <see cref="CadEditor.SetVariable"/>). The
-        /// window beeps on it where Options' Beep on error in user input is on.
+        /// Raised when a line the command line writes to the history is the refusal of an answer the user gave, typed or picked:
+        /// "Invalid point.", "Requires numeric value." or the like (the lines <c>RefusalPrefixes</c> lists). It is not raised for
+        /// the same words written while a preview tries an answer at each cursor move (<see cref="CadPreview"/>), while a value
+        /// is set for a window (the answer of <see cref="CadEditor.SetVariable"/>) or while nothing is written (the session is
+        /// quiet). The window beeps on it where Options' Beep on error in user input is on.
         /// </summary>
         public event EventHandler InputRefused;
 
@@ -2007,14 +2009,15 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (InputRefused != null && IsRefusalLine(line))
-            {
-                InputRefused(this, EventArgs.Empty);
-            }
-
             if (Quiet)
             {
                 return;
+            }
+
+            // A refusal the user is shown: not one a preview or a value set for a window makes while it tries an answer.
+            if (InputRefused != null && IsRefusalLine(line))
+            {
+                InputRefused(this, EventArgs.Empty);
             }
 
             // The implied window asks at the Command prompt or at "Select objects:", and its answer is written after those

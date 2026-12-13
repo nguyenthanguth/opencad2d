@@ -184,7 +184,7 @@ screenshot `--dialog hidden-messages` draws it with the Multiline Text message h
 | Priority for Coordinate Data Entry | **Running object snap**, **Keyboard entry** and **Keyboard entry except scripts**: OSNAPCOORD 0, 1 and 2, now kept on this machine as AutoCAD keeps it |
 | Associative Dimensioning | **Make new dimensions associative**: DIMASSOC 2 of the drawing shown, unticked 1; held until Apply, grey with no drawing |
 | Undo/Redo | **Combine zoom and pan commands** and **Combine layer property change**: UNDO Control Combine and Layer of the drawing shown, which UNDOCTL reads as 16 and 32; held until Apply |
-| (buttons) | **Block Editor Settings…** (grey), **Lineweight Settings…** (the LWEIGHT dialog, over Options, with the drawing shown), **Default Scale List…** (SCALELISTEDIT, over Options) and OpenCAD2D's **Command Aliases and Keys…**; the lineweight and scale list buttons are off with no drawing open, and what their dialogs do is done when they close, not held for Apply |
+| (buttons) | **Block Editor Settings…** (grey), **Lineweight Settings…** (the dialog of LWEIGHT shown straight over Options, with the drawing shown), **Default Scale List…** (the dialog of SCALELISTEDIT shown straight over Options) and OpenCAD2D's **Command Aliases and Keys…**; the lineweight and scale list buttons are off with no drawing open; no command is run or typed for them, so a command that is running is not touched, and what their dialogs do is done when they close, not held for Apply |
 
 **Right-Click Customization** is AutoCAD's dialog over SHORTCUTMENU and SHORTCUTMENUDURATION: **Turn on time-sensitive right-click**
 (bit 16: a click shorter than the duration is Enter, a longer one the shortcut menu), **Longer click duration** in milliseconds (100 to
@@ -223,7 +223,7 @@ are all variables, so a SETVAR takes effect at once, as the ones of the tab do.
 | Group | Controls |
 |---|---|
 | Pickbox size | a box and a slider, 0 to 50 pixels (PICKBOX) |
-| Selection modes | **Noun/verb selection** (PICKFIRST), **Use Shift to add to selection** (PICKADD 0; unticked 2), **Object grouping** and **Associative Hatch** (PICKSTYLE 1 and 2), **Implied windowing** (PICKAUTO 1: a click on nothing starts a window; off, a click on nothing starts none and no window is dragged), **Allow press and drag on object** (2: with Press and drag, a window may start on an object, where it picks the object otherwise) and **Allow press and drag for Lasso** (4), **Window selection method** and **Object limit for Properties palette** |
+| Selection modes | **Noun/verb selection** (PICKFIRST), **Use Shift to add to selection** (PICKADD 0; unticked 2), **Object grouping** and **Associative Hatch** (PICKSTYLE 1 and 2), **Implied windowing** (PICKAUTO 1, which AutoCAD's help scopes to "Select objects:": at that prompt of a command a click on nothing starts a window, and off it starts none and no window is dragged; at the Command prompt a window is started whatever it says), **Allow press and drag on object** (2: with Press and drag, a window may start on an object, where it picks the object otherwise) and **Allow press and drag for Lasso** (4), **Window selection method** and **Object limit for Properties palette** |
 | Selection effect color | the colour of the objects selected |
 | Ribbon options | Contextual Tab States…, grey |
 | Grip size | 1 to 20 on the slider (GRIPSIZE takes up to 255 in its box) |
@@ -237,8 +237,8 @@ default). It is one store with the old Select by dragging, which is PICKDRAG 1: 
 nothing draws no lasso; with 1 a box is pressed at one corner and let go at the other; with 2 a click on nothing opens a box that
 the next click ends, and a press and drag round objects draws a lasso, as the canvas did while Select by dragging was off. The lasso is
 also off with PICKAUTO's 4 off. **Object limit for Properties palette** (PROPOBJLIMIT, 0 to 32 767, 25 000 by default; 0 sets no
-limit): a selection of more objects shows the palette as with nothing selected and says "30 objects are selected; the limit for the
-Properties palette is 20 (PROPOBJLIMIT)."
+limit): a selection of more objects shows its count in the selection box ("30 objects selected"), the limit in a line under it and
+no row at all, so that no row sets the defaults of new objects through the palette, and its objects are not looked over.
 
 **Grip Colors** is AutoCAD's dialog, four colours in its order: **Unselected grip color** (GRIPCOLOR, 150), **Hover grip color**
 (GRIPHOVER, 11), **Selected grip color** (GRIPHOT, 12) and **Grip contour color** (GRIPCONTOUR, 251), each an index colour from 1 to 255
