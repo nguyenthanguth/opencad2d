@@ -130,6 +130,62 @@ namespace OpenCAD2D
                 out fault
             );
 
+        /// <summary>
+        /// Gives each hatch a colour as its own type shows one: a gradient its first colour, or its second where
+        /// <paramref name="background"/> is true (nothing for no colour); any other hatch its colour or its background, which is
+        /// <paramref name="current"/> (or by layer) for no colour, and none for no background. One undo step.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="handles">The handles of the hatches.</param>
+        /// <param name="color">The colour; null for the current colour, or no background.</param>
+        /// <param name="background">Whether the colour is the second colour of a gradient, or the background of the others.</param>
+        /// <param name="current">The colour a new object takes, for no colour; null for by layer.</param>
+        /// <param name="fault">The fault of a pattern that is in no file, or null.</param>
+        /// <returns>What came of it.</returns>
+        internal static CadEditResult Recolor(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            DxfColor color,
+            bool background,
+            DxfColor current,
+            out string fault
+        )
+        {
+            string said = null;
+            CadEditResult result = Edit(document, handles, (s, h) =>
+            {
+                if (CadHatchSettings.Of(h).Type == CadHatchType.Gradient)
+                {
+                    if (color != null)
+                    {
+                        CadHatchSettings own = CadCommands.HatchSettingsOf(h, document);
+
+                        if (background)
+                        {
+                            own.GradientColor2 = color;
+                        }
+                        else
+                        {
+                            own.GradientColor1 = color;
+                        }
+
+                        own.Associative = h.Associative;
+                        said = CadCommands.ApplyEditedSettings(s, h.Handle, own) ?? said;
+                    }
+                }
+                else if (background)
+                {
+                    h.BackgroundColor = color ?? DxfColor.FromColorIndex(DxfColorMethod.None, 0);
+                }
+                else
+                {
+                    h.Color = color ?? current ?? DxfColor.ByLayer;
+                }
+            });
+            fault = said;
+            return result;
+        }
+
         private static CadEditResult ApplySettingsOf(
             CadDocument document,
             IReadOnlyList<string> handles,

@@ -162,6 +162,119 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Shape(result));
         }
 
+        private static DxfPolyline AddPolyline(CadDocument document, bool closed, params (double X, double Y)[] points)
+        {
+            var polyline = new DxfPolyline(points.Length) { Closed = closed };
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                polyline.AddVertexAt(i, new GeoPoint2(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
+            }
+
+            document.Database.ModelSpace.AppendEntity(polyline);
+            return polyline;
+        }
+
+        private static readonly (double X, double Y)[] Square = { (0, 0), (100, 0), (100, 100), (0, 100) };
+        private static readonly (double X, double Y)[] OpenL = { (0, 0), (100, 0), (100, 100) };
+        private static readonly (double X, double Y)[] Up = { (50, -50), (50, -20) };
+        private static readonly (double X, double Y)[] Down = { (50, -20), (50, -50) };
+
+        [Theory]
+        // AutoCAD 2021, accoreconsole, two different polylines, R5, picks typed in a zoomed view: the first object picked
+        // (kept in the direction it runs), its pick, the second object, its pick, and the polyline left.
+        [InlineData("square", 20, 0, "up", 50, -40, "open; 0,0,0; 45,0,-0.4142; 50,-5,0; 50,-50,0")]
+        [InlineData(
+            "square",
+            80,
+            0,
+            "up",
+            50,
+            -40,
+            "open; 50,-50,0; 50,-5,-0.4142; 55,0,0; 100,0,0; 100,100,0; 0,100,0; 0,0,0"
+        )]
+        [InlineData(
+            "up",
+            50,
+            -40,
+            "square",
+            80,
+            0,
+            "open; 50,-50,0; 50,-5,-0.4142; 55,0,0; 100,0,0; 100,100,0; 0,100,0; 0,0,0"
+        )]
+        [InlineData("up", 50, -40, "square", 20, 0, "open; 50,-50,0; 50,-5,0.4142; 45,0,0; 0,0,0")]
+        [InlineData("openl", 80, 0, "up", 50, -40, "open; 50,-50,0; 50,-5,-0.4142; 55,0,0; 100,0,0; 100,100,0")]
+        [InlineData("openl", 80, 0, "down", 50, -40, "open; 50,-50,0; 50,-5,-0.4142; 55,0,0; 100,0,0; 100,100,0")]
+        [InlineData("down", 50, -40, "openl", 80, 0, "open; 100,100,0; 100,0,0; 55,0,0.4142; 50,-5,0; 50,-50,0")]
+        [InlineData("square", 20, 0, "down", 50, -40, "open; 0,0,0; 45,0,-0.4142; 50,-5,0; 50,-50,0")]
+        [InlineData(
+            "square",
+            80,
+            0,
+            "down",
+            50,
+            -40,
+            "open; 50,-50,0; 50,-5,-0.4142; 55,0,0; 100,0,0; 100,100,0; 0,100,0; 0,0,0"
+        )]
+        public void TwoPolylinesFilleted_BecomeOnePolylineAsInAutoCad_WhenOneIsClosedToo(
+            string first,
+            double fx,
+            double fy,
+            string second,
+            double sx,
+            double sy,
+            string expected
+        )
+        {
+            CadDocument document = Blank();
+            DxfPolyline Make(string name) =>
+                name == "square" ? AddPolyline(document, true, Square)
+                : name == "openl" ? AddPolyline(document, false, OpenL)
+                : name == "up" ? AddPolyline(document, false, Up)
+                : AddPolyline(document, false, Down);
+            DxfPolyline a = Make(first);
+            Make(second);
+            string handle = a.Handle;
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tol;
+
+            Run(session, "FILLET", "R", "5");
+            Run(session, "FILLET");
+            Run(session, P(fx, fy), P(sx, sy));
+
+            DxfPolyline result = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.Equal(expected, Shape(result));
+            Assert.Equal(handle, result.Handle);
+        }
+
+        [Fact]
+        public void TheFilletOfALineAndAClosedPolyline_KeepsThePolylinesHandleLayerAndXData_AndIsOneUndoStep()
+        {
+            CadDocument document = Plate(out DxfPolyline polyline, out DxfLine line);
+            document.Database.LayerTable.Add(new DxfLayerTableRecord { Name = "A" });
+            polyline.Layer = "A";
+            polyline.XData = new[] { new DxfTypedValue(1001, "FB2APP"), new DxfTypedValue(1000, "kept") };
+            string handle = polyline.Handle;
+            string lineHandle = line.Handle;
+            string before = Shape(polyline);
+
+            Fillet(document, false, P(80, 0), P(50, -30), true);
+
+            DxfPolyline result = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.Equal(handle, result.Handle);
+            Assert.Equal("A", result.Layer);
+            Assert.Contains(result.GetXDataForApplication("FB2APP"), v => v.TypeCode == 1000 && v.Value == "kept");
+            Assert.Empty(All<DxfLine>(document.ModelSpace));
+
+            Assert.True(document.Undo());
+
+            DxfPolyline back = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.Equal(handle, back.Handle);
+            Assert.Equal(before, Shape(back));
+            Assert.Equal(lineHandle, Assert.Single(All<DxfLine>(document.ModelSpace)).Handle);
+            Assert.Empty(All<DxfArc>(document.ModelSpace));
+        }
+
         [Fact]
         public void WithTheTrimOff_ThePolylineStaysClosedWithItsFourSides_TheLineStaysWhole_AndTheFilletIsAnArc()
         {

@@ -703,7 +703,9 @@ namespace OpenCAD2D
             {
                 yield return (
                     radiusCentre.HasValue
-                        ? CadPrompt.ForDistance(message, radiusCentre.Value + (basePoint - origin), visible)
+                        ? CadPrompt
+                            .ForDistance(message, radiusCentre.Value + (basePoint - origin), visible)
+                            .PositiveOnly()
                         : CadPrompt.ForPoint(message, basePoint, visible)
                 )
                     .Hiding(hidden)
@@ -814,7 +816,7 @@ namespace OpenCAD2D
 
                 // A distance is made a point as far from the centre as it is long, which is what the edit takes.
                 GeoPoint2 target = radiusCentre.HasValue
-                    ? radiusCentre.Value + new GeoVector2(Math.Max(input.Number, 0.0), 0.0)
+                    ? radiusCentre.Value + new GeoVector2(input.Number, 0.0)
                     : origin + (input.Point - basePoint);
                 CadEditResult result = apply(edited, target);
 

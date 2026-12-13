@@ -1979,17 +1979,12 @@ namespace OpenCAD2D
 
             List<PolyVert> combined = MergeChains(chainA, chainB, connectorBulge, c.Session.Tolerance.EqualPoint);
 
-            // The one polyline a line and a polyline make keeps the direction the polyline had, as AutoCAD 2021 leaves it: the
-            // chains are built with the first object first, so the result is turned where that puts the polyline backwards.
-            bool reverse = !keepFirst;
-
-            if (aIsPoly != bIsPoly)
-            {
-                bool keepsStart = aIsPoly
-                    ? KeepsStartVertex(polyA, segA, corner, u1)
-                    : KeepsStartVertex(polyB, segB, corner, u2);
-                reverse = aIsPoly ? !keepsStart : keepsStart;
-            }
+            // The polyline AutoCAD 2021 makes runs the way the first object picked ran where that is a polyline, and the way the
+            // polyline ran where a line was picked first. The chains are built with the first object first and ending at the
+            // corner, so the result is turned wherever that puts that polyline backwards.
+            bool reverse = aIsPoly
+                ? !KeepsStartVertex(polyA, segA, corner, u1)
+                : KeepsStartVertex(polyB, segB, corner, u2);
 
             if (reverse)
             {

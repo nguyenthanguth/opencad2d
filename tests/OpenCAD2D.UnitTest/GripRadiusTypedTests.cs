@@ -78,7 +78,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "0");
             Assert.True(session.IsRunning);
-            Assert.Equal("An arc needs a radius above nought.", session.History.Last());
+            Assert.Equal("Value must be positive and nonzero.", session.History.Last());
             Run(session, "-5");
             Assert.True(session.IsRunning);
             Assert.Equal(20.0, Entity<DxfArc>(document, "A4").Radius, 9);

@@ -118,5 +118,187 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(brickOrigin.X, CadHatchOrigin.Of(brick, model.Document).X, 6);
             Assert.Equal(brickOrigin.Y, CadHatchOrigin.Of(brick, model.Document).Y, 6);
         }
+
+        /// <summary>
+        /// Plates 100 by 60, 200 apart, each hatched with the settings <paramref name="kinds"/> give (from the starting
+        /// settings: ANSI31 at scale 1), all selected, in that order: the first is the one the tab shows.
+        /// </summary>
+        private static MainViewModel Hatched(out DxfHatch[] hatches, params Action<CadHatchSettings>[] kinds)
+        {
+            var database = new DxfDatabase("AC1027");
+
+            for (int n = 0; n < kinds.Length; n++)
+            {
+                double x = 200.0 * n;
+                GeoPoint3[] corners =
+                {
+                    new GeoPoint3(x, 0, 0),
+                    new GeoPoint3(x + 100, 0, 0),
+                    new GeoPoint3(x + 100, 60, 0),
+                    new GeoPoint3(x, 60, 0),
+                };
+
+                for (int i = 0; i < 4; i++)
+                {
+                    database.ModelSpace.AppendEntity(new DxfLine(corners[i], corners[(i + 1) % 4]));
+                }
+            }
+
+            var model = new MainViewModel();
+            model.OpenDocument(CadDocument.From(database, "kinds.dxf"));
+
+            for (int n = 0; n < kinds.Length; n++)
+            {
+                model.Document.HatchSettings = new CadHatchSettings();
+                kinds[n](model.Document.HatchSettings);
+                model.Execute("HATCH");
+                model.Execute((200 * n + 5).ToString(System.Globalization.CultureInfo.InvariantCulture) + ",5");
+                model.Execute(string.Empty);
+            }
+
+            hatches = model
+                .Document.ModelSpace.Block.OfType<DxfHatch>()
+                .OrderBy(h => h.Handle, StringComparer.Ordinal)
+                .ToArray();
+            Assert.Equal(kinds.Length, hatches.Length);
+            model.Document.Selection.Set(hatches.Select(h => h.Handle).ToArray());
+            Assert.True(model.HatchEditorTab.IsTabVisible);
+            return model;
+        }
+
+        private static void Gradient(CadHatchSettings s)
+        {
+            s.Type = CadHatchType.Gradient;
+            s.GradientName = "GR_LINEAR";
+        }
+
+        private static void Solid(CadHatchSettings s) => s.Type = CadHatchType.Solid;
+
+        private static void Ansi31(CadHatchSettings s) => s.PatternName = "ANSI31";
+
+        [Fact]
+        public void ThePatternChosenInTheGallery_IsGivenToEveryHatchSelected_AGradientOneBecomingAPattern()
+        {
+            MainViewModel model = Hatched(out DxfHatch[] hatches, Ansi31, Gradient);
+            Assert.False(model.HatchTab.IsGradient);
+
+            model.HatchTab.PatternChoice = "ANSI37";
+
+            foreach (DxfHatch hatch in hatches)
+            {
+                CadHatchSettings own = CadHatchSettings.Of(hatch);
+                Assert.Equal(CadHatchType.Pattern, own.Type);
+                Assert.Equal("ANSI37", own.PatternName);
+            }
+        }
+
+        [Fact]
+        public void TheGradientChosenInTheGallery_IsGivenToEveryHatchSelected_APatternOneBecomingAGradient()
+        {
+            MainViewModel model = Hatched(out DxfHatch[] hatches, Gradient, Ansi31);
+            Assert.True(model.HatchTab.IsGradient);
+
+            model.HatchTab.PatternChoice = "GR_CYLIN";
+
+            foreach (DxfHatch hatch in hatches)
+            {
+                CadHatchSettings own = CadHatchSettings.Of(hatch);
+                Assert.Equal(CadHatchType.Gradient, own.Type);
+                Assert.Equal("GR_CYLIN", own.GradientName);
+            }
+        }
+
+        [Fact]
+        public void TheTypeChosen_IsGivenToEveryHatchSelected_ComparedByEachHatchsOwnType()
+        {
+            MainViewModel model = Hatched(out DxfHatch[] hatches, Ansi31, Gradient);
+
+            // The tab shows the first hatch, a pattern; choosing Pattern still turns the gradient one into a pattern.
+            model.HatchTab.Type = "Pattern";
+
+            Assert.All(hatches, h => Assert.Equal(CadHatchType.Pattern, CadHatchSettings.Of(h).Type));
+        }
+
+        [Fact]
+        public void PatternChosenWithAPatternAndASolidHatchSelected_MakesBothPatterns_TheSolidOneANamedPattern()
+        {
+            MainViewModel model = Hatched(out DxfHatch[] hatches, Ansi31, Solid);
+
+            model.HatchTab.Type = "Pattern";
+
+            foreach (DxfHatch hatch in hatches)
+            {
+                CadHatchSettings own = CadHatchSettings.Of(hatch);
+                Assert.Equal(CadHatchType.Pattern, own.Type);
+                Assert.Equal("ANSI31", own.PatternName);
+            }
+        }
+
+        [Fact]
+        public void AColourPickedWithAGradientAndAPatternHatchSelected_GoesWhereEachOnesColourIs()
+        {
+            MainViewModel model = Hatched(out DxfHatch[] hatches, Gradient, Ansi31);
+            model.PickColor = dialog =>
+            {
+                dialog.Red = 10;
+                dialog.Green = 20;
+                dialog.Blue = 30;
+                return true;
+            };
+            DxfHatch gradient = hatches.Single(h => CadHatchSettings.Of(h).Type == CadHatchType.Gradient);
+            DxfHatch pattern = hatches.Single(h => CadHatchSettings.Of(h).Type == CadHatchType.Pattern);
+
+            model.HatchTab.PickColorCommand.Execute(null);
+
+            Assert.Equal(0x0A141E, pattern.Color.ColorValue);
+            Assert.Equal(0x0A141E, CadHatchSettings.Of(gradient).GradientColor1.ColorValue);
+            Assert.Equal(CadHatchType.Gradient, CadHatchSettings.Of(gradient).Type);
+
+            model.HatchTab.PickBackgroundCommand.Execute(null);
+
+            Assert.Equal(0x0A141E, pattern.BackgroundColor.ColorValue);
+            Assert.Equal(0x0A141E, CadHatchSettings.Of(gradient).GradientColor2.ColorValue);
+        }
+
+        [Fact]
+        public void OneChangeOnSeveralHatches_IsOneUndoStep()
+        {
+            MainViewModel model = Hatched(out DxfHatch[] hatches, Ansi31, Gradient);
+            model.PickColor = dialog =>
+            {
+                dialog.Red = 1;
+                return true;
+            };
+            string[] handles = hatches.Select(h => h.Handle).ToArray();
+            string Look() =>
+                string.Join(
+                    "|",
+                    handles.Select(h =>
+                    {
+                        var hatch = (DxfHatch)model.Document.FindEntity(h);
+                        CadHatchSettings own = CadHatchSettings.Of(hatch);
+                        return own.Type
+                            + ","
+                            + own.Angle
+                            + ","
+                            + own.GradientColor1.ColorValue
+                            + ","
+                            + hatch.Color.IsByLayer
+                            + ","
+                            + hatch.Color.ColorValue;
+                    })
+                );
+            string start = Look();
+
+            model.HatchTab.Angle = "45";
+            Assert.NotEqual(start, Look());
+            Assert.True(model.Document.Undo());
+            Assert.Equal(start, Look());
+
+            model.HatchTab.PickColorCommand.Execute(null);
+            Assert.NotEqual(start, Look());
+            Assert.True(model.Document.Undo());
+            Assert.Equal(start, Look());
+        }
     }
 }
