@@ -962,12 +962,12 @@ too. Where the SETVAR command asks the value, the variable's name is typed alone
 edits taken back, so that the value is not written) raises no `SystemVariableChanged`. Variables a command changes by itself raise both events too, as AutoCAD 2021 does: `-LAYER Make` or `Set` tells `CLAYER`, `-COLOR`
 `CECOLOR`, `-LINETYPE Set` `CELTYPE`, `-STYLE` `TEXTSTYLE`, `FILLET` Radius `FILLETRAD`, `CHAMFER` Distance `CHAMFERA` and `CHAMFERB`, `PLINE`
 Width `PLINEWID`, `MLINE` `CMLJUST` and `CMLSCALE`, `UCS` `UCSNAME`, `-DIMSTYLE` `DIMSTYLE`, and `-LAYOUT Set` from the model to a layout (or back)
-`TILEMODE`, `-UNITS` `LUNITS`, `LUPREC`, `AUNITS`, `AUPREC`, `ANGBASE` and `ANGDIR`; the hatch and text settings (`HPNAME`, `TEXTSIZE`, `TEXTJUSTIFY`) the same way (not `HPANG`, whose text follows the angle units). They come between `CommandWillStart` and
+`TILEMODE`, `-UNITS` `LUNITS`, `LUPREC`, `AUNITS`, `AUPREC`, `ANGBASE` and `ANGDIR`; the hatch and text settings (`HPNAME`, `TEXTSIZE`, `TEXTJUSTIFY`) the same way (the angles, `ANGBASE` and `HPANG`, are compared by the number they hold, so `-UNITS` to radians tells neither unless its value changed; AutoCAD tells `ANGBASE` at every `-UNITS`, changed or not). They come between `CommandWillStart` and
 `CommandEnded`, in the order of the variables' names. While a handler or a reactor of Visual LISP hears variables, the session reads a list
 of them around each step of a command and tells those whose value is not what it was; both events come once the step has written the
 value, so a handler of `SystemVariableChanging` reads the new value, as it does for SETVAR. A variable a command only reads, or that AutoCAD
 does not tell (`LASTPOINT`, `OFFSETDIST`, `AREA`), is not in the list; a command that sets a variable to the value it has raises nothing (AutoCAD
-raises both), and one that changes a variable and puts it back is not told (AutoCAD tells `QTEXTMODE` and `ANGDIR`, which its commands write in
+raises both), and one that changes a variable and puts it back is not told (AutoCAD tells `QTEXTMODE`, which its commands write in
 passing). `CLAYOUT` is no variable of OpenCAD2D, so a layout switched is told by `TILEMODE` where the model is left or reached, and by nothing
 between two layouts. Nobody listening, nothing is read.
 
@@ -1034,9 +1034,10 @@ block record or entity as a VLA object. `Handle` is the record's handle in the d
 null for a record. The entities the Block Editor draws or erases (`LINE` after `BEDIT`) are told once, as they are drawn, with `Block` set to the block being edited, not again by the
 next step that changes a table or by `BSAVE`. While a handler of the object events or a reactor of AutoLISP that hears objects exists, the drawing keeps the handles
 of its table records and of the entities inside its block definitions; a step that changes a table reads the few records of the symbol tables again, and the
-entities of a block only where its record is new or gone or a record of the step names it (a block defined, redefined or renamed), so that the cost of
-a step does not grow with the entities in blocks; with no handler, nothing is kept. A handler added late is told only of what changes after it. A block changed
-with no record naming it, and a block or layer renamed (`-RENAME`, where AutoCAD tells `ObjectModified`), are told as nothing.
+entities of a block only where its record is new or gone or a record of the step names it, by its new or old value whatever the record is called (a block
+defined, redefined, renamed, its attributes managed with `BATTMAN`), and of every block where a record names none (`AUDIT`, an external reference bound or reloaded); a change
+known to touch no block (a layer, a style, a view, a layout) reads none, so that the cost of a layer step does not grow with the entities in blocks; with no handler, nothing is kept. A handler added late is told only of what changes after it. A block changed
+with no record of the step at all, and a block or layer renamed (`-RENAME`, where AutoCAD tells `ObjectModified`), are told as nothing.
 
 Not raised by EV-2: the working-set copies of `REFEDIT` that `REFCLOSE` erases or writes back (`REFEDIT` raises `ObjectAppended` for each
 copy it makes, and `REFCLOSE` raises nothing, whether it saves or discards), the entities of a block definition outside the Block Editor (a block redefined, `BATTMAN`, an external reference
@@ -1085,7 +1086,7 @@ other lock mode events of AutoCAD (it raises them for every command and form: no
 (a veto refuses it) and the app closing to install an update (a veto stops the update), before anything is asked or closed; a handler that calls
 `Veto()` keeps the window open, the drawings untouched and nothing asked, and the others are still called. It is not raised again once the question
 is answered (the window that then closes). `Idle` is raised each time the window's thread has nothing to do (`ComponentDispatcher.ThreadIdle`: the message queue
-is empty), often, while the user moves the mouse; the window listens for it only while a handler is added, and holds it back while a question about closing a drawing or quitting is open (its dialog runs a message loop of its own, where a handler could close the drawing the question is about). A handler of `Idle` that keeps throwing is written to the log once, not at every tick. The AutoLISP reactor of a drawing hears
+is empty), often, while the user moves the mouse; the window listens for it only while a handler is added, and holds it back from the start to the end of closing a drawing or quitting: the questions, the Save As dialog of a drawing with no file and the save run message loops of their own, where a handler could close the drawing they are about. A handler of `Idle` that keeps throwing is written to the log once, not at every tick. The AutoLISP reactor of a drawing hears
 the events of every drawing and is called in its own drawing's interpreter, with the drawing object of that drawing as its one parameter
 (`(vla-get-fullname (car args))` names the reactor's own drawing, whichever drawing the event is about), at once.
 

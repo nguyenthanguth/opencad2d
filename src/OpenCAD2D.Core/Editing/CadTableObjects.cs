@@ -37,7 +37,7 @@ namespace OpenCAD2D
     /// </summary>
     /// <remarks>
     /// A step that changes a table reads the symbol tables again (cheap: a few records) and the entities of only those blocks whose
-    /// record is new or gone, or that a record of the step names. The entities a step adds to or erases from a block with a record of
+    /// record is new or gone, or that a record of the step names (all of them where a record names none). The entities a step adds to or erases from a block with a record of
     /// their own (the Block Editor's) are folded in at once (<see cref="Fold"/>), so that a later step does not find them new.
     /// </remarks>
     internal sealed class CadTableIndex
@@ -130,6 +130,80 @@ namespace OpenCAD2D
                     };
                 }
             }
+        }
+
+        // How the label of a change of a table starts where the change is known to touch the entities of no block definition: the layers
+        // and what they hold, the styles, the views, the layouts, the groups and the settings kept beside them. Any other label may.
+        private static readonly string[] NoBlockLabels =
+        {
+            "Layer",
+            "New layer",
+            "Delete layer",
+            "Rename layer",
+            "Merge layer",
+            "Translate to layer",
+            "Reconcile",
+            "Transparency of",
+            "Plot",
+            "Lineweight of",
+            "Linetype",
+            "Material of",
+            "VP Freeze",
+            "New VP Freeze",
+            "Remove VP",
+            "Remove viewport overrides",
+            "Import layer states",
+            "Restore layer state",
+            "Reload linetype",
+            "Load linetype",
+            "New linetype",
+            "Rename linetype",
+            "New text style",
+            "Rename text style",
+            "Text style",
+            "New dimension style",
+            "Rename dimension style",
+            "New table style",
+            "Rename table style",
+            "Table style",
+            "New multileader style",
+            "Rename multileader style",
+            "Multileader style",
+            "Multiline styles",
+            "New cell style",
+            "Rename cell style",
+            "View",
+            "Rename view",
+            "New layout",
+            "Delete layout",
+            "Rename layout",
+            "Copy layout",
+            "Reorder layouts",
+            "Layout template",
+            "Group",
+            "Ungroup",
+            "Draw order",
+            "Data link",
+            "SetByLayer",
+        };
+
+        /// <summary>Whether a change of a table with this label is known to touch the entities of no block definition.</summary>
+        private static bool TouchesNoBlock(string label)
+        {
+            if (label == null)
+            {
+                return false;
+            }
+
+            foreach (string start in NoBlockLabels)
+            {
+                if (label.StartsWith(start, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -229,31 +303,40 @@ namespace OpenCAD2D
 
             bool unnamed = false;
 
+            // A record that names a block (by its new or its old value, whatever it calls the change) has that block read again; one that
+            // names none, or a list of them (AUDIT, XBIND, an xref bound or reloaded), has every block read again, unless the change is of
+            // a kind known to touch no block (a layer, a style, a view, a layout).
             foreach (CadEditRecord record in records)
             {
-                if (
-                    record.Kind != CadEditRecordKind.TableChanged
-                    || record.Property == null
-                    || record.Property.IndexOf("block", StringComparison.OrdinalIgnoreCase) < 0
-                )
+                if (record.Kind != CadEditRecordKind.TableChanged || TouchesNoBlock(record.Property))
                 {
                     continue;
                 }
 
-                string name = record.NewValue ?? record.OldValue;
-                DxfBlockTableRecord named =
-                    name != null && database.BlockTable.Has(name)
-                        ? database.BlockTable[name] as DxfBlockTableRecord
-                        : null;
+                bool named = false;
 
-                if (named == null)
+                foreach (string name in new[] { record.NewValue, record.OldValue })
                 {
-                    unnamed |= name == null;
+                    if (name == null || !database.BlockTable.Has(name))
+                    {
+                        continue;
+                    }
+
+                    named = true;
+                    DxfBlockTableRecord block = database.BlockTable[name] as DxfBlockTableRecord;
+
+                    if (
+                        block != null
+                        && !block.IsLayout
+                        && !string.IsNullOrEmpty(block.Handle)
+                        && walked.Add(block.Handle)
+                    )
+                    {
+                        walk.Add(block);
+                    }
                 }
-                else if (!named.IsLayout && !string.IsNullOrEmpty(named.Handle) && walked.Add(named.Handle))
-                {
-                    walk.Add(named);
-                }
+
+                unnamed |= !named;
             }
 
             if (unnamed)

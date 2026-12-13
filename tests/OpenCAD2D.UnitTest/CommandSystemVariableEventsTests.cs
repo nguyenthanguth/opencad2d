@@ -175,6 +175,43 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void HatchWithANewAngle_TellsHpang()
+        {
+            var seen = new List<string>();
+            CadCommandSession session = Watching(seen);
+
+            Run(session, "-HATCH", "P", "ANSI31", "1", "45", Esc);
+
+            Assert.Equal(new[] { "Start:-HATCH", "Changing:HPANG", "Changed:HPANG", "Cancel:-HATCH" }, seen);
+        }
+
+        [Fact]
+        public void UnitsToRadiansWithAnglesUntouched_DoNotTellHpangOrAnAngleThatKeptItsValue()
+        {
+            var seen = new List<string>();
+            CadCommandSession session = Watching(seen);
+            Run(session, "SETVAR", "HPANG", "45");
+            seen.Clear();
+
+            // Decimal, 4 places, radians, 4 places, angle 0 to the east, anticlockwise: the base and the direction are what they were.
+            Run(session, "-UNITS", "2", "4", "3", "4", "0", "N");
+
+            Assert.Equal(
+                new[]
+                {
+                    "Start:-UNITS",
+                    "Changing:AUNITS",
+                    "Changed:AUNITS",
+                    "Changing:AUPREC",
+                    "Changed:AUPREC",
+                    "End:-UNITS",
+                },
+                seen
+            );
+            Assert.Equal(Math.PI / 4, Convert.ToDouble(session.Editor.GetVariable("HPANG")), 10);
+        }
+
+        [Fact]
         public void TheWatchedVariables_AreInOrdinalOrderOfTheirNamesAndAreAllVariablesOfTheSession()
         {
             var names = (string[])

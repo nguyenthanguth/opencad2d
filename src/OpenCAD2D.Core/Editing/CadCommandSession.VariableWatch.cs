@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace OpenCAD2D
 {
@@ -15,7 +16,7 @@ namespace OpenCAD2D
         // the current layer, colour, linetype and text style, the dimension style, the layout, the user coordinate system, the radius
         // and distances of FILLET and CHAMFER, the polyline width, the multiline's justification and scale, the text's size and
         // justification, the toggles of the drawing aids, the hatch settings and the units (-UNITS). The list is in ordinal order of the names.
-        // HPANG is not in it: its text follows the angle units, so -UNITS would tell it changed. A variable a command only reads, or one AutoCAD
+        // A variable a command only reads, or one AutoCAD
         // does not tell of (LASTPOINT, OFFSETDIST, AREA), is not in the list.
         private static readonly string[] WatchedVariables =
         {
@@ -33,6 +34,7 @@ namespace OpenCAD2D
             "DIMSTYLE",
             "FILLETRAD",
             "GRIDMODE",
+            "HPANG",
             "HPDOUBLE",
             "HPNAME",
             "HPSCALE",
@@ -49,9 +51,29 @@ namespace OpenCAD2D
             "UCSNAME",
         };
 
+        // The angles of the list are compared by the number they hold, in radians, and not by the text they are shown as: the text follows
+        // the angle units, so that -UNITS to radians would make every angle seem to change.
+        private static readonly string[] AngleVariables = { "ANGBASE", "HPANG" };
+
         // The variables told of while a step is watched, in the order they were told; a step reads the list from where it began.
         private readonly List<string> _toldNames = new List<string>();
         private int _watching;
+
+        /// <summary>The value of a watched variable as text, to compare: what it is edited as, and for an angle the number of radians it holds.</summary>
+        private string WatchedText(CadSystemVariable variable)
+        {
+            if (Array.IndexOf(AngleVariables, variable.Name) >= 0)
+            {
+                double[] numbers = variable.GetNumbers(this);
+
+                if (numbers != null && numbers.Length > 0)
+                {
+                    return numbers[0].ToString("R", CultureInfo.InvariantCulture);
+                }
+            }
+
+            return variable.GetEditText(this, variable.GetValue(this));
+        }
 
         /// <summary>Runs one step of a command body, and tells the variables it changed.</summary>
         private bool MoveNextWatched(IEnumerator<CadPrompt> body)
@@ -92,7 +114,7 @@ namespace OpenCAD2D
 
                 if (variable != null)
                 {
-                    taken[name] = variable.GetEditText(this, variable.GetValue(this));
+                    taken[name] = WatchedText(variable);
                 }
             }
 
@@ -124,14 +146,7 @@ namespace OpenCAD2D
 
                 CadSystemVariable variable = Registry.FindVariableByName(name);
 
-                if (
-                    variable != null
-                    && !string.Equals(
-                        variable.GetEditText(this, variable.GetValue(this)),
-                        was,
-                        StringComparison.Ordinal
-                    )
-                )
+                if (variable != null && !string.Equals(WatchedText(variable), was, StringComparison.Ordinal))
                 {
                     RaiseSysVarChanging(name);
                     RaiseSysVarChanged(name);

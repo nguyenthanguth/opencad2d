@@ -35,6 +35,9 @@ namespace OpenCAD2D.Wpf
         // thread goes idle, and a handler of Idle that closed or opened a drawing there would change what the question is about.
         private int _closeQuestions;
 
+        /// <summary>Runs the closing of a drawing or the quit with <see cref="CadDocuments.Idle"/> held back from its start to its end: the questions, the Save As dialog of a drawing with no file and the save itself run message loops of their own.</summary>
+        private bool Closing(Func<bool> close) => Question(close);
+
         /// <summary>Asks a question about closing a drawing or the app, with <see cref="CadDocuments.Idle"/> held back while its dialog is open.</summary>
         private T Question<T>(Func<T> ask)
         {

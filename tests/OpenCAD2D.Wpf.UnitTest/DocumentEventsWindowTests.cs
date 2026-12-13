@@ -370,6 +370,33 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void IdleIsHeldBackWhileTheSaveAsDialogOfAClosingDrawingIsOpen()
+        {
+            var model = new MainViewModel();
+            CadDocument document = Named("Drawing1.dwg");
+            model.OpenDocument(document);
+            AddLine(document);
+            var idles = new List<string>();
+            model.PluginDocuments.Idle += (s, e) =>
+            {
+                idles.Add("idle");
+                model.PluginDocuments.Close(document);
+            };
+            model.AskSaveChanges = d => CadSaveChoice.Save;
+            model.SaveAsRequested += (s, e) =>
+            {
+                // The message loop of the Save As dialog.
+                ComponentDispatcher.RaiseIdle();
+            };
+
+            // The dialog is cancelled, so the drawing is not saved and stays open.
+            Assert.False(model.CloseDocument(document));
+
+            Assert.Empty(idles);
+            Assert.Single(model.RemoteDocuments());
+        }
+
+        [Fact]
         public void AnIdleHandlerThatThrows_IsWrittenToTheLogOncePerHandlerAndTheNextHandlerIsStillCalled()
         {
             var model = new MainViewModel();

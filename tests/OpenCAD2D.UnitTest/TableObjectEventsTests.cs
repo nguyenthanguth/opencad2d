@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -249,6 +250,137 @@ namespace OpenCAD2D.UnitTest
 
             // The line once, and the layer X1.
             Assert.Equal("2", LispInterpreter.Print(session.Lisp.GetValue("N"), false));
+        }
+
+        // A block GB of a circle and two attribute definitions, inserted once, in a session that answers BATTMAN with what the test
+        // does to the rows.
+        private static CadCommandSession AttributeBlock(
+            out CadDocument document,
+            out string[] handles,
+            Action<CadAttributeManagerRequest> rows
+        )
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "GB" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 5));
+            block.AppendEntity(
+                new DxfAttributeDefinition(new GeoPoint3(0, 0, 0), "A", "GRID", "Grid", null) { Height = 2.5 }
+            );
+            block.AppendEntity(
+                new DxfAttributeDefinition(new GeoPoint3(0, -4, 0), "L1", "LEVEL", "Level", null) { Height = 2.5 }
+            );
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+            document = CadDocument.From(db, "b.dxf");
+            handles = ((IEnumerable<DxfEntity>)block).Select(e => e.Handle).ToArray();
+            CadCommandSession session = Session(document);
+            session.UiRequested += (o, e) =>
+            {
+                if (e.Name != "BATTMAN")
+                {
+                    return;
+                }
+
+                var request = (CadAttributeManagerRequest)e.Payload;
+                rows(request);
+                request.Apply();
+                request.Action = CadDialogAction.Cancel;
+                e.Handled = true;
+            };
+            return session;
+        }
+
+        [Fact]
+        public void BattmanRemovingARow_TellsTheEraseOfItsDefinitionWithItsBlock_AndUBringsItBack()
+        {
+            CadCommandSession session = AttributeBlock(out CadDocument document, out string[] handles, r =>
+                r.Rows.RemoveAt(1)
+            );
+            List<string> log = Listen(document, session);
+
+            Run(session, "BATTMAN");
+            Run(session, "-LAYER", "M", "X1", Enter);
+            string layer = document.Database.LayerTable["X1"].Handle;
+            Run(session, "U");
+            Run(session, "U");
+
+            Assert.Equal(
+                new[]
+                {
+                    "Start:BATTMAN",
+                    "Erased:" + Tag(handles[2], null, null, "GB", "Edit"),
+                    "End:BATTMAN",
+                    "Start:-LAYER",
+                    "Appended:" + Tag(layer, "LAYER", "X1", null, "Edit"),
+                    "End:-LAYER",
+                    "Start:U",
+                    "Erased:" + Tag(layer, "LAYER", "X1", null, "Undo"),
+                    "End:U",
+                    "Start:U",
+                    "Unerased:" + Tag(handles[2], null, null, "GB", "Undo"),
+                    "End:U",
+                }.Select(l => l),
+                log
+            );
+        }
+
+        [Fact]
+        public void BattmanReorderingTheRows_TellsTheEraseOfTheOldDefinitionsAndTheAppendOfTheNewOnes_AndUUndoesThem()
+        {
+            CadCommandSession session = AttributeBlock(out CadDocument document, out string[] handles, r =>
+            {
+                var first = r.Rows[0];
+                r.Rows.RemoveAt(0);
+                r.Rows.Add(first);
+            });
+            List<string> log = Listen(document, session);
+
+            Run(session, "BATTMAN");
+            string[] now = ((IEnumerable<DxfEntity>)document.Database.BlockTable["GB"])
+                .Where(e => !e.IsErased)
+                .Select(e => e.Handle)
+                .ToArray();
+            Run(session, "U");
+
+            Assert.Equal(3, now.Length);
+            Assert.Equal(
+                new[]
+                {
+                    "Start:BATTMAN",
+                    "Erased:" + Tag(handles[1], null, null, "GB", "Edit"),
+                    "Erased:" + Tag(handles[2], null, null, "GB", "Edit"),
+                    "Appended:" + Tag(now[1], null, null, "GB", "Edit"),
+                    "Appended:" + Tag(now[2], null, null, "GB", "Edit"),
+                    "End:BATTMAN",
+                    "Start:U",
+                    "Unerased:" + Tag(handles[1], null, null, "GB", "Undo"),
+                    "Unerased:" + Tag(handles[2], null, null, "GB", "Undo"),
+                    "Erased:" + Tag(now[1], null, null, "GB", "Undo"),
+                    "Erased:" + Tag(now[2], null, null, "GB", "Undo"),
+                    "End:U",
+                },
+                log
+            );
+        }
+
+        [Fact]
+        public void AnAuditThatErasesAnEntityOfABlock_TellsItsEraseWithItsBlock()
+        {
+            var db = new DxfDatabase("AC1027");
+            var block = new DxfBlockTableRecord { Name = "AB" };
+            db.BlockTable.Add(block);
+            block.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 5));
+            block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(123.456, 3, 0)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), block));
+            string bad = db.ToText().Replace("123.456", "NaN");
+            CadDocument document = CadDocument.Open(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(bad)), "a.dxf");
+            string line = ((IEnumerable<DxfEntity>)document.Database.BlockTable["AB"]).Single(e => e is DxfLine).Handle;
+            CadCommandSession session = Session(document);
+            List<string> log = Listen(document, session);
+
+            Run(session, "AUDIT", "Y");
+
+            Assert.Equal(new[] { "Start:AUDIT", "Erased:" + Tag(line, null, null, "AB", "Edit"), "End:AUDIT" }, log);
         }
 
         [Fact]

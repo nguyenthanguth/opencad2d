@@ -111,7 +111,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="document">The document; null for the one shown.</param>
         /// <returns>Whether it was closed; false where it was not open, or the question was cancelled, or saving failed.</returns>
-        public bool CloseDocument(CadDocument document = null)
+        public bool CloseDocument(CadDocument document = null) => Closing(() => CloseDocumentCore(document));
+
+        private bool CloseDocumentCore(CadDocument document)
         {
             KnownFile file = document == null ? _current : _files.Values.FirstOrDefault(f => f.Document == document);
 
@@ -238,7 +240,9 @@ namespace OpenCAD2D.Wpf
         /// While a drawing is being saved it is false.
         /// </summary>
         /// <returns>Whether the app may end: nothing is left unsaved that the user wants.</returns>
-        public bool AskSaveBeforeExit()
+        public bool AskSaveBeforeExit() => Closing(AskSaveBeforeExitCore);
+
+        private bool AskSaveBeforeExitCore()
         {
             // A handler may refuse the quit before anything is asked or closed.
             if (PluginDocuments.RaiseBeginQuit())
@@ -293,7 +297,9 @@ namespace OpenCAD2D.Wpf
         /// and several with <see cref="AskSaveAll"/>, once, listing them. Cancel, or a save that fails, closes none. The one
         /// shown is let go last, so that the next document shown is one left open.
         /// </summary>
-        private bool CloseFiles(IEnumerable<KnownFile> files)
+        private bool CloseFiles(IEnumerable<KnownFile> files) => Closing(() => CloseFilesCore(files));
+
+        private bool CloseFilesCore(IEnumerable<KnownFile> files)
         {
             List<KnownFile> open = files
                 .Where(f => f?.Document != null)
