@@ -30,10 +30,58 @@ say why: a wheel zoom of 0.5 would zoom out on the wheel turned in, and `WheelZo
 from 1.01 to 4." `Clone()` makes a copy that shares nothing; `ToJson()` gives the text `Save` writes, LF line ends and two
 spaces of indent.
 
+### The tabs
+
+OPTIONS (`OP`, `PREFERENCES`, Options… of the application menu) opens **Options**, 840 by 680, laid out as AutoCAD 2021's
+Options is: a title, the line `Current profile: <<Unnamed Profile>>` and `Current drawing: Level 2 plan.dwg` (`None` with no drawing
+open), ten tabs in AutoCAD's order with OpenCAD2D's own last, and OK, Cancel, Apply and Help at the foot (Help opens this
+page). The tabs are Files, Display, Open and Save, Plot and Publish, System, User Preferences, Drafting, Selection, Profiles and
+OpenCAD2D; AutoCAD's 3D Modeling and Online tabs are left out. A control AutoCAD has and OpenCAD2D does not use yet is drawn
+grey, never hidden, with the tooltip "Not available in OpenCAD2D yet."
+
+| Tab | Holds today |
+|---|---|
+| Files | the tree of search paths, file names and file locations: Support File Search Path (the hatch pattern and linetype folders you add), Font File Search Path, the read-only Working Support File Search Path (yours, then the default folders beside the dll), Trusted Locations, Alternate Font File (FONTALT), Font Mapping File (FONTMAP), Plot Style Table Search Path, Automatic Save File Location (SAVEFILEPATH), Template Settings (the template folder, the default template for QNEW), Drawing Save Location, Python (the executable, the Startup Suite and the Pythons folder, read-only except the executable) and the read-only Plugins folder; the nodes of AutoCAD's tree that OpenCAD2D does not use are listed grey |
+| Display | the colour theme (Dark; Light comes later), the colours of the canvas, the paper and the Block Editor, the crosshair size, draw text too small to read |
+| Open and Save | the autosave interval and its format |
+| Plot and Publish | nothing of OpenCAD2D's yet |
+| System | the hidden messages (Esc in the MTEXT editor with changes, the Missing Fonts dialog) and **Security Options…** |
+| User Preferences | show lineweights and **Command Aliases and Keys…** |
+| Drafting | the aperture size |
+| Selection | the pickbox size, press and drag to select a window, the selection effect colour, the grip colour and size, the selection preview |
+| Profiles | the one profile, `<<Unnamed Profile>>`, and Export…, Import…, Reset; Set Current, Add to List…, Rename… and Delete are grey |
+| OpenCAD2D | the settings with no twin in AutoCAD: the interface font, colour 7 on a dark background, the table indicator, the grid at start, the wheel zoom and its direction, whether other programs may connect, the decimals and separators of the numbers shown, F3 toggling the snaps, the command history kept, and the font substitutions |
+
+The object snap modes, the polar angle and dynamic input, which the window had under Canvas and cursor, are in Drafting
+Settings (DSETTINGS), which holds the same settings. The lines that only said what is always so (zoom about the cursor, the
+middle double-click, the command line's Ctrl+9, the unit) are gone.
+
+**Files.** The buttons at the right work on the node selected. **Add…** chooses a folder and adds it to the list of the node
+(Support File Search Path, Font File Search Path, Trusted Locations); **Browse…** chooses another folder or a file for the entry
+selected, or opens the folder of a read-only entry in Explorer; **Remove** takes a folder out of its list or empties the value
+an entry holds; **Move Up** and **Move Down** change the order of a list; **Set Current** is grey. A double click edits an entry
+in place (Enter takes it, Esc keeps the old value). The line under the tree says what the selected node is: for the Python
+Executable, which Python was found and why. Adding a folder you can write in to Trusted Locations asks first, as Security
+Options does.
+
+**Profiles.** AutoCAD keeps its profiles in the registry; OpenCAD2D has one, the settings of this machine. **Export…** writes a
+copy of the settings as edited to a `.json` file in the form of `settings.json`; **Import…** reads such a file into the
+settings being edited, a value the file lacks or holds wrongly taking its default, and Apply or OK takes it. An import keeps
+what this machine remembers (the commands used, the recent files) and what decides which code runs here: SECURELOAD, the
+trusted folders, LEGACYCODESEARCH, the files always loaded, the Python and the startup suites, so that a file passed from
+another machine cannot widen what is trusted. **Reset** puts every setting back to its default, as Reset to defaults did.
+
+**The old names.** The window had eight categories before it had tabs. Each name still opens the tab that holds what it held,
+for `OPTIONS` callers, the Settings ribbon tab, DSETTINGS' Options…, CUI and ALIASEDIT, and `--dialog settings:<name>` of a
+screenshot, which also takes the tab names: Appearance opens Display; Canvas and cursor, Drafting; Units and rounding and Text and
+fonts, OpenCAD2D; Folder preference, Files; Save and export, Open and Save; **Security** opens System and then Security Options,
+and **Shortcuts** opens User Preferences and then Command Aliases and Keys.
+
 ### The categories
 
-The presenter's Global settings dialog has eight categories, none of them about drawings made from a model. The JSON keeps the
-settings of those, which a host that makes model drawings reads and neither that dialog nor the presenter shows or applies: the preset,
+Before it had tabs, the dialog had eight categories, none of them about drawings made from a model; their rows are the rows
+the tabs show, the table of the tabs above saying where. The JSON keeps the
+settings of such drawings, which a host that makes model drawings reads and neither that dialog nor the presenter shows or applies: the preset,
 sheet, orientation and projection of a new drawing, the model-change check and its interval, the DXF layout and opening the
 folder after an export, the colour of hidden lines, the decimals of dimensions and the height of titles, and the font, height and
 width factor of drawing text. A file that holds them keeps them, and OK writes them back as they were.
@@ -50,9 +98,10 @@ width factor of drawing text. A file that holds them keeps them, and OK writes t
 | Save and export | the save folder, autosave (how often, and its format, DXF or DWG); Template settings: the template folder and the default template for QNEW (see [Drawing templates](#drawing-templates)); Other programs: whether other programs may connect and drive the app (see [Driving the app from another program](remote.md#the-setting)) | empty, which is the user's Documents, 10 minutes, DXF; template folder empty, which is the `DrawingTemplates` folder next to the dll, no default template for QNEW, which is the built-in metric one; other programs allowed to connect |
 | Drawing text (file only) | the font a style's missing font is drawn in where the replacement is not found either, the heights and the width factor of drawing text: the text height is the `$TEXTSIZE` of a new drawing made from the built-in metric template (a drawing already open, or one made from a template file, keeps its own), TEXT and MTEXT write the width factor, and DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR write their text at the text height | drawing font Arial, text 2.5, titles 5, width factor 0.8 |
 
-Folder preference lists the folders you add, each editable, and under them the default folder next to `OpenCAD2D.Core.dll`
-for each kind, read-only, marked "(default)" with its full path ("(default) not found" where the folder is missing) and an Open
-folder button; they are never saved into the settings file. A line under each list says the order. The default folders are
+The Files tab lists the folders you add under Support File Search Path and Font File Search Path, each editable, and the
+Working Support File Search Path lists yours and then the default folder next to `OpenCAD2D.Core.dll` for each kind,
+read-only, marked "(default)" with its full path ("(default) not found" where the folder is missing); Browse… on one opens it in
+Explorer. The defaults are never saved into the settings file. A line under the tree says the order for the node selected. The default folders are
 `Fonts`, `Hatches`, `Linetypes`, `Lisps`, `Plugins` and `DrawingTemplates` beside the dll (the dll's folder, not the exe's, so that an app which embeds it, such as
 a host that makes model drawings, finds the same ones). Put SHX fonts and big fonts, `.ttf`, `.ttc` and `.otf` files in `Fonts`, `.pat` files
 in `Hatches`, `.lin` files in `Linetypes` and AutoLISP files (`.lsp`, and the `.dcl` files they use) in `Lisps`. A font, a pattern file or a linetype file is looked for in three places, in this
@@ -77,7 +126,7 @@ The crosshair size (`CrosshairPercent`, CURSORSIZE) is a share of the canvas: at
 the canvas long, centred on the cursor; at 100 % the lines are infinite, as AutoCAD's, and run from edge to edge of the
 canvas (through a viewport, of its frame) wherever the cursor is.
 
-On the Shortcuts page a Keys cell takes the keys pressed in it, as the shortcut key box of AutoCAD's Customize User
+In Command Aliases and Keys (the button of User Preferences) a Keys cell takes the keys pressed in it, as the shortcut key box of AutoCAD's Customize User
 Interface does: Ctrl+Shift+D pressed shows `Ctrl+Shift+D` in place of the command's keys, Backspace or Delete clears them,
 and Esc gives back those it had when the cell was entered. A key with Ctrl or Alt, or F1 to F24, is taken; a letter alone or
 with Shift alone is typing and is not. Aliases are still typed, parted by commas. **Import acad.pgp…**, left of Reset to
@@ -108,7 +157,7 @@ the picture has it. With no settings applied, as in a test, the style's DIMTXT a
 
 ### In the dialog
 
-The dialog edits a copy of the window's settings, with Reset to defaults, Cancel, Apply and OK. Apply gives them to the
+The dialog edits a copy of the window's settings, with OK, Cancel, Apply and Help (Reset is on the Profiles tab). Apply gives them to the
 window at once, OK applies and saves them to the file, and Cancel drops them. A value the settings refuse shows why and is not
 taken, and a shortcut that clashes shows with whom; Apply and OK wait until every one is put right. The recent files, command uses and plugin values that Remote, MCP or a tool record while the dialog is open are kept on Apply and OK, not put back as the dialog found them. Applied at once are the
 snaps, the grid, the coordinates of the status bar, and the aliases and keys of every command line open; the canvas takes
@@ -116,7 +165,7 @@ the rest.
 
 ### The Security page
 
-Security, marked NEW in the list, sets where AutoLISP and Python code may be loaded from, as AutoCAD 2021's Security
+Security Options, the dialog the System tab's **Security Options…** button opens (it was the Security page, marked NEW), sets where AutoLISP and Python code may be loaded from, as AutoCAD 2021's Security
 Options and its Trusted Locations do, in their words. [Trusted folders and SECURELOAD](lisp.md#trusted-folders-and-secureload)
 has the rule each setting feeds.
 
@@ -140,8 +189,8 @@ writable folder can leave your computer vulnerable to malicious code.`, with Can
 app finds out by making an empty file in the folder and deleting it on the spot. SETVAR and `setvar` of TRUSTEDPATHS never
 ask, nor does AutoCAD.
 
-The page applies with Apply and OK as the others do, Forget included, and Cancel leaves everything as it was; Reset to
-defaults gives SECURELOAD 1, no trusted folder and LEGACYCODESEARCH 0 back and keeps the files always loaded, which are the
+OK of the dialog keeps its changes until Apply or OK of Options takes them, as the tabs' do, Forget included; Cancel of the
+dialog gives back what it found, and Cancel of Options leaves everything as it was; Reset, on the Profiles tab, gives SECURELOAD 1, no trusted folder and LEGACYCODESEARCH 0 back and keeps the files always loaded, which are the
 user's answers. A SETVAR of the three variables at the command line, and a file answered Always Load, are saved to the
 settings file at once. They are kept under `security`:
 

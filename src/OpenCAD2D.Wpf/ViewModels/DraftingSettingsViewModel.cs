@@ -428,7 +428,7 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
-        /// <summary>Creates a Global settings view model opened on Canvas and cursor, used by Options… in the dialog window.</summary>
+        /// <summary>Creates an Options view model opened on Canvas and cursor, which is the Drafting tab, used by Options… in the dialog window.</summary>
         internal GlobalSettingsViewModel CreateOptions() => _model.CreateGlobalSettings("Canvas and cursor");
 
         private void OpenOptions()

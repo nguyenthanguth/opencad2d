@@ -3,9 +3,9 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
-    Title="Global settings"
+    Title="Options"
     Width="840"
-    Height="600"
+    Height="680"
     WindowStyle="None"
     ResizeMode="NoResize"
     ShowInTaskbar="False"
@@ -15,239 +15,123 @@
     <Window.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Dark.xaml" />
-                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/Icons.xaml" />
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/OptionsDialog.xaml" />
             </ResourceDictionary.MergedDictionaries>
-            <local:BoolToVisibilityConverter x:Key="Shown" />
-            <local:BoolToVisibilityConverter x:Key="Hidden" Invert="True" />
-            <local:RgbBrushConverter x:Key="RgbBrush" />
 
-            <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource GhAccentButton}">
-                <Setter Property="FontSize" Value="12" />
-                <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="Padding" Value="14,5" />
-                <Setter Property="Margin" Value="8,0,0,0" />
-            </Style>
-            <Style x:Key="Secondary" TargetType="Button" BasedOn="{StaticResource GhDialogButton}">
-                <Setter Property="Padding" Value="14,5" />
-                <Setter Property="Margin" Value="8,0,0,0" />
-            </Style>
-
-            <!-- A switch: a track 32 by 18, the accent when on. -->
-            <Style x:Key="Switch" TargetType="ToggleButton">
-                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                <Setter Property="Width" Value="32" />
-                <Setter Property="Height" Value="18" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ToggleButton">
-                            <Border x:Name="Track" Background="{StaticResource GhBorder}" CornerRadius="9" Padding="2">
-                                <Ellipse x:Name="Knob" Width="14" Height="14" Fill="White" HorizontalAlignment="Left" />
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter
-                                        TargetName="Track"
-                                        Property="Background"
-                                        Value="{StaticResource GhAccent}"
-                                    />
-                                    <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <Style x:Key="Box" TargetType="Border">
-                <Setter Property="Background" Value="{StaticResource GhInput}" />
-                <Setter Property="CornerRadius" Value="2" />
-                <Setter Property="Padding" Value="6,3" />
-            </Style>
-
-            <!-- A round button with its words, which wrap: a ring, the accent dot inside when chosen. -->
-            <Style x:Key="SecurityRadio" TargetType="RadioButton">
-                <Setter Property="Foreground" Value="{StaticResource GhText}" />
-                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                <Setter Property="Margin" Value="0,0,0,6" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="RadioButton">
-                            <Grid Background="Transparent">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid Width="13" Height="13" Margin="0,2,6,0" VerticalAlignment="Top">
-                                    <Ellipse
-                                        x:Name="Ring"
-                                        Stroke="{StaticResource GhTextMuted}"
-                                        StrokeThickness="1"
-                                        Fill="{StaticResource GhInput}"
-                                    />
-                                    <Ellipse
-                                        x:Name="Dot"
-                                        Width="7"
-                                        Height="7"
-                                        Fill="{StaticResource GhAccent}"
-                                        Visibility="Collapsed"
-                                    />
-                                </Grid>
-                                <ContentPresenter Grid.Column="1" VerticalAlignment="Top" />
-                            </Grid>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsChecked" Value="True">
-                                    <Setter TargetName="Ring" Property="Stroke" Value="{StaticResource GhAccent}" />
-                                    <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <!-- A row of the trusted folders: its entry in mono, the program's muted with a lock, the selected one on the selection colour. -->
-            <Style x:Key="TrustedRow" TargetType="ListBoxItem">
-                <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="ListBoxItem">
-                            <Border
-                                x:Name="Row"
-                                Background="Transparent"
-                                BorderBrush="{StaticResource GhHeader}"
-                                BorderThickness="0,1,0,0"
-                                Padding="8,5"
-                            >
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock
-                                        x:Name="Entry"
-                                        FontSize="12"
-                                        TextTrimming="CharacterEllipsis"
-                                        VerticalAlignment="Center"
-                                        ToolTip="{Binding Entry}"
-                                    >
-                                        <Run
-                                            FontFamily="{StaticResource GhMonoFont}"
-                                            Text="{Binding Entry, Mode=OneWay}"
-                                        />
-                                        <Run
-                                            FontStyle="Italic"
-                                            Foreground="{StaticResource GhTextMuted}"
-                                            Text="{Binding ProgramMark, Mode=OneWay}"
-                                        />
-                                        <Run
-                                            FontStyle="Italic"
-                                            Foreground="{StaticResource GhProblem}"
-                                            Text="{Binding MissingMark, Mode=OneWay}"
-                                        />
-                                    </TextBlock>
-                                    <local:IconView
-                                        x:Name="Lock"
-                                        Grid.Column="1"
-                                        Size="12"
-                                        StrokeThickness="2"
-                                        Stroke="{StaticResource GhTextMuted}"
-                                        Data="{StaticResource GhIconLock}"
-                                        VerticalAlignment="Center"
-                                        Margin="8,0,0,0"
-                                        Visibility="{Binding IsProgramFolder, Converter={StaticResource Shown}}"
-                                        ToolTip="Always trusted"
-                                    />
-                                </Grid>
-                            </Border>
-                            <ControlTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsProgramFolder}" Value="True">
-                                    <Setter
-                                        TargetName="Entry"
-                                        Property="Foreground"
-                                        Value="{StaticResource GhTextMuted}"
-                                    />
-                                </DataTrigger>
-                                <Trigger Property="IsSelected" Value="True">
-                                    <Setter
-                                        TargetName="Row"
-                                        Property="Background"
-                                        Value="{StaticResource GhSelected}"
-                                    />
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
-            <Style x:Key="Head" TargetType="TextBlock">
-                <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
-                <Setter Property="FontSize" Value="11" />
-                <Setter Property="FontWeight" Value="Medium" />
-                <Setter Property="Margin" Value="8,6" />
-            </Style>
-
-            <!-- A default support folder beside the dll, read-only: its kind and full path, "(default)" (and "not found"), and Open folder. The kind column is as wide as the longest kind of the page (the rows share it). -->
-            <DataTemplate x:Key="DefaultFolderRow" DataType="{x:Type local:DefaultFolderRow}">
-                <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0">
-                    <Grid Margin="0,4">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" SharedSizeGroup="DefaultFolderKind" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock
-                            Foreground="{StaticResource GhTextMuted}"
-                            VerticalAlignment="Center"
-                            Margin="8,0,16,0"
-                            Text="{Binding Kind}"
-                        />
-                        <TextBlock
-                            Grid.Column="1"
-                            Foreground="{StaticResource GhTextMuted}"
-                            FontFamily="{StaticResource GhMonoFont}"
-                            VerticalAlignment="Center"
-                            TextWrapping="Wrap"
-                            Margin="0,0,8,0"
-                            ToolTip="{Binding Folder}"
-                        >
-                            <Run Text="{Binding Folder, Mode=OneWay}" />
-                            <Run Text="{Binding Mark, Mode=OneWay}" FontStyle="Italic" />
-                        </TextBlock>
-                        <Button
-                            Grid.Column="2"
-                            Style="{StaticResource Secondary}"
-                            Margin="0,0,8,0"
-                            Padding="10,2"
-                            Content="Open folder"
-                            Command="{Binding DataContext.OpenDefaultFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            CommandParameter="{Binding}"
-                        />
-                    </Grid>
-                </Border>
+            <!-- The folder and the page of a node of the Files tree, 13 by 13, drawn on a 16 by 16 sheet as the design draws them. -->
+            <DataTemplate x:Key="FileNodeIcon" DataType="{x:Type local:OptionsFileNode}">
+                <Grid Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
+                    <Viewbox Visibility="{Binding IsGroup, Converter={StaticResource Shown}}">
+                        <Canvas Width="16" Height="16">
+                            <Path
+                                Data="M1.5 3.5h5l1.5 1.5h6.5v8h-13z"
+                                Fill="#C9A04A"
+                                Stroke="#8A6D2E"
+                                StrokeThickness="1"
+                            />
+                        </Canvas>
+                    </Viewbox>
+                    <Viewbox Visibility="{Binding IsGroup, Converter={StaticResource Hidden}}">
+                        <Canvas Width="16" Height="16">
+                            <Path Data="M3.5 1.5h6l3 3v10h-9z" Fill="#C9D1DB" Stroke="#7D8794" StrokeThickness="1" />
+                        </Canvas>
+                    </Viewbox>
+                </Grid>
             </DataTemplate>
 
-            <!-- A row of a category: its label, then its value as its kind draws it. -->
-            <DataTemplate x:Key="SettingRow" DataType="{x:Type local:GlobalSettingRow}">
-                <StackPanel Margin="18,3,0,3">
+            <!-- A node of the Files tree: its icon, its text (a box while it is edited in place), and the OpenCAD2D chip of the app's own. -->
+            <HierarchicalDataTemplate
+                x:Key="FileNodeTemplate"
+                DataType="{x:Type local:OptionsFileNode}"
+                ItemsSource="{Binding Children}"
+            >
+                <Grid Background="Transparent" ToolTip="{Binding Text}">
+                    <Grid.InputBindings>
+                        <MouseBinding Gesture="LeftDoubleClick" Command="{Binding EditCommand}" />
+                    </Grid.InputBindings>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ContentPresenter ContentTemplate="{StaticResource FileNodeIcon}" Content="{Binding}" />
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#E6E9ED" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsPlaceholder}" Value="True">
+                                            <Setter Property="Foreground" Value="{StaticResource GhTextMuted}" />
+                                            <Setter Property="FontStyle" Value="Italic" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+                                            <Setter Property="Foreground" Value="#6B7480" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsEditing}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <Border
+                            Background="{StaticResource GhInput}"
+                            BorderBrush="{StaticResource GhAccent}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Padding="4,0"
+                            Visibility="{Binding IsEditing, Converter={StaticResource Shown}}"
+                        >
+                            <TextBox
+                                Style="{StaticResource GhTextBox}"
+                                Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                FontFamily="{StaticResource GhMonoFont}"
+                                AutomationProperties.Name="Edit the entry"
+                                IsVisibleChanged="OnNodeEditShown"
+                                PreviewKeyDown="OnNodeEditKey"
+                                LostKeyboardFocus="OnNodeEditLeft"
+                            />
+                        </Border>
+                    </Grid>
+                    <Border
+                        Grid.Column="2"
+                        Margin="6,0,0,0"
+                        Padding="5,0"
+                        CornerRadius="3"
+                        Background="#1F3A2E"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding IsOpenCAD2D, Converter={StaticResource Shown}}"
+                    >
+                        <TextBlock Text="OpenCAD2D" FontSize="10" Foreground="#7EE2A8" />
+                    </Border>
+                </Grid>
+            </HierarchicalDataTemplate>
+
+            <!-- A row of a group: its value as its kind draws it at the left, as AutoCAD's Options puts its boxes, then its words. -->
+            <DataTemplate x:Key="OptionRow" DataType="{x:Type local:GlobalSettingRow}">
+                <StackPanel Margin="0,3,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock
-                            Text="{Binding Label}"
-                            Foreground="{StaticResource GhTextMuted}"
-                            VerticalAlignment="Center"
-                            TextTrimming="CharacterEllipsis"
-                            Margin="0,0,8,0"
-                        />
                         <Border
-                            Grid.Column="1"
-                            Style="{StaticResource Box}"
+                            Background="{StaticResource GhInput}"
+                            CornerRadius="2"
+                            Padding="6,3"
                             Visibility="{Binding IsTyped, Converter={StaticResource Shown}}"
                         >
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Width" Value="190" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Kind}" Value="Number">
+                                            <Setter Property="Width" Value="112" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
                             <DockPanel>
                                 <TextBlock
                                     DockPanel.Dock="Right"
@@ -259,54 +143,22 @@
                                 <TextBox
                                     Style="{StaticResource GhTextBox}"
                                     Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
+                                    AutomationProperties.Name="{Binding Caption}"
                                 />
                             </DockPanel>
                         </Border>
-                        <Border
-                            Grid.Column="1"
-                            Style="{StaticResource Box}"
-                            Visibility="{Binding IsInfo, Converter={StaticResource Shown}}"
-                        >
-                            <TextBlock
-                                Text="{Binding Value}"
-                                Foreground="{StaticResource GhTextMuted}"
-                                TextTrimming="CharacterEllipsis"
-                            />
-                        </Border>
-                        <StackPanel
-                            Grid.Column="1"
-                            Orientation="Horizontal"
-                            Visibility="{Binding IsToggle, Converter={StaticResource Shown}}"
-                        >
-                            <ToggleButton Style="{StaticResource Switch}" IsChecked="{Binding IsOn, Mode=TwoWay}" />
-                            <TextBlock
-                                Foreground="{StaticResource GhTextMuted}"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center"
-                            >
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Off" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsOn}" Value="True">
-                                                <Setter Property="Text" Value="On" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </StackPanel>
                         <ComboBox
-                            Grid.Column="1"
                             Style="{StaticResource GhComboBox}"
+                            Width="130"
                             ItemsSource="{Binding Options}"
                             SelectedItem="{Binding Value, Mode=TwoWay}"
                             Visibility="{Binding IsChoice, Converter={StaticResource Shown}}"
+                            AutomationProperties.Name="{Binding Caption}"
                         />
                         <!-- A font: typed, the first family it starts found as typed, or chosen, each family in its own face. -->
                         <ComboBox
-                            Grid.Column="1"
                             Style="{StaticResource GhComboBox}"
+                            Width="190"
                             IsEditable="True"
                             IsTextSearchEnabled="True"
                             ItemsSource="{Binding Options}"
@@ -314,7 +166,7 @@
                             Visibility="{Binding IsFont, Converter={StaticResource Shown}}"
                             VirtualizingPanel.IsVirtualizing="True"
                             DropDownOpened="OnFontDropDownOpened"
-                            AutomationProperties.Name="{Binding Label}"
+                            AutomationProperties.Name="{Binding Caption}"
                         >
                             <ComboBox.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -327,25 +179,19 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <DockPanel Grid.Column="1" Visibility="{Binding IsColour, Converter={StaticResource Shown}}">
-                            <ComboBox
-                                DockPanel.Dock="Right"
-                                Style="{StaticResource GhComboBox}"
-                                Width="128"
-                                Margin="6,0,0,0"
-                                ItemsSource="{Binding Options}"
-                                SelectedItem="{Binding NamedColour, Mode=TwoWay}"
-                                ToolTip="A named colour"
-                            />
-                            <Border Style="{StaticResource Box}">
+                        <StackPanel
+                            Orientation="Horizontal"
+                            Visibility="{Binding IsColour, Converter={StaticResource Shown}}"
+                        >
+                            <Border Background="{StaticResource GhInput}" CornerRadius="2" Padding="6,3" Width="104">
                                 <DockPanel>
                                     <Border
                                         DockPanel.Dock="Left"
-                                        Width="14"
-                                        Height="14"
-                                        BorderBrush="{StaticResource GhBorder}"
+                                        Width="12"
+                                        Height="12"
+                                        BorderBrush="#5A6270"
                                         BorderThickness="1"
-                                        Margin="0,0,8,0"
+                                        Margin="0,0,6,0"
                                         Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
                                         VerticalAlignment="Center"
                                     />
@@ -353,12 +199,63 @@
                                         Style="{StaticResource GhTextBox}"
                                         Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
                                         FontFamily="{StaticResource GhMonoFont}"
+                                        AutomationProperties.Name="{Binding Caption}"
                                     />
                                 </DockPanel>
                             </Border>
-                        </DockPanel>
-                        <ItemsControl
+                            <ComboBox
+                                Style="{StaticResource GhComboBox}"
+                                Width="124"
+                                Margin="6,0,0,0"
+                                ItemsSource="{Binding Options}"
+                                SelectedItem="{Binding NamedColour, Mode=TwoWay}"
+                                ToolTip="A named colour"
+                            />
+                        </StackPanel>
+                        <TextBlock
                             Grid.Column="1"
+                            Text="{Binding Caption}"
+                            TextWrapping="Wrap"
+                            VerticalAlignment="Center"
+                            Margin="8,0,0,0"
+                        >
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsToggle}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsInfo}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsChecks}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <CheckBox
+                            Grid.ColumnSpan="2"
+                            Style="{StaticResource GhCheckBox}"
+                            IsChecked="{Binding IsOn, Mode=TwoWay}"
+                            Visibility="{Binding IsToggle, Converter={StaticResource Shown}}"
+                        >
+                            <TextBlock Text="{Binding Caption}" TextWrapping="Wrap" MaxWidth="340" />
+                        </CheckBox>
+                        <TextBlock
+                            Grid.ColumnSpan="2"
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextWrapping="Wrap"
+                            Visibility="{Binding IsInfo, Converter={StaticResource Shown}}"
+                        >
+                            <Run Text="{Binding Caption, Mode=OneWay}" /><Run Text=": " /><Run
+                                Foreground="{StaticResource GhText}"
+                                Text="{Binding Value, Mode=OneWay}"
+                            />
+                        </TextBlock>
+                        <ItemsControl
+                            Grid.ColumnSpan="2"
                             ItemsSource="{Binding Checks}"
                             Focusable="False"
                             Visibility="{Binding IsChecks, Converter={StaticResource Shown}}"
@@ -385,10 +282,20 @@
                         Text="{Binding Error}"
                         Foreground="{StaticResource GhProblem}"
                         TextWrapping="Wrap"
-                        HorizontalAlignment="Right"
                         Visibility="{Binding HasError, Converter={StaticResource Shown}}"
                     />
                 </StackPanel>
+            </DataTemplate>
+
+            <!-- A group of rows, boxed with its title in the top line, as a group box of AutoCAD's Options. -->
+            <DataTemplate x:Key="OptionGroup" DataType="{x:Type local:GlobalSettingSection}">
+                <GroupBox Style="{StaticResource StyleGroupBox}" Header="{Binding Title}" Margin="0,0,0,10">
+                    <ItemsControl
+                        ItemsSource="{Binding Rows}"
+                        ItemTemplate="{StaticResource OptionRow}"
+                        Focusable="False"
+                    />
+                </GroupBox>
             </DataTemplate>
         </ResourceDictionary>
     </Window.Resources>
@@ -421,10 +328,11 @@
                         Command="{Binding CancelCommand}"
                         ToolTip="Close"
                     />
-                    <TextBlock Text="Global settings" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="Options" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
                 </DockPanel>
             </Border>
 
+            <!-- The foot: what Apply or OK did at the left; OK, Cancel, Apply and Help at the right. -->
             <Border
                 DockPanel.Dock="Bottom"
                 Background="{StaticResource GhHeader}"
@@ -433,13 +341,12 @@
             >
                 <DockPanel>
                     <Button
-                        DockPanel.Dock="Left"
+                        DockPanel.Dock="Right"
                         Style="{StaticResource Secondary}"
-                        Margin="0"
-                        Content="Reset to defaults"
+                        Content="Help"
                         Padding="14,5"
                         MinWidth="75"
-                        Command="{Binding ResetCommand}"
+                        Click="OnHelp"
                     />
                     <Button
                         DockPanel.Dock="Right"
@@ -462,7 +369,7 @@
                         DockPanel.Dock="Right"
                         Style="{StaticResource Primary}"
                         Content="OK"
-                        Padding="14,5"
+                        Padding="22,5"
                         MinWidth="75"
                         Command="{Binding OkCommand}"
                     />
@@ -470,958 +377,572 @@
                         Text="{Binding Notice}"
                         Foreground="{StaticResource GhTextMuted}"
                         VerticalAlignment="Center"
-                        TextAlignment="Right"
                         TextTrimming="CharacterEllipsis"
-                        Margin="12,0,0,0"
+                        ToolTip="{Binding Notice}"
                     />
                 </DockPanel>
             </Border>
 
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="200" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <!-- The profile and the drawing the settings are those of; the drawing's own variables are marked on the tabs. -->
+            <DockPanel DockPanel.Dock="Top" Margin="16,8,16,6">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <local:IconView
+                        Size="12"
+                        StrokeThickness="1.3"
+                        Stroke="{StaticResource GhTextMuted}"
+                        Data="M3 1.5h7l3 3v10H3zM10 1.5v3h3M5.5 9h5M5.5 11.5h5"
+                        VerticalAlignment="Center"
+                        Margin="0,0,4,0"
+                        ToolTip="Saved in the drawing"
+                    />
+                    <TextBlock Foreground="{StaticResource GhTextMuted}">
+                        <Run Text="Current drawing: " /><Run
+                            Foreground="{StaticResource GhText}"
+                            Text="{Binding CurrentDrawingName, Mode=OneWay}"
+                        />
+                    </TextBlock>
+                </StackPanel>
+                <TextBlock Foreground="{StaticResource GhTextMuted}">
+                    <Run Text="Current profile: " /><Run
+                        Foreground="{StaticResource GhText}"
+                        Text="{Binding ProfileName, Mode=OneWay}"
+                    />
+                </TextBlock>
+            </DockPanel>
 
-                <!-- The categories. -->
+            <!-- The tabs, in the order of AutoCAD 2021's Options; the line under them runs on at the right. -->
+            <Border
+                DockPanel.Dock="Top"
+                BorderBrush="{StaticResource GhBorder}"
+                BorderThickness="0,0,0,1"
+                Padding="12,0"
+            >
                 <ListBox
-                    Background="{StaticResource GhBg}"
-                    BorderThickness="0"
-                    Padding="0,8"
-                    ItemsSource="{Binding Categories}"
-                    SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
-                    Foreground="{StaticResource GhTextMuted}"
-                >
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <Border x:Name="Row" Background="Transparent" Padding="12,6">
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock
-                                                    x:Name="Name"
-                                                    Text="{Binding Name}"
-                                                    Foreground="{StaticResource GhTextMuted}"
-                                                />
-                                                <Border
-                                                    Margin="8,0,0,0"
-                                                    Padding="5,0"
-                                                    CornerRadius="3"
-                                                    Background="{StaticResource GhSelected}"
-                                                    VerticalAlignment="Center"
-                                                    Visibility="{Binding IsNew, Converter={StaticResource Shown}}"
-                                                >
-                                                    <TextBlock
-                                                        Text="NEW"
-                                                        FontSize="9"
-                                                        FontWeight="SemiBold"
-                                                        Foreground="{StaticResource GhText}"
-                                                    />
-                                                </Border>
-                                            </StackPanel>
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsSelected" Value="True">
-                                                <Setter
-                                                    TargetName="Row"
-                                                    Property="Background"
-                                                    Value="{StaticResource GhSelected}"
-                                                />
-                                                <Setter
-                                                    TargetName="Name"
-                                                    Property="Foreground"
-                                                    Value="{StaticResource GhText}"
-                                                />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                </ListBox>
+                    Style="{StaticResource OptionsTabStrip}"
+                    ItemContainerStyle="{StaticResource OptionsTabItem}"
+                    ItemsSource="{Binding Tabs}"
+                    SelectedItem="{Binding SelectedTab, Mode=TwoWay}"
+                    AutomationProperties.Name="Options tabs"
+                />
+            </Border>
 
-                <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Focusable="False">
-                    <StackPanel Margin="16,12">
+            <!-- The pages, one over another: the one of the tab selected shows. They read their tabs of the view model by index, in the order of its Tabs. -->
+            <Grid>
+                <!-- Files: the tree of search paths, file names and file locations, the buttons for the node selected, and what the node is. -->
+                <Grid Margin="16,12" Visibility="{Binding Tabs[0].IsSelected, Converter={StaticResource Shown}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock
+                        Text="Search paths, file names, and file locations:"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,0,0,8"
+                    />
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="120" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Background="{StaticResource GhInput}"
+                            Margin="0,0,12,0"
+                        >
+                            <TreeView
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="0,4"
+                                Foreground="{StaticResource GhText}"
+                                ItemsSource="{Binding FileNodes}"
+                                ItemContainerStyle="{StaticResource OptionsTreeItem}"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                ItemTemplate="{StaticResource FileNodeTemplate}"
+                                AutomationProperties.Name="Search paths, file names, and file locations"
+                            />
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Browse..."
+                                Command="{Binding FileBrowseCommand}"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Add..."
+                                Command="{Binding FileAddCommand}"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Remove"
+                                Command="{Binding FileRemoveCommand}"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Move Up"
+                                Command="{Binding FileMoveUpCommand}"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Move Down"
+                                Command="{Binding FileMoveDownCommand}"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Set Current"
+                                IsEnabled="False"
+                                ToolTip="Not available in OpenCAD2D yet."
+                            />
+                        </StackPanel>
+                    </Grid>
+                    <Border
+                        Grid.Row="2"
+                        Margin="0,8,0,0"
+                        MinHeight="46"
+                        Padding="8,6"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        CornerRadius="2"
+                    >
                         <TextBlock
-                            Text="{Binding Intro}"
+                            Text="{Binding FilesHelp}"
                             Foreground="{StaticResource GhTextMuted}"
                             TextWrapping="Wrap"
-                            Margin="0,0,0,4"
+                            MaxHeight="64"
                         />
+                    </Border>
+                </Grid>
 
-                        <ItemsControl ItemsSource="{Binding Sections}" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:GlobalSettingSection}">
-                                    <StackPanel>
-                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
-                                            <local:IconView
-                                                Size="12"
-                                                StrokeThickness="2.5"
-                                                Stroke="{StaticResource GhTextMuted}"
-                                                Data="{StaticResource GhIconChevron}"
-                                                VerticalAlignment="Center"
-                                            />
-                                            <TextBlock
-                                                Text="{Binding Title}"
-                                                FontSize="13"
-                                                FontWeight="SemiBold"
-                                                Margin="6,0,0,0"
-                                            />
-                                        </StackPanel>
-                                        <ItemsControl
-                                            ItemsSource="{Binding Rows}"
-                                            ItemTemplate="{StaticResource SettingRow}"
-                                            Focusable="False"
-                                        />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                <!-- Display. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[1].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[1].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[1].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                    </Grid>
+                </ScrollViewer>
 
-                        <!-- Text and fonts: under its rows, the fonts drawn in others (the substitutions). -->
-                        <StackPanel
-                            Visibility="{Binding IsTextAndFontsPage, Converter={StaticResource Shown}}"
-                            Margin="18,4,0,0"
-                        >
-                            <Border
-                                BorderBrush="{StaticResource GhBorder}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Margin="0"
-                            >
-                                <StackPanel>
-                                    <Grid Background="{StaticResource GhHeader}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="28" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource Head}" Text="Font" />
-                                        <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Drawn in" />
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding FontSubstitutions}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type local:FontSubstitutionRow}">
-                                                <Border
-                                                    BorderBrush="{StaticResource GhHeader}"
-                                                    BorderThickness="0,1,0,0"
-                                                >
-                                                    <Grid Margin="0,2">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="28" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBox
-                                                            Style="{StaticResource GhTextBox}"
-                                                            Text="{Binding Font, UpdateSourceTrigger=LostFocus}"
-                                                            FontFamily="{StaticResource GhMonoFont}"
-                                                            Margin="8,0"
-                                                        />
-                                                        <TextBox
-                                                            Grid.Column="1"
-                                                            Style="{StaticResource GhTextBox}"
-                                                            Text="{Binding DrawnIn, UpdateSourceTrigger=LostFocus}"
-                                                            FontFamily="{StaticResource GhMonoFont}"
-                                                            Margin="8,0"
-                                                        />
-                                                        <Button
-                                                            Grid.Column="2"
-                                                            Style="{StaticResource GhFlatButton}"
-                                                            Width="20"
-                                                            Height="20"
-                                                            ToolTip="Take the substitution out"
-                                                            Command="{Binding DataContext.RemoveFontSubstitutionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}"
-                                                        >
-                                                            <local:IconView
-                                                                Size="12"
-                                                                StrokeThickness="2"
-                                                                Stroke="{StaticResource GhTextMuted}"
-                                                                Data="{StaticResource GhIconClose}"
-                                                            />
-                                                        </Button>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                <!-- Open and Save. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[2].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[2].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[2].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- Plot and Publish: nothing of OpenCAD2D's is on it yet. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[3].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[3].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[3].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <TextBlock
+                            Grid.ColumnSpan="3"
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextWrapping="Wrap"
+                            Text="No setting of OpenCAD2D's is on this tab yet. The page setup and plot settings are in the Plot dialog (PLOT) and Page Setup Manager (PAGESETUP)."
+                            Visibility="{Binding Tabs[3].HasNoGroups, Converter={StaticResource Shown}}"
+                        />
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- System: the Security Options... button opens the dialog. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[4].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[4].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <GroupBox Style="{StaticResource StyleGroupBox}" Header="Security" Margin="0,0,0,10">
+                                <StackPanel Margin="0,3,0,0">
+                                    <Button
+                                        Style="{StaticResource Secondary}"
+                                        Margin="0"
+                                        Padding="12,3"
+                                        HorizontalAlignment="Left"
+                                        Content="Security Options..."
+                                        Command="{Binding SecurityOptionsCommand}"
+                                    />
+                                    <TextBlock
+                                        Margin="0,6,0,0"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        TextWrapping="Wrap"
+                                        Text="Where AutoLISP and Python code may be loaded from: SECURELOAD, the trusted folders, LEGACYCODESEARCH and the files always loaded."
+                                    />
                                 </StackPanel>
-                            </Border>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button
-                                    Style="{StaticResource Secondary}"
-                                    Margin="0"
-                                    Content="Add substitution"
-                                    Command="{Binding AddFontSubstitutionCommand}"
-                                />
-                            </StackPanel>
+                            </GroupBox>
                         </StackPanel>
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[4].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                    </Grid>
+                </ScrollViewer>
 
-                        <!-- Folder preference: the font search folders and the support file search folders, each in order. -->
-                        <StackPanel
-                            Visibility="{Binding IsFolderPreferencePage, Converter={StaticResource Shown}}"
-                            Margin="0,8,0,0"
-                            Grid.IsSharedSizeScope="True"
-                        >
-                            <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                                <StackPanel>
-                                    <Grid Background="{StaticResource GhHeader}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="28" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource Head}" Text="Font search folders, in order" />
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding FontFolders}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type local:FontFolderRow}">
-                                                <Border
-                                                    BorderBrush="{StaticResource GhHeader}"
-                                                    BorderThickness="0,1,0,0"
-                                                >
-                                                    <Grid Margin="0,2">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="28" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBox
-                                                            Style="{StaticResource GhTextBox}"
-                                                            Text="{Binding Folder, UpdateSourceTrigger=LostFocus}"
-                                                            FontFamily="{StaticResource GhMonoFont}"
-                                                            Margin="8,0"
-                                                        />
-                                                        <Button
-                                                            Grid.Column="1"
-                                                            Style="{StaticResource GhFlatButton}"
-                                                            Width="20"
-                                                            Height="20"
-                                                            ToolTip="Take the folder out"
-                                                            Command="{Binding DataContext.RemoveFontFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}"
-                                                        >
-                                                            <local:IconView
-                                                                Size="12"
-                                                                StrokeThickness="2"
-                                                                Stroke="{StaticResource GhTextMuted}"
-                                                                Data="{StaticResource GhIconClose}"
-                                                            />
-                                                        </Button>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <ItemsControl
-                                        ItemsSource="{Binding DefaultFontFolders}"
-                                        ItemTemplate="{StaticResource DefaultFolderRow}"
-                                        Focusable="False"
-                                    />
-                                </StackPanel>
-                            </Border>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button
-                                    Style="{StaticResource Secondary}"
-                                    Margin="0"
-                                    Content="Add folder"
-                                    Command="{Binding AddFontFolderCommand}"
-                                />
-                            </StackPanel>
-                            <TextBlock
-                                Foreground="{StaticResource GhTextMuted}"
-                                FontSize="11"
-                                TextWrapping="Wrap"
-                                Margin="0,6,0,0"
-                                Text="{Binding FontOrderText}"
+                <!-- User Preferences: the Command Aliases and Keys... button opens the dialog. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[5].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[5].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
                             />
-                            <!-- The support file search folders: where .lin and .pat files are looked for, after the drawing's folder. -->
-                            <Border
-                                BorderBrush="{StaticResource GhBorder}"
-                                BorderThickness="1"
-                                CornerRadius="4"
-                                Margin="0,12,0,0"
+                            <GroupBox
+                                Style="{StaticResource StyleGroupBox}"
+                                Header="Command aliases and keys"
+                                Margin="0,0,0,10"
                             >
-                                <StackPanel>
-                                    <Grid Background="{StaticResource GhHeader}">
-                                        <TextBlock
-                                            Style="{StaticResource Head}"
-                                            Text="Hatch pattern (.pat) and linetype (.lin) search folders, in order"
-                                        />
-                                    </Grid>
-                                    <ItemsControl ItemsSource="{Binding SupportFolders}" Focusable="False">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type local:FontFolderRow}">
-                                                <Border
-                                                    BorderBrush="{StaticResource GhHeader}"
-                                                    BorderThickness="0,1,0,0"
-                                                >
-                                                    <Grid Margin="0,2">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="28" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBox
-                                                            Style="{StaticResource GhTextBox}"
-                                                            Text="{Binding Folder, UpdateSourceTrigger=LostFocus}"
-                                                            FontFamily="{StaticResource GhMonoFont}"
-                                                            Margin="8,0"
-                                                        />
-                                                        <Button
-                                                            Grid.Column="1"
-                                                            Style="{StaticResource GhFlatButton}"
-                                                            Width="20"
-                                                            Height="20"
-                                                            ToolTip="Take the folder out"
-                                                            Command="{Binding DataContext.RemoveSupportFolderCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                            CommandParameter="{Binding}"
-                                                        >
-                                                            <local:IconView
-                                                                Size="12"
-                                                                StrokeThickness="2"
-                                                                Stroke="{StaticResource GhTextMuted}"
-                                                                Data="{StaticResource GhIconClose}"
-                                                            />
-                                                        </Button>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                    <ItemsControl
-                                        ItemsSource="{Binding DefaultSupportFolders}"
-                                        ItemTemplate="{StaticResource DefaultFolderRow}"
-                                        Focusable="False"
+                                <StackPanel Margin="0,3,0,0">
+                                    <Button
+                                        Style="{StaticResource Secondary}"
+                                        Margin="0"
+                                        Padding="12,3"
+                                        HorizontalAlignment="Left"
+                                        Content="Command Aliases and Keys..."
+                                        Command="{Binding CommandAliasesCommand}"
+                                    />
+                                    <TextBlock
+                                        Margin="0,6,0,0"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        TextWrapping="Wrap"
+                                        Text="The aliases typed on the command line and the keys that run a command, AutoCAD's by default."
                                     />
                                 </StackPanel>
-                            </Border>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button
-                                    Style="{StaticResource Secondary}"
-                                    Margin="0"
-                                    Content="Add folder"
-                                    Command="{Binding AddSupportFolderCommand}"
-                                />
-                            </StackPanel>
-                            <TextBlock
-                                Foreground="{StaticResource GhTextMuted}"
-                                FontSize="11"
-                                TextWrapping="Wrap"
-                                Margin="0,6,0,0"
-                                Text="{Binding HatchOrderText}"
-                            />
-                            <TextBlock
-                                Foreground="{StaticResource GhTextMuted}"
-                                FontSize="11"
-                                TextWrapping="Wrap"
-                                Margin="0,2,0,0"
-                                Text="{Binding LinetypeOrderText}"
-                            />
+                            </GroupBox>
+                        </StackPanel>
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[5].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                    </Grid>
+                </ScrollViewer>
 
-                            <!-- Python: the CPython the Python tools and PYRUN make their environments from, shown where the app uses Python. -->
-                            <StackPanel Visibility="{Binding IsPythonUsed, Converter={StaticResource Shown}}">
-                                <StackPanel Orientation="Horizontal" Margin="0,16,0,2">
-                                    <local:IconView
-                                        Size="12"
-                                        StrokeThickness="1.5"
-                                        Stroke="{StaticResource GhTextMuted}"
-                                        Data="{StaticResource GhIconChevron}"
-                                        VerticalAlignment="Center"
-                                        Margin="0,0,6,0"
-                                    />
-                                    <TextBlock
-                                        Text="Python"
-                                        FontSize="13"
-                                        FontWeight="SemiBold"
-                                        VerticalAlignment="Center"
-                                    />
+                <!-- Drafting. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[6].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[6].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[6].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- Selection. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[7].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[7].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <ItemsControl
+                            Grid.Column="2"
+                            ItemsSource="{Binding Tabs[7].Right}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                    </Grid>
+                </ScrollViewer>
+
+                <!-- Profiles: the one profile, the settings of this machine; Export, Import and Reset work on it. -->
+                <Grid Margin="16,12" Visibility="{Binding Tabs[8].IsSelected, Converter={StaticResource Shown}}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="Available profiles:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,8" />
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="140" />
+                        </Grid.ColumnDefinitions>
+                        <Border
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                            Background="{StaticResource GhInput}"
+                            Margin="0,0,12,0"
+                            Padding="0,4"
+                        >
+                            <Border Background="{StaticResource GhSelected}" Padding="8,3" VerticalAlignment="Top">
+                                <TextBlock Text="{Binding ProfileName}" />
+                            </Border>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Set Current"
+                                IsEnabled="False"
+                                ToolTip="Not available in OpenCAD2D yet."
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Add to List..."
+                                IsEnabled="False"
+                                ToolTip="Not available in OpenCAD2D yet."
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Rename..."
+                                IsEnabled="False"
+                                ToolTip="Not available in OpenCAD2D yet."
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Delete"
+                                IsEnabled="False"
+                                ToolTip="Not available in OpenCAD2D yet."
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Export..."
+                                Command="{Binding ExportProfileCommand}"
+                                ToolTip="Write a copy of the settings to a .json file"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Import..."
+                                Command="{Binding ImportProfileCommand}"
+                                ToolTip="Read the settings of a .json file written by Export"
+                            />
+                            <Button
+                                Style="{StaticResource OptionsSideButton}"
+                                Content="Reset"
+                                Command="{Binding ResetCommand}"
+                                ToolTip="Put every setting back to its default"
+                            />
+                        </StackPanel>
+                    </Grid>
+                    <Border
+                        Grid.Row="2"
+                        Margin="0,8,0,0"
+                        MinHeight="46"
+                        Padding="8,6"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        CornerRadius="2"
+                    >
+                        <TextBlock
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextWrapping="Wrap"
+                            Text="One profile: the settings of this machine, kept in %AppData%\OpenCAD2D\settings.json. Export writes a copy of them to a .json file; Import reads one back, applied on OK or Apply, keeping the security settings, the Python and the startup suites of this machine. Reset puts every setting back to its default."
+                        />
+                    </Border>
+                </Grid>
+
+                <!-- OpenCAD2D: the settings with no twin in AutoCAD, and the fonts drawn in others. -->
+                <ScrollViewer
+                    VerticalScrollBarVisibility="Auto"
+                    Focusable="False"
+                    Visibility="{Binding Tabs[9].IsSelected, Converter={StaticResource Shown}}"
+                >
+                    <Grid Margin="16,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[9].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
+                        <StackPanel Grid.Column="2">
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[9].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <GroupBox Style="{StaticResource StyleGroupBox}" Header="Font substitutions">
+                                <StackPanel Margin="0,3,0,0">
                                     <Border
-                                        Margin="6,0,0,0"
-                                        Padding="5,0"
-                                        CornerRadius="3"
-                                        Background="#1F4E79"
-                                        VerticalAlignment="Center"
+                                        BorderBrush="{StaticResource GhBorder}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
                                     >
-                                        <TextBlock Text="NEW" FontSize="9" FontWeight="SemiBold" />
-                                    </Border>
-                                </StackPanel>
-                                <TextBlock
-                                    Margin="18,0,0,4"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    TextWrapping="Wrap"
-                                    Text="The CPython 3.11 to 3.15 (64-bit) that each Python tool and PYRUN make their own environment from. Empty: found automatically (the Python launcher’s registry, newest first, else the Python the setup carries). Each tool has its own packages in an environment of its own, never those of this Python."
-                                />
-                                <Grid Margin="18,3,0,3">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="2*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        VerticalAlignment="Center"
-                                        Text="Python (python.exe or its folder)"
-                                    />
-                                    <DockPanel Grid.Column="1">
-                                        <Button
-                                            DockPanel.Dock="Right"
-                                            Style="{StaticResource Secondary}"
-                                            Margin="6,0,0,0"
-                                            Content="Browse..."
-                                            Command="{Binding BrowsePythonCommand}"
-                                        />
-                                        <Border
-                                            Background="{StaticResource GhInput}"
-                                            BorderBrush="{StaticResource GhBorder}"
-                                            BorderThickness="1"
-                                            CornerRadius="2"
-                                            Padding="6,2"
-                                        >
-                                            <TextBox
-                                                Style="{StaticResource GhTextBox}"
-                                                Tag="Automatic"
-                                                FontFamily="{StaticResource GhMonoFont}"
-                                                Text="{Binding PythonPath, UpdateSourceTrigger=LostFocus}"
-                                                AutomationProperties.Name="Python"
-                                            />
-                                        </Border>
-                                    </DockPanel>
-                                    <TextBlock
-                                        Grid.Row="1"
-                                        Margin="0,8,0,0"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        Text="Found"
-                                    />
-                                    <DockPanel Grid.Row="1" Grid.Column="1" Margin="0,8,0,0">
-                                        <Ellipse
-                                            DockPanel.Dock="Left"
-                                            Width="8"
-                                            Height="8"
-                                            Margin="0,5,8,0"
-                                            VerticalAlignment="Top"
-                                        >
-                                            <Ellipse.Style>
-                                                <Style TargetType="Ellipse">
-                                                    <Setter Property="Fill" Value="{StaticResource GhProblem}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsPythonUsable}" Value="True">
-                                                            <Setter Property="Fill" Value="{StaticResource GhOk}" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Ellipse.Style>
-                                        </Ellipse>
-                                        <TextBlock TextWrapping="Wrap" Text="{Binding PythonFound}">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{StaticResource GhProblem}" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsPythonUsable}" Value="True">
-                                                            <Setter
-                                                                Property="Foreground"
-                                                                Value="{StaticResource GhText}"
-                                                            />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </DockPanel>
-                                    <TextBlock
-                                        Grid.Row="2"
-                                        Margin="0,8,0,0"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        Text="Source"
-                                    />
-                                    <TextBlock
-                                        Grid.Row="2"
-                                        Grid.Column="1"
-                                        Margin="0,8,0,0"
-                                        Text="{Binding PythonSource}"
-                                    />
-                                    <TextBlock
-                                        Grid.Row="3"
-                                        Margin="0,8,0,0"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        Text="Passed over"
-                                        Visibility="{Binding HasPythonPassedOver, Converter={StaticResource Shown}}"
-                                    />
-                                    <ItemsControl
-                                        Grid.Row="3"
-                                        Grid.Column="1"
-                                        Margin="0,8,0,0"
-                                        Focusable="False"
-                                        ItemsSource="{Binding PythonPassedOver}"
-                                        FontFamily="{StaticResource GhMonoFont}"
-                                        FontSize="11"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        Visibility="{Binding HasPythonPassedOver, Converter={StaticResource Shown}}"
-                                    >
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock TextWrapping="Wrap" Text="{Binding}" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </Grid>
-                                <!-- The Pythons folder, as the default folders above, and the Python Startup Suite, which Load/Unload Applications fills. -->
-                                <Border
-                                    Margin="18,6,0,0"
-                                    BorderBrush="{StaticResource GhHeader}"
-                                    BorderThickness="0,0,0,1"
-                                    Grid.IsSharedSizeScope="True"
-                                >
-                                    <StackPanel>
-                                        <ItemsControl
-                                            ItemsSource="{Binding DefaultPythonFolders}"
-                                            ItemTemplate="{StaticResource DefaultFolderRow}"
-                                            Focusable="False"
-                                        />
-                                        <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0">
-                                            <Grid Margin="0,4">
+                                        <StackPanel>
+                                            <Grid Background="{StaticResource GhHeader}">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition
-                                                        Width="Auto"
-                                                        SharedSizeGroup="DefaultFolderKind"
-                                                    />
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="28" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock
-                                                    Foreground="{StaticResource GhTextMuted}"
-                                                    VerticalAlignment="Top"
-                                                    Margin="8,0,16,0"
-                                                    Text="Python Startup Suite"
-                                                />
+                                                <TextBlock Style="{StaticResource Head}" Text="Font" />
                                                 <TextBlock
                                                     Grid.Column="1"
-                                                    Foreground="{StaticResource GhTextMuted}"
-                                                    FontFamily="{StaticResource GhMonoFont}"
-                                                    TextWrapping="Wrap"
-                                                    Margin="0,0,8,0"
-                                                    AutomationProperties.Name="Python Startup Suite"
-                                                    Text="{Binding PythonStartupSuiteText, Mode=OneWay}"
+                                                    Style="{StaticResource Head}"
+                                                    Text="Drawn in"
                                                 />
                                             </Grid>
-                                        </Border>
-                                    </StackPanel>
-                                </Border>
-                                <Border
-                                    Margin="18,6,0,0"
-                                    Padding="12,6"
-                                    Background="{StaticResource GhInput}"
-                                    BorderBrush="{StaticResource GhAccent}"
-                                    BorderThickness="3,0,0,0"
-                                    Visibility="{Binding HasPythonStarted, Converter={StaticResource Shown}}"
-                                >
-                                    <TextBlock
-                                        Foreground="{StaticResource GhIcon}"
-                                        TextWrapping="Wrap"
-                                        Text="A Python tool is running in this session: a change takes effect when its process starts again (unload the tool, or restart the app)."
-                                    />
-                                </Border>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- Security: SECURELOAD, the trusted folders, LEGACYCODESEARCH and the files always loaded. -->
-                        <StackPanel
-                            Visibility="{Binding IsSecurityPage, Converter={StaticResource Shown}}"
-                            Margin="0,0,0,0"
-                        >
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
-                                <local:IconView
-                                    Size="12"
-                                    StrokeThickness="2.5"
-                                    Stroke="{StaticResource GhTextMuted}"
-                                    Data="{StaticResource GhIconChevron}"
-                                    VerticalAlignment="Center"
-                                />
-                                <TextBlock
-                                    Text="Security Options"
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Margin="6,0,0,0"
-                                />
-                                <TextBlock
-                                    Text="SECURELOAD"
-                                    FontFamily="{StaticResource GhMonoFont}"
-                                    FontSize="11"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    VerticalAlignment="Center"
-                                    Margin="6,0,0,0"
-                                />
-                            </StackPanel>
-                            <StackPanel Margin="18,0,0,0">
-                                <TextBlock
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    TextWrapping="Wrap"
-                                    Margin="0,2,0,6"
-                                    Text="These settings restrict the locations from where executable files are loaded.  This helps protect against malicious code in executable files."
-                                />
-                                <RadioButton
-                                    GroupName="SecureLoad"
-                                    Style="{StaticResource SecurityRadio}"
-                                    IsChecked="{Binding IsSecureLoadLeast, Mode=TwoWay}"
-                                    Content="Least secure setting- Load executable files from all locations without displaying a warning."
-                                >
-                                    <RadioButton.ContentTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                                        </DataTemplate>
-                                    </RadioButton.ContentTemplate>
-                                </RadioButton>
-                                <RadioButton
-                                    GroupName="SecureLoad"
-                                    Style="{StaticResource SecurityRadio}"
-                                    IsChecked="{Binding IsSecureLoadWarn, Mode=TwoWay}"
-                                    Content="Load executable files from Trusted locations, and display a warning for other locations."
-                                >
-                                    <RadioButton.ContentTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                                        </DataTemplate>
-                                    </RadioButton.ContentTemplate>
-                                </RadioButton>
-                                <RadioButton
-                                    GroupName="SecureLoad"
-                                    Style="{StaticResource SecurityRadio}"
-                                    IsChecked="{Binding IsSecureLoadMost, Mode=TwoWay}"
-                                    Content="Most secure setting-- Load executable files from Trusted locations only.  All other executable files will be ignored."
-                                >
-                                    <RadioButton.ContentTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                                        </DataTemplate>
-                                    </RadioButton.ContentTemplate>
-                                </RadioButton>
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
-                                <local:IconView
-                                    Size="12"
-                                    StrokeThickness="2.5"
-                                    Stroke="{StaticResource GhTextMuted}"
-                                    Data="{StaticResource GhIconChevron}"
-                                    VerticalAlignment="Center"
-                                />
-                                <TextBlock
-                                    Text="Trusted folders for executable files:"
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Margin="6,0,0,0"
-                                />
-                                <TextBlock
-                                    Text="TRUSTEDPATHS"
-                                    FontFamily="{StaticResource GhMonoFont}"
-                                    FontSize="11"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    VerticalAlignment="Center"
-                                    Margin="6,0,0,0"
-                                />
-                            </StackPanel>
-                            <StackPanel Margin="18,0,0,0">
-                                <Border
-                                    BorderBrush="{StaticResource GhBorder}"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    ToolTip="Specifies which folders have permission to load and execute files that contain code. The program files folders and their subfolders are always trusted."
-                                >
-                                    <StackPanel>
-                                        <Grid Background="{StaticResource GhHeader}">
-                                            <TextBlock
-                                                Style="{StaticResource Head}"
-                                                Text="Folder, in order (\... at the end: its subfolders too)"
-                                            />
-                                        </Grid>
-                                        <ListBox
-                                            Background="Transparent"
-                                            BorderThickness="0"
-                                            Padding="0"
-                                            ItemsSource="{Binding TrustedFolders}"
-                                            SelectedItem="{Binding SelectedTrustedFolder, Mode=TwoWay}"
-                                            ItemContainerStyle="{StaticResource TrustedRow}"
-                                            ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                            ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                        />
-                                    </StackPanel>
-                                </Border>
-                                <DockPanel Margin="0,8,0,0">
-                                    <CheckBox
-                                        DockPanel.Dock="Right"
-                                        Style="{StaticResource GhCheckBox}"
-                                        Content="Include subfolders"
-                                        VerticalAlignment="Center"
-                                        IsChecked="{Binding IncludeSubfolders, Mode=TwoWay}"
-                                        IsEnabled="{Binding CanChangeTrustedFolder}"
-                                    />
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button
-                                            Style="{StaticResource Secondary}"
-                                            Margin="0"
-                                            Padding="12,3"
-                                            Content="Add folder..."
-                                            Command="{Binding AddTrustedFolderCommand}"
-                                        />
-                                        <Button
-                                            Style="{StaticResource Secondary}"
-                                            Padding="12,3"
-                                            Content="Remove"
-                                            Command="{Binding RemoveTrustedFolderCommand}"
-                                        />
-                                        <Button
-                                            Style="{StaticResource Secondary}"
-                                            Padding="12,3"
-                                            Content="Move up"
-                                            Command="{Binding MoveTrustedFolderUpCommand}"
-                                        />
-                                        <Button
-                                            Style="{StaticResource Secondary}"
-                                            Padding="12,3"
-                                            Content="Move down"
-                                            Command="{Binding MoveTrustedFolderDownCommand}"
-                                        />
-                                    </StackPanel>
-                                </DockPanel>
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
-                                <local:IconView
-                                    Size="12"
-                                    StrokeThickness="2.5"
-                                    Stroke="{StaticResource GhTextMuted}"
-                                    Data="{StaticResource GhIconChevron}"
-                                    VerticalAlignment="Center"
-                                />
-                                <TextBlock
-                                    Text="When searching for executable files:"
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Margin="6,0,0,0"
-                                />
-                                <TextBlock
-                                    Text="LEGACYCODESEARCH"
-                                    FontFamily="{StaticResource GhMonoFont}"
-                                    FontSize="11"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    VerticalAlignment="Center"
-                                    Margin="6,0,0,0"
-                                />
-                            </StackPanel>
-                            <StackPanel Margin="18,2,0,0">
-                                <RadioButton
-                                    GroupName="LegacyCodeSearch"
-                                    Style="{StaticResource SecurityRadio}"
-                                    IsChecked="{Binding LegacyCodeSearchExcluded, Mode=TwoWay}"
-                                    Content="Exclude the Start In or drawing folders (recommended)"
-                                />
-                                <RadioButton
-                                    GroupName="LegacyCodeSearch"
-                                    Style="{StaticResource SecurityRadio}"
-                                    IsChecked="{Binding LegacyCodeSearch, Mode=TwoWay}"
-                                    Content="Include the Start In and drawing folders"
-                                />
-                            </StackPanel>
-
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,2">
-                                <local:IconView
-                                    Size="12"
-                                    StrokeThickness="2.5"
-                                    Stroke="{StaticResource GhTextMuted}"
-                                    Data="{StaticResource GhIconChevron}"
-                                    VerticalAlignment="Center"
-                                />
-                                <TextBlock
-                                    Text="Files always loaded"
-                                    FontSize="13"
-                                    FontWeight="SemiBold"
-                                    Margin="6,0,0,0"
-                                />
-                            </StackPanel>
-                            <Grid Margin="18,4,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding AlwaysLoadedText}" VerticalAlignment="Center" />
-                                <Button
-                                    Grid.Column="1"
-                                    Style="{StaticResource Secondary}"
-                                    Margin="12,0,0,0"
-                                    Padding="12,3"
-                                    Content="Forget"
-                                    Command="{Binding ForgetAlwaysLoadedCommand}"
-                                />
-                                <TextBlock
-                                    Grid.Column="2"
-                                    Foreground="{StaticResource GhTextMuted}"
-                                    TextWrapping="Wrap"
-                                    VerticalAlignment="Center"
-                                    Margin="12,0,0,0"
-                                    Text="Answered Always Load: each loads with no question until it is edited."
-                                />
-                            </Grid>
-                        </StackPanel>
-
-                        <!-- Shortcuts: a search, then the commands with their aliases and keys. -->
-                        <StackPanel
-                            Visibility="{Binding IsShortcutsPage, Converter={StaticResource Shown}}"
-                            Margin="0,8,0,0"
-                        >
-                            <DockPanel Margin="0,0,0,8">
-                                <Button
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource Secondary}"
-                                    Content="Reset to AutoCAD defaults"
-                                    Command="{Binding ResetShortcutsCommand}"
-                                />
-                                <Button
-                                    DockPanel.Dock="Right"
-                                    Style="{StaticResource Secondary}"
-                                    Content="Import acad.pgp…"
-                                    Command="{Binding ImportPgpCommand}"
-                                    ToolTip="Take the command aliases of an acad.pgp file; its aliases win"
-                                />
-                                <Border Background="{StaticResource GhInput}" CornerRadius="4" Padding="8,5">
-                                    <DockPanel>
-                                        <local:IconView
-                                            Size="14"
-                                            StrokeThickness="2"
-                                            Stroke="{StaticResource GhTextMuted}"
-                                            Data="{StaticResource GhIconSearch}"
-                                            Margin="0,0,6,0"
-                                            VerticalAlignment="Center"
-                                        />
-                                        <TextBox
-                                            Style="{StaticResource GhTextBox}"
-                                            Tag="Search command, alias or key"
-                                            Text="{Binding ShortcutSearch, UpdateSourceTrigger=PropertyChanged}"
-                                        />
-                                    </DockPanel>
-                                </Border>
-                            </DockPanel>
-                            <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                                <StackPanel>
-                                    <Grid Background="{StaticResource GhHeader}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="140" />
-                                            <ColumnDefinition Width="84" />
-                                            <ColumnDefinition Width="110" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Style="{StaticResource Head}" Text="Command" />
-                                        <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Alias" />
-                                        <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="Keys" />
-                                        <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Description" />
-                                    </Grid>
-                                    <ItemsControl
-                                        ItemsSource="{Binding Shortcuts}"
-                                        Focusable="False"
-                                        TextElement.FontFamily="{StaticResource GhMonoFont}"
-                                    >
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate DataType="{x:Type local:ShortcutRowViewModel}">
-                                                <Border
-                                                    BorderBrush="{StaticResource GhHeader}"
-                                                    BorderThickness="0,1,0,0"
-                                                >
-                                                    <Grid Margin="0,3">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="140" />
-                                                            <ColumnDefinition Width="84" />
-                                                            <ColumnDefinition Width="110" />
-                                                            <ColumnDefinition Width="*" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock
-                                                            Text="{Binding Command}"
-                                                            Margin="8,0"
-                                                            VerticalAlignment="Center"
-                                                        />
-                                                        <TextBox
-                                                            Grid.Column="1"
-                                                            Style="{StaticResource GhTextBox}"
-                                                            Text="{Binding Aliases, UpdateSourceTrigger=LostFocus}"
-                                                            FontFamily="{StaticResource GhMonoFont}"
-                                                            Margin="8,0"
-                                                        />
+                                            <ItemsControl ItemsSource="{Binding FontSubstitutions}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type local:FontSubstitutionRow}">
                                                         <Border
-                                                            x:Name="KeyBox"
-                                                            Grid.Column="2"
-                                                            Background="{StaticResource GhInput}"
-                                                            CornerRadius="2"
-                                                            Padding="4,1"
-                                                            Margin="8,0"
-                                                            BorderThickness="1"
-                                                            BorderBrush="Transparent"
+                                                            BorderBrush="{StaticResource GhHeader}"
+                                                            BorderThickness="0,1,0,0"
                                                         >
-                                                            <!-- The keys are pressed, not typed: Backspace or Delete clears, Esc gives the old ones back. -->
-                                                            <TextBox
-                                                                x:Name="KeysCell"
-                                                                Style="{StaticResource GhTextBox}"
-                                                                Text="{Binding Keys, Mode=OneWay}"
-                                                                IsReadOnly="True"
-                                                                IsReadOnlyCaretVisible="False"
-                                                                InputMethod.IsInputMethodEnabled="False"
-                                                                FontFamily="{StaticResource GhMonoFont}"
-                                                                GotKeyboardFocus="OnKeysFocus"
-                                                                LostKeyboardFocus="OnKeysLeft"
-                                                                PreviewKeyDown="OnKeysPressed"
-                                                                ToolTip="Press the keys; Backspace or Delete clears them, Esc gives the old ones back"
-                                                                AutomationProperties.Name="Keys"
-                                                            />
+                                                            <Grid Margin="0,2">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="28" />
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBox
+                                                                    Style="{StaticResource GhTextBox}"
+                                                                    Text="{Binding Font, UpdateSourceTrigger=LostFocus}"
+                                                                    FontFamily="{StaticResource GhMonoFont}"
+                                                                    Margin="8,0"
+                                                                    AutomationProperties.Name="Font"
+                                                                />
+                                                                <TextBox
+                                                                    Grid.Column="1"
+                                                                    Style="{StaticResource GhTextBox}"
+                                                                    Text="{Binding DrawnIn, UpdateSourceTrigger=LostFocus}"
+                                                                    FontFamily="{StaticResource GhMonoFont}"
+                                                                    Margin="8,0"
+                                                                    AutomationProperties.Name="Drawn in"
+                                                                />
+                                                                <Button
+                                                                    Grid.Column="2"
+                                                                    Style="{StaticResource GhFlatButton}"
+                                                                    Width="20"
+                                                                    Height="20"
+                                                                    ToolTip="Take the substitution out"
+                                                                    Command="{Binding DataContext.RemoveFontSubstitutionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                    CommandParameter="{Binding}"
+                                                                >
+                                                                    <local:IconView
+                                                                        Size="12"
+                                                                        StrokeThickness="2"
+                                                                        Stroke="{StaticResource GhTextMuted}"
+                                                                        Data="{StaticResource GhIconClose}"
+                                                                    />
+                                                                </Button>
+                                                            </Grid>
                                                         </Border>
-                                                        <StackPanel
-                                                            Grid.Column="3"
-                                                            Margin="8,0"
-                                                            TextElement.FontFamily="{StaticResource GhFont}"
-                                                        >
-                                                            <TextBlock
-                                                                Text="{Binding Description}"
-                                                                Foreground="{StaticResource GhTextMuted}"
-                                                                TextTrimming="CharacterEllipsis"
-                                                            />
-                                                            <TextBlock
-                                                                Text="{Binding Conflict}"
-                                                                Foreground="{StaticResource GhProblem}"
-                                                                Visibility="{Binding HasConflict, Converter={StaticResource Shown}}"
-                                                            />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                                <DataTemplate.Triggers>
-                                                    <DataTrigger Binding="{Binding HasConflict}" Value="True">
-                                                        <Setter
-                                                            TargetName="KeyBox"
-                                                            Property="BorderBrush"
-                                                            Value="{StaticResource GhProblem}"
-                                                        />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding IsCapturingKeys}" Value="True">
-                                                        <Setter
-                                                            TargetName="KeyBox"
-                                                            Property="BorderBrush"
-                                                            Value="{StaticResource GhAccent}"
-                                                        />
-                                                        <Setter
-                                                            TargetName="KeysCell"
-                                                            Property="Tag"
-                                                            Value="Press keys…"
-                                                        />
-                                                    </DataTrigger>
-                                                </DataTemplate.Triggers>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                    <Button
+                                        Style="{StaticResource Secondary}"
+                                        Margin="0,8,0,0"
+                                        Padding="12,3"
+                                        HorizontalAlignment="Left"
+                                        Content="Add substitution"
+                                        Command="{Binding AddFontSubstitutionCommand}"
+                                    />
                                 </StackPanel>
-                            </Border>
+                            </GroupBox>
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
                 </ScrollViewer>
             </Grid>
         </DockPanel>

@@ -104,6 +104,17 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the label.</summary>
         public string Label { get; }
 
+        /// <summary>Gets the words the Options window shows beside the value: the <see cref="Label"/>, or the shorter wording of a tab that has the row among others ("Angle decimals" for "Decimals").</summary>
+        public string Caption => _caption ?? Label;
+
+        private string _caption;
+
+        internal GlobalSettingRow WithCaption(string caption)
+        {
+            _caption = caption;
+            return this;
+        }
+
         /// <summary>Gets the unit after a number; empty for none.</summary>
         public string Unit { get; }
 
@@ -519,13 +530,15 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>
-    /// Global settings, as the design draws it: eight categories at the left, the rows of the one chosen at the right, the
-    /// layer table, the font substitutions, the search folders and the shortcuts on their pages; Reset to defaults, Cancel, Apply and OK. It edits a
-    /// copy of the window's settings: Apply gives them to the window at once, OK applies and saves them to its file, Cancel
-    /// drops them.
+    /// Options, as AutoCAD 2021's tabbed dialog: ten tabs (<see cref="Tabs"/>), the Files tab's tree of search paths and file
+    /// locations, the Profiles tab's Export, Import and Reset, the Security Options and Command Aliases and Keys dialogs, and
+    /// OK, Cancel and Apply. It edits a copy of the window's settings: Apply gives them to the window at once, OK applies and
+    /// saves them to its file, Cancel drops them.
     /// </summary>
     /// <remarks>
-    /// A value the settings refuse is said under its row and not taken; a key or an alias given to two commands is drawn red
+    /// The eight categories of the window before it had tabs (<see cref="Categories"/>) are kept: their rows are the rows the tabs
+    /// show, and their names stand for the tab that holds what they held (<see cref="SelectTab"/>). A value the settings refuse is
+    /// said under its row and not taken; a key or an alias given to two commands is drawn red
     /// with whom it clashes; Apply and OK wait until every one is put right.
     /// </remarks>
     public sealed partial class GlobalSettingsViewModel : ObservableObject
@@ -1055,7 +1068,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Makes the view model over a copy of the window's settings.</summary>
         /// <param name="model">The window's view model.</param>
-        /// <param name="category">The category shown first; null for Appearance.</param>
+        /// <param name="category">The tab shown first, or the category of the window before it had tabs, which stands for one (see <see cref="SelectTab"/>); null for Files.</param>
         /// <exception cref="ArgumentNullException">Thrown when the window's view model is null.</exception>
         public GlobalSettingsViewModel(MainViewModel model, string category = null)
         {
@@ -1146,11 +1159,20 @@ namespace OpenCAD2D.Wpf
             ApplyCommand = new DelegateCommand(_ => Apply(), _ => !HasErrors);
             OkCommand = new DelegateCommand(_ => Ok(), _ => !HasErrors);
             CancelCommand = new DelegateCommand(_ => CloseRequested?.Invoke(this, false));
+            MakeOptionsCommands();
+            FontFolders.CollectionChanged += (s, e) => OnFolderListChanged(OptionsFileList.Font);
+            SupportFolders.CollectionChanged += (s, e) => OnFolderListChanged(OptionsFileList.Support);
+            TrustedFolders.CollectionChanged += (s, e) => OnFolderListChanged(OptionsFileList.Trusted);
             Load(_model.Settings.Clone());
             _openedJson = _working.ToJson();
             _category = Categories.FirstOrDefault(c =>
                 string.Equals(c.Name, category, StringComparison.OrdinalIgnoreCase)
             ) ?? Categories[0];
+
+            if (!SelectTab(category))
+            {
+                SelectedTab = Tabs[0];
+            }
         }
 
         /// <summary>Raised when the dialog is to close: true after OK, false after Cancel.</summary>
@@ -1159,10 +1181,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the settings being edited.</summary>
         public GlobalSettings Working => _working;
 
-        /// <summary>Gets the categories, in the order of the design.</summary>
+        /// <summary>Gets the categories of the window before it had tabs, in their old order: the groups the settings' rows are kept in, and names that stand for tabs (see <see cref="SelectTab"/>).</summary>
         public IReadOnlyList<GlobalSettingCategory> Categories { get; }
 
-        /// <summary>Gets or sets the category shown.</summary>
+        /// <summary>Gets or sets the category whose rows <see cref="Sections"/> gives; the one an old name stood for after <see cref="SelectTab"/>.</summary>
         public GlobalSettingCategory SelectedCategory
         {
             get => _category;
@@ -1268,6 +1290,11 @@ namespace OpenCAD2D.Wpf
             {
                 _roots = value ?? CadSupportFolders.Default;
                 LoadDefaultFolders();
+
+                if (FileNodes.Count > 0)
+                {
+                    BuildFilesTree();
+                }
             }
         }
 
@@ -1497,6 +1524,7 @@ namespace OpenCAD2D.Wpf
         private void Load(GlobalSettings settings)
         {
             _working = settings;
+            _loading = true;
             Build();
             FontFolders.Clear();
             FontSubstitutions.Clear();
@@ -1520,6 +1548,9 @@ namespace OpenCAD2D.Wpf
 
             LoadTrustedFolders();
             FillShortcuts(false);
+            _loading = false;
+            BuildTabs();
+            BuildFilesTree();
             RaisePage();
         }
 
@@ -1703,10 +1734,12 @@ namespace OpenCAD2D.Wpf
                 ),
             };
 
-            GlobalSettingRow lengthExample = Info("Example", null, () =>
+            GlobalSettingRow lengthExample = _lengthExample = Info("Example", null, () =>
                 s.FormatNumber(12345.678, s.CoordinateDecimals) + " mm"
             );
-            GlobalSettingRow angleExample = Info("Example", null, () => s.FormatNumber(30.0, s.AngleDecimals) + "°");
+            GlobalSettingRow angleExample = _angleExample = Info("Example", null, () =>
+                s.FormatNumber(30.0, s.AngleDecimals) + "°"
+            );
             Action examples = () =>
             {
                 lengthExample.Refresh();
@@ -1858,6 +1891,15 @@ namespace OpenCAD2D.Wpf
                         ),
                         Info("Now", null, () => _model.RemoteStatus),
                     }
+                ),
+            };
+
+            // The folder of the Files tab's Automatic Save File Location (SAVEFILEPATH), which no category of its own ever showed.
+            _pages["Files"] = new[]
+            {
+                new GlobalSettingSection(
+                    "Automatic Save File Location",
+                    new[] { Text("Automatic save file location", () => s.AutosaveFolder, v => s.AutosaveFolder = v) }
                 ),
             };
         }

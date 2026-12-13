@@ -143,7 +143,7 @@ namespace OpenCAD2D.Wpf
         protected virtual string Usage =>
             "Usage: "
             + (Assembly.GetEntryAssembly()?.GetName().Name ?? "app")
-            + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|Settings] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|options|settings:Category|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll]";
+            + " --screenshot out.png [file.dxf] [--size 1600 960] [--space \"Layout1\"] [--select H1,H2] [--run \"MOVE;0,0\"] [--canvas canvas.png] [--cursor x,y] [--type REC|{Down}] [--toggle GRID,SNAP] [--layers] [--tab Home|Insert|Annotate|Parametric|View|Manage|Output|Plugins|Settings] [--dialog save-changes|mtext-unsaved|secureload|writable-folder|settings-security|command-aliases|options|settings:Tab|plugins|plugin-untrusted|plugin-settings|color|truecolor|truecolor-rgb|dsettings[:Tab]|constraints[:0|1|2]|parameters|osnap-menu|snap-menu|canvas-menu|drawings-menu|scale-menu|missing-shx|missing-shx-replace|missing-fonts|missing-fonts-truetype|ptype|linetype|linetype-load|select-linetype|hatch|hatch-gradient|hatch-user|hatch-solid|hatch-file|block|insert|wblock|attdef|eattedit[:Tab]|battman|battman-edit[:Tab]|battman-settings|attdia|purge|purge-nonpurgeable|classicgroup|group-order|layerstate|scalelist|qleader|qleader-line|qleader-attach|selectarrow|tolerance|tolerance-filled|tolerance-full|gdtsymbol|gdtmaterial|inputsearch|view|newview|units|units-direction|xref|xref-tree|plot:png|plot:jpg|plot-custom|plot-view|style|style-new|dimstyle|dimstyle-new|dimstyle-modify[:Tab]|dimstyle-override[:Tab]|dimstyle-compare[:Other]|mleaderstyle|mleaderstyle-modify[:Tab]|matchprop|mlstyle|mlstyle-new|mlstyle-new-page|mlstyle-modify|mlstyle-load|mledit|plotstamp|plotstamp-advanced|plotstamp-fields|imageadjust|attext|xbind|insertobject|recovery|spell|spell-settings|objectscale|objectscale-add|insertlayout|templateoptions|saveaspdf|pdf-override|pdf-options|rename|lweight|boundary|viewports|viewports-named|filter|layerfilter|sheetset[-locked]|subset[-refused]|sheet[-missing]|customprops|addprop[-refused]|newsheet[-exists]|sheettemplate|renumber[-open]|importlayouts[-listed]|pastespec|app-menu[:Item]|cmdline-menu|input-settings-menu|recent-commands-menu|autocomplete:Text] [--recent \"a.dxf|*b.dxf\"] [--plugin path.dll]";
 
         /// <summary>
         /// Gets whether <see cref="Run"/> opens the window for these arguments: false where the first is <c>--screenshot</c>,
@@ -1148,7 +1148,7 @@ namespace OpenCAD2D.Wpf
             }
             else if (string.Equals(dialogName, "settings-security", StringComparison.OrdinalIgnoreCase))
             {
-                // Global settings on Security with three trusted folders, the second selected, and three files always loaded.
+                // Security Options, the dialog of the System tab, with three trusted folders, the second selected, and three files always loaded.
                 GlobalSettings sample = model.Settings.Clone();
                 sample.TrustedPaths = @"D:\CAD\Lisp;D:\CAD\Company\...;%USERPROFILE%\Documents\Scripts";
                 sample.AlwaysLoadedFiles = new[]
@@ -1160,7 +1160,16 @@ namespace OpenCAD2D.Wpf
                 model.ApplySettings(sample);
                 GlobalSettingsViewModel settings = model.CreateGlobalSettings("Security");
                 settings.SelectedTrustedFolder = settings.TrustedFolders.First(f => f.Entry == @"D:\CAD\Company\...");
-                var dialog = new GlobalSettingsWindow(settings);
+                var dialog = new SecurityOptionsWindow(settings);
+                root = dialog.Body;
+                window = dialog;
+                width = (int)dialog.Width;
+                height = (int)dialog.Height;
+            }
+            else if (string.Equals(dialogName, "command-aliases", StringComparison.OrdinalIgnoreCase))
+            {
+                // Command Aliases and Keys, the dialog of User Preferences' button, with AutoCAD's defaults.
+                var dialog = new CommandAliasesWindow(model.CreateGlobalSettings("Shortcuts"));
                 root = dialog.Body;
                 window = dialog;
                 width = (int)dialog.Width;
@@ -1951,11 +1960,21 @@ namespace OpenCAD2D.Wpf
             model.ApplySettings(settings);
         }
 
-        /// <summary>Whether a --dialog names Global settings: options, or settings: and one of its categories, given back.</summary>
+        /// <summary>Whether a --dialog names Options: options, or settings: and one of its tabs, or a category of the window before it had tabs, given back.</summary>
         private static bool GlobalCategory(string dialogName, out string category)
         {
             string[] categories =
             {
+                "Files",
+                "Display",
+                "Open and Save",
+                "Plot and Publish",
+                "System",
+                "User Preferences",
+                "Drafting",
+                "Selection",
+                "Profiles",
+                "OpenCAD2D",
                 "Appearance",
                 "Canvas and cursor",
                 "Units and rounding",

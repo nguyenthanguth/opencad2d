@@ -88,7 +88,11 @@
                     IsEnabled="{Binding IsAvailable}"
                     Background="Transparent"
                 >
-                    <CheckBox Style="{StaticResource Check}" IsChecked="{Binding IsChecked, Mode=TwoWay}" />
+                    <CheckBox
+                        Style="{StaticResource Check}"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                        AutomationProperties.Name="{Binding Name}"
+                    />
                     <Image
                         Source="{Binding Kind, Converter={StaticResource Marker}}"
                         Width="16"
@@ -118,6 +122,7 @@
                         Grid.Column="0"
                         Style="{StaticResource Check}"
                         IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                        AutomationProperties.Name="{Binding Name}"
                     />
                     <Image Grid.Column="1" Source="{Binding Glyph}" Width="16" Height="16" Margin="0,0,8,0" />
                     <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" />
