@@ -295,6 +295,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["dump_drawing"] = 44,
                 ["compare_drawings"] = 45,
                 ["add_hatch"] = 46,
+                ["get_events"] = 47,
                 // Layer lifecycle
                 ["add_layer"] = 60,
                 ["set_layer"] = 61,
@@ -533,6 +534,7 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["compare_drawings"] = () => new (string, object)[] { ("a", drawingPath), ("b", "current") },
                 ["count_entities"] = () => new (string, object)[] { ("group_by", "kind") },
                 ["dump_drawing"] = () => new (string, object)[] { ("path", dumpName) },
+                ["get_events"] = () => new (string, object)[] { ("max", 10) },
                 ["export_graph"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["export_json"] = () => new (string, object)[] { ("page", 1), ("page_size", 10) },
                 ["export_svg"] = () =>

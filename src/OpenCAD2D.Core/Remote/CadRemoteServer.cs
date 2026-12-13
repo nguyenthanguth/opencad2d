@@ -32,6 +32,7 @@ namespace OpenCAD2D
     {
         private readonly ICadRemoteHost _host;
         private readonly ICadRemoteDispatcher _dispatcher;
+        private readonly CadEventRecorder _events;
         private readonly string _folder;
         private readonly string _instance;
         private readonly object _requests = new object();
@@ -80,6 +81,7 @@ namespace OpenCAD2D
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+            _events = CadEventRecorder.For(host);
             _folder = folder;
             _instance = instance;
             _forTools = forTools;

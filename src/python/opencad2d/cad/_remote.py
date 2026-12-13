@@ -800,6 +800,34 @@ class App:
         """
         return drawing.net.SendCommand(text)
 
+    def events(self, since: int = 0, max_events: int = 1000, kinds: list[str] | None = None) -> Any:
+        """The events the app logged after the one numbered ``since``, as a ``CadRemoteEvents``: its ``Events`` (each a
+        ``CadRemoteEvent`` with ``Sequence``, ``Kind``, ``Document``, ``Path``, ``Time`` and the words of its kind, ``Command``,
+        ``Variable``, ``Handle``, ``Entity``, ``Table``, ``Name``, ``Block``, ``Cause``, ``Erased``, ``File`` and ``Text``,
+        the ones that do not belong to the kind being ``None``), its ``Next``, the number to give as ``since`` next time, and
+        ``Dropped``, true where the app's ring of the last 10000 events went round and some after ``since`` were lost.
+
+        The app starts keeping events at the first call, so the first call returns none of the past. ``kinds`` keeps only
+        those kinds (``["objectAppended", "commandEnded"]``); an event of another kind is passed over and counted as seen.
+        A ``since`` below 0, a ``max_events`` outside 1 to 1000 and a kind the app does not log raise ``ValueError``.
+
+        Example:
+            with connect() as app:
+                start = app.events().Next                          # starts the log: 0 in a fresh app
+                app.run_command(app.active_drawing, "LINE 0,0 100,0\\n\\n")
+                seen = app.events(start)                           # commandWillStart, objectAppended, commandEnded
+                [e.Kind for e in seen.Events]                      # ['commandWillStart', 'objectAppended', 'commandEnded']
+        """
+        wanted = None if kinds is None else _net.Array[_net.String](kinds)
+        try:
+            return self._app.GetEvents(since, max_events, wanted)
+        except _net.ArgumentOutOfRangeException as error:
+            raise ValueError(str(error.Message)) from None
+        except _remote.CadRemoteException as error:
+            if "There is no event kind" in str(error.Message):
+                raise ValueError(str(error.Message)) from None
+            raise
+
 
 def tool_channel() -> Any | None:
     """A new connection to the channel of the tools, with the pipe and the token the app gave this process; None where it gave

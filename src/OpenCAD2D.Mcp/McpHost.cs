@@ -41,7 +41,7 @@ namespace OpenCAD2D.Mcp
             + "add_attribute_definition, insert_block_with_attributes, set_attribute, get_block, list_blocks, and for a dynamic block define_dynamic_block (parameters and actions on a block defined with define_block), get_dynamic_properties, set_dynamic_property, reset_block. Output: render_png "
             + "(a picture), plot_pdf (and publish_pdf, many sheets to one PDF), export_svg, export_json and export_graph (a page at a time), export_to_file, save_as, save. "
             + "Plans: run_plan runs many calls in one, which are one undo step. Try and go back: snapshot, reset, release_snapshot, "
-            + "undo, redo. Debug: audit, dump_drawing, timings, last_errors, command_history, app_screenshot, compare_drawings, "
+            + "undo, redo. Debug: audit, dump_drawing, timings, last_errors, command_history, get_events, app_screenshot, compare_drawings, "
             + "server_status. "
             + "Undo: each tool that draws or changes the drawing is one undo step that undo takes back (run_plan's are one step in "
             + "all; run_command is the steps of its commands). Files: only save writes the drawing's own file; save_as (a copy), "

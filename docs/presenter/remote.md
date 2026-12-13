@@ -755,6 +755,68 @@ A host that is not the app's window tells the server what it has by implementing
 `CrashLogPath`) beside `ICadRemoteHost`; the server asks only when the host does, so a plugin's or a test's host is not broken by it, and an
 app of an older version answers the three requests "does not know the request". The protocol stays at version 1.
 
+## The log of what happened
+
+A program that wants to know what the app has done since it last looked (a command ran, an object was appended, a drawing was
+saved) asks for the app's event log:
+[`app.GetEvents(since, max, kinds)`](xref:OpenCAD2D.Remote.CadApplication.GetEvents(System.Int64,System.Int32,System.Collections.Generic.IReadOnlyCollection{System.String})),
+the request `events`. It is the events a C# plugin or an AutoLISP reactor hears in the app ([events of plugins](plugins.md#events), [reactors of AutoLISP](lisp.md)),
+told to a program outside it, which cannot be called back and so polls.
+
+```csharp
+using (var app = new CadApplication())
+{
+    long since = app.GetEvents().Next;                  // the first call starts the log: nothing of the past is kept
+
+    app.ActiveDocument.SendCommand("LINE 0,0 100,0\n\n");
+
+    CadRemoteEvents read = app.GetEvents(since);
+    foreach (CadRemoteEvent e in read.Events)           // commandWillStart LINE, objectAppended 2A (a LINE), commandEnded LINE
+    {
+        Console.WriteLine(e.Sequence + " " + e.Kind + " " + (e.Command ?? e.Handle));
+    }
+
+    since = read.Next;                                  // ask from here next time
+}
+```
+
+The app keeps the last 10 000 events in a ring, each with a number that rises by one (1 for the first event since the app
+started). `GetEvents` gives the events after `since` (0 for all there are), the oldest first, at most `max` (1 to 1000, 1000 where
+left out) and, where `kinds` is given, only those kinds; it returns a [`CadRemoteEvents`](xref:OpenCAD2D.Remote.CadRemoteEvents) with
+the `Events`, `Next`, the number to give as `since` the next time (that of the last event given where `max` cut the answer, otherwise
+the last the app has logged, so that events of kinds not asked for are not read twice), and `Dropped`, true where events after `since`
+are gone because the ring went round while the program was away, or where `since` is past the last event (the app was started again);
+the events given then begin at the oldest the app still has. A program that polls the same app for a long time can also keep the process id the `hello` answer gave (`app.Running.ProcessId`) and compare it when a call fails and it connects again: another process id is an app that was started again, whose numbers began at 1. A program that polls at least often enough to see fewer than 10 000
+events between two calls loses none.
+
+Each [`CadRemoteEvent`](xref:OpenCAD2D.Remote.CadRemoteEvent) has its `Sequence`, `Kind`, the `Document` (the drawing's title, as
+`A-101.dwg`; empty for the one event that belongs to the app), its `Path` (the full path of its file as the `documents` request gives it, empty where it has none yet, so that two drawings of one name in different folders are told apart) and the `Time` (UTC), and the words of its kind; the others are null:
+
+| Kind | Words | Raised as |
+|---|---|---|
+| `commandWillStart`, `commandEnded`, `commandCancelled`, `commandFailed`, `unknownCommand` | `Command`, in capitals | [`CadCommandSession`](xref:OpenCAD2D.CadCommandSession) `CommandWillStart` and the others |
+| `lispWillStart`, `lispEnded`, `lispCancelled` | `Text`, the first line of the form for the first, cut at 200 characters | `LispWillStart`, `LispEnded`, `LispCancelled` |
+| `systemVariableChanged` | `Variable` | `SystemVariableChanged`, after the value is written |
+| `objectAppended`, `objectModified`, `objectErased` | `Handle`, `Cause` (`edit`, `undo`, `redo`, `rollback`), `Entity` (the DXF name, `LINE`; null where the entity is no longer there to read: an erase by U, an entity taken out of a block definition) or, for a record of a table, `Table` and `Name` (`LAYER`, `WALLS`), `Block` for an entity inside a block definition, and for `objectErased` `Erased` (true erased, false brought back by U) | [`CadDocument.ObjectAppended`](xref:OpenCAD2D.CadDocument.ObjectAppended) and the others, once for each object a step touched |
+| `beginSave`, `saveComplete`, `abortSave` | `File`, the full path, for the first two (the `Path` of the drawing is its file once saved) | `CadDocument.BeginSave`, `SaveComplete`, `AbortSave` |
+| `documentCreated`, `documentToBeActivated`, `documentActivated`, `documentToBeDeactivated`, `documentToBeDestroyed`, `documentDestroyed` | `Document`; `File` for the last | [`CadDocuments`](xref:OpenCAD2D.CadDocuments) events of the window |
+| `beginQuit` | none; `Document` is empty | `CadDocuments.BeginQuit` (the log never vetoes it) |
+
+The events come from whatever changes the drawing, whoever made it: a command the user typed, the Properties palette, a plugin, a
+Remote request, an MCP tool. `Idle`, which the window raises each time it has nothing to do, is not logged. The object events
+are told for what a step touched, as the plugins hear them ([object events](plugins.md#object-events)): a LINE gives `commandWillStart`, one
+`objectAppended` for each segment, `commandEnded`.
+
+The app pays nothing for events until a program asks: the log, and the listening to every drawing's command line and objects, start
+at the first `events` request and stay on for as long as the app runs, and a drawing opened later is listened to from its first
+command. While it listens, taking an event into the ring costs 0.1 to 0.14 microseconds, and a drawing keeps a copy of its tables to work out what a step touched, as it does while a
+plugin hears the object events. Measured on .NET Framework 4.8, with no program listening and then with one: a command costs about 0.09 ms more (200 `LINE` commands typed one after the other took 26 to 31 ms and 44 to 48 ms, 0.14 ms a command
+and 0.23 ms), one edit appending 3 000 lines 21 ms and 28 ms (about 2.7 microseconds an object event), 300 edits of one line each 40 to 46 ms and 43 to 48 ms (no difference beyond the noise), and a thousand requests
+and answers 56 to 62 ms either way. `GetEvents` is answered without waiting for the app's other requests, a dialog or a pick, and
+never changes a drawing. The channel of the tools (a Python tool's) reads the same ring as the app's own, so a tool sees
+what the user did. An app of an older version answers "does not know the request" and lacks `events` in `Features`. A kind the app
+does not log is refused with the list of kinds. The protocol stays at version 1.
+
 ## What the app can do
 
 The protocol is at version 1 and stays there: an app and a client of another version refuse each other, so a new operation is
@@ -784,12 +846,12 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (22 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (24 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, `dynamicBlocks` for the `set_dynamic_property` and `reset_block` edits of a `make` request (a dynamic block's property set, and put back to the block's own, as the Properties palette and RESETBLOCK do), `makeDynamic` for its `make_dynamic` edit (a plain block made dynamic from a spec of parameters and actions, in one undo step), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo`, `undoGroup` and `dryRun`, and `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit.
+`undo`, `redo`, `undoGroup` and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, and `events` for [the log of what happened](#the-log-of-what-happened).
 
 ## Errors
 
@@ -919,6 +981,7 @@ with connect() as app:                                  # the app activated last
 `connect(pid=None, drawing=None)` connects to the app activated last (even when several are running), the one with process id `pid`, or the one that has the file `drawing` open.
 `app.documents` lists the drawings in the app's order and takes a name or a path; `app.open(path)` and `app.new()` show a drawing;
 `drawing.pick_point`, `pick_object` and `pick_objects` ask the user, as the `PickPoint`, `PickObject` and `PickObjects` above do (with `pick_point` and `pick_object` returning `None` when the user cancels or presses Enter with nothing picked).
+`app.events(since=0, max_events=1000, kinds=None)` polls [the log of what happened](#the-log-of-what-happened) and returns the `CadRemoteEvents` (`Events`, `Next`, `Dropped`); a bad `since`, `max_events` or kind raises `ValueError`.
 `drawing.close()` refuses a drawing with changes not saved (`CadRemoteException`), and `close(discard=True)` closes it without
 saving; the app never shows a dialog for a remote close. Anything still queued when the block ends is dropped.
 
