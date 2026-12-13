@@ -82,6 +82,8 @@ Source: "..\..\src\OpenCAD2D.Core\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Fla
 [InstallDelete]
 ; The MCP server's page was MCP_README.md up to 3.1; it is OpenCAD2D.Mcp.md now, so an upgrade does not leave the old copy.
 Type: files; Name: "{app}\MCP_README.md"
+; The guides are written afresh by every setup: a page an older version had and this one has not does not stay.
+Type: filesandordirs; Name: "{app}\help"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -94,10 +96,6 @@ Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: 
 ; the Restart Manager has no app left to start again: /NORESTARTAPPLICATIONS keeps it from starting a second one). Not started for any
 ; other setup, and nowait, so that setup ends at once.
 Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested; StatusMsg: "Starting {#AppName}..."
-
-[InstallDelete]
-; The guides are written afresh by every setup: a page an older version had and this one has not does not stay.
-Type: filesandordirs; Name: "{app}\help"
 
 [UninstallDelete]
 ; The compiled copies Python writes beside the package opencad2d when a tool imports it from here: made by the app, not by this
