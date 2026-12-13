@@ -3678,6 +3678,12 @@ namespace OpenCAD2D.Wpf
             DashCache dashCache
         )
         {
+            // The words of a linetype are set where its pattern was laid out: a viewport that draws the pattern from the start has none.
+            if (item is DisplayText2 { IsLinetypeText: true } && !DashesLaidOut)
+            {
+                return;
+            }
+
             // A selected or hovered entity is only coloured and thickened: its own dashes stay, as AutoCAD keeps a linetype
             // when it highlights.
             SKColor color = ColorOf(item, options, isSelected, isHover, background);
@@ -3720,9 +3726,10 @@ namespace OpenCAD2D.Wpf
                 double phase = item.Style.DashPhase;
                 bool laidOut = true;
 
-                // Inside a viewport the pattern of a line starts at its start, as it always did: how the pattern is laid out
-                // along a line depends on the length of the pattern, which a viewport scales as it draws.
-                if (_viewportDepth > 0 && item.Style.ViewportDashes != null)
+                // Inside a viewport that scales the pattern as it draws (its factor is not 1) the pattern of a line starts at its
+                // start, as it always did: how it is laid out along a line depends on the length of the pattern, which the
+                // viewport has changed from the one the layout was worked out for.
+                if (!DashesLaidOut && item.Style.ViewportDashes != null)
                 {
                     dashes = item.Style.ViewportDashes;
                     phase = 0.0;
@@ -3870,6 +3877,9 @@ namespace OpenCAD2D.Wpf
 
         // How many viewports deep the item being drawn is.
         private int _viewportDepth;
+
+        /// <summary>Whether the patterns of the items are drawn as they were laid out: outside a viewport, and inside one that does not scale them (a factor of 1).</summary>
+        private bool DashesLaidOut => _viewportDepth == 0 || Math.Abs(_dashZoomFactor - 1.0) <= 1E-9;
 
         /// <summary>
         /// Draws the stretches at the start and at the end of a dashed line or arc that its pattern is laid out to leave drawn on

@@ -864,7 +864,9 @@ namespace OpenCAD2D.UnitTest
             CadAnnotationScale.EnsureList(document.Database);
             CadSpace layout = document.Spaces.First(s => !s.IsModel);
 
-            var modelLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0))
+            // 107.95 is five patterns and a dash (12.7): AutoCAD lays the pattern of a line of that length out from its start, as a
+            // viewport draws it where it scales the pattern, so that both ways of drawing give the same dashes.
+            var modelLine = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(107.95, 0, 0))
             {
                 Linetype = "DASHED",
                 Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1),

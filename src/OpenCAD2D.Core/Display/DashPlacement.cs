@@ -7,14 +7,15 @@ namespace OpenCAD2D
     internal readonly struct DashLayout
     {
         /// <summary>The layout of a line whose pattern starts at its start, the pattern as it is.</summary>
-        public static readonly DashLayout AtStart = new DashLayout(false, 1.0, 0.0, 0.0);
+        public static readonly DashLayout AtStart = new DashLayout(false, 1.0, 0.0, 0.0, 0.0);
 
-        public DashLayout(bool continuous, double scale, double phase, double extend)
+        public DashLayout(bool continuous, double scale, double phase, double extend, double extendEnd)
         {
             Continuous = continuous;
             Scale = scale;
             Phase = phase;
             Extend = extend;
+            ExtendEnd = extendEnd;
         }
 
         /// <summary>Whether the line is drawn with no dashes at all: it is shorter than one pattern.</summary>
@@ -28,6 +29,9 @@ namespace OpenCAD2D
 
         /// <summary>How much of each end of the line is drawn on (a dash made longer) where the pattern would leave a gap there; nought for none.</summary>
         public double Extend { get; }
+
+        /// <summary>How much of the end of the line is drawn on: as much as <see cref="Extend"/> and a little over, for the last dash of a phase kept to 1/4096 of a pattern may end that much short of the end drawn on.</summary>
+        public double ExtendEnd { get; }
     }
 
     /// <summary>
@@ -76,7 +80,7 @@ namespace OpenCAD2D
             {
                 if (drawn)
                 {
-                    return new DashLayout(true, 1.0, 0.0, 0.0);
+                    return new DashLayout(true, 1.0, 0.0, 0.0, 0.0);
                 }
 
                 rest = length;
@@ -88,13 +92,30 @@ namespace OpenCAD2D
 
             double start = (rest - first) / 2.0;
 
+            // The phase is kept to 1/4096 of a pattern, and the stretch drawn on is worked out from it, so that lines of nearly the
+            // same length have the very same layout and share a style.
             if (start > eps)
             {
-                return new DashLayout(false, 1.0, period - start, first > eps ? start : 0.0);
+                double phase = Quantised(period - start, period);
+                return phase >= period
+                    ? new DashLayout(false, 1.0, 0.0, 0.0, 0.0)
+                    : new DashLayout(
+                        false,
+                        1.0,
+                        phase,
+                        first > eps ? period - phase : 0.0,
+                        first > eps ? period - phase + period / 4096.0 : 0.0
+                    );
             }
 
-            return new DashLayout(false, 1.0, Math.Max(0.0, -start), 0.0);
+            return new DashLayout(false, 1.0, Math.Min(Quantised(Math.Max(0.0, -start), period), period), 0.0, 0.0);
         }
+
+        /// <summary>A distance along a pattern kept to 1/4096 of the pattern's length: the same number for every distance that rounds to it.</summary>
+        /// <param name="distance">The distance.</param>
+        /// <param name="period">The length of the pattern.</param>
+        public static double Quantised(double distance, double period) =>
+            Math.Round(distance / period * 4096.0) * period / 4096.0;
 
         /// <summary>The layout of a closed curve.</summary>
         /// <param name="dashes">The dashes in drawing units, on and off in turn.</param>
@@ -109,11 +130,11 @@ namespace OpenCAD2D
 
             if (length < period - tolerance.EqualPoint && drawn)
             {
-                return new DashLayout(true, 1.0, 0.0, 0.0);
+                return new DashLayout(true, 1.0, 0.0, 0.0, 0.0);
             }
 
             double times = Math.Max(2.0, Math.Floor(length / period + 0.5));
-            return new DashLayout(false, length / (times * period), 0.0, 0.0);
+            return new DashLayout(false, length / (times * period), 0.0, 0.0, 0.0);
         }
 
         private static bool TryMeasure(double[] dashes, double length, out double period, out bool drawn)

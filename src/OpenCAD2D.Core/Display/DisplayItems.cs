@@ -2283,6 +2283,12 @@ namespace OpenCAD2D
         /// </summary>
         public bool IsQuick { get; internal set; }
 
+        /// <summary>
+        /// Gets whether the text is one of a complex linetype's, set along a line at the places its pattern was laid out for: the
+        /// canvas leaves it out inside a viewport that does not draw the pattern as it was laid out.
+        /// </summary>
+        internal bool IsLinetypeText { get; set; }
+
         /// <summary>Gets whether the canvas draws the letters in the bold face of <see cref="FontName"/>, as a run of an MTEXT coded <c>|b1</c> is drawn.</summary>
         public bool IsBold
         {
@@ -2421,6 +2427,7 @@ namespace OpenCAD2D
         {
             IsField = from.IsField;
             IsQuick = from.IsQuick;
+            IsLinetypeText = from.IsLinetypeText;
             _backward = from._backward;
             FontName = from.FontName;
             Text = from.Text;

@@ -120,11 +120,11 @@ namespace OpenCAD2D
                         // A closed polyline's pattern starts at its second vertex: where its first segment ends.
                         if (closed && polyline)
                         {
-                            phase = Mod(-FirstSegmentOf(item), length);
+                            phase = Mod(-FirstSegmentOf(item, _firstEdgeEnd), length);
                         }
 
                         item.Restyle(
-                            PlacedStyleOf(style, dashes, Mod(phase, PeriodOf(dashes)), layout.Extend, layout.Extend)
+                            PlacedStyleOf(style, dashes, Mod(phase, PeriodOf(dashes)), layout.Extend, layout.ExtendEnd)
                         );
                     }
 
@@ -169,6 +169,7 @@ namespace OpenCAD2D
             {
                 items.Clear();
                 placed.Clear();
+                _firstEdgeEnd = -1;
             }
         }
 
@@ -197,9 +198,9 @@ namespace OpenCAD2D
             {
                 item.Restyle(ContinuousStyleOf(style));
             }
-            else if (layout.Phase != 0.0 || layout.Extend != 0.0)
+            else if (layout.Phase != 0.0 || layout.Extend != 0.0 || layout.ExtendEnd != 0.0)
             {
-                item.Restyle(PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.Extend));
+                item.Restyle(PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.ExtendEnd));
             }
 
             list.Add(item);
@@ -237,7 +238,7 @@ namespace OpenCAD2D
             double period = PeriodOf(dashes);
 
             // A closed polyline's pattern starts at its second vertex: where its first segment ends.
-            double origin = closed && polyline ? FirstSegmentOf(items[0]) : 0.0;
+            double origin = closed && polyline ? FirstSegmentOf(items[0], _firstEdgeEnd) : 0.0;
             double along = 0.0;
 
             for (int i = 0; i < items.Count; i++)
@@ -252,12 +253,15 @@ namespace OpenCAD2D
                 else
                 {
                     double phase = closed ? Mod(along - origin, total) : layout.Phase + along;
+                    double length = LengthOf(item);
+
+                    // The stretch drawn on at each end goes on into the next item where an item is shorter than it.
                     styled = PlacedStyleOf(
                         style,
                         dashes,
                         Mod(phase, period),
-                        i == 0 ? layout.Extend : 0.0,
-                        i == items.Count - 1 ? layout.Extend : 0.0
+                        Math.Max(0.0, Math.Min(length, layout.Extend - along)),
+                        Math.Max(0.0, Math.Min(length, layout.ExtendEnd - (total - along - length)))
                     );
                 }
 
@@ -287,11 +291,15 @@ namespace OpenCAD2D
                     double y0 = chain.VertexY(s);
                     double x1 = chain.VertexX(next);
                     double y1 = chain.VertexY(next);
-                    DisplayStyle styled = SegmentStyleOf(
-                        style,
-                        Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)),
-                        tolerance
-                    );
+                    double length = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+
+                    // A segment of no length draws nothing: with round caps a plot would make a dot of it.
+                    if (!(length > tolerance.EqualPoint))
+                    {
+                        continue;
+                    }
+
+                    DisplayStyle styled = SegmentStyleOf(style, length, tolerance);
                     placed.Add(new DisplayPolyline2(x0, y0, x1, y1, styled, chain.Handle, chain.Layer));
                 }
 
@@ -312,7 +320,7 @@ namespace OpenCAD2D
             DashLayout layout = DashPlacement.Open(style.Dashes, length, tolerance);
             return layout.Continuous
                 ? ContinuousStyleOf(style)
-                : PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.Extend);
+                : PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.ExtendEnd);
         }
 
         /// <summary>The length of an item along its way, in drawing units: a chain through its vertices (back to the first where closed), an arc along its curve.</summary>
@@ -344,8 +352,12 @@ namespace OpenCAD2D
             return sum;
         }
 
-        /// <summary>The length of the first segment of an item that a polyline starts with: nought for a chain of samples, which has no segments of its own.</summary>
-        private static double FirstSegmentOf(DisplayItem2 item)
+        /// <summary>
+        /// The length of the first segment of the item a polyline starts with: an arc's length, a chain's first side; for a chain of
+        /// samples, the length of the samples that make its first edge (<paramref name="firstEdgeEnd"/> is where the first edge ends
+        /// among them, as <see cref="AddArcChain"/> noted it; the first side where it is not known).
+        /// </summary>
+        private static double FirstSegmentOf(DisplayItem2 item, int firstEdgeEnd)
         {
             if (item is DisplayArc2)
             {
@@ -354,15 +366,26 @@ namespace OpenCAD2D
 
             var chain = (DisplayPolyline2)item;
 
-            if (chain.IsSampled || chain.Count < 2)
+            if (chain.Count < 2)
             {
                 return 0.0;
             }
 
-            double dx = chain.VertexX(1) - chain.VertexX(0);
-            double dy = chain.VertexY(1) - chain.VertexY(0);
-            return Math.Sqrt(dx * dx + dy * dy);
+            int end = chain.IsSampled && firstEdgeEnd >= 1 && firstEdgeEnd < chain.Count ? firstEdgeEnd : 1;
+            double sum = 0.0;
+
+            for (int i = 0; i < end; i++)
+            {
+                double dx = chain.VertexX(i + 1) - chain.VertexX(i);
+                double dy = chain.VertexY(i + 1) - chain.VertexY(i);
+                sum += Math.Sqrt(dx * dx + dy * dy);
+            }
+
+            return sum;
         }
+
+        // Where, among the points of the first chain AddArcChain makes of a polyline, the first edge ends (its second vertex).
+        private int _firstEdgeEnd = -1;
 
         private static double PeriodOf(double[] dashes)
         {
@@ -388,6 +411,13 @@ namespace OpenCAD2D
             double extendEnd
         )
         {
+            double period = PeriodOf(dashes);
+
+            if (period > 0.0)
+            {
+                phase = Mod(DashPlacement.Quantised(phase, period), period);
+            }
+
             if (ReferenceEquals(dashes, style.Dashes) && phase == 0.0 && extendStart == 0.0 && extendEnd == 0.0)
             {
                 return style;

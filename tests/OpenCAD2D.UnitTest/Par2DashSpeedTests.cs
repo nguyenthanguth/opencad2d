@@ -17,7 +17,7 @@ namespace OpenCAD2D.UnitTest
 
         public Par2DashSpeedTests(ITestOutputHelper output) => _output = output;
 
-        private static CadDocument DashedLines(int count, bool distinctLengths, bool polylines)
+        private static CadDocument DashedLines(int count, bool distinctLengths, bool polylines, bool dash = true)
         {
             var db = new DxfDatabase("AC1027");
             var dashed = new DxfLinetypeTableRecord { Name = "DASHED", NumDashes = 2 };
@@ -45,7 +45,7 @@ namespace OpenCAD2D.UnitTest
                     entity = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + length, y, 0));
                 }
 
-                entity.Linetype = "DASHED";
+                entity.Linetype = dash ? "DASHED" : "Continuous";
                 db.ModelSpace.AppendEntity(entity);
             }
 
@@ -71,24 +71,36 @@ namespace OpenCAD2D.UnitTest
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void FiftyThousandDashedLines_AreBuiltInTheTimeTheyWere()
+        public void FiftyThousandDashedLines_AreBuiltInAFewTimesTheTimeOfTheSameLinesSolid()
         {
             CadDocument same = DashedLines(50000, false, false);
             CadDocument distinct = DashedLines(50000, true, false);
             CadDocument polylines = DashedLines(50000, true, true);
+            CadDocument solidLines = DashedLines(50000, true, false, dash: false);
+            CadDocument solidPolylines = DashedLines(50000, true, true, dash: false);
             MedianMs(same, 2);
+            double solidLinesMs = MedianMs(solidLines, 7);
+            double solidPolylinesMs = MedianMs(solidPolylines, 7);
             double sameMs = MedianMs(same, 7);
             double distinctMs = MedianMs(distinct, 7);
             double polylineMs = MedianMs(polylines, 7);
             DisplayList2 list = distinct.GetDisplay(distinct.ModelSpace);
 
             _output.WriteLine(
-                $"50000 DASHED lines of one length {sameMs:0.0} ms, of 997 lengths {distinctMs:0.0} ms, 50000 polylines of 2 segments {polylineMs:0.0} ms; {list.Count} items"
+                $"50000 DASHED lines of one length {sameMs:0.0} ms, of 997 lengths {distinctMs:0.0} ms, solid {solidLinesMs:0.0} ms; 50000 polylines of 2 segments {polylineMs:0.0} ms, solid {solidPolylinesMs:0.0} ms; {list.Count} items"
             );
             Assert.Equal(50000, list.Count);
-            Assert.InRange(sameMs, 0.0, 2000.0);
-            Assert.InRange(distinctMs, 0.0, 2000.0);
-            Assert.InRange(polylineMs, 0.0, 3000.0);
+
+            // Measured at 2.3 to 2.5 times the solid build for lines and 2.9 to 3.1 for polylines (twice the items), up to 4.7 under load.
+            Assert.True(sameMs < solidLinesMs * 3.5, $"one length {sameMs:0.0} ms, solid {solidLinesMs:0.0} ms");
+            Assert.True(
+                distinctMs < solidLinesMs * 4.5,
+                $"997 lengths {distinctMs:0.0} ms, solid {solidLinesMs:0.0} ms"
+            );
+            Assert.True(
+                polylineMs < solidPolylinesMs * 6.0,
+                $"polylines {polylineMs:0.0} ms, solid {solidPolylinesMs:0.0} ms"
+            );
         }
     }
 }

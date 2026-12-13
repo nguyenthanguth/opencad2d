@@ -91,7 +91,12 @@ namespace OpenCAD2D.UnitTest
             {
                 DisplayText2 text = texts[i];
                 Assert.Equal(0.0, Turn(text.Rotation), 9);
-                Assert.Equal(100 - along[i] + 2.54 - cx - cx, text.X, 6);
+                // The phase of a pattern is kept to 1/4096 of its length (0.006): a few thousandths.
+                Assert.InRange(
+                    text.X,
+                    100 - along[i] + 2.54 - cx - cx - 0.005,
+                    100 - along[i] + 2.54 - cx - cx + 0.005
+                );
                 Assert.Equal(1.27 - cy - cy, text.Y, 6);
             }
         }
@@ -120,7 +125,7 @@ namespace OpenCAD2D.UnitTest
             // Down: the line's left is to the east, so the start is at (-1.27, -14.365 + 2.54): 30 is a pattern of 24.13 and 5.87, which
             // starts 3.415 before the line.
             Assert.Equal(-1.27, down.X, 9);
-            Assert.Equal(-14.365 + 2.54, down.Y, 9);
+            Assert.InRange(down.Y, -14.365 + 2.54 - 0.005, -14.365 + 2.54 + 0.005);
         }
 
         [Fact]

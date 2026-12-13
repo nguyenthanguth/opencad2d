@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -133,12 +135,12 @@ namespace OpenCAD2D.UnitTest
 
             if (style.DashExtendStart > 0.0)
             {
-                runs.Add((0.0, style.DashExtendStart));
+                runs.Add((0.0, Math.Min(style.DashExtendStart, length)));
             }
 
             if (style.DashExtendEnd > 0.0)
             {
-                runs.Add((length - style.DashExtendEnd, length));
+                runs.Add((Math.Max(0.0, length - style.DashExtendEnd), length));
             }
 
             runs.Sort((a, b) => a.From.CompareTo(b.From));
@@ -177,7 +179,7 @@ namespace OpenCAD2D.UnitTest
             {
                 foreach ((double from, double to) in RunsOf(item))
                 {
-                    if (all.Count > 0 && from + before <= all[all.Count - 1].To + 1E-9)
+                    if (all.Count > 0 && from + before <= all[all.Count - 1].To + 0.01)
                     {
                         all[all.Count - 1] = (all[all.Count - 1].From, to + before);
                     }
@@ -544,7 +546,7 @@ namespace OpenCAD2D.UnitTest
             AssertRuns(
                 "0-8.45 14.59-26.91 33.04-45.36 51.50-63.82 69.96-82.27 88.45-100.72 106.91-119.22 125.42-137.74 143.87-156.19 162.33-174.65 180.79-193.10 199.24-211.56 217.70-230.02 236.16-240",
                 RunsOf(Assert.Single(list.Items)),
-                0.05
+                0.06
             );
         }
 
@@ -618,7 +620,14 @@ namespace OpenCAD2D.UnitTest
 
             string svg = Encoding.UTF8.GetString(CadSvgWriter.Write(picture));
 
-            Assert.Contains("stroke-dashoffset=\"3.975\"", svg);
+            // 3.975, the phase kept to 1/4096 of the pattern (0.0046).
+            Match offset = Regex.Match(svg, "stroke-dashoffset=\"([0-9.]+)\"");
+            Assert.True(offset.Success, svg);
+            Assert.InRange(
+                double.Parse(offset.Groups[1].Value, CultureInfo.InvariantCulture),
+                3.975 - 0.003,
+                3.975 + 0.003
+            );
         }
 
         [Fact]
@@ -636,8 +645,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3, strokes.Length);
             Assert.Equal(2, solid.Length);
             Assert.Equal(0.0, solid[0].Xy[0], 6);
-            Assert.Equal(1.975, solid[0].Xy[2], 6);
-            Assert.Equal(148.025, solid[1].Xy[0], 6);
+            Assert.InRange(solid[0].Xy[2], 1.975 - 0.003, 1.975 + 0.003);
+            Assert.InRange(solid[1].Xy[0], 148.025 - 0.012, 148.025 + 0.003);
             Assert.Equal(150.0, solid[1].Xy[2], 6);
         }
 
@@ -650,8 +659,8 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(6, list.Items.OfType<DisplayText2>().Count());
         }
 
-        /// <summary>A model space of one red DASHED line, drawn 4 pixels to the millimetre from x = -5 to 155, and the pixel of each millimetre along it.</summary>
-        private static bool[] Inked(double x0, double x1, bool inViewport, double[] at)
+        /// <summary>A model space of one red DASHED line, drawn 4 pixels to the millimetre from x = -5 to 155, and whether the pixel at each of the given places along it is inked.</summary>
+        private static bool[] Inked(double x0, double x1, double[] at)
         {
             CadDocument document = Document(1.0, "DASHED");
             DxfLine line = Line(x0, 0, x1, 0);
@@ -702,7 +711,7 @@ namespace OpenCAD2D.UnitTest
         public void TheCanvasDrawsADashedLineWithItsEndDrawnOnAndItsDashesWhereTheyAreLaidOut()
         {
             // 150 long: drawn on 0 to 14.675 (the dash is 12.7 and 1.975 of gap drawn on), gap 14.675 to 21.025, dash to 33.725.
-            bool[] ink = Inked(0, 150, false, new[] { 1.0, 10.0, 17.0, 25.0, 34.0, 148.0, 149.5 });
+            bool[] ink = Inked(0, 150, new[] { 1.0, 10.0, 17.0, 25.0, 34.0, 148.0, 149.5 });
 
             Assert.Equal(new[] { true, true, false, true, false, true, true }, ink);
         }
@@ -711,9 +720,244 @@ namespace OpenCAD2D.UnitTest
         public void TheCanvasDrawsADashedLineOneHundredLongWithItsFirstDashShort()
         {
             // 100 long: dashes 0 to 8.725, 15.075 to 27.775: the old pattern from the start would be inked at 10.
-            bool[] ink = Inked(0, 100, false, new[] { 5.0, 10.0, 20.0, 30.0 });
+            bool[] ink = Inked(0, 100, new[] { 5.0, 10.0, 20.0, 30.0 });
 
             Assert.Equal(new[] { true, false, true, false }, ink);
+        }
+
+        /// <summary>
+        /// A layout with one viewport 100 by 100 on the sheet that shows a model space of one red line in a linetype from x = 0 to 100
+        /// along y = 0, at <paramref name="scale"/> (1 shows the model as it is; 2 shows half of it twice as big), PSLTSCALE 1: rendered
+        /// 4 pixels to the millimetre. Gives the bitmap and the pixel row of the line.
+        /// </summary>
+        private static SKBitmap ThroughAViewport(string linetype, double scale, out int lineY)
+        {
+            CadDocument document = Document(1.0, linetype);
+            document.Database.Psltscale = true;
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            DxfLine line = Line(0, 0, 100, 0);
+            line.Linetype = linetype;
+            line.Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 1);
+            var viewport = new DxfViewport();
+
+            document.ApplyEdit("setup", null, s =>
+            {
+                s.Append(document.ModelSpace, line);
+
+                if (!layout.Block.OfType<DxfViewport>().Any())
+                {
+                    s.Append(layout, new DxfViewport { Width = 297, Height = 210 });
+                }
+
+                viewport.SetDatabaseDefaults(s.Database);
+                s.Append(layout, viewport);
+                viewport.CenterPoint = new GeoPoint3(50, 50, 0);
+                viewport.Width = 100;
+                viewport.Height = 100;
+                viewport.ViewCenter = new GeoPoint2(50, 0);
+                viewport.ViewHeight = 100.0 / scale;
+                viewport.On = true;
+            });
+            CadCommandSession session = Session(document);
+            Run(session, "TILEMODE", "0");
+            Run(session, "PSLTSCALE", "1");
+
+            var bitmap = new SKBitmap(400, 400, SKColorType.Rgba8888, SKAlphaType.Premul);
+            var view = new CadView(400, 400);
+            view.ZoomTo(new DisplayBox(0.0, 0.0, 100.0, 100.0), 0.0);
+            DisplayViewport2 drawn = Assert.Single(document.GetDisplay(layout).Items.OfType<DisplayViewport2>(), v =>
+                v.Handle == viewport.Handle
+            );
+            lineY = (int)Math.Round(drawn.ModelToPaper.Then(view.DrawingToScreen).Y(50.0, 0.0));
+
+            using (var canvas = new SKCanvas(bitmap))
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                canvas.Clear(SKColors.Black);
+                renderer.Render(
+                    canvas,
+                    document,
+                    layout,
+                    view,
+                    new CanvasOptions { Background = 0x000000, Paper = 0x000000 }
+                );
+            }
+
+            return bitmap;
+        }
+
+        private static bool Red(SKColor c) => c.Red >= 64 && c.Green < 32 && c.Blue < 32;
+
+        /// <summary>Whether the pixels of a column of the bitmap, <paramref name="from"/> to <paramref name="to"/> rows away from the line, hold any red.</summary>
+        private static bool RedAt(SKBitmap bitmap, int x, int lineY, int from, int to)
+        {
+            for (int dy = from; dy <= to; dy++)
+            {
+                if (Red(bitmap.GetPixel(x, lineY + dy)) || Red(bitmap.GetPixel(x, lineY - dy)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        [Fact]
+        public void AViewportThatDoesNotScaleThePattern_DrawsAPatternAsItWasLaidOut_AndItsGasTextsWhereTheyAreSet()
+        {
+            // At scale 1 with PSLTSCALE 1 the pattern is drawn as it is in model space: the 100 line has dashes 0 to 8.7 and 15.1 to
+            // 27.8 and GAS in the gap at 10.6, where the pattern from the start would have a dash at 10 and none at 17.
+            using (SKBitmap bitmap = ThroughAViewport("DASHED", 1.0, out int dashedY))
+            {
+                Assert.False(RedAt(bitmap, 40, dashedY, 0, 1), "x = 10");
+                Assert.True(RedAt(bitmap, 68, dashedY, 0, 1), "x = 17");
+            }
+
+            using (SKBitmap bitmap = ThroughAViewport("GAS_LINE", 1.0, out int gasY))
+            {
+                int ink = 0;
+
+                for (int x = 44; x < 56; x++)
+                {
+                    ink += RedAt(bitmap, x, gasY, 3, 5) ? 1 : 0;
+                }
+
+                Assert.True(ink >= 4, "GAS in the gap at x = 11 to 14, rows of ink " + ink);
+            }
+        }
+
+        [Fact]
+        public void AViewportThatScalesThePattern_DrawsItFromTheStartOfTheLine_AndLeavesTheGasTextsOut()
+        {
+            // At scale 2 the pattern is drawn half as long on the model (PSLTSCALE 1): from the start of the line, a dash 0 to 6.35, and
+            // the texts, set where the pattern was laid out for the model, are not drawn: nothing is inked above or below the line.
+            using (SKBitmap bitmap = ThroughAViewport("GAS_LINE", 2.0, out int lineY))
+            {
+                int ink = 0;
+
+                for (int x = 0; x < 400; x++)
+                {
+                    ink += RedAt(bitmap, x, lineY, 6, 20) ? 1 : 0;
+                }
+
+                Assert.Equal(0, ink);
+            }
+        }
+
+        [Fact]
+        public void TheGasTextsOfALaidOutLine_AreToldFromOtherTexts_ThoseOfAShortLineDoNotExist()
+        {
+            DisplayList2 list = Drawn(Line(0, 0, 100, 0), "GAS_LINE");
+
+            Assert.All(list.Items.OfType<DisplayText2>(), t => Assert.True(t.IsLinetypeText));
+        }
+
+        [Fact]
+        public void APolylineOfWhichTheFirstItemIsShorterThanTheStretchDrawnOn_HasItGoOnIntoTheNextItem()
+        {
+            // An arc 1 long and 149 of line, PLINEGEN on: 150 long as a line is, so 1.975 drawn on at the start, more than the arc.
+            DisplayList2 list = Drawn(
+                Polyline(false, true, new double[] { 0, 0, 1, 0, 150, 0 }, new[] { 0.1, 0.0, 0.0 })
+            );
+
+            DisplayItem2[] items = list.Items.ToArray();
+            Assert.IsType<DisplayArc2>(items[0]);
+            List<(double From, double To)> runs = RunsAlong(list);
+
+            Assert.True(
+                runs.Count == 8,
+                string.Join(" ", runs.Select(r => r.From.ToString("0.000") + "-" + r.To.ToString("0.000")))
+            );
+            Assert.Equal(0.0, runs[0].From, 6);
+            Assert.InRange(runs[0].To, 14.64, 14.72);
+            Assert.InRange(runs[7].To, 150.0, 150.01);
+        }
+
+        [Fact]
+        public void AClosedPolylineWhoseFirstItemIsAChainOfSamples_StartsItsPatternAtItsSecondVertex()
+        {
+            // A block drawn 2 wide to 1 high keeps no arcs, only samples: the first side of 30 is 60 long, where the pattern starts.
+            CadDocument document = Document(1.0, "DASHED");
+            var block = new DxfBlockTableRecord { Name = "SKEW" };
+            document.Database.BlockTable.Add(block);
+            DxfPolyline ring = Polyline(
+                true,
+                true,
+                new double[] { 0, 0, 30, 0, 30, 20, 0, 20 },
+                new[] { 0.0, 0.0, 0.3, 0.0 }
+            );
+            ring.Linetype = "DASHED";
+            block.AppendEntity(ring);
+            document.Database.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 0, 0), block) { ScaleFactors = new GeoVector3(2, 1, 1) }
+            );
+            DisplayList2 list = new DisplayBuilder(document.Database, document).Build(
+                document.Database.ModelSpace,
+                true
+            );
+
+            DisplayPolyline2 chain = Assert.IsType<DisplayPolyline2>(Assert.Single(list.Items));
+            Assert.True(chain.IsSampled);
+            List<(double From, double To)> runs = RunsOf(chain);
+
+            Assert.Contains(runs, r => Math.Abs(r.From - 60.0) < 0.05);
+        }
+
+        [Fact]
+        public void ASegmentOfNoLengthOfAPolylineWithPlinegenOff_IsLeftOut()
+        {
+            // 50 long, a segment of none, 50 long, and an arc: three items, not four (a plot makes a dot of a segment of no length).
+            DisplayList2 list = Drawn(
+                Polyline(
+                    false,
+                    false,
+                    new double[] { 0, 0, 50, 0, 50, 1E-9, 50, 50, 0, 50 },
+                    new[] { 0.0, 0.0, 0.0, 0.0, 0.0 }.Select((b, i) => i == 3 ? 0.3 : b).ToArray()
+                )
+            );
+
+            Assert.Equal(3, list.Items.Count);
+        }
+
+        [Fact]
+        public void TheItemsOfAnEntityThatThrew_DoNotGoOnToTheNextOne()
+        {
+            CadDocument document = Document(1.0, "DASHED");
+            DxfLine line = Line(0, 0, 100, 0);
+            line.Linetype = "DASHED";
+            document.Database.ModelSpace.AppendEntity(line);
+            var builder = new DisplayBuilder(document.Database, document);
+            FieldInfo placing = typeof(DisplayBuilder).GetField(
+                "_placing",
+                BindingFlags.Instance | BindingFlags.NonPublic
+            );
+            var left = (List<DisplayItem2>)placing.GetValue(builder);
+
+            // What an entity that threw while its items were kept apart leaves behind.
+            left.Add(new DisplayPolyline2(new double[] { 500, 500, 600, 600 }, false, null, "x", "0"));
+            DisplayList2 list = builder.Build(document.Database.ModelSpace, true);
+
+            Assert.Equal(line.Handle, Assert.Single(list.Items).Handle);
+        }
+
+        [Fact]
+        public void LinesOfNearlyTheSameLength_ShareTheirStyle_ByAPhaseKeptToAQuarterOfAThousandthOfAPattern()
+        {
+            CadDocument document = Document(1.0, "DASHED");
+
+            for (int i = 0; i < 200; i++)
+            {
+                DxfLine line = Line(0, i * 10, 100 + i * 0.000001, i * 10);
+                line.Linetype = "DASHED";
+                document.Database.ModelSpace.AppendEntity(line);
+            }
+
+            DisplayList2 list = new DisplayBuilder(document.Database, document).Build(
+                document.Database.ModelSpace,
+                true
+            );
+
+            Assert.Single(list.Items.Skip(1).Select(i => i.Style).Distinct());
         }
 
         private sealed class Near01 : IEqualityComparer<double>

@@ -3753,6 +3753,8 @@ namespace OpenCAD2D
 
             if (placeDashes)
             {
+                // Whatever an entity that threw left behind is not the next one's.
+                _placing.Clear();
                 list.BeginCapture(_placing);
             }
 

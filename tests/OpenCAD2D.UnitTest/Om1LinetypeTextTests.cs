@@ -41,10 +41,11 @@ namespace OpenCAD2D.UnitTest
             Assert.All(texts, t => Assert.Equal(-1.27, t.Y, 9));
             Assert.All(texts, t => Assert.Equal(0.0, t.Rotation, 9));
 
+            // (The phase of a pattern is kept to 1/4096 of its length, 0.006, so a text is a few thousandths off: 10.627 ... 83.017.)
             // AutoCAD lays the pattern out from the middle: 100 is four patterns of 24.13 and 3.48, so the pattern starts
             // (3.48 - 12.7) / 2 = 4.61 before the line and GAS is at 17.78 - 4.61 = 13.17, 37.3, 61.43 and 85.56 along it, less
             // the offset of 2.54. AutoCAD 2021's plot has them at 10.62, 34.75, 58.88 and 83.01 (a plot is 0.01 short).
-            Assert.Equal(new[] { 10.63, 34.76, 58.89, 83.02 }, texts.Select(t => Math.Round(t.X, 9)).ToArray());
+            Assert.Equal(new[] { 10.63, 34.76, 58.89, 83.02 }, texts.Select(t => Math.Round(t.X, 2)).ToArray());
         }
 
         [Fact]
@@ -57,7 +58,7 @@ namespace OpenCAD2D.UnitTest
             // 30 is a pattern of 24.13 and 5.87, so the pattern starts (5.87 - 12.7) / 2 = 3.415 before the line: GAS is at 14.365 up,
             // less 2.54 along the line and 1.27 to its left (to the east, as the line runs north... its left is west, and Y is -1.27).
             Assert.Equal(1.27, text.X, 9);
-            Assert.Equal(11.825, text.Y, 9);
+            Assert.InRange(text.Y, 11.825 - 0.005, 11.825 + 0.005);
             Assert.Equal(Math.PI / 2.0, text.Rotation, 9);
         }
 
