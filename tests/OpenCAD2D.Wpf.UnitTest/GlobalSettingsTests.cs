@@ -230,7 +230,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
 
             Assert.Null(failure);
             Assert.Equal(0x212830, background);
@@ -375,7 +375,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
 
             Assert.Null(failure);
             Assert.All(shots, s => Assert.True(s.Value > 30, s.Key + ": " + s.Value + " colours"));
@@ -434,7 +434,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
 
             Assert.Null(failure);
             Assert.True(dragging);

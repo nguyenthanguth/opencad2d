@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Packaging;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Xunit;
@@ -409,8 +410,10 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             using (Process process = Process.Start(start))
             {
+                // Both pipes are read on tasks, so that the two minutes below bind an app that never exits: reading one to its
+                // end on this thread first waited for ever on an app that kept its output open.
                 var error = process.StandardError.ReadToEndAsync();
-                string output = process.StandardOutput.ReadToEnd();
+                var output = process.StandardOutput.ReadToEndAsync();
 
                 if (!process.WaitForExit(120000))
                 {
@@ -418,7 +421,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                     throw new TimeoutException("The app did not exit in two minutes.");
                 }
 
-                return (process.ExitCode, output + error.Result);
+                Assert.True(Task.WaitAll(new Task[] { output, error }, 30000), "The app's output did not end.");
+                return (process.ExitCode, output.Result + error.Result);
             }
         }
 
@@ -438,7 +442,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
 
             if (failure != null)
             {

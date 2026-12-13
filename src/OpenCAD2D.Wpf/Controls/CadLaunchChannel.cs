@@ -502,6 +502,9 @@ namespace OpenCAD2D.Wpf
                         return;
                     }
 
+                    // A serving thread leaves the list only here, once it has ended, so that Dispose waits for every one that
+                    // has not: one that removed itself before its pipe was closed was out of the list Dispose copies.
+                    _connections.RemoveAll(c => !c.Thread.IsAlive);
                     _connections.Add(connection);
                     connection.Thread.Start();
                 }
@@ -592,12 +595,6 @@ namespace OpenCAD2D.Wpf
             finally
             {
                 guard?.Dispose();
-
-                lock (_gate)
-                {
-                    _connections.Remove(connection);
-                }
-
                 CloseQuietly(pipe);
             }
         }

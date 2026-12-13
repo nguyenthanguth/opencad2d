@@ -146,7 +146,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .Range(0, 8)
                     .Select(i => new Thread(() =>
                     {
-                        barrier.SignalAndWait();
+                        barrier.SignalAndWait(30000);
                         CadLaunchChannel claimed = CadLaunchChannel.TryClaim(name, sink.Add);
 
                         if (claimed != null)
@@ -356,20 +356,37 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             for (int i = 0; i < 15; i++)
             {
-                CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, _ => { });
-                Assert.NotNull(owner);
+                DisposeOnceWithAnIdleClient(name);
+            }
+        }
 
-                using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+        [Fact]
+        public void DisposeWithAnIdleClientThreeHundredTimes_NeverFindsAServingThreadAliveOrThePipeTaken()
+        {
+            // A serving thread that starts after Dispose has set the stop flag ends at once; Dispose still has to wait for it.
+            string name = NewName();
+
+            for (int i = 0; i < 300; i++)
+            {
+                DisposeOnceWithAnIdleClient(name);
+            }
+        }
+
+        private static void DisposeOnceWithAnIdleClient(string name)
+        {
+            CadLaunchChannel owner = CadLaunchChannel.TryClaim(name, _ => { });
+            Assert.NotNull(owner);
+
+            using (var idle = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+            {
+                idle.Connect(30000);
+                Thread[] threads = owner.SnapshotThreads();
+                owner.Dispose();
+                Assert.All(threads, t => Assert.False(t.IsAlive));
+
+                using (CadLaunchChannel again = CadLaunchChannel.TryClaim(name, _ => { }))
                 {
-                    idle.Connect(30000);
-                    Thread[] threads = owner.SnapshotThreads();
-                    owner.Dispose();
-                    Assert.All(threads, t => Assert.False(t.IsAlive));
-
-                    using (CadLaunchChannel again = CadLaunchChannel.TryClaim(name, _ => { }))
-                    {
-                        Assert.NotNull(again);
-                    }
+                    Assert.NotNull(again);
                 }
             }
         }

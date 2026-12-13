@@ -541,7 +541,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         }
                     });
                     worker.Start();
-                    worker.Join();
+                    WpfTestSync.JoinOrFail(worker);
                     Assert.Null(workerFailure);
                     return workerResult;
                 };
@@ -644,7 +644,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
             Assert.Null(failure);
         }
     }

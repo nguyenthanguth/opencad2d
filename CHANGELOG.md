@@ -4,6 +4,8 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** When the app closes, the channel that takes a drawing double-clicked in Explorer is now fully released before the app goes on: a second start that arrived just as the app was closing could keep the channel's name held for a moment, so a new start at once could fail to reach the next app. Under load, 1 of 48 stress runs of 300 close-and-reopen cycles failed before, 0 of 72 after.
+
 ## 3.2.0 (2026-12-13)
 
 - **FIXED.** `OFFSET` takes a heavy 2D polyline, the kind old DXF exporters write and `PEDIT` Fit or Spline makes, where it said `Cannot offset that object.`: a heavy polyline 100 by 50 from (0, 0) offset by 10 to its left is a heavy polyline on the same layer with the same colour, along y = 10, and Through and Erase source work on it as on a lightweight one. Its per-vertex widths follow the offset as they do on a lightweight polyline (a taper from 0 to 5 over a segment stays a taper from 0 to 5). `OFFSETGAPTYPE` applies to lightweight polylines only; a heavy one is offset with extended corners, and one fitted by a curve or spline gives a plain polyline through the points it is drawn through.

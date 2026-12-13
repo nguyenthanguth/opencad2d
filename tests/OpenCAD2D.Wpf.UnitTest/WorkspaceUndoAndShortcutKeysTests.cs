@@ -20,6 +20,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// user shortcuts win over built-in function, Ctrl and Delete keys while text boxes, the MTEXT editor and F3TogglesSnaps
     /// keep their rules; and the disabled Plot Style combo shows its tooltip.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class WorkspaceUndoAndShortcutKeysTests : IDisposable
     {
         private readonly TestFolder _folder = new TestFolder();

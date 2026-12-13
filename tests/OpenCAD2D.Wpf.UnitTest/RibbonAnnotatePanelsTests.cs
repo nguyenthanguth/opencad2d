@@ -222,6 +222,13 @@ namespace OpenCAD2D.Wpf.UnitTest
                 model.ShowFindReplace = dialog => finding = dialog;
                 int before = model.History.Count;
 
+                // The Enter of the box is its KeyBinding: no modifier, the command of the model. A key event matches it only when no
+                // modifier is down, and the modifiers are the whole desktop's, so the tests that set Ctrl run alone
+                // (KeyboardStateCollectionTests keeps them there).
+                KeyBinding enter = Assert.Single(box.InputBindings.OfType<KeyBinding>());
+                Assert.Equal(Key.Return, enter.Key);
+                Assert.Equal(ModifierKeys.None, enter.Modifiers);
+
                 using (
                     var source = new HwndSource(
                         new HwndSourceParameters("RibbonAnnotatePanelsTests")
