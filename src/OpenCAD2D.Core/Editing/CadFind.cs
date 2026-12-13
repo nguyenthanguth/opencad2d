@@ -681,6 +681,7 @@ namespace OpenCAD2D
                         if (newDefault != oldDefault)
                         {
                             attDef.TextString = newDefault;
+                            CadCommands.RealignMade(document, attDef);
                         }
                     }
 
@@ -692,6 +693,7 @@ namespace OpenCAD2D
                     if (after != plain)
                     {
                         dbtext.TextString = after;
+                        CadCommands.RealignMade(document, dbtext);
                     }
 
                     break;

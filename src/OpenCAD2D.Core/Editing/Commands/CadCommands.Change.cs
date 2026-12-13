@@ -374,6 +374,7 @@ namespace OpenCAD2D
                 }
             }
 
+            int placed = changes.Count;
             string style = text.TextStyleName;
             string effectiveStyle = style;
             yield return CadPrompt.ForString("Enter new text style", style);
@@ -512,9 +513,18 @@ namespace OpenCAD2D
                         change(entity);
                     }
 
-                    if (twoPoints && entity is DxfDBText updated)
+                    if (entity is DxfDBText updated)
                     {
-                        RealignDbText(s.Document, updated);
+                        // A text held by another point than its baseline start moves it where its words, style, height or turn
+                        // changed; a text only moved keeps its first point.
+                        if (twoPoints)
+                        {
+                            RealignDbText(s.Document, updated);
+                        }
+                        else if (changes.Count > placed)
+                        {
+                            RealignMade(s.Document, updated);
+                        }
                     }
                 });
             }

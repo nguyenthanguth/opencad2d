@@ -2316,6 +2316,12 @@ namespace OpenCAD2D
         )
         {
             AddAttributes(insert, block, values);
+
+            foreach (DxfAttributeReference attribute in insert.AttributeCollection)
+            {
+                RealignMade(s.Document, attribute);
+            }
+
             DxfAnnotationScale current =
                 block.Annotative == DxfAnnotativeStates.True ? CurrentScale(s.Database, space.IsModel) : null;
 
@@ -3624,6 +3630,7 @@ namespace OpenCAD2D
                     }
 
                     SetValue(definition, value, FieldContext(c.Session, CadFieldContexts.Demand));
+                    RealignMade(s.Document, definition);
 
                     if (request.MultipleLines)
                     {
@@ -3944,6 +3951,7 @@ namespace OpenCAD2D
                             s.Database,
                             FieldContext(c.Session, CadFieldContexts.Demand)
                         );
+                        RealignMade(s.Document, attribute);
                     }
                 }
             );
@@ -4679,6 +4687,14 @@ namespace OpenCAD2D
                     foreach (KeyValuePair<DxfBlockTableRecord, DxfBlockReference> pair in InsertsOf(s.Database, name))
                     {
                         Sync(pair.Value, definitions, formerTags);
+
+                        foreach (DxfAttributeReference attribute in pair.Value.AttributeCollection)
+                        {
+                            if (!attribute.IsErased)
+                            {
+                                RealignMade(s.Document, attribute);
+                            }
+                        }
 
                         if (pair.Value.AnonymousBlockTableRecord != null)
                         {

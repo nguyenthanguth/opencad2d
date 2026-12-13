@@ -1778,7 +1778,13 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    CadPropertyMatcher.Apply(s.Database, from, s.Document.FindEntity(handle), which);
+                    DxfEntity target = s.Document.FindEntity(handle);
+                    CadPropertyMatcher.Apply(s.Database, from, target, which);
+
+                    if ((which & CadMatchProperties.Text) != 0)
+                    {
+                        RealignMade(s.Document, target);
+                    }
                 }
             });
         }

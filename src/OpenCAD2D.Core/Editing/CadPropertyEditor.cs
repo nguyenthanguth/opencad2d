@@ -158,6 +158,23 @@ namespace OpenCAD2D
                     DxfEntity entity = s.Document.FindEntity(record.Handle);
                     Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _);
                     each(entity);
+
+                    // Words, height, turn, style, width and slant move where a justified text starts, which AutoCAD does not work out again.
+                    if (Array.IndexOf(MovesTextStart, label) >= 0)
+                    {
+                        CadCommands.RealignMade(s.Document, entity);
+                    }
+                    else if (entity is DxfBlockReference reference)
+                    {
+                        // An attribute's value, as its tag names the row.
+                        foreach (DxfAttributeReference attribute in reference.AttributeCollection)
+                        {
+                            if (!attribute.IsErased && attribute.Tag == label)
+                            {
+                                CadCommands.RealignMade(s.Document, attribute);
+                            }
+                        }
+                    }
                 }
             });
         }
@@ -232,6 +249,19 @@ namespace OpenCAD2D
                     : result;
             });
         }
+
+        /// <summary>The rows of a text whose change moves the start of its baseline where the text is held by another point.</summary>
+        private static readonly string[] MovesTextStart =
+        {
+            "Contents",
+            "Height",
+            "Rotation",
+            "Style",
+            "Paper text height",
+            "Model text height",
+            "Width factor",
+            "Obliquing",
+        };
 
         /// <summary>The value a row shows for one entity, as the record's old value.</summary>
         private static string Read(CadDocument document, DxfEntity entity, string label)

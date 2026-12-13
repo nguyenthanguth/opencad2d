@@ -283,13 +283,15 @@ namespace OpenCAD2D
 
                         foreach (KeyValuePair<CadAttributeDefinitionRow, CadAttributeDefinitionRow> pair in changed)
                         {
+                            DxfAttributeDefinition written = Find(pair.Value.Handle);
                             WriteDefinition(
-                                Find(pair.Value.Handle),
+                                written,
                                 pair.Key,
                                 pair.Value,
                                 s.Database,
                                 FieldContext(c.Session, CadFieldContexts.Demand)
                             );
+                            RealignMade(s.Document, written);
                         }
 
                         foreach (

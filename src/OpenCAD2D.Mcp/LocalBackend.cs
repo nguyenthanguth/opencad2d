@@ -525,6 +525,7 @@ namespace OpenCAD2D.Mcp
                 }
 
                 scope.Added(space, copy);
+                CadCommands.RealignMade(scope.Document, copy);
                 handles.Add(copy.Handle);
             }
 

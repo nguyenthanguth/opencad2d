@@ -655,6 +655,7 @@ namespace OpenCAD2D
                 }
 
                 scope.Added(space, copy);
+                CadCommands.RealignMade(document, copy);
                 inserted.Add(copy.Handle);
             }
 

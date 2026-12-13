@@ -633,6 +633,24 @@ namespace OpenCAD2D
             ListStyles(c, pattern, current);
         }
 
+        /// <summary>
+        /// Gives a text a program made, held by a point other than the start of its baseline, the first point (group 10) AutoCAD draws
+        /// it from: AutoCAD does not work that point out again from the alignment point (group 11) when it opens a file, so a text
+        /// left with its first point at the point it stands about opens shifted by its width and height. An entity that is not such a
+        /// text, and an aligned or fitted one, which two points hold, is left as it is.
+        /// </summary>
+        internal static void RealignMade(CadDocument document, DxfEntity entity)
+        {
+            if (
+                entity is DxfDBText text
+                && text.HorizontalMode != DxfTextHorizontalMode.TextAlign
+                && text.HorizontalMode != DxfTextHorizontalMode.TextFit
+            )
+            {
+                RealignDbText(document, text);
+            }
+        }
+
         private static void RealignDbText(CadDocument document, DxfDBText text)
         {
             if (document == null || text == null || text.IsDefaultAlignment)
@@ -683,14 +701,59 @@ namespace OpenCAD2D
 
             if ((text.Position - beforePos).Length <= 1E-12)
             {
-                TextFrame frame = FrameOf(document, text);
+                TextFrame frame = null;
+
+                if (document.FindSpace(text.Handle) != null)
+                {
+                    // The display was drawn before this text came into the drawing, as the lists of a space are made again only
+                    // when an edit is done; its picture is drawn now.
+                    document.RefreshEntity(text.Handle);
+                    frame = FrameOf(document, text);
+                }
 
                 if (frame != null)
                 {
                     GeoPoint2 start = frame.At(0, 0);
                     text.Position = new GeoPoint3(start.X, start.Y, beforePos.Z);
                 }
+                else if (TryMeasuredStart(document, text, out GeoPoint3 measured))
+                {
+                    text.Position = measured;
+                }
             }
+        }
+
+        /// <summary>
+        /// Where the baseline of a text that no space of the drawing draws starts (an attribute of an INSERT, an attribute definition
+        /// in a block): the text and a copy of it left on its baseline are measured as the drawing draws them, and the start is the
+        /// point the copy would stand at for the held text to take the box the held text takes. False where nothing is drawn.
+        /// </summary>
+        private static bool TryMeasuredStart(CadDocument document, DxfDBText text, out GeoPoint3 start)
+        {
+            start = text.Position;
+
+            if (!document.Database.TextStyleTable.Has(text.TextStyleName))
+            {
+                return false;
+            }
+
+            DxfDBText left = (DxfDBText)text.Clone();
+            left.Justify = DxfAttachmentPoint.BaseLeft;
+            left.Position = text.Position;
+            CadMeasurement held = CadMeasure.Of(document, text);
+            CadMeasurement plain = CadMeasure.Of(document, left);
+
+            if (held.Frames.Count == 0 || plain.Frames.Count == 0)
+            {
+                return false;
+            }
+
+            start = new GeoPoint3(
+                text.Position.X + held.Frames[0].X - plain.Frames[0].X,
+                text.Position.Y + held.Frames[0].Y - plain.Frames[0].Y,
+                text.Position.Z
+            );
+            return true;
         }
 
         /// <summary>
