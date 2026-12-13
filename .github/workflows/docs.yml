@@ -59,6 +59,14 @@ jobs:
         # The template's source maps are read by nothing but a browser's debugger.
         run: Get-ChildItem _site -Recurse -Filter *.map | Remove-Item -Force
 
+      - name: Check the offline copy of the site
+        # The setup carries the site for Help to open from the disk. The copy is made as the setup's build makes it, and opened
+        # in Edge from file://, where the sidebar, the menu and the search must work: a docfx that changes its template
+        # fails here, not in a release.
+        run: |
+          python -I tools/docs/offline.py --site _site --out artifacts/help
+          node tools/docs/check-offline.mjs artifacts/help
+
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && vars.DOCS_PAGES == 'true'
         with:

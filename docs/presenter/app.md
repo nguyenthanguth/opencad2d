@@ -179,8 +179,12 @@ plain path and drops the heading, so a page with a heading (or a query) is opene
 a page with no heading is opened as the file itself. Where the `help` folder has no such
 file (the app run from a build folder, or from a setup made without the guides), the online address is opened whatever the box says.
 The setting is `GlobalSettings.AccessOnlineContent` (`options.accessOnlineContent` of `settings.json`), on until a settings file says
-otherwise. From `file://` the sidebar, the search and the header menu of the documentation site do not load (a browser keeps a local
-page from running the site's scripts); the text of the page and its links do.
+otherwise. A browser keeps a page opened from the disk (`file://`) from running the scripts of the documentation site as docfx builds it,
+so the setup carries a copy rewritten for it (`tools/docs/offline.py`, run by `publish-installer.yml` and checked in Edge by
+`tools/docs/check-offline.mjs`): the header menu, the sidebar of the reference pages, the filter of the sidebar, the highlighting of code
+and the search all work from the `help` folder, with no web server. The search is a small one run on the page, not the site's: a page
+matches when it has every word typed, as part of a word, in its title or its text, and a page with a word in its title comes first.
+The online site is not changed.
 
 **Hidden Message Settings** (Hidden Messages Settings of the System tab) is AutoCAD's dialog: a search box, "Check messages to show:", a
 tree of the messages the app can hide, and a preview of the message chosen. The three are Command Line › Close Window

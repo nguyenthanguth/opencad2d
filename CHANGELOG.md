@@ -4,6 +4,7 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** The help that comes with the setup now works from the disk as the online guide does: the header menu, the sidebar of the reference pages and its filter, the highlighting of code blocks and the search were empty or dead when a page was opened from the `help` folder in Edge or Chrome, because a browser will not run the site's scripts from a local file. The setup now carries a copy of the site rewritten for that (`tools/docs/offline.py`), and the search of that copy finds the pages that hold every word typed, a word in a title first. The online site is unchanged (`docs/presenter/app.md`).
 - **FIXED.** When the app closes, the channel that takes a drawing double-clicked in Explorer is now fully released before the app goes on: a second start that arrived just as the app was closing could keep the channel's name held for a moment, so a new start at once could fail to reach the next app. Under load, 1 of 48 stress runs of 300 close-and-reopen cycles failed before, 0 of 72 after.
 
 ## 3.2.0 (2026-12-13)

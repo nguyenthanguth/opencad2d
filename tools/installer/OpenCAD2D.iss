@@ -12,7 +12,8 @@
   #define PublishDir "..\..\artifacts\publish\app"
 #endif
 
-; The built documentation site (publish-installer.yml writes it with docfx, as docs.yml does for the web): the setup puts it
+; The built documentation site, made to work from the disk (publish-installer.yml builds it with docfx, as docs.yml does for the
+; web, and tools\docs\offline.py rewrites it so that its sidebar, menu and search run from file://): the setup puts it
 ; in the help folder beside the exe, which Help opens where the online guide cannot be reached or Options says not to look
 ; for it. A run by hand without that folder compiles all the same, to a setup with no help folder.
 #ifndef HelpDir
