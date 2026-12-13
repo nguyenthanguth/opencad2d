@@ -745,6 +745,12 @@ namespace OpenCAD2D
             GeoPoint3 origin = placing != null ? GeoPoint3.Origin : basePoint;
 
             ErasedSet snapshot = request.ObjectAction != CadBlockObjectAction.Retain ? CaptureErased(c, handles) : null;
+            bool cloned = handles.Count > 0 && c.Session.HearsDeepClone;
+
+            if (cloned)
+            {
+                c.Session.RaiseDeepCloneBegins(handles);
+            }
 
             CadEditResult result = c.Apply(planned, s =>
             {
@@ -856,6 +862,11 @@ namespace OpenCAD2D
                     AddAttributes(s.Document, insert, record, null);
                 }
             });
+
+            if (cloned)
+            {
+                c.Session.RaiseDeepCloneEnds(handles, null, result.Succeeded);
+            }
 
             if (result.Succeeded)
             {
@@ -1559,6 +1570,8 @@ namespace OpenCAD2D
             List<string> duplicateBlocks = ofFile ? DuplicateNamedBlocks(other, c.Database) : new List<string>();
 
             CadSpace space = c.Space;
+            c.Session.RaiseInsertBegins(whole, file);
+            c.Session.RaiseDeepCloneBegins(null);
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -1597,6 +1610,9 @@ namespace OpenCAD2D
                     SyncRasterVariablesUnit(s.Database);
                 }
             );
+
+            c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
+            c.Session.RaiseInsertEnds(whole, file, result.Succeeded);
 
             if (result.Succeeded)
             {
@@ -2965,6 +2981,11 @@ namespace OpenCAD2D
                 target.Insbase = basePoint;
             }
 
+            string blockName = request.Source == CadWriteBlockSource.Block ? request.BlockName : null;
+            IReadOnlyList<string> wblockHandles =
+                request.Source == CadWriteBlockSource.Objects ? request.Objects : null;
+            c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);
+
             try
             {
                 int writtenCount;
@@ -2982,7 +3003,7 @@ namespace OpenCAD2D
 
                     if (entities.Count > 0)
                     {
-                        IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, target.ModelSpace);
+                        IReadOnlyList<DxfEntity> copies = CloneForWblock(c, entities, target.ModelSpace);
 
                         if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                         {
@@ -3007,6 +3028,7 @@ namespace OpenCAD2D
                 if (!TryResolveWriteBlockPath(c, path, out string full))
                 {
                     c.Write("\"" + path + "\": Invalid file name.");
+                    c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, false);
                     return;
                 }
 
@@ -3036,8 +3058,11 @@ namespace OpenCAD2D
             {
                 GeometryHelperLog.Warn("CadCommands: WBLOCK did not write " + path + ".", exception);
                 c.Write("Cannot write " + path + ": " + exception.Message);
+                c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, false);
                 return;
             }
+
+            c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, true);
 
             if (leftOut.Length > 0)
             {
@@ -3081,6 +3106,39 @@ namespace OpenCAD2D
             if (EraseAll(c, written))
             {
                 CommitErased(c, snapshot);
+            }
+        }
+
+        /// <summary>Copies objects of the drawing into another drawing's block as -WBLOCK and COPYCLIP do, raising the deep clone events around it.</summary>
+        private static IReadOnlyList<DxfEntity> CloneForWblock(
+            CadCommandContext c,
+            List<DxfEntity> entities,
+            DxfBlockTableRecord into
+        )
+        {
+            bool told = c.Session.HearsDeepClone;
+            List<string> sources = null;
+
+            if (told)
+            {
+                sources = entities.Select(e => e.Handle).ToList();
+                c.Session.RaiseDeepCloneBegins(sources);
+            }
+
+            bool cloned = false;
+
+            try
+            {
+                IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, into);
+                cloned = true;
+                return copies;
+            }
+            finally
+            {
+                if (told)
+                {
+                    c.Session.RaiseDeepCloneEnds(sources, null, cloned);
+                }
             }
         }
 

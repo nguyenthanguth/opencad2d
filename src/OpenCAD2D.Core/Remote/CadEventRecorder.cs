@@ -22,6 +22,18 @@ namespace OpenCAD2D
         public const string BeginSave = "beginSave";
         public const string SaveComplete = "saveComplete";
         public const string AbortSave = "abortSave";
+        public const string BeginDeepClone = "beginDeepClone";
+        public const string DeepCloneEnded = "deepCloneEnded";
+        public const string DeepCloneAborted = "deepCloneAborted";
+        public const string BeginInsert = "beginInsert";
+        public const string InsertEnded = "insertEnded";
+        public const string InsertAborted = "insertAborted";
+        public const string BeginWblock = "beginWblock";
+        public const string WblockEnded = "wblockEnded";
+        public const string WblockAborted = "wblockAborted";
+        public const string XrefSubCommandStart = "xrefSubCommandStart";
+        public const string XrefSubCommandEnd = "xrefSubCommandEnd";
+        public const string XrefSubCommandAborted = "xrefSubCommandAborted";
         public const string DocumentCreated = "documentCreated";
         public const string DocumentToBeActivated = "documentToBeActivated";
         public const string DocumentActivated = "documentActivated";
@@ -30,7 +42,7 @@ namespace OpenCAD2D
         public const string DocumentDestroyed = "documentDestroyed";
         public const string BeginQuit = "beginQuit";
 
-        /// <summary>Every kind, in the order the guide lists them: the commands, AutoLISP, the variables, the objects, the saves, the drawings.</summary>
+        /// <summary>Every kind, in the order the guide lists them: the commands, AutoLISP, the variables, the objects, the saves, the copies, the drawings.</summary>
         public static readonly string[] All =
         {
             CommandWillStart,
@@ -48,6 +60,18 @@ namespace OpenCAD2D
             BeginSave,
             SaveComplete,
             AbortSave,
+            BeginDeepClone,
+            DeepCloneEnded,
+            DeepCloneAborted,
+            BeginInsert,
+            InsertEnded,
+            InsertAborted,
+            BeginWblock,
+            WblockEnded,
+            WblockAborted,
+            XrefSubCommandStart,
+            XrefSubCommandEnd,
+            XrefSubCommandAborted,
             DocumentCreated,
             DocumentToBeActivated,
             DocumentActivated,
@@ -224,7 +248,45 @@ namespace OpenCAD2D
             document.BeginSave += (s, e) => Add(CadEventKinds.BeginSave, document, x => x.File = e.FileName);
             document.SaveComplete += (s, e) => Add(CadEventKinds.SaveComplete, document, x => x.File = e.FileName);
             document.AbortSave += (s, e) => Add(CadEventKinds.AbortSave, document);
+            document.BeginDeepClone += (s, e) => Add(CadEventKinds.BeginDeepClone, document);
+            document.DeepCloneEnded += (s, e) => Add(CadEventKinds.DeepCloneEnded, document);
+            document.DeepCloneAborted += (s, e) => Add(CadEventKinds.DeepCloneAborted, document);
+            document.BeginInsert += (s, e) => AddInsert(CadEventKinds.BeginInsert, document, e);
+            document.InsertEnded += (s, e) => AddInsert(CadEventKinds.InsertEnded, document, e);
+            document.InsertAborted += (s, e) => AddInsert(CadEventKinds.InsertAborted, document, e);
+            document.BeginWblockBlock += (s, e) => AddWblock(CadEventKinds.BeginWblock, document, e, "block");
+            document.BeginWblockSelectedObjects += (s, e) =>
+                AddWblock(CadEventKinds.BeginWblock, document, e, "objects");
+            document.BeginWblockEntireDatabase += (s, e) =>
+                AddWblock(CadEventKinds.BeginWblock, document, e, "drawing");
+            document.WblockEnded += (s, e) => AddWblock(CadEventKinds.WblockEnded, document, e, null);
+            document.WblockAborted += (s, e) => AddWblock(CadEventKinds.WblockAborted, document, e, null);
+            document.XrefSubCommandStart += (s, e) => AddXref(CadEventKinds.XrefSubCommandStart, document, e);
+            document.XrefSubCommandEnd += (s, e) => AddXref(CadEventKinds.XrefSubCommandEnd, document, e);
+            document.XrefSubCommandAborted += (s, e) => AddXref(CadEventKinds.XrefSubCommandAborted, document, e);
         }
+
+        private void AddInsert(string kind, CadDocument document, CadInsertEventArgs e) => Add(kind, document, x =>
+            {
+                x.Name = e.BlockName;
+                x.File = e.FileName;
+            });
+
+        private void AddWblock(string kind, CadDocument document, CadWblockEventArgs e, string what) =>
+            Add(kind, document, x =>
+            {
+                x.Name = e.BlockName;
+                x.File = e.FileName;
+                x.Text = what;
+            });
+
+        private void AddXref(string kind, CadDocument document, CadXrefSubCommandEventArgs e) =>
+            Add(kind, document, x =>
+            {
+                x.Text = e.Operation.ToString().ToLowerInvariant();
+                x.Name = string.Join(",", e.Names);
+                x.File = e.Paths.Count > 0 ? e.Paths[0] : null;
+            });
 
         private void AddObject(string kind, CadDocument document, CadObjectEventArgs e, bool? erased) =>
             Add(kind, document, x =>

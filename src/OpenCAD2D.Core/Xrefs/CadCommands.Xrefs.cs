@@ -394,6 +394,91 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// One -XREF operation as the events tell it: the references it acts on, their block names, saved paths and block record
+        /// handles, taken before the operation changes them (a detach takes the record away).
+        /// </summary>
+        private sealed class XrefTold
+        {
+            private readonly CadCommandContext _c;
+            private readonly CadXrefOperation _operation;
+            private readonly List<string> _names = new List<string>();
+            private readonly List<string> _paths = new List<string>();
+            private readonly List<string> _handles = new List<string>();
+
+            public XrefTold(
+                CadCommandContext c,
+                CadXrefOperation operation,
+                IEnumerable<string> names,
+                string newPath = null
+            )
+            {
+                _c = c;
+                _operation = operation;
+
+                foreach (string name in names)
+                {
+                    bool has = c.Database.BlockTable.Has(name);
+                    _names.Add(name);
+                    _paths.Add(newPath ?? (has ? c.Database.BlockTable[name].PathName ?? string.Empty : string.Empty));
+                    _handles.Add(has ? c.Database.BlockTable[name].Handle : null);
+                }
+            }
+
+            /// <summary>Raises the start of the operation.</summary>
+            public void Begin() => _c.Session.RaiseXrefOperationStarts(_operation, _names, _paths);
+
+            /// <summary>Raises the end of the operation, its abort where it did nothing.</summary>
+            /// <param name="succeeded">Whether it did.</param>
+            public void Finish(bool succeeded) =>
+                _c.Session.RaiseXrefOperationEnds(_operation, _names, _paths, succeeded);
+
+            /// <summary>Raises the start of the turn of the reference of a name.</summary>
+            public void ItemBegin(string name)
+            {
+                int at = _names.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+
+                if (at >= 0)
+                {
+                    _c.Session.RaiseXrefItemStarts(_operation, _names[at], _paths[at], _handles[at]);
+                }
+            }
+
+            /// <summary>Raises the end of the turn of the reference of a name.</summary>
+            public void ItemEnd(string name, bool succeeded)
+            {
+                int at = _names.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+
+                if (at >= 0)
+                {
+                    _c.Session.RaiseXrefItemEnds(_operation, _names[at], _paths[at], _handles[at], succeeded);
+                }
+            }
+
+            /// <summary>Raises the start of the operation and of every reference's turn.</summary>
+            public void BeginAll()
+            {
+                Begin();
+
+                foreach (string name in _names)
+                {
+                    ItemBegin(name);
+                }
+            }
+
+            /// <summary>Raises the end of every reference's turn and of the operation.</summary>
+            /// <param name="succeeded">Whether the operation did what it was asked.</param>
+            public void FinishAll(bool succeeded)
+            {
+                foreach (string name in _names)
+                {
+                    ItemEnd(name, succeeded);
+                }
+
+                Finish(succeeded);
+            }
+        }
+
+        /// <summary>
         /// -XREF Detach: each external reference detached as AutoCAD's DetachXref detaches it, in one undo step; its INSERTs in
         /// the spaces asked through the owner gate. A nested reference, which the drawing of another places, is not detached:
         /// "Xref column has multiple references. Not detached." and the reference that places it, quoted, as AutoCAD 2021 says.
@@ -497,6 +582,8 @@ namespace OpenCAD2D
                 );
             }
 
+            var told = new XrefTold(c, CadXrefOperation.Detach, names);
+            told.BeginAll();
             CadEditResult result = c.Apply(planned, s =>
             {
                 foreach (string name in names)
@@ -504,6 +591,7 @@ namespace OpenCAD2D
                     s.Database.DetachXref(s.Database.BlockTable[name]);
                 }
             });
+            told.FinishAll(result.Succeeded);
 
             if (result.Succeeded)
             {
@@ -668,6 +756,9 @@ namespace OpenCAD2D
             }
 
             var bound = plan.ConvertAll(p => p.Key);
+            var told = new XrefTold(c, CadXrefOperation.Bind, bound);
+            told.BeginAll();
+            c.Session.RaiseDeepCloneBegins(null);
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -687,6 +778,8 @@ namespace OpenCAD2D
                     }
                 }
             );
+            c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
+            told.FinishAll(result.Succeeded);
 
             if (result.Succeeded)
             {
@@ -850,11 +943,14 @@ namespace OpenCAD2D
 
             var targetNames = new HashSet<string>(targets.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
             int succeeded = 0;
+            var told = new XrefTold(c, CadXrefOperation.Unload, loaded.Select(t => t.Name));
+            told.Begin();
 
             foreach ((string Name, string SavedPath, string Located) target in loaded)
             {
                 c.Write("Xref \"" + target.Name + "\": " + target.SavedPath);
                 string unloaded = target.Name;
+                told.ItemBegin(unloaded);
 
                 // Its layers and linetypes flagged 16, no longer resolved, as AutoCAD 2021 flags them; one undo step with the
                 // reference's own state, which U takes back (checked in accoreconsole: U after -XREF Unload loads it again).
@@ -876,6 +972,7 @@ namespace OpenCAD2D
                     },
                     s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
                 );
+                told.ItemEnd(unloaded, edit.Succeeded);
 
                 if (!edit.Succeeded)
                 {
@@ -895,6 +992,7 @@ namespace OpenCAD2D
                 }
             }
 
+            told.Finish(succeeded > 0);
             Redisplay(c, succeeded);
         }
 
@@ -926,6 +1024,10 @@ namespace OpenCAD2D
                 StringComparer.OrdinalIgnoreCase
             );
             var targetNames = new HashSet<string>(targets.Select(t => t.Name), StringComparer.OrdinalIgnoreCase);
+            var told = new XrefTold(c, CadXrefOperation.Reload, targets.Select(t => t.Name));
+            told.Begin();
+            int reloaded = 0;
+            int failed = 0;
 
             foreach ((string Name, string SavedPath, string Located) target in targets)
             {
@@ -952,7 +1054,20 @@ namespace OpenCAD2D
 
                 bool restored = xrefs.IsUnloaded(target.Name) || notLoaded.Contains(target.Name);
                 string found = target.Located ?? xrefs.Locate(target.SavedPath);
-                ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
+                told.ItemBegin(target.Name);
+                c.Session.RaiseDeepCloneBegins(null);
+                bool read = ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
+                c.Session.RaiseDeepCloneEnds(null, null, read);
+                told.ItemEnd(target.Name, read);
+
+                if (read)
+                {
+                    reloaded++;
+                }
+                else
+                {
+                    failed++;
+                }
 
                 if (!restored)
                 {
@@ -968,6 +1083,7 @@ namespace OpenCAD2D
                 }
             }
 
+            told.Finish(failed == 0 || reloaded > 0);
             Redisplay(c, targets.Count);
         }
 
@@ -1065,9 +1181,10 @@ namespace OpenCAD2D
         /// One reference reloaded, in AutoCAD 2021's words: "Reload Xref "b": path", then where its file did not change since it
         /// was read "path has not changed.", else the file read anew and ""b" loaded: path"; where it was unloaded, ""b" has
         /// been restored." Its layers and linetypes the drawing has not yet written, and those it has flagged resolved again,
-        /// are brought as <see cref="CadXrefLayers.Bring"/> says.
+        /// are brought as <see cref="CadXrefLayers.Bring"/> says. False where the file was not found, a nested reference
+        /// conflicts or the file could not be read.
         /// </summary>
-        private static void ReloadXref(
+        private static bool ReloadXref(
             CadCommandContext c,
             string name,
             string savedPath,
@@ -1089,7 +1206,7 @@ namespace OpenCAD2D
                     xrefs.SetUnloaded(name, false);
                 }
 
-                return;
+                return false;
             }
 
             bool wasLoaded = previouslyLoaded.Contains(found);
@@ -1129,7 +1246,7 @@ namespace OpenCAD2D
                         + nestedConflict
                         + "\" and a normal block in the current drawing."
                 );
-                return;
+                return false;
             }
 
             if (ReloadStep(c, name, wasUnloaded, referenced))
@@ -1147,6 +1264,8 @@ namespace OpenCAD2D
             {
                 c.Write("\"" + name + "\" has been restored.");
             }
+
+            return referenced != null;
         }
 
         /// <summary>
@@ -1228,9 +1347,13 @@ namespace OpenCAD2D
                 }
 
                 string old = block.PathName;
-                c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Xref path", old, typed) }, s =>
-                    s.Database.BlockTable[name].PathName = typed
+                var told = new XrefTold(c, CadXrefOperation.Path, new[] { name }, typed);
+                told.BeginAll();
+                CadEditResult edit = c.Apply(
+                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Xref path", old, typed) },
+                    s => s.Database.BlockTable[name].PathName = typed
                 );
+                told.FinishAll(edit.Succeeded);
                 yield break;
             }
         }
@@ -1375,9 +1498,42 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Attaches or overlays the drawing a request names and places its INSERT, in one undo step: the reference reused
-        /// where the drawing has one of the name and file, refused where the name is a block's or another file's.
+        /// where the drawing has one of the name and file, refused where the name is a block's or another file's. The operation's
+        /// events (<see cref="CadDocument.XrefSubCommandStart"/> and its end or abort) are raised around it, the abort where it
+        /// stopped for a refusal or Esc.
         /// </summary>
         private static IEnumerable<CadPrompt> PlaceXref(CadCommandContext c, CadAttachRequest request)
+        {
+            CadXrefOperation operation = request.IsOverlay ? CadXrefOperation.Overlay : CadXrefOperation.Attach;
+            string[] names = { request.Name };
+            string[] paths = { request.FileName ?? string.Empty };
+            c.Session.RaiseXrefOperationStarts(operation, names, paths);
+            var placed = new XrefAttached();
+
+            try
+            {
+                foreach (CadPrompt prompt in PlaceXrefCore(c, request, placed))
+                {
+                    yield return prompt;
+                }
+            }
+            finally
+            {
+                c.Session.RaiseXrefOperationEnds(operation, names, paths, placed.Value);
+            }
+        }
+
+        /// <summary>Whether the external reference of a <see cref="PlaceXref"/> was attached.</summary>
+        private sealed class XrefAttached
+        {
+            public bool Value { get; set; }
+        }
+
+        private static IEnumerable<CadPrompt> PlaceXrefCore(
+            CadCommandContext c,
+            CadAttachRequest request,
+            XrefAttached placed
+        )
         {
             if (request.Error != null)
             {
@@ -1546,6 +1702,9 @@ namespace OpenCAD2D
                 );
             }
 
+            CadXrefOperation operation = overlay ? CadXrefOperation.Overlay : CadXrefOperation.Attach;
+            c.Session.RaiseXrefItemStarts(operation, name, request.FileName, null);
+            c.Session.RaiseDeepCloneBegins(null);
             CadEditResult edit = c.Apply(records, s =>
             {
                 DxfBlockTableRecord block =
@@ -1568,6 +1727,10 @@ namespace OpenCAD2D
                 insert.ScaleFactors = new GeoVector3(scale.X * factor, scale.Y * factor, scale.Z * factor);
                 insert.Rotation = angle;
             });
+
+            c.Session.RaiseDeepCloneEnds(null, null, edit.Succeeded);
+            c.Session.RaiseXrefItemEnds(operation, name, request.FileName, null, edit.Succeeded);
+            placed.Value = edit.Succeeded;
 
             if (edit.Succeeded && wasUnloaded)
             {

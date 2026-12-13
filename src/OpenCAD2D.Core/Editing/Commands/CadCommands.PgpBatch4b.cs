@@ -674,6 +674,7 @@ namespace OpenCAD2D
                 .ThenBy(p => p.Item1, StringComparer.Ordinal)
                 .ToList();
             int bound = 0;
+            c.Session.RaiseDeepCloneBegins(null);
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -722,6 +723,8 @@ namespace OpenCAD2D
                     }
                 }
             );
+            c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
+
             if (!result.Succeeded)
             {
                 c.Write("Cannot bind: " + result.Message);

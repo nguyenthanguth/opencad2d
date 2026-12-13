@@ -1069,9 +1069,13 @@ namespace OpenCAD2D
             _keepsSelection = _ignoreSelection;
             _context = new CadCommandContext(this, command, preSelected);
             ClearGathering();
+            LeaveQuiescence();
             RaiseCommandStarts(command);
             StartBody(command);
         }
+
+        // Whether the next Advance is the first of a command's body, which answers no prompt.
+        private bool _firstAdvance;
 
         private void StartBody(CadCommand command)
         {
@@ -1085,6 +1089,7 @@ namespace OpenCAD2D
                 return;
             }
 
+            _firstAdvance = true;
             Advance();
         }
 
@@ -3024,6 +3029,15 @@ namespace OpenCAD2D
 
         private void Advance()
         {
+            // The prompt still set is the one this answers, unless the body is just starting.
+            bool starting = _firstAdvance;
+            _firstAdvance = false;
+
+            if (!starting && Prompt != null && _context != null)
+            {
+                RaisePrompted(Prompt, _context.Input);
+            }
+
             IEnumerator<CadPrompt> advancing = _body;
             PendingRecent pending = TakePendingRecent();
             bool wasWatching = _watchingRefusal;
@@ -3117,6 +3131,7 @@ namespace OpenCAD2D
                 _single = ReferenceEquals(Prompt, _lispAskPrompt) && _lispAsk.Single;
             }
 
+            RaisePrompting(Prompt);
             Changed();
 
             // The command a routine's PAUSE waits at asked its next prompt: the routine goes on with its next argument.
@@ -3265,6 +3280,7 @@ namespace OpenCAD2D
 
             // The wait of a routine that this command carried ended with it: the routine is told now that nothing is left of it.
             RunLispCancel();
+            EnterQuiescence();
         }
 
         /// <summary>

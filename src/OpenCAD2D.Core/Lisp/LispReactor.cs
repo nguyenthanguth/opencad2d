@@ -12,7 +12,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The command reactor: a command starts, ends or is cancelled, or an unknown one is typed.</summary>
         Command,
 
-        /// <summary>The deep clone reactor (events not fired).</summary>
+        /// <summary>The deep clone reactor: objects are copied by COPY, -BLOCK, -WBLOCK, -INSERT of a file or an external reference (<c>beginDeepCloneXlation</c> and <c>endDeepClone</c> are raised).</summary>
         DeepClone,
 
         /// <summary>The document manager reactor: a drawing is created, shown or closed.</summary>
@@ -27,7 +27,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The editor reactor: every event of the command, LISP, system variable and drawing reactors.</summary>
         Editor,
 
-        /// <summary>The insert reactor (events not fired).</summary>
+        /// <summary>The insert reactor (events not fired: AutoCAD 2021's console raises none for -INSERT either).</summary>
         Insert,
 
         /// <summary>The linker reactor (events not fired).</summary>
@@ -51,16 +51,16 @@ namespace OpenCAD2D.Lisp
         /// <summary>The toolbar reactor (events not fired).</summary>
         Toolbar,
 
-        /// <summary>The undo reactor (events not fired).</summary>
+        /// <summary>The undo reactor: U and UNDO with a number, Auto, Control, Begin, End, Mark and Back (<c>undoSubcommand...</c>).</summary>
         Undo,
 
-        /// <summary>The wblock reactor (events not fired).</summary>
+        /// <summary>The wblock reactor (events not fired: AutoCAD 2021's console raises none for -WBLOCK either).</summary>
         Wblock,
 
         /// <summary>The window reactor (events not fired).</summary>
         Window,
 
-        /// <summary>The xref reactor (events not fired).</summary>
+        /// <summary>The xref reactor: the operations of -XREF and XATTACH (<c>xrefSubcommand...Item</c> are raised, the others of the kind are not).</summary>
         Xref,
     }
 

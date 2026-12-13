@@ -188,9 +188,17 @@ namespace OpenCAD2D
 
             CadClipboardData data;
 
+            // The objects are written to the Clipboard as a drawing of their own: a wblock of the selection, which deep clones it.
+            IReadOnlyList<string> copied = c.Selected;
+            GeoPoint3 corner = basePoint.HasValue
+                ? new GeoPoint3(basePoint.Value.X, basePoint.Value.Y, 0.0)
+                : GeoPoint3.Origin;
+            c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
+            c.Session.RaiseDeepCloneBegins(copied);
+
             try
             {
-                data = CopyToClipboard(c.Document, c.Selected, basePoint);
+                data = CopyToClipboard(c.Document, copied, basePoint);
 
                 if (data != null)
                 {
@@ -204,8 +212,13 @@ namespace OpenCAD2D
                     exception
                 );
                 c.Write("The objects could not be copied to the Clipboard: " + exception.Message);
+                c.Session.RaiseDeepCloneEnds(copied, null, false);
+                c.Session.RaiseWblockEnds(CadWriteBlockSource.Objects, null, null, copied, corner, false);
                 yield break;
             }
+
+            c.Session.RaiseDeepCloneEnds(copied, null, data != null);
+            c.Session.RaiseWblockEnds(CadWriteBlockSource.Objects, null, null, copied, corner, data != null);
 
             if (cut && data != null)
             {
@@ -441,11 +454,17 @@ namespace OpenCAD2D
                 }
             }
 
+            // A paste brings the Clipboard's drawing in as an insert, which deep clones its objects.
+            c.Session.RaiseInsertBegins(null, null);
+            c.Session.RaiseDeepCloneBegins(null);
+
             if (mode == PasteMode.Block)
             {
-                c.Apply(null, s =>
+                string pasted = null;
+                CadEditResult placed = c.Apply(null, s =>
                 {
                     string name = FreeBlockName(s.Database, data.Drawing);
+                    pasted = name;
                     DxfBlockTableRecord block = s.Database.Insert(name, fragment, true);
                     var insert = new DxfBlockReference(P3(at, elevation), block);
                     Current(c, insert);
@@ -457,6 +476,8 @@ namespace OpenCAD2D
 
                     s.Append(c.Space, insert);
                 });
+                c.Session.RaiseDeepCloneEnds(null, null, placed.Succeeded);
+                c.Session.RaiseInsertEnds(pasted, null, placed.Succeeded);
                 yield break;
             }
 
@@ -464,8 +485,13 @@ namespace OpenCAD2D
                 mode == PasteMode.Original
                     ? new GeoVector3(0.0, 0.0, 0.0)
                     : new GeoVector3(at.X - basePoint.X * unitScale, at.Y - basePoint.Y * unitScale, 0.0);
-            c.Apply(null, s =>
+            bool told = c.Session.HearsDeepClone;
+            var made = told ? new List<string>() : null;
+            CadEditResult pastedObjects = c.Apply(null, s =>
             {
+                // The write may run more than once: what it made is that of the last run.
+                made?.Clear();
+
                 // A layout never shown has no viewport 1 for its sheet yet; AutoCAD gives it one before the first viewport it gets
                 // (the file of a layout without one made AUDIT say "Invalid linetype eNullObjectId changed to ByLayer").
                 if (held.Exists(e => e is DxfViewport) && c.Space.Layout != null)
@@ -510,8 +536,11 @@ namespace OpenCAD2D
                     }
 
                     s.Added(c.Space, copy);
+                    made?.Add(copy.Handle);
                 }
             });
+            c.Session.RaiseDeepCloneEnds(null, pastedObjects.Succeeded ? made : null, pastedObjects.Succeeded);
+            c.Session.RaiseInsertEnds(null, null, pastedObjects.Succeeded);
         }
 
         /// <summary>

@@ -109,6 +109,17 @@ namespace OpenCAD2D
                     plans.Add(CadEdits.Transform(c.Selected, GeoTransform3.Translation(step * i), true));
                 }
 
+                // Each copy is a deep clone of its own, as AutoCAD 2021 raises them (probe ev5).
+                bool told = c.Session.HearsDeepClone;
+
+                if (told)
+                {
+                    for (int i = 0; i < plans.Count; i++)
+                    {
+                        c.Session.RaiseDeepCloneBegins(c.Selected);
+                    }
+                }
+
                 CadEditResult applied = c.Apply(null, s =>
                 {
                     foreach (CadEditPlan plan in plans)
@@ -116,6 +127,18 @@ namespace OpenCAD2D
                         plan.Write(s);
                     }
                 });
+
+                if (told)
+                {
+                    foreach (CadEditPlan plan in plans)
+                    {
+                        c.Session.RaiseDeepCloneEnds(
+                            c.Selected,
+                            applied.Succeeded ? plan.Made : null,
+                            applied.Succeeded
+                        );
+                    }
+                }
 
                 if (applied.Succeeded)
                 {

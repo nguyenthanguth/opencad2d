@@ -2849,11 +2849,26 @@ removes every reactor, or those of a kind, and gives what it removed in the shap
 | object | `:vlr-modified`, `:vlr-erased`, `:vlr-unerased` of an object it owns | `(object reactor nil)`: the VLA object first |
 | acdb | `:vlr-objectAppended`, `:vlr-objectModified`, `:vlr-objectErased`, `:vlr-objectUnErased` | `(reactor (object))`; the object is an entity, or a layer, style, block record... or an entity of a block definition |
 | docmanager | `:vlr-documentCreated`, `:vlr-documentToBeActivated`, `:vlr-documentBecameCurrent`, `:vlr-documentToBeDeactivated`, `:vlr-documentToBeDestroyed` | `(reactor (document))`: one VLA drawing object, that of the reactor's own drawing; the events of every drawing are heard |
+| deepclone | `:vlr-beginDeepCloneXlation` once the copies are made and `:vlr-endDeepClone` after it, for each copy of `COPY`, `MIRROR`, `ROTATE` or `SCALE` that keeps the original, `-BLOCK`, `-WBLOCK`, `-INSERT` of a file, and an external reference attached, reloaded or bound; `:vlr-abortDeepClone` where the copy failed | `(reactor (0))` for the first (AutoCAD gives a pointer to the id map, which AutoLISP cannot use), `(reactor nil)` for the others |
+| xref | `:vlr-xrefSubcommandAttachItem`, `OverlayItem`, `ReloadItem`, `UnloadItem`, `DetachItem`, `BindItem` and `PathItem` | `(reactor (phase ...))`: the phase 0 at the start of the operation, 2 and 3 around each reference, 4 at the end, 5 and 6 where an attach stopped; see below |
+| undo | `:vlr-undoSubcommandNumber`, `Mark`, `Back`, `Begin`, `End`, `Auto`, `Control` | `(reactor (0 3))` for `U` and `UNDO 3` (0 and the number of steps), `(reactor (0))` for the options Mark, Back, Begin and End, `(reactor (4 T))` for Auto On (`nil` for Off), `(reactor (4 2))` for Control All (1 One, 0 None) |
 
-Every other reaction name of the nineteen kinds is accepted and stored, and never fires: the DXF, insert, wblock, deep clone, xref,
-undo, window, toolbar, mouse, linker, miscellaneous and document manager lock mode events (`:vlr-documentLockModeChanged`: AutoCAD raises them for every command and form), the open and DXF events of the drawing, and the
+Every other reaction name of the nineteen kinds is accepted and stored, and never fires: the DXF, insert, wblock, window, toolbar, mouse,
+linker, miscellaneous and document manager lock mode events, `:vlr-beginDeepClone` and the begin and end reactions of the xref kind (`:vlr-beginAttach`, `:vlr-endAttach`,
+`:vlr-redirected` and the others), which AutoCAD 2021's console never raised either (probe ev5 of 2026-12-14: `-INSERT` of a file, `-WBLOCK` and `-XREF` raised
+only the deep clone and `xrefSubcommand...Item` reactions) (`:vlr-documentLockModeChanged`: AutoCAD raises them for every command and form), the open and DXF events of the drawing, and the
 object events the presenter does not raise (`:vlr-openedForModify`, `:vlr-subObjModified`, `:vlr-copied`, `:vlr-goodbye` ...). A
 callback for them is never called.
+
+The deep clone and xref reactions come between `:vlr-commandWillStart` and `:vlr-commandEnded` and after the handlers of C# of the same moment
+([the copy events](plugins.md#copy-events)): `COPY` of one line gives `:vlr-commandWillStart`, `:vlr-beginDeepCloneXlation`, `:vlr-endDeepClone`,
+`:vlr-commandEnded`, and a `COPY` of several copies one pair for each. The xref reaction of an operation has the phase as its first parameter, as AutoCAD 2021 gave it
+(measured in its console): for `-XREF Attach` and `Overlay` `(0 nil)` when the operation starts, `(2 "C:\\x\\grid.dxf")` and `(3 "C:\\x\\grid.dxf")` around the file,
+and `(4 nil)` at the end, with `(0 nil) (5 nil) (6 nil)` where it stopped; for `Reload`, `Unload`, `Detach` and `Bind` `(0 0)`, `(2 handle)`, `(3 handle)` and `(4 0)`,
+where handle is the handle of the reference's block record as a whole number (AutoCAD gives an id of its own that AutoLISP cannot use either: the handle `64` is `100`);
+`Path` gives `(0 0 nil)`, `(2 handle path)` and `(4 0 nil)`. Here the phases 2 and 3 of an attach come after the placing has been given, where AutoCAD raised them before it asked for it (the phase 0 comes first, before the placing is asked), and `Unload` and `Detach` raise only these:
+AutoCAD's `Unload` also raised `ReloadItem` between them. The undo reactions are told before the steps are taken back (a callback of `:vlr-undoSubcommandNumber` reads the
+drawing as it was) and `REDO` fires none; AutoCAD .NET has no event for them, so they are for AutoLISP only. `UNDO Control` Combine and Layer fire none.
 
 The command events hold for every command, typed, started by a routine or by a script. `:vlr-commandFailed` fires when a command
 stops with an error of the presenter (`*Error* ...` in the history); AutoCAD 2021 fired it for a `-XREF` that failed
