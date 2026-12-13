@@ -316,7 +316,10 @@ namespace OpenCAD2D.Mcp.UnitTest
         public void The_readme_beside_the_exe_names_the_five_arguments_the_help_tool_and_the_guide_link()
         {
             string beside = Path.Combine(AppContext.BaseDirectory, "OpenCAD2D.Mcp.Readme.md");
-            Assert.True(File.Exists(beside), "OpenCAD2D.Mcp.Readme.md is not in the output of OpenCAD2D.Mcp: " + beside);
+            Assert.True(
+                File.Exists(beside),
+                "OpenCAD2D.Mcp.Readme.md is not in the output of OpenCAD2D.Mcp: " + beside
+            );
 
             string source = Path.Combine(FolderOfSolution(), "src", "OpenCAD2D.Mcp", "OpenCAD2D.Mcp.Readme.md");
             string readme = File.ReadAllText(source).Replace("\r\n", "\n");

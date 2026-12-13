@@ -32,7 +32,11 @@
   -->
     <ItemGroup>
         <EmbeddedResource Include="..\..\docs\presenter\mcp.md" Link="mcp.md" LogicalName="OpenCAD2D.Mcp.mcp.md" />
-        <None Include="OpenCAD2D.Mcp.Readme.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+        <None
+            Include="OpenCAD2D.Mcp.Readme.md"
+            CopyToOutputDirectory="PreserveNewest"
+            CopyToPublishDirectory="PreserveNewest"
+        />
     </ItemGroup>
 
     <ItemGroup>

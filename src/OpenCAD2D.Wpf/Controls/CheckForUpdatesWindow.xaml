@@ -20,7 +20,6 @@
 
             <BooleanToVisibilityConverter x:Key="Show" />
             <SolidColorBrush x:Key="Amber" Color="#E3B341" />
-            <SolidColorBrush x:Key="ErrorRed" Color="#F26B3A" />
 
             <!-- The 32 px picture of the state, its lines and colour as the boards of the design draw them. -->
             <Style x:Key="StateIcon" TargetType="local:IconView">
@@ -61,14 +60,14 @@
                         <Setter Property="Data" Value="M12 3l10 18H2zM12 10v5M12 18h.01" />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding State}" Value="{x:Static local:CheckForUpdatesState.DigestMismatch}">
-                        <Setter Property="Stroke" Value="{StaticResource ErrorRed}" />
+                        <Setter Property="Stroke" Value="{StaticResource GhProblem}" />
                         <Setter
                             Property="Data"
                             Value="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0M8.5 8.5l7 7M15.5 8.5l-7 7"
                         />
                     </DataTrigger>
                     <DataTrigger Binding="{Binding State}" Value="{x:Static local:CheckForUpdatesState.SetupFailed}">
-                        <Setter Property="Stroke" Value="{StaticResource ErrorRed}" />
+                        <Setter Property="Stroke" Value="{StaticResource GhProblem}" />
                         <Setter
                             Property="Data"
                             Value="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0M8.5 8.5l7 7M15.5 8.5l-7 7"
