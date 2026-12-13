@@ -19,7 +19,7 @@ namespace OpenCAD2D.Remote.Sample
             if (running.Count == 0)
             {
                 Console.Error.WriteLine(
-                    "No OpenCAD2D is running. Start the app, and make sure that Global settings allow other programs to connect."
+                    "No OpenCAD2D is running. Start the app, and make sure that Options › OpenCAD2D › Other programs allows other programs to connect."
                 );
                 return 2;
             }

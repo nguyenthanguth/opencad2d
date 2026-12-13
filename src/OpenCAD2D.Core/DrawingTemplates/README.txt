@@ -35,7 +35,7 @@ this folder is used from then on.
 
 This folder lies beside the program, so saving into it needs a program folder you may write
 to. Where the program sits in a folder that is read-only for you (Program Files), name a
-folder of your own in Template folder instead.
+folder of your own in Options > Files > Template Settings > Drawing Template File Location instead.
 
 No template of Autodesk's (acad.dwt, acadiso.dwt and the others of AutoCAD's Template folder)
 is shipped here, and the sample names no font of Autodesk's. NEW offers the program's own metric
