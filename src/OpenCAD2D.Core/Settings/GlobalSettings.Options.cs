@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace OpenCAD2D
@@ -234,6 +235,55 @@ namespace OpenCAD2D
             set => _defaultObjectPlotStyle = string.IsNullOrWhiteSpace(value) ? "ByLayer" : value.Trim();
         }
 
+        /// <summary>The most milliseconds SHORTCUTMENUDURATION takes, AutoCAD's: 10000.</summary>
+        public const int ShortcutMenuDurationMost = 10000;
+
+        /// <summary>The fewest milliseconds SHORTCUTMENUDURATION takes, AutoCAD's: 100.</summary>
+        public const int ShortcutMenuDurationLeast = 100;
+
+        private int _shortcutMenuDuration = 250;
+
+        /// <summary>
+        /// Gets or sets how long, in milliseconds, the right button is held for the shortcut menu while SHORTCUTMENU's 16 is on
+        /// (a shorter click is Enter), as AutoCAD's SHORTCUTMENUDURATION, 100 to 10000: 250 by default, kept on this machine as
+        /// AutoCAD keeps it in the registry. Options' Right-Click Customization sets it.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
+        public int ShortcutMenuDuration
+        {
+            get => _shortcutMenuDuration;
+            set =>
+                _shortcutMenuDuration = (int)Range(
+                    value,
+                    ShortcutMenuDurationLeast,
+                    ShortcutMenuDurationMost,
+                    nameof(ShortcutMenuDuration)
+                );
+        }
+
+        /// <summary>Gets or sets whether the app beeps when an answer typed or picked is refused, as Options' "Beep on error in user input": off by default.</summary>
+        public bool BeepOnError { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether Help opens the guide on the documentation site when it can be reached, as Options' "Access online
+        /// content when available": on by default. While off, or where the site cannot be reached, Help opens the copy of the guide
+        /// the setup installed in the help folder beside the exe.
+        /// </summary>
+        public bool AccessOnlineContent { get; set; } = true;
+
+        /// <summary>
+        /// Gets what a system variable the app keeps on this machine was last given, as a whole number, for the settings that read
+        /// one without a session (the canvas, the Options window).
+        /// </summary>
+        /// <param name="name">The variable's name.</param>
+        /// <param name="fallback">What is returned where none was kept or the text kept is not a whole number.</param>
+        /// <returns>The value kept, or <paramref name="fallback"/>.</returns>
+        internal int SavedWhole(string name, int fallback) =>
+            _systemVariables.TryGetValue(name ?? string.Empty, out string text)
+            && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+                ? value
+                : fallback;
+
         private void CopyOptionsTo(GlobalSettings copy)
         {
             copy._windowColors = new SortedDictionary<string, int>(_windowColors, StringComparer.Ordinal);
@@ -258,6 +308,9 @@ namespace OpenCAD2D
             w.Value("defaultPlotStyleTable", _defaultPlotStyleTable);
             w.Value("defaultLayerPlotStyle", _defaultLayerPlotStyle);
             w.Value("defaultObjectPlotStyle", _defaultObjectPlotStyle);
+            w.Value("shortcutMenuDuration", _shortcutMenuDuration);
+            w.Value("beepOnError", BeepOnError);
+            w.Value("accessOnlineContent", AccessOnlineContent);
 
             if (_windowColors.Count > 0)
             {

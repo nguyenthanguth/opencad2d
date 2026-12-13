@@ -65,6 +65,7 @@ namespace OpenCAD2D
         private CadDsdFile _kept;
         private CadPublishOptions _options = new CadPublishOptions();
         private Dictionary<CadPublishSheet, DisplayBox> _capturedDisplays;
+        private string _plotStyleFolder;
 
         /// <summary>Makes an empty list for the drawing open.</summary>
         /// <param name="current">The drawing open, plotted as it stands where a sheet is of it; null for none.</param>
@@ -75,6 +76,26 @@ namespace OpenCAD2D
 
         /// <summary>Gets the drawing open, whose sheets are plotted with the edits not saved yet; null for none.</summary>
         public CadDocument Current { get; }
+
+        /// <summary>
+        /// Gets or sets the folder the plot style tables are read from for the drawings the list opens itself, so that a sheet of
+        /// one plots with the table its page setup names as a sheet of the drawing open does (<see cref="CadDocument.PlotStyleFolder"/>):
+        /// that of <see cref="Current"/> until one is set, and none where no drawing is open either, when only the tables the
+        /// presenter makes are found. Setting it gives the folder to the drawings already opened as well.
+        /// </summary>
+        public string PlotStyleFolder
+        {
+            get => _plotStyleFolder ?? Current?.PlotStyleFolder ?? string.Empty;
+            set
+            {
+                _plotStyleFolder = value;
+
+                foreach (CadDocument opened in _documents.Values)
+                {
+                    opened.PlotStyleFolder = PlotStyleFolder;
+                }
+            }
+        }
 
         /// <summary>Gets or sets the session of <see cref="Current"/>, whose live views are plotted for Display sheets of the open drawing.</summary>
         internal CadCommandSession Session { get; set; }
@@ -332,6 +353,7 @@ namespace OpenCAD2D
             try
             {
                 CadDocument opened = CadDocument.Open(full);
+                opened.PlotStyleFolder = PlotStyleFolder;
                 _documents[full] = opened;
                 return opened;
             }
@@ -819,6 +841,7 @@ namespace OpenCAD2D
                         copy = CadDocument.From(DxfDatabase.Parse(live.Database.ToText()), live.FileName);
                     }
 
+                    copy.PlotStyleFolder = live.PlotStyleFolder;
                     copies[live] = copy;
                 }
 

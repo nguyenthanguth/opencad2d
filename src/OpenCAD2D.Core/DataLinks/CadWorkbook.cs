@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
@@ -22,6 +23,48 @@ namespace OpenCAD2D
         private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         private static readonly XNamespace Rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private static readonly XNamespace Pack = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+        private static readonly Regex Grouped = new Regex(
+            @"^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$",
+            RegexOptions.CultureInvariant
+        );
+        private static readonly Regex Embedded = new Regex(
+            @"[-+]?\d[\d,]*(\.\d+)?([eE][-+]?\d+)?",
+            RegexOptions.CultureInvariant
+        );
+
+        /// <summary>The shapes a time alone is read in: 13:05, 13:05:30, 1:05 PM, 1:05:30 PM, and minutes and seconds (02:30).</summary>
+        private static readonly string[] TimePatterns = { "H:mm", "H:mm:ss", "h:mm tt", "h:mm:ss tt", "mm:ss" };
+        private static readonly string[] DatePatterns = DatesOf(
+            new[]
+            {
+                "M/d/yyyy",
+                "M-d-yyyy",
+                "M/d/yy",
+                "yyyy-M-d",
+                "yyyy/M/d",
+                "MMM-d-yyyy",
+                "MMM d, yyyy",
+                "MMMM d, yyyy",
+                "MMM-d",
+                "MMM d",
+                "M/d",
+                "d/M/yyyy",
+                "d-M-yyyy",
+                "d.M.yyyy",
+                "d/M/yy",
+                "d-M-yy",
+                "d-MMM-yyyy",
+                "d-MMM-yy",
+                "d MMM yyyy",
+                "d MMMM yyyy",
+                "d-MMM",
+                "d MMM",
+                "d/M",
+                "d-M",
+                "d.M",
+            }
+        );
 
         /// <summary>Maximum uncompressed bytes accepted from a single XML part of a workbook (64 MB).</summary>
         private const long MaxPartBytes = 64L * 1024L * 1024L;
@@ -363,9 +406,13 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Writes cells into a sheet of a workbook, as AutoCAD writes a data link's cells back to its source: each cell of
-        /// <paramref name="values"/> put at its place from the first cell given, a text as an inline string and a number as a
-        /// value; every other part of the workbook, its styles, its other sheets and its formulas, kept as it was. A cell that
-        /// holds a formula is left as it is.
+        /// <paramref name="values"/> that differs from what the sheet shows put at its place from the first cell given; every
+        /// other part of the workbook, its styles, its other sheets and its formulas, kept as it was. A cell that shows the same
+        /// words, or holds the same number, date or boolean, is not written (12.35 over 12.345 shown in the format 0.00 leaves
+        /// 12.345). A cell that holds a number, a date, a time or a boolean keeps its kind and its format where the new words
+        /// read as one (10% over 25% leaves 0.1 in the percent format, 05/01/2024 over a date shown dd/mm/yyyy leaves the 5th of
+        /// January), else the words are written as an inline string; a number given for a cell of words is written as a number
+        /// unless the cell's format is text (@). A cell that holds a formula is left as it is.
         /// </summary>
         /// <param name="path">The workbook's file.</param>
         /// <param name="sheetName">The sheet.</param>
@@ -431,6 +478,7 @@ namespace OpenCAD2D
             }
 
             int written = 0;
+            CadSheet current = book.ReadSheet(sheet);
 
             // The sheet is put back into a copy and the copy replaces the workbook (the file a link leads to, where it is one), so
             // that a fault while it is written never leaves the user's workbook without its sheet.
@@ -457,13 +505,21 @@ namespace OpenCAD2D
                     {
                         for (int c = 0; c < values.ColumnCount; c++)
                         {
-                            CadSheetCell value = values[r, c];
+                            CadSheetCell held = current[topRow + r, leftColumn + c];
+
+                            if (Same(values[r, c], held))
+                            {
+                                continue;
+                            }
+
                             XElement cell = FindCell(data, topRow + r, leftColumn + c, true);
 
                             if (cell.Element(Main + "f") != null)
                             {
                                 continue;
                             }
+
+                            CadSheetCell value = Typed(values[r, c], held, book.LookOf(cell)?.Code, book._date1904);
 
                             string reference =
                                 CadSheetRange.ColumnName(leftColumn + c)
@@ -1027,21 +1083,251 @@ namespace OpenCAD2D
                 : (int?)null;
         }
 
+        /// <summary>The look the style of a cell element gives; null for a cell with no style the workbook knows.</summary>
+        private Look LookOf(XElement element) =>
+            int.TryParse((string)element.Attribute("s"), NumberStyles.None, CultureInfo.InvariantCulture, out int index)
+            && index < _looks.Count
+                ? _looks[index]
+                : null;
+
+        /// <summary>
+        /// Whether a value being written is what the cell holds already: the words it shows are the words the workbook shows for
+        /// the cell (12.35 over 12.345 in the format 0.00, 0.333333333333 over 1/3), or a number, a date or a boolean of the same
+        /// kind has the same value. Such a cell is not written, so that it keeps its type, its format and its formula's result.
+        /// </summary>
+        private static bool Same(CadSheetCell value, CadSheetCell held)
+        {
+            if (value.Kind == CadSheetCellKind.Empty || held.Kind == CadSheetCellKind.Empty)
+            {
+                return value.Kind == held.Kind;
+            }
+
+            if (string.Equals(value.Text, held.Text, StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return value.Kind == held.Kind && value.Kind != CadSheetCellKind.Text && value.Number.Equals(held.Number);
+        }
+
+        /// <summary>
+        /// What to write over a cell that changed. A number typed stays a number unless the cell's format is text (@), as Excel
+        /// stores a number typed over words. In a cell that holds a number, a date, a time or a boolean the new words stay one
+        /// where they read as one (12.5 or 10% or 1,250 or the words its own format makes of a number, 5 January 2024 typed
+        /// day first or month first as the cell's format shows it, 12:45 as a part of a day, TRUE), so that a formula that uses
+        /// the cell goes on working; words that do not read so are written as words.
+        /// </summary>
+        private static CadSheetCell Typed(CadSheetCell value, CadSheetCell held, string code, bool date1904)
+        {
+            string text = value.Text.Trim();
+
+            switch (held.Kind)
+            {
+                case CadSheetCellKind.Text:
+                    return value.Kind == CadSheetCellKind.Number && !IsTextFormat(code)
+                        ? value
+                        : CadSheetCell.OfText(value.Text);
+                case CadSheetCellKind.Number:
+                    return value.Kind == CadSheetCellKind.Number ? value
+                        : TryNumber(text, code, date1904, out double number)
+                            ? new CadSheetCell(CadSheetCellKind.Number, value.Text, number)
+                        : CadSheetCell.OfText(value.Text);
+                case CadSheetCellKind.Date:
+                    return value.Kind == CadSheetCellKind.Date ? value
+                        : TryDate(text, code, held.Number, date1904, out double days)
+                            ? new CadSheetCell(CadSheetCellKind.Date, value.Text, days)
+                        : CadSheetCell.OfText(value.Text);
+                case CadSheetCellKind.Boolean:
+                    return value.Kind == CadSheetCellKind.Boolean ? value
+                        : string.Equals(text, "TRUE", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(text, "FALSE", StringComparison.OrdinalIgnoreCase)
+                            ? new CadSheetCell(
+                                CadSheetCellKind.Boolean,
+                                text.ToUpperInvariant(),
+                                string.Equals(text, "TRUE", StringComparison.OrdinalIgnoreCase) ? 1.0 : 0.0
+                            )
+                        : CadSheetCell.OfText(value.Text);
+                default:
+                    return value;
+            }
+        }
+
+        /// <summary>The date shapes with a time after each: none, 13:05, 13:05:30, 1:05 PM and 1:05:30 PM.</summary>
+        private static string[] DatesOf(string[] dates) =>
+            dates
+                .SelectMany(d => new[] { d, d + " H:mm", d + " H:mm:ss", d + " h:mm tt", d + " h:mm:ss tt" })
+                .ToArray();
+
+        private static bool IsTextFormat(string code) => code != null && code.Trim() == "@";
+
+        /// <summary>
+        /// Reads words as the date or the time of a cell: tried month first and day first, in the shapes a sheet shows
+        /// (5/1/2024, 05-01-2024, 5-Jan, 5 Jan 2024, with a time after), and accepted only where the cell's own format shows
+        /// the date as typed, so that 05/01/2024 in the format dd/mm/yyyy is 5 January and not 1 May. A format with no year
+        /// takes the year the cell holds; a format of a time alone takes the words as a part of a day.
+        /// </summary>
+        /// <param name="text">The words.</param>
+        /// <param name="code">The number format code of the cell.</param>
+        /// <param name="held">The value the cell holds, as the days since 30 December 1899.</param>
+        /// <param name="date1904">Whether the workbook counts its dates from 1904.</param>
+        /// <param name="days">The days since 30 December 1899 (1900 system whatever the workbook counts from), where true.</param>
+        private static bool TryDate(string text, string code, double held, bool date1904, out double days)
+        {
+            days = 0.0;
+            string shape =
+                string.IsNullOrEmpty(code) || code.Equals("General", StringComparison.OrdinalIgnoreCase)
+                    ? "m/d/yyyy"
+                    : code;
+            string letters = LettersOf(shape);
+            bool timeOnly =
+                letters.IndexOf('d') < 0
+                && letters.IndexOf('y') < 0
+                && letters.IndexOf("mmm", StringComparison.Ordinal) < 0;
+            bool noYear = letters.IndexOf('y') < 0;
+            double offset = date1904 ? 1462.0 : 0.0;
+            DateTime heldDay = new DateTime(1899, 12, 30).AddDays(Math.Floor(Math.Min(Math.Max(held, 0.0), 2958465.0)));
+
+            foreach (string pattern in timeOnly ? TimePatterns : DatePatterns)
+            {
+                if (
+                    !DateTime.TryParseExact(
+                        text,
+                        pattern,
+                        CultureInfo.InvariantCulture,
+                        DateTimeStyles.AllowWhiteSpaces,
+                        out DateTime moment
+                    )
+                )
+                {
+                    continue;
+                }
+
+                double candidate;
+
+                if (timeOnly)
+                {
+                    candidate = moment.TimeOfDay.TotalDays;
+                }
+                else
+                {
+                    try
+                    {
+                        DateTime day = noYear
+                            ? new DateTime(heldDay.Year, moment.Month, moment.Day).Add(moment.TimeOfDay)
+                            : moment;
+                        candidate = (day - new DateTime(1899, 12, 30)).TotalDays;
+                    }
+                    catch (ArgumentOutOfRangeException)
+                    {
+                        continue;
+                    }
+                }
+
+                if (
+                    string.Equals(
+                        CadNumberFormat.Format(timeOnly ? candidate : candidate - offset, shape, date1904),
+                        text,
+                        StringComparison.Ordinal
+                    )
+                )
+                {
+                    days = candidate + (timeOnly ? offset : 0.0);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The letters of a number format outside quotes, brackets and escapes, in lower case: what shows a day, a month, a year or a time.</summary>
+        private static string LettersOf(string code)
+        {
+            var letters = new StringBuilder();
+            bool quoted = false;
+
+            for (int i = 0; i < code.Length; i++)
+            {
+                char ch = code[i];
+
+                if (ch == '"')
+                {
+                    quoted = !quoted;
+                }
+                else if (!quoted && (ch == '\\' || ch == '_'))
+                {
+                    i++;
+                }
+                else if (!quoted && ch == '[')
+                {
+                    int close = code.IndexOf(']', i + 1);
+                    i = close < 0 ? code.Length : close;
+                }
+                else if (!quoted && char.IsLetter(ch))
+                {
+                    letters.Append(char.ToLowerInvariant(ch));
+                }
+            }
+
+            return letters.ToString();
+        }
+
+        /// <summary>
+        /// Reads words as the number of a cell: plain (12.5), a percentage (10% is 0.1), grouped by thousands (1,250), or the
+        /// number inside the words the cell's own format makes of it (7.5 for 7.5 mm), accepted only where the format shows it
+        /// as typed.
+        /// </summary>
+        private static bool TryNumber(string text, string code, bool date1904, out double number)
+        {
+            bool percent = text.EndsWith("%", StringComparison.Ordinal);
+            string body = percent ? text.Substring(0, text.Length - 1).TrimEnd() : text;
+
+            if (
+                (
+                    double.TryParse(body, NumberStyles.Float, CultureInfo.InvariantCulture, out number)
+                    || (
+                        Grouped.IsMatch(body)
+                        && double.TryParse(
+                            body.Replace(",", string.Empty),
+                            NumberStyles.Float,
+                            CultureInfo.InvariantCulture,
+                            out number
+                        )
+                    )
+                )
+                && !double.IsNaN(number)
+                && !double.IsInfinity(number)
+            )
+            {
+                number = percent ? number / 100.0 : number;
+                return true;
+            }
+
+            Match inside = Embedded.Match(text);
+
+            if (
+                inside.Success
+                && double.TryParse(
+                    inside.Value.Replace(",", string.Empty),
+                    NumberStyles.Float,
+                    CultureInfo.InvariantCulture,
+                    out number
+                )
+                && string.Equals(CadNumberFormat.Format(number, code, date1904), text, StringComparison.Ordinal)
+            )
+            {
+                return true;
+            }
+
+            number = 0.0;
+            return false;
+        }
+
         /// <summary>The value of a cell element with the look its style gives; null for a cell with no value and no look.</summary>
         private CadSheetCell ValueOf(XElement element)
         {
             string type = (string)element.Attribute("t");
             string raw = (string)element.Element(Main + "v");
-            Look look =
-                int.TryParse(
-                    (string)element.Attribute("s"),
-                    NumberStyles.None,
-                    CultureInfo.InvariantCulture,
-                    out int index
-                )
-                && index < _looks.Count
-                    ? _looks[index]
-                    : null;
+            Look look = LookOf(element);
             CadSheetCell cell;
 
             if (type == "inlineStr")

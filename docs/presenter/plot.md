@@ -153,7 +153,10 @@ the user edited: `acad.ctb` (changes nothing), `monochrome.ctb` (every ACI colou
 50 and 75, and `acad.stb`, `monochrome.stb` (`Normal` keeps the object's colour, `Style 1` plots black), `grayscale.stb`. None is a file of AutoCAD's.
 [`CadDocument.PlotStyleFolder`](xref:OpenCAD2D.CadDocument) is the folder a document plots from; left empty
 no disk is read and the built-in tables stand in, as does a built-in table missing from the folder.
-A table a drawing names that is not found, and is none of those, plots as None.
+A table a drawing names that is not found, and is none of those, plots as None. A drawing PUBLISH opens itself, and the copy it plots a
+maximized layout from, read the same folder as the drawing that publishes (`CadPublishList.PlotStyleFolder`, which is that
+drawing's until it is set), so that a sheet of one plots with the `company.ctb` its page setup names; and PUBLISH says
+`site-Model: Incompatible or missing plot style (old.ctb).` on the command line, the words AutoCAD 2021 says when a page setup names a table it cannot find, when a sheet names one that is not there; the sheet is plotted all the same.
 
 **The plot style table settings.** [`CadPlotSettings.StyleSheet`](xref:OpenCAD2D.CadPlotSettings) is the
 table's file name (group 7 of the plot settings), kept as the drawing spells it; `StyleTable` is the way in for the three
@@ -663,7 +666,7 @@ EXPORTPDF (`EPDF`) shows the window's Save As PDF dialog, as AutoCAD 2021's: the
   the paper (a view twisted 30 degrees gives a line from (1 800, 1 200) to (2 200, 1 800) a box 2.3 wide, not the 32.3 wide
   box of its turned box) cut to the frame of the viewport (to the box of the outline where the viewport is clipped, and
   none where the object lies in the box of the outline but outside the outline: in the notch of an L-shaped clip); an
-  object on a layer frozen in the viewport has none.
+  object on a layer frozen in the viewport, or inside a block reference or an external reference on one, has none.
   A line from (1 800, 1 200) to (2 200, 1 800) in a viewport 200 by 150 at 1:20 about (2 000, 1 500) is a link over
   (140, 85) to (160, 115) of the sheet, the box of the same line drawn there; one running past the frame is cut at it. The other rows are greyed, as the writer always or never does them: lines are exact vectors, raster
   images keep their own resolution, TrueType fonts are embedded, and layers, bookmarks and text turned to geometry are not

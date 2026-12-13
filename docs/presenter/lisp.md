@@ -578,7 +578,7 @@ folder unless the user says otherwise. The gate stands in front of `load` and ev
 another drawing. It does not stand in front of `load_dialog`, SCRIPT, `open` or `findfile`, nor of code typed at the
 command line: AutoCAD 2021 loads an untrusted `.dcl` and runs an untrusted `.scr` with no question, also at SECURELOAD 2.
 The plugin manager keeps [its own trusted folders](plugins.md), and asks about a .dll from anywhere else. Three system variables set it, readable and settable with
-`getvar`, `setvar` and SETVAR, and kept in Global settings ([the Security page](app.md#the-security-page)):
+`getvar`, `setvar` and SETVAR, and kept in the settings file (Options › System › Security Options, [the Security page](app.md#the-security-page)):
 
 | Variable | Values | In the app | In a session of the library |
 |---|---|---|---|

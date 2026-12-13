@@ -321,6 +321,18 @@ namespace OpenCAD2D
             );
             registry.AddVariable(KeptWhole("PAPERUPDATE", 0, 1, PaperUpdateKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("XDWGFADECTL", -90, 90, XrefFadeKey, 50).KeptIn(CadVariableStorage.App));
+            // The variables of Options' System, User Preferences, Drafting and Selection tabs that AutoCAD keeps in the registry and
+            // the canvas and the Properties palette read through the settings.
+            registry.AddVariable(KeptWhole("DBLCLKEDIT", 0, 1, "dblclkedit", 1).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                KeptWhole("HYPERLINKOPTIONS", 0, 1, "hyperlinkoptions", 1).KeptIn(CadVariableStorage.App)
+            );
+            registry.AddVariable(KeptWhole("APBOX", 0, 1, "apbox", 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("AUTOSNAPSIZE", 1, 20, "autosnapsize", 5).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("TRACKPATH", 0, 3, "trackpath", 0).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(
+                KeptWhole("PROPOBJLIMIT", 0, 32767, "propobjlimit", 25000).KeptIn(CadVariableStorage.App)
+            );
             registry.AddVariable(KeptWhole("OSNAPCOORD", 0, 2, "osnapcoord", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(
                 CadSystemVariable

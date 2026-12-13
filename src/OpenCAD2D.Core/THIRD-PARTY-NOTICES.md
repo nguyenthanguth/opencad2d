@@ -409,4 +409,4 @@ The setup also carries Python 3.12.10 (64-bit), python.org's own build as the `p
 Software Foundation), unchanged, in `python\runtime` beside the exe, so that Python tools run on a computer that has no
 Python. Python is under the PSF License Agreement; the licence text, with the licences of the software Python bundles
 (pip among them), is `python\runtime\LICENSE.txt`, and each package under `python\runtime\Lib\site-packages` carries its
-own. The app uses it only where Global settings names no Python and the computer has none registered.
+own. The app uses it only where Options (Files > Python) names no Python and the computer has none registered.

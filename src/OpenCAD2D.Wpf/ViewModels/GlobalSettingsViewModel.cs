@@ -126,6 +126,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private Func<bool> _enabledWhen;
+        private Func<string> _note;
         private bool _unavailable;
         private int _indent;
         private double _minimum;
@@ -171,11 +172,21 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the space left of the control: 20 pixels for each level a control is indented.</summary>
         public System.Windows.Thickness IndentMargin => new System.Windows.Thickness(_indent, 0, 0, 0);
 
-        /// <summary>Gets the width of the list of a choice: wider where one of its choices is long.</summary>
-        public double ChoiceWidth => Options != null && Options.Any(o => o.Length > 17) ? 200.0 : 130.0;
+        /// <summary>Gets the width of the list of a choice: 130 pixels, 200 where one of its choices is over 17 characters long and 240 where one is over 30.</summary>
+        public double ChoiceWidth =>
+            Options == null ? 130.0
+            : Options.Any(o => o.Length > 30) ? 240.0
+            : Options.Any(o => o.Length > 17) ? 200.0
+            : 130.0;
 
         /// <summary>Gets the buttons of a row of buttons.</summary>
         public IReadOnlyList<GlobalSettingButton> Buttons { get; private set; } = Array.Empty<GlobalSettingButton>();
+
+        /// <summary>Gets the muted words drawn after the buttons of a row of buttons, as <c>Last checked: never</c> after Check Now; empty for none.</summary>
+        public string Note => _note?.Invoke() ?? string.Empty;
+
+        /// <summary>Gets whether words are drawn after the buttons.</summary>
+        public bool HasNote => Note.Length != 0;
 
         /// <summary>Gets the button drawn inside the box of a text, as the ... that asks for a folder; null for none.</summary>
         public GlobalSettingButton InlineButton { get; private set; }
@@ -229,6 +240,12 @@ namespace OpenCAD2D.Wpf
         internal GlobalSettingRow WithButtons(params GlobalSettingButton[] buttons)
         {
             Buttons = buttons;
+            return this;
+        }
+
+        internal GlobalSettingRow WithNote(Func<string> note)
+        {
+            _note = note;
             return this;
         }
 
@@ -429,6 +446,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the title.</summary>
         public string Title { get; }
+
+        /// <summary>Gets whether the group is boxed with its title; a group with none (the buttons that end a tab) is drawn bare.</summary>
+        public bool HasTitle => !string.IsNullOrEmpty(Title);
 
         /// <summary>Gets the rows.</summary>
         public IReadOnlyList<GlobalSettingRow> Rows { get; }
@@ -941,6 +961,7 @@ namespace OpenCAD2D.Wpf
             ["PARAMETERS"] = "Parameters Manager palette",
             ["PARAMETERSCLOSE"] = "Close the Parameters Manager palette",
             ["CHAMFER"] = "Bevel the corner of two lines",
+            ["CHECKUPDATES"] = "Check for a newer OpenCAD2D, download and install it",
             ["CHANGE"] = "Change points or properties of objects",
             ["CLASSICGROUP"] = "Object Grouping dialog",
             ["CLASSICINSERT"] = "Insert a block (classic dialog)",
@@ -1832,9 +1853,10 @@ namespace OpenCAD2D.Wpf
                     "Selection",
                     new[]
                     {
-                        Info("Window, left to right", "On"),
+                        // PICKAUTO's 1, implied windowing, and PICKFIRST, which the Selection tab of Options shows as check boxes.
+                        AppBit("Window, left to right", "PICKAUTO", 5, 1),
                         Info("Crossing, right to left", "On"),
-                        Info("Select first, then command", "On"),
+                        AppToggle("Select first, then command", "PICKFIRST", true),
                         Toggle("Select by dragging", () => s.SelectByDragging, v => s.SelectByDragging = v),
                         Toggle(
                             "Selection preview: when a command is active",
@@ -2056,6 +2078,19 @@ namespace OpenCAD2D.Wpf
                             v => s.AllowRemoteConnections = v
                         ),
                         Info("Now", null, () => _model.RemoteStatus),
+                    }
+                ),
+                new GlobalSettingSection(
+                    "Updates",
+                    new[]
+                    {
+                        Toggle(
+                            "Check for updates when OpenCAD2D starts",
+                            () => s.CheckForUpdates,
+                            v => s.CheckForUpdates = v
+                        ),
+                        Buttons("Check Now", Button("Check Now", CheckNowCommand))
+                            .WithNote(() => _model.LastUpdateCheckText),
                     }
                 ),
             };

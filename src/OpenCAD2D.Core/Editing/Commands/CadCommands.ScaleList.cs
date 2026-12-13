@@ -428,6 +428,36 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The Edit Drawing Scales dialog of a drawing shown through <paramref name="show"/> with no command run, as Options' Default
+        /// Scale List... shows it: OK writes the list as the dialog left it, one undo step (<see cref="WriteScaleList"/>), as
+        /// SCALELISTEDIT does.
+        /// </summary>
+        /// <param name="document">The drawing.</param>
+        /// <param name="show">How the dialog is shown over the request it is given.</param>
+        /// <returns>The edit's result, null where the dialog was cancelled or left the list as it was.</returns>
+        internal static CadEditResult EditScaleList(CadDocument document, Func<CadScaleListRequest, bool> show)
+        {
+            var request = new CadScaleListRequest(
+                document,
+                ScaleRows(document.Database),
+                DefaultScales(document.Database)
+            );
+
+            if (
+                !show(request)
+                || request.Action != CadDialogAction.Ok
+                || !ScaleListChanged(document.Database, request.Scales)
+            )
+            {
+                return null;
+            }
+
+            return document.ApplyEdit("SCALELISTEDIT", ScaleListRecord("Edit Drawing Scales"), s =>
+                WriteScaleList(s.Database, request.Scales)
+            );
+        }
+
         /// <summary>The drawing's scales as the dialog lists them, each with whether the drawing keeps it and whether an object points at it.</summary>
         internal static List<CadScaleListRow> ScaleRows(DxfDatabase database)
         {

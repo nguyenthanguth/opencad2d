@@ -4,6 +4,8 @@ name: Publish installer
 # published, as publish-python.yml does for the wheel; run by hand, it keeps the setup as a workflow artifact and
 # attaches it to the release named in `tag`, if any. The version is OpenCAD2DVersion of Directory.Build.props. The setup
 # is unsigned.
+# The site of the guides is built before the setup (the steps of docs.yml) and compiled into it as the help folder of the
+# app, so that Help opens a local copy where the online documentation cannot be reached.
 # The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
 # branch other than main (unless allow_branch is set).
 
@@ -58,6 +60,28 @@ jobs:
           if ! command -v iscc > /dev/null 2>&1 && [ ! -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ]; then
             choco install innosetup --version=6.7.1 -y
           fi
+
+      - name: Install DocFX
+        # The setup carries the guides for Help to open where the online ones cannot be reached: the site is built here as
+        # docs.yml builds it, steps for steps, into artifacts/help, which OpenCAD2D.iss puts in the help folder of the app.
+        shell: pwsh
+        run: dotnet tool install -g docfx --version 2.80.1
+
+      - name: Build the libraries and the stub generator, and write the stubs
+        shell: pwsh
+        run: |
+          dotnet build src/OpenCAD2D.Core/OpenCAD2D.Core.csproj -c Release -warnaserror
+          dotnet build src/OpenCAD2D.Rendering/OpenCAD2D.Rendering.csproj -c Release -warnaserror
+          dotnet build tools/OpenCAD2D.PyStubs/OpenCAD2D.PyStubs.csproj -c Release -warnaserror
+          bash tools/python/make-stubs.sh
+
+      - name: Build the documentation site for the setup
+        shell: pwsh
+        run: |
+          docfx metadata docfx.json --warningsAsErrors
+          python -I tools/python/make-api-pages.py --stubs src/python/OpenCAD2D-stubs --namespace OpenCAD2D --api docfx/api --out docfx/python-api
+          docfx build docfx.json --warningsAsErrors --output artifacts/help
+          Get-ChildItem artifacts/help -Recurse -Filter *.map | Remove-Item -Force
 
       - name: Publish the app and build the setup
         shell: pwsh

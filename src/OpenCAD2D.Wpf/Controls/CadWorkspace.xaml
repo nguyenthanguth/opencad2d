@@ -5617,6 +5617,7 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <!-- The application menu button: the OpenCAD2D mark (the small one, without the letters AD, as the icon frames below 24 px), the application menu dropped under it (design AppMenu). Hovered, pressed or with the menu open, a ring of 2 px #6CB6FF around it. -->
@@ -5873,8 +5874,107 @@ Annotation Scaling, Leaders and Dimensions collapse; Text and Centerlines never 
                     </Popup>
                 </DockPanel>
             </Border>
-            <ContentPresenter
+
+            <!-- Help, as AutoCAD 2021 keeps it on the title bar: the ? runs HELP (F1), the arrow beside it drops the menu with Help and Check for Updates (CHECKUPDATES). -->
+            <StackPanel
                 Grid.Column="3"
+                Orientation="Horizontal"
+                VerticalAlignment="Center"
+                Margin="0,0,6,0"
+                shell:WindowChrome.IsHitTestVisibleInChrome="True"
+            >
+                <Button
+                    x:Name="HelpButton"
+                    Style="{StaticResource GhFlatButton}"
+                    Height="24"
+                    Padding="6,0,3,0"
+                    Command="{Binding StartCommandCommand}"
+                    CommandParameter="HELP"
+                    Focusable="False"
+                    ToolTip="Help (F1)"
+                    AutomationProperties.Name="Help"
+                >
+                    <local:IconView
+                        Size="16"
+                        StrokeThickness="1.8"
+                        Data="M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0M9.5 9.5a2.5 2.5 0 0 1 5 0c0 1.7-2.5 2-2.5 3.8M12 17h.01"
+                    />
+                </Button>
+                <Button
+                    x:Name="HelpMenuButton"
+                    Style="{StaticResource GhFlatButton}"
+                    Height="24"
+                    Padding="3,0,6,0"
+                    Click="OnHelpMenuButton"
+                    Focusable="False"
+                    ToolTip="Help menu"
+                    AutomationProperties.Name="Help menu"
+                >
+                    <local:IconView Size="10" StrokeThickness="2.4" Data="M7 10l5 5 5-5" />
+                </Button>
+                <Popup
+                    x:Name="HelpMenuPopup"
+                    PlacementTarget="{Binding ElementName=HelpMenuButton}"
+                    Placement="Bottom"
+                    HorizontalOffset="-216"
+                    VerticalOffset="2"
+                    StaysOpen="False"
+                    AllowsTransparency="True"
+                    Focusable="False"
+                >
+                    <Border
+                        Width="240"
+                        Margin="0,0,10,10"
+                        Padding="0,4"
+                        Background="{StaticResource GhPanel}"
+                        BorderBrush="{StaticResource GhBorder}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        AutomationProperties.Name="Help"
+                    >
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="20" ShadowDepth="6" Opacity="0.6" Color="Black" />
+                        </Border.Effect>
+                        <StackPanel>
+                            <Button
+                                Style="{StaticResource GhFlatButton}"
+                                Padding="12,6"
+                                HorizontalContentAlignment="Stretch"
+                                Command="{Binding StartCommandCommand}"
+                                CommandParameter="HELP"
+                                Click="OnHelpMenuItem"
+                                FontSize="12"
+                                FontWeight="Normal"
+                                Focusable="False"
+                            >
+                                <DockPanel>
+                                    <TextBlock
+                                        DockPanel.Dock="Right"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        Text="F1"
+                                    />
+                                    <TextBlock Text="Help" />
+                                </DockPanel>
+                            </Button>
+                            <Border Margin="10,4" BorderBrush="{StaticResource GhBorder}" BorderThickness="0,1,0,0" />
+                            <Button
+                                Style="{StaticResource GhFlatButton}"
+                                Padding="12,6"
+                                HorizontalContentAlignment="Stretch"
+                                Command="{Binding CheckForUpdatesCommand}"
+                                Click="OnHelpMenuItem"
+                                FontSize="12"
+                                FontWeight="Normal"
+                                Focusable="False"
+                            >
+                                <TextBlock Text="Check for Updates..." />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </StackPanel>
+            <ContentPresenter
+                Grid.Column="4"
                 Content="{Binding TitleBarContent, RelativeSource={RelativeSource AncestorType=UserControl}}"
             />
         </Grid>
@@ -10890,6 +10990,77 @@ widths are those of the content: no panel has a floor of its own.
                                 />
                             </Border>
                         </Popup>
+                        <!-- The notice of a newer release, found by the check at start: bottom right of the drawing area, 12 px from its right edge and 10 px above the command line (above the status bar where the command line is hidden). It takes no focus, so the command line keeps the keyboard. -->
+                        <Border
+                            Grid.Row="0"
+                            Grid.RowSpan="2"
+                            Width="300"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Bottom"
+                            Margin="0,0,12,10"
+                            Padding="12,10,8,10"
+                            Background="{StaticResource GhPanel}"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="4"
+                            Focusable="False"
+                            Visibility="{Binding HasUpdateNotice, Converter={StaticResource Shown}}"
+                        >
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="6" Opacity="0.5" Color="Black" />
+                            </Border.Effect>
+                            <DockPanel>
+                                <Button
+                                    DockPanel.Dock="Right"
+                                    Style="{StaticResource GhFlatButton}"
+                                    Width="22"
+                                    Height="22"
+                                    VerticalAlignment="Top"
+                                    Command="{Binding UpdateNotice.CloseCommand}"
+                                    Focusable="False"
+                                    ToolTip="Close"
+                                    AutomationProperties.Name="Close"
+                                >
+                                    <local:IconView
+                                        Size="12"
+                                        StrokeThickness="2"
+                                        Stroke="{StaticResource GhTextMuted}"
+                                        Data="M6 6l12 12M18 6 6 18"
+                                    />
+                                </Button>
+                                <local:IconView
+                                    DockPanel.Dock="Left"
+                                    Size="20"
+                                    StrokeThickness="1.8"
+                                    Stroke="{StaticResource GhAccent}"
+                                    Data="M12 3v12M7 10l5 5 5-5M4 20h16"
+                                    VerticalAlignment="Top"
+                                    Margin="0,0,10,0"
+                                />
+                                <StackPanel>
+                                    <TextBlock
+                                        FontWeight="SemiBold"
+                                        TextWrapping="Wrap"
+                                        Text="{Binding UpdateNotice.Headline}"
+                                    />
+                                    <TextBlock
+                                        Margin="0,6,0,0"
+                                        Foreground="{StaticResource GhTextMuted}"
+                                        Text="{Binding UpdateNotice.Detail}"
+                                    />
+                                    <Button
+                                        Margin="0,6,0,0"
+                                        HorizontalAlignment="Left"
+                                        Style="{StaticResource GhDialogButton}"
+                                        Padding="14,5"
+                                        MinWidth="75"
+                                        Content="Details"
+                                        Command="{Binding UpdateNotice.DetailsCommand}"
+                                        Focusable="False"
+                                    />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
                     </Grid>
                 </Grid>
             </DockPanel>

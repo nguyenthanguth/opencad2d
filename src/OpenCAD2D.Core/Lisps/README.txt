@@ -27,7 +27,7 @@ Search order for load, findfile and load_dialog with a name that is not a full p
 holds for a name with a relative folder, as in "Sub/x" or "./x.lsp", too):
 
   1. The current folder and the drawing's folder, only with LEGACYCODESEARCH 1.
-  2. The folders set in Global settings > Folder preference (Support file search folders),
+  2. The folders set in Options > Files > Support File Search Path,
      in the order listed.
   3. This folder, next to OpenCAD2D.Core.dll.
 

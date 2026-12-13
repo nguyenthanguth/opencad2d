@@ -1123,6 +1123,7 @@ namespace OpenCAD2D.Wpf
                 _model.ShowDimInspect = dialog => DimInspectWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowUcsManager = dialog => UcsManagerWindow.Show(Window.GetWindow(this), dialog);
                 _model.OpenLink = OpenWithSystem;
+                _model.Beep = System.Media.SystemSounds.Beep.Play;
                 _model.AskRedefineBlock = name => CadQuestionWindow.AskRedefineBlock(Window.GetWindow(this), name);
                 _model.ShowBlockEdit = dialog => BlockEditWindow.Show(Window.GetWindow(this), dialog);
                 _model.AskSaveBlockChanges = name => BlockCloseWindow.Ask(Window.GetWindow(this), name);
@@ -1133,6 +1134,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowSelectSimilarSettings = dialog =>
                     SelectSimilarSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowTextWindow = dialog => TextWindow.ShowText(Window.GetWindow(this), dialog);
+                _model.ShowCheckForUpdates = dialog =>
+                    CheckForUpdatesWindow.ShowUpdates(Window.GetWindow(this), dialog);
                 _model.ShowOverkill = dialog => OverkillWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowConstraintSettings = dialog => ConstraintSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowParameters = (palette, show) =>
@@ -1918,6 +1921,16 @@ namespace OpenCAD2D.Wpf
             CanvasView.GripMultifunctional = settings.GripMultifunctional;
             CanvasView.AperturePixels = settings.AperturePixels;
             CanvasView.SelectByDragging = settings.SelectByDragging;
+            // PICKDRAG 0 is a box clicked at its two corners: a press and drag draws no lasso. So is PICKAUTO's 4 off.
+            CanvasView.LassoSelection =
+                settings.SavedWhole("PICKDRAG", 2) != 0 && (settings.SavedWhole("PICKAUTO", 5) & 4) != 0;
+            CanvasView.ImpliedWindow = (settings.SavedWhole("PICKAUTO", 5) & 1) != 0;
+            CanvasView.DragOnObject = (settings.SavedWhole("PICKAUTO", 5) & 2) != 0;
+            CanvasView.DoubleClickEdit = settings.SavedWhole("DBLCLKEDIT", 1) != 0;
+            CanvasView.ShortcutMenuDuration = settings.ShortcutMenuDuration;
+            CanvasView.ApertureBox = settings.SavedWhole("APBOX", 0) != 0;
+            CanvasView.MarkerSize = Math.Max(1, Math.Min(20, settings.SavedWhole("AUTOSNAPSIZE", 5)));
+            CanvasView.TrackPath = settings.SavedWhole("TRACKPATH", 0);
             CanvasView.SelectionPreview = settings.SelectionPreview;
             CanvasView.Options.VisibleLineColor = settings.VisibleLines;
             CadDocument activeDocument = _model.Document;
@@ -2432,6 +2445,20 @@ namespace OpenCAD2D.Wpf
         }
 
         private void OnAppMenuChosen(object sender, EventArgs e) => AppMenuPopup.IsOpen = false;
+
+        // The arrow beside Help on the title bar drops its menu; an item closes it.
+        private void OnHelpMenuButton(object sender, RoutedEventArgs e) => HelpMenuPopup.IsOpen = !HelpMenuPopup.IsOpen;
+
+        private void OnHelpMenuItem(object sender, RoutedEventArgs e) => HelpMenuPopup.IsOpen = false;
+
+        /// <summary>Takes the content of the Help menu out of its popup, to be drawn alone by a screenshot.</summary>
+        /// <returns>The menu.</returns>
+        internal FrameworkElement TakeHelpMenu()
+        {
+            var menu = (FrameworkElement)HelpMenuPopup.Child;
+            HelpMenuPopup.Child = null;
+            return menu;
+        }
 
         private void OnAppMenuExit(object sender, EventArgs e) => CloseWindowOnceSaved();
 

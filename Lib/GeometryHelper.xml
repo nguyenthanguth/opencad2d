@@ -40018,6 +40018,11 @@
             One body per piece of material, in no particular order; the body itself, alone, when it is all one
             piece.
             </returns>
+            <remarks>
+            The faces are read wound outwards (<see cref="M:GeometryHelper.Geometry.GeoSolid3.TurnOutwards"/>), as the booleans read them: a shell
+            wound inwards is taken for the wall of a cavity. A box 10 across with a cavity 4 across, mirrored in a plane so
+            that every face is turned over, gave two bodies: the cavity, of a volume of +64, and the box, of -1000.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Shells3.CollectSegments(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Tolerance,System.Int64@,System.Boolean)">
             <summary>
@@ -50096,6 +50101,13 @@
         </member>
         <member name="P:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Remaining">
             <summary>The number of unread groups remaining.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Words(System.Int32,System.String)">
+            <summary>
+            The value of the code, a text that is shown, with the caret form of a control character read as the character as a
+            DWG holds it; <paramref name="otherwise"/> where the next group is not of the code. A name or a handle is taken by
+            <see cref="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Text(System.Int32,System.String)"/>, as it stands.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Count(System.Int32)">
             <summary>Reads a non-negative count under <paramref name="code"/>, clamped to the unread groups remaining.</summary>
@@ -70787,9 +70799,12 @@
         <member name="P:GeometryHelper.Dxf.DxfFile.CodePage">
             <summary>
             Gets the code page the text of the file is read in: <c>UTF-8</c> for a file of R2007 or later, one with the mark of
-            UTF-8, and one before R2007 whose bytes are UTF-8; else the page the header names (<c>$DWGCODEPAGE</c>) as
-            <c>ANSI_</c> and its number, <c>ANSI_1252</c> where it names none; <c>ISO-8859-1</c> where the runtime has not the
-            page it names, and a warning says so. A file all ASCII reads the same in any: its page is the one its letters
+            UTF-8, and one before R2007 of Windows-1252 or of no page whose bytes are UTF-8 beyond a chance (a
+            letter of three or four bytes, or of two bytes but not alone of the lead D7 or D8, the Ø and × of Windows-1252, as
+            the ü of Grün, the ư of Thư and the Φ of Φ12 are); else the page the header names (<c>$DWGCODEPAGE</c>) as <c>ANSI_</c> and its number,
+            <c>ANSI_1252</c> where it names none, whatever its bytes are as UTF-8: a header that names GBK, Shift-JIS or another
+            page than Windows-1252 is the file's word; <c>ISO-8859-1</c> where the runtime has not the page it names (read as
+            UTF-8 there where its bytes are UTF-8), and a warning says so. A file all ASCII reads the same in any: its page is the one its letters
             beyond ASCII would be read in. The header's own words are in <see cref="P:GeometryHelper.Dxf.DxfFile.Header"/>.
             </summary>
         </member>
@@ -99775,7 +99790,8 @@
             Gets the text of a cell, as AutoCAD's <c>TextString</c>: from R2007 on the text of its value, its pieces (303) and its
             last (302) one after another, before R2007 its groups 3 or 2 and 1, each escape of four digits read as the letter it
             stands for, as AutoCAD 2021 reads it, <c>B\U+0110</c> giving BĐ, and each multibyte code of a letter of two bytes
-            (<c>\M+</c>) that letter; empty for a cell of no text, as a block cell.
+            (<c>\M+</c>) that letter, and each caret form of a control character as the character, as a TEXT's (<c>^I</c> a tab,
+            <c>^ </c> a caret); empty for a cell of no text, as a block cell.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
@@ -100073,7 +100089,8 @@
             B-12, 1.5 or the empty text of the title's hidden cell given an empty text are of no value. A pointer to a
             field (344) is taken out, the text being the cell's own now, and the field erased with its children where the table
             owns it and nothing else of the file points at it, a copy of the table among them. The words the cell has, as they
-            are written or as they read, change nothing. The block AutoCAD drew the table with is not drawn anew.
+            are written or as they read, change nothing. A caret and a control character are written in their caret form, as
+            AutoCAD writes them: <c>x^2 a</c> and a tab as <c>x^ 2 a^I</c>. The block AutoCAD drew the table with is not drawn anew.
             </summary>
             <param name="row">The row, from nought.</param>
             <param name="col">The column, from nought.</param>
@@ -100372,6 +100389,13 @@
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Text">
             <summary>The cell's text: the 303s and 302 of its value from R2007 on, else its 3s or 2s and 1 one after another.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Words">
+            <summary>
+            The cell's text as AutoCAD holds it, the letters of its characters: the caret forms of control characters and the
+            escapes of four digits read, as <see cref="M:GeometryHelper.Dxf.DxfTable.TextString(System.Int32,System.Int32)"/> gives it, and as the checksum of a cell is
+            worked out of it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.Holds(System.String)">
             <summary>Whether the cell's text is the one given, as the file writes it or as it reads, its escapes as letters.</summary>
         </member>
@@ -100470,7 +100494,8 @@
             of the other for that; 3 and 1 for a cell before R2007, 2 and 1 for the data of a value, 303 and 302 for its text.
             An escape (<c>\U+0110</c>) or a multibyte code (<c>\M+182A0</c>) counts as the one letter it stands for and is
             never cut, as AutoCAD cuts the letters before it writes their escapes and reads the escapes of each piece of a cell
-            alone: 250 escapes given are one 1 of 1 750 characters, as AutoCAD writes 250 letters its code page lacks.
+            alone: 250 escapes given are one 1 of 1 750 characters, as AutoCAD writes 250 letters its code page lacks. A caret is not cut
+            from the character it goes with (<c>^ </c>, <c>^I</c>): a piece ends one letter short of it.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfTable.CellView.LetterLength(System.String,System.Int32)">
@@ -106188,10 +106213,12 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.Of(System.Byte[],System.Int32,System.Collections.Generic.List{System.String})">
             <summary>
-            The decoding of a file, the same on either runtime: UTF-8 where it has the mark or is of R2007 or later; else
-            UTF-8 where its bytes are UTF-8, which a text in a code page with a letter beyond ASCII in it almost never is,
-            said in a warning; else the code page of its header, Windows-1252 by a table of its own, since .NET 10 does not
-            have it, and any other where the runtime has it, Latin-1 where it does not, said in a warning.
+            The decoding of a file, the same on either runtime: UTF-8 where it has the mark or is of R2007 or later; else the
+            code page of its header where that names one other than Windows-1252 and the runtime has it, a Chinese, Japanese or
+            Korean file whose two-byte letters read as UTF-8 by chance (the 全 and 图 of GBK, C8 AB and CD BC) still read in its
+            page; else, of Windows-1252 or no page named, UTF-8 where its bytes are UTF-8 (see
+            <see cref="M:GeometryHelper.Dxf.DxfReader.TextDecoding.ReadsAsUtf8(System.Byte[],System.Int32,System.Int32,System.Int32)"/>), said in a warning, else Windows-1252 by a table of its own, since
+            .NET 10 does not have it. A page the runtime has not gives UTF-8 where the bytes are UTF-8, else Latin-1, said in a warning.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.GetString(System.Byte[],System.Int32,System.Int32)">
@@ -106202,6 +106229,17 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.WritesAscii(System.Text.Encoding)">
             <summary>Whether a code page reads each byte of ASCII, 0x00 to 0x7F, alone, as that letter.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.TextDecoding.ReadsAsUtf8(System.Byte[],System.Int32,System.Int32,System.Int32)">
+            <summary>
+            Whether a file before R2007 that names the code page <paramref name="number"/> (1252 where it names none) is read as
+            UTF-8: its bytes beyond ASCII are UTF-8 and the page is Windows-1252, since any other page is the file's word and
+            two letters of GBK, Shift-JIS or Big5 are UTF-8 by chance. Of Windows-1252 the bytes have to be UTF-8 beyond a
+            chance too: a letter of three or four bytes, or a letter of two bytes of any lead but D7 and D8 (the ü of Grün,
+            C3 BC; the ư of Thư, C6 B0; the Φ of Φ12, CE A6), or two letters of two bytes one after the other. A lone letter
+            of two bytes of the lead D7 or D8, the Arabic ر as D8 B1, is as likely the Ø± or the × of Windows-1252 and is read
+            as that.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Windows1252(System.String)">
             <summary>The text of Windows-1252 bytes, from their Latin-1 reading, in which every other byte is already its letter.</summary>
@@ -110212,7 +110250,7 @@
             Moves the box by a vector.
             </summary>
             <param name="vector">How far to move it, and which way.</param>
-            <returns>The box in its new place.</returns>
+            <returns>The box in its new place; an empty box, which has no place, stays empty.</returns>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoAabb3.TransformBy(GeometryHelper.Geometry.GeoTransform3)">
             <summary>

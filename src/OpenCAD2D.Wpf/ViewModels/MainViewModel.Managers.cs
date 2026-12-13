@@ -146,5 +146,29 @@ namespace OpenCAD2D.Wpf
                     break;
             }
         }
+
+        /// <summary>
+        /// Edit Drawing Scales through <paramref name="show"/>, over the drawing shown, with no command run or fed: what the window
+        /// shows over Options, as AutoCAD's Options button does. On OK the list is written as one undo step, as SCALELISTEDIT does.
+        /// </summary>
+        /// <param name="show">How the dialog is shown: true where it answered the request.</param>
+        internal void EditScaleList(Func<ScaleListEditViewModel, bool> show)
+        {
+            CadDocument document = _current?.Document;
+
+            if (document == null || show == null)
+            {
+                return;
+            }
+
+            CadEditResult result = CadCommands.EditScaleList(document, request =>
+                show(new ScaleListEditViewModel(request))
+            );
+
+            if (result != null && !result.Succeeded)
+            {
+                Say(result.Message);
+            }
+        }
     }
 }

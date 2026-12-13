@@ -366,6 +366,17 @@ namespace OpenCAD2D.Wpf
             return all;
         }
 
+        /// <summary>
+        /// Whether an edit of a row's layer has something to do: the layer of the row differs from the value chosen, or the row is
+        /// among several chosen and one of the others does, as <see cref="Each"/> makes the change of every layer chosen. A row
+        /// already holding the value chosen, in a selection whose other layers do not, still has the others to change.
+        /// </summary>
+        /// <param name="row">The row clicked or edited.</param>
+        /// <param name="differs">Whether a row's layer differs from the value chosen.</param>
+        /// <returns>True when a layer is to change.</returns>
+        internal bool HasChange(LayerRowViewModel row, Func<LayerRowViewModel, bool> differs) =>
+            differs(row) || (row.IsChosen && Rows.Any(r => r.IsChosen && differs(r)));
+
         /// <summary>Gets the command of Rename Layer and F2: the name cell of the chosen layer opened, greyed for layer 0 and a layer of an xref.</summary>
         public ICommand RenameCommand { get; }
 
@@ -670,7 +681,7 @@ namespace OpenCAD2D.Wpf
 
             var dialog = new SelectColorViewModel(row.Color, false);
 
-            if (PickColor != null && PickColor(dialog) && !dialog.Color.Equals(row.Color))
+            if (PickColor != null && PickColor(dialog) && HasChange(row, r => !dialog.Color.Equals(r.Color)))
             {
                 Each(row, name => CadLayerEditor.SetColor(Document, name, dialog.Color));
             }
@@ -689,7 +700,7 @@ namespace OpenCAD2D.Wpf
             if (
                 PickLinetype != null
                 && PickLinetype(dialog)
-                && !string.Equals(dialog.Linetype, row.Linetype, StringComparison.OrdinalIgnoreCase)
+                && HasChange(row, r => !string.Equals(dialog.Linetype, r.Linetype, StringComparison.OrdinalIgnoreCase))
             )
             {
                 Each(row, name => CadLayerEditor.SetLinetype(Document, name, dialog.Linetype));
@@ -883,7 +894,7 @@ namespace OpenCAD2D.Wpf
             get => _layer.IsOn;
             set =>
                 Change(
-                    value != _layer.IsOn
+                    _owner.HasChange(this, r => value != r._layer.IsOn)
                         && _owner.Each(this, name => CadLayerEditor.SetOn(_owner.Document, name, value)),
                     nameof(IsOn)
                 );
@@ -895,7 +906,7 @@ namespace OpenCAD2D.Wpf
             get => _layer.IsFrozen;
             set =>
                 Change(
-                    value != _layer.IsFrozen
+                    _owner.HasChange(this, r => value != r._layer.IsFrozen)
                         && _owner.Each(this, name => CadLayerEditor.SetFrozen(_owner.Document, name, value)),
                     nameof(IsFrozen)
                 );
@@ -907,7 +918,7 @@ namespace OpenCAD2D.Wpf
             get => _layer.IsLocked;
             set =>
                 Change(
-                    value != _layer.IsLocked
+                    _owner.HasChange(this, r => value != r._layer.IsLocked)
                         && _owner.Each(this, name => CadLayerEditor.SetLocked(_owner.Document, name, value)),
                     nameof(IsLocked)
                 );
@@ -959,7 +970,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Change(
-                    (index != _colorIndex || Color.IsByColor)
+                    _owner.HasChange(this, r => index != r._colorIndex || r.Color.IsByColor)
                         && _owner.Each(this, name => CadLayerEditor.SetColor(_owner.Document, name, index)),
                     nameof(ColorName)
                 );
@@ -992,9 +1003,10 @@ namespace OpenCAD2D.Wpf
             set
             {
                 string wanted = (value ?? string.Empty).Trim();
-                bool same = string.Equals(wanted, _layer.Linetype, StringComparison.OrdinalIgnoreCase);
                 Change(
-                    !same && _owner.Each(this, name => CadLayerEditor.SetLinetype(_owner.Document, name, wanted)),
+                    _owner.HasChange(this, r =>
+                        !string.Equals(wanted, r._layer.Linetype, StringComparison.OrdinalIgnoreCase)
+                    ) && _owner.Each(this, name => CadLayerEditor.SetLinetype(_owner.Document, name, wanted)),
                     nameof(Linetype)
                 );
             }
@@ -1032,7 +1044,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 Change(
-                    weight != _weight
+                    _owner.HasChange(this, r => weight != r._weight)
                         && _owner.Each(this, name => CadLayerEditor.SetLineWeight(_owner.Document, name, weight)),
                     nameof(Weight)
                 );

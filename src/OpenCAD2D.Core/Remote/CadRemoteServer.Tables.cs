@@ -147,7 +147,7 @@ namespace OpenCAD2D
                 !string.IsNullOrEmpty(name) && document.Database.LayerTable.Has(name)
                     ? document.Database.LayerTable[name]
                     : null;
-            DxfColor color = ParseLayerColor(look);
+            DxfColor color = ParseLayerColor(look, existing?.Color);
             DxfLineWeight lineWeight = ParseLayerLineWeight(
                 look,
                 existing != null ? existing.LineWeight : DxfLineWeight.ByLineWeightDefault
@@ -157,9 +157,9 @@ namespace OpenCAD2D
                 add: false,
                 name,
                 color,
-                look?.GetString("linetype"),
+                look?.GetString("linetype") ?? existing?.LinetypeName,
                 lineWeight,
-                look != null && look.GetBool("frozen"),
+                look != null && look.GetBool("frozen", existing != null && existing.IsFrozen),
                 linetypesAdded
             );
 
@@ -177,9 +177,18 @@ namespace OpenCAD2D
             return new Step { Kind = StepKind.ModifyLayer, Layer = look };
         }
 
-        /// <summary>Parses and bounds-checks the JSON colour fields of a layer request before handing them to <see cref="CadTableRecords.CheckLayer"/>.</summary>
-        private static DxfColor ParseLayerColor(JsonObject look)
+        /// <summary>
+        /// Parses and bounds-checks the JSON colour fields of a layer request before handing them to <see cref="CadTableRecords.CheckLayer"/>.
+        /// A request that names neither colour field gives <paramref name="fallback"/> where there is one (the layer's own
+        /// colour on a modify), colour 7 where there is not.
+        /// </summary>
+        private static DxfColor ParseLayerColor(JsonObject look, DxfColor fallback = null)
         {
+            if (fallback != null && look?.Get("trueColor") == null && look?.Get("colorIndex") == null)
+            {
+                return fallback;
+            }
+
             object rawTrueColor = look?.Get("trueColor");
 
             if (rawTrueColor != null)
@@ -225,19 +234,23 @@ namespace OpenCAD2D
         private static void WriteLayer(CadDocument document, CadEditScope scope, Step step)
         {
             JsonObject look = step.Layer;
+
+            // A modify leaves what the request omits as the layer has it; an add gives an omitted property its default.
+            DxfLayerTableRecord existing =
+                step.Kind == StepKind.ModifyLayer ? document.Database.LayerTable[look.GetString("name").Trim()] : null;
             CadTableRecords.WriteLayer(
                 document,
                 scope,
                 step.Kind == StepKind.AddLayer,
                 look.GetString("name"),
-                ParseLayerColor(look),
-                look.GetString("linetype") ?? "Continuous",
-                ParseLayerLineWeight(look, DxfLineWeight.ByLineWeightDefault),
-                look.GetBool("on", true),
-                look.GetBool("frozen"),
-                look.GetBool("locked"),
-                look.GetBool("plottable", true),
-                look.GetString("description") ?? string.Empty
+                ParseLayerColor(look, existing?.Color),
+                look.GetString("linetype") ?? existing?.LinetypeName ?? "Continuous",
+                ParseLayerLineWeight(look, existing?.LineWeight ?? DxfLineWeight.ByLineWeightDefault),
+                look.GetBool("on", existing == null || !existing.IsOff),
+                look.GetBool("frozen", existing != null && existing.IsFrozen),
+                look.GetBool("locked", existing != null && existing.IsLocked),
+                look.GetBool("plottable", existing == null || existing.IsPlottable),
+                look.GetString("description") ?? existing?.Description ?? string.Empty
             );
         }
     }

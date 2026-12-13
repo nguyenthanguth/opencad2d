@@ -675,7 +675,7 @@ namespace OpenCAD2D.Wpf
                     item.Handle == null
                     || item.IsNotPlotted
                     || item.Bounds.IsEmpty
-                    || viewport.FrozenLayers.Contains(item.Layer ?? string.Empty)
+                    || item.IsHiddenBy(viewport.FrozenLayers)
                 )
                 {
                     continue;

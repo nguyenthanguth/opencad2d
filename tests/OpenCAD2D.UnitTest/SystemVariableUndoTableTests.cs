@@ -58,6 +58,12 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "LAYOUTCREATEVIEWPORT", "0", 0, true };
             yield return new object[] { "PAPERUPDATE", "1", 1, true };
             yield return new object[] { "XDWGFADECTL", "40", 40, true };
+            yield return new object[] { "DBLCLKEDIT", "0", 0, true };
+            yield return new object[] { "HYPERLINKOPTIONS", "0", 0, true };
+            yield return new object[] { "APBOX", "1", 1, true };
+            yield return new object[] { "AUTOSNAPSIZE", "8", 8, true };
+            yield return new object[] { "TRACKPATH", "1", 1, true };
+            yield return new object[] { "PROPOBJLIMIT", "500", 500, true };
             yield return new object[] { "OSOPTIONS", "0", 0, true };
             yield return new object[] { "HPDLGMODE", "0", 0, true };
             yield return new object[] { "HPBOUND", "0", 0, true };

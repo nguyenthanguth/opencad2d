@@ -1,0 +1,218 @@
+<Window
+    x:Class="OpenCAD2D.Wpf.HiddenMessagesWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="clr-namespace:OpenCAD2D.Wpf"
+    Title="Hidden Message Settings"
+    Width="520"
+    Height="520"
+    WindowStyle="None"
+    ResizeMode="NoResize"
+    ShowInTaskbar="False"
+    WindowStartupLocation="CenterOwner"
+    Background="#262B33"
+>
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/OptionsDialog.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- A line of the tree: its check box (ticked while the message is asked; a group is ticked by its messages), its words, and the answer kept for a message that is hidden. -->
+            <HierarchicalDataTemplate DataType="{x:Type local:HiddenMessageNode}" ItemsSource="{Binding ShownChildren}">
+                <StackPanel Orientation="Horizontal" Background="Transparent">
+                    <CheckBox
+                        Style="{StaticResource GhCheckBox}"
+                        IsThreeState="{Binding IsGroup, Mode=OneWay}"
+                        IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                        AutomationProperties.Name="{Binding Title}"
+                        Margin="0,0,6,0"
+                    />
+                    <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                    <TextBlock
+                        Text="{Binding Detail}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                    />
+                </StackPanel>
+            </HierarchicalDataTemplate>
+        </ResourceDictionary>
+    </Window.Resources>
+
+    <!-- Hidden Message Settings, as AutoCAD 2021's: the messages that can be hidden, ticked while asked, and a preview of the one chosen. -->
+    <Border
+        x:Name="Root"
+        Background="{StaticResource GhPanel}"
+        BorderBrush="{StaticResource GhBorder}"
+        BorderThickness="1"
+        CornerRadius="6"
+        TextElement.FontFamily="{StaticResource GhFont}"
+        TextElement.FontSize="12"
+        TextElement.Foreground="{StaticResource GhText}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
+    >
+        <DockPanel>
+            <Border
+                DockPanel.Dock="Top"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="6,6,0,0"
+                MouseLeftButtonDown="OnHeaderDown"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource GhTitleCloseButton}"
+                        Click="OnCancel"
+                        ToolTip="Close"
+                    />
+                    <TextBlock
+                        Text="Hidden Message Settings"
+                        FontSize="13"
+                        FontWeight="SemiBold"
+                        VerticalAlignment="Center"
+                    />
+                </DockPanel>
+            </Border>
+
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                Padding="16,10"
+                CornerRadius="0,0,6,6"
+            >
+                <DockPanel>
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Secondary}"
+                        Content="Help"
+                        Padding="14,5"
+                        MinWidth="75"
+                        Click="OnHelp"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Secondary}"
+                        Content="Cancel"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsCancel="True"
+                        Click="OnCancel"
+                    />
+                    <Button
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource Primary}"
+                        Content="OK"
+                        Padding="14,5"
+                        MinWidth="75"
+                        IsDefault="True"
+                        Click="OnOk"
+                    />
+                    <TextBlock />
+                </DockPanel>
+            </Border>
+
+            <StackPanel Margin="16,12">
+                <Border Background="{StaticResource GhInput}" CornerRadius="2" Padding="8,4">
+                    <Grid>
+                        <TextBox
+                            Style="{StaticResource GhTextBox}"
+                            Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="Search"
+                        />
+                        <TextBlock
+                            Text="Search"
+                            Foreground="{StaticResource GhTextMuted}"
+                            IsHitTestVisible="False"
+                            VerticalAlignment="Center"
+                        >
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Search}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </Border>
+                <TextBlock Text="Check messages to show:" Margin="0,12,0,6" />
+                <Border
+                    Height="164"
+                    Background="{StaticResource GhInput}"
+                    BorderBrush="{StaticResource GhBorder}"
+                    BorderThickness="1"
+                    CornerRadius="3"
+                >
+                    <Grid>
+                        <TreeView
+                            x:Name="Tree"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Padding="6"
+                            ItemsSource="{Binding Groups}"
+                            AutomationProperties.Name="Messages"
+                        >
+                            <TreeView.ItemContainerStyle>
+                                <Style TargetType="TreeViewItem" BasedOn="{StaticResource OptionsTreeItem}" />
+                            </TreeView.ItemContainerStyle>
+                        </TreeView>
+                        <TextBlock
+                            Text="No message matches the search."
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="12"
+                            Visibility="{Binding HasNoMatch, Converter={StaticResource Shown}}"
+                        />
+                    </Grid>
+                </Border>
+
+                <GroupBox Style="{StaticResource StyleGroupBox}" Header="Message preview" Margin="0,12,0,0">
+                    <StackPanel DataContext="{Binding Chosen}">
+                        <TextBlock Text="{Binding PreviewTitle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding PreviewInstruction}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock
+                            Text="{Binding PreviewDetail}"
+                            TextWrapping="Wrap"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,4,0,0"
+                        />
+                        <ItemsControl ItemsSource="{Binding PreviewButtons}" Focusable="False" Margin="0,10,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border
+                                        Background="{StaticResource GhInput}"
+                                        BorderBrush="{StaticResource GhBorder}"
+                                        BorderThickness="1"
+                                        CornerRadius="3"
+                                        Padding="14,3"
+                                        Margin="0,0,8,0"
+                                    >
+                                        <TextBlock Text="{Binding}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <CheckBox
+                            Style="{StaticResource GhCheckBox}"
+                            IsEnabled="False"
+                            IsChecked="{Binding PreviewCheckIsOn, Mode=OneWay}"
+                            Content="{Binding PreviewCheck}"
+                            Margin="0,12,0,0"
+                        />
+                    </StackPanel>
+                </GroupBox>
+            </StackPanel>
+        </DockPanel>
+    </Border>
+</Window>

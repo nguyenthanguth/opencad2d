@@ -112,11 +112,7 @@ namespace OpenCAD2D.Wpf
         // ---- The drawing's own variables and the app's, kept as Options' rows give them.
 
         // A whole number the app keeps as a system variable, from the settings being edited; the default where none was saved.
-        private int AppWhole(string name, int fallback) =>
-            _working.SavedVariables.TryGetValue(name, out string text)
-            && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
-                ? value
-                : fallback;
+        private int AppWhole(string name, int fallback) => _working.SavedWhole(name, fallback);
 
         private void SetApp(string name, int value) =>
             _working.SavedVariables[name] = value.ToString(CultureInfo.InvariantCulture);
@@ -540,12 +536,6 @@ namespace OpenCAD2D.Wpf
             };
         }
 
-        private IReadOnlyList<GlobalSettingSection> DraftingAutoSnap() =>
-            new[]
-            {
-                Group("AutoSnap Settings", Buttons("AutoSnap colors", Button("Colors...", AutoSnapColorsCommand))),
-            };
-
         /// <summary>Says to every control of the tabs that it may have been enabled or disabled by the value just changed.</summary>
         private void RefreshEnabled()
         {
@@ -582,6 +572,20 @@ namespace OpenCAD2D.Wpf
                 if (pair.Key == ViewresName)
                 {
                     refused = SetViewres(session, pair.Value);
+                }
+                else if (pair.Key == UndoCombineKey || pair.Key == UndoLayerKey)
+                {
+                    // UNDO Control's Combine and Layer, which UNDOCTL shows but cannot set: the drawing's own settings.
+                    if (pair.Key == UndoCombineKey)
+                    {
+                        session.Document.UndoCombine = pair.Value == "1";
+                    }
+                    else
+                    {
+                        session.Document.UndoLayer = pair.Value == "1";
+                    }
+
+                    refused = null;
                 }
                 else
                 {

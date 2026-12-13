@@ -473,7 +473,7 @@ namespace OpenCAD2D
         /// Gets or sets what a right-click on the canvas shows, as AutoCAD's SHORTCUTMENU, kept on this machine as AutoCAD keeps
         /// it in the registry, 0 to 31 as AutoCAD 2021 takes it: 1 the Default menu with nothing selected, 2 the Edit menu with
         /// objects selected, 4 the Command menu whenever a command runs, 8 the Command menu only where the prompt offers
-        /// options, 16 a menu only for a right-click held a quarter of a second or longer, a shorter one Enter. A right-click
+        /// options, 16 a menu only for a right-click held <see cref="ShortcutMenuDuration"/> milliseconds or longer (250 by default), a shorter one Enter. A right-click
         /// no bit gives a menu is Enter. 11 by default, as AutoCAD 2021 starts: Default, Edit, and Command where it has options.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
@@ -585,10 +585,17 @@ namespace OpenCAD2D
         public bool F3TogglesSnaps { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets whether a selection box can also be dragged, pressed at one corner and let go at the other, as AutoCAD's
-        /// PICKDRAG 1: off by default, a box then clicked at one corner and then at the other, as PICKDRAG 0.
+        /// Gets or sets whether a selection box is dragged, pressed at one corner and let go at the other, as AutoCAD's PICKDRAG
+        /// 1. It is the same store as PICKDRAG, which Options' Window selection method also sets: reading it is whether PICKDRAG
+        /// is 1, setting it makes PICKDRAG 1, or 2 (a box clicked at one corner and then at the other, a press and drag on
+        /// nothing a lasso, as AutoCAD's default). A settings file older than PICKDRAG's merge, which kept a flag of its own,
+        /// reads as PICKDRAG 1 where the flag was on and no PICKDRAG was kept.
         /// </summary>
-        public bool SelectByDragging { get; set; }
+        public bool SelectByDragging
+        {
+            get => SavedWhole("PICKDRAG", 2) == 1;
+            set => _systemVariables["PICKDRAG"] = value ? "1" : "2";
+        }
 
         /// <summary>
         /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3, as
@@ -1931,7 +1938,6 @@ namespace OpenCAD2D
             w.Value("gridStyle", _gridStyle);
             w.Value("snapGridLegacy", SnapGridLegacy);
             w.Value("f3TogglesSnaps", F3TogglesSnaps);
-            w.Value("selectByDragging", SelectByDragging);
             w.Value("selectionPreview", _selectionPreview);
             w.Value("dynamicInput", DynamicInput);
             w.Value("dynamicPrompt", DynamicPrompt);
@@ -2091,6 +2097,7 @@ namespace OpenCAD2D
             w.Open("remote");
             w.Value("allowRemoteConnections", AllowRemoteConnections);
             w.Close();
+            WriteUpdates(w);
             WriteSheetSets(w);
             WriteOptions(w);
             w.Open("templates");
@@ -2288,7 +2295,9 @@ namespace OpenCAD2D
                 Number("canvas", "gridStyle", v => _s.GridStyle = Whole(v));
                 Flag("canvas", "snapGridLegacy", v => _s.SnapGridLegacy = v);
                 Flag("canvas", "f3TogglesSnaps", v => _s.F3TogglesSnaps = v);
-                Flag("canvas", "selectByDragging", v => _s.SelectByDragging = v);
+                // The flag of a file older than the merge into PICKDRAG: read once the variables are, below.
+                bool draggedBefore = false;
+                Flag("canvas", "selectByDragging", v => draggedBefore = v);
                 Number("canvas", "selectionPreview", v => _s.SelectionPreview = Whole(v));
                 Flag("canvas", "dynamicInput", v => _s.DynamicInput = v);
                 Flag("canvas", "dynamicPrompt", v => _s.DynamicPrompt = v);
@@ -2335,6 +2344,9 @@ namespace OpenCAD2D
                 Text("saveAndExport", "exportLayout", v => _s.ExportLayout = v);
                 Flag("saveAndExport", "openAfterExport", v => _s.OpenAfterExport = v);
                 Flag("remote", "allowRemoteConnections", v => _s.AllowRemoteConnections = v);
+                Flag("updates", "checkAtStart", v => _s.CheckForUpdates = v);
+                Text("updates", "lastChecked", v => _s.LastUpdateCheck = ReadUpdateCheck(v));
+                Text("updates", "skippedVersion", v => _s.SkippedUpdateVersion = v);
                 Flag("options", "showToolTips", v => _s.ShowToolTips = v);
                 Flag("options", "showShortcutKeysInToolTips", v => _s.ShowShortcutKeysInToolTips = v);
                 Flag("options", "showPrintableArea", v => _s.ShowPrintableArea = v);
@@ -2351,6 +2363,9 @@ namespace OpenCAD2D
                 Text("options", "defaultPlotStyleTable", v => _s.DefaultPlotStyleTable = v);
                 Text("options", "defaultLayerPlotStyle", v => _s.DefaultLayerPlotStyle = v);
                 Text("options", "defaultObjectPlotStyle", v => _s.DefaultObjectPlotStyle = v);
+                Number("options", "shortcutMenuDuration", v => _s.ShortcutMenuDuration = Whole(v));
+                Flag("options", "beepOnError", v => _s.BeepOnError = v);
+                Flag("options", "accessOnlineContent", v => _s.AccessOnlineContent = v);
                 Map("options", "windowColors", v => _s.SetWindowColors(v));
                 Flag("sheetSets", "locate", v => _s.SheetSetLocate = v);
                 Flag("sheetSets", "autoOpen", v => _s.SheetSetAutoOpen = v);
@@ -2401,6 +2416,12 @@ namespace OpenCAD2D
                 Number("input", "autoCorrectMistypes", v => _s.AutoCorrectMistypes = Whole(v));
                 Flag("input", "askBeforeHidingCommandLine", v => _s.AskBeforeHidingCommandLine = v);
                 ReadShortcuts();
+
+                if (draggedBefore && !_s._systemVariables.ContainsKey("PICKDRAG"))
+                {
+                    _s.SelectByDragging = true;
+                }
+
                 _s.ReadRecords(_root, _path);
             }
 

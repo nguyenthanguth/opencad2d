@@ -41,6 +41,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             ["TextEditorViewModel.AnnotativeCommand"] =
                 "Reads only CanSetAnnotative (Edit.Handle, Edit.IsTableCell, _model.Document), fixed for the editor session.",
             ["TextEditorViewModel.MaskCommand"] = "Reads only !Edit.IsTableCell, fixed for the editor session.",
+            ["GlobalSettingsViewModel.LineweightSettingsCommand"] =
+                "Reads only _model.Session != null; Options is modal, so no drawing opens or closes while it is shown.",
+            ["GlobalSettingsViewModel.ScaleListCommand"] =
+                "Reads only _model.Session != null; Options is modal, so no drawing opens or closes while it is shown.",
         };
 
         private static readonly Regex NewCommandRegex = new Regex(

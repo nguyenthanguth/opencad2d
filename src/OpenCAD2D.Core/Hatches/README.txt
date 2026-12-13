@@ -11,7 +11,7 @@ under another name to edit it.
 
 Search order for a pattern file:
 
-  1. The folders set in Global settings > Folder preference (Support file search folders),
+  1. The folders set in Options > Files > Support File Search Path,
      in the order listed.
   2. This folder and its subfolders, next to OpenCAD2D.Core.dll.
   3. The built-in patterns.

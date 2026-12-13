@@ -42,6 +42,8 @@ namespace OpenCAD2D.Wpf
                 dialog.ShowNew = made => PlotStyleNewWindow.Show(this, made);
                 return PlotStylesWindow.Show(this, dialog);
             };
+            model.ShowLineweightSettings = dialog => LineweightSettingsWindow.Show(this, dialog);
+            model.ShowScaleList = dialog => ScaleListEditWindow.Show(this, dialog);
             model.SubDialogRequested += (s, dialog) => ShowSubDialog(dialog);
             model.CloseRequested += (s, done) =>
             {
@@ -78,7 +80,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Help: the guide's page on Options.</summary>
         private void OnHelp(object sender, RoutedEventArgs e) => PlotHelp.Open(Guide);
 
-        /// <summary>Shows Security Options, Command Aliases and Keys, Drawing Window Colors or Plot Style Table Settings over this window; Cancel of it gives the settings back as it found them.</summary>
+        /// <summary>Shows Security Options, Command Aliases and Keys, Drawing Window Colors, Plot Style Table Settings, Hidden Message Settings, Right-Click Customization, Field Update Settings or Grip Colors over this window; Cancel of it gives the settings back as it found them.</summary>
         private void ShowSubDialog(OptionsSubDialog which)
         {
             if (which == OptionsSubDialog.None)
@@ -99,6 +101,18 @@ namespace OpenCAD2D.Wpf
                     break;
                 case OptionsSubDialog.PlotStyleTableSettings:
                     dialog = new PlotStyleTableSettingsWindow(Model);
+                    break;
+                case OptionsSubDialog.HiddenMessages:
+                    dialog = new HiddenMessagesWindow(Model);
+                    break;
+                case OptionsSubDialog.RightClickCustomization:
+                    dialog = new RightClickCustomizationWindow(Model);
+                    break;
+                case OptionsSubDialog.FieldUpdateSettings:
+                    dialog = new FieldUpdateSettingsWindow(Model);
+                    break;
+                case OptionsSubDialog.GripColors:
+                    dialog = new GripColorsWindow(Model);
                     break;
                 default:
                     dialog = new CommandAliasesWindow(Model);

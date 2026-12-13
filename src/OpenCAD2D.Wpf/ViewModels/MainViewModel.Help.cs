@@ -12,6 +12,24 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         public Action<string> OpenGuide { get; set; } = PlotHelp.Open;
 
+        /// <summary>Gives <see cref="HelpSite"/> the setting Options' "Access online content when available" keeps, which every Help entry of the app reads through it.</summary>
+        private void ConnectHelpSite() => HelpSite.Current.OnlineAccess = () => _settings.AccessOnlineContent;
+
+        /// <summary>HELP with no drawing open, as the Help button of the title bar runs it: the index of the guide, there being no command to name a page.</summary>
+        private void HelpWithoutDocument()
+        {
+            string address = CadHelp.AddressFor(null);
+
+            if (OpenGuide != null)
+            {
+                OpenGuide(address);
+            }
+            else
+            {
+                Say("The guide is at " + address + ".");
+            }
+        }
+
         /// <summary>HELP asks for the guide at the page of the command running: the browser opens it.</summary>
         private void OnHelpRequested(CadUiRequestEventArgs e)
         {

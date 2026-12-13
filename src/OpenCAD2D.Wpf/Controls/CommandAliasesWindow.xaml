@@ -138,7 +138,7 @@
                         <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="84" />
+                                <ColumnDefinition Width="120" />
                                 <ColumnDefinition Width="110" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
@@ -159,7 +159,7 @@
                                             <Grid Margin="0,3">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="140" />
-                                                    <ColumnDefinition Width="84" />
+                                                    <ColumnDefinition Width="120" />
                                                     <ColumnDefinition Width="110" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>

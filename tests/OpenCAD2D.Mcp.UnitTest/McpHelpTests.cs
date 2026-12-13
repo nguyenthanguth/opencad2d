@@ -315,10 +315,13 @@ namespace OpenCAD2D.Mcp.UnitTest
         [Fact]
         public void The_readme_beside_the_exe_names_the_five_arguments_the_help_tool_and_the_guide_link()
         {
-            string beside = Path.Combine(AppContext.BaseDirectory, "MCP_README.md");
-            Assert.True(File.Exists(beside), "MCP_README.md is not in the output of OpenCAD2D.Mcp: " + beside);
+            string beside = Path.Combine(AppContext.BaseDirectory, "OpenCAD2D.Mcp.Readme.md");
+            Assert.True(
+                File.Exists(beside),
+                "OpenCAD2D.Mcp.Readme.md is not in the output of OpenCAD2D.Mcp: " + beside
+            );
 
-            string source = Path.Combine(FolderOfSolution(), "src", "OpenCAD2D.Mcp", "MCP_README.md");
+            string source = Path.Combine(FolderOfSolution(), "src", "OpenCAD2D.Mcp", "OpenCAD2D.Mcp.Readme.md");
             string readme = File.ReadAllText(source).Replace("\r\n", "\n");
 
             Assert.Equal(readme, File.ReadAllText(beside).Replace("\r\n", "\n"));
@@ -339,7 +342,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("opencad2d://guide", readme);
             Assert.Contains("help", readme);
             Assert.Contains("OpenCAD2D.Mcp.exe", readme);
-            Assert.True(readme.Split('\n').Length < 80, "MCP_README.md is meant to stay under 80 lines.");
+            Assert.True(readme.Split('\n').Length < 80, "OpenCAD2D.Mcp.Readme.md is meant to stay under 80 lines.");
         }
     }
 }

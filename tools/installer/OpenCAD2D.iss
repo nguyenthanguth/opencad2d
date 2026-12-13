@@ -12,6 +12,13 @@
   #define PublishDir "..\..\artifacts\publish\app"
 #endif
 
+; The built documentation site (publish-installer.yml writes it with docfx, as docs.yml does for the web): the setup puts it
+; in the help folder beside the exe, which Help opens where the online guide cannot be reached or Options says not to look
+; for it. A run by hand without that folder compiles all the same, to a setup with no help folder.
+#ifndef HelpDir
+  #define HelpDir "..\..\artifacts\help"
+#endif
+
 #define AppName "OpenCAD2D"
 #define AppExe "OpenCAD2D.exe"
 
@@ -64,8 +71,19 @@ Name: "associate"; Description: "Associate .dxf and .dwg files with {#AppName}";
 ; to a sample reaches an upgraded install, and a sample edited in place or deleted comes back. A tool of the user's own goes in a
 ; folder of its own beside them; setup never touches a file it does not ship.
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#ifexist HelpDir + "\index.html"
+; The guides, the .NET reference and the Python reference, as the site has them: Help finds a page at help\guides\presenter\plot.html
+; for the address .../opencad2d/guides/presenter/plot.html. The uninstaller removes every file this puts down.
+Source: "{#HelpDir}\*"; DestDir: "{app}\help"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 ; The notices of the libraries and wheels the app carries (NuGet client, Newtonsoft.Json, pythonnet, clr_loader, cffi, pycparser), as their licences ask.
 Source: "..\..\src\OpenCAD2D.Core\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+; The MCP server's page was MCP_README.md up to 3.1; it is OpenCAD2D.Mcp.Readme.md now, so an upgrade does not leave the old copy.
+Type: files; Name: "{app}\MCP_README.md"
+; The guides are written afresh by every setup: a page an older version had and this one has not does not stay.
+Type: filesandordirs; Name: "{app}\help"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -74,6 +92,10 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Run]
 ; Writes the ProgID and the Open with entries under HKEY_CURRENT_USER\Software\Classes; shows no window and exits at once.
 Filename: "{app}\{#AppExe}"; Parameters: "--register"; Flags: runhidden; Tasks: associate; StatusMsg: "Associating .dxf and .dwg files..."
+; Starts the app again at the end of an update the app started itself (Check for Updates runs this setup with /RELAUNCH=1 and exits, so
+; the Restart Manager has no app left to start again: /NORESTARTAPPLICATIONS keeps it from starting a second one). Not started for any
+; other setup, and nowait, so that setup ends at once.
+Filename: "{app}\{#AppExe}"; Flags: nowait; Check: RelaunchRequested; StatusMsg: "Starting {#AppName}..."
 
 [UninstallDelete]
 ; The compiled copies Python writes beside the package opencad2d when a tool imports it from here: made by the app, not by this
@@ -93,3 +115,10 @@ Type: filesandordirs; Name: "{app}\python\runtime"
 ; when it runs: --unregister leaves an association that names another folder's OpenCAD2D.exe (a copy run from a USB stick, a
 ; build folder) and removes the one that names this install, or none.
 Filename: "{app}\{#AppExe}"; Parameters: "--unregister"; Flags: runhidden; RunOnceId: "Unregister"
+
+[Code]
+// True where the setup was started with /RELAUNCH=1, as the app starts it for an update.
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

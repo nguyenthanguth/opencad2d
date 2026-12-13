@@ -143,7 +143,15 @@ namespace OpenCAD2D
                             planned,
                             linetypesAdded
                         );
-                        layerLocks[changedLayer.Layer.GetString("name").Trim()] = changedLayer.Layer.GetBool("locked");
+
+                        // A modify that leaves "locked" out leaves the layer as it is: its lock stays what the drawing has.
+                        if (changedLayer.Layer.Get("locked") != null)
+                        {
+                            layerLocks[changedLayer.Layer.GetString("name").Trim()] = changedLayer.Layer.GetBool(
+                                "locked"
+                            );
+                        }
+
                         steps.Add(changedLayer);
                         break;
                     case "records":

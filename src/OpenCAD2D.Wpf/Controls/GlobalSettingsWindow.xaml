@@ -375,33 +375,40 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <!-- Buttons that open a dialog, side by side; one OpenCAD2D has no dialog for is grey. -->
-                        <ItemsControl
+                        <!-- Buttons that open a dialog, side by side; one OpenCAD2D has no dialog for is grey. A row may say something after them. -->
+                        <StackPanel
                             Grid.ColumnSpan="2"
-                            ItemsSource="{Binding Buttons}"
-                            Focusable="False"
+                            Orientation="Horizontal"
                             Visibility="{Binding IsButton, Converter={StaticResource Shown}}"
                         >
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:GlobalSettingButton}">
-                                    <Button
-                                        Style="{StaticResource Secondary}"
-                                        Margin="0,2,8,2"
-                                        Padding="12,3"
-                                        Content="{Binding Caption}"
-                                        Command="{Binding Command}"
-                                        IsEnabled="{Binding IsEnabled}"
-                                        ToolTip="{Binding ToolTip}"
-                                        ToolTipService.ShowOnDisabled="True"
-                                    />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding Buttons}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:GlobalSettingButton}">
+                                        <Button
+                                            Style="{StaticResource Secondary}"
+                                            Margin="0,2,8,2"
+                                            Padding="12,3"
+                                            Content="{Binding Caption}"
+                                            Command="{Binding Command}"
+                                            IsEnabled="{Binding IsEnabled}"
+                                            ToolTip="{Binding ToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                        />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock
+                                Text="{Binding Note}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasNote, Converter={StaticResource Shown}}"
+                            />
+                        </StackPanel>
                     </Grid>
                     <TextBlock
                         Text="{Binding Error}"
@@ -414,13 +421,28 @@
 
             <!-- A group of rows, boxed with its title in the top line, as a group box of AutoCAD's Options. -->
             <DataTemplate x:Key="OptionGroup" DataType="{x:Type local:GlobalSettingSection}">
-                <GroupBox Style="{StaticResource StyleGroupBox}" Header="{Binding Title}" Margin="0,0,0,10">
+                <Grid>
+                    <GroupBox
+                        Style="{StaticResource StyleGroupBox}"
+                        Header="{Binding Title}"
+                        Margin="0,0,0,10"
+                        Visibility="{Binding HasTitle, Converter={StaticResource Shown}}"
+                    >
+                        <ItemsControl
+                            ItemsSource="{Binding Rows}"
+                            ItemTemplate="{StaticResource OptionRow}"
+                            Focusable="False"
+                        />
+                    </GroupBox>
+                    <!-- A group with no title, the buttons that end a tab, is not boxed. -->
                     <ItemsControl
                         ItemsSource="{Binding Rows}"
                         ItemTemplate="{StaticResource OptionRow}"
                         Focusable="False"
+                        Margin="0,0,0,10"
+                        Visibility="{Binding HasTitle, Converter={StaticResource Hidden}}"
                     />
-                </GroupBox>
+                </Grid>
             </DataTemplate>
         </ResourceDictionary>
     </Window.Resources>
@@ -719,7 +741,7 @@
                     </Grid>
                 </ScrollViewer>
 
-                <!-- System: the Security Options... button opens the dialog. -->
+                <!-- System: its groups hold the buttons of Hidden Messages Settings and Security Options. -->
                 <ScrollViewer
                     VerticalScrollBarVisibility="Auto"
                     Focusable="False"
@@ -731,31 +753,11 @@
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <ItemsControl
-                                ItemsSource="{Binding Tabs[4].Left}"
-                                ItemTemplate="{StaticResource OptionGroup}"
-                                Focusable="False"
-                            />
-                            <GroupBox Style="{StaticResource StyleGroupBox}" Header="Security" Margin="0,0,0,10">
-                                <StackPanel Margin="0,3,0,0">
-                                    <Button
-                                        Style="{StaticResource Secondary}"
-                                        Margin="0"
-                                        Padding="12,3"
-                                        HorizontalAlignment="Left"
-                                        Content="Security Options..."
-                                        Command="{Binding SecurityOptionsCommand}"
-                                    />
-                                    <TextBlock
-                                        Margin="0,6,0,0"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        TextWrapping="Wrap"
-                                        Text="Where AutoLISP and Python code may be loaded from: SECURELOAD, the trusted folders, LEGACYCODESEARCH and the files always loaded."
-                                    />
-                                </StackPanel>
-                            </GroupBox>
-                        </StackPanel>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[4].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
                         <ItemsControl
                             Grid.Column="2"
                             ItemsSource="{Binding Tabs[4].Right}"
@@ -765,7 +767,7 @@
                     </Grid>
                 </ScrollViewer>
 
-                <!-- User Preferences: the Command Aliases and Keys... button opens the dialog. -->
+                <!-- User Preferences: its last group holds the buttons of the dialogs, Command Aliases and Keys among them. -->
                 <ScrollViewer
                     VerticalScrollBarVisibility="Auto"
                     Focusable="False"
@@ -777,35 +779,11 @@
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
-                            <ItemsControl
-                                ItemsSource="{Binding Tabs[5].Left}"
-                                ItemTemplate="{StaticResource OptionGroup}"
-                                Focusable="False"
-                            />
-                            <GroupBox
-                                Style="{StaticResource StyleGroupBox}"
-                                Header="Command aliases and keys"
-                                Margin="0,0,0,10"
-                            >
-                                <StackPanel Margin="0,3,0,0">
-                                    <Button
-                                        Style="{StaticResource Secondary}"
-                                        Margin="0"
-                                        Padding="12,3"
-                                        HorizontalAlignment="Left"
-                                        Content="Command Aliases and Keys..."
-                                        Command="{Binding CommandAliasesCommand}"
-                                    />
-                                    <TextBlock
-                                        Margin="0,6,0,0"
-                                        Foreground="{StaticResource GhTextMuted}"
-                                        TextWrapping="Wrap"
-                                        Text="The aliases typed on the command line and the keys that run a command, AutoCAD's by default."
-                                    />
-                                </StackPanel>
-                            </GroupBox>
-                        </StackPanel>
+                        <ItemsControl
+                            ItemsSource="{Binding Tabs[5].Left}"
+                            ItemTemplate="{StaticResource OptionGroup}"
+                            Focusable="False"
+                        />
                         <ItemsControl
                             Grid.Column="2"
                             ItemsSource="{Binding Tabs[5].Right}"
