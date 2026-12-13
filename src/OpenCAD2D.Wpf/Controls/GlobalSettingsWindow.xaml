@@ -375,33 +375,40 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <!-- Buttons that open a dialog, side by side; one OpenCAD2D has no dialog for is grey. -->
-                        <ItemsControl
+                        <!-- Buttons that open a dialog, side by side; one OpenCAD2D has no dialog for is grey. A row may say something after them. -->
+                        <StackPanel
                             Grid.ColumnSpan="2"
-                            ItemsSource="{Binding Buttons}"
-                            Focusable="False"
+                            Orientation="Horizontal"
                             Visibility="{Binding IsButton, Converter={StaticResource Shown}}"
                         >
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:GlobalSettingButton}">
-                                    <Button
-                                        Style="{StaticResource Secondary}"
-                                        Margin="0,2,8,2"
-                                        Padding="12,3"
-                                        Content="{Binding Caption}"
-                                        Command="{Binding Command}"
-                                        IsEnabled="{Binding IsEnabled}"
-                                        ToolTip="{Binding ToolTip}"
-                                        ToolTipService.ShowOnDisabled="True"
-                                    />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            <ItemsControl ItemsSource="{Binding Buttons}" Focusable="False">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:GlobalSettingButton}">
+                                        <Button
+                                            Style="{StaticResource Secondary}"
+                                            Margin="0,2,8,2"
+                                            Padding="12,3"
+                                            Content="{Binding Caption}"
+                                            Command="{Binding Command}"
+                                            IsEnabled="{Binding IsEnabled}"
+                                            ToolTip="{Binding ToolTip}"
+                                            ToolTipService.ShowOnDisabled="True"
+                                        />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock
+                                Text="{Binding Note}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasNote, Converter={StaticResource Shown}}"
+                            />
+                        </StackPanel>
                     </Grid>
                     <TextBlock
                         Text="{Binding Error}"

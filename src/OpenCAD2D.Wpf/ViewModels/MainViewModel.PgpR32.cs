@@ -481,6 +481,8 @@ namespace OpenCAD2D.Wpf
             switch (WithoutCommandPrefixes(word))
             {
                 case McpConfigName:
+                case "CHECKUPDATES":
+                case "HELP":
                 case "RECOVER":
                 case "DRAWINGRECOVERY":
                 case "DRM":

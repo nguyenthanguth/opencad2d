@@ -2091,6 +2091,7 @@ namespace OpenCAD2D
             w.Open("remote");
             w.Value("allowRemoteConnections", AllowRemoteConnections);
             w.Close();
+            WriteUpdates(w);
             WriteSheetSets(w);
             WriteOptions(w);
             w.Open("templates");
@@ -2335,6 +2336,9 @@ namespace OpenCAD2D
                 Text("saveAndExport", "exportLayout", v => _s.ExportLayout = v);
                 Flag("saveAndExport", "openAfterExport", v => _s.OpenAfterExport = v);
                 Flag("remote", "allowRemoteConnections", v => _s.AllowRemoteConnections = v);
+                Flag("updates", "checkAtStart", v => _s.CheckForUpdates = v);
+                Text("updates", "lastChecked", v => _s.LastUpdateCheck = ReadUpdateCheck(v));
+                Text("updates", "skippedVersion", v => _s.SkippedUpdateVersion = v);
                 Flag("options", "showToolTips", v => _s.ShowToolTips = v);
                 Flag("options", "showShortcutKeysInToolTips", v => _s.ShowShortcutKeysInToolTips = v);
                 Flag("options", "showPrintableArea", v => _s.ShowPrintableArea = v);

@@ -126,6 +126,12 @@ namespace OpenCAD2D.Wpf
                 case McpConfigName:
                     CopyMcpConfig();
                     return true;
+                case "CHECKUPDATES":
+                    OpenCheckForUpdates();
+                    return true;
+                case "HELP":
+                    HelpWithoutDocument();
+                    return true;
                 default:
                     return false;
             }

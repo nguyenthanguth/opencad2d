@@ -126,6 +126,7 @@ namespace OpenCAD2D.Wpf
         }
 
         private Func<bool> _enabledWhen;
+        private Func<string> _note;
         private bool _unavailable;
         private int _indent;
         private double _minimum;
@@ -176,6 +177,12 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the buttons of a row of buttons.</summary>
         public IReadOnlyList<GlobalSettingButton> Buttons { get; private set; } = Array.Empty<GlobalSettingButton>();
+
+        /// <summary>Gets the muted words drawn after the buttons of a row of buttons, as <c>Last checked: never</c> after Check Now; empty for none.</summary>
+        public string Note => _note?.Invoke() ?? string.Empty;
+
+        /// <summary>Gets whether words are drawn after the buttons.</summary>
+        public bool HasNote => Note.Length != 0;
 
         /// <summary>Gets the button drawn inside the box of a text, as the ... that asks for a folder; null for none.</summary>
         public GlobalSettingButton InlineButton { get; private set; }
@@ -229,6 +236,12 @@ namespace OpenCAD2D.Wpf
         internal GlobalSettingRow WithButtons(params GlobalSettingButton[] buttons)
         {
             Buttons = buttons;
+            return this;
+        }
+
+        internal GlobalSettingRow WithNote(Func<string> note)
+        {
+            _note = note;
             return this;
         }
 
@@ -941,6 +954,7 @@ namespace OpenCAD2D.Wpf
             ["PARAMETERS"] = "Parameters Manager palette",
             ["PARAMETERSCLOSE"] = "Close the Parameters Manager palette",
             ["CHAMFER"] = "Bevel the corner of two lines",
+            ["CHECKUPDATES"] = "Check for a newer OpenCAD2D, download and install it",
             ["CHANGE"] = "Change points or properties of objects",
             ["CLASSICGROUP"] = "Object Grouping dialog",
             ["CLASSICINSERT"] = "Insert a block (classic dialog)",
@@ -2056,6 +2070,19 @@ namespace OpenCAD2D.Wpf
                             v => s.AllowRemoteConnections = v
                         ),
                         Info("Now", null, () => _model.RemoteStatus),
+                    }
+                ),
+                new GlobalSettingSection(
+                    "Updates",
+                    new[]
+                    {
+                        Toggle(
+                            "Check for updates when OpenCAD2D starts",
+                            () => s.CheckForUpdates,
+                            v => s.CheckForUpdates = v
+                        ),
+                        Buttons("Check Now", Button("Check Now", CheckNowCommand))
+                            .WithNote(() => _model.LastUpdateCheckText),
                     }
                 ),
             };

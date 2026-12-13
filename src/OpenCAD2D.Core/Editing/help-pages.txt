@@ -101,6 +101,7 @@ CENTERLINE editing.html#the-commands
 CENTERMARK editing.html#the-commands
 CHAMFER editing.html#the-commands
 CHANGE editing.html#the-commands
+CHECKUPDATES editing.html#the-commands
 CHPROP editing.html#the-commands
 CHSPACE editing.html#the-commands
 CIRCLE editing.html#the-commands

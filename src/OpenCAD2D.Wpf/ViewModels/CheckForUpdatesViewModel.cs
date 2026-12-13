@@ -1,0 +1,630 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Input;
+using OpenCAD2D.Updates;
+
+namespace OpenCAD2D.Wpf
+{
+    /// <summary>The state of the Check for Updates dialog; one window shows each of them in turn.</summary>
+    public enum CheckForUpdatesState
+    {
+        /// <summary>Looking up the latest release.</summary>
+        Checking,
+
+        /// <summary>The running version is the latest.</summary>
+        UpToDate,
+
+        /// <summary>A newer release is there: its facts and notes, and Download and Install.</summary>
+        Available,
+
+        /// <summary>The setup is being downloaded.</summary>
+        Downloading,
+
+        /// <summary>The setup is downloaded and its SHA-256 matches the release's; Install and Restart is next.</summary>
+        Ready,
+
+        /// <summary>The update server could not be reached, or the download could not be had or saved.</summary>
+        NoConnection,
+
+        /// <summary>The download is not the file the release published, or the release published no SHA-256.</summary>
+        DigestMismatch,
+
+        /// <summary>Windows did not start the setup.</summary>
+        SetupFailed,
+    }
+
+    /// <summary>One line of the release notes in the dialog: a heading in bold, a paragraph, or an item with a bullet.</summary>
+    public sealed class UpdateNoteRow
+    {
+        internal UpdateNoteRow(UpdateNoteLine line)
+        {
+            Text = line.Text;
+            IsHeading = line.Kind == UpdateNoteKind.Heading;
+            IsBullet = line.Kind == UpdateNoteKind.Bullet;
+        }
+
+        /// <summary>Gets the words, as plain text.</summary>
+        public string Text { get; }
+
+        /// <summary>Gets whether the line is a heading.</summary>
+        public bool IsHeading { get; }
+
+        /// <summary>Gets whether the line is an item of a list.</summary>
+        public bool IsBullet { get; }
+    }
+
+    /// <summary>
+    /// The Check for Updates dialog, shown by CHECKUPDATES, Help, Check for Updates and the start-up notice's Details: one window
+    /// whose content follows <see cref="State"/>. It looks up the latest release (<see cref="UpdateClient.LatestAsync"/>), shows
+    /// what is new, downloads the setup (<see cref="UpdateClient.DownloadAsync"/>) while the user goes on working, and checks
+    /// its SHA-256 against the one the release published; Install and Restart then asks to save the drawings with changes as
+    /// closing the app does (Cancel there keeps the app and this dialog), starts the setup with
+    /// <c>/SILENT /SUPPRESSMSGBOXES /NORESTART /NORESTARTAPPLICATIONS /CLOSEAPPLICATIONS /RELAUNCH=1</c> and ends the app. It asks the network only as the user
+    /// moves from one state to the next, never by itself, and Cancel or closing the window stops what is going on.
+    /// </summary>
+    public sealed class CheckForUpdatesViewModel : ObservableObject
+    {
+        private const double Megabyte = 1024.0 * 1024.0;
+
+        private readonly MainViewModel _model;
+        private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
+        private readonly Queue<KeyValuePair<DateTime, long>> _samples = new Queue<KeyValuePair<DateTime, long>>();
+        private CheckForUpdatesState _state = CheckForUpdatesState.Checking;
+        private UpdateRelease _release;
+        private string _setupPath = string.Empty;
+        private string _headline = string.Empty;
+        private string _expected = string.Empty;
+        private string _actual = string.Empty;
+        private IReadOnlyList<UpdateNoteRow> _notes = Array.Empty<UpdateNoteRow>();
+        private double _percent;
+        private string _progressText = string.Empty;
+        private string _speedText = string.Empty;
+        private Action _retry;
+        private bool _isClosed;
+        private bool _installing;
+
+        internal CheckForUpdatesViewModel(MainViewModel model)
+        {
+            _model = model;
+            DownloadCommand = new DelegateCommand(_ => Download());
+            SkipCommand = new DelegateCommand(_ => Skip());
+            LaterCommand = new DelegateCommand(_ => Close());
+            CancelCommand = new DelegateCommand(_ => Close());
+            InstallCommand = new DelegateCommand(_ => Completion = InstallAsync());
+            RetryCommand = new DelegateCommand(_ => _retry?.Invoke());
+            CloseCommand = new DelegateCommand(_ => Close());
+            HelpCommand = new DelegateCommand(_ => _model.OpenGuide?.Invoke(CadHelp.Guide + "app.html#updates"));
+            Completion = Task.CompletedTask;
+        }
+
+        /// <summary>Raised when the dialog is to close: the window closes.</summary>
+        public event EventHandler CloseRequested;
+
+        /// <summary>Gets what the dialog is showing.</summary>
+        public CheckForUpdatesState State => _state;
+
+        /// <summary>Gets whether the window is closed: nothing is running then, and nothing more is asked of the network.</summary>
+        public bool IsClosed => _isClosed;
+
+        /// <summary>Gets whether a lookup or a download is going on, which Check for Updates brings the open dialog to the front for instead of starting a second.</summary>
+        public bool IsBusy => _state == CheckForUpdatesState.Checking || _state == CheckForUpdatesState.Downloading;
+
+        /// <summary>Gets the task of the step going on or last gone, which a test awaits; a completed one where none is.</summary>
+        internal Task Completion { get; private set; }
+
+        /// <summary>Gets the command of Download and Install (or Open Download Page).</summary>
+        public ICommand DownloadCommand { get; }
+
+        /// <summary>Gets the command of Skip This Version.</summary>
+        public ICommand SkipCommand { get; }
+
+        /// <summary>Gets the command of Remind Me Later.</summary>
+        public ICommand LaterCommand { get; }
+
+        /// <summary>Gets the command of Cancel.</summary>
+        public ICommand CancelCommand { get; }
+
+        /// <summary>Gets the command of Install and Restart.</summary>
+        public ICommand InstallCommand { get; }
+
+        /// <summary>Gets the command of Retry.</summary>
+        public ICommand RetryCommand { get; }
+
+        /// <summary>Gets the command of Close.</summary>
+        public ICommand CloseCommand { get; }
+
+        /// <summary>Gets the command of Help: the guide at its page on updates.</summary>
+        public ICommand HelpCommand { get; }
+
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.Checking"/>.</summary>
+        public bool IsChecking => _state == CheckForUpdatesState.Checking;
+
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.UpToDate"/>.</summary>
+        public bool IsUpToDate => _state == CheckForUpdatesState.UpToDate;
+
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.Available"/>.</summary>
+        public bool IsAvailable => _state == CheckForUpdatesState.Available;
+
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.Downloading"/>.</summary>
+        public bool IsDownloading => _state == CheckForUpdatesState.Downloading;
+
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.Ready"/>.</summary>
+        public bool IsReady => _state == CheckForUpdatesState.Ready;
+
+        /// <summary>Gets whether the state is one of the three that failed: no connection, a digest that does not match, a setup that did not start.</summary>
+        public bool IsFailed =>
+            _state == CheckForUpdatesState.NoConnection
+            || _state == CheckForUpdatesState.DigestMismatch
+            || _state == CheckForUpdatesState.SetupFailed;
+
+        /// <summary>Gets whether the state is <see cref="CheckForUpdatesState.DigestMismatch"/>.</summary>
+        public bool IsDigestMismatch => _state == CheckForUpdatesState.DigestMismatch;
+
+        /// <summary>Gets whether the footer shows Cancel: while looking up, downloading and once downloaded.</summary>
+        public bool ShowsCancel => IsChecking || IsDownloading || IsReady;
+
+        /// <summary>Gets whether the footer shows Close: where the dialog has told its end, up to date or failed.</summary>
+        public bool ShowsClose => IsUpToDate || IsFailed;
+
+        /// <summary>Gets whether the footer shows Help: up to date and update available.</summary>
+        public bool ShowsHelp => IsUpToDate || IsAvailable;
+
+        /// <summary>Gets whether the footer shows Retry: after a failure.</summary>
+        public bool ShowsRetry => IsFailed;
+
+        /// <summary>Gets the headline, in bold.</summary>
+        public string Headline => _headline;
+
+        /// <summary>Gets the first line under the headline.</summary>
+        public string Line { get; private set; } = string.Empty;
+
+        /// <summary>Gets the second line under the headline: when it was last checked, or the details of a failure; empty for none.</summary>
+        public string SecondLine { get; private set; } = string.Empty;
+
+        /// <summary>Gets whether there is a second line.</summary>
+        public bool HasSecondLine => SecondLine.Length != 0;
+
+        /// <summary>Gets the words of the main button of an available update: Download and Install, or Open Download Page where the release has no setup to download here.</summary>
+        public string DownloadCaption =>
+            _release != null && !_release.HasSetup ? "Open Download Page" : "Download and Install";
+
+        /// <summary>Gets the version of the running app, as <c>3.1.0</c>.</summary>
+        public string InstalledVersion => _model.UpdateCurrentVersion.ToString();
+
+        /// <summary>Gets the version of the release, as <c>3.2.0</c>; empty before one is found.</summary>
+        public string NewVersion => _release == null ? string.Empty : _release.Version.ToString();
+
+        /// <summary>Gets the day the release was published, local, as <c>2026-12-13</c>; empty where it is not known.</summary>
+        public string Released =>
+            _release?.Published == null
+                ? string.Empty
+                : DateTime
+                    .SpecifyKind(_release.Published.Value, DateTimeKind.Utc)
+                    .ToLocalTime()
+                    .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        /// <summary>Gets whether the facts show the day of the release.</summary>
+        public bool HasReleased => Released.Length != 0;
+
+        /// <summary>Gets the setup, as <c>OpenCAD2D-Setup-3.2.0.exe, 86.4 MB</c>; empty where the release has none to download.</summary>
+        public string DownloadText =>
+            _release == null || !_release.HasSetup
+                ? string.Empty
+                : _release.SetupFile + ", " + Megabytes(_release.SetupSize) + " MB";
+
+        /// <summary>Gets whether the facts show the setup.</summary>
+        public bool HasDownloadText => DownloadText.Length != 0;
+
+        /// <summary>Gets the release notes as plain lines; one line saying where the notes are for a release read from the website only.</summary>
+        public IReadOnlyList<UpdateNoteRow> Notes => _notes;
+
+        /// <summary>Gets how much of the setup is downloaded, 0 to 100.</summary>
+        public double Percent => _percent;
+
+        /// <summary>Gets how much is downloaded, as <c>36.3 MB of 86.4 MB</c>.</summary>
+        public string ProgressText => _progressText;
+
+        /// <summary>Gets the speed and what is left, as <c>4.8 MB/s, about 11 s left</c>; empty until the speed is known.</summary>
+        public string SpeedText => _speedText;
+
+        /// <summary>Gets the file name shown under the headline while downloading, as <c>OpenCAD2D-Setup-3.2.0.exe</c>.</summary>
+        public string SetupName => _release?.SetupFile ?? string.Empty;
+
+        /// <summary>Gets what the Ready state says of the drawings with changes: how many and which, or that there are none.</summary>
+        public string UnsavedText { get; private set; } = string.Empty;
+
+        /// <summary>Gets the first and last 8 hex digits of the SHA-256 the release published, joined by an ellipsis; empty for no mismatch of digests.</summary>
+        public string ExpectedHash => Shorten(_expected);
+
+        /// <summary>Gets the first and last 8 hex digits of the SHA-256 of the file downloaded, joined by an ellipsis; empty for no mismatch of digests.</summary>
+        public string ActualHash => Shorten(_actual);
+
+        /// <summary>Gets whether the two hashes are shown: a download that did not match, not a release with no SHA-256.</summary>
+        public bool HasHashes => _state == CheckForUpdatesState.DigestMismatch && _expected.Length != 0;
+
+        /// <summary>Gets the full path of the setup downloaded and checked; empty before there is one.</summary>
+        internal string SetupPath => _setupPath;
+
+        /// <summary>Gets the release the dialog shows; null before one is found.</summary>
+        internal UpdateRelease Release => _release;
+
+        /// <summary>
+        /// Starts looking up the latest release, as the dialog opens and as Retry does after a failure to reach the server. A
+        /// lookup going on is not started again.
+        /// </summary>
+        internal void Start() => Completion = CheckAsync();
+
+        /// <summary>Shows a release that is already known (the start-up notice's Details) without asking again: the update available, or up to date where the running app is as new.</summary>
+        /// <param name="release">The release.</param>
+        internal void Show(UpdateRelease release)
+        {
+            _release = release;
+            Found();
+        }
+
+        /// <summary>Closes the dialog: whatever is running is stopped, and the window closes. The file of a download that was finished stays for the next try.</summary>
+        internal void Close()
+        {
+            if (_isClosed)
+            {
+                return;
+            }
+
+            _isClosed = true;
+            _cancel.Cancel();
+            CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>Called by the window when it has closed, however it was closed: stops what is running.</summary>
+        internal void WindowClosed()
+        {
+            _isClosed = true;
+            _cancel.Cancel();
+        }
+
+        private async Task CheckAsync()
+        {
+            _retry = Start;
+            _release = null;
+            _notes = Array.Empty<UpdateNoteRow>();
+            Enter(CheckForUpdatesState.Checking);
+            _headline = "Checking for updates...";
+            Line = "Looking up the latest release of OpenCAD2D on GitHub.";
+            SecondLine = string.Empty;
+            RaiseAll();
+
+            try
+            {
+                UpdateRelease release = await _model.UpdateClient.LatestAsync(_cancel.Token);
+                _release = release;
+                _model.NoteUpdateChecked();
+                Found();
+            }
+            catch (OperationCanceledException) { }
+            catch (UpdateException e)
+            {
+                Fail(CheckForUpdatesState.NoConnection, "Could not reach the update server.", e);
+            }
+        }
+
+        // The state a release found puts the dialog in: an update, or the running version as the latest.
+        private void Found()
+        {
+            if (UpdatePolicy.IsNewer(_model.UpdateCurrentVersion, _release))
+            {
+                // A release read from the website alone has no notes: its page does.
+                _notes = _release.HasSetup
+                    ? UpdateNotes.ToLines(_release.Notes).Select(l => new UpdateNoteRow(l)).ToList()
+                    : new List<UpdateNoteRow>
+                    {
+                        new UpdateNoteRow(
+                            new UpdateNoteLine(
+                                UpdateNoteKind.Paragraph,
+                                "The notes of this release are on the website, opencad2d.com/download."
+                            )
+                        ),
+                    };
+                Enter(CheckForUpdatesState.Available);
+                _headline = "A newer version of OpenCAD2D is available.";
+                Line = "Installing it closes OpenCAD2D and opens it again; your settings are kept.";
+                SecondLine = string.Empty;
+            }
+            else
+            {
+                Enter(CheckForUpdatesState.UpToDate);
+                _headline = "OpenCAD2D " + _model.UpdateCurrentVersion + " is the latest version.";
+                Line = "You have the newest release.";
+                SecondLine = _model.LastUpdateCheckText;
+            }
+
+            RaiseAll();
+        }
+
+        private void Download()
+        {
+            if (!_release.HasSetup)
+            {
+                // A release read from the website alone has no setup this app may download: the page of the website does.
+                _model.OpenLink?.Invoke(UpdateRelease.DownloadPage.AbsoluteUri);
+                return;
+            }
+
+            Completion = DownloadAsync();
+        }
+
+        private async Task DownloadAsync()
+        {
+            _retry = Download;
+            _percent = 0;
+            _samples.Clear();
+            _progressText = string.Empty;
+            _speedText = string.Empty;
+            Enter(CheckForUpdatesState.Downloading);
+            _headline = "Downloading OpenCAD2D " + _release.Version + "...";
+            Line = _release.SetupFile;
+            SecondLine = string.Empty;
+            RaiseAll();
+
+            try
+            {
+                var progress = new Progress<UpdateProgress>(Progressed);
+                _setupPath = await _model.UpdateClient.DownloadAsync(
+                    _release,
+                    _model.UpdateFolder,
+                    progress,
+                    _cancel.Token
+                );
+                Ready();
+            }
+            catch (OperationCanceledException) { }
+            catch (UpdateException e)
+            {
+                Failed(e);
+            }
+        }
+
+        private void Progressed(UpdateProgress progress)
+        {
+            if (_state != CheckForUpdatesState.Downloading)
+            {
+                return;
+            }
+
+            lock (_samples)
+            {
+                DateTime now = _model.UpdateClock();
+                _samples.Enqueue(new KeyValuePair<DateTime, long>(now, progress.Done));
+
+                while (_samples.Count > 1 && now - _samples.Peek().Key > TimeSpan.FromSeconds(5))
+                {
+                    _samples.Dequeue();
+                }
+
+                long total = progress.Total > 0 ? progress.Total : _release.SetupSize;
+                _percent = total > 0 ? Math.Min(100.0, 100.0 * progress.Done / total) : 0;
+                _progressText = Megabytes(progress.Done) + " MB of " + Megabytes(total) + " MB";
+                _speedText = Speed(total - progress.Done);
+            }
+
+            Raise(nameof(Percent));
+            Raise(nameof(ProgressText));
+            Raise(nameof(SpeedText));
+        }
+
+        // "4.8 MB/s, about 11 s left" over the last few seconds; empty until two samples at least half a second apart give a speed.
+        private string Speed(long left)
+        {
+            KeyValuePair<DateTime, long> first = _samples.Peek();
+            KeyValuePair<DateTime, long> last = _samples.Last();
+            double seconds = (last.Key - first.Key).TotalSeconds;
+
+            if (seconds < 0.5 || last.Value <= first.Value)
+            {
+                return string.Empty;
+            }
+
+            double perSecond = (last.Value - first.Value) / seconds;
+            string speed = (perSecond / Megabyte).ToString("0.0", CultureInfo.InvariantCulture) + " MB/s";
+
+            if (left <= 0)
+            {
+                return speed;
+            }
+
+            int remaining = (int)Math.Ceiling(left / perSecond);
+            return speed
+                + ", about "
+                + (
+                    remaining > 90
+                        ? ((remaining + 59) / 60).ToString(CultureInfo.InvariantCulture) + " min"
+                        : remaining.ToString(CultureInfo.InvariantCulture) + " s"
+                )
+                + " left";
+        }
+
+        private void Ready()
+        {
+            List<string> unsaved = _model.UnsavedDocuments.Select(d => d.Title).ToList();
+            UnsavedText =
+                unsaved.Count == 0 ? "No drawing has unsaved changes."
+                : unsaved.Count == 1
+                    ? "1 drawing has unsaved changes: "
+                        + unsaved[0]
+                        + ". You are asked to save it before the setup runs."
+                : unsaved.Count.ToString(CultureInfo.InvariantCulture)
+                    + " drawings have unsaved changes: "
+                    + string.Join(", ", unsaved)
+                    + ". You are asked to save each one before the setup runs.";
+            Enter(CheckForUpdatesState.Ready);
+            _headline = "OpenCAD2D " + _release.Version + " is downloaded and verified.";
+            Line = "The file matches the SHA-256 published with the release.";
+            SecondLine = string.Empty;
+            RaiseAll();
+        }
+
+        // Install and Restart: the file checked once more, the drawings asked about as closing the app asks, then the setup.
+        private async Task InstallAsync()
+        {
+            if (_installing)
+            {
+                return;
+            }
+
+            _retry = Ready;
+            _installing = true;
+            string path = _setupPath;
+            string actual;
+
+            try
+            {
+                actual = await Task.Run(() => FileDigest(path));
+            }
+            finally
+            {
+                _installing = false;
+            }
+
+            if (!string.Equals(actual, _release.Sha256, StringComparison.OrdinalIgnoreCase))
+            {
+                TryDelete(path);
+                _setupPath = string.Empty;
+                _retry = Download;
+                Mismatch(_release.Sha256, actual);
+                return;
+            }
+
+            if (!_model.AskSaveBeforeExit())
+            {
+                return;
+            }
+
+            try
+            {
+                UpdateSetup.Start(path, _model.StartSetup);
+            }
+            catch (Exception e) when (e is Win32Exception || e is InvalidOperationException || e is IOException)
+            {
+                Enter(CheckForUpdatesState.SetupFailed);
+                _headline = "The setup could not be started.";
+                Line = "OpenCAD2D was not changed and is still open.";
+                SecondLine =
+                    "Details: " + e.Message + " (error " + ErrorCode(e).ToString(CultureInfo.InvariantCulture) + ")";
+                RaiseAll();
+                return;
+            }
+
+            Close();
+            _model.ExitForUpdate();
+        }
+
+        private void Skip()
+        {
+            _model.SkipUpdate(_release);
+            Close();
+        }
+
+        private void Failed(UpdateException e)
+        {
+            switch (e.Fault)
+            {
+                case UpdateFault.DigestMismatch:
+                    Mismatch(e.Expected, e.Actual);
+                    break;
+                case UpdateFault.NoDigest:
+                    Enter(CheckForUpdatesState.DigestMismatch);
+                    _expected = string.Empty;
+                    _actual = string.Empty;
+                    _headline = "The release has no published SHA-256, so the download was not installed.";
+                    Line = "Nothing was installed. Download the setup from opencad2d.com instead.";
+                    SecondLine = string.Empty;
+                    RaiseAll();
+                    break;
+                case UpdateFault.Disk:
+                    Fail(CheckForUpdatesState.NoConnection, "The download could not be saved.", e);
+                    break;
+                case UpdateFault.Refused:
+                    Fail(CheckForUpdatesState.NoConnection, "The download was refused.", e);
+                    break;
+                default:
+                    Fail(CheckForUpdatesState.NoConnection, "Could not reach the update server.", e);
+                    break;
+            }
+        }
+
+        private void Mismatch(string expected, string actual)
+        {
+            Enter(CheckForUpdatesState.DigestMismatch);
+            _expected = expected ?? string.Empty;
+            _actual = actual ?? string.Empty;
+            _headline = "The download did not match the published file and was deleted.";
+            Line = "Nothing was installed. Try again; if it happens again, download the setup from opencad2d.com.";
+            SecondLine = string.Empty;
+            RaiseAll();
+        }
+
+        // The layout of "could not reach the update server" with the words of the fault: its cause, and the host it belongs to.
+        private void Fail(CheckForUpdatesState state, string headline, UpdateException e)
+        {
+            Exception cause = e;
+
+            while (cause.InnerException != null)
+            {
+                cause = cause.InnerException;
+            }
+
+            Enter(state);
+            _headline = headline;
+            Line =
+                e.Fault == UpdateFault.Network
+                    ? "Check the internet connection or the proxy, then try again."
+                    : "Nothing was installed.";
+            SecondLine =
+                "Details: " + cause.Message.TrimEnd() + (e.Host.Length == 0 ? string.Empty : " (" + e.Host + ")");
+            RaiseAll();
+        }
+
+        private void Enter(CheckForUpdatesState state)
+        {
+            _state = state;
+            _expected = string.Empty;
+            _actual = string.Empty;
+        }
+
+        private void RaiseAll() => Raise(string.Empty);
+
+        private static string Megabytes(long bytes) => (bytes / Megabyte).ToString("0.0", CultureInfo.InvariantCulture);
+
+        // The first and last 8 digits, as 9f2c41d0…7be3e41a.
+        private static string Shorten(string hash) =>
+            hash.Length < 16 ? hash : hash.Substring(0, 8) + "…" + hash.Substring(hash.Length - 8);
+
+        private static string FileDigest(string path)
+        {
+            try
+            {
+                return CadSettingsFile.Sha256OfFile(path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return string.Empty;
+            }
+        }
+
+        private static void TryDelete(string path)
+        {
+            try
+            {
+                File.Delete(path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+        }
+
+        private static int ErrorCode(Exception e) => e is Win32Exception win32 ? win32.NativeErrorCode : e.HResult;
+    }
+}

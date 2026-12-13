@@ -1133,6 +1133,8 @@ namespace OpenCAD2D.Wpf
                 _model.ShowSelectSimilarSettings = dialog =>
                     SelectSimilarSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowTextWindow = dialog => TextWindow.ShowText(Window.GetWindow(this), dialog);
+                _model.ShowCheckForUpdates = dialog =>
+                    CheckForUpdatesWindow.ShowUpdates(Window.GetWindow(this), dialog);
                 _model.ShowOverkill = dialog => OverkillWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowConstraintSettings = dialog => ConstraintSettingsWindow.Show(Window.GetWindow(this), dialog);
                 _model.ShowParameters = (palette, show) =>
@@ -2432,6 +2434,20 @@ namespace OpenCAD2D.Wpf
         }
 
         private void OnAppMenuChosen(object sender, EventArgs e) => AppMenuPopup.IsOpen = false;
+
+        // The arrow beside Help on the title bar drops its menu; an item closes it.
+        private void OnHelpMenuButton(object sender, RoutedEventArgs e) => HelpMenuPopup.IsOpen = !HelpMenuPopup.IsOpen;
+
+        private void OnHelpMenuItem(object sender, RoutedEventArgs e) => HelpMenuPopup.IsOpen = false;
+
+        /// <summary>Takes the content of the Help menu out of its popup, to be drawn alone by a screenshot.</summary>
+        /// <returns>The menu.</returns>
+        internal FrameworkElement TakeHelpMenu()
+        {
+            var menu = (FrameworkElement)HelpMenuPopup.Child;
+            HelpMenuPopup.Child = null;
+            return menu;
+        }
 
         private void OnAppMenuExit(object sender, EventArgs e) => CloseWindowOnceSaved();
 

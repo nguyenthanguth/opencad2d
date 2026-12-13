@@ -350,10 +350,14 @@ namespace OpenCAD2D.Wpf
             OptionsSubDialog dialog = OptionsSubDialog.None
         ) => new KeyValuePair<string, OptionsSubDialog>(tab, dialog);
 
+        /// <summary>Gets the command of Check Now in the Updates group of the OpenCAD2D tab: Check for Updates opened and looking at once, over Options, whatever has been typed here and not applied.</summary>
+        public ICommand CheckNowCommand { get; private set; }
+
         private void MakeOptionsCommands()
         {
             SecurityOptionsCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.SecurityOptions));
             CommandAliasesCommand = new DelegateCommand(_ => RequestSubDialog(OptionsSubDialog.CommandAliases));
+            CheckNowCommand = new DelegateCommand(_ => _model.OpenCheckForUpdates());
             MakeDisplayCommands();
             MakeFileCommands();
             MakeProfileCommands();
@@ -480,6 +484,7 @@ namespace OpenCAD2D.Wpf
                                 .WithCaption("Allow other programs to connect (Remote, MCP)"),
                             Row(save, "Now")
                         ),
+                        Group("Updates", Row(save, "Check for updates when OpenCAD2D starts"), Row(save, "Check Now")),
                     },
                     new[]
                     {
