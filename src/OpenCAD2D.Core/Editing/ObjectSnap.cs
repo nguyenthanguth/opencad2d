@@ -1060,7 +1060,7 @@ namespace OpenCAD2D
                 if (
                     item.Handle != null
                     && !item.IsClipFrame
-                    && !(HiddenLayers != null && item.Layer != null && HiddenLayers.Contains(item.Layer))
+                    && !item.IsHiddenBy(HiddenLayers)
                     && item.DistanceTo(cursor.X, cursor.Y) <= aperture
                     && !handles.Contains(item.Handle)
                 )
@@ -1421,7 +1421,7 @@ namespace OpenCAD2D
 
             foreach (DisplayItem2 item in items)
             {
-                if (HiddenLayers != null && item.Layer != null && HiddenLayers.Contains(item.Layer))
+                if (item.IsHiddenBy(HiddenLayers))
                 {
                     continue;
                 }
