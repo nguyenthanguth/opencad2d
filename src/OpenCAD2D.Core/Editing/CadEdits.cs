@@ -364,7 +364,7 @@ namespace OpenCAD2D
             return plan;
         }
 
-        /// <summary>Whether OFFSET takes an entity: a line, arc, circle, ellipse, polyline, spline, xline or ray.</summary>
+        /// <summary>Whether OFFSET takes an entity: a line, arc, circle, ellipse, polyline (light or heavy 2D), spline, xline or ray.</summary>
         /// <param name="entity">The entity.</param>
         /// <returns>True when it does.</returns>
         public static bool CanOffset(DxfEntity entity) =>
@@ -373,6 +373,7 @@ namespace OpenCAD2D
             || entity is DxfCircle
             || entity is DxfEllipse
             || entity is DxfPolyline
+            || entity is DxfPolyline2d
             || entity is DxfSpline
             || entity is DxfXline
             || entity is DxfRay;

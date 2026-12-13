@@ -393,7 +393,12 @@ namespace OpenCAD2D.Wpf
 
             var dialog = new SelectColorViewModel(row.VpColor, false);
 
-            if (_target != null && PickColor != null && PickColor(dialog) && !dialog.Color.Equals(row.VpColor))
+            if (
+                _target != null
+                && PickColor != null
+                && PickColor(dialog)
+                && HasChange(row, r => !dialog.Color.Equals(r.VpColor))
+            )
             {
                 string viewport = _target.Handle;
                 Each(row, name => CadViewportLayerEditor.SetColor(Document, viewport, name, dialog.Color));
@@ -414,7 +419,9 @@ namespace OpenCAD2D.Wpf
                 _target != null
                 && PickLinetype != null
                 && PickLinetype(dialog)
-                && !string.Equals(dialog.Linetype, row.VpLinetype, StringComparison.OrdinalIgnoreCase)
+                && HasChange(row, r =>
+                    !string.Equals(dialog.Linetype, r.VpLinetype, StringComparison.OrdinalIgnoreCase)
+                )
             )
             {
                 string viewport = _target.Handle;
@@ -457,7 +464,7 @@ namespace OpenCAD2D.Wpf
                 DxfViewport target = _owner.Target;
                 Change(
                     target != null
-                        && value != _vpFrozen
+                        && _owner.HasChange(this, r => value != r._vpFrozen)
                         && _owner.Each(this, name =>
                             CadViewportLayerEditor.SetFrozen(
                                 _owner.Document,
@@ -477,7 +484,7 @@ namespace OpenCAD2D.Wpf
             get => _newVpFrozen;
             set =>
                 Change(
-                    value != _newVpFrozen
+                    _owner.HasChange(this, r => value != r._newVpFrozen)
                         && _owner.Each(this, name =>
                             CadViewportLayerEditor.SetFrozenInNewViewports(_owner.Document, name, value)
                         ),
@@ -532,7 +539,7 @@ namespace OpenCAD2D.Wpf
 
                 string viewport = target.Handle;
                 Change(
-                    weight != (_look?.LineWeight ?? _weight)
+                    _owner.HasChange(this, r => weight != (r._look?.LineWeight ?? r._weight))
                         && _owner.Each(this, name =>
                             CadViewportLayerEditor.SetLineWeight(_owner.Document, viewport, name, weight)
                         ),
@@ -576,7 +583,7 @@ namespace OpenCAD2D.Wpf
                 var alpha = new DxfTransparency((byte)Math.Floor(255.0 * (100 - percent) / 100.0));
                 string viewport = target.Handle;
                 Change(
-                    percent.ToString(CultureInfo.InvariantCulture) != VpTransparency
+                    _owner.HasChange(this, r => percent.ToString(CultureInfo.InvariantCulture) != r.VpTransparency)
                         && _owner.Each(this, name =>
                             CadViewportLayerEditor.SetTransparency(_owner.Document, viewport, name, alpha)
                         ),
@@ -618,7 +625,7 @@ namespace OpenCAD2D.Wpf
                 Change(
                     target != null
                         && _owner.HasNamedPlotStyles
-                        && !string.Equals(wanted, VpPlotStyle, StringComparison.Ordinal)
+                        && _owner.HasChange(this, r => !string.Equals(wanted, r.VpPlotStyle, StringComparison.Ordinal))
                         && _owner.Each(this, name =>
                             CadViewportLayerEditor.SetPlotStyle(_owner.Document, target.Handle, name, wanted)
                         ),

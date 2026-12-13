@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Core;
 using GeometryHelper.Dxf;
@@ -12,7 +13,7 @@ namespace OpenCAD2D
     /// <summary>
     /// OFFSET as AutoCAD 2021 asks it: a distance or Through, Erase and Layer, then an object and the side, again and again,
     /// with Multiple and Undo inside. Lightweight polylines follow OFFSETGAPTYPE (0 extend, 1 fillet, 2 chamfer) and keep
-    /// per-vertex widths; heavy polylines and other curves use the library's <c>GetOffsetCurves</c>.
+    /// per-vertex widths; heavy polylines and other curves use the library's <c>GetOffsetCurves</c>, a heavy polyline keeping its widths.
     /// </summary>
     internal static partial class CadCommands
     {
@@ -393,6 +394,12 @@ namespace OpenCAD2D
                         double left = way.X * away.Y - way.Y * away.X;
                         double signed = straight ? (left > 0.0 ? length : -length) : (left < 0.0 ? length : -length);
                         made = curve.GetOffsetCurvesGivenPlaneNormal(PlanUp, signed);
+
+                        if (curve is DxfPolyline2d heavy)
+                        {
+                            KeepHeavyWidths(heavy, made, signed, session.Tolerance);
+                        }
+
                         break;
                     }
                 }
@@ -686,6 +693,94 @@ namespace OpenCAD2D
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Gives the polylines an offset of a heavy 2D polyline made the start and end widths of the segments they lie along, as
+        /// <see cref="OffsetPolyline"/> does for a lightweight one (the library writes them with none): a taper from 0 to 5
+        /// over a segment 100 long stays a taper from 0 to 5 on its offset. A polyline of no widths, or one fitted by a curve
+        /// or a spline, is left as the library made it.
+        /// </summary>
+        /// <param name="source">The heavy polyline that was offset.</param>
+        /// <param name="made">The polylines the offset made.</param>
+        /// <param name="signed">The distance the offset was asked for, to the right of the way above nought.</param>
+        /// <param name="tolerance">The session's tolerance.</param>
+        private static void KeepHeavyWidths(
+            DxfPolyline2d source,
+            IReadOnlyList<DxfCurve> made,
+            double signed,
+            Tolerance tolerance
+        )
+        {
+            List<DxfVertex2d> vertices = source.ToList();
+
+            if (
+                made == null
+                || source.PolyType != DxfPoly2dType.SimplePoly
+                || vertices.Count < 2
+                || !PlanUp.IsParallelTo(source.Normal, Tolerance.Default)
+                || !vertices.Any(v => v.StartWidth != 0.0 || v.EndWidth != 0.0)
+            )
+            {
+                return;
+            }
+
+            double offsetDist = PlanUp.DotProduct(source.Normal) < 0.0 ? -signed : signed;
+            var srcPoints = new List<GeoPoint2>(vertices.Count);
+
+            foreach (DxfVertex2d v in vertices)
+            {
+                GeoPoint3 at = source.VertexPosition(v);
+                srcPoints.Add(new GeoPoint2(at.X, at.Y));
+            }
+
+            List<double> srcBulges = vertices.Select(v => v.Bulge).ToList();
+            List<double> srcSw = vertices.Select(v => v.StartWidth).ToList();
+            List<double> srcEw = vertices.Select(v => v.EndWidth).ToList();
+
+            foreach (DxfCurve piece in made)
+            {
+                if (!(piece is DxfPolyline2d offset))
+                {
+                    continue;
+                }
+
+                List<DxfVertex2d> outVertices = offset.ToList();
+
+                if (outVertices.Count < 2)
+                {
+                    continue;
+                }
+
+                var outPoints = new List<GeoPoint2>(outVertices.Count);
+
+                foreach (DxfVertex2d v in outVertices)
+                {
+                    GeoPoint3 at = offset.VertexPosition(v);
+                    outPoints.Add(new GeoPoint2(at.X, at.Y));
+                }
+
+                MapOffsetWidths(
+                    srcPoints,
+                    srcBulges,
+                    srcSw,
+                    srcEw,
+                    source.Closed,
+                    offsetDist,
+                    outPoints,
+                    outVertices.Select(v => v.Bulge).ToList(),
+                    offset.Closed,
+                    tolerance,
+                    out double[] outSw,
+                    out double[] outEw
+                );
+
+                for (int i = 0; i < outVertices.Count; i++)
+                {
+                    outVertices[i].StartWidth = outSw[i];
+                    outVertices[i].EndWidth = outEw[i];
+                }
+            }
         }
 
         private struct OffsetSourceLine
