@@ -204,6 +204,19 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Closes the MTEXT editor, if one is open, keeping its words, as a click outside it does, for what leaves the editor
+        /// behind: a switch to another drawing or layout, a save, a close, the end of the app. The words then stand in the drawing
+        /// as a change, which the questions that follow (Save changes?) ask about; none is dropped unasked.
+        /// </summary>
+        private void KeepOpenTextEditor()
+        {
+            if (_textEditor != null)
+            {
+                CloseTextEditor(true);
+            }
+        }
+
+        /// <summary>
         /// Esc in the MTEXT editor, as AutoCAD 2021's: with nothing changed it just closes; with changes it asks Multiline
         /// Text - Unsaved Changes, Yes saving them and closing, No dropping them and closing, Cancel going on editing. A Yes or
         /// No given with Always perform my current choice is kept in Global settings

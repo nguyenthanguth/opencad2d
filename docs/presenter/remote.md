@@ -596,7 +596,11 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
   `path`), a typed command or script line, AutoLISP `(command ...)` / `(command-s ...)` / `(vl-cmdf ...)`, or AutoLISP `open`
   (`"w"`/`"a"`), `vl-file-copy`, `vl-file-rename`, and `vl-file-delete` targeting the drawing's own file—with
   `Saving, exporting, or plotting to a file is not allowed during a dry run.` Any dry-run guard held by a client is released
-  automatically if the connection drops. An older app that does not announce `dryRun` has no app-side runtime guard.
+  automatically if the connection drops. A dry run a tool begins inside its run (its request carries the run's number) ends
+  with the run, however the run ends: the tool ends it, the user presses Esc, or the tool dies, so that a drawing is never left
+  refusing every save. Each owner ends only what it began: an `end` from a connection outside the run, or from inside it for a
+  level a connection began, ends nothing, and no level is ended twice. When the window's own Ctrl+S meets a dry run, it says
+  `Cannot save <path>: Saving, exporting, or plotting to a file is not allowed during a dry run.` on the command line. An older app that does not announce `dryRun` has no app-side runtime guard.
 
 ## Commands
 
@@ -642,11 +646,16 @@ the UI thread of its own. **Another program that asks the app meanwhile is not m
 also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
 2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
-While a modal dialog is up (a DCL dialog in `start_dialog` or any other modal app dialog), a new request from another program is refused at once, as one is while
+While a modal dialog is up (a DCL dialog in `start_dialog`, any other modal app dialog, or one of the questions of closing
+a drawing or the app: "Save changes?", the one for several drawings, the Save As dialog it opens, the question about a sheet set publish still
+running, and the save the close makes), a new request from another program is refused at once, as one is while
 a pick waits: `OpenCAD2D is busy: a dialog is open in the app. Close it and try again.` The dialog is modal to the whole app, and
 the work could open a window over it. A command already running when the dialog comes up keeps the time limit it was given and
-answers that it is not done; a save or publish, unlike a dialog, is waited for. A request that was waiting for another when the dialog came up is
-refused too. The feeds and steps of a tool that is already running are not refused: they cannot type into the dialog's own drawing.
+answers that it is not done; a save or publish, unlike a dialog, is waited for, but a save the close of a drawing makes is refused, not
+waited for, as the close is a question that is open. A request that was waiting for another when the dialog came up is
+refused too. The feeds and steps of a tool that is already running, and the end of its run, are not refused: they cannot type
+into the dialog's own drawing. Its `close`, `save` and `saveAs` are: they would run in the message loop of the question and could
+close the drawing it asks about.
 
 ## The setting
 

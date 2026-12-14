@@ -1237,7 +1237,8 @@ namespace OpenCAD2D.Wpf
             }
 
             CadSpace previous = _current.Document.CurrentSpace;
-            _current.Session.Escape();
+            KeepOpenTextEditor();
+            EndCommands(_current.Session);
             if (asStep)
             {
                 _current.Document.ShowSpace(space);
@@ -2091,10 +2092,13 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            // A save the tool of a run asks for goes on under the run's command, which Esc would end.
+            // A save the tool of a run asks for goes on under the run's command, which Esc would end. Otherwise what runs ends,
+            // down to a form of AutoLISP waiting inside a command (one Esc ends only the form, and the command still refuses the
+            // save), after the words typed in the MTEXT editor are kept in the drawing, so that the file holds them.
             if (!file.Session.SavingForRun)
             {
-                file.Session.Escape();
+                KeepOpenTextEditor();
+                EndCommands(file.Session);
             }
 
             string old = file.Path;
@@ -2186,8 +2190,10 @@ namespace OpenCAD2D.Wpf
                     || ex is UnauthorizedAccessException
                     || ex is ArgumentException
                     || ex is NotSupportedException
+                    || ex is InvalidOperationException
                 )
             {
+                // An InvalidOperationException is the drawing refusing, a dry run a program began and has not ended, for one.
                 Say("Cannot save " + path + ": " + ex.Message);
                 return false;
             }
@@ -2836,10 +2842,13 @@ namespace OpenCAD2D.Wpf
         private IDclHost _dclHost;
 
         /// <summary>
-        /// Gets whether a modal dialog of any open drawing is up (a style dialog, BATTMAN, FIND: <c>InDialog</c>), which the
-        /// Remote channel treats as it does a DCL dialog: work sent from another thread is refused, "busy".
+        /// Gets whether a modal dialog of any open drawing is up (a style dialog, BATTMAN, FIND: <c>InDialog</c>), or a question
+        /// about closing a drawing or the app (Save changes?), which the Remote channel treats as it does a DCL dialog: work
+        /// sent from another thread is refused, "busy". Work let through would run in the question's message loop and could
+        /// close the drawing the question is about.
         /// </summary>
-        internal bool IsModalDialogUp => _files.Values.Any(f => f.Document != null && f.Document.IsInDialog);
+        internal bool IsModalDialogUp =>
+            _closeQuestions > 0 || _files.Values.Any(f => f.Document != null && f.Document.IsInDialog);
 
         /// <summary>
         /// Gets whether a routine of any open drawing waits in <c>start_dialog</c>: a DCL dialog is up, modal to the whole app. Read
@@ -3512,13 +3521,18 @@ namespace OpenCAD2D.Wpf
 
             if (switches)
             {
+                // The words typed in the MTEXT editor of the drawing left are kept, as a click outside the editor keeps them.
+                KeepOpenTextEditor();
                 AnnounceActivating(old, file.Document);
             }
 
             if (old != null && old != file.Document)
             {
                 old.Selection.Changed -= OnSelectionChanged;
-                _current.Session.Escape();
+
+                // A command of the drawing left, and a form of AutoLISP waiting in it, end: they would go on unseen, holding the
+                // drawing's undo step open.
+                EndCommands(_current.Session);
             }
 
             if (old != file.Document)

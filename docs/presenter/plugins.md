@@ -869,7 +869,9 @@ void ShowPlan(CadPluginContext context)
   A-101.dxf is busy with the command LINE: end it, then close the drawing again.`, and `CloseAndSave` saves nothing then.
   A drawing that is not open, or null, throws `ArgumentException` or `ArgumentNullException`.
 - **A command running.** Showing another drawing ends the command running in the one shown, as it does when the user clicks
-  another row. `Open`, `Add` and setting `Active` to another drawing are refused while a command runs there, so that a
+  another row: Esc until nothing runs, so a command that waits for a form of AutoLISP (`(+ 1` typed at the prompt of `LINE`, a
+  `(getpoint)`) ends with it, and an AutoLISP routine waiting in the drawing is ended too, rather than left holding its undo
+  step in a drawing that is not shown. Ctrl+S and a switch to another layout tab end them the same way. `Open`, `Add` and setting `Active` to another drawing are refused while a command runs there, so that a
   plugin's command is not ended under its own body: `Cannot open a drawing. The drawing A-101.dxf is busy with the command
   NUMCIRCLES: end it, then open the drawing again.` They belong to a button's, a menu item's or a DRAWINGS row's callback,
   where no command runs. A command may read the list and close another drawing, and cannot close its own.
