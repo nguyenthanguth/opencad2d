@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Threading;
 
@@ -12,6 +13,10 @@ namespace OpenCAD2D.Wpf
     {
         // How long a change waits when a command was running, before it is tried again.
         private static readonly TimeSpan OleRetry = TimeSpan.FromSeconds(1);
+
+        // One timer for each drawing, started while a change waits for a command to end.
+        private readonly Dictionary<CadDocument, DispatcherTimer> _oleRetries =
+            new Dictionary<CadDocument, DispatcherTimer>();
 
         /// <summary>Follows what is saved of the objects of a drawing opened in their application: each change is put into the drawing on the window's thread.</summary>
         private void WatchOleObjects(CadDocument document)
@@ -31,6 +36,12 @@ namespace OpenCAD2D.Wpf
 
             if (file?.Session == null)
             {
+                if (_oleRetries.TryGetValue(document, out DispatcherTimer closed))
+                {
+                    closed.Stop();
+                    _oleRetries.Remove(document);
+                }
+
                 return;
             }
 
@@ -44,15 +55,23 @@ namespace OpenCAD2D.Wpf
                 SyncHistory();
             }
 
-            if (document.OleWatch.HasPending)
+            if (document.OleWatch.Blocked)
             {
-                var timer = new DispatcherTimer { Interval = OleRetry };
-                timer.Tick += (sender, e) =>
+                if (!_oleRetries.TryGetValue(document, out DispatcherTimer timer))
                 {
-                    timer.Stop();
-                    ApplyOleChanges(document);
-                };
-                timer.Start();
+                    timer = new DispatcherTimer { Interval = OleRetry };
+                    timer.Tick += (sender, e) =>
+                    {
+                        timer.Stop();
+                        ApplyOleChanges(document);
+                    };
+                    _oleRetries[document] = timer;
+                }
+
+                if (!timer.IsEnabled)
+                {
+                    timer.Start();
+                }
             }
         }
     }

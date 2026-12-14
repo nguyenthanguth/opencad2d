@@ -103,20 +103,22 @@ namespace OpenCAD2D
 
         /// <summary>
         /// What OLEOPEN opens for a frame: for an object embedded, its document (<see cref="DxfOle2Frame.GetEmbeddedDocument"/>)
-        /// written to <c>&lt;name&gt;-&lt;hash&gt;.&lt;extension&gt;</c> in <see cref="OpenFolder"/>, the name the frame's handle where
+        /// written to <c>&lt;name&gt;-&lt;hash&gt;-&lt;owner&gt;.&lt;extension&gt;</c> in <see cref="OpenFolder"/>, the name the frame's handle where
         /// that is 1 to 16 hexadecimal digits (a handle is text of the file and may hold a path) and else a hash of it, the hash the
-        /// document's, so that the same document is the same file: the frame with the handle 2F of an Excel sheet gives
-        /// <c>2F-5b1c09aa.xlsx</c>, left alone where it is there with the same bytes, as the application may hold it open. The copy
+        /// document's, so that the same document is the same file, the owner the document of the drawing that opens it (8 digits, which keep two
+        /// drawings holding the same object, or two instances of the app, from sharing one file): the frame with the handle 2F of an
+        /// Excel sheet gives <c>2F-5b1c09aa-9e41c7d0.xlsx</c>, left alone where it is there with the same bytes, as the application may hold it open. The copy
         /// is written with no mark of the web on it, as AutoCAD writes the one it opens. For a link, the file it names, where
         /// that is of a type of document (Office, text, PDF, a drawing, a picture) and not a program: any other is not run, its
         /// path is said. A static picture has no application, and an object whose document is none of Office's cannot be taken out.
         /// </summary>
         /// <param name="frame">The frame.</param>
+        /// <param name="owner">The text that tells the files of a drawing from another's: <see cref="CadDocument.OleToken"/>.</param>
         /// <param name="embedded">Whether the file is a copy the drawing's object was written to, which what the application saves is
         /// put back from (<see cref="CadOleWatch"/>); false for a linked file.</param>
         /// <param name="why">The reason there is nothing to open; null where there is.</param>
         /// <returns>The path of the file; null where there is none.</returns>
-        internal static string DocumentOf(DxfOle2Frame frame, out bool embedded, out string why)
+        internal static string DocumentOf(DxfOle2Frame frame, string owner, out bool embedded, out string why)
         {
             embedded = false;
             why = null;
@@ -181,7 +183,9 @@ namespace OpenCAD2D
                 Directory.CreateDirectory(folder);
                 string handle = frame.Handle ?? string.Empty;
                 string name = HandleName.IsMatch(handle) ? handle : Hash(Encoding.UTF8.GetBytes(handle));
-                string file = Path.GetFullPath(Path.Combine(folder, name + "-" + Hash(document) + extension));
+                string file = Path.GetFullPath(
+                    Path.Combine(folder, name + "-" + Hash(document) + "-" + owner + extension)
+                );
 
                 if (!file.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {

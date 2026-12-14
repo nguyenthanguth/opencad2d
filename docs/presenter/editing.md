@@ -834,9 +834,9 @@ frame, after Group: Open, Reset, and Text Size... and Convert... grey, as they a
 OLE frames among the objects selected before, and act on them as the menu items do (accoreconsole 2021 has no command of either name,
 so the words below are the presenter's). OLEOPEN opens the first of the frames, by handle, in its application, as a hyperlink to a file
 is opened by the program of the system: an object embedded of Office has its document written to
-`OpenCAD2D\ole\<handle>-<hash>.xlsx` in the temporary folder, named by the frame's handle where that is 1 to 16
-hexadecimal digits (a handle is text of the file, and a hash of it stands in for one that is not) and a hash of the document, so that the same
-document is the same file and is left as it is where it is there already, the application holding it open, and written with no mark of the web
+`OpenCAD2D\ole\<handle>-<hash>-<document>.xlsx` in the temporary folder, named by the frame's handle where that is 1 to 16
+hexadecimal digits (a handle is text of the file, and a hash of it stands in for one that is not) a hash of the document and 8 digits of the drawing that opens it (so that two drawings holding the same object, or two instances of the app, never share one file), so that the same
+document of a drawing is the same file and is left as it is where it is there already, the application holding it open, and written with no mark of the web
 on it (whether AutoCAD marks its copy was not measured) (`.xlsx`, `.xlsm`, `.xlsb`, `.docx`, `.docm`, `.pptx`, `.pptm`, or `.xls`, `.doc`,
 `.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F-5b1c09aa.xlsx.
 What is saved there is put back into the drawing, its picture as it was.`, or `The file ... could not be opened.` where the system could not; the window answers
@@ -852,10 +852,10 @@ temporary file and a rename; the file counts as saved when its time and size sta
 application still holds locked waits) and its bytes are not those the object holds, they are put into the object on the window's thread: for an object
 of Office 2007 or later the stream `Package` of the frame's compound file is replaced and every other stream kept (`DxfOle2Frame.SetEmbeddedDocument`), the frame, its
 corners and its picture otherwise as they were, in one undo step named OLEOPEN that marks the drawing modified, `The OLE object 2F was updated from
-2F-5b1c09aa.xlsx.` on the command line; a file that is no workbook (`not a zip`) is refused with the reason, `The OLE object 2F was not updated from ...`, and the
-frame left as it was. While a command is running the change waits and is put in a second after it. The picture the frame draws is the presentation the object kept
+2F-5b1c09aa-9e41c7d0.xlsx.` on the command line; a file that is no workbook (`not a zip`) is refused with the reason, `The OLE object 2F was not updated from ...`, and the
+frame left as it was. While a command is running (at a prompt or in a dialog of its own) or the frame is erased the change waits, and is put in a second after the command ends, or when the erase is undone; a save of the same bytes the frame holds is no step, so that after an undo of the update the next save is put in again. The picture the frame draws is the presentation the object kept
 (`\2OlePres000`), which is not redrawn: the drawing shows the old sheet until the object is updated by AutoCAD's OLE server (the picture is not rebuilt here, as that needs the
-application; what AutoCAD does with a stale picture was not measured). A frame erased, or the drawing closed, ends the following and deletes the file (left where
+application; what AutoCAD does with a stale picture was not measured). An erased frame is still followed (U brings it back); the drawing closed ends the following and deletes the file (left where
 the application holds it open). A link is not followed: its file is the application's own. With no window to open the file, nothing is followed.
 OLERESET puts each frame back to its size at 100 percent, the width and height the drawing keeps beside it from when it was pasted (Scale
 width and Scale height of 100 in Properties), its upper left corner kept, in one undo step, both sizes set or neither, and counts them: `2 OLE objects reset.`

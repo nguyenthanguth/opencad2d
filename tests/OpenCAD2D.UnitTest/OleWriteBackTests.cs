@@ -47,6 +47,8 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        private static int _saves;
+
         private static byte[] Package(int length, byte seed)
         {
             var bytes = new byte[length];
@@ -100,6 +102,9 @@ namespace OpenCAD2D.UnitTest
             File.WriteAllBytes(temp, bytes);
             File.Delete(file);
             File.Move(temp, file);
+
+            // A file system stamps a write to the tick of its clock: two saves of the same length within it look like none.
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(Interlocked.Increment(ref _saves)));
         }
 
         private static bool WaitFor(Func<bool> condition, int milliseconds = 10000)
@@ -212,7 +217,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AFileSavedWithTheSameBytes_IsNoChange()
+        public void AFileSavedWithTheSameBytes_IsNoStep()
         {
             byte[] was = Package(5000, 1);
             CadDocument document = OleObjects.Drawing(OleObjects.ExcelSheet(null, was), out DxfOle2Frame frame);
@@ -220,15 +225,15 @@ namespace OpenCAD2D.UnitTest
             CadUndoStep steps = document.NextUndo;
 
             SaveAsExcelDoes(file, was);
-            Thread.Sleep(300);
 
-            Assert.False(document.OleWatch.HasPending);
+            Assert.True(WaitFor(() => document.OleWatch.HasPending));
             Assert.Empty(document.OleWatch.Apply());
+            Assert.False(document.OleWatch.HasPending);
             Assert.Same(steps, document.NextUndo);
         }
 
         [Fact]
-        public void ASecondSave_IsPutInAsWell_AndTheFileSavedBeforeItIsTheNewBaseline()
+        public void ASecondSave_IsPutInAsWell_AndTheSameBytesAgainAreNoStep()
         {
             CadDocument document = OleObjects.Drawing(
                 OleObjects.ExcelSheet(null, Package(5000, 1)),
@@ -241,9 +246,11 @@ namespace OpenCAD2D.UnitTest
             SaveAsExcelDoes(file, first);
             Assert.True(WaitFor(() => document.OleWatch.HasPending));
             document.OleWatch.Apply();
+            CadUndoStep step = document.NextUndo;
             SaveAsExcelDoes(file, first);
-            Thread.Sleep(200);
-            Assert.False(document.OleWatch.HasPending);
+            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.Empty(document.OleWatch.Apply());
+            Assert.Same(step, document.NextUndo);
             SaveAsExcelDoes(file, second);
             Assert.True(WaitFor(() => document.OleWatch.HasPending));
             document.OleWatch.Apply();
@@ -252,7 +259,27 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void WhileACommandRunsTheChangeWaits_AndIsPutInOnceItHasEnded()
+        public void AfterTheStepIsUndone_ASaveOfTheSameBytesIsPutInAgain()
+        {
+            byte[] was = Package(5000, 1);
+            byte[] edited = Package(6000, 4);
+            CadDocument document = OleObjects.Drawing(OleObjects.ExcelSheet(null, was), out DxfOle2Frame frame);
+            string file = Opened(document, frame, out _);
+            SaveAsExcelDoes(file, edited);
+            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            document.OleWatch.Apply();
+            Assert.True(document.Undo());
+            Assert.Equal(was, PackageOf(document, frame.Handle));
+
+            SaveAsExcelDoes(file, edited);
+
+            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.Single(document.OleWatch.Apply());
+            Assert.Equal(edited, PackageOf(document, frame.Handle));
+        }
+
+        [Fact]
+        public void WhileAGroupOfEditsIsOpen_TheChangeWaits_AndIsPutInOnceItHasEnded()
         {
             byte[] edited = Package(6500, 6);
             CadDocument document = OleObjects.Drawing(
@@ -272,6 +299,65 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(document.OleWatch.Apply());
             Assert.Equal(edited, PackageOf(document, frame.Handle));
             Assert.Equal("OLEOPEN", document.NextUndo.Name);
+        }
+
+        [Fact]
+        public void WhileACommandWaitsAtAPrompt_TheChangeWaits_UntilTheCommandEnds()
+        {
+            byte[] edited = Package(6500, 6);
+            CadDocument document = OleObjects.Drawing(
+                OleObjects.ExcelSheet(null, Package(5000, 1)),
+                out DxfOle2Frame frame
+            );
+            string file = Opened(document, frame, out CadCommandSession session);
+            CadUndoStep steps = document.NextUndo;
+
+            // MOVE asks "Select objects:" and has opened no group yet.
+            session.Feed("MOVE");
+            Assert.True(session.IsRunning);
+            Assert.False(document.IsInGroup);
+            SaveAsExcelDoes(file, edited);
+            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+
+            Assert.Empty(document.OleWatch.Apply());
+            Assert.True(document.OleWatch.Blocked);
+            Assert.NotEqual(edited, PackageOf(document, frame.Handle));
+            Assert.Same(steps, document.NextUndo);
+
+            Run(session, Esc);
+            Assert.False(session.IsRunning);
+            Assert.Single(document.OleWatch.Apply());
+            Assert.False(document.OleWatch.Blocked);
+            Assert.Equal(edited, PackageOf(document, frame.Handle));
+            Assert.Equal("OLEOPEN", document.NextUndo.Name);
+        }
+
+        [Fact]
+        public void TwoDrawingsHoldingTheSameObject_EachHaveTheirOwnFile()
+        {
+            byte[] sheet = Package(5000, 1);
+            byte[] edited = Package(7000, 5);
+            CadDocument a = OleObjects.Drawing(OleObjects.ExcelSheet(null, sheet), out DxfOle2Frame frameA);
+            CadDocument b = OleObjects.Drawing(OleObjects.ExcelSheet(null, sheet), out DxfOle2Frame frameB);
+            Assert.Equal(frameA.Handle, frameB.Handle);
+            string fileA = Opened(a, frameA, out _);
+            string fileB = Opened(b, frameB, out _);
+
+            Assert.NotEqual(fileA, fileB);
+            Assert.Matches("^" + frameA.Handle + "-[0-9a-f]{8}-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(fileA));
+
+            SaveAsExcelDoes(fileA, edited);
+            Assert.True(WaitFor(() => a.OleWatch.HasPending));
+            a.OleWatch.Apply();
+            Thread.Sleep(200);
+
+            Assert.Equal(edited, PackageOf(a, frameA.Handle));
+            Assert.False(b.OleWatch.HasPending);
+            Assert.Equal(sheet, PackageOf(b, frameB.Handle));
+
+            a.DisposeOleWatch();
+            Assert.False(File.Exists(fileA));
+            Assert.True(File.Exists(fileB));
         }
 
         [Fact]
@@ -302,27 +388,34 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AFrameErased_EndsTheFollowing_AndItsFileIsDeleted()
+        public void AFrameErased_KeepsTheFollowing_ASaveWaitsForTheUndo_AndTheFileGoesWhenTheDocumentCloses()
         {
+            byte[] edited = Package(6000, 7);
             CadDocument document = OleObjects.Drawing(
                 OleObjects.ExcelSheet(null, Package(5000, 1)),
                 out DxfOle2Frame frame
             );
             string file = Opened(document, frame, out CadCommandSession session);
+            Run(session, "ERASE", new[] { frame.Handle }, Enter);
+            Assert.Null(document.FindEntity(frame.Handle));
+            Assert.Equal(1, document.OleWatch.Count);
             Assert.True(File.Exists(file));
 
-            Run(session, "ERASE", new[] { frame.Handle }, Enter);
+            // A save while the frame is erased is held, nothing put in; the undo of the erase brings the frame back, and the change is announced.
+            SaveAsExcelDoes(file, edited);
+            Assert.True(WaitFor(() => document.OleWatch.HasPending));
+            Assert.Empty(document.OleWatch.Apply());
+            Assert.True(document.OleWatch.HasPending);
+            int announced = 0;
+            document.OleWatch.Changed += (sender, e) => announced++;
+            Assert.True(document.Undo());
+            Assert.True(announced > 0);
+            Assert.Single(document.OleWatch.Apply());
+            Assert.Equal(edited, PackageOf(document, frame.Handle));
+            Assert.True(File.Exists(file));
 
-            Assert.Null(document.FindEntity(frame.Handle));
-            Assert.Equal(0, document.OleWatch.Count);
+            document.DisposeOleWatch();
             Assert.False(File.Exists(file));
-
-            // A save of the file after it is gone puts nothing in, and raises nothing.
-            bool raised = false;
-            document.OleWatch.Changed += (sender, e) => raised = true;
-            File.WriteAllBytes(file, Package(6000, 7));
-            Thread.Sleep(300);
-            Assert.False(raised);
         }
 
         [Fact]
@@ -348,7 +441,7 @@ namespace OpenCAD2D.UnitTest
 
             // A second disposal, and a watch asked for after it, harm nothing.
             watch.Dispose();
-            watch.Watch(frame.Handle, file);
+            watch.Watch(frame.Handle, file, null);
             Assert.Equal(0, watch.Count);
         }
 

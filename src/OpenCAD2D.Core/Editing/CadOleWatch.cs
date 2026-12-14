@@ -14,10 +14,13 @@ namespace OpenCAD2D
     /// brings the edit of an opened object back into the drawing. The files are polled on a timer of the system's pool, not
     /// watched by the file system, since Excel saves through a temporary file and a rename: a file counts as saved when its
     /// time and size are the same on two polls in a row and it can be read (an application that still holds it with no share
-    /// for reading makes it wait), and as a change when its bytes are not those the object holds. A change is held until
+    /// for reading makes it wait), and as a change when its bytes are not those the frame holds (compared when it is put in,
+    /// so that an undo of the step leaves the next save of the same bytes to be put in again). A change is held until
     /// <see cref="Apply"/> puts it into the drawing, which the window's thread does after <see cref="Changed"/> (raised on a
-    /// thread of the pool); where a command is running, which would take the step into its own, it waits. A frame erased, or the
-    /// document closed (<see cref="Dispose"/>), ends the following and deletes the files not held open by the application.
+    /// thread of the pool); where a command is running, at a prompt or in a dialog of its own, which would take the step into
+    /// its own, or the frame is erased (an undo can bring it back, and <see cref="Changed"/> is raised again then), it waits.
+    /// The files are followed until the document is closed (<see cref="Dispose"/>), which deletes those the application does
+    /// not hold open.
     /// </summary>
     /// <remarks>
     /// The picture the frame draws is the presentation the object kept, which the write-back leaves as it was: the drawing shows
@@ -33,8 +36,7 @@ namespace OpenCAD2D
             internal string Handle;
             internal string File;
 
-            // The bytes the object holds, and the time and size of the file when they were read from it.
-            internal byte[] Held;
+            // The time and size of the file when it was last read.
             internal DateTime Stamp;
             internal long Length;
 
@@ -51,6 +53,9 @@ namespace OpenCAD2D
         );
         private Timer _timer;
         private bool _polling;
+        private bool _applying;
+        private bool _blocked;
+        private CadCommandSession _session;
         private bool _disposed;
 
         internal CadOleWatch(CadDocument document)
@@ -58,7 +63,7 @@ namespace OpenCAD2D
             _document = document ?? throw new ArgumentNullException(nameof(document));
         }
 
-        /// <summary>Raised on a thread of the pool when a saved change waits to be put into the drawing: <see cref="Apply"/> on the window's thread puts it in.</summary>
+        /// <summary>Raised when a saved change waits to be put into the drawing, on a thread of the pool, or on the window's after an edit that may have brought an erased frame back: <see cref="Apply"/> on the window's thread puts it in.</summary>
         internal event EventHandler Changed;
 
         /// <summary>Gets how many frames are followed.</summary>
@@ -85,14 +90,26 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Gets whether the last <see cref="Apply"/> left a change waiting because a command was running or a group of edits was open, which is to be tried again later.</summary>
+        internal bool Blocked
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _blocked;
+                }
+            }
+        }
+
         /// <summary>
-        /// Follows the file written for a frame, its bytes now the ones the object holds. A frame followed already by this file
-        /// is left as it is; followed by another (the object was updated since, and its document is another file) the other
-        /// is let go and deleted.
+        /// Follows the file written for a frame. A frame followed already by this file is left as it is; followed by another (the
+        /// object was updated since, and its document is another file) the other is let go and deleted.
         /// </summary>
         /// <param name="handle">The handle of the OLE2FRAME.</param>
         /// <param name="file">The path of the file.</param>
-        internal void Watch(string handle, string file)
+        /// <param name="session">The session that opened it: while it runs a command, nothing is put in.</param>
+        internal void Watch(string handle, string file, CadCommandSession session)
         {
             if (string.IsNullOrEmpty(handle))
             {
@@ -105,9 +122,8 @@ namespace OpenCAD2D
             }
 
             string let = null;
-            byte[] held = Read(file, out DateTime stamp, out long length);
 
-            if (held == null)
+            if (!Stamped(file, out DateTime stamp, out long length))
             {
                 return;
             }
@@ -118,6 +134,8 @@ namespace OpenCAD2D
                 {
                     return;
                 }
+
+                _session = session ?? _session;
 
                 if (_followed.TryGetValue(handle, out Followed was))
                 {
@@ -133,7 +151,6 @@ namespace OpenCAD2D
                 {
                     Handle = handle,
                     File = file,
-                    Held = held,
                     Stamp = stamp,
                     Length = length,
                     SeenStamp = stamp,
@@ -151,28 +168,11 @@ namespace OpenCAD2D
             Delete(let);
         }
 
-        /// <summary>Lets a frame go, its file deleted where the application does not hold it open.</summary>
-        /// <param name="handle">The handle of the OLE2FRAME.</param>
-        internal void Unwatch(string handle)
-        {
-            string file = null;
-
-            lock (_lock)
-            {
-                if (_followed.TryGetValue(handle, out Followed followed))
-                {
-                    file = followed.File;
-                    _followed.Remove(handle);
-                }
-            }
-
-            Delete(file);
-        }
-
         /// <summary>
         /// Puts the changes saved into their frames, on the window's thread: each frame's package (or compound file) replaced by
-        /// the bytes of the file, one undo step for each frame, named OLEOPEN, which marks the drawing modified. A frame no
-        /// longer in the drawing is let go. Where a command is running the changes stay held, for a later call.
+        /// the bytes of the file where they are not those it holds, one undo step for each frame, named OLEOPEN, which marks the
+        /// drawing modified. A frame erased keeps its change for when it is back. Where a command is running or a group of edits is
+        /// open the changes stay held, for a later call (<see cref="Blocked"/>).
         /// </summary>
         /// <returns>What to tell the user, one line for each frame put in or refused, by handle.</returns>
         internal IReadOnlyList<string> Apply()
@@ -182,6 +182,7 @@ namespace OpenCAD2D
 
             lock (_lock)
             {
+                _blocked = false;
                 ready = _followed
                     .Values.Where(f => f.Pending != null)
                     .OrderBy(f => f.Handle, StringComparer.OrdinalIgnoreCase)
@@ -192,14 +193,18 @@ namespace OpenCAD2D
             {
                 string handle = followed.Handle;
 
-                if (!(_document.FindEntity(handle) is DxfOle2Frame))
+                if (!(_document.FindEntity(handle) is DxfOle2Frame frame))
                 {
-                    Unwatch(handle);
                     continue;
                 }
 
-                if (_document.IsInGroup)
+                if (_document.IsInGroup || (_session != null && _session.IsRunning))
                 {
+                    lock (_lock)
+                    {
+                        _blocked = true;
+                    }
+
                     continue;
                 }
 
@@ -210,22 +215,31 @@ namespace OpenCAD2D
                     bytes = followed.Pending;
                 }
 
-                CadEditResult result = _document.ApplyEdit(
-                    "OLEOPEN",
-                    new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Embedded document") },
-                    s => ((DxfOle2Frame)s.Document.FindEntity(handle)).SetEmbeddedDocument(bytes)
-                );
+                byte[] now = frame.GetEmbeddedDocument(out _);
 
-                lock (_lock)
+                if (now != null && bytes.SequenceEqual(now))
                 {
-                    followed.Pending = null;
-
-                    if (result.Succeeded)
-                    {
-                        followed.Held = bytes;
-                    }
+                    Settle(followed, bytes);
+                    continue;
                 }
 
+                CadEditResult result;
+                _applying = true;
+
+                try
+                {
+                    result = _document.ApplyEdit(
+                        "OLEOPEN",
+                        new[] { new CadEditRecord(CadEditRecordKind.Reshaped, handle, "Embedded document") },
+                        s => ((DxfOle2Frame)s.Document.FindEntity(handle)).SetEmbeddedDocument(bytes)
+                    );
+                }
+                finally
+                {
+                    _applying = false;
+                }
+
+                Settle(followed, bytes);
                 told.Add(
                     result.Succeeded
                         ? "The OLE object " + handle + " was updated from " + Path.GetFileName(followed.File) + "."
@@ -239,6 +253,18 @@ namespace OpenCAD2D
             }
 
             return told;
+        }
+
+        /// <summary>Takes the bytes put in (or found already in the frame) off a frame's waiting; a newer save that came meanwhile stays.</summary>
+        private void Settle(Followed followed, byte[] bytes)
+        {
+            lock (_lock)
+            {
+                if (ReferenceEquals(followed.Pending, bytes))
+                {
+                    followed.Pending = null;
+                }
+            }
         }
 
         /// <summary>Lets every frame go, stops the timer, which no poll outlives, and deletes the files.</summary>
@@ -280,22 +306,24 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>After every edit of the drawing, on its thread: the frames erased are let go.</summary>
+        /// <summary>After an edit of the drawing, on its thread: a change held for a frame that is back (an erase undone) is announced again.</summary>
         private void OnDocumentChanged(object sender, CadDocumentChangedEventArgs e)
         {
-            List<string> handles;
+            if (_applying)
+            {
+                return;
+            }
+
+            List<string> held;
 
             lock (_lock)
             {
-                handles = _followed.Keys.ToList();
+                held = _followed.Values.Where(f => f.Pending != null).Select(f => f.Handle).ToList();
             }
 
-            foreach (string handle in handles.OrderBy(h => h, StringComparer.OrdinalIgnoreCase))
+            if (held.Any(h => _document.FindEntity(h) is DxfOle2Frame))
             {
-                if (!(_document.FindEntity(handle) is DxfOle2Frame))
-                {
-                    Unwatch(handle);
-                }
+                Changed?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -320,36 +348,16 @@ namespace OpenCAD2D
             {
                 foreach (Followed followed in all)
                 {
-                    DateTime stamp;
-                    long length;
-
-                    try
-                    {
-                        var info = new FileInfo(followed.File);
-
-                        if (!info.Exists)
-                        {
-                            continue;
-                        }
-
-                        stamp = info.LastWriteTimeUtc;
-                        length = info.Length;
-                    }
-                    catch (Exception exception)
-                        when (exception is IOException
-                            || exception is UnauthorizedAccessException
-                            || exception is ArgumentException
-                        )
+                    if (!Stamped(followed.File, out DateTime stamp, out long length))
                     {
                         continue;
                     }
 
-                    bool moved;
                     bool settled;
 
                     lock (_lock)
                     {
-                        moved = stamp != followed.SeenStamp || length != followed.SeenLength;
+                        bool moved = stamp != followed.SeenStamp || length != followed.SeenLength;
                         settled = !moved && (stamp != followed.Stamp || length != followed.Length);
                         followed.SeenStamp = stamp;
                         followed.SeenLength = length;
@@ -379,12 +387,8 @@ namespace OpenCAD2D
                         followed.Length = readLength;
                         followed.SeenStamp = readStamp;
                         followed.SeenLength = readLength;
-
-                        if (!bytes.SequenceEqual(followed.Held))
-                        {
-                            followed.Pending = bytes;
-                            raised = true;
-                        }
+                        followed.Pending = bytes;
+                        raised = true;
                     }
                 }
             }
@@ -399,6 +403,35 @@ namespace OpenCAD2D
             if (raised)
             {
                 Changed?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        /// <summary>The time and size of a file; false where it is not there or cannot be asked.</summary>
+        private static bool Stamped(string file, out DateTime stamp, out long length)
+        {
+            stamp = default(DateTime);
+            length = 0;
+
+            try
+            {
+                var info = new FileInfo(file);
+
+                if (!info.Exists)
+                {
+                    return false;
+                }
+
+                stamp = info.LastWriteTimeUtc;
+                length = info.Length;
+                return true;
+            }
+            catch (Exception exception)
+                when (exception is IOException
+                    || exception is UnauthorizedAccessException
+                    || exception is ArgumentException
+                )
+            {
+                return false;
             }
         }
 

@@ -75,7 +75,7 @@ namespace OpenCAD2D
         /// OLEOPEN, the Open of the OLE menu of an OLE object: "Select OLE objects:" (the frames among the objects selected
         /// before are taken), then the first of them, by handle, is opened in its application, as the window opens a hyperlink's
         /// file (the request OPENDOCUMENT, which the window answers as it follows a hyperlink to a file). An object embedded has its
-        /// document written to <c>OpenCAD2D\ole\&lt;handle&gt;-&lt;hash&gt;.xlsx</c> (or .docx, .pptx, .xls, .doc, .ppt) in the temporary folder,
+        /// document written to <c>OpenCAD2D\ole\&lt;handle&gt;-&lt;hash&gt;-&lt;document&gt;.xlsx</c> (or .docx, .pptx, .xls, .doc, .ppt) in the temporary folder,
         /// with no mark of the web on it, as AutoCAD's copy has none, and that file opened; a link opens the file it names where that is a
         /// document (Office, text, PDF, a drawing, a picture) and not a program; where the system cannot open the file the command says
         /// so, and where no window is there to open it the command says the path. A static picture has no application ("A static picture has
@@ -110,7 +110,7 @@ namespace OpenCAD2D
                 );
             }
 
-            string file = CadOleFrames.DocumentOf(frame, out bool embedded, out string why);
+            string file = CadOleFrames.DocumentOf(frame, c.Document.OleToken, out bool embedded, out string why);
 
             if (file == null)
             {
@@ -129,7 +129,7 @@ namespace OpenCAD2D
                 // The file the window opened is followed, so that what the application saves in it is put back into the drawing.
                 if (embedded)
                 {
-                    c.Document.OleWatch.Watch(frame.Handle, file);
+                    c.Document.OleWatch.Watch(frame.Handle, file, c.Session);
                 }
 
                 c.Write(
