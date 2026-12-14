@@ -74101,7 +74101,17 @@
             <param name="items">The entities removed, each once, of spaces the file still holds.</param>
             <returns>The item of each, in the order given.</returns>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.PutBack(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfItem)">
+        <member name="T:GeometryHelper.Dxf.DxfFile.PlacedBack">
+            <summary>The pieces an unerase put among those added to a space, each with the piece of the entity that stood before it, to be put in order at once.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Arrange(GeometryHelper.Dxf.DxfFile.PlacedBack,System.Boolean)">
+            <summary>
+            Puts the pieces an unerase added to a space into their order in one walk of the list: each after the piece of the entity
+            that stood before it where there is one in the list, else first of those added (last, before the end of the block,
+            for a block made in code). One entity at a time it would walk the list for each of them: 80 000 of them took 7 s.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PutBack(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfFile.PlacedBack)">
             <summary>
             Writes the records of an entity that was removed back where it stood: an entity read from the file in the place of its
             first record, one added after the entity that stood before it among those added. The pointers of its own at what has
@@ -74943,6 +74953,9 @@
             The record of the file an entity brought back by <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/> was read from, whose place it
             was written in again; -1 for any other.
             </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfItem.ReplacedBy">
+            <summary>The item an entity erased was brought back as; null where it was not, or as long as the item is the entity's.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfItem.AfterKnown">
             <summary>Whether <see cref="P:GeometryHelper.Dxf.DxfItem.After"/> was noted: the space has dropped the entity from its list.</summary>
