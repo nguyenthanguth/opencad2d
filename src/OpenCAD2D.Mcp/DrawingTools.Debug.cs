@@ -194,6 +194,61 @@ namespace OpenCAD2D.Mcp
                 return result;
             });
 
+        [McpServerTool(
+            Name = "get_events",
+            ReadOnly = true,
+            Destructive = false,
+            Idempotent = false,
+            OpenWorld = false
+        )]
+        [Description(
+            "What happened in the running app, as a log you poll: each event has a number (seq), a kind, the drawing (document, and path, its file's full path) and the time, with the words of its kind: commandWillStart, commandEnded, commandCancelled, commandFailed and unknownCommand give the command; lispWillStart gives the first line of the AutoLISP form; systemVariableChanged gives the variable; objectAppended, objectModified and objectErased give the handle, the entity (LINE) or the table and name of a record (a layer), the block it is inside, the cause (edit, undo, redo, rollback) and, for erased, whether it was erased or brought back; beginSave, saveComplete and abortSave; beginDeepClone, deepCloneEnded and deepCloneAborted for each copy a COPY, -BLOCK, -WBLOCK, -INSERT of a file or an xref makes; beginInsert, insertEnded and insertAborted (name, file); beginWblock (text block, objects or drawing), wblockEnded and wblockAborted (name, file); xrefSubCommandStart, xrefSubCommandEnd and xrefSubCommandAborted (text the operation, name the xrefs, file); and documentCreated, documentActivated, documentToBeDestroyed, documentDestroyed and the other events of the drawings coming and going, beginQuit. They come from every change, whoever made it (the user, a command, a plugin, another tool). The app keeps the last 10000 and starts keeping them at the first call, so the first call returns no past: call it once with the defaults to start the log, then call again with since set to the next of the last answer. dropped is true where the log went round and events after since were lost. The events are not the drawing's own history: use command_history for what the command line says. Attached only: a drawing file has no app to log events."
+        )]
+        public EventsResult GetEvents(
+            [Description(
+                "The number (seq) of the last event you have seen, 0 for none; the answer's next is what to give here the next time."
+            )]
+                long since = 0,
+            [Description("The most events to give, 1 to 1000.")] int max = 100,
+            [Description(
+                "The kinds wanted, as [\"objectAppended\", \"commandEnded\"]; every kind where left out. An event of another kind is passed over and counted as seen."
+            )]
+                string[] kinds = null
+        ) => _session.RunWithout("get_events", () =>
+            {
+                if (since < 0)
+                {
+                    throw new ArgumentException(
+                        "since is 0 or more: the seq of the last event you have seen, 0 for none."
+                    );
+                }
+
+                if (max < 1 || max > 1000)
+                {
+                    throw new ArgumentException("max is from 1 to 1000.");
+                }
+
+                CadApplication app = _session.Application
+                    ?? throw new ArgumentException(
+                        "get_events reads the log of a running app, and this server works on a drawing file: there is no app to log events."
+                    );
+
+                if (!app.Features.Contains("events"))
+                {
+                    throw new ArgumentException(
+                        "This app is of a version that keeps no event log: update OpenCAD2D to read its events."
+                    );
+                }
+
+                CadRemoteEvents read = app.GetEvents(since, max, kinds);
+                return new EventsResult
+                {
+                    Events = read.Events.Select(EventRow.Of).ToList(),
+                    Next = read.Next,
+                    Dropped = read.Dropped,
+                };
+            });
+
         [WritesFile]
         [ReadOnlyAllowed]
         [McpServerTool(

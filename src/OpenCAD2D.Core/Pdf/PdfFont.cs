@@ -352,6 +352,113 @@ namespace OpenCAD2D
             ["alpha"] = 0x3B1,
             ["beta"] = 0x3B2,
             ["diameter"] = 0xF8,
+            // The Latin-1 letters and signs (U+00A0 to U+00FF) and the rest of WinAnsi, by the names of the Adobe Glyph List.
+            ["nbspace"] = 0xA0,
+            ["exclamdown"] = 0xA1,
+            ["cent"] = 0xA2,
+            ["sterling"] = 0xA3,
+            ["currency"] = 0xA4,
+            ["yen"] = 0xA5,
+            ["brokenbar"] = 0xA6,
+            ["dieresis"] = 0xA8,
+            ["ordfeminine"] = 0xAA,
+            ["guillemotleft"] = 0xAB,
+            ["logicalnot"] = 0xAC,
+            ["sfthyphen"] = 0xAD,
+            ["macron"] = 0xAF,
+            ["twosuperior"] = 0xB2,
+            ["threesuperior"] = 0xB3,
+            ["acute"] = 0xB4,
+            ["paragraph"] = 0xB6,
+            ["periodcentered"] = 0xB7,
+            ["cedilla"] = 0xB8,
+            ["onesuperior"] = 0xB9,
+            ["ordmasculine"] = 0xBA,
+            ["guillemotright"] = 0xBB,
+            ["onequarter"] = 0xBC,
+            ["onehalf"] = 0xBD,
+            ["threequarters"] = 0xBE,
+            ["questiondown"] = 0xBF,
+            ["Agrave"] = 0xC0,
+            ["Aacute"] = 0xC1,
+            ["Acircumflex"] = 0xC2,
+            ["Atilde"] = 0xC3,
+            ["Adieresis"] = 0xC4,
+            ["Aring"] = 0xC5,
+            ["AE"] = 0xC6,
+            ["Ccedilla"] = 0xC7,
+            ["Egrave"] = 0xC8,
+            ["Eacute"] = 0xC9,
+            ["Ecircumflex"] = 0xCA,
+            ["Edieresis"] = 0xCB,
+            ["Igrave"] = 0xCC,
+            ["Iacute"] = 0xCD,
+            ["Icircumflex"] = 0xCE,
+            ["Idieresis"] = 0xCF,
+            ["Eth"] = 0xD0,
+            ["Ntilde"] = 0xD1,
+            ["Ograve"] = 0xD2,
+            ["Oacute"] = 0xD3,
+            ["Ocircumflex"] = 0xD4,
+            ["Otilde"] = 0xD5,
+            ["Odieresis"] = 0xD6,
+            ["Oslash"] = 0xD8,
+            ["Ugrave"] = 0xD9,
+            ["Uacute"] = 0xDA,
+            ["Ucircumflex"] = 0xDB,
+            ["Udieresis"] = 0xDC,
+            ["Yacute"] = 0xDD,
+            ["Thorn"] = 0xDE,
+            ["germandbls"] = 0xDF,
+            ["agrave"] = 0xE0,
+            ["aacute"] = 0xE1,
+            ["acircumflex"] = 0xE2,
+            ["atilde"] = 0xE3,
+            ["adieresis"] = 0xE4,
+            ["aring"] = 0xE5,
+            ["ae"] = 0xE6,
+            ["ccedilla"] = 0xE7,
+            ["egrave"] = 0xE8,
+            ["eacute"] = 0xE9,
+            ["ecircumflex"] = 0xEA,
+            ["edieresis"] = 0xEB,
+            ["igrave"] = 0xEC,
+            ["iacute"] = 0xED,
+            ["icircumflex"] = 0xEE,
+            ["idieresis"] = 0xEF,
+            ["eth"] = 0xF0,
+            ["ntilde"] = 0xF1,
+            ["ograve"] = 0xF2,
+            ["oacute"] = 0xF3,
+            ["ocircumflex"] = 0xF4,
+            ["otilde"] = 0xF5,
+            ["odieresis"] = 0xF6,
+            ["oslash"] = 0xF8,
+            ["ugrave"] = 0xF9,
+            ["uacute"] = 0xFA,
+            ["ucircumflex"] = 0xFB,
+            ["udieresis"] = 0xFC,
+            ["yacute"] = 0xFD,
+            ["thorn"] = 0xFE,
+            ["ydieresis"] = 0xFF,
+            ["OE"] = 0x152,
+            ["oe"] = 0x153,
+            ["Scaron"] = 0x160,
+            ["scaron"] = 0x161,
+            ["Ydieresis"] = 0x178,
+            ["Zcaron"] = 0x17D,
+            ["zcaron"] = 0x17E,
+            ["florin"] = 0x192,
+            ["circumflex"] = 0x2C6,
+            ["tilde"] = 0x2DC,
+            ["quotesinglbase"] = 0x201A,
+            ["quotedblbase"] = 0x201E,
+            ["dagger"] = 0x2020,
+            ["daggerdbl"] = 0x2021,
+            ["perthousand"] = 0x2030,
+            ["guilsinglleft"] = 0x2039,
+            ["guilsinglright"] = 0x203A,
+            ["trademark"] = 0x2122,
         };
 
         private const int MostFontTableWrites = 131072;
@@ -365,7 +472,6 @@ namespace OpenCAD2D
         private byte[] _cidToGid;
         private double _defaultWidth = 1000.0;
         private bool _symbolic;
-        private bool _hasEncoding;
         private bool _unicodeCodes;
 
         private PdfFont(PdfFile file)
@@ -601,8 +707,6 @@ namespace OpenCAD2D
             {
                 name = _file.Name(_file.Get(dictionary, "BaseEncoding"));
             }
-
-            _hasEncoding = resolved != null;
 
             if (name == "MacRomanEncoding")
             {
@@ -921,7 +1025,8 @@ namespace OpenCAD2D
 
             int glyph = 0;
 
-            if (_hasEncoding && !_symbolic)
+            // A font that is not symbolic reads its codes by Unicode, with or without an Encoding (without one, as WinAnsi: 0x80 is the euro).
+            if (!_symbolic)
             {
                 glyph = _program.GlyphOfUnicode(code < 256 ? _unicode[code] : code);
             }

@@ -89,6 +89,13 @@ namespace OpenCAD2D.Remote
         /// <summary>Reads or sets the current dimension style of a drawing.</summary>
         public const string CurrentDimStyle = "currentDimStyle";
 
+        /// <summary>
+        /// The events of the app logged after a number (<c>since</c>, 0 for the first; <c>max</c>, 1 to 1000; <c>kinds</c>, the kinds wanted, all where left out):
+        /// <c>events</c>, each with <c>seq</c>, <c>kind</c>, <c>document</c>, <c>time</c> and the words of its kind, <c>next</c>, the number to ask from next time, and
+        /// <c>dropped</c>, true where events after <c>since</c> were lost. The first request makes the app start logging; announced as the feature <c>events</c>.
+        /// </summary>
+        public const string Events = "events";
+
         /// <summary>The drawing as JSON, or as a graph, in millimetres, block references walked down to what they draw.</summary>
         public const string Export = "export";
 

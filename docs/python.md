@@ -314,7 +314,11 @@ session.CommandEnded -= on_ended
 
 The object events are heard alike: `document.ObjectAppended += on_appended` is called for each entity a step added, with `args.Handle`, `args.Entity` and `args.Cause`
 (`ObjectModified` the same; `ObjectErased` has `args.Erased` too, false where `U` brought the entity back). A handler reads the drawing and may not edit it
-([Object events](presenter/plugins.md#object-events)).
+([Object events](presenter/plugins.md#object-events)). For a layer or a style made and a block defined the same event carries `args.Table` (`"LAYER"`,
+`"BLOCK_RECORD"`...) and `args.Name`, and for an entity put inside a block definition `args.Block` ([Table records and block definitions](presenter/plugins.md#table-objects)).
+The command line's variable events fire for the variables a command changes itself (`-LAYER Set` tells `CLAYER`), and the events of the open drawings
+(`DocumentCreated`, `DocumentActivated`, `DocumentToBeDestroyed`, `BeginQuit` that can be vetoed, `Idle`) are on `CadDocuments`, which only the app's window raises
+([Drawing events](presenter/plugins.md#drawing-events)).
 
 Assigning a static property works as in C#: `GeometryHelperLog.Enable = False`. The library's settings are shared by the
 whole process, here as there; `Tolerance.Global` is one, so a script that sets it sets it for everything it imports.
@@ -1707,7 +1711,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 968 types and 19 882 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 981 types and 19 984 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with
@@ -1789,6 +1793,24 @@ pick, with `connect()` of `opencad2d.cad` (`with connect() as app:`, the same `D
 of `OpenCAD2D.Remote`, which `import opencad2d` has already loaded; either closes the connection at the end of
 the block, also when it raises. A tool of the app uses `opencad2d.cad`, whose `connect()` reaches the channel of the tools.
 [From Python](presenter/remote.md#from-python) has a full script, the points where Python differs from C#, and the timings.
+
+A script can also ask what happened in the app since it last looked, with `app.events(since)`: the app logs every command that starts
+and ends, every system variable changed and every object appended, modified or erased, whoever made the change, and a script polls
+the log with the number it was given last time. The first call starts the log, so it returns nothing of the past:
+
+```python
+from opencad2d.cad import connect
+
+with connect() as app:
+    since = app.events().Next                           # starts the log; the number to ask from next time
+    # ... the user draws, or the script runs a command ...
+    seen = app.events(since, kinds=["objectAppended"])  # at most 1000 events, only these kinds
+    for event in seen.Events:
+        print(event.Sequence, event.Kind, event.Entity, event.Handle)    # 41 objectAppended LINE 2A
+    since = seen.Next                                   # seen.Dropped is true if the app's last 10 000 went round meanwhile
+```
+
+[The log of what happened](presenter/remote.md#the-log-of-what-happened) lists the kinds and what each carries.
 
 ## Where to go next
 

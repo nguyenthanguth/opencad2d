@@ -608,6 +608,9 @@ namespace OpenCAD2D
             }
 
             int bound = 0;
+            XbindBegins(c, matched, table, name =>
+                table == "LAYER" && c.Database.LayerTable.Has(name) ? c.Database.LayerTable[name].Handle : null
+            );
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -615,6 +618,7 @@ namespace OpenCAD2D
                 },
                 s => bound = s.Database.BindDependentSymbols(table, matched)
             );
+            XbindEnds(c, matched, result.Succeeded);
             if (!result.Succeeded)
             {
                 c.Write("Cannot bind: " + result.Message);
@@ -674,6 +678,11 @@ namespace OpenCAD2D
                 .ThenBy(p => p.Item1, StringComparer.Ordinal)
                 .ToList();
             int bound = 0;
+            XbindBegins(c, plan.Select(p => p.Item1).ToList(), "BLOCK", name =>
+            {
+                string xref = name.Substring(0, name.IndexOf('|'));
+                return c.Database.BlockTable.Has(xref) ? c.Database.BlockTable[xref].Handle : null;
+            });
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -722,12 +731,51 @@ namespace OpenCAD2D
                     }
                 }
             );
+            XbindEnds(c, plan.Select(p => p.Item1).ToList(), result.Succeeded);
+
             if (!result.Succeeded)
             {
                 c.Write("Cannot bind: " + result.Message);
             }
 
             return result.Succeeded ? bound : 0;
+        }
+
+        /// <summary>
+        /// Raises what AutoCAD 2021 raises as XBIND starts to bind (probe ev5, a layer and a block of an external reference): the start of
+        /// the bind operation, <c>beginDeepClone</c>, and for a layer the phases 8 and 3 of <c>vlr-xrefSubcommandBindItem</c> and for a block the
+        /// phases 7 and 3, each with the handle of the record bound (the handle of the reference's block for a block). A dimension style, a linetype
+        /// and a text style raise the operation and the deep clone only: the phase AutoCAD gives them is not measured.
+        /// </summary>
+        private static void XbindBegins(
+            CadCommandContext c,
+            IReadOnlyList<string> names,
+            string table,
+            Func<string, string> handleOf
+        )
+        {
+            c.Session.RaiseXrefOperationStarts(CadXrefOperation.Bind, names, Array.Empty<string>());
+            c.Session.RaiseDeepCloneBegins(null);
+            int phase =
+                table == "BLOCK" ? 7
+                : table == "LAYER" ? 8
+                : 0;
+
+            foreach (string name in names)
+            {
+                if (phase != 0)
+                {
+                    c.Session.RaiseXrefItemStarts(CadXrefOperation.Bind, null, handleOf(name), phase);
+                    c.Session.RaiseXrefItemEnds(CadXrefOperation.Bind, null, handleOf(name), true);
+                }
+            }
+        }
+
+        /// <summary>Raises the end of the deep clone and of the bind operation of XBIND.</summary>
+        private static void XbindEnds(CadCommandContext c, IReadOnlyList<string> names, bool succeeded)
+        {
+            c.Session.RaiseDeepCloneEnds(null, null, succeeded);
+            c.Session.RaiseXrefOperationEnds(CadXrefOperation.Bind, names, Array.Empty<string>(), succeeded);
         }
 
         /// <summary>The names the layer, linetype, text style and dimension style tables of a drawing hold.</summary>

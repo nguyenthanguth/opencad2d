@@ -415,7 +415,7 @@ namespace OpenCAD2D
             "*ACAD_ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm\n"
             + "A,12,-3,12,-3,0,-3,0,-3,0,-3\n"
             + "*GAS_LINE,Gas line ----GAS----GAS----GAS----\n"
-            + "A,12.7,-5.08,[\"GAS\",STANDARD,S=2.54,R=0.0,X=-2.54,Y=-1.27],-6.35\n";
+            + "A,12.7,-5.08,[\"GAS\",STANDARD,S=2.54,U=0.0,X=-2.54,Y=-1.27],-6.35\n";
 
         // The same linetypes in inches, for a drawing whose MEASUREMENT is 0 (see InUnitsOf). The names and the pattern lines
         // only: the description is the one above.
@@ -469,7 +469,7 @@ namespace OpenCAD2D
             + "*BORDERX2\n"
             + "A,1,-0.5,1,-0.5,0,-0.5\n"
             + "*GAS_LINE\n"
-            + "A,0.5,-0.2,[\"GAS\",STANDARD,S=0.1,R=0.0,X=-0.1,Y=-0.05],-0.25\n";
+            + "A,0.5,-0.2,[\"GAS\",STANDARD,S=0.1,U=0.0,X=-0.1,Y=-0.05],-0.25\n";
 
         private static readonly Lazy<IReadOnlyList<CadLinetypeDefinition>> Mine = new Lazy<
             IReadOnlyList<CadLinetypeDefinition>

@@ -5,7 +5,9 @@ name: Publish installer
 # attaches it to the release named in `tag`, if any. The version is OpenCAD2DVersion of Directory.Build.props. The setup
 # is unsigned.
 # The site of the guides is built before the setup (the steps of docs.yml) and compiled into it as the help folder of the
-# app, so that Help opens a local copy where the online documentation cannot be reached.
+# app, so that Help opens a local copy where the online documentation cannot be reached. The site as built needs a web
+# server (a browser keeps a page opened from the disk from running the template's scripts), so tools/docs/offline.py writes
+# a copy that works from file:// and tools/docs/check-offline.mjs opens it in Edge; that copy is the help folder.
 # The first step, tools/check-release.ps1, fails a release whose tag is not v + OpenCAD2DVersion, and a run by hand from a
 # branch other than main (unless allow_branch is set).
 
@@ -61,9 +63,14 @@ jobs:
             choco install innosetup --version=6.7.1 -y
           fi
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
       - name: Install DocFX
         # The setup carries the guides for Help to open where the online ones cannot be reached: the site is built here as
-        # docs.yml builds it, steps for steps, into artifacts/help, which OpenCAD2D.iss puts in the help folder of the app.
+        # docs.yml builds it, steps for steps, into artifacts/site; offline.py makes artifacts/help of it, which
+        # OpenCAD2D.iss puts in the help folder of the app.
         shell: pwsh
         run: dotnet tool install -g docfx --version 2.80.1
 
@@ -78,10 +85,17 @@ jobs:
       - name: Build the documentation site for the setup
         shell: pwsh
         run: |
+          # Each command stops the step where it fails: pwsh gives the step the exit code of the last command only.
           docfx metadata docfx.json --warningsAsErrors
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -I tools/python/make-api-pages.py --stubs src/python/OpenCAD2D-stubs --namespace OpenCAD2D --api docfx/api --out docfx/python-api
-          docfx build docfx.json --warningsAsErrors --output artifacts/help
-          Get-ChildItem artifacts/help -Recurse -Filter *.map | Remove-Item -Force
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          docfx build docfx.json --warningsAsErrors --output artifacts/site
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I tools/docs/offline.py --site artifacts/site --out artifacts/help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/docs/check-offline.mjs artifacts/help
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Publish the app and build the setup
         shell: pwsh

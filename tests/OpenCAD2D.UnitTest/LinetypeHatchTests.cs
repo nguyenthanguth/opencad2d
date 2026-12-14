@@ -296,8 +296,10 @@ namespace OpenCAD2D.UnitTest
                     string.Equals(s.Name, "Standard", StringComparison.OrdinalIgnoreCase)
                 )
                 .Handle;
+            // The text dash of GAS_LINE is kept upright (U=0.0 in AutoCAD 2021's acad.lin): 74 10, as AutoCAD writes it in an
+            // AC1032 drawing.
             Assert.Contains(
-                " 49\n-5.08\n 74\n2\n 75\n0\n340\n"
+                " 49\n-5.08\n 74\n10\n 75\n0\n340\n"
                     + standard
                     + "\n 46\n2.54\n 50\n0\n 44\n-2.54\n 45\n-1.27\n  9\nGAS\n 49\n-6.35\n 74\n0\n",
                 text

@@ -80,7 +80,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     int offset = r;
                     var remover = new Thread(() =>
                     {
-                        start.Wait();
+                        if (!start.Wait(WpfTestSync.GenerousTimeout))
+                        {
+                            failures.Enqueue(new TimeoutException("The start signal did not come in time."));
+                            return;
+                        }
 
                         try
                         {
@@ -104,7 +108,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var reader = new Thread(() =>
                     {
-                        start.Wait();
+                        if (!start.Wait(WpfTestSync.GenerousTimeout))
+                        {
+                            failures.Enqueue(new TimeoutException("The start signal did not come in time."));
+                            return;
+                        }
 
                         try
                         {

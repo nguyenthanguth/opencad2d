@@ -79,7 +79,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
             Assert.Null(failure);
         }
 
@@ -382,7 +382,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
             Assert.Null(failure);
         }
     }

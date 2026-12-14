@@ -356,7 +356,8 @@ namespace OpenCAD2D.UnitTest
                 )
             )
             {
-                var client = new ShareClient(http, ShareLink.Site, TimeSpan.FromSeconds(10));
+                // A is parked until B has installed and this limit runs meanwhile, so it is a hang guard, not a speed check.
+                var client = new ShareClient(http, ShareLink.Site, TimeSpan.FromMinutes(5));
                 string stage = Path.Combine(_root, ".share-tmp");
                 ShareTool toolA = MakeTool("tool-a", "1.0", ("a.lsp", contentA.Length, shaA));
                 ShareTool toolB = MakeTool("tool-b", "1.0", ("b.lsp", contentB.Length, shaB));

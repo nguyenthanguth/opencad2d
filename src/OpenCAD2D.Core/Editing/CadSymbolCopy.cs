@@ -72,6 +72,7 @@ namespace OpenCAD2D
                 made.SetShapeRotationAt(i, from.ShapeRotationAt(i));
                 made.SetShapeOffsetAt(i, from.ShapeOffsetAt(i));
                 made.SetShapeIsUcsOrientedAt(i, from.ShapeIsUcsOrientedAt(i));
+                made.SetShapeIsUprightAt(i, from.ShapeIsUprightAt(i));
             }
 
             made.PatternLength = from.PatternLength;

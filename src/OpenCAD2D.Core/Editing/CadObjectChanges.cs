@@ -19,6 +19,30 @@ namespace OpenCAD2D
         Unerased,
     }
 
+    /// <summary>One object a step touched, as the events of C# and the reactors of AutoLISP are told of it.</summary>
+    internal readonly struct CadObjectItem
+    {
+        internal CadObjectItem(string handle, CadObjectChange change, CadTableObject? table, string space = null)
+        {
+            Handle = handle;
+            Change = change;
+            Table = table;
+            Space = space;
+        }
+
+        /// <summary>The handle of the object.</summary>
+        internal string Handle { get; }
+
+        /// <summary>What happened to it.</summary>
+        internal CadObjectChange Change { get; }
+
+        /// <summary>The record or the entity of a block definition it is; null for an entity of a space.</summary>
+        internal CadTableObject? Table { get; }
+
+        /// <summary>The name of the space the records of the step put the entity in; null for an object of a table.</summary>
+        internal string Space { get; }
+    }
+
     /// <summary>
     /// The one place that tells what a step did to each entity: the events of C# (<see cref="CadDocument.ObjectAppended"/>,
     /// <see cref="CadDocument.ObjectModified"/>, <see cref="CadDocument.ObjectErased"/>) and the reactors of AutoLISP
@@ -37,12 +61,9 @@ namespace OpenCAD2D
         /// <param name="kind">What made the change; only an edit, an undo, a redo and a rollback tell of entities.</param>
         /// <param name="records">The records of the change, in any order; may be null.</param>
         /// <returns>The entities and what happened to them; empty where the change has no records or is of another kind.</returns>
-        internal static List<KeyValuePair<string, CadObjectChange>> Of(
-            CadChangeKind kind,
-            IReadOnlyList<CadEditRecord> records
-        )
+        internal static List<CadObjectItem> Of(CadChangeKind kind, IReadOnlyList<CadEditRecord> records)
         {
-            var result = new List<KeyValuePair<string, CadObjectChange>>();
+            var result = new List<CadObjectItem>();
 
             if (
                 records == null
@@ -61,6 +82,7 @@ namespace OpenCAD2D
             var index = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var names = new List<string>();
             var flags = new List<byte>();
+            var spaces = new List<string>();
 
             for (int i = 0; i < records.Count; i++)
             {
@@ -77,6 +99,7 @@ namespace OpenCAD2D
                     index.Add(record.Handle, at);
                     names.Add(record.Handle);
                     flags.Add(0);
+                    spaces.Add(null);
                 }
 
                 // A record of an object put in the place of one of its own handle says nothing of whether it is there: the handle is
@@ -85,6 +108,8 @@ namespace OpenCAD2D
                 {
                     continue;
                 }
+
+                spaces[at] = spaces[at] ?? record.Space;
 
                 if (record.Kind == CadEditRecordKind.Added)
                 {
@@ -112,27 +137,28 @@ namespace OpenCAD2D
                     !before ? (kind == CadChangeKind.Edit ? CadObjectChange.Appended : CadObjectChange.Unerased)
                     : after ? CadObjectChange.Modified
                     : CadObjectChange.Erased;
-                result.Add(new KeyValuePair<string, CadObjectChange>(names[at], what));
+                result.Add(new CadObjectItem(names[at], what, null, spaces[at]));
             }
 
             result.Sort(CompareHandles);
             return result;
         }
 
+        /// <summary>Puts objects in the order the events come in: by handle, numerically.</summary>
+        /// <param name="items">The objects, sorted in place.</param>
+        internal static void SortByHandle(List<CadObjectItem> items) => items.Sort(CompareHandles);
+
         /// <summary>Orders two handles numerically: the shorter first, then letter case ignored, then as written.</summary>
-        private static int CompareHandles(
-            KeyValuePair<string, CadObjectChange> a,
-            KeyValuePair<string, CadObjectChange> b
-        )
+        private static int CompareHandles(CadObjectItem a, CadObjectItem b)
         {
-            int order = a.Key.Length.CompareTo(b.Key.Length);
+            int order = a.Handle.Length.CompareTo(b.Handle.Length);
 
             if (order == 0)
             {
-                order = string.Compare(a.Key, b.Key, StringComparison.OrdinalIgnoreCase);
+                order = string.Compare(a.Handle, b.Handle, StringComparison.OrdinalIgnoreCase);
             }
 
-            return order != 0 ? order : string.CompareOrdinal(a.Key, b.Key);
+            return order != 0 ? order : string.CompareOrdinal(a.Handle, b.Handle);
         }
     }
 }

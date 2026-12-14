@@ -1022,6 +1022,20 @@ namespace OpenCAD2D
                 ReadsMoves = moves,
             }.AsRaw(endsAtSpace: true);
 
+        /// <summary>
+        /// Whether a routine's <c>getint</c> (true) or <c>getreal</c> (false) asked it, where it is a prompt for text that takes a number; null for
+        /// every other prompt. It decides which of <see cref="CadCommandSession.PromptingForInteger"/> and
+        /// <see cref="CadCommandSession.PromptingForDouble"/> is raised for it.
+        /// </summary>
+        internal bool? AsksNumber { get; private set; }
+
+        /// <summary>Marks the prompt as the one a routine's <c>getint</c> or <c>getreal</c> asks (<see cref="AsksNumber"/>).</summary>
+        internal CadPrompt AskingNumber(bool integer)
+        {
+            AsksNumber = integer;
+            return this;
+        }
+
         /// <summary>Asks for a whole number.</summary>
         /// <param name="message">The message.</param>
         /// <param name="keywords">The keywords offered; null for none.</param>

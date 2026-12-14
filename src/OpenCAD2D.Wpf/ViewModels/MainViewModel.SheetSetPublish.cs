@@ -138,7 +138,8 @@ namespace OpenCAD2D.Wpf
             }
 
             var info = new CadPublishInProgress(active.SetName, active.Target, closingApp, drawingTitle);
-            CadPublishExitChoice choice = AskPublishInProgress?.Invoke(info) ?? CadPublishExitChoice.KeepOpen;
+            CadPublishExitChoice choice = Question(() => AskPublishInProgress?.Invoke(info))
+                ?? CadPublishExitChoice.KeepOpen;
 
             if (choice == CadPublishExitChoice.KeepOpen)
             {

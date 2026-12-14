@@ -73,6 +73,7 @@ namespace OpenCAD2D
                     : box;
             double width = renderBox.Width;
             double height = renderBox.Height;
+            int places = PlacesFor(pixelsPerUnit);
             var svg = new StringBuilder();
             svg.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             svg.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" version=\"1.1\" width=\"")
@@ -90,13 +91,13 @@ namespace OpenCAD2D
                 switch (item)
                 {
                     case CadVectorStroke stroke:
-                        WriteStroke(svg, stroke, renderBox, pixelsPerUnit);
+                        WriteStroke(svg, stroke, renderBox, pixelsPerUnit, places);
                         break;
                     case CadVectorFill fill:
-                        WriteFill(svg, fill, renderBox);
+                        WriteFill(svg, fill, renderBox, places);
                         break;
                     case CadVectorText text:
-                        WriteText(svg, text, renderBox);
+                        WriteText(svg, text, renderBox, places);
                         break;
                 }
             }
@@ -106,14 +107,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>A number with at most four decimals, never in the exponent form.</summary>
-        private static string N(double value)
+        private static string N(double value) => N(value, 4);
+
+        /// <summary>A number with at most <paramref name="places"/> decimals (15 at most), never in the exponent form.</summary>
+        private static string N(double value, int places)
         {
-            string text = Math.Round(value, 4).ToString("0.####", CultureInfo.InvariantCulture);
+            string text =
+                places == 4
+                    ? Math.Round(value, 4).ToString("0.####", CultureInfo.InvariantCulture)
+                    : Math.Round(value, places).ToString("0." + new string('#', places), CultureInfo.InvariantCulture);
             return text == "-0" ? "0" : text;
         }
 
         /// <summary>
-        /// A strictly positive number formatted like <see cref="N"/>, keeping up to four significant digits when below
+        /// The decimals the coordinates of a picture are written with: four, as always, until a pixel is under a hundredth of a
+        /// drawing unit, and then two more than the page needs to tell a hundredth of a pixel, so that a detail 0.00004 units
+        /// across (13 333 333 pixels to the unit) keeps its shape at ten decimals and does not fall to a point.
+        /// </summary>
+        private static int PlacesFor(double pixelsPerUnit) =>
+            Math.Max(4, Math.Min(15, (int)Math.Ceiling(Math.Log10(Math.Max(pixelsPerUnit, 1E-9))) + 2));
+
+        /// <summary>
+        /// A strictly positive number formatted like <see cref="N(double)"/>, keeping up to four significant digits when below
         /// 0.00005 so dimensions, viewBox sizes and stroke widths never round down to zero.
         /// </summary>
         private static string Positive(double value)
@@ -169,7 +184,13 @@ namespace OpenCAD2D
         private static double StrokeWidth(CadVectorStroke stroke, double pixelsPerUnit) =>
             Math.Max(stroke.Weight / 25.4 * 96.0, 0.5) / pixelsPerUnit;
 
-        private static void WriteStroke(StringBuilder svg, CadVectorStroke stroke, DisplayBox box, double pixelsPerUnit)
+        private static void WriteStroke(
+            StringBuilder svg,
+            CadVectorStroke stroke,
+            DisplayBox box,
+            double pixelsPerUnit,
+            int places
+        )
         {
             double weight = StrokeWidth(stroke, pixelsPerUnit);
             svg.Append(stroke.Closed ? "<polygon points=\"" : "<polyline points=\"");
@@ -177,9 +198,9 @@ namespace OpenCAD2D
             for (int i = 0; i + 1 < stroke.Xy.Length; i += 2)
             {
                 svg.Append(i == 0 ? string.Empty : " ")
-                    .Append(N(stroke.Xy[i] - box.MinX))
+                    .Append(N(stroke.Xy[i] - box.MinX, places))
                     .Append(',')
-                    .Append(N(box.MaxY - stroke.Xy[i + 1]));
+                    .Append(N(box.MaxY - stroke.Xy[i + 1], places));
             }
 
             svg.Append("\" fill=\"none\" stroke=\"").Append(Colour(stroke.Rgb)).Append("\" stroke-width=\"");
@@ -195,12 +216,17 @@ namespace OpenCAD2D
                 }
 
                 svg.Append('"');
+
+                if (stroke.DashPhase > 0.0)
+                {
+                    svg.Append(" stroke-dashoffset=\"").Append(Positive(stroke.DashPhase)).Append('"');
+                }
             }
 
             svg.Append("/>\n");
         }
 
-        private static void WriteFill(StringBuilder svg, CadVectorFill fill, DisplayBox box)
+        private static void WriteFill(StringBuilder svg, CadVectorFill fill, DisplayBox box, int places)
         {
             svg.Append("<path d=\"");
 
@@ -214,9 +240,9 @@ namespace OpenCAD2D
                 for (int i = 0; i + 1 < ring.Length; i += 2)
                 {
                     svg.Append(i == 0 ? "M" : " L")
-                        .Append(N(ring[i] - box.MinX))
+                        .Append(N(ring[i] - box.MinX, places))
                         .Append(' ')
-                        .Append(N(box.MaxY - ring[i + 1]));
+                        .Append(N(box.MaxY - ring[i + 1], places));
                 }
 
                 svg.Append(" Z ");
@@ -225,24 +251,26 @@ namespace OpenCAD2D
             svg.Append("\" fill=\"").Append(Colour(fill.Rgb)).Append("\" fill-rule=\"evenodd\" stroke=\"none\"/>\n");
         }
 
-        private static void WriteText(StringBuilder svg, CadVectorText text, DisplayBox box)
+        private static void WriteText(StringBuilder svg, CadVectorText text, DisplayBox box, int places)
         {
             svg.Append("<text transform=\"translate(")
-                .Append(N(text.X - box.MinX))
+                .Append(N(text.X - box.MinX, places))
                 .Append(' ')
-                .Append(N(box.MaxY - text.Y))
+                .Append(N(box.MaxY - text.Y, places))
                 .Append(") rotate(")
                 .Append(N(-text.Rotation * 180.0 / Math.PI))
                 .Append(')');
 
-            if (Math.Abs(text.WidthFactor - 1.0) > 1E-9)
-            {
-                svg.Append(" scale(").Append(N(text.WidthFactor)).Append(" 1)");
-            }
-
+            // The slant is put on after the squeeze (the transforms of a list act on the point right to left), so that it is the
+            // angle the text carries whatever its width factor, as the EPS writer's matrix has it.
             if (Math.Abs(text.Oblique) > 1E-9)
             {
                 svg.Append(" skewX(").Append(N(-text.Oblique * 180.0 / Math.PI)).Append(')');
+            }
+
+            if (Math.Abs(text.WidthFactor - 1.0) > 1E-9)
+            {
+                svg.Append(" scale(").Append(N(text.WidthFactor)).Append(" 1)");
             }
 
             svg.Append("\" font-family=\"")

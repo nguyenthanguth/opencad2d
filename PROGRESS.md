@@ -14,6 +14,23 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
 
 ## Open
 
+- 2026-12-14 batch (restart-prompt-2026-12-13; plan .claude/tmp/lead/plan-2026-12-14.md; int46 from main 49e51a25):
+  - [x] fl1 flaky Wpf tests: LaunchChannel dispose race fixed in code, keyboard-state tests run alone (guard test), bounded waits, full check Wpf with --blame-hang-timeout 10m (int46).
+  - [x] upd2 real install probe of the update path: all steps passed, no fix (.reports/upd2/REPORT.md).
+  - [x] ghm1 GeometryHelper Mediums (GH 339feb6e): G1-13, G1-07, GH-20 (Join), GH-06, DWG-07, DWG-33 fixed; GH-29 already fixed; G1-02 kept as AutoCAD's R12 (no group 3). Parked: other GH-20 sites, R12 DIMBLK name cleaner.
+  - [x] ev3 events (int46): document events + BeginQuit veto + Idle (Plugin API 1.9), variables commands change (EV-1b, 29 watched), table records and block contents in object events (EV-2b).
+  - [x] om1 OpenCAD2D Mediums (int46): CMD-05/06 not real (AutoCAD measured, pinned); O7-13, O8-36 complex linetype text with the upright flag (GH ghm2), O8-22/14/21/23/24/30/32/33, update setup tidy. CMD-20 left (GUI tracking).
+  - [x] ghm2 GeometryHelper: group 74 bit 8 upright kept, LIN U= (GH f9ff3808).
+  - [x] doc1 the offline help works from file:// (sidebar, navbar, search, highlighting; checked in headless Edge in the installer build).
+  - [x] ev7 event log with numbers: Remote GetEvents, MCP get_events (145 tools), Python App.events.
+  - [x] par2 dashed objects laid out as AutoCAD 2021 (centred, ends drawn on, continuous under one pattern, closed curves squeezed, PLINEGEN, closed polyline from its second vertex).
+  - [x] par3 layout viewports lay dashes and linetype texts out at their pattern length (PSLTSCALE); draw of 20 000 dashed lines 49 -> 60 ms (accuracy first).
+  - [x] fl2 Share concurrent-install test timeout (test only).
+  - [x] ev5 deep clone/insert/wblock/xref events and LISP reactions in AutoCAD 2021 GUI order (acad.exe probe), undo reactor, editor input events.
+  - F3INT46C ALL GREEN (unit 23634, wpf 5381, plugins 174+135, remote 528, pystubs 77, mcp 922, python 1899 x2). Wpf suite now ~33 min alone: fullcheck wpf limit 60 min.
+  - Parked: viewport GAS text z-order; vector plot (SVG/EPS) of viewports keeps start-at-0 dashes; dot-first and odd patterns; CMD-20; COPYCLIP/PASTECLIP events by analogy; ole2 (OLE Text Size/Convert, write-back) needs a design.
+  - [ ] opt5 Options leftovers vs design (approved, goes into int47); release GeometryHelper 13.21.0 (on NuGet) then OpenCAD2D 3.3.0.
+
 - 2026-12-13 campaign (the maintainer: "do everything", .reports/AcDbText, .reports/NewTasks; plan
   .claude/tmp/lead/plan-2026-12-13.md; int44 from main d4ff75f7):
   - [x] txt1: justified TEXT/ATTDEF/ATTRIB saved with group 10 = 11, so AutoCAD showed them shifted (the field report's
@@ -35,13 +52,13 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] db3: dynamic blocks kept in attached mode (G4), AutoLISP dynamic block properties (G6), AutoCAD 2021 GUI check
         (G9) (int44).
   - [x] upd: check for updates, download, verify SHA-256, install and relaunch (the maintainer's request); design
-        boards "Updates" (int44). [ ] real install probe of the relaunch after the 3.2.0 setup is built.
+        boards "Updates" (int44). [x] real install probe passed 2026-12-14 (upd2).
   - [x] Gemini audit of GeometryHelper and OpenCAD2D (the maintainer's request): 300 findings, Claude verified the
         Highs -> .reports/feedback-2026-12-13/FEEDBACK.md. All 12 real Highs fixed: GH ghfix1 (GeometryHelper 13.20.0,
         released), fb1 and fb2 (int44); Mediums CMD-16, WPF-11, O7-12 in fb3 (int44). Other Mediums parked.
   - [x] H4 offline help in the installer, F1 falls back to it (int44); MCP page renamed OpenCAD2D.Mcp.Readme.md.
   - [x] release 3.2.0 (GeometryHelper 13.20.0 first, on NuGet 2026-12-13; OpenCAD2D 3.2.0 from int45).
-  - [ ] parked events/OLE rows and the other parked rows below; real install probe of the update relaunch.
+  - [x] events rows EV-1b/2b/3/5/6/7 and the Medium audit rows done 2026-12-14 (batch above); OLE rows parked.
   - Flaky under load (passed alone 5/5, test unchanged): LaunchChannelTests.DisposeWithAnIdleClientAndReclaimRepeatedly
     (a thread still alive at the check) and RibbonAnnotatePanelsTests FIND (27/27 alone); one wpf full run hung silent
     after 4 min (F3INT45A, exit 124), the rerun with --blame-hang finished in 24 min with no hang.

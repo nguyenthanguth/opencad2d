@@ -54,10 +54,11 @@ namespace OpenCAD2D.Plugins
             "MTP",
         };
 
-        internal CadPluginHost(string pluginName, string folder)
+        internal CadPluginHost(string pluginName, string folder, CadDocuments documents = null)
         {
             PluginName = pluginName;
             Folder = folder;
+            Documents = documents ?? new CadDocuments(null, null);
         }
 
         /// <summary>Gets the plugin's name.</summary>
@@ -69,6 +70,18 @@ namespace OpenCAD2D.Plugins
         /// null for a plugin made with <see cref="CadPlugin.FromAssemblies"/> from assemblies that have no location.
         /// </summary>
         public string Folder { get; }
+
+        /// <summary>
+        /// Gets the drawings open in the app and the events of their coming and going (<see cref="CadDocuments.DocumentCreated"/>,
+        /// <see cref="CadDocuments.DocumentActivated"/>, <see cref="CadDocuments.DocumentToBeDestroyed"/>,
+        /// <see cref="CadDocuments.BeginQuit"/>, <see cref="CadDocuments.Idle"/> and the others), the same object that
+        /// <see cref="CadPluginContext.Documents"/> gives a callback. A plugin adds its handlers in
+        /// <see cref="ICadPluginApplication.Initialize"/> and takes them off in <see cref="ICadPluginApplication.Terminate"/>, as the
+        /// handlers of any other event: a handler left on after the plugin is unloaded is still called. Never null; where no window
+        /// runs the plugin (a test with <see cref="CadPlugin.FromAssemblies"/>) it lists no drawing and raises nothing. A plugin that
+        /// uses it states <c>[assembly: CadPluginApi("1.9")]</c>.
+        /// </summary>
+        public CadDocuments Documents { get; }
 
         /// <summary>
         /// Gets or sets whether the plugin's commands get a button each: true until set. The presenter no longer has a

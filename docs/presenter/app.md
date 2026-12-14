@@ -179,8 +179,12 @@ plain path and drops the heading, so a page with a heading (or a query) is opene
 a page with no heading is opened as the file itself. Where the `help` folder has no such
 file (the app run from a build folder, or from a setup made without the guides), the online address is opened whatever the box says.
 The setting is `GlobalSettings.AccessOnlineContent` (`options.accessOnlineContent` of `settings.json`), on until a settings file says
-otherwise. From `file://` the sidebar, the search and the header menu of the documentation site do not load (a browser keeps a local
-page from running the site's scripts); the text of the page and its links do.
+otherwise. A browser keeps a page opened from the disk (`file://`) from running the scripts of the documentation site as docfx builds it,
+so the setup carries a copy rewritten for it (`tools/docs/offline.py`, run by `publish-installer.yml` and checked in Edge by
+`tools/docs/check-offline.mjs`): the header menu, the sidebar of the reference pages, the filter of the sidebar, the highlighting of code
+and the search all work from the `help` folder, with no web server. The search is a small one run on the page, not the site's: a page
+matches when it has every word typed, as part of a word, in its title or its text, and a page with a word in its title comes first.
+The online site is not changed.
 
 **Hidden Message Settings** (Hidden Messages Settings of the System tab) is AutoCAD's dialog: a search box, "Check messages to show:", a
 tree of the messages the app can hide, and a preview of the message chosen. The three are Command Line › Close Window
@@ -1510,7 +1514,7 @@ JRSoftware.InnoSetup -e --scope user`), which publishes the app self-contained f
 | C# compiler | included, for plugins given as source: Roslyn 4.14.0 (`Microsoft.CodeAnalysis.dll` and `Microsoft.CodeAnalysis.CSharp.dll`, 9.3 MB installed) |
 | NuGet client | included, for the packages a plugin's `.csproj` names: `NuGet.Protocol` 7.9.0 (Apache-2.0), its five libraries and `Newtonsoft.Json`, 7 files and 2.9 MB installed; it downloads nothing without a yes ([a plugin as C# source](plugins.md#a-plugin-as-c-source)) |
 | Samples | `Plugins\HelloWorld`, `Plugins\DrawingInfo` and `Plugins\DrawRandom` (C# source) and `Pythons\HelloWorld`, `Pythons\DrawingInfo` and `Pythons\DrawRandom` (Python tools); every setup writes them as they ship, so an upgrade brings the fixes made to a sample, and a sample you edited or deleted comes back as it was (copy a sample to a folder of your own to change it: setup never touches a file it does not ship); the `__pycache__` folders Python writes in the Python samples are removed on uninstall |
-| Guides | included where the build had them: the documentation site as `docfx build` writes it (the guides, the presenter pages, the .NET and Python reference), in `help` beside the exe, for Help to open where the online guide cannot be reached ([Help, online or on this machine](#help-online-or-on-this-machine)). `publish-installer.yml` builds it with the steps of `docs.yml` into `artifacts\help` before the setup is compiled; a setup made by hand with no `artifacts\help` has no `help` folder, and Help opens the online page. Installed, the folder is about 82 MB (5 829 files); every setup deletes the folder first and writes it again, so a page the new version no longer has does not stay. Uninstalling removes the folder |
+| Guides | included where the build had them: the documentation site as `docfx build` writes it, rewritten by `tools/docs/offline.py` to work from the disk (the guides, the presenter pages, the .NET and Python reference), in `help` beside the exe, for Help to open where the online guide cannot be reached ([Help, online or on this machine](#help-online-or-on-this-machine)). `publish-installer.yml` builds it with the steps of `docs.yml` into `artifacts\site`, writes the copy for the disk into `artifacts\help` and opens it in Edge to check it, before the setup is compiled; a setup made by hand with no `artifacts\help` has no `help` folder, and Help opens the online page. Installed, the folder is about 68 MB (5 698 files), against about 81 MB for the site itself without its source maps; every setup deletes the folder first and writes it again, so a page the new version no longer has does not stay. Uninstalling removes the folder |
 | Notices | `THIRD-PARTY-NOTICES.md` beside the exe: the fonts, the word list, NuGet, and the four Python wheels and the bundled Python |
 
 A second setup of the same or a newer version installs over the first, after closing a running OpenCAD2D. Uninstalling
@@ -1563,7 +1567,7 @@ front instead of starting a second; in any other state it looks again.
 SHA-256 is worked out as it arrives, and is kept only if that is the `sha256:` digest GitHub publishes for the asset (the
 case of the hex digits does not matter); a file that does not match, or a download that is cancelled, breaks off or stands
 still for 60 seconds, leaves no file. A release with no digest is not downloaded at all. Before a download starts, the setups of earlier releases and tries and any
-`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. A verified file left by Cancel is used
+`.part` file in `OpenCAD2D-update` are deleted (one in use is left), keeping only the verified file of the same release that is used again. At the next start of the app (whether or not Global settings ask for the check at start) the setups in `OpenCAD2D-update` of the version that is running or an older one are deleted too: the 3.2.0 setup that installed 3.2.0 (about 100 MB) goes at the first start of 3.2.0, and the 3.3.0 setup of an update downloaded and not yet installed stays. A verified file left by Cancel is used
 on the next try, after its SHA-256 is worked out again, and again just before the setup is started. Only HTTPS addresses on
 `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` and `opencad2d.com` are asked, each
 redirect (five at most) checked before it is followed; the asset must be called `OpenCAD2D-Setup-<version>.exe` for the

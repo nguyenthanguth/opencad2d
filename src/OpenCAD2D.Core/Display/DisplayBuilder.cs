@@ -3037,6 +3037,8 @@ namespace OpenCAD2D
                 result[i] = dash;
             }
 
+            NoteLinetypeText(linetype, factor, result);
+
             if (entry.Pattern != null && altEntry.Pattern == null)
             {
                 altEntry.Pattern = pattern;
@@ -3208,6 +3210,11 @@ namespace OpenCAD2D
         {
             int from = list.Items.Count;
             DrawEntity(entity, frame, list, forcedHandle, shown);
+
+            if (System.Threading.Volatile.Read(ref s_anyLinetypeText) != 0)
+            {
+                AddLinetypeText(list, from);
+            }
 
             if (list.Items.Count == from)
             {
@@ -3733,19 +3740,52 @@ namespace OpenCAD2D
 
             int beforeShapes = list.Count;
 
-            // The one shape most entities have is taken bare, and a list is walked by place: neither makes an enumerator.
-            if (shapes == null)
+            // The items of an entity with dashes are kept off the list until the pattern is laid out along them.
+            bool placeDashes = style.Dashes != null && DashesPlaced(entity);
+
+            if (placeDashes && shapes == null && entity is DxfLine && Projected(one, projection) is GeoLine3 placedLine)
             {
                 NoteShapeZ(one, frame);
-                AddShape(Projected(one, projection), under, list, style, handle, layerName, fill, mask);
+                AddPlacedLine(placedLine, under, list, style, handle, layerName);
+                _inBlock = false;
+                return;
             }
-            else
+
+            if (placeDashes)
             {
-                for (int i = 0; i < shapes.Count; i++)
+                // Whatever an entity that threw left behind is not the next one's.
+                _placing.Clear();
+                list.BeginCapture(_placing);
+            }
+
+            try
+            {
+                // The one shape most entities have is taken bare, and a list is walked by place: neither makes an enumerator.
+                if (shapes == null)
                 {
-                    NoteShapeZ(shapes[i], frame);
-                    AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                    NoteShapeZ(one, frame);
+                    AddShape(Projected(one, projection), under, list, style, handle, layerName, fill, mask);
                 }
+                else
+                {
+                    for (int i = 0; i < shapes.Count; i++)
+                    {
+                        NoteShapeZ(shapes[i], frame);
+                        AddShape(Projected(shapes[i], projection), under, list, style, handle, layerName, fill, mask);
+                    }
+                }
+            }
+            finally
+            {
+                if (placeDashes)
+                {
+                    list.EndCapture();
+                }
+            }
+
+            if (placeDashes)
+            {
+                PlaceDashes(entity, list, style);
             }
 
             // Attach the parametric ellipse snap metadata without changing the base display vertices (including elliptical arcs,

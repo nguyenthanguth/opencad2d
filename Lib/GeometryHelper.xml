@@ -33695,8 +33695,16 @@
             its end and then backwards from its start, reversing pieces as needed, until nothing more
             attaches; then the next unused piece starts a new chain. Where three or more pieces meet at a
             point the walk takes the first one it finds, since there is no ground for preferring another,
-            so a branching set comes back as several chains rather than one.
+            so a branching set comes back as several chains rather than one. At a tolerance finer than
+            <see cref="P:GeometryHelper.Tolerance.Global"/> the chains are built at that tolerance: a segment 0.0005 long is a chain of its own
+            at a millionth, and not a segment too short to be one.
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.Merge3.Building(GeometryHelper.Tolerance)">
+            <summary>
+            The tolerance a chain is built at: the caller's where it is finer than the global one, so that a leg of half a
+            thousandth is a leg at a tolerance of a millionth, and the global one otherwise, as it always was.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Core.Merge3.ExtendForwards(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPolyline3},System.Boolean[],System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Tolerance)">
             <summary>
@@ -43043,8 +43051,22 @@
             </para>
             <para>
             A chain that wanders back out of the region and in again would cut it into more than two, which
-            needs the crossings paired up the way a plane cut pairs them; that is not attempted here.
+            needs the crossings paired up the way a plane cut pairs them; that is not attempted here. A segment that
+            crosses the outline and runs out of the region is refused though its middle stands inside: across a slot 2
+            wide in a plate 17 across, the segment from one side to the other is 17 long with its middle on the plate,
+            and 2 of it, from 9 to 11, off it.
             </para>
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Core.Splition3.StaysInside(GeometryHelper.Geometry.GeoPolygon3,GeometryHelper.Geometry.GeoLine3,GeometryHelper.Tolerance)">
+            <summary>
+            Asks whether a segment stays in a polygon from end to end: the middle of each stretch of it between the places the
+            outline crosses it is held by the polygon, on its surface or along its edge. A stretch between two crossings within
+            the tolerance of each other is too short to leave the polygon and is not asked.
+            </summary>
+            <remarks>
+            A segment 17 long across a polygon with a slot 2 wide in it has its middle in the polygon but the stretch
+            across the slot, from 9 to 11, is out of it: the segment crosses the outline twice and is refused.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Splition3.PlaceOnOutline(GeometryHelper.Geometry.GeoPolygon3,System.Double@,GeometryHelper.Tolerance)">
@@ -47868,8 +47890,9 @@
         <member name="F:GeometryHelper.Dwg.DwgFileWriter.ClassesOfExtensions">
             <summary>
             The classes AutoCAD requires in CLASSES when a drawing holds records of their type and DXF omits them (as for
-            drawings built in code): DXF name, C++ name, application name, proxy flags, entity flag ("1" or "0"), and minimum
-            DWG version number (0 for all versions).
+            drawings built in code, or a DXF with no CLASSES section at all, whose tables, pictures and wipeouts would be left
+            out of the DWG with no class to give them a type): DXF name, C++ name, application name, proxy flags, entity flag
+            ("1" or "0"), and minimum DWG version number (0 for all versions).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dwg.DwgFileWriter.ListClassesOfExtensions">
@@ -50095,6 +50118,9 @@
         </member>
         <member name="M:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Handle(System.Int32)">
             <summary>The handle of the code, in hex; 0 where the next group is not of the code.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dwg.DwgObjectWriter.Cursor.CodeAfterNext">
+            <summary>The code of the group after the next, -1 where there is none.</summary>
         </member>
         <member name="P:GeometryHelper.Dwg.DwgObjectWriter.Cursor.Code">
             <summary>The code of the next group, -1 at the end.</summary>
@@ -53235,6 +53261,9 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTable.Adopted(GeometryHelper.Dxf.DxfFileBlock,GeometryHelper.Dxf.DxfItem)">
             <summary>A block the file added itself, as one copied with an entity of another drawing, of the table from then on.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTable.HandlesChanged">
+            <summary>The blocks by handle forgotten, to be made again when next looked up, once an audit has given records other handles.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTable.Forget(GeometryHelper.Dxf.DxfBlockTableRecord)">
             <summary>A block erased, no longer of the table.</summary>
@@ -57584,7 +57613,17 @@
             number of a vertex or an attribute that is no number, which <see cref="M:GeometryHelper.Dxf.DxfDatabase.Recover(System.String,GeometryHelper.Dxf.DxfRepairReport@)"/> fixes
             as it reads the saved drawing again.
             </para>
+            <para>
+            A record given a new handle is found by it afterwards, by <see cref="M:GeometryHelper.Dxf.DxfDatabase.GetObject(System.String)"/> and
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.TryGetObject(System.String,GeometryHelper.Dxf.DxfDBObject@)"/>, in the drawing the audit was run on.
+            </para>
             </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.ForgetHandles">
+            <summary>
+            Forgets the entities and the blocks found by handle, to be found again when next asked for: an audit that fixes has
+            given records other handles, which a lookup made before it would not find.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.Repaired(GeometryHelper.Dxf.DxfRecovery,System.String,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
             <summary>
@@ -63548,6 +63587,23 @@
             <summary>Sets whether a dash's shape or text is turned from the x axis rather than from the line, as AutoCAD's <c>SetShapeIsUcsOrientedAt</c>.</summary>
             <param name="index">The dash, from nought.</param>
             <param name="isOriented">Whether it is.</param>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the index is out of the pattern.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the linetype is erased, or of a file of R12.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.ShapeIsUprightAt(System.Int32)">
+            <summary>
+            Gets whether a dash's text is kept upright (flag 8 of group 74, the <c>U</c> of <c>["GAS",STANDARD,S=2.54,U=0.0,X=-2.54,Y=-1.27]</c>
+            in AutoCAD 2021's acadiso.lin): it is turned to read from left to right along a line that runs to the left, and is
+            not turned to follow one that runs up or down. AutoCAD writes GAS_LINE's dash as <c>74 10</c>, a text (2) kept upright (8).
+            </summary>
+            <param name="index">The dash, from nought.</param>
+            <returns>Whether it is.</returns>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the index is out of the pattern.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.SetShapeIsUprightAt(System.Int32,System.Boolean)">
+            <summary>Sets whether a dash's text is kept upright (flag 8 of group 74), which <see cref="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.SetShapeIsUcsOrientedAt(System.Int32,System.Boolean)"/> leaves as it is.</summary>
+            <param name="index">The dash, from nought.</param>
+            <param name="isUpright">Whether it is.</param>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the index is out of the pattern.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the linetype is erased, or of a file of R12.</exception>
         </member>
@@ -80266,8 +80322,9 @@
             circle scaled unlike along its two axes, is made of the shapes <see cref="T:GeometryHelper.Dxf.DxfReader"/> places of it alone, written as
             <see cref="T:GeometryHelper.Dxf.DxfWriter"/> writes them, an ELLIPSE for that circle, with its look; nothing nested is placed for it. An
             INSERT in the block that cannot hold the placing, one turned in its block under a scale unlike along the world's
-            axes, is exploded in its turn and its parts placed, so that what is drawn stays where it was. A type the library
-            neither moves nor reads, as a REGION or an OLE2FRAME, is left out, and so are a MULTILEADER and an ACAD_TABLE under a
+            axes, is exploded in its turn and its parts placed, so that what is drawn stays where it was; a MINSERT so exploded
+            comes out in every one of its cells (a circle in 3 columns by 2 rows, six ellipses), not the first alone. A type the
+            library neither moves nor reads, as a REGION or an OLE2FRAME, is left out, and so are a MULTILEADER and an ACAD_TABLE under a
             placing that scales them unlike along their axes or shears them, which they do not hold.
             </para>
             <para>
@@ -80611,7 +80668,8 @@
             reflects the whole placing and not an inner uniform mirror or turn alone. Every other entity, a nested INSERT
             included, is placed by the INSERT's own placing first and by this one's after, as before, so each placing
             is applied: a circle two levels down, in a block turned 30 degrees inside a block turned 30 degrees, stays
-            with the line beside it.
+            with the line beside it. A MINSERT is placed in each of its cells, as the cells of an array stand, and not in
+            the first alone: one 3 columns by 2 rows of a circle comes out as 6.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.TryBlockToExplode(GeometryHelper.Dxf.DxfFile)">

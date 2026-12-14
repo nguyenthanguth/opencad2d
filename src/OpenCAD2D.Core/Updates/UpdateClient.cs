@@ -518,6 +518,43 @@ namespace OpenCAD2D.Updates
             }
         }
 
+        /// <summary>
+        /// Deletes from the download folder the setups of the version that is running or an older one: the setup of an update that
+        /// was installed (the app that started it has ended, and the new one runs), about 100 MB that nothing will use again. A setup
+        /// of a newer version is kept, as it may be the one downloaded and waiting; a setup that is still running, or any other
+        /// file, is left alone.
+        /// </summary>
+        /// <param name="folder">The folder the setups are downloaded to.</param>
+        /// <param name="running">The version of the running app.</param>
+        /// <exception cref="ArgumentNullException">Thrown when the folder is null.</exception>
+        internal static void TidyInstalled(string folder, UpdateVersion running)
+        {
+            if (folder == null)
+            {
+                throw new ArgumentNullException(nameof(folder));
+            }
+
+            try
+            {
+                if (!Directory.Exists(folder))
+                {
+                    return;
+                }
+
+                foreach (string old in Directory.GetFiles(folder, "OpenCAD2D-Setup-*.exe"))
+                {
+                    if (
+                        UpdateRelease.TryVersionOfSetup(Path.GetFileName(old), out UpdateVersion version)
+                        && version.CompareTo(running) <= 0
+                    )
+                    {
+                        DeleteQuietly(old);
+                    }
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+        }
+
         private static FileStream Open(string part)
         {
             try

@@ -117,6 +117,21 @@ namespace OpenCAD2D
                     }
                 });
 
+                // Each copy is a deep clone of its own, as AutoCAD 2021 raises them (probe ev5: begin, Xlation, end for one copy, then the next).
+                // The copies of an array are made in one step, so the events of every copy come once that step is in the drawing.
+                if (c.Session.HearsDeepClone)
+                {
+                    foreach (CadEditPlan plan in plans)
+                    {
+                        c.Session.RaiseDeepCloneBegins(c.Selected);
+                        c.Session.RaiseDeepCloneEnds(
+                            c.Selected,
+                            applied.Succeeded ? plan.Made : null,
+                            applied.Succeeded
+                        );
+                    }
+                }
+
                 if (applied.Succeeded)
                 {
                     foreach (CadEditPlan plan in plans)

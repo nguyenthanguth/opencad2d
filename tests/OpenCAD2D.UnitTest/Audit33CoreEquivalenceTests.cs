@@ -309,10 +309,11 @@ namespace OpenCAD2D.UnitTest
             dashed.SetDashLengthAt(1, -5.0);
             db.LinetypeTable.Add(dashed);
 
+            // Longer than a pattern (15, and 30 at twice the scale): AutoCAD draws a line shorter than its pattern continuous.
             for (int i = 0; i < 100; i++)
             {
                 db.ModelSpace.AppendEntity(
-                    new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i + 5, 5, 0))
+                    new DxfLine(new GeoPoint3(i, 0, 0), new GeoPoint3(i + 100, 5, 0))
                     {
                         Linetype = "DASHED",
                         LinetypeScale = (i % 2 == 0) ? 1.0 : 2.0,

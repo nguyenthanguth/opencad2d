@@ -23,6 +23,7 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// As Template ending the command running first, Redo with nothing to redo leaving a command alone, the New buttons saying
     /// QNEW, and Recent Documents keeping the order files were opened in.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class ReviewU6FixesTests : IDisposable
     {
         private readonly TestFolder _folder = new TestFolder();
@@ -46,7 +47,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
             Assert.Null(failure);
         }
 

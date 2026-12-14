@@ -965,8 +965,10 @@ namespace OpenCAD2D.Wpf
             known = known ?? new KnownFile(full, System.IO.Path.GetDirectoryName(full));
             Attach(known, document);
             _files[full] = known;
+            NoteCreated(document);
             ListFolder(known.Folder);
             Show(known);
+            RaiseCreatedIfPending(document);
             RaiseOpenDocumentsChanged();
 
             foreach (string line in said ?? Array.Empty<string>())
@@ -1024,6 +1026,7 @@ namespace OpenCAD2D.Wpf
                 string.IsNullOrEmpty(document.FileName) || !System.IO.Path.IsPathRooted(document.FileName)
                     ? "Open drawings"
                     : System.IO.Path.GetDirectoryName(document.FileName);
+            CadDocument replaced = null;
 
             if (!_files.TryGetValue(key, out KnownFile known) || known.Document != document)
             {
@@ -1066,15 +1069,24 @@ namespace OpenCAD2D.Wpf
                         // its routines' reactors and files, and the extensions let go.
                         EndCommands(known.Session);
                         LetGoOfDocument(known);
+                        replaced = known.Document;
                     }
 
                     known = new KnownFile(key, folder);
                     Attach(known, document);
                     _files[key] = known;
+                    NoteCreated(document);
                 }
             }
 
             Show(known);
+            RaiseCreatedIfPending(document);
+
+            if (replaced != null)
+            {
+                PluginDocuments.RaiseDestroyed(replaced);
+            }
+
             RaiseOpenDocumentsChanged();
             Say(
                 "Opened "
@@ -2195,6 +2207,7 @@ namespace OpenCAD2D.Wpf
                 file.Folder = System.IO.Path.GetDirectoryName(full);
 
                 bool replacedCurrent = false;
+                CadDocument replacedDocument = null;
 
                 if (_files.TryGetValue(full, out KnownFile other) && other != file && other.Document != null)
                 {
@@ -2206,6 +2219,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     EndCommands(other.Session);
+                    replacedDocument = other.Document;
                     LetGoOfDocument(other);
                     other.Document = null;
                     other.Session = null;
@@ -2219,6 +2233,11 @@ namespace OpenCAD2D.Wpf
                 if (replacedCurrent)
                 {
                     Show(file);
+                }
+
+                if (replacedDocument != null)
+                {
+                    PluginDocuments.RaiseDestroyed(replacedDocument);
                 }
 
                 ListFolder(file.Folder);
@@ -3482,6 +3501,12 @@ namespace OpenCAD2D.Wpf
         private void Show(KnownFile file)
         {
             CadDocument old = _current?.Document;
+            bool switches = !ReferenceEquals(old, file.Document);
+
+            if (switches)
+            {
+                AnnounceActivating(old, file.Document);
+            }
 
             if (old != null && old != file.Document)
             {
@@ -3533,6 +3558,11 @@ namespace OpenCAD2D.Wpf
             SyncInPlace();
             SyncTableCell();
             SyncBlockEditor();
+
+            if (switches)
+            {
+                PluginDocuments.RaiseActivated(file.Document);
+            }
         }
 
         private void RaiseUndoRedoCommands() => DelegateCommand.RaiseCanExecuteChanged(UndoCommand, RedoCommand);

@@ -2847,12 +2847,37 @@ removes every reactor, or those of a kind, and gives what it removed in the shap
 | sysvar, editor | `:vlr-sysVarWillChange`, `:vlr-sysVarChanged` | `(reactor ("LTSCALE"))` and `(reactor ("LTSCALE" T))`; a `setvar` of the same value fires both, one of a variable that is read only, unknown or given a value it refuses (`(setvar "LTSCALE" "abc")`, `(setvar "PICKBOX" -5)`) fires none |
 | dwg, editor | `:vlr-beginSave`, `:vlr-saveComplete`, `:vlr-beginClose` | `(reactor ("C:\\dwg\\a.dxf"))` with the full path, and `(reactor nil)` for the close |
 | object | `:vlr-modified`, `:vlr-erased`, `:vlr-unerased` of an object it owns | `(object reactor nil)`: the VLA object first |
-| acdb | `:vlr-objectAppended`, `:vlr-objectModified`, `:vlr-objectErased`, `:vlr-objectUnErased` | `(reactor (object))` |
+| acdb | `:vlr-objectAppended`, `:vlr-objectModified`, `:vlr-objectErased`, `:vlr-objectUnErased` | `(reactor (object))`; the object is an entity, or a layer, style, block record... or an entity of a block definition |
+| docmanager | `:vlr-documentCreated`, `:vlr-documentToBeActivated`, `:vlr-documentBecameCurrent`, `:vlr-documentToBeDeactivated`, `:vlr-documentToBeDestroyed` | `(reactor (document))`: one VLA drawing object, that of the reactor's own drawing; the events of every drawing are heard |
+| deepclone | `:vlr-beginDeepClone` before the copies are made, `:vlr-beginDeepCloneXlation` once they are and `:vlr-endDeepClone` after it, for each copy of `COPY`, `MIRROR`, `ROTATE` or `SCALE` that keeps the original, `-BLOCK`, `-WBLOCK`, `-INSERT` of a file, XBIND, and an external reference attached, reloaded or bound; `:vlr-abortDeepClone` where the copy failed | `(reactor (db))` for the first (this drawing's object, where AutoCAD gives its database), `(reactor (0))` for the second (AutoCAD gives a pointer to the id map, which AutoLISP cannot use), `(reactor nil)` for the third |
+| insert | `:vlr-beginInsert`, `:vlr-otherInsert`, `:vlr-endInsert` of `-INSERT` of a file, the INSERT dialog and the pastes (`PASTECLIP`, `PASTEBLOCK`, `PASTEORIG`); `:vlr-abortInsert` where the insert failed | `(reactor (db "grid" nil))` for the first (this drawing, the block's name, nil for the other drawing), `(reactor (db nil))` for the second, `(reactor (db))` for the third |
+| wblock | `:vlr-wblockNotice`, `:vlr-beginWblockId` (a block), `:vlr-beginWblockPt` (objects) or `:vlr-beginWblock` (the whole drawing), `:vlr-otherWblock`, `:vlr-endWblock` of `-WBLOCK`, `WBLOCK` and `COPYCLIP`; `:vlr-abortWblock` where it failed | `(reactor (db))` for the notice; `(reactor (nil db handle))` for a block (the block record's handle as a whole number), `(reactor (nil db (x y z)))` for objects (the base point), `(reactor (nil db))` for the whole drawing and for `:vlr-otherWblock`; `(reactor (nil))` for the end. AutoCAD gives the drawing written first and the open drawing second; the drawing written is nil here, as is the parameter of the `:vlr-beginDeepClone` of a wblock |
+| xref | `:vlr-xrefSubcommandAttachItem`, `OverlayItem`, `ReloadItem`, `UnloadItem`, `DetachItem`, `BindItem` and `PathItem`; for an attach, an overlay and a reload `:vlr-beginAttach`, `:vlr-otherAttach` and `:vlr-endAttach` | `(reactor (phase ...))`: the phase 0 at the start of the operation, 2 and 3 around each reference, 4 at the end, 5 and 6 where an attach stopped; see below. `(reactor (db "path" nil))` for `:vlr-beginAttach` (the path the reference saves), `(reactor (db nil))` for `:vlr-otherAttach`, `(reactor (db))` for `:vlr-endAttach` |
+| undo | `:vlr-undoSubcommandNumber`, `Mark`, `Back`, `Begin`, `End`, `Auto`, `Control` | `(reactor (0 3))` for `U` and `UNDO 3` (0 and the number of steps), `(reactor (0))` for the options Mark, Back, Begin and End, `(reactor (4 T))` for Auto On (`nil` for Off), `(reactor (4 2))` for Control All (1 One, 0 None) |
 
-Every other reaction name of the nineteen kinds is accepted and stored, and never fires: the DXF, insert, wblock, deep clone, xref,
-undo, window, toolbar, mouse, linker, miscellaneous and document manager events, the open and DXF events of the drawing, and the
-object events the presenter does not raise (`:vlr-openedForModify`, `:vlr-subObjModified`, `:vlr-copied`, `:vlr-goodbye` ...). A
-callback for them is never called.
+Every other reaction name of the nineteen kinds is accepted and stored, and never fires: the DXF, window, toolbar, mouse, linker, miscellaneous and
+document manager lock mode events (`:vlr-documentLockModeChanged`: AutoCAD raises them for every command and form), the open and DXF events of the
+drawing, `:vlr-beginInsertM`, `:vlr-beginWblockObjects`, the xref reactions `:vlr-beginRestore`, `:vlr-endRestore`, `:vlr-abortRestore`, `:vlr-redirected` and
+`:vlr-comandeered` (AutoCAD raises them for the references it restores or moves ids of, which have no counterpart here), and the object events the presenter does not raise
+(`:vlr-openedForModify`, `:vlr-subObjModified`, `:vlr-copied`, `:vlr-goodbye` ...). A callback for them is never called. AutoCAD 2021's console raised the insert, wblock and
+begin and end xref reactions too but could not deliver them (the callbacks crashed with an access violation, as its console has no database object to give); its window did, and the
+order and parameters here are the window's (probe ev5, `gui/ev_run_full.txt`).
+
+The deep clone, insert, wblock and xref reactions come between `:vlr-commandWillStart` and `:vlr-commandEnded` and after the handlers of C# of the same moment
+([the copy events](plugins.md#copy-events)). `COPY` of one line gives `:vlr-commandWillStart`, `:vlr-beginDeepClone`, `:vlr-beginDeepCloneXlation`, `:vlr-endDeepClone`,
+`:vlr-commandEnded`, and a `COPY` of several copies one pair for each. `-INSERT` of a file gives `:vlr-beginInsert`, `:vlr-beginDeepClone`, `:vlr-otherInsert`, the
+Xlation, `:vlr-endDeepClone`, `:vlr-endInsert`; `-WBLOCK` gives `:vlr-wblockNotice`, `:vlr-beginDeepClone`, `:vlr-beginWblockId` (or `Pt`, or the plain one), `:vlr-otherWblock`, the
+Xlation, `:vlr-endDeepClone`, `:vlr-endWblock`. The database of these reactions is this drawing's object (`(vla-get-fullname db)` names it), and the other drawing, which
+AutoCAD gives its second database, is `nil` here; of a wblock the drawing written, which AutoCAD gives first, is `nil`. The xref reaction of an operation has the phase as its first parameter, as AutoCAD 2021 gave it
+(measured in its window): for `-XREF Attach` and `Overlay` `(0 nil)` when the operation starts, then `(2 "C:\\x\\grid.dxf")` with `:vlr-beginAttach`, the deep clone events,
+`(3 "C:\\x\\grid.dxf")`, `:vlr-otherAttach` and `:vlr-endAttach`, all before the insertion point is asked, and `(4 nil)` at the end; where the attach stopped (Esc at the insertion point)
+`(5 nil) (6 nil)` come in its place; for `Reload` `(0 0)`, `(2 handle)`, `:vlr-beginAttach`, the deep clone, `:vlr-otherAttach`, `(3 handle)`, `:vlr-endAttach`, `(4 0)`, where handle is the
+handle of the reference's block record as a whole number (AutoCAD gives an id of its own that AutoLISP cannot use either: the handle `64` is `100`), and for a file that is gone
+`(0 0) (2 handle) (6 handle) (4 0)` and nothing else (AutoCAD also reports `commandFailed` for that reload, where the command here does not fail); for `Detach` `(0 0)`, `(2 handle)`, `(3 handle)`, `(4 0)`; for `Bind` `(0 0)`, `:vlr-beginDeepClone`, `(2 handle)`, `(3 handle)`, the
+Xlation and end, `(4 0)`; XBIND gives the same with the phase 8 in the place of 2 for a layer and 7 for a block (what AutoCAD put after the phase of an XBIND was 42 and 43 where the records' handles were 166 and 1C hex, an id of AutoCAD's own: the value here is the record's handle and is not pinned) (a dimension style, a linetype and a text style give the operation and the
+deep clone only: their phase is not measured); `Path` gives `(0 0 nil)`, `(2 handle path)`, `(3 handle path)` and `(4 0 nil)`, where AutoCAD also reloads the reference inside them, which here is not done.
+AutoCAD's `Unload` also raised `ReloadItem` between its own phases, which here is not raised. The undo reactions are told before the steps are taken back (a callback of
+`:vlr-undoSubcommandNumber` reads the drawing as it was) and `REDO` fires none; AutoCAD .NET has no event for them, so they are for AutoLISP only. `UNDO Control` Combine and Layer fire none.
 
 The command events hold for every command, typed, started by a routine or by a script. `:vlr-commandFailed` fires when a command
 stops with an error of the presenter (`*Error* ...` in the history); AutoCAD 2021 fired it for a `-XREF` that failed
@@ -2860,8 +2885,11 @@ stops with an error of the presenter (`*Error* ...` in the history); AutoCAD 202
 to what fails there. An object reactor hears an entity changed by an edit, an erase and the undo
 of one (`U` after ERASE is `:vlr-unerased`); an erased owner stays in the reactor until it is removed. A database reactor hears
 the same for every entity of the drawing: an entity made, an entity changed, an erase, an undo. A routine that brings an
-entity back with a second `entdel` makes a new object, which is `:vlr-objectAppended`. The changes of the tables and of the
-dictionaries are not reported. The database reactors and the C# events `CadDocument.ObjectAppended`, `ObjectModified` and
+entity back with a second `entdel` makes a new object, which is `:vlr-objectAppended`. The records of the tables (a layer made by `-LAYER Make`
+or `entmake`, a text or dimension style, a view, a block record) and the entities inside the block definitions (what `-BLOCK` copies into one, a file inserted,
+`entmake` of a BLOCK) are told too: `:vlr-objectAppended` for what is new, `:vlr-objectErased` for what is gone (`-PURGE`, a layer deleted), `:vlr-objectUnErased` for what
+`U` brings back, and the callback gets the layer, style or block record as a VLA object; a record that is changed and stays (a layer given a colour) is not
+told, and the dictionaries are not. The database reactors and the C# events `CadDocument.ObjectAppended`, `ObjectModified` and
 `ObjectErased` are told by one rule ([Object events](plugins.md#object-events)), so that they never disagree: an entity there both before
 and after a step is modified, one only there after it is appended, one only there before it is erased, one a step adds and erases again
 is not reported, and the entities of one step are heard by handle in numeric order (`9`, `A`, `10`). A step taken back before its command
@@ -2879,7 +2907,10 @@ check the value first: one the variable refuses fires neither event (`sysVarChan
 setter checks and writes a text or point in one step (`CLAYER`, `DIMBLK`, `SNAPUNIT`) or that AutoLISP may write though SETVAR may not
 (`TEXTJUSTIFY`) runs `:vlr-sysVarWillChange` after the write when set through `CadEditor.SetVariable` or Remote (earlier builds ran it before
 the write, the callback reading the old value). The
-variables a command changes itself (`CLAYER` by LAYER, `VIEWBACKSTATUS` by ZOOM) fire none.
+variables a command changes itself fire both too, once the step of the command has written them and between `:vlr-commandWillStart` and `:vlr-commandEnded`, as AutoCAD 2021 does
+(`CLAYER` by `-LAYER Set` or `Make`, `CECOLOR` by `-COLOR`, `CELTYPE`, `TEXTSTYLE`, `FILLETRAD`, `CHAMFERA` and `CHAMFERB`, `PLINEWID`, `UCSNAME`, `TILEMODE` by `-LAYOUT Set` and
+the others [Events](plugins.md#events) lists): a variable whose value the step left as it was fires nothing, `:vlr-sysVarWillChange` reads the new value, and the variables AutoCAD
+changes in passing (`QTEXTMODE`, `ANGDIR`) and `CLAYOUT` (not a variable here) fire none.
 
 The events of C# are raised at the same points, whether or not a reactor exists, and a handler of C# runs before the callbacks of
 the reactors for the same event ([Events](plugins.md#events)).
@@ -2922,8 +2953,8 @@ argument list: (...)`, `vlr-beep-reaction` writes nothing, `vlr-current-reaction
 `nil` outside one. `vl-load-reactors` gives the symbol with no name and does nothing, and `vlax-queueexpr` takes a string and gives
 `nil` without running it: AutoCAD's console never did, and its window's idle loop was not measured.
 
-What is parked: the mouse (double click) and document manager events, the events of the other kinds that never fire, reactors saved
-in the drawing, and the system variable events of changes a command makes itself.
+What is parked: the mouse (double click) and document manager lock mode events, the events of the other kinds that never fire, and reactors saved
+in the drawing.
 
 ## Dialogs (DCL)
 

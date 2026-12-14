@@ -43,7 +43,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 });
                 thread.SetApartmentState(ApartmentState.STA);
                 thread.Start();
-                thread.Join();
+                WpfTestSync.JoinOrFail(thread);
 
                 Assert.Null(failure);
                 Assert.True(new FileInfo(png).Length > 10000);

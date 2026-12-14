@@ -545,7 +545,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 });
                 worker.Start();
                 Assert.True(wrote.Wait(TimeSpan.FromSeconds(5)));
-                worker.Join();
+                WpfTestSync.JoinOrFail(worker);
 
                 // ApplySettings runs on UI thread before the Background-priority save callback runs.
                 model.ApplySettings(staleClone);
@@ -559,7 +559,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 {
                     var writer = new Thread(() =>
                     {
-                        startGate.Wait();
+                        startGate.Wait(WpfTestSync.GenerousTimeout);
 
                         for (int i = 1; i <= Iterations; i++)
                         {
@@ -576,7 +576,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         model.ApplySettings(next);
                     }
 
-                    writer.Join();
+                    WpfTestSync.JoinOrFail(writer);
                 }
 
                 string expectedFinal =

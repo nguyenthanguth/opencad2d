@@ -155,7 +155,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var allowFinish = new ManualResetEventSlim(false);
                 Task worker = Task.Run(() =>
                 {
-                    allowFinish.Wait();
+                    if (!allowFinish.Wait(WpfTestSync.GenerousTimeout))
+                    {
+                        throw new TimeoutException("The test did not let the publish finish in time.");
+                    }
                     File.WriteAllText(targetPdf, "%PDF-complete");
                 });
 
@@ -204,7 +207,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Task<CadPublishResult> worker = Task.Run(() =>
                 {
                     // Wait until ConfirmExit asks and cancels the token, then run the real CadPublisher with the cancelled token.
-                    cancelReady.Wait();
+                    if (!cancelReady.Wait(WpfTestSync.GenerousTimeout))
+                    {
+                        throw new TimeoutException("ConfirmExit did not cancel the publish in time.");
+                    }
                     return CadPublisher.Publish(list, printers, null, cts.Token);
                 });
 
@@ -253,7 +259,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                 var allowFinish = new ManualResetEventSlim(false);
                 Task<CadPublishResult> worker = Task.Run(() =>
                 {
-                    allowFinish.Wait();
+                    if (!allowFinish.Wait(WpfTestSync.GenerousTimeout))
+                    {
+                        throw new TimeoutException("The test did not let the publish finish in time.");
+                    }
                     return CadPublisher.Publish(list, printers, null, CancellationToken.None);
                 });
 
@@ -526,7 +535,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-            thread.Join();
+            WpfTestSync.JoinOrFail(thread);
 
             Assert.Null(failure);
             Assert.Equal(new[] { "Wait", "Cancel publish", "Keep open" }, labels);

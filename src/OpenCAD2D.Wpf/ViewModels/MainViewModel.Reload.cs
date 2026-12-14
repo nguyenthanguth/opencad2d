@@ -98,6 +98,7 @@ namespace OpenCAD2D.Wpf
             file.Session = null;
             file.Synced = 0;
             file.Views.Clear();
+            PluginDocuments.RaiseDestroyed(old);
 
             foreach (CadWorkspaceExtension extension in _extensions)
             {
@@ -105,6 +106,7 @@ namespace OpenCAD2D.Wpf
             }
 
             Attach(file, document);
+            NoteCreated(document);
 
             foreach (CadSpace each in document.Spaces)
             {
@@ -134,6 +136,8 @@ namespace OpenCAD2D.Wpf
             {
                 RebuildRows();
             }
+
+            RaiseCreatedIfPending(document);
 
             RaiseOpenDocumentsChanged();
             Say("Reloaded " + document.Title + " from its file.");

@@ -27,27 +27,33 @@ namespace OpenCAD2D.Plugins
         private List<string> _problems = new List<string>();
         private bool _terminated;
 
-        private CadPlugin(string name, string version, Version requiredApiVersion, string folder)
+        private CadPlugin(
+            string name,
+            string version,
+            Version requiredApiVersion,
+            string folder,
+            CadDocuments documents
+        )
         {
             Name = name;
             Version = version;
             RequiredApiVersion = requiredApiVersion;
-            Host = new CadPluginHost(name, folder);
+            Host = new CadPluginHost(name, folder, documents);
         }
 
         /// <summary>
-        /// Gets the version of the plugin API this build of the presenter has: 1.8. Version 1.1 added what
+        /// Gets the version of the plugin API this build of the presenter has: 1.9. Version 1.1 added what
         /// <see cref="ICadPluginApplication"/> and <see cref="CadPluginHost"/> give the window; 1.2 added the slide-outs and
         /// dialog launchers of <see cref="CadRibbonPanel"/> and the macro buttons of <see cref="CadRibbonButton"/>; 1.3 added the
         /// <see cref="CadEditor"/> of <see cref="CadCommandContext.Editor"/> and <see cref="CadPluginContext.Editor"/>; 1.4 added
         /// the <see cref="CadDocuments"/> of <see cref="CadCommandContext.Documents"/> and <see cref="CadPluginContext.Documents"/>; 1.5 added <see cref="CadEditor.Check(Action{CadEditor})"/>; 1.6 added
         /// <see cref="CadEditor.Check(Action{CadEditor}, bool)"/>, which can leave locked layers out of the check; 1.7 added the events of
         /// <see cref="CadCommandSession"/> (<see cref="CadCommandSession.CommandWillStart"/> and the others, <see cref="CadCommandSession.SystemVariableChanging"/>)
-        /// and of <see cref="CadDocument"/> (<see cref="CadDocument.BeginSave"/>, <see cref="CadDocument.SaveComplete"/>, <see cref="CadDocument.AbortSave"/>); 1.8 added the object events of <see cref="CadDocument"/> (<see cref="CadDocument.ObjectAppended"/>, <see cref="CadDocument.ObjectModified"/>, <see cref="CadDocument.ObjectErased"/>) and made <see cref="CadDocumentChangedEventArgs.Records"/> public.
+        /// and of <see cref="CadDocument"/> (<see cref="CadDocument.BeginSave"/>, <see cref="CadDocument.SaveComplete"/>, <see cref="CadDocument.AbortSave"/>); 1.8 added the object events of <see cref="CadDocument"/> (<see cref="CadDocument.ObjectAppended"/>, <see cref="CadDocument.ObjectModified"/>, <see cref="CadDocument.ObjectErased"/>) and made <see cref="CadDocumentChangedEventArgs.Records"/> public; 1.9 added <see cref="CadPluginHost.Documents"/> with the events of <see cref="CadDocuments"/> (<see cref="CadDocuments.DocumentCreated"/>, <see cref="CadDocuments.DocumentActivated"/>, <see cref="CadDocuments.DocumentToBeDestroyed"/>, <see cref="CadDocuments.BeginQuit"/>, <see cref="CadDocuments.Idle"/>), and the object events of tables and blocks (<see cref="CadObjectEventArgs.Table"/>).
         /// A plugin that uses the first states <c>[assembly: CadPluginApi("1.1")]</c>, one that uses the second <c>"1.2"</c>, one
-        /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>, one that uses the sixth <c>"1.6"</c>, one that hears the events <c>"1.7"</c>, one that hears the object events <c>"1.8"</c>.
+        /// that uses the third <c>"1.3"</c>, one that uses the fourth <c>"1.4"</c>, one that uses the fifth <c>"1.5"</c>, one that uses the sixth <c>"1.6"</c>, one that hears the events <c>"1.7"</c>, one that hears the object events <c>"1.8"</c>, one that hears the events of the drawings or of tables and blocks <c>"1.9"</c>.
         /// </summary>
-        public static Version ApiVersion { get; } = new Version(1, 8);
+        public static Version ApiVersion { get; } = new Version(1, 9);
 
         /// <summary>Gets the plugin's name: the name of its manifest, or of its assembly.</summary>
         public string Name { get; }
@@ -94,7 +100,13 @@ namespace OpenCAD2D.Plugins
             MakeFrom(name, assemblies, version, null);
 
         /// <summary>A plugin from its assemblies, the folder its files are read from given.</summary>
-        internal static CadPlugin MakeFrom(string name, IEnumerable<Assembly> assemblies, string version, string folder)
+        internal static CadPlugin MakeFrom(
+            string name,
+            IEnumerable<Assembly> assemblies,
+            string version,
+            string folder,
+            CadDocuments documents = null
+        )
         {
             if (assemblies == null)
             {
@@ -165,7 +177,8 @@ namespace OpenCAD2D.Plugins
                 name,
                 version ?? (sorted.Count > 0 ? VersionOf(sorted[0]) : string.Empty),
                 required,
-                folder ?? (sorted.Count > 0 ? FolderOf(sorted[0]) : null)
+                folder ?? (sorted.Count > 0 ? FolderOf(sorted[0]) : null),
+                documents
             );
             plugin.Read(sorted);
 

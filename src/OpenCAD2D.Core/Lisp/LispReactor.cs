@@ -12,10 +12,10 @@ namespace OpenCAD2D.Lisp
         /// <summary>The command reactor: a command starts, ends or is cancelled, or an unknown one is typed.</summary>
         Command,
 
-        /// <summary>The deep clone reactor (events not fired).</summary>
+        /// <summary>The deep clone reactor: objects are copied by COPY, -BLOCK, -WBLOCK, -INSERT of a file, XBIND or an external reference (<c>beginDeepClone</c>, <c>beginDeepCloneXlation</c> and <c>endDeepClone</c> are raised).</summary>
         DeepClone,
 
-        /// <summary>The document manager reactor (events not fired).</summary>
+        /// <summary>The document manager reactor: a drawing is created, shown or closed.</summary>
         DocManager,
 
         /// <summary>The drawing reactor: a drawing is saved or closed.</summary>
@@ -27,7 +27,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>The editor reactor: every event of the command, LISP, system variable and drawing reactors.</summary>
         Editor,
 
-        /// <summary>The insert reactor (events not fired).</summary>
+        /// <summary>The insert reactor: a file or the Clipboard's objects are inserted (<c>beginInsert</c>, <c>otherInsert</c>, <c>endInsert</c> are raised, in AutoCAD 2021's window order).</summary>
         Insert,
 
         /// <summary>The linker reactor (events not fired).</summary>
@@ -51,16 +51,16 @@ namespace OpenCAD2D.Lisp
         /// <summary>The toolbar reactor (events not fired).</summary>
         Toolbar,
 
-        /// <summary>The undo reactor (events not fired).</summary>
+        /// <summary>The undo reactor: U and UNDO with a number, Auto, Control, Begin, End, Mark and Back (<c>undoSubcommand...</c>).</summary>
         Undo,
 
-        /// <summary>The wblock reactor (events not fired).</summary>
+        /// <summary>The wblock reactor: a block, objects or the whole drawing are written as a drawing (<c>wblockNotice</c>, <c>beginWblock...</c>, <c>otherWblock</c>, <c>endWblock</c> are raised).</summary>
         Wblock,
 
         /// <summary>The window reactor (events not fired).</summary>
         Window,
 
-        /// <summary>The xref reactor (events not fired).</summary>
+        /// <summary>The xref reactor: the operations of -XREF, XBIND and XATTACH (<c>xrefSubcommand...Item</c>, <c>beginAttach</c>, <c>otherAttach</c> and <c>endAttach</c> are raised, the restore and id ones are not).</summary>
         Xref,
     }
 

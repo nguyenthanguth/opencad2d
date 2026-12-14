@@ -660,8 +660,16 @@ namespace OpenCAD2D
                 sampled = false;
             }
 
+            _firstEdgeEnd = -1;
+
             for (int i = 0; i < edges; i++)
             {
+                if (i == 1 && run.Count >= 4)
+                {
+                    // Where the run holds the first edge's end, the polyline's second vertex, for the pattern of a closed polyline.
+                    _firstEdgeEnd = run.Count / 2 - 1;
+                }
+
                 GeoPoint3 p0 = vertices[i];
                 GeoPoint3 p1 = vertices[(i + 1) % n];
                 double bulge = bulges[i];

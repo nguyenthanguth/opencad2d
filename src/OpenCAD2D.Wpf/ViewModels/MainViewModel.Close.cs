@@ -111,7 +111,9 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="document">The document; null for the one shown.</param>
         /// <returns>Whether it was closed; false where it was not open, or the question was cancelled, or saving failed.</returns>
-        public bool CloseDocument(CadDocument document = null)
+        public bool CloseDocument(CadDocument document = null) => Closing(() => CloseDocumentCore(document));
+
+        private bool CloseDocumentCore(CadDocument document)
         {
             KnownFile file = document == null ? _current : _files.Values.FirstOrDefault(f => f.Document == document);
 
@@ -126,7 +128,7 @@ namespace OpenCAD2D.Wpf
 
             if (file.Document.IsModified)
             {
-                choice = AskSaveChanges?.Invoke(file.Document) ?? CadSaveChoice.Cancel;
+                choice = Question(() => AskSaveChanges?.Invoke(file.Document)) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
@@ -238,8 +240,16 @@ namespace OpenCAD2D.Wpf
         /// While a drawing is being saved it is false.
         /// </summary>
         /// <returns>Whether the app may end: nothing is left unsaved that the user wants.</returns>
-        public bool AskSaveBeforeExit()
+        public bool AskSaveBeforeExit() => Closing(AskSaveBeforeExitCore);
+
+        private bool AskSaveBeforeExitCore()
         {
+            // A handler may refuse the quit before anything is asked or closed.
+            if (PluginDocuments.RaiseBeginQuit())
+            {
+                return false;
+            }
+
             // A save in progress is not cut short: the window stays open (work the window posts waits for the save, see
             // RunWhenNotSaving).
             if (IsSaving)
@@ -252,7 +262,7 @@ namespace OpenCAD2D.Wpf
 
             if (unsaved.Count > 0)
             {
-                choice = AskSaveAll?.Invoke(unsaved) ?? CadSaveChoice.Cancel;
+                choice = Question(() => AskSaveAll?.Invoke(unsaved)) ?? CadSaveChoice.Cancel;
 
                 if (choice == CadSaveChoice.Cancel)
                 {
@@ -287,7 +297,9 @@ namespace OpenCAD2D.Wpf
         /// and several with <see cref="AskSaveAll"/>, once, listing them. Cancel, or a save that fails, closes none. The one
         /// shown is let go last, so that the next document shown is one left open.
         /// </summary>
-        private bool CloseFiles(IEnumerable<KnownFile> files)
+        private bool CloseFiles(IEnumerable<KnownFile> files) => Closing(() => CloseFilesCore(files));
+
+        private bool CloseFilesCore(IEnumerable<KnownFile> files)
         {
             List<KnownFile> open = files
                 .Where(f => f?.Document != null)
@@ -311,8 +323,9 @@ namespace OpenCAD2D.Wpf
             List<KnownFile> unsaved = open.Where(f => f.Document.IsModified).ToList();
             CadSaveChoice choice =
                 unsaved.Count == 0 ? CadSaveChoice.DontSave
-                : unsaved.Count == 1 ? AskSaveChanges?.Invoke(unsaved[0].Document) ?? CadSaveChoice.Cancel
-                : AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList()) ?? CadSaveChoice.Cancel;
+                : unsaved.Count == 1
+                    ? Question(() => AskSaveChanges?.Invoke(unsaved[0].Document)) ?? CadSaveChoice.Cancel
+                : Question(() => AskSaveAll?.Invoke(unsaved.Select(f => f.Document).ToList())) ?? CadSaveChoice.Cancel;
 
             if (choice == CadSaveChoice.Cancel)
             {
@@ -397,6 +410,7 @@ namespace OpenCAD2D.Wpf
             // The routines' reactors hear of the close first (vlr-beginClose), then the files a routine left open are closed with
             // the drawing, so that they can be deleted and read by others.
             file.Session.RaiseClosing();
+            PluginDocuments.RaiseToBeDestroyed(document);
             file.Session.CloseLispFiles();
             DetachPlugins(file.Session.Registry);
 
@@ -438,6 +452,14 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>The document of a file let go: plugins, extensions, handlers; the file kept in the list where it is on disk.</summary>
         private void Release(KnownFile file)
+        {
+            CadDocument document = file.Document;
+            ReleaseFile(file);
+            PluginDocuments.RaiseDestroyed(document);
+        }
+
+        /// <summary>Lets a file's document go and shows the next one, as <see cref="Release"/> does, before the drawing is told destroyed.</summary>
+        private void ReleaseFile(KnownFile file)
         {
             CadDocument document = file.Document;
             Say("Closed " + document.Title + ".");

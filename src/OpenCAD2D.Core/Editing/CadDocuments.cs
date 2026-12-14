@@ -31,16 +31,240 @@ namespace OpenCAD2D
     /// its own body: <see cref="Open"/>, <see cref="Add"/> and setting <see cref="Active"/> belong to a button's, a menu's or
     /// a DRAWINGS row's callback, where no command runs. A command may read the list and close another drawing.
     /// </para>
+    /// <para>
+    /// It tells of the drawings coming and going, as AutoCAD's <c>DocumentCollection</c> does: <see cref="DocumentCreated"/>, the
+    /// activation events (<see cref="DocumentToBeDeactivated"/>, <see cref="DocumentToBeActivated"/>, <see cref="DocumentActivated"/>),
+    /// <see cref="DocumentToBeDestroyed"/> and <see cref="DocumentDestroyed"/>; and, as AutoCAD's <c>Application</c> does,
+    /// <see cref="BeginQuit"/>, which a handler can veto, and <see cref="Idle"/>. The window raises them on its own thread, in the
+    /// order the handlers were added, before the callbacks of the reactors of AutoLISP (<c>vlr-docmanager-reactor</c>); a handler that
+    /// throws is written to the log and the next one is called. A plugin gets the object as <see cref="Plugins.CadPluginHost.Documents"/>
+    /// in <c>Initialize</c>, where it adds its handlers. Where no window runs the plugin, nothing is raised.
+    /// </para>
+    /// <para>
+    /// A drawing opened from a file, or made with <see cref="Add"/>, raises <see cref="DocumentToBeActivated"/> and then
+    /// <see cref="DocumentCreated"/> (the order AutoCAD 2021 gives, measured in accoreconsole), then <see cref="DocumentActivated"/> once it
+    /// is shown; the drawing shown before raises <see cref="DocumentToBeDeactivated"/> first. A drawing closed raises
+    /// <see cref="DocumentToBeDestroyed"/> while it is still listed and whole, then the drawing shown next is activated, and last
+    /// <see cref="DocumentDestroyed"/>, when it is no longer listed; CLOSE does this once the command has ended, as AutoCAD does. A drawing read again from its file
+    /// is destroyed and created again. Showing a drawing that is shown already raises none. A handler of these events may read the list
+    /// and the drawings, but a call of <see cref="Open"/>, <see cref="Add"/>, <see cref="Close(CadDocument)"/>, <see cref="CloseAndDiscard"/>,
+    /// <see cref="CloseAndSave"/> or the setting of <see cref="Active"/> from one throws <see cref="InvalidOperationException"/>: the window is in the middle of its own change (this does not apply to <see cref="Idle"/>).
+    /// </para>
     /// </remarks>
     public sealed class CadDocuments : IReadOnlyList<CadDocument>
     {
+        // How deep a handler may start events inside events (a handler that shows another drawing from DocumentActivated).
+        private const int MaxDepth = 50;
+
         private readonly ICadDocumentHost _host;
         private readonly CadDocument _own;
+        private EventHandler _idle;
+
+        // The handlers of Idle that threw and were written to the log: each is written once, not at every tick.
+        private readonly HashSet<Delegate> _idleFailed = new HashSet<Delegate>();
+        private int _depth;
+
+        // How many handlers of the events that change what is open are running: they may read the list, not change it.
+        private int _changing;
+
+        // The drawing whose DocumentDestroyed is being raised: no longer listed, and no longer the active one.
+        private CadDocument _destroying;
 
         internal CadDocuments(ICadDocumentHost host, CadDocument own)
         {
             _host = host;
             _own = own;
+        }
+
+        /// <summary>
+        /// Raised when a drawing is created, opened from a file or made new, once it is in the list, with the drawing; as AutoCAD 2021's
+        /// <c>DocumentCollection.DocumentCreated</c>. For a drawing that is shown at once <see cref="DocumentToBeActivated"/> comes
+        /// before this one, as AutoCAD 2021 gives them.
+        /// </summary>
+        public event EventHandler<CadDocumentEventArgs> DocumentCreated;
+
+        /// <summary>
+        /// Raised just before a drawing is shown, with the drawing about to be shown, not yet the <see cref="Active"/> one; as AutoCAD
+        /// 2021's <c>DocumentToBeActivated</c>. Not raised for a drawing that is shown already.
+        /// </summary>
+        public event EventHandler<CadDocumentEventArgs> DocumentToBeActivated;
+
+        /// <summary>Raised once a drawing is shown, with that drawing, now <see cref="Active"/>; as AutoCAD 2021's <c>DocumentActivated</c> (the <c>vlr-documentBecameCurrent</c> of AutoLISP is called with it).</summary>
+        public event EventHandler<CadDocumentEventArgs> DocumentActivated;
+
+        /// <summary>Raised just before the drawing that is shown stops being shown, because another is shown, with that drawing (the drawing closed raises none: its <see cref="DocumentToBeDestroyed"/> tells it); as AutoCAD 2021's <c>DocumentToBeDeactivated</c>.</summary>
+        public event EventHandler<CadDocumentEventArgs> DocumentToBeDeactivated;
+
+        /// <summary>
+        /// Raised when a drawing is about to be closed, with the drawing, still listed and whole; as AutoCAD 2021's
+        /// <c>DocumentToBeDestroyed</c>. The reactors of AutoLISP of that drawing have heard <c>vlr-beginClose</c> and are gone: they do not hear this one.
+        /// </summary>
+        public event EventHandler<CadDocumentEventArgs> DocumentToBeDestroyed;
+
+        /// <summary>Raised once a drawing is closed, with its file name; the drawing is no longer listed or <see cref="Active"/>; as AutoCAD 2021's <c>DocumentDestroyed</c>.</summary>
+        public event EventHandler<CadDocumentDestroyedEventArgs> DocumentDestroyed;
+
+        /// <summary>
+        /// Raised when the app is about to close, before the drawings with changes not saved are asked about; a handler that calls
+        /// <see cref="CadQuitEventArgs.Veto"/> keeps the app open, and nothing is asked or closed, as AutoCAD 2021's
+        /// <c>Application.BeginQuit</c>. It is raised for the window's close button, QUIT and EXIT, for Windows ending its session
+        /// (which can be refused) and for the app closing to install an update (a veto stops the update); not again once the question is answered
+        /// (the window that then closes). Nothing is raised after a veto: AutoCAD's <c>QuitAborted</c> is not raised.
+        /// </summary>
+        public event EventHandler<CadQuitEventArgs> BeginQuit;
+
+        /// <summary>
+        /// Raised when the window has nothing to do, each time its thread goes idle between messages, as AutoCAD 2021's
+        /// <c>Application.Idle</c>: the place for work that waits for the user to stop typing or moving the mouse. It is raised often
+        /// (each time the message queue empties), so a handler is kept short. The window watches for it only while a handler is added, and holds it back while a question about closing a drawing or quitting is open. A handler that keeps throwing is written to the log once.
+        /// </summary>
+        public event EventHandler Idle
+        {
+            add
+            {
+                bool first = _idle == null;
+                _idle += value;
+
+                if (first && _idle != null)
+                {
+                    IdleWatcher?.Invoke(true);
+                }
+            }
+            remove
+            {
+                bool had = _idle != null;
+                _idle -= value;
+                _idleFailed.Remove(value);
+
+                if (had && _idle == null)
+                {
+                    IdleWatcher?.Invoke(false);
+                }
+            }
+        }
+
+        /// <summary>Gets or sets what the window does to start (true) and stop (false) calling <see cref="RaiseIdle"/>, as the first handler of <see cref="Idle"/> is added and the last one taken off.</summary>
+        internal Action<bool> IdleWatcher { get; set; }
+
+        /// <summary>Raised after the handlers of C# of a document event, for the reactors of AutoLISP of the sessions: the name of the reaction (<c>vlr-documentCreated</c>) and the drawing.</summary>
+        internal event Action<string, CadDocument> Reaction;
+
+        /// <summary>Raises <see cref="DocumentCreated"/> and <c>vlr-documentCreated</c>.</summary>
+        /// <param name="document">The drawing, already listed.</param>
+        internal void RaiseCreated(CadDocument document) =>
+            RaiseDocument(DocumentCreated, "DocumentCreated", "vlr-documentCreated", document);
+
+        /// <summary>Raises <see cref="DocumentToBeActivated"/> and <c>vlr-documentToBeActivated</c>.</summary>
+        /// <param name="document">The drawing about to be shown.</param>
+        internal void RaiseToBeActivated(CadDocument document) =>
+            RaiseDocument(DocumentToBeActivated, "DocumentToBeActivated", "vlr-documentToBeActivated", document);
+
+        /// <summary>Raises <see cref="DocumentActivated"/> and <c>vlr-documentBecameCurrent</c>.</summary>
+        /// <param name="document">The drawing now shown.</param>
+        internal void RaiseActivated(CadDocument document) =>
+            RaiseDocument(DocumentActivated, "DocumentActivated", "vlr-documentBecameCurrent", document);
+
+        /// <summary>Raises <see cref="DocumentToBeDeactivated"/> and <c>vlr-documentToBeDeactivated</c>.</summary>
+        /// <param name="document">The drawing that stops being shown.</param>
+        internal void RaiseToBeDeactivated(CadDocument document) =>
+            RaiseDocument(DocumentToBeDeactivated, "DocumentToBeDeactivated", "vlr-documentToBeDeactivated", document);
+
+        /// <summary>Raises <see cref="DocumentToBeDestroyed"/> and <c>vlr-documentToBeDestroyed</c>.</summary>
+        /// <param name="document">The drawing about to be closed, still listed.</param>
+        internal void RaiseToBeDestroyed(CadDocument document) =>
+            RaiseDocument(DocumentToBeDestroyed, "DocumentToBeDestroyed", "vlr-documentToBeDestroyed", document);
+
+        /// <summary>Raises <see cref="DocumentDestroyed"/>, with the drawing out of the list and of <see cref="Active"/> while it runs.</summary>
+        /// <param name="document">The drawing that was closed.</param>
+        internal void RaiseDestroyed(CadDocument document)
+        {
+            CadDocument outer = _destroying;
+            _destroying = document;
+
+            try
+            {
+                var args = new CadDocumentDestroyedEventArgs(document.FileName ?? document.Title);
+                Run(DocumentDestroyed, "DocumentDestroyed", h =>
+                    ((EventHandler<CadDocumentDestroyedEventArgs>)h)(this, args)
+                );
+            }
+            finally
+            {
+                _destroying = outer;
+            }
+        }
+
+        /// <summary>Raises <see cref="BeginQuit"/>.</summary>
+        /// <returns>True where a handler vetoed the quit.</returns>
+        internal bool RaiseBeginQuit()
+        {
+            var args = new CadQuitEventArgs();
+            Run(BeginQuit, "BeginQuit", h => ((EventHandler<CadQuitEventArgs>)h)(this, args));
+            return args.IsVetoed;
+        }
+
+        /// <summary>Raises <see cref="Idle"/>.</summary>
+        internal void RaiseIdle() => Run(_idle, "Idle", h => ((EventHandler)h)(this, EventArgs.Empty), _idleFailed);
+
+        /// <summary>Gets how many handlers of <see cref="Idle"/> that threw have been written to the log, each once.</summary>
+        internal int IdleHandlersFailed => _idleFailed.Count;
+
+        private void RaiseDocument(
+            EventHandler<CadDocumentEventArgs> handlers,
+            string name,
+            string reaction,
+            CadDocument document
+        )
+        {
+            var args = new CadDocumentEventArgs(document);
+            Run(handlers, name, h => ((EventHandler<CadDocumentEventArgs>)h)(this, args));
+            Reaction?.Invoke(reaction, document);
+        }
+
+        /// <summary>
+        /// Calls each handler in the order it was added, over a copy of the list; one that throws is written to the log and the next
+        /// is called; a handler of Idle that keeps throwing is written once. Handlers that raise events inside handlers stop at <see cref="MaxDepth"/> deep.
+        /// </summary>
+        private void Run(Delegate handlers, string name, Action<Delegate> call, HashSet<Delegate> failed = null)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+
+            if (_depth >= MaxDepth)
+            {
+                GeometryHelperLog.Warn("CadDocuments: " + name + " stopped at a depth of " + _depth + " handlers.");
+                return;
+            }
+
+            _depth++;
+            _changing += name == "Idle" ? 0 : 1;
+
+            try
+            {
+                foreach (Delegate handler in handlers.GetInvocationList())
+                {
+                    try
+                    {
+                        call(handler);
+                    }
+                    catch (Exception exception)
+                    {
+                        if (failed != null && !failed.Add(handler))
+                        {
+                            continue;
+                        }
+
+                        GeometryHelperLog.Warn("CadDocuments: a handler of " + name + " threw.", exception);
+                    }
+                }
+            }
+            finally
+            {
+                _changing -= name == "Idle" ? 0 : 1;
+                _depth--;
+            }
         }
 
         /// <summary>
@@ -67,7 +291,10 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown when set with no window, or while a command runs in the drawing shown.</exception>
         public CadDocument Active
         {
-            get => _host == null ? _own : _host.ActiveDocument;
+            get =>
+                _host == null ? _own
+                : ReferenceEquals(_host.ActiveDocument, _destroying) ? null
+                : _host.ActiveDocument;
             set
             {
                 if (value == null)
@@ -75,6 +302,7 @@ namespace OpenCAD2D
                     throw new ArgumentNullException(nameof(value));
                 }
 
+                RequireNotInHandler("show a drawing");
                 RequireWindow("show a drawing");
                 RequireOpen(value);
 
@@ -106,6 +334,7 @@ namespace OpenCAD2D
             }
 
             Guard.Argument(path.Trim().Length > 0, nameof(path), "Open needs the path of a file.");
+            RequireNotInHandler("open a drawing");
             RequireWindow("open a drawing");
             RequireNotBusy("open a drawing", "open the drawing again");
             return _host.Open(path) ?? throw new InvalidOperationException("OpenCAD2D could not open " + path + ".");
@@ -120,6 +349,7 @@ namespace OpenCAD2D
         /// <exception cref="InvalidOperationException">Thrown when the template cannot be read (the message says why), with no window, or while a command runs in the drawing shown.</exception>
         public CadDocument Add(string template = null)
         {
+            RequireNotInHandler("add a drawing");
             RequireWindow("add a drawing");
             RequireNotBusy("add a drawing", "add the drawing again");
             return _host.New(template)
@@ -217,7 +447,11 @@ namespace OpenCAD2D
         {
             if (_host != null)
             {
-                return _host.Documents;
+                return _destroying == null
+                    ? _host.Documents
+                    : new List<CadDocument>(
+                        System.Linq.Enumerable.Where(_host.Documents, d => !ReferenceEquals(d, _destroying))
+                    );
             }
 
             return _own == null ? Array.Empty<CadDocument>() : new[] { _own };
@@ -244,8 +478,20 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(document));
             }
 
+            RequireNotInHandler("close a drawing");
             RequireWindow("close a drawing");
             RequireOpen(document);
+        }
+
+        /// <summary>Refuses a call that changes what is open from a handler of an event of the drawings, which would change it under the window while it is in the middle of that change.</summary>
+        private void RequireNotInHandler(string what)
+        {
+            if (_changing > 0)
+            {
+                throw new InvalidOperationException(
+                    "Cannot " + what + " from an event handler of the drawings: keep the work for after the event."
+                );
+            }
         }
 
         private void RequireWindow(string what)

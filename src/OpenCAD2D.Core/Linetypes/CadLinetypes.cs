@@ -408,6 +408,7 @@ namespace OpenCAD2D
                 record.SetShapeRotationAt(i, element.Rotation * Math.PI / 180.0);
                 record.SetShapeOffsetAt(i, new GeoVector2(element.X, element.Y));
                 record.SetShapeIsUcsOrientedAt(i, element.RotationKind == CadLinetypeRotation.Absolute);
+                record.SetShapeIsUprightAt(i, element.RotationKind == CadLinetypeRotation.Upright);
             }
 
             record.PatternLength = linetype.PatternLength;

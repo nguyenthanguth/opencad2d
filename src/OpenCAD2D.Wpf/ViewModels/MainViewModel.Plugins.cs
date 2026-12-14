@@ -68,6 +68,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _plugins = plugins;
+            plugins.Documents = PluginDocuments;
 
             // A load a command makes, PLUGINLOAD or PLUGINRELOAD, leaves its packages' state as the window's own loads do.
             plugins.AfterCommandLoad = NotePackages;
