@@ -1044,96 +1044,107 @@ namespace OpenCAD2D
             told.Begin();
             int reloaded = 0;
             int failed = 0;
+            bool finished = false;
 
-            foreach ((string Name, string SavedPath, string Located) target in targets)
+            // The operation ends whatever way the loop leaves: an exception of a reload ends it aborted, with the fourth phase as a reload
+            // of a missing file gives it.
+            try
             {
-                int at = IndexOf(tree, target.Name);
-
-                if (at >= 0 && IsOrphanedInTree(c, tree, target.Name))
+                foreach ((string Name, string SavedPath, string Located) target in targets)
                 {
-                    SayNested(c, tree[at], "orphaned");
-                    continue;
-                }
+                    int at = IndexOf(tree, target.Name);
 
-                // One no INSERT places, here or in a drawing it is nested in, is not reloaded, only said so and no longer unloaded.
-                if (at >= 0 && tree[at].Status == CadReferenceStatus.Unreferenced)
-                {
-                    bool wasUnloaded = xrefs.IsUnloaded(target.Name);
-                    if (ReloadStep(c, target.Name, wasUnloaded, null))
+                    if (at >= 0 && IsOrphanedInTree(c, tree, target.Name))
                     {
-                        xrefs.SetUnloaded(target.Name, false);
+                        SayNested(c, tree[at], "orphaned");
+                        continue;
                     }
 
-                    SayNested(c, tree[at], "unreferenced");
-                    continue;
-                }
+                    // One no INSERT places, here or in a drawing it is nested in, is not reloaded, only said so and no longer unloaded.
+                    if (at >= 0 && tree[at].Status == CadReferenceStatus.Unreferenced)
+                    {
+                        bool wasUnloaded = xrefs.IsUnloaded(target.Name);
+                        if (ReloadStep(c, target.Name, wasUnloaded, null))
+                        {
+                            xrefs.SetUnloaded(target.Name, false);
+                        }
 
-                bool restored = xrefs.IsUnloaded(target.Name) || notLoaded.Contains(target.Name);
-                string found = target.Located ?? xrefs.Locate(target.SavedPath);
-                told.ItemBegin(target.Name);
+                        SayNested(c, tree[at], "unreferenced");
+                        continue;
+                    }
 
-                // A file that is not there starts no attach (AutoCAD 2021, probe ev5: 0, 2, 6, 4); one that is raises beginAttach and
-                // the deep clone, and then otherAttach, the third phase and endAttach, whatever way ReloadXref leaves.
-                bool begun = found != null;
-                bool read = false;
+                    bool restored = xrefs.IsUnloaded(target.Name) || notLoaded.Contains(target.Name);
+                    string found = target.Located ?? xrefs.Locate(target.SavedPath);
+                    told.ItemBegin(target.Name);
 
-                if (begun)
-                {
-                    c.Session.RaiseXrefAttachBegins(target.Name, found, told.Of(target.Name).Path);
-                    c.Session.RaiseDeepCloneBegins(null);
-                }
+                    // A file that is not there starts no attach (AutoCAD 2021, probe ev5: 0, 2, 6, 4); one that is raises beginAttach and
+                    // the deep clone, and then otherAttach, the third phase and endAttach, whatever way ReloadXref leaves.
+                    bool begun = found != null;
+                    bool read = false;
 
-                try
-                {
-                    read = ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
-                }
-                finally
-                {
                     if (begun)
                     {
-                        c.Session.RaiseDeepCloneEnds(null, null, read);
+                        c.Session.RaiseXrefAttachBegins(target.Name, found, told.Of(target.Name).Path);
+                        c.Session.RaiseDeepCloneBegins(null);
+                    }
+
+                    try
+                    {
+                        read = ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
+                    }
+                    finally
+                    {
+                        if (begun)
+                        {
+                            c.Session.RaiseDeepCloneEnds(null, null, read);
+                        }
+
+                        if (read)
+                        {
+                            (string path, string handle) = told.Of(target.Name);
+                            c.Session.RaiseXrefLoaded(CadXrefOperation.Reload, path, handle);
+                        }
+                        else
+                        {
+                            told.ItemEnd(target.Name, false);
+                        }
+
+                        if (begun)
+                        {
+                            c.Session.RaiseXrefAttachEnds(target.Name, found, read);
+                        }
                     }
 
                     if (read)
                     {
-                        (string path, string handle) = told.Of(target.Name);
-                        c.Session.RaiseXrefLoaded(CadXrefOperation.Reload, path, handle);
+                        reloaded++;
                     }
                     else
                     {
-                        told.ItemEnd(target.Name, false);
+                        failed++;
                     }
 
-                    if (begun)
+                    if (!restored)
                     {
-                        c.Session.RaiseXrefAttachEnds(target.Name, found, read);
+                        continue;
                     }
-                }
 
-                if (read)
-                {
-                    reloaded++;
-                }
-                else
-                {
-                    failed++;
-                }
-
-                if (!restored)
-                {
-                    continue;
-                }
-
-                foreach (CadExternalReference nested in NestedUnder(tree, target.Name))
-                {
-                    if (xrefs.IsUnloaded(nested.Name) && !targetNames.Contains(nested.Name))
+                    foreach (CadExternalReference nested in NestedUnder(tree, target.Name))
                     {
-                        SayNested(c, nested, "unloaded");
+                        if (xrefs.IsUnloaded(nested.Name) && !targetNames.Contains(nested.Name))
+                        {
+                            SayNested(c, nested, "unloaded");
+                        }
                     }
                 }
+
+                finished = true;
+            }
+            finally
+            {
+                told.Finish(finished && (failed == 0 || reloaded > 0));
             }
 
-            told.Finish(failed == 0 || reloaded > 0);
             Redisplay(c, targets.Count);
         }
 

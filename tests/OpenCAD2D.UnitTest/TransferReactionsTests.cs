@@ -94,9 +94,18 @@ namespace OpenCAD2D.UnitTest
                 .ToArray();
         }
 
-        private string Grid(string name = "grid", string layer = "GRID")
+        private string Grid(string name = "grid", string layer = "GRID", bool withBlock = false)
         {
             DxfDatabase database = CadTemplate.CreateMetric();
+
+            if (withBlock)
+            {
+                var block = new DxfBlockTableRecord { Name = "TAG" };
+                database.BlockTable.Add(block);
+                block.AppendEntity(new DxfCircle(GeoPoint3.Origin, new GeoVector3(0, 0, 1), 2.0));
+                database.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(5, 5, 0), block));
+            }
+
             database.LayerTable.Add(new DxfLayerTableRecord { Name = layer });
             database.ModelSpace.AppendEntity(
                 new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)) { Layer = layer }
@@ -137,6 +146,7 @@ namespace OpenCAD2D.UnitTest
             int box = Convert.ToInt32(document.Database.BlockTable["BOX"].Handle, 16);
 
             Run(session, "-WBLOCK", Path.Combine(_folder, "all.dwg"), "*");
+            Assert.Contains("(:VLR-beginWblock nil VLA)", Log(session));
             Assert.Equal(
                 new[]
                 {
@@ -156,12 +166,15 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-WBLOCK", Path.Combine(_folder, "box.dwg"), "BOX");
             string log = Log(session);
-            Assert.Contains("(:VLR-beginWblockId VLA nil " + box + ")", log);
-            Assert.Contains("(:VLR-otherWblock VLA nil)", log);
+            Assert.Contains("(:VLR-beginWblockId nil VLA " + box + ")", log);
+            Assert.Contains("(:VLR-otherWblock nil VLA)", log);
+            Assert.Contains("(:VLR-wblockNotice VLA)", log);
+            Assert.Contains("(:VLR-beginDeepClone nil)", log);
+            Assert.Contains("(:VLR-endWblock nil)", log);
             Run(session, "(setq log nil)");
 
             Run(session, "-WBLOCK", Path.Combine(_folder, "objects.dwg"), Enter, P(1, 2), new[] { "A1" }, Enter);
-            Assert.Contains("(:VLR-beginWblockPt VLA nil (1.0 2.0 0.0))", Log(session));
+            Assert.Contains("(:VLR-beginWblockPt nil VLA (1.0 2.0 0.0))", Log(session));
             Assert.Equal("endWblock", Names(session)[Names(session).Length - 2]);
         }
 
@@ -314,8 +327,13 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
+        // The handle after a phase of XBIND is the record's here and an id of AutoCAD's own there (42 and 43 where its records were 166 and 1C hex):
+        // only the phases are pinned, the number is written H.
+        private static string PhasesOnly(string log) =>
+            System.Text.RegularExpressions.Regex.Replace(log, "(BindItem [2378]) \\d+\\)", "$1 H)");
+
         [Fact]
-        public void XbindOfALayer_RaisesThePhases8And3WithTheDeepCloneAroundThem_AndOfABlockThePhase7()
+        public void XbindOfALayer_RaisesThePhases8And3WithTheDeepCloneAroundThem()
         {
             string grid = Grid();
             CadDocument document = Host();
@@ -326,7 +344,6 @@ namespace OpenCAD2D.UnitTest
             document.XrefSubCommandEnd += (s, e) => log.Add("End:" + e.Operation);
             document.BeginDeepClone += (s, e) => log.Add("BeginDeepClone");
             document.DeepCloneEnded += (s, e) => log.Add("DeepCloneEnded");
-            int layer = Convert.ToInt32(document.Database.LayerTable["grid|GRID"].Handle, 16);
             Run(session, "(setq log nil)", LogCallback);
             foreach (string reactor in Everything)
             {
@@ -336,14 +353,61 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-XBIND", "LA", "grid|GRID");
 
             Assert.Equal(
-                "((:VLR-commandWillStart \"-XBIND\") (:VLR-xrefSubcommandBindItem 0 0) (:VLR-beginDeepClone VLA) (:VLR-xrefSubcommandBindItem 8 "
-                    + layer
-                    + ") (:VLR-xrefSubcommandBindItem 3 "
-                    + layer
-                    + ") (:VLR-beginDeepCloneXlation 0) (:VLR-endDeepClone) (:VLR-xrefSubcommandBindItem 4 0) (:VLR-commandEnded \"-XBIND\"))",
-                Log(session)
+                "((:VLR-commandWillStart \"-XBIND\") (:VLR-xrefSubcommandBindItem 0 0) (:VLR-beginDeepClone VLA) (:VLR-xrefSubcommandBindItem 8 H) (:VLR-xrefSubcommandBindItem 3 H) (:VLR-beginDeepCloneXlation 0) (:VLR-endDeepClone) (:VLR-xrefSubcommandBindItem 4 0) (:VLR-commandEnded \"-XBIND\"))",
+                PhasesOnly(Log(session))
             );
             Assert.Equal(new[] { "Start:Bind:grid|GRID", "BeginDeepClone", "DeepCloneEnded", "End:Bind" }, log);
+        }
+
+        [Fact]
+        public void XbindOfABlock_RaisesThePhases7And3WithTheDeepCloneAroundThem()
+        {
+            string grid = Grid(withBlock: true);
+            CadDocument document = Host();
+            var log = new List<string>();
+            CadCommandSession session = Session(document);
+            Run(session, "-XREF", "A", grid, P(0, 0), Enter, Enter, Enter);
+            document.XrefSubCommandStart += (s, e) => log.Add("Start:" + e.Operation + ":" + string.Join(",", e.Names));
+            document.XrefSubCommandEnd += (s, e) => log.Add("End:" + e.Operation);
+            Run(session, "(setq log nil)", LogCallback);
+            foreach (string reactor in Everything)
+            {
+                Run(session, reactor);
+            }
+
+            Run(session, "-XBIND", "B", "grid|TAG");
+
+            Assert.Equal(
+                "((:VLR-commandWillStart \"-XBIND\") (:VLR-xrefSubcommandBindItem 0 0) (:VLR-beginDeepClone VLA) (:VLR-xrefSubcommandBindItem 7 H) (:VLR-xrefSubcommandBindItem 3 H) (:VLR-beginDeepCloneXlation 0) (:VLR-endDeepClone) (:VLR-xrefSubcommandBindItem 4 0) (:VLR-commandEnded \"-XBIND\"))",
+                PhasesOnly(Log(session))
+            );
+            Assert.Equal(new[] { "Start:Bind:grid|TAG", "End:Bind" }, log);
+        }
+
+        [Fact]
+        public void AReloadWhoseReadThrows_StillEndsTheOperationAborted_WithTheSixthPhaseAndTheFourth()
+        {
+            string grid = Grid();
+            CadDocument document = Host();
+            var log = new List<string>();
+            CadCommandSession session = Session(document);
+            Run(session, "-XREF", "A", grid, P(0, 0), Enter, Enter, Enter);
+            document.XrefSubCommandAborted += (s, e) => log.Add("Aborted");
+            document.XrefSubCommandEnd += (s, e) => log.Add("End");
+            Run(session, "(setq log nil)", LogCallback);
+            foreach (string reactor in Everything)
+            {
+                Run(session, reactor);
+            }
+
+            // The file is a folder now: reading it throws where a missing file is only said.
+            File.Delete(grid);
+            Directory.CreateDirectory(grid);
+
+            Run(session, "-XREF", "R", "grid");
+
+            Assert.Equal(new[] { "Aborted" }, log);
+            Assert.Contains("(:VLR-xrefSubcommandReloadItem 4 0)", Log(session));
         }
 
         [Fact]

@@ -46,14 +46,22 @@ namespace OpenCAD2D
         /// AutoCAD 2021 raises it before the copies are made and before <c>vlr-beginDeepCloneXlation</c>.
         /// </summary>
         /// <param name="sources">The handles of the objects to copy; null where it is a drawing or a file.</param>
-        internal void RaiseDeepCloneBegins(IReadOnlyList<string> sources)
+        /// <param name="intoAnotherDrawing">Whether the copies are made into a drawing that is written (-WBLOCK, COPYCLIP): AutoCAD gives that drawing's database, which AutoLISP cannot be given here, so the parameter is nil.</param>
+        internal void RaiseDeepCloneBegins(IReadOnlyList<string> sources, bool intoAnotherDrawing = false)
         {
             if (Document.Hears(CadTransferEvent.BeginDeepClone))
             {
                 Document.RaiseTransfer(CadTransferEvent.BeginDeepClone, new CadIdMappingEventArgs(sources, null));
             }
 
-            RaiseWithDatabase("vlr-beginDeepClone");
+            if (intoAnotherDrawing)
+            {
+                RaiseReaction("vlr-beginDeepClone", (object)null);
+            }
+            else
+            {
+                RaiseWithDatabase("vlr-beginDeepClone");
+            }
         }
 
         /// <summary>
@@ -167,9 +175,8 @@ namespace OpenCAD2D
 
             if (source == CadWriteBlockSource.Block)
             {
-                RaiseWithDatabase(
+                RaiseWithOpenDatabase(
                     "vlr-beginWblockId",
-                    null,
                     Document.Database.BlockTable.Has(blockName)
                         ? HandleNumber(Document.Database.BlockTable[blockName].Handle)
                         : 0
@@ -177,18 +184,17 @@ namespace OpenCAD2D
             }
             else if (source == CadWriteBlockSource.EntireDrawing)
             {
-                RaiseWithDatabase("vlr-beginWblock", (object)null);
+                RaiseWithOpenDatabase("vlr-beginWblock");
             }
             else if (_addedReactors != null && HearsReaction("vlr-beginWblockPt"))
             {
-                RaiseWithDatabase(
+                RaiseWithOpenDatabase(
                     "vlr-beginWblockPt",
-                    null,
                     LispInterpreter.ListOf(new object[] { basePoint.X, basePoint.Y, basePoint.Z })
                 );
             }
 
-            RaiseWithDatabase("vlr-otherWblock", (object)null);
+            RaiseWithOpenDatabase("vlr-otherWblock");
         }
 
         /// <summary>Raises <see cref="CadDocument.WblockEnded"/> and <c>vlr-endWblock</c> or, where nothing was written, <see cref="CadDocument.WblockAborted"/> and <c>vlr-abortWblock</c>.</summary>
@@ -214,7 +220,7 @@ namespace OpenCAD2D
                 Document.RaiseTransfer(which, new CadWblockEventArgs(fileName, blockName, handles, basePoint));
             }
 
-            RaiseWithDatabase(succeeded ? "vlr-endWblock" : "vlr-abortWblock");
+            RaiseReaction(succeeded ? "vlr-endWblock" : "vlr-abortWblock", (object)null);
         }
 
         /// <summary>
@@ -395,6 +401,23 @@ namespace OpenCAD2D
             {
                 RaiseReaction("vlr-xrefSubcommand" + operation + "Item", phase, second);
             }
+        }
+
+        /// <summary>
+        /// Raises a reaction of a wblock that AutoCAD gives two databases, the drawing written first and the drawing open second: nil for the
+        /// written one (AutoLISP cannot be given it here), this drawing's object, then the parameters.
+        /// </summary>
+        private void RaiseWithOpenDatabase(string reaction, params object[] more)
+        {
+            if (_addedReactors == null || !HearsReaction(reaction))
+            {
+                return;
+            }
+
+            var parameters = new object[more.Length + 2];
+            parameters[1] = ReactorObjects.DocumentObject;
+            Array.Copy(more, 0, parameters, 2, more.Length);
+            RaiseReaction(reaction, parameters);
         }
 
         /// <summary>Raises a reaction that AutoCAD gives a database first: this drawing's object, then the parameters; nothing is built where no reactor answers it.</summary>

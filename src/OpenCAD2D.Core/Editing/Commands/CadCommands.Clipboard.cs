@@ -194,7 +194,7 @@ namespace OpenCAD2D
                 ? new GeoPoint3(basePoint.Value.X, basePoint.Value.Y, 0.0)
                 : GeoPoint3.Origin;
             c.Session.RaiseWblockNotice();
-            c.Session.RaiseDeepCloneBegins(copied);
+            c.Session.RaiseDeepCloneBegins(copied, true);
             c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
 
             try

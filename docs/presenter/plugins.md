@@ -1089,6 +1089,10 @@ raises what, and in which order:
 them (`ApplyEdit cannot be called from an event handler: keep the work for after the event.`), which is written to the command line as `; error in event
 handler: message` and does not stop the command. Read what the event gives and keep the work for after it.
 
+The deep clone pair brackets the objects appended, except for an attach or an overlay: its deep clone ends before the insertion point is asked, as AutoCAD's does, so
+the block and the INSERT are appended after `DeepCloneEnded`, and Esc at the insertion point gives `DeepCloneEnded` and then `XrefAttachAborted`. The copies of the Array option
+of `COPY` are made in one step, so the pair of each copy is raised once that step is in the drawing.
+
 The order of `CommandWillStart`, the deep clone pair and `CommandEnded` is what AutoCAD 2021 did (COPY, MIRROR, ROTATE, SCALE, -BLOCK, -WBLOCK, -INSERT
 of a file, -XREF and XBIND raised its deep clone reactors between the command's start and end, one pair for each copy made). Its window also
 raised, which its console could not deliver, `vlr-beginDeepClone`, `vlr-insert-reactor`, `vlr-wblock-reactor` and the begin and end reactions of
@@ -1119,7 +1123,7 @@ before the command reads the answer, with the `Prompt` and the answer (`Input`: 
 typed, `0,0` and `10,0` given and Enter gives `CommandWillStart("LINE")`, `PromptingForPoint("Specify first point")`, `PromptedForPoint`,
 `PromptingForPoint("Specify next point")`, `PromptedForPoint`, `PromptingForPoint("Specify next point")`, `PromptedForPoint` (`Input.Kind` `None`),
 `CommandEnded("LINE")`; Esc raises no `PromptedFor...`, only `CommandCancelled`. A question a routine asks with `getpoint`, `entsel` or `ssget` is
-raised the same way, `getint` as an integer one and `getreal` as a double one (`PromptingForDouble`, `PromptedForDouble`); `grread`, which asks no one, and a tool at
+raised the same way, `getint` as an integer one and `getreal` as a double one (`PromptingForDouble`, `PromptedForDouble`; `Input.Number` is the number answered, `7` for `getint` answered 7 and `2.5` for `getreal` answered 2.5, and `Input.Text` what was typed; an answer that is no number is refused and asked again: it is told with `Input.Kind` `Text` and no number (`Input.Number` 0), and `PromptingForInteger` is raised again for the new question); `grread`, which asks no one, and a tool at
 work that only waits for Esc raise none. `LeavingQuiescentState` is raised when the command line, waiting at `Command:`, starts a command or a line of AutoLISP (before
 `CommandWillStart` or `LispWillStart`), and `EnteringQuiescentState` when it has ended and nothing else runs (after `CommandEnded` or `LispEnded`); a
 `(command ...)` a routine runs inside its evaluation raises neither again. A corner and a nested pick are asked here as a point and an entity; `PointMonitor`, `SelectionAdded`, `SelectionRemoved`, `Rollover` and the other events of AutoCAD's `Editor` that follow the

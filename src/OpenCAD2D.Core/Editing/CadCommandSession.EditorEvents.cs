@@ -102,46 +102,90 @@ namespace OpenCAD2D
         /// <summary>Raised when a command or a line of AutoLISP starts at <c>Command:</c>, as AutoCAD 2021's <c>Editor.LeavingQuiescentState</c>.</summary>
         public event EventHandler LeavingQuiescentState;
 
+        // The kinds of event a prompt is told as: the kinds of prompt the session asks, and Double for a routine's getreal.
+        private enum PromptEventKind
+        {
+            None,
+            Point,
+            Distance,
+            Angle,
+            Selection,
+            Entity,
+            Keyword,
+            String,
+            Integer,
+            Double,
+        }
+
         // The kind of event a prompt is told as: its kind, except that a routine's getint and getreal give Integer and Double, and that
         // grread and the wait of a tool at work (which ask nothing of a user) give none.
-        private static CadPromptKind? EventKindOf(CadPrompt prompt) =>
-            prompt.IsWaiting || prompt.ReadsInput ? (CadPromptKind?)null
-            : prompt.AsksNumber.HasValue ? (prompt.AsksNumber.Value ? CadPromptKind.Integer : (CadPromptKind)(-1))
-            : prompt.Kind;
+        private static PromptEventKind EventKindOf(CadPrompt prompt)
+        {
+            if (prompt.IsWaiting || prompt.ReadsInput)
+            {
+                return PromptEventKind.None;
+            }
+
+            if (prompt.AsksNumber.HasValue)
+            {
+                return prompt.AsksNumber.Value ? PromptEventKind.Integer : PromptEventKind.Double;
+            }
+
+            switch (prompt.Kind)
+            {
+                case CadPromptKind.Point:
+                    return PromptEventKind.Point;
+                case CadPromptKind.Distance:
+                    return PromptEventKind.Distance;
+                case CadPromptKind.Angle:
+                    return PromptEventKind.Angle;
+                case CadPromptKind.Selection:
+                    return PromptEventKind.Selection;
+                case CadPromptKind.Entity:
+                    return PromptEventKind.Entity;
+                case CadPromptKind.Keyword:
+                    return PromptEventKind.Keyword;
+                case CadPromptKind.String:
+                    return PromptEventKind.String;
+                case CadPromptKind.Integer:
+                    return PromptEventKind.Integer;
+                default:
+                    return PromptEventKind.None;
+            }
+        }
 
         /// <summary>Raises the <c>PromptingFor...</c> event of the kind of a prompt just set.</summary>
         private void RaisePrompting(CadPrompt prompt)
         {
-            CadPromptKind? kind = EventKindOf(prompt);
             EventHandler<CadPromptingEventArgs> handlers;
 
-            switch (kind)
+            switch (EventKindOf(prompt))
             {
-                case CadPromptKind.Point:
+                case PromptEventKind.Point:
                     handlers = PromptingForPoint;
                     break;
-                case CadPromptKind.Distance:
+                case PromptEventKind.Distance:
                     handlers = PromptingForDistance;
                     break;
-                case CadPromptKind.Angle:
+                case PromptEventKind.Angle:
                     handlers = PromptingForAngle;
                     break;
-                case CadPromptKind.Selection:
+                case PromptEventKind.Selection:
                     handlers = PromptingForSelection;
                     break;
-                case CadPromptKind.Entity:
+                case PromptEventKind.Entity:
                     handlers = PromptingForEntity;
                     break;
-                case CadPromptKind.Keyword:
+                case PromptEventKind.Keyword:
                     handlers = PromptingForKeyword;
                     break;
-                case CadPromptKind.String:
+                case PromptEventKind.String:
                     handlers = PromptingForString;
                     break;
-                case CadPromptKind.Integer:
+                case PromptEventKind.Integer:
                     handlers = PromptingForInteger;
                     break;
-                case (CadPromptKind)(-1):
+                case PromptEventKind.Double:
                     handlers = PromptingForDouble;
                     break;
                 default:
@@ -154,49 +198,67 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Raises the <c>PromptedFor...</c> event of the kind of a prompt just answered.</summary>
+        /// <summary>Raises the <c>PromptedFor...</c> event of the kind of a prompt just answered; a getint or getreal that took a number gives it as <see cref="CadInput.Number"/>.</summary>
         private void RaisePrompted(CadPrompt prompt, CadInput input)
         {
-            CadPromptKind? kind = EventKindOf(prompt);
+            PromptEventKind kind = EventKindOf(prompt);
             EventHandler<CadPromptedEventArgs> handlers;
 
             switch (kind)
             {
-                case CadPromptKind.Point:
+                case PromptEventKind.Point:
                     handlers = PromptedForPoint;
                     break;
-                case CadPromptKind.Distance:
+                case PromptEventKind.Distance:
                     handlers = PromptedForDistance;
                     break;
-                case CadPromptKind.Angle:
+                case PromptEventKind.Angle:
                     handlers = PromptedForAngle;
                     break;
-                case CadPromptKind.Selection:
+                case PromptEventKind.Selection:
                     handlers = PromptedForSelection;
                     break;
-                case CadPromptKind.Entity:
+                case PromptEventKind.Entity:
                     handlers = PromptedForEntity;
                     break;
-                case CadPromptKind.Keyword:
+                case PromptEventKind.Keyword:
                     handlers = PromptedForKeyword;
                     break;
-                case CadPromptKind.String:
+                case PromptEventKind.String:
                     handlers = PromptedForString;
                     break;
-                case CadPromptKind.Integer:
+                case PromptEventKind.Integer:
                     handlers = PromptedForInteger;
                     break;
-                case (CadPromptKind)(-1):
+                case PromptEventKind.Double:
                     handlers = PromptedForDouble;
                     break;
                 default:
                     return;
             }
 
-            if (handlers != null)
+            if (handlers == null)
             {
-                RaiseEvent(handlers, new CadPromptedEventArgs(prompt, input));
+                return;
             }
+
+            // The answer to a getint or a getreal is typed text: its number is read for the event, as the routine will read it.
+            if (
+                prompt.AsksNumber.HasValue
+                && input.Kind == CadInputKind.Text
+                && double.TryParse(
+                    input.Text?.Trim(),
+                    System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    out double number
+                )
+                && (!prompt.AsksNumber.Value || Math.Abs(number - Math.Round(number)) < 1E-12)
+            )
+            {
+                input = new CadInput(CadInputKind.Number, default, number, input.Text, null);
+            }
+
+            RaiseEvent(handlers, new CadPromptedEventArgs(prompt, input));
         }
 
         /// <summary>Raises <see cref="LeavingQuiescentState"/> where the command line was waiting for a command, as one starts.</summary>

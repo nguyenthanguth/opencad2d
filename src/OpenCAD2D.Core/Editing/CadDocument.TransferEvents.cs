@@ -39,7 +39,10 @@ namespace OpenCAD2D
     /// copy asked for), -BLOCK, -WBLOCK, COPYCLIP and CUTCLIP, PASTECLIP, -INSERT of a file, and an external reference attached,
     /// reloaded or bound. It raises <see cref="BeginDeepClone"/> before the copies are made, and, once they are in the drawing,
     /// <see cref="BeginDeepCloneTranslation"/> and <see cref="DeepCloneEnded"/> (or <see cref="DeepCloneAborted"/> where the copy
-    /// failed). The objects the copies make are told by <see cref="ObjectAppended"/> between the first and the second.
+    /// failed). The objects the copies make are told by <see cref="ObjectAppended"/> between the first and the second. There are two exceptions. An
+    /// attach or an overlay raises its deep clone before the insertion point is asked, as AutoCAD does, so the block and the INSERT are appended
+    /// after <see cref="DeepCloneEnded"/> (and Esc at the insertion point gives <see cref="DeepCloneEnded"/> and then <see cref="XrefAttachAborted"/>). The
+    /// copies of the Array option of COPY are made in one step: the pair of each copy is raised once that step is in the drawing.
     /// </para>
     /// <para>
     /// An insert is the bringing in of a drawing's file as a block (-INSERT of a file, the INSERT dialog) or of the objects of the

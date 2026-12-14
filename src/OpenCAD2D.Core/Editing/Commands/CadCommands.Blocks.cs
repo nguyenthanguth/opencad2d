@@ -2992,7 +2992,7 @@ namespace OpenCAD2D
             bool fileWritten = false;
             bool cloned = false;
             c.Session.RaiseWblockNotice();
-            c.Session.RaiseDeepCloneBegins(wblockSources);
+            c.Session.RaiseDeepCloneBegins(wblockSources, true);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);
 
             try

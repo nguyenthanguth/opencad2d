@@ -223,37 +223,51 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void GetintAndGetreal_RaiseTheIntegerAndDoublePairs_NotTheKeywordPair_AndGrreadNone()
+        public void GetintAndGetreal_RaiseTheIntegerAndDoublePairs_WithTheNumberAnswered_NotTheKeywordPair_AndGrreadNone()
         {
             var log = new List<string>();
-            CadCommandSession session = Listening(log);
+            CadCommandSession session = Session(Plan());
+            session.PromptingForInteger += (s, e) => log.Add("PromptingForInteger");
+            session.PromptedForInteger += (s, e) =>
+                log.Add("PromptedForInteger:" + e.Input.Kind + ":" + e.Input.Number);
             session.PromptingForDouble += (s, e) => log.Add("PromptingForDouble:" + e.Prompt.Message);
-            session.PromptedForDouble += (s, e) => log.Add("PromptedForDouble:" + e.Input.Text);
+            session.PromptedForDouble += (s, e) => log.Add("PromptedForDouble:" + e.Input.Kind + ":" + e.Input.Number);
+            session.PromptingForKeyword += (s, e) => log.Add("PromptingForKeyword");
+            session.PromptedForKeyword += (s, e) => log.Add("PromptedForKeyword");
 
-            Run(session, "(setq n (getint \"Count: \"))", "5");
+            Run(session, "(setq n (getint \"Count: \"))", "7");
             Run(session, "(setq x (getreal \"Width: \"))", "2.5");
 
             Assert.Equal(
                 new[]
                 {
                     "PromptingForInteger",
-                    "PromptedForInteger:0",
+                    "PromptedForInteger:Number:7",
                     "PromptingForDouble:Width: ",
-                    "PromptedForDouble:2.5",
+                    "PromptedForDouble:Number:2.5",
                 },
-                log.Where(l =>
-                        !l.StartsWith("Command", StringComparison.Ordinal)
-                        && !l.StartsWith("PromptedForKeyword", StringComparison.Ordinal)
-                    )
-                    .ToArray()
+                log
             );
-            Assert.DoesNotContain(log, l => l.StartsWith("PromptingForKeyword", StringComparison.Ordinal));
 
             log.Clear();
             Run(session, "(setq g (grread))");
             session.Escape();
 
-            Assert.DoesNotContain(log, l => l.StartsWith("Prompt", StringComparison.Ordinal));
+            Assert.Empty(log);
+        }
+
+        [Fact]
+        public void AGetintAnsweredWithNoNumber_IsRefusedAndAskedAgain_AndTheNumberThatFollowsIsTold()
+        {
+            var log = new List<string>();
+            CadCommandSession session = Session(Plan());
+            session.PromptingForInteger += (s, e) => log.Add("Prompting");
+            session.PromptedForInteger += (s, e) => log.Add("Prompted:" + e.Input.Kind + ":" + e.Input.Number);
+
+            Run(session, "(setq n (getint \"Count: \"))", "x", "4");
+
+            // The refused answer is told with the kind it came as (Text, no number) and asked again; the number that follows comes as Number.
+            Assert.Equal(new[] { "Prompting", "Prompted:Text:0", "Prompting", "Prompted:Number:4" }, log);
         }
 
         [Fact]
