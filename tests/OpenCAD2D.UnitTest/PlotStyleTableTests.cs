@@ -142,7 +142,7 @@ namespace OpenCAD2D.UnitTest
                 + "  physical_pen_number=0\n  virtual_pen_number=0\n  screen=255\n  linepattern_size=0.500000\n  linetype=31\n"
                 + "  adaptive_linetype=TRUE\n  lineweight=0\n  fill_style=73\n  end_style=4\n  join_style=5\n }\n"
                 + " 1{\n  name=\"Color_2\n  localized_name=\"Color_2\n  description=\"\n  color=-1040187392\n  mode_color=-1040187392\n  color_policy=1\n"
-                + "  screen=100\n  linetype=0\n  adaptive_linetype=FALSE\n  lineweight=13\n  fill_style=64\n  end_style=2\n  join_style=2\n }\n"
+                + "  screen=100\n  linetype=0\n  adaptive_linetype=FALSE\n  lineweight=14\n  fill_style=64\n  end_style=2\n  join_style=2\n }\n"
                 + "}\n"
                 + "custom_lineweight_table{\n 0=0.000000\n 13=0.500000\n}\n";
 

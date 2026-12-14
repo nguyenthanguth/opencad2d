@@ -13,6 +13,9 @@ namespace OpenCAD2D
 
         /// <summary>The colour as 0xRRGGBB, as it shows on a white sheet: white is already black.</summary>
         public int Rgb { get; }
+
+        /// <summary>What the item is cut to: the frame or the outline of the viewport it is seen through; null for an item that is drawn whole.</summary>
+        public CadVectorClip Clip { get; internal set; }
     }
 
     /// <summary>A line of straight pieces: a line, a polyline, an arc taken in short chords, the stroke of a letter of an SHX font.</summary>
@@ -140,10 +143,13 @@ namespace OpenCAD2D
     /// What the vector writers (WMFOUT, PSOUT, SVGOUT) put on their pages: the display list of a space (or the objects
     /// asked for), flattened to lines, fills and single lines of text with their colours, line weights and dashes resolved,
     /// in drawing units with Y up. A colour that would vanish on the white sheet (white, within 2 per cent of it) is black,
-    /// as it plots; a mask (a wipeout) is a white fill. Left out: the pictures of images, the model that the viewports of a
-    /// layout show, the grey ground of a field, and the tint of a hatch's loops. The part of a block outside its XCLIP is
-    /// left out by its vertices: a line is cut where its vertices leave the clip, a fill or a text is kept where its box's
-    /// middle is inside.
+    /// as it plots; a mask (a wipeout) is a white fill. A viewport of a layout is its frame (a hairline, left out where its layer
+    /// is not plotted and where VPCLIP gave it an outline, the outline being an object of its own) and the model space it shows,
+    /// put on the sheet through the viewport's scale and twist, each item with the clip of the frame or the outline
+    /// (<see cref="CadVectorItem.Clip"/>), the layers frozen in the viewport left out, and the patterns laid out at the length they
+    /// have there (<see cref="ViewportDashes"/>), as the canvas and the PDF writer draw it. Left out: the pictures of images, the
+    /// grey ground of a field, and the tint of a hatch's loops. The part of a block outside its XCLIP is left out by its
+    /// vertices: a line is cut where its vertices leave the clip, a fill or a text is kept where its box's middle is inside.
     /// </summary>
     internal sealed class CadVectorPicture
     {
@@ -151,6 +157,44 @@ namespace OpenCAD2D
         private const double LineStep = 1.25;
 
         private readonly List<CadVectorItem> _items = new List<CadVectorItem>();
+
+        /// <summary>The viewport whose model space is being added, null while the items of the space itself are.</summary>
+        private Through _through;
+
+        /// <summary>What the dashes of the item being added are multiplied by, besides the scale of the viewport: its factor and the squeeze of a closed curve.</summary>
+        private double _dashScale = 1.0;
+
+        /// <summary>What takes the items of a viewport's model space to the sheet.</summary>
+        private sealed class Through
+        {
+            public Through(DisplayViewport2 viewport, double factor, CadVectorClip clip)
+            {
+                M = viewport.ModelToPaper;
+                Scale = viewport.Scale;
+                Twist = viewport.Twist;
+                Factor = factor;
+                Reach = viewport.ModelReach;
+                Clip = clip;
+            }
+
+            /// <summary>Takes a point of model space to the sheet.</summary>
+            public Affine2 M { get; }
+
+            /// <summary>The paper length of a unit of model space.</summary>
+            public double Scale { get; }
+
+            /// <summary>The angle the view is turned by, in radians.</summary>
+            public double Twist { get; }
+
+            /// <summary>What the patterns of model space are multiplied by in the viewport.</summary>
+            public double Factor { get; }
+
+            /// <summary>The box of model space that can show through the frame, for the lines without end to be cut to.</summary>
+            public DisplayBox Reach { get; }
+
+            /// <summary>What the viewport cuts to.</summary>
+            public CadVectorClip Clip { get; }
+        }
 
         private CadVectorPicture() { }
 
@@ -160,7 +204,7 @@ namespace OpenCAD2D
         /// <summary>The box of the picture, in drawing units: the window asked for, or the box that holds what is drawn; empty where nothing is.</summary>
         public DisplayBox Box { get; private set; } = DisplayBox.Empty;
 
-        /// <summary>The number of items of the display list left out for want of a vector form: images and viewports.</summary>
+        /// <summary>The number of items of the display list left out for want of a vector form: images, and viewports with no scale or frame to show model space through.</summary>
         public int Skipped { get; private set; }
 
         /// <summary>Whether nothing is drawn.</summary>
@@ -207,7 +251,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                if (item is DisplayViewport2 || item is DisplayImage2)
+                if (item is DisplayImage2 || (item is DisplayViewport2 absent && !absent.ShowsModel))
                 {
                     picture.Skipped++;
                     continue;
@@ -220,12 +264,20 @@ namespace OpenCAD2D
                 }
 
                 box = box.Union(item.VisibleBounds);
+
+                if (item is DisplayViewport2 viewport)
+                {
+                    picture.AddViewport(document, viewport);
+                    continue;
+                }
+
                 picture.Add(item);
             }
 
             picture.Box = window.IsEmpty ? box : window;
 
-            // A line without end runs as far as the picture does.
+            // A line without end runs as far as the picture does, which is known only now. (Those of a viewport run as far as the model
+            // space it shows, and are added where they stand.)
             foreach (DisplayRay2 ray in rays)
             {
                 if (
@@ -233,19 +285,148 @@ namespace OpenCAD2D
                     && ray.TryClip(picture.Box, out double x0, out double y0, out double x1, out double y1)
                 )
                 {
-                    picture._items.Add(
-                        new CadVectorStroke(
-                            new[] { x0, y0, x1, y1 },
-                            false,
-                            Visible(ray.Style),
-                            WeightOf(ray.Style),
-                            ray.Style?.Dashes
-                        )
-                    );
+                    picture.AddRay(ray, new[] { x0, y0, x1, y1 });
                 }
             }
 
             return picture;
+        }
+
+        /// <summary>A line without end, cut to the part that is drawn, as a line of its own.</summary>
+        private void AddRay(DisplayRay2 ray, double[] xy)
+        {
+            DisplayStyle style = ray.Style;
+            ViewportDashLayout laid = Laid(ray, style);
+            Emit(xy, false, Visible(style), WeightOf(style), laid.Dashes, 0.0);
+            _dashScale = 1.0;
+        }
+
+        /// <summary>
+        /// A viewport of a layout: the model space it shows, through its frame or its outline, and then its frame. The items of model
+        /// space that the viewport's frozen layers hide are left out, and so are those a plot leaves out; where the viewport draws the
+        /// patterns longer or shorter than the list laid them out, the words of the complex linetypes are those set for it.
+        /// </summary>
+        private void AddViewport(CadDocument document, DisplayViewport2 viewport)
+        {
+            double factor = ViewportDashes.FactorOf(viewport);
+            bool scaled = !ViewportDashes.IsLaidOut(factor);
+            var through = new Through(viewport, factor, ClipOf(viewport));
+            DisplayBox reach = through.Reach;
+            _through = through;
+
+            try
+            {
+                AddModel(viewport, viewport.Model, reach, scaled);
+
+                if (scaled)
+                {
+                    DisplayList2 words = ViewportDashes.LinetypeTextsOf(document, viewport, factor, true, false);
+
+                    if (words != null)
+                    {
+                        AddModel(viewport, words, reach, scaled);
+                    }
+                }
+            }
+            finally
+            {
+                _through = null;
+            }
+
+            // The border of a clipped viewport is its outline, an object of its own; a frame on a layer that is not plotted is not on paper.
+            if (viewport.Clip == null && !viewport.IsFrameNotPlotted)
+            {
+                DisplayBox frame = viewport.Bounds;
+                _items.Add(
+                    new CadVectorStroke(
+                        new[]
+                        {
+                            frame.MinX,
+                            frame.MinY,
+                            frame.MaxX,
+                            frame.MinY,
+                            frame.MaxX,
+                            frame.MaxY,
+                            frame.MinX,
+                            frame.MaxY,
+                        },
+                        true,
+                        Visible(viewport.Style),
+                        0.0,
+                        null
+                    )
+                );
+            }
+        }
+
+        private void AddModel(DisplayViewport2 viewport, DisplayList2 list, DisplayBox reach, bool scaled)
+        {
+            foreach (DisplayItem2 item in list.Items)
+            {
+                if (item.IsNotPlotted || item.IsHiddenBy(viewport.FrozenLayers))
+                {
+                    continue;
+                }
+
+                // A line without end runs as far as the model space that can show through the frame, and is drawn where it stands.
+                if (item is DisplayRay2 ray)
+                {
+                    if (ray.TryClip(reach, out double x0, out double y0, out double x1, out double y1))
+                    {
+                        AddRay(ray, new[] { x0, y0, x1, y1 });
+                    }
+
+                    continue;
+                }
+
+                // The words of a pattern are set where the list laid it out: a viewport that draws it from the start has none of them.
+                if (
+                    !item.VisibleBounds.Intersects(reach)
+                    || (scaled && item is DisplayText2 { IsLinetypeText: true })
+                    || item is DisplayViewport2
+                )
+                {
+                    continue;
+                }
+
+                if (item is DisplayImage2)
+                {
+                    Skipped++;
+                    continue;
+                }
+
+                Add(item);
+            }
+        }
+
+        /// <summary>What a viewport is cut to: its frame, or its outline where VPCLIP gave it one, flattened to a hundred-thousandth of its size.</summary>
+        private static CadVectorClip ClipOf(DisplayViewport2 viewport)
+        {
+            if (viewport.Clip != null)
+            {
+                double tolerance = Math.Max(Math.Max(viewport.Width, viewport.Height) * 1E-5, 1E-9);
+                return new CadVectorClip(viewport.Clip.FlattenAll(tolerance), viewport.VisibleBounds, false);
+            }
+
+            DisplayBox frame = viewport.Bounds;
+            return new CadVectorClip(
+                new[]
+                {
+                    new[]
+                    {
+                        frame.MinX,
+                        frame.MinY,
+                        frame.MaxX,
+                        frame.MinY,
+                        frame.MaxX,
+                        frame.MaxY,
+                        frame.MinX,
+                        frame.MaxY,
+                    },
+                },
+                frame,
+                true
+            );
         }
 
         private static double WeightOf(DisplayStyle style) => style == null ? 0.0 : Math.Max(0.0, style.LineWeight);
@@ -257,18 +438,36 @@ namespace OpenCAD2D
             return CadPlotStyles.IsNearWhite(rgb) ? 0x000000 : rgb;
         }
 
+        /// <summary>The pattern of an item as the viewport being added draws it, or as its style has it outside one; none for an item with no style.</summary>
+        private ViewportDashLayout Laid(DisplayItem2 item, DisplayStyle style)
+        {
+            if (style == null)
+            {
+                return default;
+            }
+
+            ViewportDashLayout laid = ViewportDashes.Of(item, style, _through == null ? 1.0 : _through.Factor);
+            _dashScale = laid.Scale;
+            return laid;
+        }
+
+        /// <summary>Adds an item to the picture, put through the viewport being added when there is one.</summary>
         private void Add(DisplayItem2 item)
         {
             DisplayClipRegion clip = item.BlockClip;
             DisplayStyle style = item.Style;
             int rgb = Visible(style);
             double weight = WeightOf(style);
+            ViewportDashLayout laid =
+                item is DisplayPolyline2 || item is DisplaySegments2 || item is DisplayArc2
+                    ? Laid(item, style)
+                    : default;
 
             switch (item)
             {
                 case DisplayPolyline2 chain:
-                    AddStroke(chain.Xy, chain.Closed, rgb, weight, style?.Dashes, clip, style?.DashPhase ?? 0.0);
-                    AddDashEnds(chain.Xy, style, rgb, weight, clip);
+                    AddStroke(chain.Xy, chain.Closed, rgb, weight, laid.Dashes, clip, laid.Phase);
+                    AddDashEnds(chain.Xy, laid, rgb, weight, clip);
                     break;
                 case DisplaySegments2 segments:
                     IReadOnlyList<double> xy = segments.Xy;
@@ -280,7 +479,7 @@ namespace OpenCAD2D
                             false,
                             rgb,
                             weight,
-                            style?.Dashes,
+                            laid.Dashes,
                             clip
                         );
                     }
@@ -288,8 +487,8 @@ namespace OpenCAD2D
                     break;
                 case DisplayArc2 arc:
                     double[] around = arc.Flatten(Math.Max(arc.Radius * 1E-4, 1E-9));
-                    AddStroke(around, false, rgb, weight, style?.Dashes, clip, style?.DashPhase ?? 0.0);
-                    AddDashEnds(around, style, rgb, weight, clip);
+                    AddStroke(around, false, rgb, weight, laid.Dashes, clip, laid.Phase);
+                    AddDashEnds(around, laid, rgb, weight, clip);
                     break;
                 case DisplayFill2 fill:
                     AddFill(fill, clip);
@@ -298,22 +497,20 @@ namespace OpenCAD2D
                     AddText(text, rgb, weight, clip);
                     break;
             }
+
+            _dashScale = 1.0;
         }
 
         /// <summary>The stretches at the ends of a line that its laid-out pattern leaves drawn on, as lines of their own with no dashes.</summary>
         private void AddDashEnds(
             IReadOnlyList<double> xy,
-            DisplayStyle style,
+            ViewportDashLayout laid,
             int rgb,
             double weight,
             DisplayClipRegion clip
         )
         {
-            if (
-                style == null
-                || style.Dashes == null
-                || (!(style.DashExtendStart > 0.0) && !(style.DashExtendEnd > 0.0))
-            )
+            if (laid.Dashes == null || (!(laid.ExtendStart > 0.0) && !(laid.ExtendEnd > 0.0)))
             {
                 return;
             }
@@ -325,13 +522,7 @@ namespace OpenCAD2D
                 all[i] = xy[i];
             }
 
-            foreach (
-                double[] end in new[]
-                {
-                    DashEnds.Head(all, style.DashExtendStart),
-                    DashEnds.Tail(all, style.DashExtendEnd),
-                }
-            )
+            foreach (double[] end in new[] { DashEnds.Head(all, laid.ExtendStart), DashEnds.Tail(all, laid.ExtendEnd) })
             {
                 if (end != null)
                 {
@@ -365,7 +556,7 @@ namespace OpenCAD2D
                     all[i] = xy[i];
                 }
 
-                _items.Add(new CadVectorStroke(all, closed, rgb, weight, dashes, dashPhase));
+                Emit(all, closed, rgb, weight, dashes, dashPhase);
                 return;
             }
 
@@ -397,7 +588,7 @@ namespace OpenCAD2D
 
             if (closed && run.Count == xy.Count)
             {
-                _items.Add(new CadVectorStroke(run.ToArray(), true, rgb, weight, dashes, dashPhase));
+                Emit(run.ToArray(), true, rgb, weight, dashes, dashPhase);
                 return;
             }
 
@@ -423,10 +614,58 @@ namespace OpenCAD2D
         {
             if (run.Count >= 4)
             {
-                _items.Add(new CadVectorStroke(run.ToArray(), false, rgb, weight, dashes, dashPhase));
+                Emit(run.ToArray(), false, rgb, weight, dashes, dashPhase);
             }
 
             run.Clear();
+        }
+
+        /// <summary>
+        /// Adds a line to the picture. Seen through a viewport, its vertices are put on the sheet, and its dashes and their phase made as
+        /// long there as the viewport draws them (the scale of the viewport and what <see cref="_dashScale"/> adds to it).
+        /// </summary>
+        private void Emit(double[] xy, bool closed, int rgb, double weight, double[] dashes, double dashPhase)
+        {
+            if (_through != null)
+            {
+                Affine2 m = _through.M;
+                var placed = new double[xy.Length];
+
+                for (int i = 0; i + 1 < xy.Length; i += 2)
+                {
+                    placed[i] = m.X(xy[i], xy[i + 1]);
+                    placed[i + 1] = m.Y(xy[i], xy[i + 1]);
+                }
+
+                xy = placed;
+
+                if (dashes != null)
+                {
+                    double k = _through.Scale * _dashScale;
+                    var scaled = new double[dashes.Length];
+
+                    for (int i = 0; i < scaled.Length; i++)
+                    {
+                        scaled[i] = dashes[i] * k;
+                    }
+
+                    dashes = scaled;
+                    dashPhase *= k;
+                }
+            }
+
+            Put(new CadVectorStroke(xy, closed, rgb, weight, dashes, dashPhase));
+        }
+
+        /// <summary>Adds an item to the picture with the clip of the viewport it is seen through.</summary>
+        private void Put(CadVectorItem item)
+        {
+            if (_through != null)
+            {
+                item.Clip = _through.Clip;
+            }
+
+            _items.Add(item);
         }
 
         private void AddFill(DisplayFill2 fill, DisplayClipRegion clip)
@@ -446,7 +685,30 @@ namespace OpenCAD2D
 
             if (fill.Rings.Count > 0)
             {
-                _items.Add(new CadVectorFill(fill.Rings, fill.IsMask ? 0xFFFFFF : Visible(fill.Style)));
+                IReadOnlyList<double[]> rings = fill.Rings;
+
+                if (_through != null)
+                {
+                    Affine2 m = _through.M;
+                    var placed = new List<double[]>(rings.Count);
+
+                    foreach (double[] ring in rings)
+                    {
+                        var moved = new double[ring.Length];
+
+                        for (int i = 0; i + 1 < ring.Length; i += 2)
+                        {
+                            moved[i] = m.X(ring[i], ring[i + 1]);
+                            moved[i + 1] = m.Y(ring[i], ring[i + 1]);
+                        }
+
+                        placed.Add(moved);
+                    }
+
+                    rings = placed;
+                }
+
+                Put(new CadVectorFill(rings, fill.IsMask ? 0xFFFFFF : Visible(fill.Style)));
             }
         }
 
@@ -468,14 +730,13 @@ namespace OpenCAD2D
             if (text.IsQuick)
             {
                 DisplayBox box = text.Bounds;
-                _items.Add(
-                    new CadVectorStroke(
-                        new[] { box.MinX, box.MinY, box.MaxX, box.MinY, box.MaxX, box.MaxY, box.MinX, box.MaxY },
-                        true,
-                        rgb,
-                        weight,
-                        null
-                    )
+                Emit(
+                    new[] { box.MinX, box.MinY, box.MaxX, box.MinY, box.MaxX, box.MaxY, box.MinX, box.MaxY },
+                    true,
+                    rgb,
+                    weight,
+                    null,
+                    0.0
                 );
                 return;
             }
@@ -525,13 +786,28 @@ namespace OpenCAD2D
 
                 // The baseline of line i lies shift - i * step above the point, along the text's up.
                 double up = shift - i * step;
-                _items.Add(
+                double x = text.X - up * sin;
+                double y = text.Y + up * cos;
+                double size = height;
+                double turn = text.Rotation;
+
+                // Seen through a viewport the letters are as many times as high as the viewport's scale, turned with its view.
+                if (_through != null)
+                {
+                    double placedX = _through.M.X(x, y);
+                    y = _through.M.Y(x, y);
+                    x = placedX;
+                    size *= _through.Scale;
+                    turn += _through.Twist;
+                }
+
+                Put(
                     new CadVectorText(
                         line,
-                        text.X - up * sin,
-                        text.Y + up * cos,
-                        height,
-                        text.Rotation,
+                        x,
+                        y,
+                        size,
+                        turn,
                         text.Horizontal,
                         face,
                         text.IsBold,

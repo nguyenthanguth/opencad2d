@@ -756,7 +756,7 @@ namespace OpenCAD2D.Wpf
         {
             var options = new List<string> { "Use object lineweight" };
 
-            for (int i = 1; i < sheet.LineWeights.Count; i++)
+            for (int i = 0; i < sheet.LineWeights.Count; i++)
             {
                 options.Add(sheet.LineWeights[i].ToString("0.000", CultureInfo.InvariantCulture) + " mm");
             }

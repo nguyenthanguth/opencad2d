@@ -121,10 +121,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Begins or ends a dry-run scope on <paramref name="document"/>, tracking the open scope on <paramref name="connection"/>
-        /// so a client disconnect cannot leave the drawing stuck in dry-run mode.
+        /// Begins or ends a dry-run scope on <paramref name="document"/>, tracking the open scope on <paramref name="run"/> where
+        /// the tool of a run asks (it ends with the run), else on <paramref name="connection"/>, so that neither a tool that dies
+        /// nor a client that disconnects can leave the drawing stuck in dry-run mode.
         /// </summary>
-        private JsonObject DryRunOf(Connection connection, CadDocument document, JsonObject request)
+        private JsonObject DryRunOf(
+            Connection connection,
+            CadRemoteToolRun run,
+            CadDocument document,
+            JsonObject request
+        )
         {
             string action = request.GetString("action");
 
@@ -132,7 +138,11 @@ namespace OpenCAD2D
             {
                 document.BeginDryRun();
 
-                if (connection != null)
+                if (run != null)
+                {
+                    run.DryRuns.Add(document);
+                }
+                else if (connection != null)
                 {
                     if (connection.DryRuns == null)
                     {
@@ -144,18 +154,35 @@ namespace OpenCAD2D
             }
             else if (action == "end")
             {
-                document.EndDryRun();
+                // Only a level this owner began is ended: one begun by another holder of the drawing is theirs to end, and ending it
+                // here would end it a second time when its owner's run or connection lets go.
+                bool held = true;
 
-                if (connection?.DryRuns != null)
+                if (run != null)
                 {
-                    for (int i = connection.DryRuns.Count - 1; i >= 0; i--)
+                    held = run.DryRuns.Remove(document);
+                }
+                else if (connection != null)
+                {
+                    held = false;
+
+                    for (int i = (connection.DryRuns?.Count ?? 0) - 1; i >= 0; i--)
                     {
-                        if (connection.DryRuns[i].TryGetTarget(out CadDocument held) && ReferenceEquals(held, document))
+                        if (
+                            connection.DryRuns[i].TryGetTarget(out CadDocument entry)
+                            && ReferenceEquals(entry, document)
+                        )
                         {
                             connection.DryRuns.RemoveAt(i);
+                            held = true;
                             break;
                         }
                     }
+                }
+
+                if (held)
+                {
+                    document.EndDryRun();
                 }
             }
             else

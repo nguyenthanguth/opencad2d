@@ -125,7 +125,7 @@ and the end and join of the line are applied in a PDF, an image and a printout a
 | Color | the style's colour, else the object's; only ACI colour 7 turns black on white paper while true-colour white `RGB(255, 255, 255)` stays white, and a colour the style sets plots as set |
 | Convert to grayscale | the grey of the colour's brightness, 0.299 red + 0.587 green + 0.114 blue |
 | Screening | 0 to 100 per cent: each channel part way to white as `255 - ((255 - channel) * percent) / 100` (red `#FF0000` is `#FFC0C0` at 25%, `#FF8080` at 50% and `#FF4040` at 75%, matching AutoCAD 2021) |
-| Lineweight | the table's lineweight list (27 entries from 0.05 to 2.11 mm; entry 0 is the object's own) |
+| Lineweight | the table's lineweight list (27 entries from 0 to 2.11 mm), counted from 1 as AutoCAD's files count it: `lineweight=0` is the object's own, `1` the first entry (0 mm, the thinnest line), `9` the ninth (0.25 mm), `27` the last (2.11 mm); a number beyond the list is the object's own. Measured in AutoCAD 2021 on a CTB and on an STB (its Normal style at 9 plots 0.254 mm). A table made by an earlier version of OpenCAD2D counted from 0: its pens plot one entry thinner, and a pen set in the style table editor is picked again |
 | Linetype | one of AutoCAD's 31 names (Solid, Dashed, … ISO Dash Triple Dot) as dashes of our own, a unit of which is a quarter of the style's pattern size (3.175 mm at 0.5 inch); the pattern is not adapted to the line's length |
 | Line end, line join | butt, square, round, diamond (drawn round) and the object's own (plotted round, matching AutoCAD 2021); miter, bevel, round, diamond (drawn mitred) and the object's own (plotted round) |
 | Dithering, pens, adaptive adjustment, fill style | kept and shown in the editor, not used: a PDF or an image has no pens to dither or number, and a filled area is plotted solid |
@@ -337,7 +337,7 @@ dialog of its own process by UI Automation and reads the MediaBox back). A paper
 
 The page goes to the printer as pixels, not vectors: SkiaSharp's XPS writer stops the process ("Must set a PNG encoder"), so
 the plot is drawn at up to 300 dots to the inch in bands of at most 4 million pixels and set into a WPF visual that WPF
-prints, with a print ticket of the paper, the turn and the copies that the driver validates. A sheet of A3 is 4 961 by 3 508
+prints, with a print ticket of the paper, the turn and the copies that the driver validates: the paper goes by the name the driver gives its sheet of that size (`ISOA3`), since a ticket with a size and no name is turned by some drivers (Microsoft Print to PDF, OneNote) into the default Letter. A sheet of A3 is 4 961 by 3 508
 pixels; a sheet that would take more than 40 million (A0 would take 139 million) is drawn at the resolution that keeps it
 under, 160 dots to the inch for A0 (and a positive fractional resolution below 1 dot per inch for custom sheets whose area
 exceeds 40 million square inches). A printer is reached through
@@ -580,7 +580,7 @@ the drawing's name and the current layout's, `C:\Plans\plan-level2-Layout1.pdf` 
 These write the drawing as vectors, and are also the types of EXPORT that go on as they do. All four draw from the display
 list of the space worked in (`CadVectorPicture`): lines, arcs taken in short chords, fills (a hatch, a solid, a wipeout
 in white) and the words of text, each in its own colour, line weight and dashes. Colours are those of a white sheet: white,
-and what is within 2 per cent of it, is black. Left out: images, the model that the viewports of a layout show, the grey
+and what is within 2 per cent of it, is black. A viewport of a layout is its frame (a hairline, left out where its layer is not plotted, and where VPCLIP gave it an outline, which is an object of its own) and the model space it shows, as the canvas and the PDF show it: put on the sheet through the viewport's scale and twist, cut to the frame or to the outline, with the layers frozen in the viewport left out and the dashes and the words of a linetype laid out at the length the pattern has there (with PSLTSCALE 1 the dashes of DASHED are 12.7 on and 6.35 off on the sheet whatever the scale, with 0 they are so in model units: 0.254 and 0.127 at 1:50). SVG cuts with a `clipPath` (a `rect` for a frame, a path of the even-odd rule for an outline) round a group, PostScript with `gsave`, `eoclip` and `grestore`, and the metafile with SaveDC, IntersectClipRect and RestoreDC; as a metafile has no clip of an outline that a player takes in the units of the window, what lies outside an outline is cut by the writer, a line where it crosses the outline and a fill or a text left out where its point is outside. A metafile's dashes are the pen's dash or dot, so the length a viewport gives them is not in it. Left out: images, the grey
 ground of a field and the tints of a hatch's loops; the part of a block outside its XCLIP is left out by its vertices. The files
 are written by the command itself, with no window, so the same drawing gives the same bytes. The window asks the file in a
 Save dialog of one type (Create WMF File, Create PostScript File, Create SVG File); with FILEDIA 0, or with no window,
