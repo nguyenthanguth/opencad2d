@@ -1210,7 +1210,7 @@ namespace OpenCAD2D
             // The words of each attribute that is asked for, in the order of the block; a preset one keeps its default as
             // AutoCAD's -INSERT and Python's add_insert do, while a non-preset one given "" is left empty.
             List<string> values = definitions
-                .Select(d => !d.Preset && given.TryGetValue(d.Tag, out string v) ? v : d.TextString)
+                .Select(d => !d.Preset && given.TryGetValue(d.Tag, out string v) ? v : CadCommands.DefaultOf(d))
                 .ToList();
             return InOneStep(document, Step, () =>
             {
