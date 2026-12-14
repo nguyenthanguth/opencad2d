@@ -525,6 +525,33 @@ namespace OpenCAD2D
             return this;
         }
 
+        /// <summary>
+        /// Whether a point fed on empty space at a prompt for one object is the first point of a fence, as AutoCAD 2021's TRIM
+        /// and EXTEND in Quick mode take it: "Select object to trim ...:" then a click on nothing asks "Specify next fence
+        /// point or [Undo]:", and a path dragged on nothing (<see cref="CadCommandSession.FeedPath"/>) is a fence at once.
+        /// </summary>
+        internal bool StartsFenceOnMiss { get; private set; }
+
+        /// <summary>Makes a point on empty space the first point of a fence (<see cref="StartsFenceOnMiss"/>).</summary>
+        internal CadPrompt StartingFenceOnMiss()
+        {
+            StartsFenceOnMiss = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Whether a point fed at this prompt for text is an answer of its own, as AutoCAD 2021's TEXT takes a click while a
+        /// line is typed: the next line starts at the point clicked.
+        /// </summary>
+        internal bool TakesPointAtText { get; private set; }
+
+        /// <summary>Makes a point fed at the prompt for text an answer (<see cref="TakesPointAtText"/>).</summary>
+        internal CadPrompt TakingPointAtText()
+        {
+            TakesPointAtText = true;
+            return this;
+        }
+
         /// <summary>Whether "Select objects:" omits the Group option, as AutoCAD 2021's STRETCH does.</summary>
         internal bool NoGroup { get; private set; }
 
@@ -1644,6 +1671,12 @@ namespace OpenCAD2D
 
         /// <summary>The world Z coordinate explicitly parsed from a typed 3D, WCS or relative point; null when a 2D point should take its Z from an object snap or the current construction elevation.</summary>
         internal double? TypedZ { get; set; }
+
+        /// <summary>
+        /// The path a point answer stands for, in the order dragged: the freehand path of TRIM and EXTEND in Quick mode, whose
+        /// first point is <see cref="Point"/>; null for a point clicked or typed and for every other answer.
+        /// </summary>
+        internal IReadOnlyList<GeoPoint2> Path { get; set; }
 
         /// <summary>Gets whether the answer is Enter with nothing typed.</summary>
         public bool IsNone => Kind == CadInputKind.None;

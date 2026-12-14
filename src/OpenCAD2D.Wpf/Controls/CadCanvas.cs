@@ -386,6 +386,9 @@ namespace OpenCAD2D.Wpf
         private readonly CadSelectionCycler _cycler = new CadSelectionCycler();
         private GeoPoint2 _boxCorner;
         private List<GeoPoint2> _lasso;
+
+        // The freehand path of a press on nothing dragged at the prompt of TRIM or EXTEND in Quick mode, in drawing units.
+        private List<GeoPoint2> _path;
         private Point _boxTo;
         private bool _boxing;
         private bool _boxOpen;
@@ -1953,6 +1956,7 @@ namespace OpenCAD2D.Wpf
             bool clearingPreview = _boxing || _lasso != null || (Options.Preview != null && Options.Preview.Count > 0);
             _boxFrom = null;
             _lasso = null;
+            _path = null;
             _boxing = false;
             _boxOpen = false;
             _gripPress = null;
@@ -2169,7 +2173,11 @@ namespace OpenCAD2D.Wpf
                 DrawLinkTip(drawingContext);
             }
 
-            if (_lasso != null && view != null)
+            if (_path != null && view != null)
+            {
+                DrawPath(drawingContext, work, scale);
+            }
+            else if (_lasso != null && view != null)
             {
                 DrawLasso(drawingContext, work, scale);
             }
@@ -2547,11 +2555,20 @@ namespace OpenCAD2D.Wpf
                 GeoPoint2 corner = _boxCorner;
                 bool boxing = _boxing;
                 List<GeoPoint2> lasso = _lasso;
+                List<GeoPoint2> path = _path;
                 _lasso = null;
+                _path = null;
                 ReleaseMouseCapture();
                 bool shift = (Modifiers & ModifierKeys.Shift) != 0;
 
-                if (lasso != null && CadPicking.IsLoop(lasso))
+                if (path != null && path.Count >= 2)
+                {
+                    // A path dragged on nothing at TRIM or EXTEND in Quick mode is a fence: each object it crossed is cut or run on.
+                    CancelGesture();
+                    Session.FeedPath(path);
+                    SelectionChanged?.Invoke(this, EventArgs.Empty);
+                }
+                else if (lasso != null && CadPicking.IsLoop(lasso))
                 {
                     // A lasso drawn clockwise takes what it holds whole, counter-clockwise what it touches.
                     CancelGesture();
@@ -2673,7 +2690,7 @@ namespace OpenCAD2D.Wpf
                 InvalidateVisual();
             }
 
-            if (!_boxing && _lasso == null)
+            if (!_boxing && _lasso == null && _path == null)
             {
                 ClearPreview();
             }
@@ -2753,6 +2770,12 @@ namespace OpenCAD2D.Wpf
                 }
             }
         }
+
+        /// <summary>
+        /// Gets or sets what takes the words typed in the command line for the click that ends a line of TEXT, clearing the
+        /// command line, and gives them; null reads <see cref="Typed"/>.
+        /// </summary>
+        internal Func<string> TakeTyped { get; set; }
 
         /// <summary>
         /// Gets or sets what holds the point of a prompt in place of the cursor, as the fields of dynamic input do once one
@@ -5364,6 +5387,32 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
+                // TRIM and EXTEND in Quick mode: a press on nothing dragged draws a freehand path, as AutoCAD 2021's, its points
+                // kept in drawing units, one every 2 pixels.
+                if (
+                    _path == null
+                    && far
+                    && !_boxOpen
+                    && !_pressOnObject
+                    && session != null
+                    && session.IsRunning
+                    && session.Prompt?.StartsFenceOnMiss == true
+                )
+                {
+                    _path = new List<GeoPoint2> { _boxCorner };
+                }
+
+                if (_path != null)
+                {
+                    if ((p - ToScreen(view, _path[_path.Count - 1], scale)).Length >= 2.0)
+                    {
+                        _path.Add(cursor);
+                    }
+
+                    InvalidateVisual();
+                    return;
+                }
+
                 // Select by dragging off, a press on nothing dragged draws a lasso, as AutoCAD's: its points kept in drawing
                 // units, one every 2 pixels.
                 if (
@@ -5991,6 +6040,18 @@ namespace OpenCAD2D.Wpf
                         true
                     )
                     : null;
+
+            // TEXT: a click while a line is typed ends it with the words typed so far, which the point then starts the next line after.
+            if (Session != null && Session.IsRunning && Session.Prompt?.TakesPointAtText == true)
+            {
+                string words = TakeTyped != null ? TakeTyped() : Typed;
+                Typed = string.Empty;
+
+                if (!string.IsNullOrWhiteSpace(words))
+                {
+                    Session.Feed(words);
+                }
+            }
 
             if (
                 fields.HasValue
@@ -7094,6 +7155,30 @@ namespace OpenCAD2D.Wpf
         {
             CadView view = WorkView;
             return view == null ? _boxFrom.Value : ToScreen(view, _boxCorner, PixelScale);
+        }
+
+        /// <summary>The freehand path of TRIM or EXTEND being dragged, dashed green and open as a fence is drawn.</summary>
+        private void DrawPath(DrawingContext dc, CadView view, double scale)
+        {
+            if (_path.Count < 2)
+            {
+                return;
+            }
+
+            var geometry = new StreamGeometry();
+
+            using (StreamGeometryContext context = geometry.Open())
+            {
+                context.BeginFigure(ToScreen(view, _path[0], scale), false, false);
+
+                for (int i = 1; i < _path.Count; i++)
+                {
+                    context.LineTo(ToScreen(view, _path[i], scale), true, false);
+                }
+            }
+
+            geometry.Freeze();
+            dc.DrawGeometry(null, BoxPen(true), geometry);
         }
 
         /// <summary>The lasso being drawn, closed back to its start: solid blue drawn clockwise, a window; dashed green the other way, a crossing.</summary>

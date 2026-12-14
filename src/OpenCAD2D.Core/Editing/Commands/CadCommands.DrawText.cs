@@ -487,7 +487,18 @@ namespace OpenCAD2D
                 // passes a value, which is never evaluated; a whole typed line keeps its text at a prompt that takes spaces).
                 bool typedOnScreen =
                     !singleLine && !c.Session.RunsForLisp && !c.Session.IsScriptRunning && !c.Session.IsProgramFeeding;
-                yield return typedOnScreen ? asked.TakingTextLiterally() : asked;
+                yield return typedOnScreen ? asked.TakingTextLiterally().TakingPointAtText() : asked;
+
+                // A click on the drawing starts the next line there, as AutoCAD 2021's: the line before it was ended by the window,
+                // which gives its words first, and one with no words is dropped. The justification, height and turn stay.
+                if (c.Input.IsPoint)
+                {
+                    GeoVector2 moved = c.Input.Point - at;
+                    at = c.Input.Point;
+                    second += moved;
+                    elevation = PointElevation(c);
+                    continue;
+                }
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {

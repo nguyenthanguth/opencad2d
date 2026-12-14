@@ -363,6 +363,13 @@ command is typed; the console does not clear it between lines as long as the lin
 - Commands for one object that take it when exactly one object is selected, and say nothing: PEDIT (a line too, which it offers to
   turn into a polyline; two objects selected and it asks `Select polyline or [Multiple]:`), SPLINEDIT (the one spline among a mixed
   selection), HATCHEDIT, TEXTEDIT.
+- In Quick mode TRIM and EXTEND take a click on empty space at `Select object to trim or shift-select to extend or [...]:` as
+  the first point of a fence (`Specify next fence point or [Undo]:`, then Enter trims or extends what the fence crossed, one
+  object after another, and the prompt comes back), and a press and drag on empty space as a freehand path that does the
+  same when the button is let go, as AutoCAD 2021 does; the path is drawn dashed green while it is dragged. Across a pair of
+  walls 10 apart, a fence or a path crossing a line that runs over both takes out the 10 between them, for each line it
+  crosses, in one undo step. A press on an object is still a pick of it, and in Standard mode a click on empty space says
+  `Nothing selected.` as before.
 - TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode
   (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
   when `EDGEMODE` is 1, matching AutoCAD 2021. Both commands accept a `REGION` as a cutting or boundary edge (without
@@ -1265,6 +1272,12 @@ as in a script, AutoLISP's `command` or a program, PAN asks these two points as 
 the text written last), height and rotation prompts as TEXT, and ends immediately after one `Enter text:` line (an empty line
 makes no text and clears the continue-below state so the next `-TEXT` Enter refuses with `Point or option keyword required.`,
 whereas an intervening command such as `LINE` keeps it), matching AutoCAD 2021.
+
+While TEXT (and DTEXT) waits at `Enter text:`, a click on the drawing ends the line being typed and starts the next one at the
+point clicked, as AutoCAD 2021 does: the words typed so far make their line, and the next line keeps the justification,
+height and rotation. A click with nothing typed makes no line and only moves where the next one starts: with a height of 2.5,
+"First" typed at (0, 0) and a click at (40, 30) then "Second" give two texts, at (0, 0) and (40, 30). -TEXT, and TEXT run by
+a script or AutoLISP, take no click there (`Point is not valid here.`).
 
 -MTEXT (`-T`) asks the corners and the options of MTEXT (`Specify opposite corner or
 [Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`, re-prompting on non-positive height/column settings, negative width, out-of-range `0.25x`–`4x` line spacing and nonexistent styles) and then, where MTEXT opens its editor, `MText:` a line at a time
