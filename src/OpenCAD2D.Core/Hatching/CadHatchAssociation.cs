@@ -626,14 +626,17 @@ namespace OpenCAD2D
                 DxfHatchLoopTypes flags = originalType & ~DxfHatchLoopTypes.Polyline;
                 GeoTransform3 commonTransform = CommonTransformOf(liveEntities, transforms, reshaped, geoPropChanged);
 
-                // A moved/rotated/scaled INSERT (whether via MOVE/SCALE/ROTATE/MIRROR or via Properties Position/Scale/Rotation)
+                // A moved/rotated/scaled INSERT or REGION (whether via MOVE/SCALE/ROTATE/MIRROR or via Properties Position/Scale/Rotation)
                 // transforms ONLY the loops that came from that INSERT by the INSERT's placement delta, keeping every loop's
                 // stored flags verbatim and never adding unhatched rooms from the block.
-                if (liveEntities.Count == 1 && liveEntities[0] is DxfBlockReference blockRef)
+                if (liveEntities.Count == 1 && IsMovableWhole(liveEntities[0]))
                 {
                     GeoTransform3 blockTransform = commonTransform;
 
-                    if (blockTransform == null && transforms.TryGetValue(blockRef.Handle, out GeoTransform3 propDelta))
+                    if (
+                        blockTransform == null
+                        && transforms.TryGetValue(liveEntities[0].Handle, out GeoTransform3 propDelta)
+                    )
                     {
                         if (SameTransform(propDelta, GeoTransform3.Identity))
                         {
@@ -1007,6 +1010,13 @@ namespace OpenCAD2D
 
             return true;
         }
+
+        /// <summary>
+        /// Whether a boundary object is followed by transforming the hatch's stored loop with it instead of tracing a loop out of
+        /// the object: an INSERT, and a REGION (which the boundary finder does not read as a loop).
+        /// </summary>
+        private static bool IsMovableWhole(DxfEntity entity) =>
+            entity is DxfBlockReference || (entity is DxfUnknownEntity unknown && unknown.DxfName == "REGION");
 
         private static GeoTransform3 CommonTransformOf(
             List<DxfEntity> entities,

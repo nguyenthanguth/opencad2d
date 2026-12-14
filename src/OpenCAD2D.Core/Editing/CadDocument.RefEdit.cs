@@ -1577,7 +1577,14 @@ namespace OpenCAD2D
                 // The layers of the reference the drawing holds as it brought them come anew from the file saved.
                 if (levels.Count == 1 && reread.Database != null)
                 {
-                    CadXrefLayers.Bring(database, name, reread.Database, true);
+                    CadXrefLayers.Bring(
+                        database,
+                        name,
+                        reread.Database,
+                        true,
+                        Xrefs,
+                        System.IO.Path.GetDirectoryName(path)
+                    );
                 }
             }
             else

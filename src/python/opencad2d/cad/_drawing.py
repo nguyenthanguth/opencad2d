@@ -2341,7 +2341,7 @@ class Drawing:
         self, boundary: Any, pattern: str = "ANSI31", scale: float = 1.0, angle: float = 0.0, **props: Any
     ) -> Entity[DxfHatch]:
         """Queue a hatch of the area ``boundary`` encloses, as HATCH makes one with a pattern of the built-in set
-        (``OpenCAD2D.pat``: ANSI31 to ANSI38, BRICK, EARTH, HONEY, STEEL, ISO02W100 to ISO15W100, AR-CONC and the rest, ignoring
+        (``OpenCAD2D.pat``: ANSI31 to ANSI38, BRICK, EARTH, HONEY, STEEL, ACAD_ISO02W100 to ACAD_ISO15W100, the bare ISO02W100 to ISO15W100 read too, AR-CONC and the rest, ignoring
         case, and ``"SOLID"`` for a fill), at ``scale`` and ``angle`` (radians).
         ``boundary`` is the corners of a closed outline (three or more points), or a closed polyline or a circle (an ``Entity``
         or a ``GeometryHelper.Dxf`` entity), or a list of them: the first is the outer boundary and the others lie inside it as

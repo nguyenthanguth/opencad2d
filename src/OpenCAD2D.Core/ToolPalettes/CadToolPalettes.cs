@@ -273,7 +273,7 @@ namespace OpenCAD2D
         /// Makes the set a window starts with where it has no file: <b>Draw</b> and <b>Modify</b> of command tools (LINE, PLINE,
         /// CIRCLE ... MOVE, COPY, TRIM ...), <b>Annotation</b> (text, dimensions, leaders, tables), <b>Hatches</b> (the ANSI
         /// patterns the presenter has, solid and gradient fills and some materials), <b>Architectural Hatches</b> (the AR-
-        /// patterns, drawn at their size in millimetres) and <b>ISO Hatches</b> (ISO02W100 to ISO15W100). All are
+        /// patterns, drawn at their size in millimetres) and <b>ISO Hatches</b> (ACAD_ISO02W100 to ACAD_ISO15W100). All are
         /// the presenter's own: its patterns and its icons.
         /// </summary>
         /// <returns>The set, unmodified.</returns>
@@ -372,7 +372,9 @@ namespace OpenCAD2D
                 iso,
                 Enumerable
                     .Range(2, 14)
-                    .Select(n => "ISO" + n.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "W100")
+                    .Select(n =>
+                        "ACAD_ISO" + n.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + "W100"
+                    )
             );
             set._activeIndex = 0;
             set.IsModified = false;

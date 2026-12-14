@@ -211,12 +211,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(3.175, ansi.Across);
             Assert.Empty(ansi.Dashes);
 
-            // ISO 02 for a pen of 1.0 mm: a dash 12 and a gap 3; ISO 15 two lines of one period of 39 together.
+            // ISO 02 for a pen of 1.0 mm: a dash 12 and a gap 3; ISO 15 two lines of one period of 40.5 together.
             CadHatchPatternLine iso = Assert.Single(CadPatternFile.FindBuiltIn("ISO02W100").Lines);
             Assert.Equal(new[] { 12.0, -3.0 }, iso.Dashes.ToArray());
             CadHatchPattern iso15 = CadPatternFile.FindBuiltIn("ISO15W100");
             Assert.Equal(2, iso15.Lines.Count);
-            Assert.All(iso15.Lines, l => Assert.Equal(39.0, l.Dashes.Sum(d => Math.Abs(d)), 12));
+            Assert.All(iso15.Lines, l => Assert.Equal(40.5, l.Dashes.Sum(d => Math.Abs(d)), 12));
 
             // AR-BRSTD: bricks 200 by 100 with joints of 10, courses 110 apart.
             CadHatchPattern brick = CadPatternFile.FindBuiltIn("AR-BRSTD");

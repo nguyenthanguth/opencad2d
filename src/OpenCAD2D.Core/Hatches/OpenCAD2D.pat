@@ -89,38 +89,38 @@
 0, 0,0, 3.175,5.499261, 3.175,-3.175
 60, 0,0, -3.175,5.499261, 3.175,-3.175
 120, 3.175,0, 3.175,5.499261, 3.175,-3.175
-*ISO02W100,ISO 02 dashed, pen 1.0 mm
+*ACAD_ISO02W100,ISO 02 dashed, pen 1.0 mm
 0, 0,0, 0,5, 12,-3
-*ISO03W100,ISO 03 dashed spaced, pen 1.0 mm
+*ACAD_ISO03W100,ISO 03 dashed spaced, pen 1.0 mm
 0, 0,0, 0,5, 12,-18
-*ISO04W100,ISO 04 long dash dot, pen 1.0 mm
-0, 0,0, 0,5, 24,-3,0,-3
-*ISO05W100,ISO 05 long dash two dots, pen 1.0 mm
-0, 0,0, 0,5, 24,-3,0,-3,0,-3
-*ISO06W100,ISO 06 long dash three dots, pen 1.0 mm
-0, 0,0, 0,5, 24,-12
-0, 27,0, 0,5, 0,-3,0,-3,0,-30
-*ISO07W100,ISO 07 dotted, pen 1.0 mm
-0, 0,0, 0,5, 0,-3
-*ISO08W100,ISO 08 long dash short dash, pen 1.0 mm
+*ACAD_ISO04W100,ISO 04 long dash dot, pen 1.0 mm
+0, 0,0, 0,5, 24,-3,0.5,-3
+*ACAD_ISO05W100,ISO 05 long dash two dots, pen 1.0 mm
+0, 0,0, 0,5, 24,-3,0.5,-3,0.5,-3
+*ACAD_ISO06W100,ISO 06 long dash three dots, pen 1.0 mm
+0, 0,0, 0,5, 24,-13.5
+0, 27,0, 0,5, 0.5,-3,0.5,-3,0.5,-30
+*ACAD_ISO07W100,ISO 07 dotted, pen 1.0 mm
+0, 0,0, 0,5, 0.5,-3
+*ACAD_ISO08W100,ISO 08 long dash short dash, pen 1.0 mm
 0, 0,0, 0,5, 24,-3,6,-3
-*ISO09W100,ISO 09 long dash two short dashes, pen 1.0 mm
+*ACAD_ISO09W100,ISO 09 long dash two short dashes, pen 1.0 mm
 0, 0,0, 0,5, 24,-3,6,-3,6,-3
-*ISO10W100,ISO 10 dash dot, pen 1.0 mm
-0, 0,0, 0,5, 12,-3,0,-3
-*ISO11W100,ISO 11 two dashes dot, pen 1.0 mm
-0, 0,0, 0,5, 12,-3,12,-3,0,-3
-*ISO12W100,ISO 12 dash two dots, pen 1.0 mm
-0, 0,0, 0,5, 12,-3,0,-3,0,-3
-*ISO13W100,ISO 13 two dashes two dots, pen 1.0 mm
-0, 0,0, 0,5, 12,-3,12,-9
-0, 30,0, 0,5, 0,-3,0,-33
-*ISO14W100,ISO 14 dash three dots, pen 1.0 mm
-0, 0,0, 0,5, 12,-12
-0, 15,0, 0,5, 0,-3,0,-3,0,-18
-*ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm
-0, 0,0, 0,5, 12,-3,12,-12
-0, 30,0, 0,5, 0,-3,0,-3,0,-33
+*ACAD_ISO10W100,ISO 10 dash dot, pen 1.0 mm
+0, 0,0, 0,5, 12,-3,0.5,-3
+*ACAD_ISO11W100,ISO 11 two dashes dot, pen 1.0 mm
+0, 0,0, 0,5, 12,-3,12,-3,0.5,-3
+*ACAD_ISO12W100,ISO 12 dash two dots, pen 1.0 mm
+0, 0,0, 0,5, 12,-3,0.5,-3,0.5,-3
+*ACAD_ISO13W100,ISO 13 two dashes two dots, pen 1.0 mm
+0, 0,0, 0,5, 12,-3,12,-10
+0, 30,0, 0,5, 0.5,-3,0.5,-33
+*ACAD_ISO14W100,ISO 14 dash three dots, pen 1.0 mm
+0, 0,0, 0,5, 12,-13.5
+0, 15,0, 0,5, 0.5,-3,0.5,-3,0.5,-18
+*ACAD_ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm
+0, 0,0, 0,5, 12,-3,12,-13.5
+0, 30,0, 0,5, 0.5,-3,0.5,-3,0.5,-33
 *AR-B816,Concrete block 400 by 200, running bond
 0, 0,0, 0,200
 90, 0,0, 200,200, 200,-200

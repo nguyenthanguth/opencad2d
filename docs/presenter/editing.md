@@ -950,8 +950,10 @@ twice. It goes on with `Specify third point:`, the third and fourth corners of t
 next (after a triangle, the third corner twice), until Enter; the whole command is one undo step. A strip of (0, 0), (10, 0),
 (0, 10), (10, 10), (0, 20), (10, 20) is two solids, the second from (0, 10) and (10, 10).
 
--BOUNDARY asks `Specify internal point or [Advanced options]:` and makes the area round each point and its islands as closed
-polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
+-BOUNDARY asks `Specify internal point or [Advanced options]:` and keeps the area round each point until Enter, which makes
+them all with its islands as closed polylines, one `BOUNDARY created 2 polylines`; Esc makes none, and a point in an area already
+picked says `This area has already been specified.` and adds nothing (AutoCAD's console stops -BOUNDARY with no word, so this follows
+its documented behaviour; BOUNDARY with its dialog still makes each area at its point). Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
 Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), Island detection reads and writes `HPISLANDDETECTIONMODE` (refusing invalid input with `Yes or No, please.`; off makes the outer loop alone), Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
@@ -1154,14 +1156,16 @@ document's hatch settings, as AutoCAD keeps HPCOLOR, HPBACKGROUNDCOLOR, HPLAYER 
 annotative hatch [Yes/No] <N>:` (`<Y>` once chosen, kept in the document's hatch settings); each hatch made after Yes is
 annotative at the annotation scale of its space (CANNOSCALE in model space, 1:1 in a layout), as AutoCAD 2021 makes one: its
 pattern lines multiplied by 1 over the scale and a context of that scale under its extension dictionary (see "Annotative objects"
-below).
+below). The settings are read as they are when a point or Enter comes: a transparent `'HPSCALE 3` (or `'HPNAME`, `'HPANG`) typed while the prompt waits is the scale of the hatch made, as in AutoCAD 2021 (measured).
 
 Advanced asks `Enter an option [Boundary set/Retain boundary/Island detection/Style/Associativity/Gap tolerance/separate
 Hatches]:` until Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:`, New taking
 `Select objects:` and then finding an area among those objects alone; a point where they close none says `Valid hatch
 boundary not found.` and the search goes on among every object, as AutoCAD 2021's console does (with the set of one square, a point
-in another hatches that square all the same), Everything all the objects of the space again; Retain boundary keeps polylines of the loops as well
-(those of an ellipse or spline have no corners and are left out), Style is `[Ignore/Outer/Normal]`, Gap tolerance asks `Specify
+in another hatches that square all the same), Everything all the objects of the space again; Retain boundary keeps a boundary of each loop as well, as
+`HPBOUND` and `PLINETYPE` ask, as AutoCAD 2021 makes them (measured): a region for each loop at `HPBOUND` 0 (`1 loop extracted.`
+and `1 Region created.` for each), else a closed polyline, a 2D POLYLINE at `PLINETYPE` 0 and a LWPOLYLINE at 1 and 2 (an ellipse or
+a spline has no corners and keeps a region where the drawing can hold one), Style is `[Ignore/Outer/Normal]`, Gap tolerance asks `Specify
 a boundary gap tolerance value <0>:` from 0 to 5000 (`Value must be between 0 and 5000.` outside), says `HPGAPTOL set to 3` and
 closes loose ends as AutoCAD 2021 does, by how far they have to go on: a loose end is taken on along its own way (a line along its
 direction, an arc along its own circle, not its tangent: the arc of radius 50 ending at (96.9846, 67.1010) above a line at y 64 closes at
@@ -3017,7 +3021,11 @@ layers named after the reference (`grid|GRID`) and its layer 0 taking the INSERT
 records AutoCAD 2021 writes for it, as its -XREF Attach of x.dwg wrote them: for each linetype but ByBlock, ByLayer and
 Continuous, `x|DASHED` with its description and dashes; for each layer but 0, `x|WALL` with its colour, linetype
 (`x|DASHED`), lineweight, on, frozen, locked, plotted, transparency and description, and `1001
-AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and its block 36. Its entities are not
+AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and its block 36. The same records are written for the
+drawings the reference places in turn, at any depth, each named after the reference it is in (the console, attaching or overlaying
+na.dwg that attaches nb.dwg, wrote `na|WALLA`, `nb|WALLB`, `nb|ROOFB` and `nb|DASHED`, not `na|nb|WALLB`); one nb overlaid in na, one
+no INSERT of na places, one na has unloaded (BLOCK group 71) and one whose file is not found bring none, and the records of one the host
+holds unloaded stay as they were; Reload of na reads again the nested files that changed. Its entities are not
 written. Its own attachments are followed, its overlays not; a circular reference back to the host drawing is not drawn, and a nested attachment whose name conflicts with a normal block in the host drawing is refused with `** Error: Name conflict between nested Xref "<name>" and a normal block in the current drawing.`. Zero scales at `-XREF Attach` (typed `0` or a zero-width/zero-height `Corner` or opposite corner) are refused with `Value must be nonzero.` and asked again (negative scales are accepted, with Z defaulting to `|X|`); attaching an already-defined unloaded reference reloads it and its layers, and `U` puts it back as unloaded. The file is looked for as AutoCAD looks: the path saved, from
 the folder of the drawing that names it, then the file's name there, in the drawing's folder and in the support folders.
 A grid of 1 000 by 1 attached at (100, 200) from `D:\Plans\xref\grid.dxf` into `D:\Plans\plans\host.dxf` is saved as
@@ -3064,7 +3072,9 @@ watches the folders of the files read; one changed on disk is said once on its d
 changed anew.
 Unload flags the reference's layers and linetypes 16 and its block 4 with DXF group 71 = 1, as AutoCAD 2021 writes them unloaded, and Reload
 flags them 48 and 36 again, removes group 71, and writes those of layers and linetypes the file has gained, each an undo step where anything
-changes; a record the drawing has keeps what it has. Detach takes them out with the block. Unloaded external references stay unloaded across DXF and DWG save and reopen (via BLOCK group 71 = 1). One
+changes; a record the drawing has keeps what it has. Detach takes them out with the block. The layers and linetypes of the references nested in it go
+the same way, flagged 16 by Unload and taken out by Detach (AutoCAD 2021 flagged `nb|WALLB`, `nb|ROOFB` and `nb|DASHED` 16 with `na|WALLA`, and took all out
+with it), except those a reference still loaded holds in use, as `nb` attached on its own. Unloaded external references stay unloaded across DXF and DWG save and reopen (via BLOCK group 71 = 1). One
 not found shows its path at its insertion point. -XREF ? prints AutoCAD 2021's table. -XREF Bind binds the references
 named, as AutoCAD 2021 binds them, by BINDTYPE (0 Bind, the default, 1 Insert, kept by the session): Bind brings the
 drawing's layers, linetypes, text and dimension styles and blocks under the reference's name, `grid$0$GRID`, the number
@@ -5061,7 +5071,8 @@ blocks draw it, holds the point within the pick aperture, the smallest where sev
 object; the objects of an external reference are gone into as those of a block are, and their layers are those of the drawing
 the reference names under its name (`grid|WALL`, layer 0 staying layer 0; an xref inside it is gone into too and its layers
 are named after it, `column|WALL`, as AutoCAD 2021 names them, not `grid|column|WALL`; where the drawing has no record of
-the layer, the layer of the reference is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
+the layer (a file a program that keeps no xref-dependent layers wrote), the layer of the reference the object is in, the nested one for an
+object of an xref inside an xref, is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
 of the external reference is used.`): in an xref `grid` holding a line on WALL, a circle
 on FURN and a block B on FURN with a line on WALL, LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
 `grid|FURN` for one on its circle, and for one on the line inside B the layer of B, `grid|FURN`; Entity gives `grid|WALL` for

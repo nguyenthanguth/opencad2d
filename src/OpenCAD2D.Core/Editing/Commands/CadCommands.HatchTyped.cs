@@ -75,6 +75,11 @@ namespace OpenCAD2D
                     )
                     .Hiding("Undo");
 
+                // The settings are the live ones: HPSCALE, HPNAME and the rest changed with a transparent 'HPSCALE while the
+                // prompt waited are the ones the hatch is made with, as in AutoCAD. Every keyword below writes its changes back
+                // to the document at once, so nothing of this run's is lost.
+                settings = c.Document.HatchSettings.Clone();
+
                 if (c.Input.IsPoint)
                 {
                     GeoPoint2 inside = c.Input.Point;
@@ -654,6 +659,10 @@ namespace OpenCAD2D
             CadHatchSettings resolved = WithOrigin(settings, KeptLoops(picks), run.OriginOnce);
             string fault = null;
             int retainedRegions = 0;
+            int regionsAsAsked = 0;
+
+            // As AutoCAD's HPBOUND: the boundaries kept are regions at 0, else polylines of the kind PLINETYPE asks.
+            bool asRegion = IsBoundaryRegion(c);
             CadEditResult result = c.Apply(null, s =>
             {
                 foreach (List<IReadOnlyList<CadBoundaryLoop>> group in groups)
@@ -685,24 +694,42 @@ namespace OpenCAD2D
                                 continue;
                             }
 
-                            if (loop.Vertices.Count > 0)
+                            if (loop.Vertices.Count > 0 && !asRegion)
                             {
-                                DxfPolyline kept = Current(c, LoopPolyline(loop));
+                                DxfCurve kept = OfPlineType(c, Current(c, LoopPolyline(loop)));
                                 s.Append(c.Space, kept);
                                 retained[loop] = new DxfEntity[] { kept };
                                 continue;
                             }
 
-                            // AutoCAD 2021 derives a REGION when a polyline cannot represent a picked ellipse/spline
-                            // boundary and associates the hatch with it; fall back to exact analytic curve entities
-                            // where ACIS region creation is unavailable (splines or R12 drawings).
+                            // AutoCAD 2021 derives a REGION when HPBOUND is 0, and also when a polyline cannot represent a
+                            // picked ellipse/spline boundary, and associates the hatch with it; fall back to exact analytic
+                            // curve entities where ACIS region creation is unavailable (splines or R12 drawings), and to the
+                            // polyline of a loop that has one where regions are not.
                             DxfUnknownEntity regionEntity = TryRetainCurveRegion(c, loop);
 
                             if (regionEntity != null)
                             {
                                 s.Append(c.Space, regionEntity);
                                 retained[loop] = new DxfEntity[] { regionEntity };
-                                retainedRegions++;
+
+                                if (asRegion)
+                                {
+                                    regionsAsAsked++;
+                                }
+                                else
+                                {
+                                    retainedRegions++;
+                                }
+
+                                continue;
+                            }
+
+                            if (loop.Vertices.Count > 0)
+                            {
+                                DxfCurve kept = OfPlineType(c, Current(c, LoopPolyline(loop)));
+                                s.Append(c.Space, kept);
+                                retained[loop] = new DxfEntity[] { kept };
                                 continue;
                             }
 
@@ -734,6 +761,12 @@ namespace OpenCAD2D
                 // The shapes drawn that no hatch took are kept as well.
                 AppendDrawnPolylines(c, s, run, run.Drawn);
             });
+
+            for (int i = 0; result.Succeeded && i < regionsAsAsked; i++)
+            {
+                c.Write("1 loop extracted.");
+                c.Write("1 Region created.");
+            }
 
             if (result.Succeeded && retainedRegions > 0)
             {

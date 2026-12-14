@@ -39,7 +39,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                             dialog.Patterns.Single(p => p.Name == "ANSI31").Source
                         );
                         Assert.Contains(dialog.Patterns, p => p.Name == "AR-BRSTD");
-                        Assert.Contains(dialog.Patterns, p => p.Name == "ISO02W100");
+                        Assert.Contains(dialog.Patterns, p => p.Name == "ACAD_ISO02W100");
                     }
                 }
                 catch (Exception ex)

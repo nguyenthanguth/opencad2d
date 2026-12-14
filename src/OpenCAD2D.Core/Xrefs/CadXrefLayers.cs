@@ -62,9 +62,39 @@ namespace OpenCAD2D
         /// AutoCAD 2021's -XREF Attach of x.dwg, its layer WALL green on DASHED, wrote <c>2 x|DASHED, 70 48</c> and <c>2 x|WALL,
         /// 70 48, 62 3, 6 x|DASHED</c> with <c>1001 AcXRefLayerPropertyOverride, 1071 0</c>. A record the drawing has already
         /// keeps what it has, as AutoCAD 2021's reload keeps it under VISRETAIN 1, and is flagged 48 again; one a reference
-        /// nested in the drawing referenced brought (a name with a | in it there) is left out.
+        /// nested in the drawing referenced brought (a name with a | in it there) is left out of it, the drawing nested being
+        /// brought on its own instead: AutoCAD 2021's console, the host attaching or overlaying na.dwg, which attaches nb.dwg,
+        /// wrote <c>na|WALLA</c> and <c>nb|WALLB</c>, <c>nb|ROOFB</c> on <c>nb|DASHED</c> and the linetype <c>nb|DASHED</c>
+        /// alike (flag 48, 1071 0), named after the reference they are in and not <c>na|nb|WALLB</c>, down to any depth; one
+        /// nb overlaid in na, one no INSERT of na places and one whose file is not found it wrote none for.
         /// </summary>
-        internal static bool Bring(DxfDatabase host, string xref, DxfDatabase referenced, bool write)
+        /// <param name="host">The drawing that references.</param>
+        /// <param name="xref">The name of the reference.</param>
+        /// <param name="referenced">The drawing it names.</param>
+        /// <param name="write">Whether to write the records; false only says whether any is to be written.</param>
+        /// <param name="xrefs">The manager that reads the drawings nested in the one referenced.</param>
+        /// <param name="folder">The folder of the file of the drawing referenced, which its nested references are looked for from.</param>
+        internal static bool Bring(
+            DxfDatabase host,
+            string xref,
+            DxfDatabase referenced,
+            bool write,
+            CadXrefManager xrefs,
+            string folder
+        )
+        {
+            bool changes = BringOwn(host, xref, referenced, write);
+
+            foreach ((string name, DxfDatabase nested) in xrefs.NestedDrawings(referenced, folder, xref))
+            {
+                changes |= BringOwn(host, name, nested, write);
+            }
+
+            return changes;
+        }
+
+        // The records of the drawing a reference names, those of the references it places not included.
+        private static bool BringOwn(DxfDatabase host, string xref, DxfDatabase referenced, bool write)
         {
             bool changes = Resolve(host, xref, true, write);
 
@@ -166,9 +196,40 @@ namespace OpenCAD2D
         /// <summary>
         /// Flags the layers and linetypes of an external reference 16 alone, as AutoCAD 2021 flags them once it is unloaded
         /// under VISRETAIN 1; under VISRETAIN 0 takes them out, as it took out x|WALL and x|DASHED. Gives whether anything
-        /// changes.
+        /// changes. The references nested in it, named by <paramref name="nested"/> (those no other reference holds in use),
+        /// go the same way: AutoCAD 2021's console, unloading na.dwg that attached nb.dwg, flagged <c>na|WALLA</c>, <c>nb|WALLB</c>,
+        /// <c>nb|ROOFB</c> and <c>nb|DASHED</c> 16 alike.
         /// </summary>
-        internal static bool Unresolve(DxfDatabase host, string xref, bool write)
+        internal static bool Unresolve(DxfDatabase host, string xref, bool write, IEnumerable<string> nested)
+        {
+            bool changes = UnresolveOwn(host, xref, write);
+
+            foreach (string name in nested)
+            {
+                changes |= UnresolveOwn(host, name, write);
+            }
+
+            return changes;
+        }
+
+        /// <summary>
+        /// Takes out the layers and linetypes of the external references nested in one that is detached (<c>nb|WALLB</c>,
+        /// <c>nb|DASHED</c>), as AutoCAD 2021's console took them out with <c>na|WALLA</c>; those named by
+        /// <paramref name="nested"/>, which no reference left holds in use. Gives whether any is taken out.
+        /// </summary>
+        internal static bool Detach(DxfDatabase host, IEnumerable<string> nested, bool write)
+        {
+            bool changes = false;
+
+            foreach (string name in nested)
+            {
+                changes |= Remove(host, name + "|", write);
+            }
+
+            return changes;
+        }
+
+        private static bool UnresolveOwn(DxfDatabase host, string xref, bool write)
         {
             string prefix = xref + "|";
             bool changes = Resolve(host, xref, false, write);

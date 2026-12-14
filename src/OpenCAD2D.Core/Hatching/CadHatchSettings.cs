@@ -315,7 +315,13 @@ namespace OpenCAD2D
                 return settings;
             }
 
-            settings.PatternName = hatch.PatternName;
+            // A pattern of the presenter's own set is held under its name now, so a hatch written with a bare ISO name of before is
+            // found by the Hatch Editor; one a file or the drawing defines keeps its own.
+            settings.PatternName = (
+                hatch.PatternType == DxfHatchPatternType.PreDefined
+                    ? CadPatternFile.FindBuiltIn(hatch.PatternName)?.Name
+                    : null
+            ) ?? hatch.PatternName;
             settings.Scale = hatch.PatternScale;
             return settings;
         }
@@ -552,7 +558,7 @@ namespace OpenCAD2D
 
             hatch.SetHatchPattern(
                 custom ? DxfHatchPatternType.CustomDefined : DxfHatchPatternType.PreDefined,
-                name.ToUpperInvariant()
+                (custom || pattern == null ? name : pattern.Name).ToUpperInvariant()
             );
             hatch.PatternAngle = Angle * Math.PI / 180.0;
             hatch.PatternScale = Scale;
