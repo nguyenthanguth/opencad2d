@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -99,7 +100,7 @@ namespace OpenCAD2D
         /// <summary>The drawings the tool has begun a dry run in and not ended, one entry for each begin; ended with the run, so that a tool that dies leaves no drawing refusing every save.</summary>
         internal List<CadDocument> DryRuns { get; } = new List<CadDocument>();
 
-        /// <summary>Records the end of the run, ends the dry runs the tool left open, and tells whoever listens.</summary>
+        /// <summary>Records the end of the run, ends the dry runs the tool left open, and tells whoever listens, one handler at a time: one that throws is written to the log and the command line, and the next is called (the handlers of the app itself, and an out of memory, are not caught).</summary>
         internal void Close(CadRemoteToolRunOutcome outcome)
         {
             foreach (CadDocument document in DryRuns)
@@ -109,7 +110,31 @@ namespace OpenCAD2D
 
             DryRuns.Clear();
             Outcome = outcome;
-            Ended?.Invoke(this, EventArgs.Empty);
+            EventHandler handlers = Ended;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Delegate handler in handlers.GetInvocationList())
+            {
+                if (CadHandlerOwner.IsOwn(handler))
+                {
+                    ((EventHandler)handler)(this, EventArgs.Empty);
+                    continue;
+                }
+
+                try
+                {
+                    ((EventHandler)handler)(this, EventArgs.Empty);
+                }
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
+                {
+                    GeometryHelperLog.Warn("CadRemoteToolRun: a handler of Ended threw.", exception);
+                    Session.Write("; error in event handler: " + exception.Message);
+                }
+            }
         }
 
         /// <summary>A question of the tool, asked on the command line of the drawing, and what the user answered.</summary>

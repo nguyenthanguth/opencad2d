@@ -482,6 +482,7 @@ namespace OpenCAD2D.UnitTest
                     "OLEHIDE",
                     "OLEQUALITY",
                     "ORTHOMODE",
+                    "OSMODE",
                     "OSNAPCOORD",
                     "OSNAPZ",
                     "OSOPTIONS",

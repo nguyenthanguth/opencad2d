@@ -43,10 +43,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04).
     - [ ] cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages, BUG-28 ribbon toggle.
     - [ ] cmd5 DIM on polyline segments (F-18 High, one AutoCAD GUI check first), F-12 picked included angle.
-    - [ ] cmd6 (round 2: OSMODE Core 0, script TEXT evaluates) prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
-    - [ ] cmd7 (in review) blocks/attributes/tables: F-07, F-08, U-04, F-02, F-01 (U-03 dropped: stays 1 as AutoCAD).
-    - [ ] cmd8 hatch/boundary commands: F-06, F-19, F-22, F-24.
-    - [ ] cmd9 OOPS handles (BUG-13), PURGE (BUG-22).
+    - [x] cmd6 (int55; OSMODE 0 with no window) prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
+    - [x] cmd7 (int55) blocks/attributes/tables: F-07, F-08, U-04, F-02, F-01 (U-03 dropped: stays 1 as AutoCAD).
+    - [ ] cmd8 (reviewed MERGE r2, waits for int56) hatch/boundary commands: F-06, F-19, F-22, F-24. Parked: 'HPSCALE inside -HATCH Properties sub-prompt; -BOUNDARY outer+island picks duplicate the island loop; BOUNDARY dialog form still makes each pick at once; -BOUNDARY repeat-pick wording (GUI check).
+    - [ ] cmd9 (PURGE done; OOPS round 2 with GH ghm8 UneraseObjects) OOPS handles (BUG-13), PURGE (BUG-22).
     - [ ] xrl1 -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
     - [ ] cmd10 usability: USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
           freehand/fence, U-02, BUG-07 TRIM of hatches.
@@ -57,7 +57,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] crs2 (crs23, int54) Esc interrupts AutoLISP (E4-01 High: (while T 1) freezes the app).
     - [x] crs3 (crs23, int54) block cycles hang opening/drawing (E4-15 High).
     - [ ] ghm7 GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
-    - [ ] crs4 (reviewed MERGE r3, waits for int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
+    - [x] crs4 (int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
     - [ ] crs5 Remote/tool-run/OLE state: E4-37, E4-09 (OLE write-back during save), E4-12; from crs1 review: a run's activate/open/new/commit during a close question, the publish question at app exit outside Closing.
     - [ ] crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.
     - [ ] crs7 low input and API guards: E4-21..E4-31, U08, U01.

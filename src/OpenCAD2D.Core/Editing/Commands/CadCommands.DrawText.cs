@@ -235,7 +235,7 @@ namespace OpenCAD2D
                 {
                     if (c.Input.Is("Justify"))
                     {
-                        yield return CadPrompt.ForKeyword("Enter an option", DTextJustifications);
+                        yield return CadPrompt.ForKeyword("Enter an option", DTextJustifications).RefusingEmpty();
                     }
 
                     justify =
@@ -251,9 +251,9 @@ namespace OpenCAD2D
                         WriteTextJustify(c, DTextJustifications[justify]);
                     }
 
-                    yield return CadPrompt.ForPoint(
-                        TextPointPrompts[justify] ?? "Specify first endpoint of text baseline"
-                    );
+                    yield return CadPrompt
+                        .ForPoint(TextPointPrompts[justify] ?? "Specify first endpoint of text baseline")
+                        .RefusingEmpty();
                 }
 
                 break;
@@ -287,7 +287,10 @@ namespace OpenCAD2D
                 {
                     while (true)
                     {
-                        yield return CadPrompt.ForPoint("Specify second endpoint of text baseline", at);
+                        yield return CadPrompt
+                            .ForPoint("Specify second endpoint of text baseline", at)
+                            .Refusing("Invalid 2D point.")
+                            .RefusingEmpty();
 
                         if (!c.Input.IsPoint)
                         {
@@ -471,12 +474,20 @@ namespace OpenCAD2D
             while (true)
             {
                 // The words typed so far are drawn where the line will stand, as AutoCAD writes them in place.
-                yield return CadPrompt
+                CadPrompt asked = CadPrompt
                     .ForString("Enter text")
                     .AllowingSpaces()
                     .Previewing(
                         CadPreview.MakingOne(c, input => string.IsNullOrEmpty(input.Text) ? null : Line(input.Text))
                     );
+
+                // The lines of TEXT typed on the screen are literal whatever TEXTEVAL says, as AutoCAD 2021 takes them unless TEXT is
+                // executed completely from a script or an AutoLISP expression; those of -TEXT and of TEXT run by a script,
+                // by AutoLISP or fed by a program are not marked, and are taken as TEXTEVAL says by the rule of Feed (AutoLISP's own command
+                // passes a value, which is never evaluated; a whole typed line keeps its text at a prompt that takes spaces).
+                bool typedOnScreen =
+                    !singleLine && !c.Session.RunsForLisp && !c.Session.IsScriptRunning && !c.Session.IsProgramFeeding;
+                yield return typedOnScreen ? asked.TakingTextLiterally() : asked;
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {
@@ -1021,7 +1032,7 @@ namespace OpenCAD2D
                     + "  Annotative:  "
                     + (IsAnnotativeStyle(record) ? "Yes" : "No")
             );
-            yield return CadPrompt.ForPoint("Specify first corner");
+            yield return CadPrompt.ForPoint("Specify first corner").RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {

@@ -260,7 +260,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify base point");
+            yield return CadPrompt.ForPoint("Specify base point").RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -391,7 +391,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify base point");
+            yield return CadPrompt.ForPoint("Specify base point").RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -530,7 +530,10 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify first point of mirror line");
+            yield return CadPrompt
+                .ForPoint("Specify first point of mirror line")
+                .Refusing("Invalid 2D point.")
+                .RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -545,6 +548,8 @@ namespace OpenCAD2D
             {
                 yield return CadPrompt
                     .ForPoint("Specify second point of mirror line", first)
+                    .Refusing("Invalid 2D point.")
+                    .RefusingEmpty()
                     .Previewing(
                         CadPreview.MovingOne(
                             c,

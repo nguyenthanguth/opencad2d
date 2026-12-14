@@ -151,6 +151,13 @@ namespace OpenCAD2D
         /// it answers the prompt.
         /// </summary>
         public CadTableCellMove Move { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether the words of a table cell were taken out and the editor closed with Enter, Tab or a click away, so
+        /// that the cell is written empty; false where it was closed with Esc, which leaves the cell as it was. An empty answer
+        /// reads as Enter at the prompt, which cannot tell the two apart, so the window sets this before it answers.
+        /// </summary>
+        internal bool Cleared { get; set; }
     }
 
     /// <summary>Where the editor of a table cell goes after the words are written.</summary>

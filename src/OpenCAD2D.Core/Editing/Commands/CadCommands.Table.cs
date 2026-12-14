@@ -75,8 +75,31 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("TABLEDIT", TableEdit));
         }
 
+        /// <summary>
+        /// Whether the drawing cannot hold a table, a drawing of R12 having no dictionary for its table style, said at once instead
+        /// of after the columns, the rows and the point. AutoCAD 2021 opens such a drawing as a current one and makes the table;
+        /// a drawing here stays of its version, which has no place for one.
+        /// </summary>
+        private static bool TableRefused(CadCommandContext c)
+        {
+            string version = c.Database.Version;
+
+            if (version == null || string.CompareOrdinal(version, "AC1012") >= 0)
+            {
+                return false;
+            }
+
+            c.Write("A drawing of R12 holds no table.");
+            return true;
+        }
+
         private static IEnumerable<CadPrompt> Table(CadCommandContext c)
         {
+            if (TableRefused(c))
+            {
+                yield break;
+            }
+
             var request = new CadInsertTableRequest(c.Document)
             {
                 Columns = (int)c.Remembered("table.columns", 5),
@@ -242,6 +265,11 @@ namespace OpenCAD2D
         /// </summary>
         private static IEnumerable<CadPrompt> TableTyped(CadCommandContext c)
         {
+            if (TableRefused(c))
+            {
+                yield break;
+            }
+
             string style = CadTableStyleEditor.Current(c.Database);
             double width = c.Remembered("table.width", 63.5);
             int lines = (int)c.Remembered("table.lines", 1);
@@ -414,7 +442,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                CadPrompt pointPrompt = CadPrompt.ForPoint(pointMessage, null, pointKeywords);
+                CadPrompt pointPrompt = CadPrompt.ForPoint(pointMessage, null, pointKeywords).RefusingEmpty();
 
                 if (!windowPick)
                 {
@@ -933,10 +961,19 @@ namespace OpenCAD2D
                 edit.TableLive = new CadTableLive(c.Document, handle, row, column);
                 yield return CadPrompt.ForInPlaceEdit("Edit table cell " + CadTableEditor.CellName(row, column), edit);
 
-                if (c.Input.Kind == CadInputKind.Text)
+                // The words of a cell taken out, and the editor closed, empty the cell: only Esc leaves it as it was.
+                bool emptied = c.Input.IsNone && edit.Cleared && edit.Value.Length > 0;
+
+                if (c.Input.Kind == CadInputKind.Text || emptied)
                 {
                     c.OpenUndoStep();
-                    CadEditResult result = CadTableEditor.SetText(c.Document, handle, row, column, c.Input.Text);
+                    CadEditResult result = CadTableEditor.SetText(
+                        c.Document,
+                        handle,
+                        row,
+                        column,
+                        emptied ? string.Empty : c.Input.Text
+                    );
                     c.CloseUndoStep();
 
                     if (!result.Succeeded)

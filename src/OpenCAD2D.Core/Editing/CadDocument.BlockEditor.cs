@@ -212,8 +212,7 @@ namespace OpenCAD2D
             _indexes.Remove(editor.Space);
             _stale.Remove(editor.Space);
             Selection.Clear();
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Regen,
                     null,
@@ -575,8 +574,7 @@ namespace OpenCAD2D
                 "CadDocument: the Block Editor closed " + editor.Name + (saved ? ", saved." : ", not saved.")
             );
             BlockEditorChanged?.Invoke(this, EventArgs.Empty);
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Regen,
                     null,

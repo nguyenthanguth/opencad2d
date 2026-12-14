@@ -178,7 +178,7 @@ namespace OpenCAD2D
         /// <summary>Gets the owners registered with this document: the code that owns entities it wrote (a model drawing, for one) and says how each may be edited.</summary>
         public CadOwnerRegistry Owners => _owners;
 
-        /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save; the object events of the step (<see cref="ObjectAppended"/> and the others) are raised just before it.</summary>
+        /// <summary>Raised after the drawing changed: an edit applied, a step undone or redone, a regen, a save; the object events of the step (<see cref="ObjectAppended"/> and the others) are raised just before it. A handler that throws is written to the log and the command line, and the next handler is called.</summary>
         public event EventHandler<CadDocumentChangedEventArgs> Changed;
 
         /// <summary>
@@ -1644,8 +1644,7 @@ namespace OpenCAD2D
             RunSaveHandlers(SaveComplete, nameof(SaveComplete), handler =>
                 ((EventHandler<CadSaveEventArgs>)handler)(this, new CadSaveEventArgs(full))
             );
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Saved,
                     null,
@@ -1852,8 +1851,7 @@ namespace OpenCAD2D
             _stale.Clear();
             InvalidateHandles();
             _entityCount = null;
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Regen,
                     null,
@@ -1919,10 +1917,7 @@ namespace OpenCAD2D
                 touched = new[] { space };
             }
 
-            Changed?.Invoke(
-                this,
-                new CadDocumentChangedEventArgs(CadChangeKind.Regen, null, new[] { handle }, touched, false)
-            );
+            RaiseChanged(new CadDocumentChangedEventArgs(CadChangeKind.Regen, null, new[] { handle }, touched, false));
         }
 
         /// <summary>The name of an entity's kind for a message: LINE, CIRCLE.</summary>
@@ -3390,8 +3385,7 @@ namespace OpenCAD2D
             var spaces = AllSpaces.FindAll(touched.Contains);
             List<CadObjectItem> items = ObjectItemsOf(kind, records, tables);
             RaiseObjectEvents(kind, items);
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(kind, name, new List<string>(handles), spaces, tables, records)
                 {
                     ObjectItems = items,

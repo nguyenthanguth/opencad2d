@@ -221,6 +221,8 @@ namespace OpenCAD2D
             }
             catch (Refusal) { }
             catch (InvalidOperationException) { }
+            // The window's dispatcher refuses work once it has shut down, as the app ends, with a TaskCanceledException.
+            catch (OperationCanceledException) { }
         }
     }
 }

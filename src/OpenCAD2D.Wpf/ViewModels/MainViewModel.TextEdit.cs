@@ -165,6 +165,8 @@ namespace OpenCAD2D.Wpf
 
             if (string.IsNullOrEmpty(words))
             {
+                // The words of a table cell taken out empty the cell; Esc (CancelInPlace) leaves it as it was.
+                session.Prompt.InPlace.Cleared = session.Prompt.InPlace.IsTableCell;
                 session.Enter();
             }
             else

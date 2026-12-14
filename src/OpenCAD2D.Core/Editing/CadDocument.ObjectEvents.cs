@@ -362,9 +362,39 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Calls each handler of an object event in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
+        /// <summary>
+        /// Raises <see cref="Changed"/> one handler at a time, in the order they were added: one that throws is written to the log and
+        /// to the command line (<c>; error in event handler: message</c>) and the next is called, so a plugin's fault does not leave the
+        /// edit, or the roll-back of a command that failed, half done. The handlers of the app itself (those declared in the assemblies the
+        /// app has registered with <see cref="CadHandlerOwner"/>, never by name) are called as they were, their exception reaching the caller, and an out of
+        /// memory is never caught, so that the crash log and its autosave see it.
+        /// </summary>
+        /// <param name="arguments">What changed.</param>
+        private void RaiseChanged(CadDocumentChangedEventArgs arguments)
+        {
+            EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Delegate handler in handlers.GetInvocationList())
+            {
+                if (CadHandlerOwner.IsOwn(handler))
+                {
+                    ((EventHandler<CadDocumentChangedEventArgs>)handler)(this, arguments);
+                }
+                else
+                {
+                    RunObjectHandlers(new[] { handler }, nameof(Changed), arguments);
+                }
+            }
+        }
+
+        /// <summary>Calls each handler of an object event, or of <see cref="Changed"/>, in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
         private void RunObjectHandlers<T>(Delegate[] handlers, string name, T arguments)
-            where T : CadObjectEventArgs
+            where T : EventArgs
         {
             foreach (Delegate handler in handlers)
             {
@@ -372,7 +402,7 @@ namespace OpenCAD2D
                 {
                     ((EventHandler<T>)handler)(this, arguments);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("CadDocument: a handler of " + name + " threw.", exception);
                     ObjectHandlerErrorWriter?.Invoke("; error in event handler: " + exception.Message);
@@ -400,8 +430,7 @@ namespace OpenCAD2D
                 dropped != null && dropped.Any(r => r.Kind == CadEditRecordKind.TableChanged)
             );
             RaiseObjectEvents(CadChangeKind.Rollback, items);
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Rollback,
                     name,
