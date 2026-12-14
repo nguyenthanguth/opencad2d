@@ -363,6 +363,13 @@ command is typed; the console does not clear it between lines as long as the lin
 - Commands for one object that take it when exactly one object is selected, and say nothing: PEDIT (a line too, which it offers to
   turn into a polyline; two objects selected and it asks `Select polyline or [Multiple]:`), SPLINEDIT (the one spline among a mixed
   selection), HATCHEDIT, TEXTEDIT.
+- In Quick mode TRIM and EXTEND take a click on empty space at `Select object to trim or shift-select to extend or [...]:` as
+  the first point of a fence (`Specify next fence point or [Undo]:`, then Enter trims or extends what the fence crossed, one
+  object after another, and the prompt comes back), and a press and drag on empty space as a freehand path that does the
+  same when the button is let go, as AutoCAD 2021 does; the path is drawn dashed green while it is dragged. Across a pair of
+  walls 10 apart, a fence or a path crossing a line that runs over both takes out the 10 between them, for each line it
+  crosses, in one undo step. A press on an object is still a pick of it, and in Standard mode a click on empty space says
+  `Nothing selected.` as before.
 - TRIM and EXTEND take it as the cutting or boundary edges (`Select cutting edges ...`, `2 found`) in Standard mode
   (TRIMEXTENDMODE 0); in Quick mode they ask as before and report `Edge=None` in their `Current settings:` line even
   when `EDGEMODE` is 1, matching AutoCAD 2021. Both commands accept a `REGION` as a cutting or boundary edge (without
@@ -480,6 +487,8 @@ Pass 1`, `Pass 1 100     objects audited` (the count of objects rounded up to a 
 error found, `Total errors found 1 fixed 0` and `Erased 0 objects` (reporting the actual count of entities erased during `AUDIT Yes`, such as entities with non-finite coordinates). DIMLINEAR's `Specify dimension line location or` and the options
 `[Mtext/Text/Angle/Horizontal/Vertical/Rotated]:`, PLINE's arc segment prompt and -DIMSTYLE's option prompt are written on two
 lines in the history, as AutoCAD writes them; the command line shows each on one line.
+
+A block that inserts itself, directly or through other blocks, is told under `Auditing Blocks`, before ` 2       Blocks audited`, as AutoCAD 2021's console tells it (measured in accoreconsole): `Blocks are self referencing`, then a line `Block "A" references block "B"` for each step of the path walked, and with `Yes` `The reference to block "B" from block "A" will be deleted` (the block the closing INSERT stands in first, then the block it places). Each block of the table is walked along its INSERTs in order. Answering No, a walk stops at the first loop it meets, so each block that reaches a loop gives one error: `A` and `B` inserting each other give 2 (`A, B, A` and `B, A, B`), and `D` inserting `A`, which inserts itself, gives 2 (`A, A` and `D, A, A`). Answering Yes, the INSERT that closes a loop is replaced by a text `Circular block ref "A"` 2.5 high at the origin (its handle, layer, colour, linetype, lineweight and extended data kept, as AutoCAD 2021 leaves them (measured); its attributes and a MINSERT's array go) and the walk goes on, so the same two blocks give `Total errors found 1 fixed 1` and `D` none. An anonymous block is named without its number (`*U` for `*U12`). The replacement is one undo step, `AUDIT`. AutoCAD 2021's console RECOVER leaves the loops as they are, in a DXF and in a DWG (measured in accoreconsole), and prints nothing of them; the presenter's RECOVER is on purpose an open followed by AUDIT Yes, so it fixes them and tells them as AUDIT does. The Remote `audit` request and the MCP `audit` tool count it as `SelfReferencingBlock`.
 
 **Multilines (R2.1).**
 
@@ -1265,6 +1274,12 @@ as in a script, AutoLISP's `command` or a program, PAN asks these two points as 
 the text written last), height and rotation prompts as TEXT, and ends immediately after one `Enter text:` line (an empty line
 makes no text and clears the continue-below state so the next `-TEXT` Enter refuses with `Point or option keyword required.`,
 whereas an intervening command such as `LINE` keeps it), matching AutoCAD 2021.
+
+While TEXT (and DTEXT) waits at `Enter text:`, a click on the drawing ends the line being typed and starts the next one at the
+point clicked, as AutoCAD 2021 does: the words typed so far make their line, and the next line keeps the justification,
+height and rotation. A click with nothing typed makes no line and only moves where the next one starts: with a height of 2.5,
+"First" typed at (0, 0) and a click at (40, 30) then "Second" give two texts, at (0, 0) and (40, 30). -TEXT, and TEXT run by
+a script or AutoLISP, take no click there (`Point is not valid here.`).
 
 -MTEXT (`-T`) asks the corners and the options of MTEXT (`Specify opposite corner or
 [Height/Justify/Line spacing/Rotation/Style/Width/Columns]:`, re-prompting on non-positive height/column settings, negative width, out-of-range `0.25x`–`4x` line spacing and nonexistent styles) and then, where MTEXT opens its editor, `MText:` a line at a time

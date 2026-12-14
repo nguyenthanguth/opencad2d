@@ -49,8 +49,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] cmd9 (int57; GH ghm8 UneraseObjects 4f7b8068) OOPS handles (BUG-13), PURGE (BUG-22).
     - [x] xrl1 (int56) -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
     - [ ] xrl2 (parked from xrl1): reload removes the xref-dependent layers the new file no longer has (AutoCAD removed nb|ROOFB; we keep it, also top-level); reload of a parent echoes Reload Xref "nb"/"nb" loaded for nested files; LAYOFF fallback three levels deep with layer 0 should take the inherited layer (carrier from LayerInBlock); host block records of nested xrefs (nb 70=36, nested overlay *U1); text in an xref is picked only near its insertion point (needs real text boxes).
-    - [ ] ole1 OleMetafileSizeTests.ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach failed in F3INT55A and F3INT56A (12-20 more pool threads busy, other work settling) though it sits in the speed collection; green alone 3x. Make it robust (measure the pool rise of its own work only, or wait for the pool to settle first).
-    - [ ] cmd10 usability (USE-01 + U-01 done in int57 as cmd10a; USE-02 + U-02 reviewed as cmd10b, int58; BUG-07 open): USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
+    - [ ] olet1 (reviewed MERGE, fix3/olet1 b8a0fafd8, next int) OleMetafileSizeTests.ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach failed in F3INT55A and F3INT56A (12-20 more pool threads busy, other work settling) though it sits in the speed collection; green alone 3x. Make it robust (measure the pool rise of its own work only, or wait for the pool to settle first).
+    - [ ] cmd10 usability (USE-01 + U-01 done in int57 as cmd10a; USE-02 + U-02 done in int58 as cmd10b; only BUG-07 TRIM of hatches open): USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
           freehand/fence, U-02, BUG-07 TRIM of hatches.
     - [x] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
           style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).
@@ -58,7 +58,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] crs1 save/switch/close robustness: E4-02, E4-06, E4-14 (save half), E4-10, E4-07 (int53).
     - [x] crs2 (crs23, int54) Esc interrupts AutoLISP (E4-01 High: (while T 1) freezes the app).
     - [x] crs3 (crs23, int54) block cycles hang opening/drawing (E4-15 High).
-    - [ ] ghm7 GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
+    - [x] ghm7 (int58, GH a7d4ee7f) GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
     - [x] crs4 (int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
     - [ ] crs5 Remote/tool-run/OLE state: E4-37, E4-09 (OLE write-back during save), E4-12; from crs1 review: a run's activate/open/new/commit during a close question, the publish question at app exit outside Closing.
     - [ ] crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.

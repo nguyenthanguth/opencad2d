@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
+using OpenCAD2D.Lisp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -14,9 +15,21 @@ namespace OpenCAD2D.UnitTest
     /// in, the realignment of a justified text, the undo steps of typed forms, and the colour and linetype groups of
     /// <c>entmake</c> and <c>entmod</c>. A row is marked <c>AutoCAD 2021 (feed)</c> where the full AutoCAD gave it.
     /// </summary>
+    // vl-propagate (LispMisc68Tests and others) writes into every interpreter of the application, so these run with the other
+    // LispSerial classes and start from a fresh application: a propagated acRed 77 once met this class's (setq acRed 99) on CI.
+    [Collection("LispSerial")]
     public sealed class LispAcceptanceFixTests : IDisposable
     {
-        public void Dispose() => WaitingRoutines.EndAll();
+        public LispAcceptanceFixTests()
+        {
+            LispApplication.Reset();
+        }
+
+        public void Dispose()
+        {
+            WaitingRoutines.EndAll();
+            LispApplication.Reset();
+        }
 
         private static CadCommandSession Loaded(CadDocument document = null)
         {
