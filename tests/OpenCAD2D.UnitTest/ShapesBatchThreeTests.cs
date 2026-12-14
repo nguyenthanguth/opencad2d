@@ -151,9 +151,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Specify internal point or [Advanced options]:", session.PromptText);
 
             Run(session, P(10, 10));
-            Assert.Contains("BOUNDARY created 2 polylines", session.History);
+            Assert.Empty(All<DxfPolyline>(document.ModelSpace));
             Assert.Equal("Specify internal point or [Advanced options]:", session.PromptText);
             Run(session, Enter);
+            Assert.Contains("BOUNDARY created 2 polylines", session.History);
             Assert.False(session.IsRunning);
             Assert.Equal(2, All<DxfPolyline>(document.ModelSpace).Count);
         }

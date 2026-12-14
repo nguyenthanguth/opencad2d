@@ -118,8 +118,8 @@ namespace OpenCAD2D.UnitTest
 
             CadToolPalette iso = set.Palettes.Single(p => p.Name == "ISO Hatches");
             Assert.Equal(14, iso.Tools.Count);
-            Assert.Equal("ISO02W100", iso.Tools[0].Name);
-            Assert.Equal("ISO15W100", iso.Tools[13].Name);
+            Assert.Equal("ACAD_ISO02W100", iso.Tools[0].Name);
+            Assert.Equal("ACAD_ISO15W100", iso.Tools[13].Name);
             Assert.Contains(set.Palettes.Single(p => p.Name == "Hatches").Tools, t =>
                 t.Kind == CadToolKind.Hatch && t.HatchType == CadHatchType.Solid
             );

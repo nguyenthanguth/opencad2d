@@ -13,8 +13,9 @@ namespace OpenCAD2D
     internal static partial class CadCommands
     {
         /// <summary>
-        /// -BOUNDARY: "Specify internal point or [Advanced options]:", each point's area made as BOUNDARY makes it, until
-        /// Enter; Advanced options asks "Enter an option [Island detection/Object type]:" until Enter. The settings are the
+        /// -BOUNDARY: "Specify internal point or [Advanced options]:", each point's area collected until Enter, which makes
+        /// them all with one "BOUNDARY created 2 polylines" (Esc makes none; a point in an area already picked says so and
+        /// adds nothing); Advanced options asks "Enter an option [Island detection/Object type]:" until Enter. The settings are the
         /// session's, shared with BOUNDARY: island detection on and polylines as AutoCAD starts. The area is found among
         /// everything visible, as AutoCAD's default Boundary set: the objects that have any part in the view, each taken whole,
         /// or all those of the space where no view is shown; a set of objects selected anew is not built.
@@ -27,7 +28,8 @@ namespace OpenCAD2D
         /// loop instead, "BOUNDARY created 2 regions", the island of a loop a region of its own and not a hole (as AutoCAD's
         /// BOUNDARY gives them); a whole ellipse is a region, and the sentence below refuses a spline. An area with an ellipse or a
         /// spline in it, as one of the loops it is made of or an island, makes no polyline: "Spline or ellipse detected. Cannot
-        /// create boundary.", as AutoCAD refuses it; HATCH takes such an area.
+        /// create boundary.", as AutoCAD refuses it; HATCH takes such an area. The command line's -BOUNDARY (<paramref name="typed"/>)
+        /// holds the areas until Enter; BOUNDARY with its dialog makes each at its point.
         /// </summary>
         private static IEnumerable<CadPrompt> BoundaryPoints(
             CadCommandContext c,
@@ -36,6 +38,12 @@ namespace OpenCAD2D
         )
         {
             var run = new HatchRun { Candidates = candidates?.ToList() };
+
+            // -BOUNDARY keeps what each point found until Enter, as AutoCAD does: the areas picked (so one is not taken twice),
+            // the loops of those to be polylines and the curves of those to be regions. Esc makes nothing.
+            var picked = new List<IReadOnlyList<CadBoundaryLoop>>();
+            var pendingLoops = new List<CadBoundaryLoop>();
+            var pendingRegions = new List<KeyValuePair<List<DxfCurve>, List<List<DxfCurve>>>>();
 
             while (true)
             {
@@ -55,7 +63,7 @@ namespace OpenCAD2D
 
                 if (!c.Input.IsPoint)
                 {
-                    yield break;
+                    break;
                 }
 
                 if (typed)
@@ -84,6 +92,12 @@ namespace OpenCAD2D
                 if (found == null)
                 {
                     c.Write("Valid hatch boundary not found.");
+                    continue;
+                }
+
+                if (typed && Specified(picked, found[0], c.Session.Tolerance))
+                {
+                    c.Write("This area has already been specified.");
                     continue;
                 }
 
@@ -140,6 +154,13 @@ namespace OpenCAD2D
                         continue;
                     }
 
+                    if (typed)
+                    {
+                        picked.Add(loops);
+                        pendingRegions.AddRange(regionCurves);
+                        continue;
+                    }
+
                     int made = MakeRegions(c, regionCurves);
                     c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
                     continue;
@@ -159,20 +180,43 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                CadEditResult result = c.Apply(null, s =>
+                if (typed)
                 {
-                    foreach (CadBoundaryLoop loop in loops)
-                    {
-                        s.Append(c.Space, OfPlineType(c, Current(c, LoopPolyline(loop))));
-                    }
-                });
+                    picked.Add(loops);
+                    pendingLoops.AddRange(loops);
+                    continue;
+                }
 
-                c.Write(
-                    result.Succeeded
-                        ? "BOUNDARY created " + Count(loops.Count, "polyline", "polylines")
-                        : result.Message
-                );
+                MakeBoundaryPolylines(c, loops);
             }
+
+            // Enter: the regions and the polylines of every area picked, each kind as one undo step.
+            if (pendingRegions.Count > 0)
+            {
+                int made = MakeRegions(c, pendingRegions);
+                c.Write(made > 0 ? "BOUNDARY created " + Count(made, "region", "regions") : "No region was made.");
+            }
+
+            if (pendingLoops.Count > 0)
+            {
+                MakeBoundaryPolylines(c, pendingLoops);
+            }
+        }
+
+        /// <summary>Makes a closed polyline of each loop on the current layer, of the kind PLINETYPE asks, as one undo step, and says how many.</summary>
+        private static void MakeBoundaryPolylines(CadCommandContext c, IReadOnlyList<CadBoundaryLoop> loops)
+        {
+            CadEditResult result = c.Apply(null, s =>
+            {
+                foreach (CadBoundaryLoop loop in loops)
+                {
+                    s.Append(c.Space, OfPlineType(c, Current(c, LoopPolyline(loop))));
+                }
+            });
+
+            c.Write(
+                result.Succeeded ? "BOUNDARY created " + Count(loops.Count, "polyline", "polylines") : result.Message
+            );
         }
 
         /// <summary>

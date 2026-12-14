@@ -950,8 +950,10 @@ twice. It goes on with `Specify third point:`, the third and fourth corners of t
 next (after a triangle, the third corner twice), until Enter; the whole command is one undo step. A strip of (0, 0), (10, 0),
 (0, 10), (10, 10), (0, 20), (10, 20) is two solids, the second from (0, 10) and (10, 10).
 
--BOUNDARY asks `Specify internal point or [Advanced options]:` and makes the area round each point and its islands as closed
-polylines, `BOUNDARY created 2 polylines`. Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
+-BOUNDARY asks `Specify internal point or [Advanced options]:` and keeps the area round each point until Enter, which makes
+them all with its islands as closed polylines, one `BOUNDARY created 2 polylines`; Esc makes none, and a point in an area already
+picked says `This area has already been specified.` and adds nothing (AutoCAD's console stops -BOUNDARY with no word, so this follows
+its documented behaviour; BOUNDARY with its dialog still makes each area at its point). Advanced options asks `Enter an option [Boundary set/Island detection/Object type]:` until
 Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:` (as `-HATCH` does), Island detection reads and writes `HPISLANDDETECTIONMODE` (refusing invalid input with `Yes or No, please.`; off makes the outer loop alone), Object type reads and writes `HPBOUND` (`1` Polyline, `0` Region), and BOUNDARY takes the same settings for the rest of the session.
 BOUNDARY (`BO`) shows the window's Boundary Creation dialog first, as AutoCAD 2021's: Pick Points, Island detection, Boundary
 retention (Retain boundaries, always on, and the object type, Polyline or Region) and the boundary set: Current viewport,
@@ -1154,14 +1156,16 @@ document's hatch settings, as AutoCAD keeps HPCOLOR, HPBACKGROUNDCOLOR, HPLAYER 
 annotative hatch [Yes/No] <N>:` (`<Y>` once chosen, kept in the document's hatch settings); each hatch made after Yes is
 annotative at the annotation scale of its space (CANNOSCALE in model space, 1:1 in a layout), as AutoCAD 2021 makes one: its
 pattern lines multiplied by 1 over the scale and a context of that scale under its extension dictionary (see "Annotative objects"
-below).
+below). The settings are read as they are when a point or Enter comes: a transparent `'HPSCALE 3` (or `'HPNAME`, `'HPANG`) typed while the prompt waits is the scale of the hatch made, as in AutoCAD 2021 (measured).
 
 Advanced asks `Enter an option [Boundary set/Retain boundary/Island detection/Style/Associativity/Gap tolerance/separate
 Hatches]:` until Enter: Boundary set asks `Specify candidate set for boundary [New/Everything] <Everything>:`, New taking
 `Select objects:` and then finding an area among those objects alone; a point where they close none says `Valid hatch
 boundary not found.` and the search goes on among every object, as AutoCAD 2021's console does (with the set of one square, a point
-in another hatches that square all the same), Everything all the objects of the space again; Retain boundary keeps polylines of the loops as well
-(those of an ellipse or spline have no corners and are left out), Style is `[Ignore/Outer/Normal]`, Gap tolerance asks `Specify
+in another hatches that square all the same), Everything all the objects of the space again; Retain boundary keeps a boundary of each loop as well, as
+`HPBOUND` and `PLINETYPE` ask, as AutoCAD 2021 makes them (measured): a region for each loop at `HPBOUND` 0 (`1 loop extracted.`
+and `1 Region created.` for each), else a closed polyline, a 2D POLYLINE at `PLINETYPE` 0 and a LWPOLYLINE at 1 and 2 (an ellipse or
+a spline has no corners and keeps a region where the drawing can hold one), Style is `[Ignore/Outer/Normal]`, Gap tolerance asks `Specify
 a boundary gap tolerance value <0>:` from 0 to 5000 (`Value must be between 0 and 5000.` outside), says `HPGAPTOL set to 3` and
 closes loose ends as AutoCAD 2021 does, by how far they have to go on: a loose end is taken on along its own way (a line along its
 direction, an arc along its own circle, not its tangent: the arc of radius 50 ending at (96.9846, 67.1010) above a line at y 64 closes at

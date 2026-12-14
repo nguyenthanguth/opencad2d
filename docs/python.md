@@ -558,7 +558,7 @@ dim.net.DimensionStyleName, dim.net.Measurement   # ('PLAN', 200.0)
 ```
 
 `add_hatch(boundary, pattern, scale, angle)` hatches an area with a pattern of the built-in set (`OpenCAD2D.pat`: ANSI31 to ANSI38,
-BRICK, EARTH, HONEY, STEEL, ISO02W100 to ISO15W100, AR-CONC and the rest, or `"SOLID"`) at a scale and an angle in radians. The
+BRICK, EARTH, HONEY, STEEL, ACAD_ISO02W100 to ACAD_ISO15W100 (the bare ISO02W100 to ISO15W100 are read too), AR-CONC and the rest, or `"SOLID"`) at a scale and an angle in radians. The
 boundary is the corners of a closed outline, or a closed polyline or a circle (an `Entity` just added will do), or a list of them
 whose first is the outer boundary and the rest islands. The hatch holds the loops as they are; it does not follow the objects after
 that:

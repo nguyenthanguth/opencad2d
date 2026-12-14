@@ -126,7 +126,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             Run(session, "LINE", P(0, 0), P(100, 0), P(100, 100), P(0, 100), "C");
-            Run(session, "PLINETYPE", plineType.ToString(), "-BOUNDARY", P(50, 50));
+            Run(session, "PLINETYPE", plineType.ToString(), "-BOUNDARY", P(50, 50), Enter);
 
             Assert.Contains("BOUNDARY created 1 polyline", session.History);
 
