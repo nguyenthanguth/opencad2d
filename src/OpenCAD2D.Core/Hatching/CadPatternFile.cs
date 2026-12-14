@@ -232,20 +232,20 @@ namespace OpenCAD2D
             // ISO 128-20 for a pen of 1.0 mm, lines 5 apart: a dash 12, a long dash 24, a short dash 6, a gap 3, a space 18, a dot
             // nought. A line takes six dashes at most, so a type of more (06, 13, 14, 15) is two lines on the same line: its
             // dashes, then its dots from where they start.
-            "*ISO02W100,ISO 02 dashed, pen 1.0 mm\n0, 0,0, 0,5, 12,-3\n"
-            + "*ISO03W100,ISO 03 dashed spaced, pen 1.0 mm\n0, 0,0, 0,5, 12,-18\n"
-            + "*ISO04W100,ISO 04 long dash dot, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0,-3\n"
-            + "*ISO05W100,ISO 05 long dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0,-3,0,-3\n"
-            + "*ISO06W100,ISO 06 long dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-12\n0, 27,0, 0,5, 0,-3,0,-3,0,-30\n"
-            + "*ISO07W100,ISO 07 dotted, pen 1.0 mm\n0, 0,0, 0,5, 0,-3\n"
-            + "*ISO08W100,ISO 08 long dash short dash, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,6,-3\n"
-            + "*ISO09W100,ISO 09 long dash two short dashes, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,6,-3,6,-3\n"
-            + "*ISO10W100,ISO 10 dash dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0,-3\n"
-            + "*ISO11W100,ISO 11 two dashes dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-3,0,-3\n"
-            + "*ISO12W100,ISO 12 dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0,-3,0,-3\n"
-            + "*ISO13W100,ISO 13 two dashes two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-9\n0, 30,0, 0,5, 0,-3,0,-33\n"
-            + "*ISO14W100,ISO 14 dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-12\n0, 15,0, 0,5, 0,-3,0,-3,0,-18\n"
-            + "*ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-12\n0, 30,0, 0,5, 0,-3,0,-3,0,-33\n"
+            "*ACAD_ISO02W100,ISO 02 dashed, pen 1.0 mm\n0, 0,0, 0,5, 12,-3\n"
+            + "*ACAD_ISO03W100,ISO 03 dashed spaced, pen 1.0 mm\n0, 0,0, 0,5, 12,-18\n"
+            + "*ACAD_ISO04W100,ISO 04 long dash dot, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0,-3\n"
+            + "*ACAD_ISO05W100,ISO 05 long dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0,-3,0,-3\n"
+            + "*ACAD_ISO06W100,ISO 06 long dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-12\n0, 27,0, 0,5, 0,-3,0,-3,0,-30\n"
+            + "*ACAD_ISO07W100,ISO 07 dotted, pen 1.0 mm\n0, 0,0, 0,5, 0,-3\n"
+            + "*ACAD_ISO08W100,ISO 08 long dash short dash, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,6,-3\n"
+            + "*ACAD_ISO09W100,ISO 09 long dash two short dashes, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,6,-3,6,-3\n"
+            + "*ACAD_ISO10W100,ISO 10 dash dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0,-3\n"
+            + "*ACAD_ISO11W100,ISO 11 two dashes dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-3,0,-3\n"
+            + "*ACAD_ISO12W100,ISO 12 dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0,-3,0,-3\n"
+            + "*ACAD_ISO13W100,ISO 13 two dashes two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-9\n0, 30,0, 0,5, 0,-3,0,-33\n"
+            + "*ACAD_ISO14W100,ISO 14 dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-12\n0, 15,0, 0,5, 0,-3,0,-3,0,-18\n"
+            + "*ACAD_ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-12\n0, 30,0, 0,5, 0,-3,0,-3,0,-33\n"
             +
             // The architectural ones, at their real size in millimetres. These are our own drawings under AutoCAD's names: they
             // look like what the name says and do not match AutoCAD's patterns line for line. AR-BRSTD: bricks 200 by 100 in
@@ -285,7 +285,7 @@ namespace OpenCAD2D
 
             foreach (CadHatchPattern pattern in Mine.Value)
             {
-                if (pattern.Name.StartsWith("ISO", StringComparison.OrdinalIgnoreCase))
+                if (pattern.Name.StartsWith("ACAD_ISO", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -344,7 +344,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets the presenter's own 48 patterns, in millimetres: ANSI31, ANSI32, ANSI33, ANSI34, ANSI37, ANGLE, BRICK, CROSS, DASH,
         /// DOTS, EARTH, HONEY, LINE, NET, SQUARE, STEEL and ZIGZAG; ANSI35, ANSI36, ANSI38, GRASS, GRATE, HEX, INSUL, NET3 and
-        /// TRIANG; ISO02W100 to ISO15W100; and AR-B816, AR-BRSTD, AR-CONC, AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND,
+        /// TRIANG; ACAD_ISO02W100 to ACAD_ISO15W100; and AR-B816, AR-BRSTD, AR-CONC, AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND,
         /// drawn at their real size (AR-BRSTD a brick 200 by 100 with joints of 10). SOLID is a fill, not a pattern of lines.
         /// </summary>
         public static IReadOnlyList<CadHatchPattern> BuiltIn => Mine.Value;
@@ -430,17 +430,28 @@ namespace OpenCAD2D
         public static IReadOnlyList<CadHatchPattern> Read(string path) =>
             Parse(CadLinetypeFile.ReadText(path ?? throw new ArgumentNullException(nameof(path))));
 
-        /// <summary>A pattern of the presenter's own set by name, letters of either case the same; null where it has none.</summary>
+        /// <summary>
+        /// A pattern of the presenter's own set by name, letters of either case the same; null where it has none. The ISO ones
+        /// are AutoCAD's ACAD_ISO02W100 to ACAD_ISO15W100; the bare ISO02W100 to ISO15W100 the presenter named them before are
+        /// still found, so a drawing or a setting written then keeps its pattern.
+        /// </summary>
         /// <param name="name">The name.</param>
         /// <returns>The pattern, or null.</returns>
         public static CadHatchPattern FindBuiltIn(string name)
         {
+            string wanted = name?.Trim();
+
             foreach (CadHatchPattern pattern in BuiltIn)
             {
-                if (string.Equals(pattern.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(pattern.Name, wanted, StringComparison.OrdinalIgnoreCase))
                 {
                     return pattern;
                 }
+            }
+
+            if (wanted != null && wanted.StartsWith("ISO", StringComparison.OrdinalIgnoreCase))
+            {
+                return FindBuiltIn("ACAD_" + wanted);
             }
 
             return null;

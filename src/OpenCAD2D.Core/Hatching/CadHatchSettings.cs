@@ -552,7 +552,7 @@ namespace OpenCAD2D
 
             hatch.SetHatchPattern(
                 custom ? DxfHatchPatternType.CustomDefined : DxfHatchPatternType.PreDefined,
-                name.ToUpperInvariant()
+                (custom || pattern == null ? name : pattern.Name).ToUpperInvariant()
             );
             hatch.PatternAngle = Angle * Math.PI / 180.0;
             hatch.PatternScale = Scale;

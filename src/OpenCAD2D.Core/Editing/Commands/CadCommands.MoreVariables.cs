@@ -1348,7 +1348,7 @@ namespace OpenCAD2D
             )
             {
                 type = CadHatchType.Pattern;
-                patternName = upper;
+                patternName = CadPatternFile.FindBuiltIn(upper)?.Name.ToUpperInvariant() ?? upper;
                 return true;
             }
 

@@ -874,7 +874,7 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument document = Squares(0, 0, 100);
             document.Database.ModelSpace.AppendEntity(Ellipse(500, 500, 20));
-            CadCommandSession session = Start(document, "-BOUNDARY", P(10, 10));
+            CadCommandSession session = Start(document, "-BOUNDARY", P(10, 10), Enter);
 
             Assert.Contains("BOUNDARY created 1 polyline", session.History);
             Assert.Single(All<DxfPolyline>(document.ModelSpace));

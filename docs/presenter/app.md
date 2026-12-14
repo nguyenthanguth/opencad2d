@@ -1179,8 +1179,8 @@ and patterns: **Draw** (Line, Polyline, Circle, Arc, Rectangle, Ellipse, Spline,
 Scale, Mirror, Offset, Trim, Extend, Fillet, Chamfer, Stretch, Explode, Erase), **Annotation** (Single-line and Multiline Text,
 Table, the dimensions Linear, Aligned, Angular, Radius, Diameter, Baseline and Continue, and Multileader), **Hatches** (ANSI31
 to ANSI38, a solid fill, a linear gradient and ten materials), **Architectural Hatches** (AR-B816, AR-BRSTD, AR-CONC,
-AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND, at their size in millimetres) and **ISO Hatches** (ISO02W100 to
-ISO15W100). No file, picture or icon of AutoCAD's is used, and its `.atc` files are not read.
+AR-HBONE, AR-PARQ1, AR-RROOF, AR-RSHKE and AR-SAND, at their size in millimetres) and **ISO Hatches** (ACAD_ISO02W100 to
+ACAD_ISO15W100). No file, picture or icon of AutoCAD's is used, and its `.atc` files are not read.
 
 **The file.** The palettes are kept in `ToolPalettes.json` beside the settings (`%AppData%\OpenCAD2D\`, the folder
 of `MainViewModel.SettingsPath`), written after every change: UTF-8 JSON, two spaces of indent, LF. A file that is missing or does

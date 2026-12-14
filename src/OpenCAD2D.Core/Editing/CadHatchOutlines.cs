@@ -227,6 +227,11 @@ namespace OpenCAD2D
                 );
             }
 
+            if (found != null)
+            {
+                name = found.Name.ToUpperInvariant();
+            }
+
             var made = new DxfHatch();
             made.SetHatchPattern(DxfHatchPatternType.PreDefined, name);
 
