@@ -336,6 +336,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void PreviewFilter_StartsAt3AsAutoCad2021Does_AndTakes0To63()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Start(document);
+
+            Run(session, "PREVIEWFILTER");
+            Assert.Equal("Enter new value for PREVIEWFILTER <3>:", session.PromptText);
+            Run(session, Esc);
+            Run(session, "PREVIEWFILTER", "64");
+            Assert.Equal("Requires an integer between 0 and 63.", session.History.Last());
+            Run(session, "PREVIEWFILTER", "-1");
+            Assert.Equal("Requires an integer between 0 and 63.", session.History.Last());
+            Run(session, "PREVIEWFILTER", "63");
+
+            Assert.Equal(63.0, session.Remembered["previewfilter"]);
+        }
+
+        [Fact]
         public void HatchVariables_AreTheSettingsOfTheNextHatch_AndAHatchIsMadeWithThem()
         {
             var database = new DxfDatabase("AC1027");

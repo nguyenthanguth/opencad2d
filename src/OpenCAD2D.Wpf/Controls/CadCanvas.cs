@@ -412,6 +412,7 @@ namespace OpenCAD2D.Wpf
         private int _gripSize = 5;
         private int _gripMultifunctional = 3;
         private int _selectionPreview = 3;
+        private int _previewFilter = 3;
 
         // The hover menu of the grip under the cursor: its items, the grip it is of, its box and the box the cursor may move in
         // without closing it (the menu and the grip), the row under the cursor, and the wait before it opens.
@@ -969,6 +970,28 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets or sets which alignment paths are drawn, as TRACKPATH: 1 an object snap tracking path only between the point acquired and the cursor, 2 no polar tracking path; 0, the default, the full-length object snap tracking paths and the polar one.</summary>
         public int TrackPath { get; set; }
+
+        /// <summary>
+        /// Gets or sets which objects selection preview and the highlight under the cursor leave out, 0 to 63, as AutoCAD 2021's
+        /// PREVIEWFILTER: 1 objects on locked layers, 2 objects in external references (a reference to one), 4 tables, 8 multiline
+        /// text, 16 hatches, 32 objects in groups. 3 by default.
+        /// </summary>
+        public int PreviewFilter
+        {
+            get => _previewFilter;
+            set
+            {
+                int clamped = Math.Min(63, Math.Max(0, value));
+
+                if (clamped == _previewFilter)
+                {
+                    return;
+                }
+
+                _previewFilter = clamped;
+                ClearPreview();
+            }
+        }
 
         /// <summary>
         /// Gets or sets when selection preview highlights objects under the cursor or inside a selection box, 0 to 3: 3 by
@@ -5347,7 +5370,7 @@ namespace OpenCAD2D.Wpf
                 Func<DxfEntity, bool> filter =
                     session != null && session.IsRunning ? session.Prompt?.EntityFilter : null;
 
-                if (CanPreviewEntity(document, filter, found[0]))
+                if (CanPreviewEntity(document, filter, found[0], _previewFilter, grouped: null))
                 {
                     hovered = found[0];
                 }
@@ -5484,7 +5507,9 @@ namespace OpenCAD2D.Wpf
             CadDocument document,
             Func<DxfEntity, bool> filter,
             string handle,
-            HashSet<string> lockedLayers = null
+            int excluded,
+            HashSet<string> lockedLayers = null,
+            HashSet<string> grouped = null
         )
         {
             DxfEntity entity = document.FindEntity(handle);
@@ -5494,17 +5519,84 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
-            bool isLocked =
-                lockedLayers != null
-                    ? (lockedLayers.Count > 0 && entity.Layer != null && lockedLayers.Contains(entity.Layer))
-                    : CadLayerEditor.IsLocked(document.Database, entity.Layer);
+            if ((excluded & 1) != 0)
+            {
+                bool isLocked =
+                    lockedLayers != null
+                        ? (lockedLayers.Count > 0 && entity.Layer != null && lockedLayers.Contains(entity.Layer))
+                        : CadLayerEditor.IsLocked(document.Database, entity.Layer);
 
-            if (isLocked)
+                if (isLocked)
+                {
+                    return false;
+                }
+            }
+
+            if (IsLeftOutOfPreview(document, entity, excluded, grouped))
             {
                 return false;
             }
 
             return filter == null || filter(entity);
+        }
+
+        /// <summary>
+        /// Whether PREVIEWFILTER leaves an entity out by what it is: a reference to an external reference (bit 2), a table (4),
+        /// multiline text (8), a hatch (16) or a member of a group (32).
+        /// </summary>
+        private static bool IsLeftOutOfPreview(
+            CadDocument document,
+            DxfEntity entity,
+            int excluded,
+            HashSet<string> grouped
+        )
+        {
+            if ((excluded & 62) == 0)
+            {
+                return false;
+            }
+
+            if (
+                (excluded & 2) != 0
+                && entity is DxfBlockReference reference
+                && reference.BlockTableRecord != null
+                && reference.BlockTableRecord.IsFromExternalReference
+            )
+            {
+                return true;
+            }
+
+            if (
+                ((excluded & 4) != 0 && entity is DxfTable)
+                || ((excluded & 8) != 0 && entity is DxfMText)
+                || ((excluded & 16) != 0 && entity is DxfHatch)
+            )
+            {
+                return true;
+            }
+
+            return (excluded & 32) != 0
+                && entity.Handle != null
+                && (grouped ?? GroupedHandles(document)).Contains(entity.Handle);
+        }
+
+        /// <summary>The handles of every member of every group of the drawing, made once for a pass of the preview.</summary>
+        private static HashSet<string> GroupedHandles(CadDocument document)
+        {
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfGroup group in document.Groups())
+            {
+                foreach (DxfEntity member in group.GetAllEntityIds())
+                {
+                    if (member.Handle != null)
+                    {
+                        handles.Add(member.Handle);
+                    }
+                }
+            }
+
+            return handles;
         }
 
         private void ClearPreview()
@@ -5719,17 +5811,18 @@ namespace OpenCAD2D.Wpf
 
             bool running = session != null && session.IsRunning && !session.IsImpliedWindow;
             Func<DxfEntity, bool> filter = running ? session.Prompt?.EntityFilter : null;
-            HashSet<string> lockedLayers = LockedLayers(document.Database);
+            HashSet<string> lockedLayers = (_previewFilter & 1) != 0 ? LockedLayers(document.Database) : null;
 
-            if (filter == null && lockedLayers == null)
+            if (filter == null && lockedLayers == null && (_previewFilter & 62) == 0)
             {
                 Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal);
                 return;
             }
 
             HashSet<string> knownLocked = lockedLayers ?? NoLockedLayers;
+            HashSet<string> grouped = (_previewFilter & 32) != 0 ? GroupedHandles(document) : null;
             Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal, handle =>
-                CanPreviewEntity(document, filter, handle, knownLocked)
+                CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked, grouped)
             );
         }
 
