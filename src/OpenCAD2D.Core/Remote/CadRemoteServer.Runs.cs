@@ -535,6 +535,18 @@ namespace OpenCAD2D
                 CadRemoteToolRun run = LiveRun(request, token);
                 bool takenBack = run.Document.IsGroupTakenBack;
 
+                // The feeds, the steps and the end of a run are not refused while a dialog is up, but a close, and the saves of a
+                // run, are: with the question "Save changes?" open they would run in its message loop and close the drawing it
+                // asks about, as a request outside a run is refused at once (RefuseWhileDialogIsUp).
+                if (
+                    (op == RemoteOps.Close || op == RemoteOps.Save || op == RemoteOps.SaveAs)
+                    && _host is ICadRemoteDialogs dialogs
+                    && dialogs.IsDialogUp
+                )
+                {
+                    throw new Refusal(DialogBusy);
+                }
+
                 // An edit of the run that fails takes back everything the run's command did so far (CadDocument.ApplyEdit): a
                 // tool that catches the error and goes on is told on the command line what became of its work.
                 try

@@ -152,12 +152,15 @@ namespace OpenCAD2D
             return cancelled ? failure.Set("cancelled", true) : failure;
         }
 
+        /// <summary>The refusal of a request made while a dialog modal to the whole app is up.</summary>
+        private const string DialogBusy = "OpenCAD2D is busy: a dialog is open in the app. Close it and try again.";
+
         /// <summary>Refuses the request where a dialog modal to the whole app is up, when the host can say so (<see cref="ICadRemoteDialogs"/>).</summary>
         private void RefuseWhileDialogIsUp()
         {
             if (_host is ICadRemoteDialogs dialogs && Dispatch(() => dialogs.IsDialogUp))
             {
-                throw new Refusal("OpenCAD2D is busy: a dialog is open in the app. Close it and try again.");
+                throw new Refusal(DialogBusy);
             }
         }
 

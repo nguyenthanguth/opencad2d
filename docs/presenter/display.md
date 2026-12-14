@@ -689,6 +689,10 @@ goes back to the editor. A Yes or No given with Always perform my current choice
 (`MTextUnsavedChanges`, `"hiddenMessages"` in the JSON), as AutoCAD keeps it in its Hidden Message Settings, and Esc then
 does it with no question; Cancel is never kept. Options › System › Hidden Messages Settings with the box of Multiline Text › Unsaved Changes ticked again, or Options › Profiles › Reset,
 shows the question again. A host that sets no `AskKeepMTextChanges` keeps the changes, as Close Text Editor does.
+Leaving the editor open is not a way to lose its words: switching to another drawing or to a layout tab, Ctrl+S, closing the
+drawing and closing the app all close the MTEXT editor keeping what was typed, as a click outside it does, with no question
+(Multiline Text - Unsaved Changes is for Esc only). The drawing then counts as changed: Ctrl+S writes the words into the file,
+and closing the drawing or the app asks "Save changes?" as it does for any change.
 
 ### Viewports
 

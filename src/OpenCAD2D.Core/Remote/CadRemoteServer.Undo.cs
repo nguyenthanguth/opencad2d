@@ -154,22 +154,35 @@ namespace OpenCAD2D
             }
             else if (action == "end")
             {
-                document.EndDryRun();
+                // Only a level this owner began is ended: one begun by another holder of the drawing is theirs to end, and ending it
+                // here would end it a second time when its owner's run or connection lets go.
+                bool held = true;
 
                 if (run != null)
                 {
-                    run.DryRuns.Remove(document);
+                    held = run.DryRuns.Remove(document);
                 }
-                else if (connection?.DryRuns != null)
+                else if (connection != null)
                 {
-                    for (int i = connection.DryRuns.Count - 1; i >= 0; i--)
+                    held = false;
+
+                    for (int i = (connection.DryRuns?.Count ?? 0) - 1; i >= 0; i--)
                     {
-                        if (connection.DryRuns[i].TryGetTarget(out CadDocument held) && ReferenceEquals(held, document))
+                        if (
+                            connection.DryRuns[i].TryGetTarget(out CadDocument entry)
+                            && ReferenceEquals(entry, document)
+                        )
                         {
                             connection.DryRuns.RemoveAt(i);
+                            held = true;
                             break;
                         }
                     }
+                }
+
+                if (held)
+                {
+                    document.EndDryRun();
                 }
             }
             else
