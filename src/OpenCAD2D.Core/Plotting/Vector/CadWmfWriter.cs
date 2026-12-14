@@ -585,8 +585,9 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// Starts a clip: the objects in use are deleted (a player gives a RestoreDC back the objects it had at the SaveDC, so that none
-            /// may be lost between the two), the state is saved, and drawing is cut to a rectangle of logical units.
+            /// Starts a clip: the objects in use are deleted and forgotten, so that the writer holds none of them as selected (a RestoreDC
+            /// reselects the handles the SaveDC saw, even one deleted since, which is harmless as the next pen, brush or font is selected
+            /// afresh), the state is saved, and drawing is cut to a rectangle of logical units.
             /// </summary>
             public void BeginClip(short left, short top, short right, short bottom)
             {

@@ -3921,7 +3921,7 @@ namespace OpenCAD2D.Wpf
         private int _viewportDepth;
 
         /// <summary>Whether the patterns of the items are drawn as they were laid out: outside a viewport, and inside one that does not scale them (a factor of 1).</summary>
-        private bool DashesLaidOut => _viewportDepth == 0 || Math.Abs(_dashZoomFactor - 1.0) <= 1E-9;
+        private bool DashesLaidOut => _viewportDepth == 0 || ViewportDashes.IsLaidOut(_dashZoomFactor);
 
         /// <summary>
         /// Draws the stretches at the start and at the end of a dashed line or arc that its pattern is laid out to leave drawn on

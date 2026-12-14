@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using OpenCAD2D.Wpf;
 using SkiaSharp;
 using Xunit;
@@ -626,6 +627,59 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.254, line.Dashes[0], 9);
         }
 
+        private static DxfSolid Square(double x, double y, double side) =>
+            new DxfSolid(
+                new GeoPoint3(x, y, 0),
+                new GeoPoint3(x + side, y, 0),
+                new GeoPoint3(x, y + side, 0),
+                new GeoPoint3(x + side, y + side, 0)
+            )
+            {
+                Color = DxfColor.FromColorIndex(DxfColorMethod.ByAci, 5),
+            };
+
+        [Fact]
+        public void ARayInAViewport_IsDrawnWhereItStandsInTheDrawingOrder_UnderALaterFillAndUnderWhatTheSheetPutsAfter()
+        {
+            // In model space a ray comes first and a solid after it; on the sheet a solid is put after the viewport. The picture draws them
+            // in that order: the ray, the solid it is under, and then the solid of the sheet, with the items of the viewport in one run
+            // (a clip left and opened again would write a second group).
+            var ray = new DxfRay { BasePoint = new GeoPoint3(0, 0, 0), UnitDir = new GeoVector3(1, 0, 0) };
+            Sheet sheet = Build(
+                0,
+                new DxfEntity[]
+                {
+                    Dressed(ray, "DASHED"),
+                    Square(100, -100, 200),
+                    Dressed(Line(0, 50, 400, 50), "DASHED"),
+                },
+                new DxfEntity[0],
+                new Port { Scale = 0.1 }
+            );
+            sheet.Document.ApplyEdit("over", null, s => s.Append(sheet.Layout, Square(120, 80, 20)));
+
+            IReadOnlyList<CadVectorItem> items = sheet.Picture().Items;
+
+            int rayAt = items
+                .ToList()
+                .FindIndex(i => i is CadVectorStroke s && s.Clip != null && Math.Abs(s.Xy[1] - 100.0) < 1E-6);
+            int modelFill = items.ToList().FindIndex(i => i is CadVectorFill f && f.Clip != null);
+            int line = items
+                .ToList()
+                .FindIndex(i => i is CadVectorStroke s && s.Clip != null && Math.Abs(s.Xy[1] - 105.0) < 1E-6);
+            int sheetFill = items.ToList().FindIndex(i => i is CadVectorFill f && f.Clip == null);
+            int[] inside = Enumerable.Range(0, items.Count).Where(k => items[k].Clip != null).ToArray();
+
+            Assert.True(
+                rayAt >= 0 && modelFill >= 0 && line >= 0 && sheetFill >= 0,
+                rayAt + " " + modelFill + " " + line + " " + sheetFill
+            );
+            Assert.True(rayAt < modelFill, "the ray is drawn over the solid after it");
+            Assert.True(modelFill < line);
+            Assert.True(line < sheetFill, "the solid of the sheet is under the items of the viewport");
+            Assert.Equal(inside.Length, inside[inside.Length - 1] - inside[0] + 1);
+        }
+
         [Fact]
         public void ADashedLineShorterThanOnePatternInAViewport_IsContinuous()
         {
@@ -964,6 +1018,63 @@ namespace OpenCAD2D.UnitTest
                 Assert.Equal(0, Inked(bitmap, 160, 5, 440, red));
                 Assert.True(Inked(bitmap, 160, 470, 650, red) > 100, "the model line is not shown inside the outline");
                 Assert.Equal(0, Inked(bitmap, 160, 680, bitmap.Width, red));
+            }
+        }
+
+        [Fact]
+        public void TheCutOfAnOutline_GivesWholeTheLinesWellInsideIt_NoneOfThoseOutside_AndPiecesOfThoseThatCrossIt()
+        {
+            // A round outline of radius 50 about (150, 100), from two vertices with the bulge 1, flattened.
+            var outline = new DisplayClip2(new double[] { 100, 100, 200, 100 }, new double[] { 1, 1 });
+            var clip = new CadVectorClip(outline.FlattenAll(0.002), new DisplayBox(100, 50, 200, 150), false);
+
+            // Well inside: whole, the first vertex again at the end of a closed one. Outside the box: none. Inside the box and outside the
+            // circle (a corner of the box): none. Across it: a piece from the left edge to the right edge, 100 long.
+            double[] inside = clip.Cut(new double[] { 140, 95, 160, 95, 150, 110 }, true).Single();
+            Assert.Equal(new double[] { 140, 95, 160, 95, 150, 110, 140, 95 }, inside);
+            Assert.Empty(clip.Cut(new double[] { 300, 300, 310, 310 }, false));
+            Assert.Empty(clip.Cut(new double[] { 101, 51, 105, 52 }, false));
+            double[] across = clip.Cut(new double[] { 90, 100, 210, 100 }, false).Single();
+            Assert.Equal(100.0, across[across.Length - 2] - across[0], 2);
+        }
+
+        /// <summary>The time a metafile takes of a layout whose viewport is clipped by a round outline over a great many shapes.</summary>
+        [Collection(ViewerSpeedCollection.Name)]
+        public class Speed
+        {
+            [Fact]
+            [Trait("Category", "Timing")]
+            public void FiftyThousandCirclesThroughARoundVpclip_AreCutAndWrittenToAMetafileInSeconds()
+            {
+                // The circles are 2 across, spread over 2 000 by 1 000: nearly all of them lie well inside the box of the outline's circle
+                // or well outside it, and the cut of each used to look at every edge of the outline (about 350) for every piece of its own.
+                var rnd = new Random(7);
+                var circles = new List<DxfEntity>();
+
+                for (int i = 0; i < 50000; i++)
+                {
+                    circles.Add(
+                        new DxfCircle(
+                            new GeoPoint3(rnd.NextDouble() * 2000.0, rnd.NextDouble() * 1000.0, 0),
+                            GeoVector3.ZAxis,
+                            2.0
+                        )
+                    );
+                }
+
+                Sheet sheet = Build(0, circles, new DxfEntity[0], new Port { Scale = 0.1 });
+                DxfPolyline round = Par2DashPlacementTests.Polyline(
+                    true,
+                    false,
+                    new double[] { 100, 100, 200, 100 },
+                    new double[] { 1, 1 }
+                );
+                sheet.Document.ApplyEdit("outline", null, s => s.Append(sheet.Layout, round));
+                CadCommandSession session = Session(sheet.Document);
+                sheet.Document.CurrentSpace = sheet.Layout;
+                Run(session, "VPCLIP", new[] { sheet.Viewports[0].Handle }, new[] { round.Handle });
+
+                SpeedGuard.AssertWithin(15.0, () => CadWmfWriter.Write(sheet.Picture()), 2);
             }
         }
     }

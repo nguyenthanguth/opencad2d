@@ -238,7 +238,7 @@ namespace OpenCAD2D
             HashSet<string> wanted =
                 handles == null || handles.Count == 0 ? null : new HashSet<string>(handles, StringComparer.Ordinal);
             DisplayBox box = DisplayBox.Empty;
-            var rays = new List<(DisplayRay2 Ray, Through Through)>();
+            var rays = new List<DisplayRay2>();
 
             foreach (DisplayItem2 item in document.GetDisplay(space).Items)
             {
@@ -259,7 +259,7 @@ namespace OpenCAD2D
 
                 if (item is DisplayRay2 ray)
                 {
-                    rays.Add((ray, null));
+                    rays.Add(ray);
                     continue;
                 }
 
@@ -267,7 +267,7 @@ namespace OpenCAD2D
 
                 if (item is DisplayViewport2 viewport)
                 {
-                    picture.AddViewport(document, viewport, rays);
+                    picture.AddViewport(document, viewport);
                     continue;
                 }
 
@@ -276,16 +276,16 @@ namespace OpenCAD2D
 
             picture.Box = window.IsEmpty ? box : window;
 
-            // A line without end runs as far as the picture does, or as far as the model space a viewport shows.
-            foreach ((DisplayRay2 ray, Through through) in rays)
+            // A line without end runs as far as the picture does, which is known only now. (Those of a viewport run as far as the model
+            // space it shows, and are added where they stand.)
+            foreach (DisplayRay2 ray in rays)
             {
-                DisplayBox reach = through == null ? picture.Box : through.Reach;
-
-                if (!reach.IsEmpty && ray.TryClip(reach, out double x0, out double y0, out double x1, out double y1))
+                if (
+                    !picture.Box.IsEmpty
+                    && ray.TryClip(picture.Box, out double x0, out double y0, out double x1, out double y1)
+                )
                 {
-                    picture._through = through;
                     picture.AddRay(ray, new[] { x0, y0, x1, y1 });
-                    picture._through = null;
                 }
             }
 
@@ -306,11 +306,7 @@ namespace OpenCAD2D
         /// space that the viewport's frozen layers hide are left out, and so are those a plot leaves out; where the viewport draws the
         /// patterns longer or shorter than the list laid them out, the words of the complex linetypes are those set for it.
         /// </summary>
-        private void AddViewport(
-            CadDocument document,
-            DisplayViewport2 viewport,
-            List<(DisplayRay2 Ray, Through Through)> rays
-        )
+        private void AddViewport(CadDocument document, DisplayViewport2 viewport)
         {
             double factor = ViewportDashes.FactorOf(viewport);
             bool scaled = !ViewportDashes.IsLaidOut(factor);
@@ -320,7 +316,7 @@ namespace OpenCAD2D
 
             try
             {
-                AddModel(viewport, viewport.Model, reach, scaled, through, rays);
+                AddModel(viewport, viewport.Model, reach, scaled);
 
                 if (scaled)
                 {
@@ -328,7 +324,7 @@ namespace OpenCAD2D
 
                     if (words != null)
                     {
-                        AddModel(viewport, words, reach, scaled, through, rays);
+                        AddModel(viewport, words, reach, scaled);
                     }
                 }
             }
@@ -363,14 +359,7 @@ namespace OpenCAD2D
             }
         }
 
-        private void AddModel(
-            DisplayViewport2 viewport,
-            DisplayList2 list,
-            DisplayBox reach,
-            bool scaled,
-            Through through,
-            List<(DisplayRay2 Ray, Through Through)> rays
-        )
+        private void AddModel(DisplayViewport2 viewport, DisplayList2 list, DisplayBox reach, bool scaled)
         {
             foreach (DisplayItem2 item in list.Items)
             {
@@ -379,9 +368,14 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                // A line without end runs as far as the model space that can show through the frame, and is drawn where it stands.
                 if (item is DisplayRay2 ray)
                 {
-                    rays.Add((ray, through));
+                    if (ray.TryClip(reach, out double x0, out double y0, out double x1, out double y1))
+                    {
+                        AddRay(ray, new[] { x0, y0, x1, y1 });
+                    }
+
                     continue;
                 }
 

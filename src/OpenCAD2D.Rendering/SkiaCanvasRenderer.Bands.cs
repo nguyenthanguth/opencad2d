@@ -437,7 +437,7 @@ namespace OpenCAD2D.Wpf
                     {
                         double factor = ViewportDashes.FactorOf(viewport);
 
-                        if (Math.Abs(factor - 1.0) > 1E-9)
+                        if (!ViewportDashes.IsLaidOut(factor))
                         {
                             LinetypeTextsOf(document, viewport, factor);
                         }
