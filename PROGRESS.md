@@ -31,7 +31,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - Parked: viewport GAS text z-order; vector plot (SVG/EPS) of viewports keeps start-at-0 dashes; dot-first and odd patterns; CMD-20; COPYCLIP/PASTECLIP events by analogy; ole2 (OLE Text Size/Convert, write-back) needs a design.
   - [x] opt5 Options leftovers vs design (int47): one Example line, colour rows with swatch + Select Color..., alias columns, choice widths tested.
   - [x] GeometryHelper 13.21.0 on NuGet; OpenCAD2D 3.3.0 from int47 (F3INT47A all green: unit 23634, wpf 5389, plugins 174+135, remote 528, pystubs 77, mcp 922, python 1899 x2).
-  - [ ] ghole2 + ole2a OLE write-back (round 2), for the next release.
+  - [x] ghole2 + ole2a OLE write-back (GH 13.22.0 SetEmbeddedDocument; CadOleWatch, one undo step, waits while a command runs): OpenCAD2D 3.3.1 (F3INT48A green but GripStretch timing under load, alone green; pystubs count fixed). OLE Text Size/Convert parked (need the OLE server).
 
 - 2026-12-13 campaign (the maintainer: "do everything", .reports/AcDbText, .reports/NewTasks; plan
   .claude/tmp/lead/plan-2026-12-13.md; int44 from main d4ff75f7):

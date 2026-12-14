@@ -2633,6 +2633,7 @@ namespace OpenCAD2D.Wpf
             document.LayerFilterChanged += OnLayerFilterChanged;
             document.RefEditChanged += OnRefEditChanged;
             WatchReferences(document);
+            WatchOleObjects(document);
 
             // acad.lsp, acaddoc.lsp, the files of the Lisps folder, the Startup Suite of the settings and S::STARTUP; what they write waits in the history until the drawing is shown.
             _lispStartup.StartupSuite.Clear();
