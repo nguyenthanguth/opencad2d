@@ -25,7 +25,9 @@ namespace OpenCAD2D
     /// </para>
     /// <para>
     /// A table's lineweight list holds the millimetres a style's <see cref="CadPlotStyle.LineWeightIndex"/> chooses from, 27
-    /// entries as AutoCAD starts it (0, 0.05, 0.09 … 2.11); entry 0 is "Use object lineweight".
+    /// entries as AutoCAD starts it (0, 0.05, 0.09 … 2.11). The index counts from 1, as AutoCAD's files do: 0 is "Use object
+    /// lineweight" and 1 is the list's first entry, so <c>lineweight=9</c> plots at the ninth entry, 0.25 mm, and
+    /// <c>lineweight=1</c> at 0 mm, the thinnest line the device draws.
     /// </para>
     /// </remarks>
     public sealed class CadPlotStyleSheet
@@ -132,7 +134,7 @@ namespace OpenCAD2D
         /// <summary>Gets or sets whether the editor lists lineweights in inches (<c>custom_lineweight_display_units</c> 1) rather than millimetres (0): the table's lineweights are millimetres either way.</summary>
         public bool LineWeightsInInches { get; set; }
 
-        /// <summary>Gets the lineweights the styles choose from, in millimetres: entry 0 is 0, "Use object lineweight".</summary>
+        /// <summary>Gets the lineweights the styles choose from, in millimetres, as the file's <c>custom_lineweight_table</c> lists them: entry 0 is the first a style can choose (its <see cref="CadPlotStyle.LineWeightIndex"/> 1), 0 mm in AutoCAD's own tables. "Use object lineweight" is no entry: it is index 0.</summary>
         public IReadOnlyList<double> LineWeights => _lineWeights;
 
         /// <summary>
@@ -315,7 +317,7 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>Gets the millimetres a style plots at: its entry of <see cref="LineWeights"/>; 0 for "Use object lineweight" or an entry the table lacks.</summary>
+        /// <summary>Gets the millimetres a style plots at: the entry of <see cref="LineWeights"/> its index counts from 1 (index 9 is entry 8, 0.25 mm); 0 for "Use object lineweight" (index 0) or an entry the table lacks.</summary>
         /// <param name="style">The style.</param>
         /// <returns>The lineweight in millimetres, 0 where the object's own is used.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the style is null.</exception>
@@ -326,17 +328,19 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(style));
             }
 
-            return style.LineWeightIndex >= 0 && style.LineWeightIndex < _lineWeights.Count
-                ? Math.Max(0.0, _lineWeights[style.LineWeightIndex])
+            return style.LineWeightIndex >= 1 && style.LineWeightIndex <= _lineWeights.Count
+                ? Math.Max(0.0, _lineWeights[style.LineWeightIndex - 1])
                 : 0.0;
         }
 
         /// <summary>
-        /// Gets the entry of <see cref="LineWeights"/> that holds a lineweight, to the hundredth of a millimetre; the table
-        /// gets a new entry at its end where it has none, as Edit Lineweights adds one.
+        /// Gets the <see cref="CadPlotStyle.LineWeightIndex"/> of a lineweight, to the hundredth of a millimetre: the position
+        /// in <see cref="LineWeights"/> of the entry that holds it, counted from 1 (0.25 mm is 9 in AutoCAD's list); the table
+        /// gets a new entry at its end where it has none, as Edit Lineweights adds one. 0 mm is 0, "Use object lineweight"; a
+        /// style plots at the thinnest line the device draws when its index is 1 (an entry of 0 mm).
         /// </summary>
         /// <param name="millimetres">The lineweight, 0 for "Use object lineweight" up to 10 mm.</param>
-        /// <returns>The index of the entry.</returns>
+        /// <returns>The index to give a style, 0 or more.</returns>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the lineweight is not 0 to 10.</exception>
         public int LineWeightIndexOf(double millimetres)
         {
@@ -349,25 +353,30 @@ namespace OpenCAD2D
                 );
             }
 
+            if (millimetres < 0.005)
+            {
+                return 0;
+            }
+
             for (int i = 0; i < _lineWeights.Count; i++)
             {
                 if (Math.Abs(_lineWeights[i] - millimetres) < 0.005)
                 {
-                    return i;
+                    return i + 1;
                 }
             }
 
             _lineWeights.Add(Math.Round(millimetres, 2));
-            return _lineWeights.Count - 1;
+            return _lineWeights.Count;
         }
 
-        /// <summary>Changes an entry of <see cref="LineWeights"/>, as Edit Lineweights of the editor does; entry 0 stays "Use object lineweight".</summary>
-        /// <param name="index">The entry, 1 up.</param>
+        /// <summary>Changes an entry of <see cref="LineWeights"/>, as Edit Lineweights of the editor does.</summary>
+        /// <param name="index">The entry as a style's <see cref="CadPlotStyle.LineWeightIndex"/> counts it: 1 for the first entry of <see cref="LineWeights"/>, up to the last.</param>
         /// <param name="millimetres">The lineweight, above nought and up to 10 mm.</param>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the entry is not 1 up to the last or the lineweight is not above 0 and up to 10.</exception>
         public void SetLineWeight(int index, double millimetres)
         {
-            if (index < 1 || index >= _lineWeights.Count)
+            if (index < 1 || index > _lineWeights.Count)
             {
                 throw new ArgumentOutOfRangeException(nameof(index), index, "An entry of the lineweight list, 1 up.");
             }
@@ -381,7 +390,7 @@ namespace OpenCAD2D
                 );
             }
 
-            _lineWeights[index] = Math.Round(millimetres, 2);
+            _lineWeights[index - 1] = Math.Round(millimetres, 2);
         }
 
         /// <summary>Gets whether this named table carries an ACI colour-mapping table (as written by CONVERTCTB).</summary>

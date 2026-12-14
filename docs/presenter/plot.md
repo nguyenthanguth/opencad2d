@@ -125,7 +125,7 @@ and the end and join of the line are applied in a PDF, an image and a printout a
 | Color | the style's colour, else the object's; only ACI colour 7 turns black on white paper while true-colour white `RGB(255, 255, 255)` stays white, and a colour the style sets plots as set |
 | Convert to grayscale | the grey of the colour's brightness, 0.299 red + 0.587 green + 0.114 blue |
 | Screening | 0 to 100 per cent: each channel part way to white as `255 - ((255 - channel) * percent) / 100` (red `#FF0000` is `#FFC0C0` at 25%, `#FF8080` at 50% and `#FF4040` at 75%, matching AutoCAD 2021) |
-| Lineweight | the table's lineweight list (27 entries from 0.05 to 2.11 mm; entry 0 is the object's own) |
+| Lineweight | the table's lineweight list (27 entries from 0 to 2.11 mm), counted from 1 as AutoCAD's files count it: `lineweight=0` is the object's own, `1` the first entry (0 mm, the thinnest line), `9` the ninth (0.25 mm), `27` the last (2.11 mm); a number beyond the list is the object's own. Measured in AutoCAD 2021 on a CTB and on an STB (its Normal style at 9 plots 0.254 mm). A table made by an earlier version of OpenCAD2D counted from 0: its pens plot one entry thinner, and a pen set in the style table editor is picked again |
 | Linetype | one of AutoCAD's 31 names (Solid, Dashed, … ISO Dash Triple Dot) as dashes of our own, a unit of which is a quarter of the style's pattern size (3.175 mm at 0.5 inch); the pattern is not adapted to the line's length |
 | Line end, line join | butt, square, round, diamond (drawn round) and the object's own (plotted round, matching AutoCAD 2021); miter, bevel, round, diamond (drawn mitred) and the object's own (plotted round) |
 | Dithering, pens, adaptive adjustment, fill style | kept and shown in the editor, not used: a PDF or an image has no pens to dither or number, and a filled area is plotted solid |
@@ -337,7 +337,7 @@ dialog of its own process by UI Automation and reads the MediaBox back). A paper
 
 The page goes to the printer as pixels, not vectors: SkiaSharp's XPS writer stops the process ("Must set a PNG encoder"), so
 the plot is drawn at up to 300 dots to the inch in bands of at most 4 million pixels and set into a WPF visual that WPF
-prints, with a print ticket of the paper, the turn and the copies that the driver validates. A sheet of A3 is 4 961 by 3 508
+prints, with a print ticket of the paper, the turn and the copies that the driver validates: the paper goes by the name the driver gives its sheet of that size (`ISOA3`), since a ticket with a size and no name is turned by some drivers (Microsoft Print to PDF, OneNote) into the default Letter. A sheet of A3 is 4 961 by 3 508
 pixels; a sheet that would take more than 40 million (A0 would take 139 million) is drawn at the resolution that keeps it
 under, 160 dots to the inch for A0 (and a positive fractional resolution below 1 dot per inch for custom sheets whose area
 exceeds 40 million square inches). A printer is reached through
