@@ -74,7 +74,25 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="timestamp">The time stamp of the key message, in the milliseconds since Windows started.</param>
         /// <returns>True when the message is one of those.</returns>
-        internal bool IsQueuedPress(int timestamp) => _hasMark && unchecked(timestamp - _mark) <= 0;
+        /// <remarks>
+        /// The queue keeps the time order, so the first Esc stamped after the mark ends it: an old mark would otherwise, once the
+        /// clock had moved on by half its range (24.8 days), take every later Esc for a queued one.
+        /// </remarks>
+        internal bool IsQueuedPress(int timestamp)
+        {
+            if (!_hasMark)
+            {
+                return false;
+            }
+
+            if (unchecked(timestamp - _mark) <= 0)
+            {
+                return true;
+            }
+
+            _hasMark = false;
+            return false;
+        }
 
         /// <summary>
         /// Tells whether the window in front is this program's: of its process, or the ghost Windows shows over its window while

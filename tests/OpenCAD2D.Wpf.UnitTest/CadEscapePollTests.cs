@@ -115,6 +115,19 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheFirstEscAfterTheMark_EndsIt_SoAnEscWeeksLaterIsNotTakenForAQueuedOne()
+        {
+            int now = 1000;
+            var poll = new CadEscapePoll(() => true, () => now);
+            poll.Pressed();
+            poll.Ended();
+
+            Assert.True(poll.IsQueuedPress(990));
+            Assert.False(poll.IsQueuedPress(1100));
+            Assert.False(poll.IsQueuedPress(unchecked(1000 + int.MaxValue + 5)));
+        }
+
+        [Fact]
         public void TheWindowInFront_IsOwnWhenItIsOfTheProcess_OrAGhostWhileAWindowOfTheProgramHangs()
         {
             Assert.True(CadEscapePoll.IsOwnForeground(42, "WpfWindow", 42, () => false));
