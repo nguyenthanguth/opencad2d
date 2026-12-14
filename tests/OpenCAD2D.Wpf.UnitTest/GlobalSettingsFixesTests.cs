@@ -172,19 +172,19 @@ namespace OpenCAD2D.Wpf.UnitTest
             GlobalSettingRow row = dialog.Row("Appearance", "Canvas background");
 
             Assert.Equal("#000000", row.Value);
-            Assert.Equal("Black · #000000", row.NamedColour);
+            Assert.Equal("Black #000000", row.NamedColour);
 
             var raised = new List<string>();
             row.PropertyChanged += (s, e) => raised.Add(e.PropertyName);
 
             row.Value = "#FFFFFF";
             Assert.Contains(nameof(GlobalSettingRow.NamedColour), raised);
-            Assert.Equal("White · #FFFFFF", row.NamedColour);
+            Assert.Equal("White #FFFFFF", row.NamedColour);
 
             raised.Clear();
             row.Value = "#123456";
             Assert.Contains(nameof(GlobalSettingRow.NamedColour), raised);
-            Assert.Null(row.NamedColour);
+            Assert.Equal("Custom #123456", row.NamedColour);
 
             PythonWindowKit.OnWindowThread(() =>
             {
@@ -201,10 +201,10 @@ namespace OpenCAD2D.Wpf.UnitTest
                     .Descendants(body)
                     .OfType<ComboBox>()
                     .First(c => c.DataContext == bg && c.Visibility == Visibility.Visible);
-                Assert.Equal("White · #FFFFFF", combo.SelectedItem);
+                Assert.Equal("White #FFFFFF", combo.SelectedItem);
 
                 bg.Value = "#000000";
-                Assert.Equal("Black · #000000", combo.SelectedItem);
+                Assert.Equal("Black #000000", combo.SelectedItem);
 
                 window.Close();
             });

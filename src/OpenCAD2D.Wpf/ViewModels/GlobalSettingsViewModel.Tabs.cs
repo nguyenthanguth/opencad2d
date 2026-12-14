@@ -122,8 +122,7 @@ namespace OpenCAD2D.Wpf
         private OptionsSubDialog _pendingSubDialog;
         private Action _subDialogUndo;
         private bool _subDialogFromName;
-        private GlobalSettingRow _lengthExample;
-        private GlobalSettingRow _angleExample;
+        private GlobalSettingRow _numbersExample;
 
         /// <summary>Gets the name of the only profile: <c>&lt;&lt;Unnamed Profile&gt;&gt;</c>, the settings of this machine.</summary>
         public string ProfileName => "<<Unnamed Profile>>";
@@ -477,9 +476,8 @@ namespace OpenCAD2D.Wpf
                             Row(units, "Coordinate decimals"),
                             Row(units, "Thousands separator"),
                             Row(units, "Decimal separator"),
-                            _lengthExample,
                             Row(units, "Decimals").WithCaption("Angle decimals"),
-                            _angleExample
+                            _numbersExample
                         ),
                         Group(
                             "Command line and keys",

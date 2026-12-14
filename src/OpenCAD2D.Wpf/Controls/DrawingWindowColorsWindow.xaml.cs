@@ -46,15 +46,7 @@ namespace OpenCAD2D.Wpf
         }
 
         // Select Color...: AutoCAD's Select Color dialog on the colour now, the true colour it gives back; null where it was cancelled.
-        private int? PickColor(int current)
-        {
-            var dialog = new SelectColorViewModel(
-                GeometryHelper.Dxf.DxfColor.FromRgb((byte)(current >> 16), (byte)(current >> 8), (byte)current),
-                false
-            );
-            dialog.IsTrueColorTab = true;
-            return SelectColorWindow.Pick(this, dialog) ? dialog.ColorRgb : (int?)null;
-        }
+        private int? PickColor(int current) => SelectColorWindow.PickTrueColor(this, current);
 
         private void OnHelp(object sender, RoutedEventArgs e) => PlotHelp.Open(Guide);
 

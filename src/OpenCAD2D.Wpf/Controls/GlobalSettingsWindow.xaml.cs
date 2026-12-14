@@ -28,6 +28,7 @@ namespace OpenCAD2D.Wpf
             InitializeComponent();
             DataContext = model;
             model.BrowsePythonFile = PickPythonFile;
+            model.PickColour = current => SelectColorWindow.PickTrueColor(this, current);
             model.BrowseTrustedFolder = PickTrustedFolder;
             model.ConfirmWritableTrustedFolder = folder => CadQuestionWindow.ConfirmWritableTrustedFolder(this, folder);
             model.BrowseFolder = PickFolder;

@@ -56,6 +56,8 @@ The object snap modes, the polar angle and dynamic input, which the window had u
 Settings (DSETTINGS), which holds the same settings. The lines that only said what is always so (zoom about the cursor, the
 middle double-click, the command line's Ctrl+9, the unit) are gone.
 
+**The OpenCAD2D tab.** The two colours of its Colours group, colour 7 on a dark background and the table indicator, are each one box with the swatch before the name and hex of the colour, as "White #FFFFFF" (the list: Black, Dark grey, Mid grey, Grey, Light grey, White, Blue, Green, Amber, Red, Cyan). A colour that is none of them is the first entry, as "Custom #123456", and the last entry, **Select Color...**, opens the Select Color dialog on the colour now and takes the true colour it gives back (Cancel keeps the colour). Numbers shown ends with one line of example in the units chosen, "Example: 12 345.68 mm, 30.0°", which follows the decimals and the separators as they are changed.
+
 **Files.** The buttons at the right work on the node selected. **Add…** chooses a folder and adds it to the list of the node
 (Support File Search Path, Font File Search Path, Trusted Locations); **Browse…** chooses another folder or a file for the entry
 selected, or opens the folder of a read-only entry in Explorer; **Remove** takes a folder out of its list or empties the value
@@ -323,7 +325,7 @@ canvas (through a viewport, of its frame) wherever the cursor is.
 In Command Aliases and Keys (the button of User Preferences) a Keys cell takes the keys pressed in it, as the shortcut key box of AutoCAD's Customize User
 Interface does: Ctrl+Shift+D pressed shows `Ctrl+Shift+D` in place of the command's keys, Backspace or Delete clears them,
 and Esc gives back those it had when the cell was entered. A key with Ctrl or Alt, or F1 to F24, is taken; a letter alone or
-with Shift alone is typing and is not. Aliases are still typed, parted by commas. **Import acad.pgp…**, left of Reset to
+with Shift alone is typing and is not. Aliases are still typed, parted by commas; the Alias cell is 190 pixels wide and a long list, as the 51 characters of `DIMHORIZONTAL, DIMLIN, DIMROTATED, DIMVERTICAL, DLI`, is drawn over as many lines as it needs, the row growing with it, so that no alias is hidden. **Import acad.pgp…**, left of Reset to
 AutoCAD defaults, reads the aliases of a `.pgp` file you pick as AutoCAD does (`ALIAS, *COMMAND`, a hyphen kept, `;` starting
 a comment, external commands passed over) and merges them, the file's winning: a file of `ZZ, *ZOOM`, `L, *PLINE`,
 `C, *CIRCLE`, `QQ, *NOSUCHCOMMAND` and one line of nonsense says "acad.pgp: 1 alias added, 1 changed, 1 unchanged; 1 skipped,

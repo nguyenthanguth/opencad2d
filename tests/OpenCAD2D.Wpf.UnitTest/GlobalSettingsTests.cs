@@ -310,7 +310,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.False(File.Exists(model.SettingsPath));
 
             pickbox.Value = "8";
-            dialog.Row("Appearance", "Canvas background").NamedColour = "Dark grey · #212830";
+            dialog.Row("Appearance", "Canvas background").NamedColour = "Dark grey #212830";
             bool? closed = null;
             dialog.CloseRequested += (s, done) => closed = done;
 
