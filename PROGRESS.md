@@ -25,14 +25,15 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] ghm5 GeometryHelper fb-12-13 DXF Mediums G1-05, G1-06, G1-08, G1-15, G1-19, G1-20, G1-21 fixed, G1-04 documented (GH a95bfbd5, Lib in int49).
   - [ ] ghm6 GeometryHelper: 2D polyline elevation as AutoCAD (header 30 or 0), the remaining raw handle compares, DIMASSOC 332 path, audit report of a skipped repair.
   - [x] GripStretchPreviewSpeedTests best of 25 moves (int49).
-  - [ ] fl3 OleMetafileSizeTests.ManyMetafilesAskedForTogether counts busy pool threads of the whole process (red under load in F3INT50A, alone green 3x): assert the rise over a baseline (int51).
-  - [ ] vpd1 SVG/EPS/WMF plots of a layout leave out what viewports show (frame and model): feature, waits for hov1
+  - [x] fl3 OleMetafileSizeTests.ManyMetafilesAskedForTogether counts busy pool threads of the whole process (red under load in F3INT50A, alone green 3x): assert the rise over a baseline (int51).
+  - [ ] vpd1 SVG/EPS/WMF plots of a layout leave out what viewports show (frame and model): feature (running: coder), was waiting for hov1
         (shares the viewport dash code of the canvas, to move to Core).
   - [ ] aud2 Gemini read-only audit (the maintainer, 2026-12-14; his example: PAN acts like -PAN): c1 draw/annotate,
         c2 modify/view, u1 user interface, m1 MCP/Remote -> .reports/feedback-2026-12-14, Claude verifies, FEEDBACK.md,
         then fix packages.
   - aud2 fix packages from verify/claude-commands.md (5 real Highs of 46; order by value):
     - [x] cmd1 realtime PAN and ZOOM (BUG-01 the maintainer's report, BUG-02), right-click menu per board CanvasMenuRealtime, Command menu Zoom realtime (int50; F3INT50A green but the OLE pool-thread test under load, alone 3x green).
+    - [x] hi2 F-01 objects drawn during REFEDIT kept, D1-01 file commands from LISP/scripts/programs on the command line, D3-12 -INSERT finds drawing files (int51).
     - [ ] cmd2 BREAK closed polyline (BUG-25 High), TRIM self-intersection (BUG-03), FILLET non-coplanar (BUG-24).
     - [ ] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04).
     - [ ] cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages, BUG-28 ribbon toggle.
@@ -41,10 +42,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] cmd7 blocks/attributes/tables: F-07, F-08, U-04, U-03, F-02, F-01.
     - [ ] cmd8 hatch/boundary commands: F-06, F-19, F-22, F-24.
     - [ ] cmd9 OOPS handles (BUG-13), PURGE (BUG-22).
+    - [ ] xrl1 -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
     - [ ] cmd10 usability: USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
           freehand/fence, U-02, BUG-07 TRIM of hatches.
-    - [ ] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
-          style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it.
+    - [x] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
+          style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
         GH-04 are not yet taken up: sort them with the aud2 findings.

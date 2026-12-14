@@ -171,7 +171,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ReficloseDiscard_LeavesTheBlockAsItWas_ButTheObjectsDrawnInTheDrawingStay_OneUndoStepTakesItBack()
+        public void ReficloseDiscard_LeavesTheBlockAsItWas_AndErasesWhatWasDrawnDuringTheEdit_OneUndoStepTakesItBack()
         {
             CadDocument document = Boxes();
             string start = document.Database.ToText();
@@ -188,10 +188,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, Alive(box).Count());
             Assert.Single(Alive(box).OfType<DxfCircle>());
 
-            // The copies of the block's objects are gone; the line drawn in the drawing is the drawing's now.
+            // The copies of the block's objects are gone, and the line drawn during the edit with them; the drawing's own line stays.
             List<DxfLine> lines = All<DxfLine>(document.ModelSpace);
-            Assert.Equal(2, lines.Count);
-            Near(new GeoPoint3(0, 800, 0), lines[1].StartPoint);
+            DxfLine own = Assert.Single(lines);
+            Near(new GeoPoint3(0, 500, 0), own.StartPoint);
             Assert.Empty(All<DxfCircle>(document.ModelSpace));
             Assert.Equal(2, Drawn(document, First(document)));
 
@@ -202,14 +202,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ALineDrawnInTheDrawingAndAddedByRefset_IsSavedIntoTheBlock_WhereAReferenceDrawsIt()
+        public void ALineDrawnBeforeTheEditAndAddedByRefset_IsSavedIntoTheBlock_WhereAReferenceDrawsIt()
         {
             CadDocument document = Boxes();
-            CadCommandSession session = Opened(document);
-            Run(session, "LINE", P(1000, 300), P(1100, 300), Enter);
-            string drawn = All<DxfLine>(document.ModelSpace)[2].Handle;
+            CadCommandSession session = Start(document, "LINE", P(1000, 300), P(1100, 300), Enter);
+            string drawn = All<DxfLine>(document.ModelSpace)[1].Handle;
+            Run(session, "REFEDIT", P(1050, 0), Enter);
 
-            // A line drawn after the session began is not in the working set until REFSET adds it.
+            // A line drawn before the session began is not in the working set until REFSET adds it.
             Assert.Equal(2, document.RefEdit.WorkingSet.Count);
             Run(session, "REFSET");
             Assert.Equal("Enter an option [Add/Remove] <Add>:", session.PromptText);
@@ -242,9 +242,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("1 Removed from working set", session.History);
             Assert.Single(document.RefEdit.WorkingSet);
 
-            // The circle is the drawing's now: it can be erased like any object drawn in the session.
+            // The circle is the drawing's again, and locked like the rest of it: ERASE finds nothing to erase.
+            Assert.Contains(circle, document.RefEditLockedHandles());
             Run(session, "ERASE", new[] { circle }, Enter);
-            Assert.Null(document.FindEntity(circle));
+            Assert.False(Entity<DxfCircle>(document, circle).IsErased);
         }
 
         [Fact]

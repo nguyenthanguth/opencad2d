@@ -279,8 +279,7 @@ Before it had tabs, the dialog had eight categories, none of them about drawings
 the tabs show, the table of the tabs above saying where. The JSON keeps the
 settings of such drawings, which a host that makes model drawings reads and neither that dialog nor the presenter shows or applies: the preset,
 sheet, orientation and projection of a new drawing, the model-change check and its interval, the DXF layout and opening the
-folder after an export, the colour of hidden lines, the decimals of dimensions and the height of titles, and the font, height and
-width factor of drawing text. A file that holds them keeps them, and OK writes them back as they were.
+folder after an export, the colour of hidden lines, the decimals of dimensions and the height of titles, and the font and height of drawing text. A file that holds them keeps them, and OK writes them back as they were.
 
 | Category | Holds | Defaults |
 |---|---|---|
@@ -292,7 +291,7 @@ width factor of drawing text. A file that holds them keeps them, and OK writes t
 | Security | where AutoLISP and Python code may be loaded from: SECURELOAD, the trusted folders (TRUSTEDPATHS), LEGACYCODESEARCH and the files answered Always Load (see [The Security page](#the-security-page)) | SECURELOAD 1, no trusted folder but the app's own, LEGACYCODESEARCH 0, none |
 | Shortcuts | the aliases and the keys | AutoCAD's (see [Editing](editing.md#aliases-and-keys)) |
 | Save and export | the save folder, autosave (how often, and its format, DXF or DWG); Template settings: the template folder and the default template for QNEW (see [Drawing templates](#drawing-templates)); Other programs: whether other programs may connect and drive the app (see [Driving the app from another program](remote.md#the-setting)) | empty, which is the user's Documents, 10 minutes, DXF; template folder empty, which is the `DrawingTemplates` folder next to the dll, no default template for QNEW, which is the built-in metric one; other programs allowed to connect |
-| Drawing text (file only) | the font a style's missing font is drawn in where the replacement is not found either, the heights and the width factor of drawing text: the text height is the `$TEXTSIZE` of a new drawing made from the built-in metric template (a drawing already open, or one made from a template file, keeps its own), TEXT and MTEXT write the width factor, and DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR write their text at the text height | drawing font Arial, text 2.5, titles 5, width factor 0.8 |
+| Drawing text (file only) | the font a style's missing font is drawn in where the replacement is not found either, the heights of drawing text: the text height is the `$TEXTSIZE` of a new drawing made from the built-in metric template (a drawing already open, or one made from a template file, keeps its own), and DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR write their text at the text height | drawing font Arial, text 2.5, titles 5 |
 
 The Files tab lists the folders you add under Support File Search Path and Font File Search Path, each editable, and the
 Working Support File Search Path lists yours and then the default folder next to `OpenCAD2D.Core.dll` for each kind,
@@ -344,12 +343,12 @@ with a comma for the thousands `12,345.68`. The thousands cannot be parted by th
 
 ### What the text settings reach
 
-Once settings are applied, a command line gives TEXT and MTEXT the width factor: TEXT
-writes it as the text's width factor, and MTEXT, for a factor other than 1, opens its words with the code AutoCAD writes for it,
-`\W0.8000;` for 0.8. The height TEXT and MTEXT offer is not a setting of the window but the drawing's `$TEXTSIZE`, for every host (the window, the MCP server, Remote, AutoLISP): a height typed in TEXT or MTEXT sets TEXTSIZE, as AutoCAD's does, and the text height of Global settings is the TEXTSIZE of a new drawing made from the built-in metric template, not a height given to the drawings already open. The dimension commands DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR write the words of the
+TEXT, -TEXT, DTEXT and MTEXT take the width factor and the slant of the current text style, as AutoCAD 2021 does, and no
+setting gives them another: a style 0.7 wide makes text 0.7 wide, and an MTEXT opens its words with no width code, so it is
+drawn at the style's width. A `widthFactor` an older settings file holds is read and dropped. The height TEXT and MTEXT offer is not a setting of the window but the drawing's `$TEXTSIZE`, for every host (the window, the MCP server, Remote, AutoLISP): a height typed in TEXT or MTEXT sets TEXTSIZE, as AutoCAD's does, and the text height of Global settings is the TEXTSIZE of a new drawing made from the built-in metric template, not a height given to the drawings already open. The dimension commands DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER and DIMANGULAR write the words of the
 dimension at the text height, in place of the dimension style's DIMTXT; where that is not the style's, it is kept as an override
 of the dimension (as DIMOVERRIDE writes one), so that a CAD that draws the dimension again from its style draws its text as high as
-the picture has it. With no settings applied, as in a test, the style's DIMTXT and a width factor of 1 are used.
+the picture has it. With no settings applied, as in a test, the style's DIMTXT is used.
 
 ### In the dialog
 
@@ -683,6 +682,8 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   `TheSampleTemplateIsWrittenWhereTheVariableSays` of `SampleTemplateTests`. AutoCAD 2021 opens it with AUDIT finding no
   errors; where it has no `opencad2d.shx` on its path it says `Substituting [simplex.shx] for [opencad2d.shx].` and goes
   on, and with the font beside the drawing it says nothing.
+
+A command that a routine of AutoLISP (`command`, `command-s`, `vl-cmdf`), a script, a program (Remote, a Python tool, MCP) or a file dropped on the window runs asks on the command line as FILEDIA 0 does, whatever FILEDIA is, as AutoCAD 2021 does: `(command "_.SAVEAS" "2018" "D:/out.dwg")` saves the file and opens no Save As dialog, and the strings after the command's name are its answers, not lines of the command prompt. `(getvar "FILEDIA")` still gives the value that was set, and a command typed at the prompt opens its dialog with FILEDIA 1 as before. AutoCAD's `~` at a file prompt (to show the dialog anyway) and `(initdia)` are not taken yet.
 
 With FILEDIA 0 a command asks on the command line for the file it would show a file dialog for, as AutoCAD 2021 asks:
 

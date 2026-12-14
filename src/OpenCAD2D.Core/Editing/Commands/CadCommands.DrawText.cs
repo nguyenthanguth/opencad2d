@@ -395,8 +395,8 @@ namespace OpenCAD2D
             style = TextStyle(c);
             record = StyleRecord(c, style);
 
-            // The width, slant and mirroring of the style are the text's own, as AutoCAD's TEXT copies them; a host's width wins.
-            double widthFactor = c.Remembered("text.widthFactor", record?.XScale ?? 1.0);
+            // The width, slant and mirroring of the style are the text's own, as AutoCAD's TEXT copies them; no host setting wins.
+            double widthFactor = record?.XScale ?? 1.0;
             double oblique = record?.ObliquingAngle ?? 0.0;
             byte flags = record?.FlagBits ?? 0;
             DxfAttachmentPoint justification = TextPoints[justify];
@@ -1126,15 +1126,6 @@ namespace OpenCAD2D
                 }
 
                 words = c.Input.Text;
-            }
-
-            double widthFactor = c.Remembered("text.widthFactor", 1.0);
-
-            // Letters of another width open the words with the code AutoCAD writes for them, \W0.8000; for 0.8.
-            if (Math.Abs(widthFactor - 1.0) > 1E-9)
-            {
-                words =
-                    DxfMText.WidthChange + widthFactor.ToString("0.0000", CultureInfo.InvariantCulture) + ";" + words;
             }
 
             SetTextSizeTyped(c, height);

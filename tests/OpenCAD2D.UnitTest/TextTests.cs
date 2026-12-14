@@ -59,8 +59,16 @@ namespace OpenCAD2D.UnitTest
         public void AnMTextWrittenByTheMTextCommandAtAWidthFactorIsDrawnAtItAsTheTextIs()
         {
             CadDocument document = EditingDrawings.Blank();
+            document.Database.TextStyleTable.Add(
+                new DxfTextStyleTableRecord
+                {
+                    Name = "NARROW",
+                    FileName = "txt",
+                    XScale = 0.8,
+                }
+            );
+            document.Database.Textstyle = "NARROW";
             CadCommandSession session = EditingDrawings.Session(document);
-            session.Remembered["text.widthFactor"] = 0.8;
 
             EditingDrawings.Run(session, "DT", EditingDrawings.P(0, 0), "2.5", "0", "PLATE", EditingDrawings.Enter);
             EditingDrawings.Run(session, "T", EditingDrawings.P(0, 40), EditingDrawings.P(50, 30), "PLATE");
