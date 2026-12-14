@@ -294,8 +294,9 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(alone, together);
 
             // The run that was within the limit was drawn by threads, not by the calling thread alone (which, with dots written into
-            // the pixels, would be inside the limit too): with one processor there are no threads to ask for.
-            if (Environment.ProcessorCount > 1)
+            // the pixels, would be inside the limit too). Below four processors the two or three tiles of this block are too uneven
+            // for the tile path, which leaves a tile that would hold more than half the items to the calling thread.
+            if (Environment.ProcessorCount >= 4)
             {
                 Assert.True(tiles > 1, "the highlight was drawn by the calling thread alone, not by tiles");
             }

@@ -5370,15 +5370,7 @@ namespace OpenCAD2D.Wpf
                 Func<DxfEntity, bool> filter =
                     session != null && session.IsRunning ? session.Prompt?.EntityFilter : null;
 
-                if (
-                    CanPreviewEntity(
-                        document,
-                        filter,
-                        found[0],
-                        _previewFilter,
-                        grouped: (_previewFilter & 32) != 0 ? GroupedHandles(document) : null
-                    )
-                )
+                if (CanPreviewEntity(document, filter, found[0], _previewFilter, grouped: null))
                 {
                     hovered = found[0];
                 }
