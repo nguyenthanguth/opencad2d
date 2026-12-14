@@ -9,24 +9,6 @@ namespace OpenCAD2D.UnitTest
     public class EditingTextDefaultsTests
     {
         [Fact]
-        public void TextAndMTextWriteTheWidthFactorTheHostGives()
-        {
-            CadDocument document = Blank();
-            CadCommandSession session = Session(document);
-            session.Remembered["text.widthFactor"] = 0.8;
-
-            Run(session, "DT", P(0, 0), "2.5", "0", "BEAM B-12", Enter);
-            Run(session, "T", P(0, 40), P(50, 30), "PLATE");
-
-            DxfDBText text = Assert.Single(All<DxfDBText>(document.ModelSpace));
-            Assert.Equal(0.8, text.WidthFactor, 9);
-            DxfMText mtext = Assert.Single(All<DxfMText>(document.ModelSpace));
-            Assert.Equal(@"\W0.8000;PLATE", mtext.Contents);
-            Assert.Equal("PLATE", mtext.Text);
-            AssertReopens(document);
-        }
-
-        [Fact]
         public void WithNoWidthFactorGivenTextAndMTextKeepTheirOwnWidth()
         {
             CadDocument document = Blank();

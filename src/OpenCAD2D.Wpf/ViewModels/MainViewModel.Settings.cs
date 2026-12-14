@@ -1304,15 +1304,15 @@ namespace OpenCAD2D.Wpf
         private static bool IsAutosaveCopy(string path) => TryParseAutosaveCopy(path, out _, out _);
 
         /// <summary>
-        /// Gives a command line, once settings are applied, the height of the text of the dimensions DIM* makes and the width
-        /// factor of TEXT and MTEXT, as Global settings give them. The text height of Global settings is not here: it is the
-        /// <c>$TEXTSIZE</c> of a new drawing made from the built-in template (<see cref="NewDrawingWithNoTemplate"/>).
+        /// Gives a command line, once settings are applied, the height of the text of the dimensions DIM* makes, as Global
+        /// settings give it. The text height of Global settings is not here: it is the <c>$TEXTSIZE</c> of a new drawing made
+        /// from the built-in template (<see cref="NewDrawingWithNoTemplate"/>). The width factor of TEXT and MTEXT is not a
+        /// setting: it is the current text style's, as AutoCAD's.
         /// </summary>
         private void ApplyTextDefaults(CadCommandSession session)
         {
             if (_settingsApplied)
             {
-                session.Remembered["text.widthFactor"] = _settings.WidthFactor;
                 session.Remembered["dim.text.height"] = _settings.TextHeight;
                 session.Remembered["lwunits"] = _settings.LineweightsInInches ? 0.0 : 1.0;
             }

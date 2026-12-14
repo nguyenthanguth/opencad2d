@@ -92,7 +92,6 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal("Consolas", read.DrawingFont);
             Assert.Equal(3.5, read.TextHeight);
             Assert.Equal(7.0, read.TitleTextHeight);
-            Assert.Equal(0.9, read.WidthFactor);
             Assert.False(read.CheckForModelChanges);
             Assert.Equal(60, read.CheckEverySeconds);
             Assert.Equal("txt.shx", read.ReplacementFont);
