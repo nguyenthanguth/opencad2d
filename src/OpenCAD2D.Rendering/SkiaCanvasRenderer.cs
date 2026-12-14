@@ -1431,13 +1431,7 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static bool ViewportHasModel(DisplayViewport2 viewport) =>
-            CadRender.IsFinite(viewport.Scale)
-            && viewport.Scale > 0.0
-            && CadRender.IsFinite(viewport.Width)
-            && viewport.Width > 0.0
-            && CadRender.IsFinite(viewport.Height)
-            && viewport.Height > 0.0;
+        private static bool ViewportHasModel(DisplayViewport2 viewport) => viewport.ShowsModel;
 
         private static SKRect ScreenRect(DisplayBox box, Affine2 m, float pad = 0f)
         {
@@ -3774,42 +3768,19 @@ namespace OpenCAD2D.Wpf
             else
             {
                 DisplayStyle style = item.Style;
-                double[] dashes = style.Dashes;
-                double phase = style.DashPhase;
-                double dashZoom = zoom * _dashZoomFactor;
-                extendStart = style.DashExtendStart;
-                extendEnd = style.DashExtendEnd;
-                bool shared = true;
-
                 // Inside a viewport that scales the pattern as it draws (its factor is not 1) the pattern of an item is laid out
                 // again at the length it has there, as AutoCAD lays out the pattern of the viewport; an item with no stretch to
                 // lay it along starts it at its start.
-                if (!DashesLaidOut && style.ViewportDashes != null)
-                {
-                    dashes = style.ViewportDashes;
-                    phase = 0.0;
-                    extendStart = 0.0;
-                    extendEnd = 0.0;
-                    shared = false;
-
-                    if (style.Span != null && (item is DisplayPolyline2 || item is DisplayArc2))
-                    {
-                        ViewportLayout(
-                            item,
-                            style,
-                            ref dashes,
-                            ref dashZoom,
-                            ref phase,
-                            ref extendStart,
-                            ref extendEnd,
-                            zoom
-                        );
-                    }
-                }
+                ViewportDashLayout laid = ViewportDashes.Of(item, style, _dashZoomFactor);
+                double[] dashes = laid.Dashes;
+                double phase = laid.Phase;
+                double dashZoom = zoom * laid.Scale;
+                extendStart = laid.ExtendStart;
+                extendEnd = laid.ExtendEnd;
 
                 if (dashes != null && dashes.Length > 0)
                 {
-                    dashCache.Apply(shared ? style : null, dashes, dashZoom, phase, out ownedEffect);
+                    dashCache.Apply(laid.Shared ? style : null, dashes, dashZoom, phase, out ownedEffect);
                     entityDashes = extendStart > 0.0 || extendEnd > 0.0;
                 }
                 else
@@ -3951,64 +3922,6 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Whether the patterns of the items are drawn as they were laid out: outside a viewport, and inside one that does not scale them (a factor of 1).</summary>
         private bool DashesLaidOut => _viewportDepth == 0 || Math.Abs(_dashZoomFactor - 1.0) <= 1E-9;
-
-        private static readonly GeometryHelper.Tolerance s_dashTolerance = GeometryHelper.Tolerance.Default;
-
-        /// <summary>
-        /// Lays the pattern of an item out again for the viewport being drawn, whose factor (<see cref="_dashZoomFactor"/>) makes
-        /// the pattern longer or shorter than the one it was laid out for: AutoCAD lays the pattern out along a line, an arc or a
-        /// curve at the length it has in the viewport, so a line that fills 4 patterns of the display list may fill 9 here and
-        /// start its first dash elsewhere. The dashes stay the display list's own and the zoom takes the factor and the squeeze of a
-        /// closed curve, so that the effects are those of the dashes and the phase.
-        /// </summary>
-        private void ViewportLayout(
-            DisplayItem2 item,
-            DisplayStyle style,
-            ref double[] dashes,
-            ref double dashZoom,
-            ref double phase,
-            ref double extendStart,
-            ref double extendEnd,
-            double zoom
-        )
-        {
-            double factor = _dashZoomFactor;
-
-            if (!(factor > 0.0) || double.IsInfinity(factor))
-            {
-                return;
-            }
-
-            DashSpan span = style.Span;
-            double length = DashPlacement.LengthOf(item);
-            double total = double.IsNaN(span.Total) ? length : span.Total;
-            double origin = double.IsNaN(span.Origin) ? DashPlacement.FirstSegmentOf(item, -1) : span.Origin;
-            DashItemLayout layout = DashPlacement.Item(
-                style.ViewportDashes,
-                span.Closed,
-                total,
-                span.Along,
-                origin,
-                length,
-                factor,
-                s_dashTolerance
-            );
-
-            if (layout.Continuous)
-            {
-                dashes = null;
-                return;
-            }
-
-            // The effect is made of the display list's dashes at the zoom that takes them to the screen with the factor and the
-            // squeeze, so the phase is in their units: nought to a pattern's length and kept to 1/4096 of it.
-            double scale = factor * layout.Scale;
-            double period = DashPlacement.PeriodOf(dashes) * scale;
-            dashZoom = zoom * scale;
-            phase = DashPlacement.Settle(layout.Phase, period) / scale;
-            extendStart = layout.ExtendStart;
-            extendEnd = layout.ExtendEnd;
-        }
 
         /// <summary>
         /// Draws the stretches at the start and at the end of a dashed line or arc that its pattern is laid out to leave drawn on
@@ -7394,24 +7307,14 @@ namespace OpenCAD2D.Wpf
             ring.Clear();
         }
 
-        /// <summary>What the patterns of model space are multiplied by in a viewport: 1 / its scale with PSLTSCALE 1, less the factor MSLTSCALE baked into the list.</summary>
-        private static double DashFactorOf(DisplayViewport2 viewport)
-        {
-            double modelMsLtScale = viewport.Model.ModelSpaceLinetypeScale;
-            double baseFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
-            return modelMsLtScale > 0.0 ? (baseFactor / modelMsLtScale) : baseFactor;
-        }
-
         /// <summary>The words of the complex linetypes of a viewport's model space set for its factor, made once for each factor (null for none).</summary>
         private DisplayList2 LinetypeTextsOf(CadDocument document, DisplayViewport2 viewport, double factor) =>
-            viewport.Model.LinetypeTextsAt(factor, () =>
-                DisplayBuilder.LinetypeTextsOf(
-                    viewport.Model,
-                    factor,
-                    document,
-                    _plot != null,
-                    _plot != null && _plot.PlotTransparency
-                )
+            ViewportDashes.LinetypeTextsOf(
+                document,
+                viewport,
+                factor,
+                _plot != null,
+                _plot != null && _plot.PlotTransparency
             );
 
         private void DrawViewport(
@@ -7448,7 +7351,7 @@ namespace OpenCAD2D.Wpf
                 {
                     // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale);
                     // MSLTSCALE only applies in Model Space, so divide out any factor baked into the shared model list.
-                    _dashZoomFactor = DashFactorOf(viewport);
+                    _dashZoomFactor = ViewportDashes.FactorOf(viewport);
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     ClipViewport(canvas, viewport, m, zoom, axisAligned, 0f, options.IdOf == null);
 
@@ -7456,7 +7359,7 @@ namespace OpenCAD2D.Wpf
 
                     if (!localClip.IsEmpty)
                     {
-                        DisplayBox visible = ViewportVisibleBox(viewport);
+                        DisplayBox visible = viewport.ModelReach;
                         SKRectI? clipRows = null;
 
                         if (

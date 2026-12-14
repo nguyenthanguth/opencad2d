@@ -12,7 +12,8 @@ namespace OpenCAD2D
     /// <c>%%BoundingBox</c> the box rounded outwards. A line is its own <c>moveto</c>, <c>lineto</c> and <c>stroke</c> with its
     /// colour, its line weight in points and its dashes; a fill is its rings closed and filled by <c>eofill</c>, the even-odd
     /// rule; a text is set in one of the base 13 fonts (Helvetica, Times or Courier, in the look of its bold and italic) at its
-    /// height, angle, width factor and slant, aligned by <c>stringwidth</c>. Everything is clipped to the output box. The file is
+    /// height, angle, width factor and slant, aligned by <c>stringwidth</c>. Everything is clipped to the output box, and the items of
+    /// a viewport of a layout to its frame or its outline as well, between a <c>gsave</c> and a <c>grestore</c> (<c>eoclip</c>). The file is
     /// 7-bit text with a line feed at the end of each line; a letter beyond ASCII is written as its octal code of Latin-1.
     /// </summary>
     internal static class CadEpsWriter
@@ -111,8 +112,26 @@ namespace OpenCAD2D
                 .Append(N(height))
                 .Append(" l c clip newpath\n1 setlinejoin\n");
 
+            // The items of a viewport are drawn inside a gsave of the clip of its frame or its outline, left by a grestore.
+            CadVectorClip open = null;
+
             foreach (CadVectorItem item in picture.Items)
             {
+                if (!ReferenceEquals(item.Clip, open))
+                {
+                    if (open != null)
+                    {
+                        eps.Append("grestore\n");
+                    }
+
+                    open = item.Clip;
+
+                    if (open != null)
+                    {
+                        WriteClip(eps, open, scale, offsetX, offsetY);
+                    }
+                }
+
                 switch (item)
                 {
                     case CadVectorStroke stroke:
@@ -125,6 +144,11 @@ namespace OpenCAD2D
                         WriteText(eps, text, scale, offsetX, offsetY);
                         break;
                 }
+            }
+
+            if (open != null)
+            {
+                eps.Append("grestore\n");
             }
 
             eps.Append("grestore\nshowpage\n%%Trailer\n%%EOF\n");
@@ -153,6 +177,27 @@ namespace OpenCAD2D
             }
 
             return line.ToString();
+        }
+
+        /// <summary>Saves the graphics state and cuts it to a clip: its rings as one path, the even-odd rule (<c>eoclip</c>), so that a ring inside another is a hole.</summary>
+        private static void WriteClip(StringBuilder eps, CadVectorClip clip, double s, double ox, double oy)
+        {
+            eps.Append("gsave newpath\n");
+
+            foreach (double[] ring in clip.Rings)
+            {
+                for (int i = 0; i + 1 < ring.Length; i += 2)
+                {
+                    eps.Append(N(ring[i] * s + ox))
+                        .Append(' ')
+                        .Append(N(ring[i + 1] * s + oy))
+                        .Append(i == 0 ? " m " : " l ");
+                }
+
+                eps.Append("c\n");
+            }
+
+            eps.Append("eoclip newpath\n");
         }
 
         private static void WriteStroke(StringBuilder eps, CadVectorStroke stroke, double s, double ox, double oy)

@@ -14,8 +14,12 @@ namespace OpenCAD2D
     /// colour whose width is its line weight (0.25 millimetres: 14 units); a dashed line has a pen of no width and the pen
     /// style dash or dot, as GDI draws no dash with a wide pen; a fill is a PolyPolygon with a solid brush of its colour and
     /// no pen, filled by the even-odd rule; a text is a TextOut of a font of its face, its height and angle, aligned to the
-    /// left, the centre or the right of its point on the baseline. Left unwritten: a text's width factor and slant (the font
-    /// is of its height and angle alone), and the hatch tints, images and viewport pictures the picture does not hold.
+    /// left, the centre or the right of its point on the baseline. The items of a viewport of a layout are between a SaveDC and a
+    /// RestoreDC, cut to the frame by an IntersectClipRect (to the box of its outline, where VPCLIP gave it one, the rest of the
+    /// cut being the writer's: a line is cut where it crosses the outline, a fill or a text is left out where its point is outside).
+    /// Left unwritten: a text's width factor and slant (the font
+    /// is of its height and angle alone), the length a viewport gives a dash (the pen has the dash or dot), and the hatch tints and
+    /// images the picture does not hold.
     /// </summary>
     internal static class CadWmfWriter
     {
@@ -78,26 +82,102 @@ namespace OpenCAD2D
                 records.SetPolyFillMode(1);
                 records.SetTextAlign(24);
 
+                // The items of a viewport are drawn between a SaveDC with the clip rectangle of its frame (or the box of its outline) and
+                // a RestoreDC. The metafile has no clip of a polygon that a player takes in logical units, so what lies outside an
+                // outline is cut here: a line where it crosses the outline, a fill or a text left out where its point is outside.
+                CadVectorClip open = null;
+
                 foreach (CadVectorItem item in picture.Items)
                 {
+                    if (!ReferenceEquals(item.Clip, open))
+                    {
+                        if (open != null)
+                        {
+                            records.EndClip();
+                        }
+
+                        open = item.Clip;
+
+                        if (open != null)
+                        {
+                            records.BeginClip(
+                                X(open.Box.MinX, box, f),
+                                Y(open.Box.MaxY, box, f),
+                                X(open.Box.MaxX, box, f),
+                                Y(open.Box.MinY, box, f)
+                            );
+                        }
+                    }
+
+                    bool outline = open != null && !open.IsRectangle;
+
                     switch (item)
                     {
+                        case CadVectorStroke stroke when outline:
+                            foreach (double[] piece in open.Cut(stroke.Xy, stroke.Closed))
+                            {
+                                WriteStroke(
+                                    records,
+                                    new CadVectorStroke(
+                                        piece,
+                                        false,
+                                        stroke.Rgb,
+                                        stroke.Weight,
+                                        stroke.Dashes,
+                                        stroke.DashPhase
+                                    ),
+                                    box,
+                                    f
+                                );
+                            }
+
+                            break;
                         case CadVectorStroke stroke:
                             WriteStroke(records, stroke, box, f);
                             break;
                         case CadVectorFill fill:
-                            WriteFill(records, fill, box, f);
+                            if (!outline || MiddleIn(open, fill))
+                            {
+                                WriteFill(records, fill, box, f);
+                            }
+
                             break;
                         case CadVectorText text:
-                            WriteText(records, text, box, f);
+                            if (!outline || open.Contains(text.X, text.Y))
+                            {
+                                WriteText(records, text, box, f);
+                            }
+
                             break;
                     }
+                }
+
+                if (open != null)
+                {
+                    records.EndClip();
                 }
 
                 records.Release();
                 records.End();
                 return records.ToFile(width, height);
             }
+        }
+
+        /// <summary>Whether the middle of the box of a fill's rings is inside a clip.</summary>
+        private static bool MiddleIn(CadVectorClip clip, CadVectorFill fill)
+        {
+            DisplayBox bounds = DisplayBox.Empty;
+
+            foreach (double[] ring in fill.Rings)
+            {
+                for (int i = 0; i + 1 < ring.Length; i += 2)
+                {
+                    bounds = bounds.Add(ring[i], ring[i + 1]);
+                }
+            }
+
+            return !bounds.IsEmpty
+                && clip.Contains((bounds.MinX + bounds.MaxX) / 2.0, (bounds.MinY + bounds.MaxY) / 2.0);
         }
 
         private static short Clamp(double value) =>
@@ -225,6 +305,8 @@ namespace OpenCAD2D
             private int _fontSlot = -1;
             private int _color = -1;
             private int _align = -1;
+            private int _savedColor = -1;
+            private int _savedAlign = -1;
 
             public Records()
             {
@@ -500,6 +582,37 @@ namespace OpenCAD2D
                 Delete(ref _penSlot);
                 Delete(ref _brushSlot);
                 Delete(ref _fontSlot);
+            }
+
+            /// <summary>
+            /// Starts a clip: the objects in use are deleted (a player gives a RestoreDC back the objects it had at the SaveDC, so that none
+            /// may be lost between the two), the state is saved, and drawing is cut to a rectangle of logical units.
+            /// </summary>
+            public void BeginClip(short left, short top, short right, short bottom)
+            {
+                Reset();
+                _savedColor = _color;
+                _savedAlign = _align;
+                Record(0x001E);
+                Record(0x0416, Words(bottom, right, top, left));
+            }
+
+            /// <summary>Ends the clip BeginClip made: its objects are deleted, the state of the SaveDC comes back, and with it the text colour and alignment.</summary>
+            public void EndClip()
+            {
+                Reset();
+                Record(0x0127, Words(-1));
+                _color = _savedColor;
+                _align = _savedAlign;
+            }
+
+            /// <summary>Deletes the pen, brush and font in use and forgets them, so that the next one asked for is created and selected.</summary>
+            private void Reset()
+            {
+                Release();
+                _pen = null;
+                _brush = null;
+                _font = null;
             }
 
             public void End() => Record(0x0000);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using GeometryHelper;
@@ -11,7 +12,9 @@ namespace OpenCAD2D
     /// height in pixels the longer side 1 333.33 of them (13.9 inches at 96 to the inch, as the metafile's 20 000 units are at
     /// 1 440). A line is a polyline or polygon of its colour with a stroke as wide as its line weight would be on that page
     /// (0.25 millimetres is 0.94 pixel), its dashes in drawing units; a fill is a path of its rings with the even-odd rule; a text is a
-    /// text element on its baseline with its font family, size, weight, style, anchor, angle, width factor and slant.
+    /// text element on its baseline with its font family, size, weight, style, anchor, angle, width factor and slant. The items of a
+    /// viewport of a layout sit in a group (<c>g</c>) whose <c>clip-path</c> is a <c>clipPath</c> of the frame (a <c>rect</c>) or of the
+    /// outline VPCLIP gave it (a path of the even-odd rule).
     /// </summary>
     internal static class CadSvgWriter
     {
@@ -86,8 +89,36 @@ namespace OpenCAD2D
                 .Append(Positive(height))
                 .Append("\">\n");
 
+            // The items of a viewport sit in a group of the clip of its frame or its outline, a clip put in the file where it is first used.
+            var clips = new Dictionary<CadVectorClip, int>();
+            CadVectorClip open = null;
+
             foreach (CadVectorItem item in picture.Items)
             {
+                if (!ReferenceEquals(item.Clip, open))
+                {
+                    if (open != null)
+                    {
+                        svg.Append("</g>\n");
+                    }
+
+                    open = item.Clip;
+
+                    if (open != null)
+                    {
+                        if (!clips.TryGetValue(open, out int id))
+                        {
+                            id = clips.Count + 1;
+                            clips[open] = id;
+                            WriteClipPath(svg, open, id, renderBox, places);
+                        }
+
+                        svg.Append("<g clip-path=\"url(#clip")
+                            .Append(id.ToString(CultureInfo.InvariantCulture))
+                            .Append(")\">\n");
+                    }
+                }
+
                 switch (item)
                 {
                     case CadVectorStroke stroke:
@@ -100,6 +131,11 @@ namespace OpenCAD2D
                         WriteText(svg, text, renderBox, places);
                         break;
                 }
+            }
+
+            if (open != null)
+            {
+                svg.Append("</g>\n");
             }
 
             svg.Append("</svg>\n");
@@ -224,6 +260,47 @@ namespace OpenCAD2D
             }
 
             svg.Append("/>\n");
+        }
+
+        /// <summary>The definition of a clip: a rectangle for the frame of a viewport, a path of the even-odd rule for its outline.</summary>
+        private static void WriteClipPath(StringBuilder svg, CadVectorClip clip, int id, DisplayBox box, int places)
+        {
+            svg.Append("<clipPath id=\"clip").Append(id.ToString(CultureInfo.InvariantCulture)).Append("\">");
+
+            if (clip.IsRectangle)
+            {
+                DisplayBox frame = clip.Box;
+                svg.Append("<rect x=\"")
+                    .Append(N(frame.MinX - box.MinX, places))
+                    .Append("\" y=\"")
+                    .Append(N(box.MaxY - frame.MaxY, places))
+                    .Append("\" width=\"")
+                    .Append(Positive(frame.Width))
+                    .Append("\" height=\"")
+                    .Append(Positive(frame.Height))
+                    .Append("\"/>");
+            }
+            else
+            {
+                svg.Append("<path d=\"");
+
+                foreach (double[] ring in clip.Rings)
+                {
+                    for (int i = 0; i + 1 < ring.Length; i += 2)
+                    {
+                        svg.Append(i == 0 ? "M" : " L")
+                            .Append(N(ring[i] - box.MinX, places))
+                            .Append(' ')
+                            .Append(N(box.MaxY - ring[i + 1], places));
+                    }
+
+                    svg.Append(" Z ");
+                }
+
+                svg.Append("\" clip-rule=\"evenodd\"/>");
+            }
+
+            svg.Append("</clipPath>\n");
         }
 
         private static void WriteFill(StringBuilder svg, CadVectorFill fill, DisplayBox box, int places)
