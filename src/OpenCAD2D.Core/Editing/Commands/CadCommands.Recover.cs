@@ -191,7 +191,13 @@ namespace OpenCAD2D
 
             for (int i = 0; i + 1 < path.Count; i++)
             {
-                c.Write("Block \"" + DxfBlockLoops.Said(path[i]) + "\" references block \"" + DxfBlockLoops.Said(path[i + 1]) + "\"");
+                c.Write(
+                    "Block \""
+                        + DxfBlockLoops.Said(path[i])
+                        + "\" references block \""
+                        + DxfBlockLoops.Said(path[i + 1])
+                        + "\""
+                );
             }
 
             if (loop.IsFixed)
