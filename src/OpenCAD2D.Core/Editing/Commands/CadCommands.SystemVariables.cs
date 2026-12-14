@@ -536,7 +536,7 @@ namespace OpenCAD2D
             // Whether a command asks the window for a file (FILEDIA) or shows its dialog (CMDDIA, PLOT), 1, or asks on the command line, 0.
             registry.AddVariable(
                 CadSystemVariable
-                    .Whole("FILEDIA", false, 0, 1, s => s.FileDialogs ? 1 : 0, (c, v) => c.Remember("filedia", v))
+                    .Whole("FILEDIA", false, 0, 1, s => s.FileDialogsOn ? 1 : 0, (c, v) => c.Remember("filedia", v))
                     .KeptIn(CadVariableStorage.App)
             );
             registry.AddVariable(

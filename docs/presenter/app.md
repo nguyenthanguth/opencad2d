@@ -684,6 +684,8 @@ AutoCAD's `.dwt` is a DWG with that extension; a `.dwg` or a `.dxf` is as good a
   errors; where it has no `opencad2d.shx` on its path it says `Substituting [simplex.shx] for [opencad2d.shx].` and goes
   on, and with the font beside the drawing it says nothing.
 
+A command that a routine of AutoLISP (`command`, `command-s`, `vl-cmdf`), a script, a program (Remote, a Python tool, MCP) or a file dropped on the window runs asks on the command line as FILEDIA 0 does, whatever FILEDIA is, as AutoCAD 2021 does: `(command "_.SAVEAS" "2018" "D:/out.dwg")` saves the file and opens no Save As dialog, and the strings after the command's name are its answers, not lines of the command prompt. `(getvar "FILEDIA")` still gives the value that was set, and a command typed at the prompt opens its dialog with FILEDIA 1 as before. AutoCAD's `~` at a file prompt (to show the dialog anyway) and `(initdia)` are not taken yet.
+
 With FILEDIA 0 a command asks on the command line for the file it would show a file dialog for, as AutoCAD 2021 asks:
 
 | Command | Asks | Then |

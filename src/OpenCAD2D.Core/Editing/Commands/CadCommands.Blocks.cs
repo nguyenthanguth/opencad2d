@@ -1250,10 +1250,16 @@ namespace OpenCAD2D
                     typed = c.Database.BlockTable[block].Name;
                 }
             }
+            else if (!c.Database.BlockTable.Has(typed) && FindDrawingFile(c, DrawingFileWithDefault(typed)) != null)
+            {
+                // A name that is no block of the drawing is the file of that name along the search path, as AutoCAD 2021 takes it.
+                file = typed;
+            }
 
             if (file != null)
             {
                 file = DrawingFileWithDefault(file);
+                file = FindDrawingFile(c, file) ?? file;
             }
 
             string name = typed;
@@ -1657,6 +1663,45 @@ namespace OpenCAD2D
             }
 
             return duplicates;
+        }
+
+        /// <summary>
+        /// The full path of a drawing file a command names, found as AutoCAD 2021 searches for one (measured in accoreconsole):
+        /// the path as given (a full path, or one from the current folder); a bare name then in the folder of the drawing and in
+        /// each of the support folders, a path with a folder then from the folder of the drawing; null where it is in none. A
+        /// path with a folder is never searched for by its file's name alone: <c>D:\no\such\door.dwg</c> is not found where a
+        /// <c>door.dwg</c> is in the folder of the drawing. <c>-INSERT detail1</c> of a drawing in <c>D:\Plans</c> finds
+        /// <c>D:\Plans\detail1.dwg</c>.
+        /// </summary>
+        private static string FindDrawingFile(CadCommandContext c, string file)
+        {
+            if (TryFullPath(file, out string given) && File.Exists(given))
+            {
+                return given;
+            }
+
+            if (file.IndexOfAny(new[] { '\\', '/', ':' }) < 0)
+            {
+                return c.Document.Xrefs.Locate(file, c.Document.DrawingFolder);
+            }
+
+            string folder = c.Document.DrawingFolder;
+
+            if (folder == null || Path.IsPathRooted(file))
+            {
+                return null;
+            }
+
+            try
+            {
+                return TryFullPath(Path.Combine(folder, file), out string beside) && File.Exists(beside)
+                    ? beside
+                    : null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Reads another drawing's file, null, said why, where it cannot be read.</summary>
