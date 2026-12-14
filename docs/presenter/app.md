@@ -842,7 +842,10 @@ over the object, and EXTEND the object run on to its edge; while Shift is held e
 pick with Shift does. LENGTHEN DYnamic draws the object with its end at the cursor, BREAK
 the piece its second point would take out, faded as TRIM's (AutoCAD's command preview, COMMANDPREVIEW, covers BREAK
 with TRIM, EXTEND and LENGTHEN). HATCH, at "Pick internal point", draws the hatch Enter would
-make of the areas picked so far and the one under the cursor. TEXT draws a square of the height while
+make of the areas picked so far and the one under the cursor; the boundary graph of the drawing is traced once for the first
+move and the cursor is looked up in it after that, until the drawing, the view, the tolerance or HPGAPTOL changes (a plan of
+20 000 random lines over 100 m waited 0.27 s on every move over open space and 80 000 waited 4.4 s, the timing tests' runs; now
+1.0 ms and 32 ms after the first move). TEXT draws a square of the height while
 its height and rotation are asked, held at the point as the justification holds the text (on the baseline to the right
 of it for Left, half to each side for Center, about it for Middle, below it for the Top ones, as long as the two points
 are apart for Fit), and at "Enter text" the words typed so far where the line will stand. TABLE draws the outline of the table at the cursor, MLEADER the leader and its landing, QDIM

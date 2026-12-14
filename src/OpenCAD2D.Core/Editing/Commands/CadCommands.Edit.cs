@@ -889,6 +889,7 @@ namespace OpenCAD2D
             {
                 int rejected = 0;
                 int foundMinserted = 0;
+                int foundXrefs = 0;
                 int foundNonUniform = 0;
                 yield return CadPrompt
                     .ForSelection("Select objects")
@@ -896,6 +897,7 @@ namespace OpenCAD2D
                     {
                         rejected = 0;
                         foundMinserted = 0;
+                        foundXrefs = 0;
                         foundNonUniform = 0;
                         Func<string, bool> held = c.Document.RefEditLockTest();
                         var kept = new List<string>(found.Count);
@@ -919,6 +921,13 @@ namespace OpenCAD2D
                             if (entity is DxfMInsertBlock)
                             {
                                 foundMinserted++;
+                                continue;
+                            }
+
+                            // So does it an external reference: "1 was an external reference.".
+                            if (IsExternalReference(entity))
+                            {
+                                foundXrefs++;
                                 continue;
                             }
 
@@ -990,6 +999,14 @@ namespace OpenCAD2D
                             );
                         }
 
+                        if (foundXrefs > 0)
+                        {
+                            c.Write(
+                                foundXrefs.ToString(CultureInfo.InvariantCulture)
+                                    + (foundXrefs == 1 ? " was an external reference." : " were external references.")
+                            );
+                        }
+
                         if (foundNonUniform > 0)
                         {
                             c.Write(
@@ -1025,6 +1042,7 @@ namespace OpenCAD2D
             int refused = 0;
             int couldNotExplode = 0;
             int minserted = 0;
+            int xrefs = 0;
             int nonUniform = 0;
             int widePolylines = 0;
             int disassociatedHatches = 0;
@@ -1042,6 +1060,12 @@ namespace OpenCAD2D
                 if (entity is DxfMInsertBlock)
                 {
                     minserted++;
+                    continue;
+                }
+
+                if (IsExternalReference(entity))
+                {
+                    xrefs++;
                     continue;
                 }
 
@@ -1114,7 +1138,7 @@ namespace OpenCAD2D
                 parts.Add(new KeyValuePair<string, IReadOnlyList<DxfEntity>>(handle, pieces));
             }
 
-            WriteExplodeRefusals(c, minserted, 0, nonUniform, couldNotExplode, refused);
+            WriteExplodeRefusals(c, minserted, xrefs, nonUniform, couldNotExplode, refused);
 
             if (parts.Count == 0)
             {
@@ -1123,6 +1147,12 @@ namespace OpenCAD2D
 
             ApplyExplodedParts(c, parts, styles, disassociatedHatches, widePolylines);
         }
+
+        /// <summary>Whether an object is an INSERT of an external reference, which EXPLODE and XPLODE leave alone.</summary>
+        private static bool IsExternalReference(DxfEntity entity) =>
+            entity is DxfBlockReference insert
+            && insert.BlockTableRecord != null
+            && insert.BlockTableRecord.IsFromExternalReference;
 
         private static readonly string[] XPlodeOptions =
         {
@@ -1173,6 +1203,7 @@ namespace OpenCAD2D
 
                 if (
                     entity is DxfMInsertBlock
+                    || IsExternalReference(entity)
                     || entity is DxfTolerance
                     || c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
                 )

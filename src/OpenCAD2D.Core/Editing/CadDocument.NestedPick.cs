@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -32,40 +33,161 @@ namespace OpenCAD2D
             GeoPoint2 at,
             double aperture,
             bool entity
+        ) => NestedFrom(database, null, null, top, at, aperture, entity, out _);
+
+        /// <summary>
+        /// The name of the layer a pick on a block reference means for LAYOFF and LAYFRZ, which <see cref="FindNestedPick"/>
+        /// gives the object of, but going into an external reference as into a block, as AutoCAD 2021 does: the object of the
+        /// drawing it names is on that drawing's layer under the reference's name (<c>grid|WALL</c>), layer 0 staying layer 0, and an
+        /// external reference inside that drawing is gone into the same way, its layers named after it (<c>column|WALL</c>).
+        /// Block nesting level Block takes the layer of the object itself where it stands in the external reference (not in a
+        /// block of it) or is on layer 0, the layer of the innermost block reference it is in otherwise; Entity the layer of
+        /// the object itself; None the layer of the reference picked.
+        /// </summary>
+        /// <param name="top">The reference picked, in a space.</param>
+        /// <param name="at">The point it was picked at, in the drawing.</param>
+        /// <param name="aperture">How far from an object's box the point still reaches it.</param>
+        /// <param name="entity">Whether the object itself is wanted rather than the block reference it is in.</param>
+        /// <returns>The layer's name as the drawing's table holds it; where nothing inside the reference is reached, or its
+        /// file is not found or is unloaded, the layer of the reference.</returns>
+        internal string FindNestedLayer(DxfBlockReference top, GeoPoint2 at, double aperture, bool entity)
+        {
+            NestedFrom(Database, Xrefs, DrawingFolder, top, at, aperture, entity, out string layer);
+            return layer;
+        }
+
+        // The descent of FindNestedPick; given the external references of the drawing and its folder it goes into them too, and
+        // says the name of the layer it means in the drawing's table.
+        private static DxfEntity NestedFrom(
+            DxfDatabase database,
+            CadXrefManager xrefs,
+            string folder,
+            DxfBlockReference top,
+            GeoPoint2 at,
+            double aperture,
+            bool entity,
+            out string layer
         )
         {
             DxfBlockReference current = top;
+            GeoTransform3 outer = GeoTransform3.Identity;
             GeoTransform3 placing = top.BlockTransform;
             string carrier = top.Layer;
+
+            // What the layers of the drawing the objects in hand come from are named after: "" for the drawing itself,
+            // "grid|" for the objects of an external reference named grid, as the layer table and the display name them (the
+            // objects of a reference inside grid are "column|", not "grid|column|": AutoCAD 2021 names a nested one so).
+            // Where is that of the reference in hand, inside that of the objects of its block or of the drawing it names.
+            string where = string.Empty;
 
             // The same eight levels as REFEDIT's list of nested references.
             for (int depth = 0; depth < 8; depth++)
             {
                 DxfBlockTableRecord block = current.BlockTableRecord;
+                DxfBlockTableRecord source = null;
+                CadXrefContent opened = null;
+                GeoTransform3 into = placing;
+                string inside = where;
+                bool inXref = false;
 
-                if (block == null || block.IsFromExternalReference || current is DxfMInsertBlock)
+                if (block != null && !(current is DxfMInsertBlock))
                 {
+                    if (!block.IsFromExternalReference)
+                    {
+                        source = block;
+                    }
+                    else
+                    {
+                        CadXrefContent content = xrefs?.ContentOf(block, folder, out _);
+
+                        if (content != null)
+                        {
+                            opened = content;
+                            source = content.Database.ModelSpace;
+                            into = outer.Multiply(PlacingOf(current, content));
+                            inside = block.Name + "|";
+                            inXref = true;
+                            folder = System.IO.Path.GetDirectoryName(content.FullPath);
+                            carrier = null;
+                        }
+                    }
+                }
+
+                if (source == null)
+                {
+                    layer = NameOf(current.Layer, where);
                     return current;
                 }
 
                 DxfEntity best = null;
                 double least = double.PositiveInfinity;
 
-                foreach (DxfEntity candidate in Candidates(block, false))
+                // The objects of a drawing an external reference names come with their boxes in its own coordinates, worked out
+                // once: a pick skips at once those that, moved to where the reference draws them, are not near the point, and
+                // copies and places only the rest.
+                IEnumerable<(DxfEntity Entity, GeoAabb3? Known)> pool =
+                    opened != null
+                        ? opened.BoxedObjects().Select(b => (b.Entity, b.Box))
+                        : Candidates(source, false).Select(e => (e, (GeoAabb3?)null));
+
+                foreach ((DxfEntity candidate, GeoAabb3? known) in pool)
                 {
-                    if (!IsDrawn(database, candidate, carrier))
+                    if (known is GeoAabb3 kept)
+                    {
+                        GeoAabb3 coarse = kept.IsEmpty ? kept : kept.TransformBy(into);
+
+                        if (
+                            coarse.IsEmpty
+                            || at.X < coarse.Min.X - aperture
+                            || at.X > coarse.Max.X + aperture
+                            || at.Y < coarse.Min.Y - aperture
+                            || at.Y > coarse.Max.Y + aperture
+                        )
+                        {
+                            continue;
+                        }
+                    }
+
+                    if (!IsDrawn(database, candidate, carrier, inside))
                     {
                         continue;
                     }
 
                     GeoAabb3 box;
+                    bool unbounded = false;
 
                     try
                     {
-                        box =
-                            candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(placing)
-                            : candidate is DxfDimension dimension ? placing.Transform(dimension.GeometricExtents)
-                            : candidate.GetTransformedCopy(placing).GeometricExtents;
+                        if (
+                            xrefs != null
+                            && candidate is DxfBlockReference nested
+                            && !(nested is DxfMInsertBlock)
+                            && nested.BlockTableRecord != null
+                            && nested.BlockTableRecord.IsFromExternalReference
+                        )
+                        {
+                            // A reference to an external reference of its own: its block holds no shape here, so it is
+                            // boxed by the drawing it names, as REFEDIT boxes it.
+                            CadXrefContent below = xrefs.ContentOf(nested.BlockTableRecord, folder, out _);
+
+                            if (below == null)
+                            {
+                                continue;
+                            }
+
+                            GeoAabb3? model = below.ModelBox();
+                            unbounded = model == null;
+                            box = unbounded
+                                ? GeoAabb3.Empty
+                                : model.Value.TransformBy(into.Multiply(PlacingOf(nested, below)));
+                        }
+                        else
+                        {
+                            box =
+                                candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(into)
+                                : candidate is DxfDimension dimension ? into.Transform(dimension.GeometricExtents)
+                                : candidate.GetTransformedCopy(into).GeometricExtents;
+                        }
                     }
                     catch (Exception exception)
                         when (exception is ArgumentException
@@ -78,17 +200,20 @@ namespace OpenCAD2D
                     }
 
                     if (
-                        box.IsEmpty
-                        || at.X < box.Min.X - aperture
-                        || at.X > box.Max.X + aperture
-                        || at.Y < box.Min.Y - aperture
-                        || at.Y > box.Max.Y + aperture
+                        !unbounded
+                        && (
+                            box.IsEmpty
+                            || at.X < box.Min.X - aperture
+                            || at.X > box.Max.X + aperture
+                            || at.Y < box.Min.Y - aperture
+                            || at.Y > box.Max.Y + aperture
+                        )
                     )
                     {
                         continue;
                     }
 
-                    double area = (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
+                    double area = unbounded ? double.MaxValue : (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
 
                     if (best == null || area < least)
                     {
@@ -99,38 +224,65 @@ namespace OpenCAD2D
 
                 if (best == null)
                 {
+                    layer = NameOf(current.Layer, where);
                     return current;
                 }
 
                 if (!(best is DxfBlockReference inner))
                 {
-                    return entity ? best : current;
+                    // AutoCAD 2021 (accoreconsole, LAYOFF with Block nesting level Block): an object standing in an external
+                    // reference itself, or on layer 0 inside a block of one, gives its own layer, not that of the block.
+                    if (entity || inXref || (inside.Length > 0 && best.Layer == "0"))
+                    {
+                        layer = NameOf(best.Layer, inside);
+                        return best;
+                    }
+
+                    layer = NameOf(current.Layer, where);
+                    return current;
                 }
 
                 current = inner;
-                carrier = LayerInBlock(inner, carrier);
-                placing = placing.Multiply(inner.BlockTransform);
+                carrier = LayerInBlock(inner, carrier, inside);
+                outer = into;
+                placing = into.Multiply(inner.BlockTransform);
+                where = inside;
             }
 
+            layer = NameOf(current.Layer, where);
             return current;
         }
 
+        /// <summary>The name a layer of an object has in the drawing's table: layer 0 is layer 0, any other under the name of the external reference its drawing is read as, <c>grid|WALL</c>; the layer itself for an object of the drawing.</summary>
+        private static string NameOf(string layer, string prefix) =>
+            prefix.Length == 0 || string.Equals(layer, "0", StringComparison.Ordinal) ? layer : prefix + layer;
+
         /// <summary>The layer an object of a block is drawn on: its own, or where that is layer 0 the layer of the reference it is in.</summary>
         internal static string LayerInBlock(DxfEntity entity, string carrier) =>
-            carrier != null && string.Equals(entity.Layer, "0", StringComparison.Ordinal) ? carrier : entity.Layer;
+            LayerInBlock(entity, carrier, string.Empty);
+
+        // As above for an object of a drawing an external reference names, whose layers are in the table under prefix.
+        private static string LayerInBlock(DxfEntity entity, string carrier, string prefix) =>
+            carrier != null && string.Equals(entity.Layer, "0", StringComparison.Ordinal)
+                ? carrier
+                : NameOf(entity.Layer, prefix);
 
         /// <summary>
         /// Whether an object of a block is drawn: not made invisible, and on a layer that is on and thawed, as AutoCAD's nested
         /// pick reaches only what is drawn. A layer the drawing does not hold is taken as drawn.
         /// </summary>
-        internal static bool IsDrawn(DxfDatabase database, DxfEntity entity, string carrier)
+        internal static bool IsDrawn(DxfDatabase database, DxfEntity entity, string carrier) =>
+            IsDrawn(database, entity, carrier, string.Empty);
+
+        // As above for an object of a drawing an external reference names, whose layers are in the table under prefix.
+        private static bool IsDrawn(DxfDatabase database, DxfEntity entity, string carrier, string prefix)
         {
             if (!entity.Visible)
             {
                 return false;
             }
 
-            string name = LayerInBlock(entity, carrier);
+            string name = LayerInBlock(entity, carrier, prefix);
 
             if (string.IsNullOrEmpty(name) || !database.LayerTable.Has(name))
             {

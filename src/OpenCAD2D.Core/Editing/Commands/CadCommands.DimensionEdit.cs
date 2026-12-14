@@ -548,17 +548,41 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Breaks a dimension at the objects given (every cutter of the space where none), the words among them measured in the drawing's fonts.</summary>
-        private static void BreakAtWithin(CadCommandContext c, DxfDimension dimension, IReadOnlyList<string> picked)
+        /// <summary>
+        /// Breaks a dimension at the objects given (every cutter of the space where none), the words among them measured in the
+        /// drawing's fonts. <paramref name="all"/> holds the cutters of the space and their boxes where several dimensions are
+        /// broken at the objects of the space in one command, so that each box is worked out once for all of them.
+        /// </summary>
+        private static void BreakAtWithin(
+            CadCommandContext c,
+            DxfDimension dimension,
+            IReadOnlyList<string> picked,
+            SpaceCutters all = null
+        )
         {
             using (Measuring(c.Document))
             {
-                List<DxfEntity> cutters = Cutters(c.Document, c.Space, dimension, picked);
-                List<DxfEntity> crossed = BreakAt(dimension, cutters, null);
+                List<DxfEntity> cutters;
+                GeoAabb3[] boxes;
+
+                if (picked == null && all != null)
+                {
+                    all.Take(c, dimension, out cutters, out boxes);
+                }
+                else
+                {
+                    cutters = Cutters(c.Document, c.Space, dimension, picked);
+                    boxes = cutters.Select(BoxOfObject).ToArray();
+                }
+
+                List<DxfEntity> crossed = BreakAt(dimension, cutters, null, null, null, boxes);
                 KeepObjectBreaks(
                     dimension,
-                    picked == null ? NamedByAuto(PictureBox(dimension), cutters, crossed) : crossed
+                    picked == null ? NamedByAuto(PictureBox(dimension), cutters, crossed, boxes) : crossed
                 );
+
+                // The picture of the dimension is changed by the break: its box, as a cutter of the next one, is taken anew.
+                all?.Refresh(dimension);
             }
         }
 
@@ -1771,7 +1795,8 @@ namespace OpenCAD2D
             List<DxfEntity> cutters,
             GeoPoint2[] manual,
             DxfBlockTableRecord block = null,
-            double? dimscale = null
+            double? dimscale = null,
+            GeoAabb3[] boxes = null
         )
         {
             DxfBlockTableRecord picture = block ?? dimension.DimBlock;
@@ -1834,7 +1859,9 @@ namespace OpenCAD2D
                 return crossed;
             }
 
-            List<KeyValuePair<DxfEntity, DxfEntity>> shapes = CutterShapes(cutters);
+            List<KeyValuePair<DxfEntity, DxfEntity>> shapes = CutterShapes(
+                NearThePicture(cutters, boxes, placing, lines, picture, size)
+            );
 
             foreach (DxfLine line in lines)
             {
@@ -1993,6 +2020,122 @@ namespace OpenCAD2D
         /// <summary>The break size AutoCAD 2021 takes where a style has none: 3.75 where the header's MEASUREMENT is 1, else 0.125.</summary>
         private static double DefaultBreakSize(DxfDatabase database) =>
             CadHeaderDefaults.IsMetricMeasurement(database) ? 3.75 : 0.125;
+
+        /// <summary>
+        /// The cutters that can reach the lines of a dimension's picture: those whose box meets the box of the lines, grown by
+        /// the break size, an xline or a ray (which has no box), and one whose box cannot be taken; the rest cannot cross a line
+        /// and are not opened into their shapes, so a drawing of tens of thousands of objects costs a dimension what its
+        /// neighbours cost. All of them where the picture has an arc, whose box is not worked out here. A block that holds an
+        /// xline or a ray is kept too, as they run on past its box. The order is kept.
+        /// <paramref name="boxes"/> are the boxes of the cutters in the same order where they are known already.
+        /// </summary>
+        private static List<DxfEntity> NearThePicture(
+            List<DxfEntity> cutters,
+            GeoAabb3[] boxes,
+            GeoTransform3 placing,
+            List<DxfLine> lines,
+            DxfBlockTableRecord picture,
+            double size
+        )
+        {
+            if (lines.Count == 0 || picture.OfType<DxfArc>().Any(a => !a.IsErased))
+            {
+                return cutters;
+            }
+
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+
+            foreach (DxfLine line in lines)
+            {
+                foreach (GeoPoint3 end in new[] { line.StartPoint, line.EndPoint })
+                {
+                    GeoPoint3 at = placing.Transform(end);
+                    minX = Math.Min(minX, at.X);
+                    minY = Math.Min(minY, at.Y);
+                    maxX = Math.Max(maxX, at.X);
+                    maxY = Math.Max(maxY, at.Y);
+                }
+            }
+
+            double reach = size + Tolerance.Default.EqualPoint;
+            var near = new List<DxfEntity>();
+            var holdsInfinite = new Dictionary<DxfBlockTableRecord, bool>();
+
+            for (int i = 0; i < cutters.Count; i++)
+            {
+                DxfEntity cutter = cutters[i];
+                GeoAabb3 box = boxes != null ? boxes[i] : BoxOfObject(cutter);
+
+                if (
+                    cutter is DxfXline
+                    || cutter is DxfRay
+                    || (
+                        cutter is DxfBlockReference insert
+                        && HoldsInfiniteLine(insert.BlockTableRecord, holdsInfinite, 0)
+                    )
+                    || box.IsEmpty
+                    || (
+                        box.Min.X <= maxX + reach
+                        && box.Max.X >= minX - reach
+                        && box.Min.Y <= maxY + reach
+                        && box.Max.Y >= minY - reach
+                    )
+                )
+                {
+                    near.Add(cutter);
+                }
+            }
+
+            return near;
+        }
+
+        /// <summary>
+        /// Whether a block holds an xline or a ray, itself or in a block of it: its reference has a box that does not hold them,
+        /// and they cross what its box does not meet. The answer for each block is kept in <paramref name="known"/>.
+        /// </summary>
+        private static bool HoldsInfiniteLine(
+            DxfBlockTableRecord block,
+            Dictionary<DxfBlockTableRecord, bool> known,
+            int depth
+        )
+        {
+            if (block == null || depth >= 8)
+            {
+                return false;
+            }
+
+            if (known.TryGetValue(block, out bool held))
+            {
+                return held;
+            }
+
+            known[block] = false;
+
+            foreach (DxfEntity inner in block)
+            {
+                if (
+                    !inner.IsErased
+                    && (
+                        inner is DxfXline
+                        || inner is DxfRay
+                        || (
+                            inner is DxfBlockReference nested
+                            && HoldsInfiniteLine(nested.BlockTableRecord, known, depth + 1)
+                        )
+                    )
+                )
+                {
+                    held = true;
+                    break;
+                }
+            }
+
+            known[block] = held;
+            return held;
+        }
 
         /// <summary>
         /// The shapes that break a dimension, each with the cutter it belongs to: a cutter as it is, and of a block reference each

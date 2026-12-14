@@ -669,6 +669,7 @@ namespace OpenCAD2D
                 : picked == null ? "Auto"
                 : string.Join(",", picked);
             var planned = new List<CadEditRecord>();
+            var spaceCutters = new SpaceCutters();
 
             foreach (DxfDimension dimension in dimensions)
             {
@@ -731,7 +732,7 @@ namespace OpenCAD2D
                     }
                     else
                     {
-                        BreakAtWithin(c, dimension, picked);
+                        BreakAtWithin(c, dimension, picked, spaceCutters);
                         RedrawAnnotativeBreaks(dimension);
                     }
                 }
