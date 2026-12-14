@@ -1317,7 +1317,7 @@ Variables added for routines:
 | `PLATFORM` | `"Microsoft Windows NT Version 6.2 (x64)"`, read-only (as in AutoCAD 2021) |
 | `ACADVER` | `"24.0"`, read-only: the AutoCAD version whose behaviour the presenter follows, so a routine that checks the version takes AutoCAD 2021's path |
 | `ERRNO` | `0` to `32767` in `SETVAR` (`-32768` to `32767` in AutoLISP `setvar`), 0 at first, kept for the session without undo |
-| `OSMODE` (headless) | `0` to `32767`, `167` at first, registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
+| `OSMODE` (headless) | `0` to `32767`, `0` at first (no running object snap, so typed points stay exact), registered automatically when a session has no window (replaced by the window's own `OSMODE` when hosted in WPF) |
 | `OSNAPCOORD`, `OSOPTIONS` | `OSNAPCOORD` (`0`–`2`, default `2`) controls running object snap priority over scripted/typed coordinates; `OSOPTIONS` (`0`–`7`, default `7`) suppresses hatch-line snapping when bit `1` is set; both undone by `U` |
 | `PICKSTYLE` | `0` to `3` in `SETVAR`; AutoLISP `(setvar "PICKSTYLE" n)` accepts any integer without error and keeps the previous value when outside `0..3`, matching AutoCAD 2021 |
 | `CMDACTIVE` | read-only: 1 while a command runs, 2 transparent, 4 a script |

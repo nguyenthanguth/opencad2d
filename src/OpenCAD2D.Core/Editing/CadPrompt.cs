@@ -553,7 +553,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether Enter, Space or a right-click with nothing typed is refused where the prompt has no default to take, and the
+        /// Whether Enter, Space or a right-click with nothing typed is refused where the prompt has no default to take, keyword or value, and the
         /// prompt is asked again, with the words a text it cannot take gets ("Invalid point." at ROTATE's base point), as
         /// AutoCAD 2021 asks the required points and names of its commands: Esc alone ends the command there.
         /// </summary>
@@ -568,8 +568,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets whether text typed at the prompt is taken as typed whatever TEXTEVAL says, a "(" or "!" at its start included: the
-        /// text edited in place and the lines of TEXT drawn on the screen, as AutoCAD 2021 takes them. TEXTEVAL 1 evaluates only
-        /// the text typed on the command line (-TEXT, -MTEXT, a routine's TEXT).
+        /// text edited in place and the lines of TEXT typed on the screen, as AutoCAD 2021 takes them. TEXTEVAL 1 evaluates the
+        /// text of -TEXT and -MTEXT typed on the command line, and that of TEXT in a script or fed by a program.
         /// </summary>
         internal bool TakesTextLiterally { get; private set; }
 

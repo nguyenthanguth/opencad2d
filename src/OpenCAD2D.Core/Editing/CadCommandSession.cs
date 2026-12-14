@@ -1945,14 +1945,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Answers the current prompt with an empty answer (default keyword if any, else <see cref="CadInput.Nothing"/>); a prompt
-        /// that refuses an empty answer (<see cref="CadPrompt.RefusesEmpty"/>) and has no default keyword is refused with its words
-        /// for a text it cannot take, and asks again.
+        /// that refuses an empty answer (<see cref="CadPrompt.RefusesEmpty"/>) and has no default, keyword or value, is refused
+        /// with its words for a text it cannot take, and asks again.
         /// </summary>
         private bool AnswerEmpty(string echo)
         {
             string keyword = Prompt.MatchKeyword(Prompt.Default);
 
-            if (keyword == null && Prompt.RefusesEmpty)
+            if (Prompt.RefusesEmpty && string.IsNullOrEmpty(Prompt.Default))
             {
                 return Invalid(RefusalFor(), echo);
             }

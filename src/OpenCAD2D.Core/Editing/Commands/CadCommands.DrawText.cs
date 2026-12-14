@@ -481,9 +481,12 @@ namespace OpenCAD2D
                         CadPreview.MakingOne(c, input => string.IsNullOrEmpty(input.Text) ? null : Line(input.Text))
                     );
 
-                // The lines of TEXT drawn on the screen are literal whatever TEXTEVAL says, as AutoCAD 2021 takes them; those of -TEXT and
-                // of a routine's TEXT are evaluated where it is 1.
-                yield return singleLine || c.Session.RunsForLisp ? asked : asked.TakingTextLiterally();
+                // The lines of TEXT typed on the screen are literal whatever TEXTEVAL says, as AutoCAD 2021 takes them unless TEXT is
+                // executed completely from a script or an AutoLISP expression; those of -TEXT, of TEXT in a script or fed by a program,
+                // are taken as TEXTEVAL says (AutoLISP's own command never evaluates them: it passes a value).
+                bool typedOnScreen =
+                    !singleLine && !c.Session.RunsForLisp && !c.Session.IsScriptRunning && !c.Session.IsProgramFeeding;
+                yield return typedOnScreen ? asked.TakingTextLiterally() : asked;
 
                 if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                 {

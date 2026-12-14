@@ -25,9 +25,9 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData("(getvar \"PRODUCT\")", "\"OpenCAD2D\"")] // AutoCAD 2021 (q6): "AutoCAD"; ours (D56): tells the program
         [InlineData("(getvar \"ACADVER\")", "\"24.0\"")] // AutoCAD 2021 (q6)
-        [InlineData("(getvar \"OSMODE\")", "167")] // AutoCAD 2021 (q6)
-        [InlineData("(getvar \"osmode\")", "167")] // AutoCAD 2021 (q6): any case
-        [InlineData("(getvar 'osmode)", "167")] // AutoCAD 2021 (spec D55): a symbol too
+        [InlineData("(getvar \"OSMODE\")", "0")] // AutoCAD 2021 (q6): 167 in its profile; ours: none, so typed points stay exact
+        [InlineData("(getvar \"osmode\")", "0")] // any case
+        [InlineData("(getvar 'osmode)", "0")] // AutoCAD 2021 (spec D55): a symbol too
         [InlineData("(getvar \"CLAYER\")", "\"0\"")] // AutoCAD 2021 (q6)
         [InlineData("(getvar \"BLIPMODE\")", "0")] // AutoCAD 2021 (q6)
         [InlineData("(getvar \"LASTPOINT\")", "(0.0 0.0 0.0)")] // AutoCAD 2021 (q6)
@@ -134,17 +134,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ASessionWithNoWindow_HasAnOsmodeOf167_ThatSetvarChangesAndPutsBack()
+        public void ASessionWithNoWindow_HasAnOsmodeOf0_ThatSetvarChangesAndPutsBack()
         {
             CadCommandSession session = Session(Blank());
 
-            // AutoCAD 2021 (q6): (getvar "OSMODE") 167 in the blank drawing; ours: a session with no window keeps one, as ZZ saves it,
-            // sets it and puts it back
-            Assert.Equal("167", Value(session, "(getvar \"OSMODE\")"));
-            Assert.Equal("0", Value(session, "(setvar \"OSMODE\" 0)"));
+            // AutoCAD 2021 (q6): (getvar "OSMODE") 167 in its profile; ours: a session with no window keeps one at 0, so that typed
+            // points stay exact, as ZZ saves it, sets it and puts it back
             Assert.Equal("0", Value(session, "(getvar \"OSMODE\")"));
             Assert.Equal("167", Value(session, "(setvar \"OSMODE\" 167)"));
             Assert.Equal("167", Value(session, "(getvar \"osmode\")"));
+            Assert.Equal("0", Value(session, "(setvar \"OSMODE\" 0)"));
+            Assert.Equal("0", Value(session, "(getvar \"osmode\")"));
         }
 
         [Fact]

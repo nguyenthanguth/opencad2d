@@ -335,6 +335,90 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TextEvalOneEvaluatesTheTextOfTextInAScriptAndFedByAProgram_AsOnTheCommandLine()
+        {
+            // AutoCAD 2021's help: TEXT takes its input literally "unless it is executed completely from a script or AutoLISP
+            // expression", where TEXTEVAL 1 evaluates it; a program (Remote, MCP) feeds the session as a script does.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "TEXTEVAL", "1");
+
+            string file = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "gh-texteval-" + Guid.NewGuid().ToString("N") + ".scr"
+            );
+            System.IO.File.WriteAllText(file, "TEXT 0,50 2.5 0 (strcat \"s\" \"c\")\n\n");
+
+            try
+            {
+                Run(session, "SCRIPT", file);
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+
+            Assert.Equal("sc", Assert.Single(All<DxfDBText>(document.ModelSpace)).TextString);
+
+            session.FeedForProgram(() => session.Feed("TEXT"));
+            session.FeedForProgram(() => session.Feed("0,80"));
+            session.FeedForProgram(() => session.Feed("2.5"));
+            session.FeedForProgram(() => session.Feed("0"));
+            session.FeedForProgram(() => session.Feed("(strcat \"p\" \"r\")"));
+            session.Enter();
+            Assert.Equal("pr", All<DxfDBText>(document.ModelSpace).Last().TextString);
+        }
+
+        [Fact]
+        public void ASessionWithNoWindowSnapsNoTypedPointInAScript()
+        {
+            // OSMODE 0 there: a script's LINE 100.01,0.01 starts where it says, not at the end of the line drawn before.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "LINE", "100,0", "200,50", Enter);
+
+            string file = System.IO.Path.Combine(
+                System.IO.Path.GetTempPath(),
+                "gh-osmode-" + Guid.NewGuid().ToString("N") + ".scr"
+            );
+            System.IO.File.WriteAllText(file, "LINE 100.01,0.01 200,50\n\n");
+
+            try
+            {
+                Run(session, "SCRIPT", file);
+            }
+            finally
+            {
+                System.IO.File.Delete(file);
+            }
+
+            Near(new GeoPoint3(100.01, 0.01, 0), All<DxfLine>(document.ModelSpace).Last().StartPoint);
+        }
+
+        [Fact]
+        public void EnterAtAPromptThatRefusesItIsTakenAsTheDefaultWhereThePromptHasOne()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            bool answered = false;
+            session.Registry.Add(new CadCommand("PICKX", c => AskedWithDefault(c, () => answered = true)));
+
+            Run(session, "PICKX");
+            session.Enter();
+
+            Assert.True(answered);
+            Assert.False(session.IsRunning);
+        }
+
+        private static IEnumerable<CadPrompt> AskedWithDefault(CadCommandContext c, Action answered)
+        {
+            yield return CadPrompt.ForPoint("Specify point", null, null, "0,0").RefusingEmpty();
+            answered();
+        }
+
+        [Fact]
         public void DashOsnapRunsInsideAnotherCommand_AsAutoCadsDoes()
         {
             // AutoCAD 2021: at LINE's next point, '-OSNAP writes "Current osnap modes" when any is on, asks ">>Enter list of object snap
@@ -357,14 +441,14 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void ASessionWithNoWindowHasAnOsmode_AsAutoCadsBlankTemplateHasIt()
+        public void ASessionWithNoWindowHasAnOsmodeOfNone_SoTypedPointsStayExact()
         {
             CadCommandSession session = Session(Blank());
             session.Tolerance = Tolerance.Default;
 
             CadSystemVariable osmode = session.Registry.FindVariable("OSMODE");
             Assert.NotNull(osmode);
-            Assert.Equal(167.0, osmode.GetNumbers(session)[0], 9);
+            Assert.Equal(0.0, osmode.GetNumbers(session)[0], 9);
 
             Run(session, "-OSNAP", "END");
             Assert.Equal(1.0, osmode.GetNumbers(session)[0], 9);
