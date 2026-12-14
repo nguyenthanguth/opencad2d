@@ -734,43 +734,28 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The height of the plane a flat object lies in (a line's, an arc's or circle's centre, a polyline's elevation, a spline's
-        /// control points); null for an object of no such plane.
+        /// The heights two flat objects may differ by and still lie in one plane, as AutoCAD 2021's FILLET and CHAMFER allow it
+        /// (measured in accoreconsole on lines 1000 long: a line at Z 0.000008 above the other is rounded with it, one at 0.00001 is
+        /// refused).
         /// </summary>
-        private static double? PlaneZ(DxfEntity entity)
-        {
-            switch (entity)
-            {
-                case DxfLine line:
-                    return line.StartPoint.Z;
-                case DxfArc arc:
-                    return arc.Center.Z;
-                case DxfCircle circle:
-                    return circle.Center.Z;
-                case DxfPolyline polyline:
-                    return ElevationZ(polyline);
-                case DxfPolyline2d heavy:
-                    return heavy.Normal.Z < 0.0 ? -heavy.Elevation : heavy.Elevation;
-                case DxfSpline spline:
-                    return IsFlatSpline(spline) ? spline.StartPoint.Z : (double?)null;
-                default:
-                    return null;
-            }
-        }
+        private const double SamePlaneHeight = 1E-5;
 
         /// <summary>
         /// Whether two objects of a FILLET or CHAMFER lie in two planes, not one, writing it as AutoCAD 2021 does: lines at
         /// different heights that cross in the plan ("Lines are non coplanar."; two parallel lines share a plane at any
         /// heights), a line and a polyline ("Line and polyline are non coplanar."), or any other two objects ("Two entities are
-        /// non coplanar."). Heights within the session's point tolerance count as one (AutoCAD refuses even 0.0005, its own limit being
-        /// far finer).
+        /// non coplanar."). An arc, circle or spline with a polyline is left to the refusal that comes first for any heights,
+        /// "Cannot fillet between these two entities." Heights come from <see cref="ConstantZOf"/>.
         /// </summary>
         private static bool NonCoplanar(CadCommandContext c, DxfEntity a, DxfEntity b)
         {
-            double? za = PlaneZ(a);
-            double? zb = PlaneZ(b);
+            bool polylineWithOther =
+                (IsPolyline2d(a) && !(b is DxfLine || IsPolyline2d(b)))
+                || (IsPolyline2d(b) && !(a is DxfLine || IsPolyline2d(a)));
+            double? za = polylineWithOther ? null : ConstantZOf(a, null);
+            double? zb = polylineWithOther ? null : ConstantZOf(b, null);
 
-            if (!za.HasValue || !zb.HasValue || Math.Abs(za.Value - zb.Value) <= c.Session.Tolerance.EqualPoint)
+            if (!za.HasValue || !zb.HasValue || Math.Abs(za.Value - zb.Value) < SamePlaneHeight)
             {
                 return false;
             }

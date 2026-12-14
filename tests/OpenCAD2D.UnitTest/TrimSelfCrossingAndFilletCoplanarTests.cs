@@ -1,15 +1,19 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using Xunit;
+using Xunit.Abstractions;
 using static OpenCAD2D.UnitTest.EditingDrawings;
+using static OpenCAD2D.UnitTest.TrimSelfCrossingAndFilletCoplanarTests;
 
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// TRIM of a polyline that crosses itself, and FILLET and CHAMFER of lines at different heights, as AutoCAD 2021 does them
+    /// TRIM of a polyline that crosses or touches itself, and FILLET and CHAMFER of lines at different heights, as AutoCAD 2021 does them
     /// (accoreconsole: the same drawings, the numbers below are what it left).
     /// </summary>
     public class TrimSelfCrossingAndFilletCoplanarTests
@@ -34,7 +38,10 @@ namespace OpenCAD2D.UnitTest
             return CadDocument.From(database, "bowtie.dxf");
         }
 
-        /// <summary>The polylines left, each as its vertices written "x,y x,y ...", in text order so the order they are kept in does not matter.</summary>
+        /// <summary>
+        /// The polylines left, each as its vertices written "x,y x,y ..." with "bB" after a vertex whose side bulges by B, in text
+        /// order so the order they are kept in does not matter.
+        /// </summary>
         private static List<string> Left(CadDocument document) =>
             All<DxfPolyline>(document.ModelSpace)
                 .Select(p =>
@@ -42,16 +49,57 @@ namespace OpenCAD2D.UnitTest
                         " ",
                         Enumerable
                             .Range(0, p.NumberOfVertices)
-                            .Select(i => p.GetPoint2dAt(i))
-                            .Select(v =>
-                                v.X.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                            .Select(i =>
+                                Number(p.GetPoint2dAt(i).X)
                                 + ","
-                                + v.Y.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)
+                                + Number(p.GetPoint2dAt(i).Y)
+                                + (
+                                    p.GetBulgeAt(i) != 0.0 && (p.Closed || i < p.NumberOfVertices - 1)
+                                        ? "b" + Number(p.GetBulgeAt(i))
+                                        : string.Empty
+                                )
                             )
                     )
                 )
                 .OrderBy(s => s, System.StringComparer.Ordinal)
                 .ToList();
+
+        private static string Number(double value) =>
+            value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        internal static CadDocument Drawing(params DxfEntity[] entities)
+        {
+            var database = new DxfDatabase("AC1027");
+
+            foreach (DxfEntity entity in entities)
+            {
+                database.ModelSpace.AppendEntity(entity);
+            }
+
+            return CadDocument.From(database, "touch.dxf");
+        }
+
+        /// <summary>A polyline from vertices written x, y, bulge in turn.</summary>
+        internal static DxfPolyline Polyline(bool closed, params double[] xyBulge)
+        {
+            var polyline = new DxfPolyline { Closed = closed };
+
+            for (int i = 0; i < xyBulge.Length / 3; i++)
+            {
+                polyline.AddVertexAt(
+                    i,
+                    new GeoPoint2(xyBulge[3 * i], xyBulge[3 * i + 1]),
+                    xyBulge[3 * i + 2],
+                    0.0,
+                    0.0
+                );
+            }
+
+            return polyline;
+        }
+
+        internal static DxfLine Line(double x1, double y1, double x2, double y2) =>
+            new DxfLine(new GeoPoint3(x1, y1, 0), new GeoPoint3(x2, y2, 0));
 
         [Fact]
         public void TrimQuick_OnASelfCrossingPolyline_TakesThePieceUpToItsOwnCrossing_NotTheWholePolyline()
@@ -200,15 +248,97 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Fillet_OfTwoLinesTwoThousandthsApartInHeight_IsRefused_AsPastThePointTolerance()
+        public void Fillet_OfTwoLinesTenMillionthsApartInHeight_IsRefused_AsAutoCadRefusesIt()
         {
-            // AutoCAD 2021 refuses heights 0 and 0.0005 already; here the point tolerance (0.001) is the limit, so 0.002 is.
-            CadDocument document = TwoLinesAtDifferentHeights(0.002);
+            // AutoCAD 2021 (accoreconsole, lines 1000 long): the upper line at Z 0.00001 is "Lines are non coplanar.", at 0.000008
+            // it is rounded.
+            CadDocument document = TwoLinesAtDifferentHeights(0.00001);
 
             CadCommandSession session = Start(document, "FILLET", "R", "100", P(500, 0), P(1000, 500));
 
             Assert.Contains("Lines are non coplanar.", session.History);
-            AssertUntouched(document, 0.002);
+            AssertUntouched(document, 0.00001);
+        }
+
+        [Fact]
+        public void Fillet_OfTwoLinesAHairBelowAutoCadsLimitApartInHeight_StillRoundsTheCorner()
+        {
+            CadDocument document = TwoLinesAtDifferentHeights(0.000008);
+
+            CadCommandSession session = Start(document, "FILLET", "R", "100", P(500, 0), P(1000, 500));
+
+            Assert.DoesNotContain("Lines are non coplanar.", session.History);
+            Assert.Single(All<DxfArc>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void Fillet_OfTwoLinesHalfAThousandthApartInHeight_IsRefused_AsAutoCadRefusesIt()
+        {
+            // AutoCAD 2021 refuses a height difference of 0.0005; the point tolerance (0.001) no longer decides it.
+            CadDocument document = TwoLinesAtDifferentHeights(0.0005);
+
+            CadCommandSession session = Start(document, "FILLET", "R", "100", P(500, 0), P(1000, 500));
+
+            Assert.Contains("Lines are non coplanar.", session.History);
+            AssertUntouched(document, 0.0005);
+        }
+
+        [Fact]
+        public void Fillet_OfAnArcAndALineAtDifferentHeights_SaysTwoEntitiesAreNonCoplanar()
+        {
+            // AutoCAD 2021: an arc about (50, 0) of 40 from 0 to 180 degrees at Z 0 and a line at Z 500: "Two entities are non
+            // coplanar." The same wording for two arcs and two polylines.
+            var arc = new DxfArc(new GeoPoint3(50, 0, 0), 40.0, 0.0, System.Math.PI);
+            DxfLine line = Line(0, 20, 100, 20);
+            line.StartPoint = new GeoPoint3(0, 20, 500);
+            line.EndPoint = new GeoPoint3(100, 20, 500);
+            CadDocument document = Drawing(arc, line);
+
+            CadCommandSession session = Start(document, "FILLET", "R", "10", P(50, 40), P(95, 20));
+
+            Assert.Contains("Two entities are non coplanar.", session.History);
+            Assert.Empty(All<DxfPolyline>(document.ModelSpace));
+            Assert.Equal(2, document.ModelSpace.Block.Count(e => !e.IsErased));
+        }
+
+        [Fact]
+        public void Fillet_OfTwoArcsAtDifferentHeights_SaysTwoEntitiesAreNonCoplanar()
+        {
+            CadDocument document = Drawing(
+                new DxfArc(new GeoPoint3(50, 0, 0), 40.0, 0.0, System.Math.PI),
+                new DxfArc(new GeoPoint3(50, 20, 500), 30.0, 0.0, System.Math.PI)
+            );
+
+            CadCommandSession session = Start(document, "FILLET", "R", "10", P(50, 40), P(50, 50));
+
+            Assert.Contains("Two entities are non coplanar.", session.History);
+        }
+
+        [Fact]
+        public void Fillet_OfTwoPolylinesAtDifferentHeights_SaysTwoEntitiesAreNonCoplanar()
+        {
+            DxfPolyline low = Polyline(false, 0, 0, 0, 100, 0, 0);
+            DxfPolyline high = Polyline(false, 50, -30, 0, 50, 60, 0);
+            high.Elevation = 500.0;
+            CadDocument document = Drawing(low, high);
+
+            CadCommandSession session = Start(document, "FILLET", "R", "10", P(30, 0), P(50, 40));
+
+            Assert.Contains("Two entities are non coplanar.", session.History);
+        }
+
+        [Fact]
+        public void Fillet_OfAnArcAndAPolylineAtDifferentHeights_KeepsTheRefusalOfThatPair()
+        {
+            // AutoCAD 2021: an arc and a polyline are "Cannot fillet between these two entities." at any height.
+            DxfPolyline high = Polyline(false, 0, 20, 0, 100, 20, 0);
+            high.Elevation = 500.0;
+            CadDocument document = Drawing(new DxfArc(new GeoPoint3(50, 0, 0), 40.0, 0.0, System.Math.PI), high);
+
+            CadCommandSession session = Start(document, "FILLET", "R", "10", P(50, 40), P(95, 20));
+
+            Assert.Contains("Cannot fillet between these two entities.", session.History);
+            Assert.DoesNotContain("Two entities are non coplanar.", session.History);
         }
 
         [Fact]
@@ -237,6 +367,200 @@ namespace OpenCAD2D.UnitTest
 
             Assert.DoesNotContain("Lines are non coplanar.", session.History);
             Assert.Single(All<DxfArc>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAPolylineThatEndsOnItsOwnVertexTwice_TakesThePickedSideAlone()
+        {
+            // AutoCAD 2021 (DUP_ALONE): (0, 0) (100, 0) (100, 0) (100, 100), the vertex (100, 0) given twice, pick (50, 0): the
+            // first side goes whole, the sides on either side of the vertex given twice touch at it.
+            CadDocument document = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0, 100, 0, 0, 100, 100, 0));
+
+            Start(document, "TRIM", P(50, 0), Enter);
+
+            Assert.Equal(new[] { "100,0 100,0 100,100" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAPolylineThatTouchesItselfAtAGivenTwiceVertex_StopsAtTheLinesThatCutIt()
+        {
+            // AutoCAD 2021 (DUP_CUTS): the same polyline cut by (50, -10)-(50, 10) and (90, 50)-(110, 50), pick (80, 0): only the
+            // stretch from (50, 0) to the vertex (100, 0) goes.
+            CadDocument document = Drawing(
+                Polyline(false, 0, 0, 0, 100, 0, 0, 100, 0, 0, 100, 100, 0),
+                Line(50, -10, 50, 10),
+                Line(90, 50, 110, 50)
+            );
+
+            Start(document, "TRIM", P(80, 0), Enter);
+
+            Assert.Equal(new[] { "0,0 50,0", "100,0 100,0 100,100" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAnOpenSquareThatEndsOnItsStart_TakesThePickedSideAlone()
+        {
+            // AutoCAD 2021 (OPENSQ_ALONE): (0, 0) (100, 0) (100, 100) (0, 100) (0, 0) open, pick (100, 50): the right side goes,
+            // two polylines are left.
+            CadDocument document = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100, 0, 0, 0, 0));
+
+            Start(document, "TRIM", P(100, 50), Enter);
+
+            Assert.Equal(new[] { "0,0 100,0", "100,100 0,100 0,0" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAnOpenSquareThatEndsOnItsStart_AndALineThatCutsOtherSides_StillTakesThePickedSideAlone()
+        {
+            // AutoCAD 2021 (OPENSQ_CUT): with a line (50, -10)-(50, 110) across the top and the bottom, pick (100, 50), on the
+            // right side that the line does not cut: the same result.
+            CadDocument document = Drawing(
+                Polyline(false, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100, 0, 0, 0, 0),
+                Line(50, -10, 50, 110)
+            );
+
+            Start(document, "TRIM", P(100, 50), Enter);
+
+            Assert.Equal(new[] { "0,0 100,0", "100,100 0,100 0,0" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAClosedSquareWithItsFirstVertexGivenTwice_LeavesTheVertexOnce()
+        {
+            // AutoCAD 2021 (CLOSEDDUP_ALONE, CLOSEDDUP_CUT): closed (0, 0) (100, 0) (100, 100) (0, 100) (0, 0), pick (100, 50):
+            // (100, 100) (0, 100) (0, 0) (100, 0), with no second (0, 0).
+            CadDocument alone = Drawing(Polyline(true, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100, 0, 0, 0, 0));
+            CadDocument cut = Drawing(
+                Polyline(true, 0, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100, 0, 0, 0, 0),
+                Line(50, -10, 50, 110)
+            );
+
+            Start(alone, "TRIM", P(100, 50), Enter);
+            Start(cut, "TRIM", P(100, 50), Enter);
+
+            Assert.Equal(new[] { "100,100 0,100 0,0 100,0" }, Left(alone));
+            Assert.Equal(new[] { "100,100 0,100 0,0 100,0" }, Left(cut));
+        }
+
+        [Theory]
+        [InlineData(14.64, -35.36, "80,-40b0.236 100,0 50,-100 0,-100")]
+        [InlineData(85.36, -35.36, "0,0b0.618 80,-40|100,0 50,-100 0,-100")]
+        [InlineData(75.0, -50.0, "0,0b1 100,0 80,-40|50,-100 0,-100")]
+        public void TrimQuick_OnAnArcSideThatCrossesTheNextStraightSide_CutsAtTheCrossing(
+            double x,
+            double y,
+            string expected
+        )
+        {
+            // AutoCAD 2021 (ARCX_L, ARCX_R, ARCX_S): (0, 0) with bulge 1 (a half circle below to (100, 0)), then straight to
+            // (50, -100) and (0, -100): the straight side crosses the arc at (80, -40), which cuts both.
+            CadDocument document = Drawing(Polyline(false, 0, 0, 1, 100, 0, 0, 50, -100, 0, 0, -100, 0));
+
+            Start(document, "TRIM", P(x, y), Enter);
+
+            Assert.Equal(expected.Split('|').OrderBy(s => s, System.StringComparer.Ordinal).ToList(), Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnASideDoublingBackOverTheSideBefore_CutsWhereItEnds()
+        {
+            // AutoCAD 2021 (BACK_1, BACK_3): (0, 0) (100, 0) (50, 0) (50, 50): the second side runs back over the first. Pick (20, 0)
+            // takes the first side as far as (50, 0); pick (50, 25) takes the third side whole.
+            CadDocument first = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0, 50, 0, 0, 50, 50, 0));
+            CadDocument third = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0, 50, 0, 0, 50, 50, 0));
+
+            Start(first, "TRIM", P(20, 0), Enter);
+            Start(third, "TRIM", P(50, 25), Enter);
+
+            Assert.Equal(new[] { "50,0 100,0 50,0 50,50" }, Left(first));
+            Assert.Equal(new[] { "0,0 100,0 50,0" }, Left(third));
+        }
+    }
+
+    /// <summary>TRIM of a polyline of thousands of sides that crosses itself nowhere, or only far from the pick, stays quick.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public class TrimSelfCrossingSpeedTests
+    {
+        private readonly ITestOutputHelper _output;
+
+        public TrimSelfCrossingSpeedTests(ITestOutputHelper output)
+        {
+            _output = output;
+        }
+
+        private static DxfPolyline Zigzag()
+        {
+            // 8000 vertices on x = 0 and x = 1000 in turn, 0.01 higher each: 8000 sides that lie 0.01 apart and cross nowhere.
+            var polyline = new DxfPolyline();
+
+            for (int i = 0; i < 8000; i++)
+            {
+                polyline.AddVertexAt(i, new GeoPoint2((i % 2) * 1000.0, i * 0.01), 0.0, 0.0, 0.0);
+            }
+
+            return polyline;
+        }
+
+        private static DxfPolyline Spiral()
+        {
+            var polyline = new DxfPolyline();
+
+            for (int i = 0; i < 8000; i++)
+            {
+                double angle = i * 0.05;
+                polyline.AddVertexAt(
+                    i,
+                    new GeoPoint2(System.Math.Cos(angle) * (10 + angle), System.Math.Sin(angle) * (10 + angle)),
+                    0.0,
+                    0.0,
+                    0.0
+                );
+            }
+
+            return polyline;
+        }
+
+        private void TimeTrim(string name, Func<CadDocument> make, GeoPoint2 pick, double seconds = 1.0)
+        {
+            TimeSpan best = SpeedGuard.AssertWithin(
+                seconds,
+                () =>
+                {
+                    CadDocument document = make();
+                    CadCommandSession session = Session(document);
+                    session.Tolerance = Tolerance.Default;
+                    return session;
+                },
+                session => Run(session, "TRIM", pick, Enter),
+                2
+            );
+            _output.WriteLine(name + ", best: " + best.TotalMilliseconds + " ms");
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Trim_OfAZigzagOf8000SidesThatNothingCuts_TakesUnderASecond()
+        {
+            // The base took 15 to 26 ms; a sweep along one axis tested every side against thousands (3.6 s).
+            TimeTrim("zigzag, nothing cuts", () => Drawing(Zigzag()), P(500, 0.005));
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Trim_OfAZigzagOf8000SidesAndALineAcrossItsFirstSides_TakesUnderASecond()
+        {
+            TimeTrim(
+                "zigzag, a line across its first sides",
+                () => Drawing(Zigzag(), Line(700, -0.005, 700, 0.055)),
+                P(500, 0.005)
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Trim_OfASpiralOf8000Sides_TakesUnderAQuarterOfASecond()
+        {
+            TimeTrim("spiral", () => Drawing(Spiral()), P(10, 0.0), 0.25);
         }
     }
 }
