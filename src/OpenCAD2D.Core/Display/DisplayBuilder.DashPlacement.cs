@@ -26,7 +26,7 @@ namespace OpenCAD2D
 
         private Dictionary<PlacedStyleKey, DisplayStyle> _placedStyles;
         private Dictionary<ScaledDashesKey, double[]> _scaledDashes;
-        private Dictionary<DisplayStyle, DisplayStyle> _continuousStyles;
+        private Dictionary<ContinuousStyleKey, DisplayStyle> _continuousStyles;
 
         /// <summary>
         /// Whether the dashes of an entity are laid out by <see cref="PlaceDashes"/>: a line, an arc, a circle, an ellipse, a
@@ -102,32 +102,19 @@ namespace OpenCAD2D
                 )
                 {
                     DisplayItem2 item = items[0];
-                    double length = LengthOf(item);
-                    DashLayout layout = closed
-                        ? DashPlacement.Closed(style.Dashes, length, tolerance)
-                        : DashPlacement.Open(style.Dashes, length, tolerance);
+                    double length = DashPlacement.LengthOf(item);
 
-                    if (layout.Continuous)
-                    {
-                        item.Restyle(ContinuousStyleOf(style));
-                    }
-                    else
-                    {
-                        double[] dashes =
-                            layout.Scale == 1.0 ? style.Dashes : ScaledDashesOf(style.Dashes, layout.Scale);
-                        double phase = layout.Phase;
-
-                        // A closed polyline's pattern starts at its second vertex: where its first segment ends.
-                        if (closed && polyline)
-                        {
-                            phase = Mod(-FirstSegmentOf(item, _firstEdgeEnd), length);
-                        }
-
-                        item.Restyle(
-                            PlacedStyleOf(style, dashes, Mod(phase, PeriodOf(dashes)), layout.Extend, layout.ExtendEnd)
-                        );
-                    }
-
+                    // A closed polyline's pattern starts at its second vertex: where its first segment ends.
+                    double origin = closed && polyline ? DashPlacement.FirstSegmentOf(item, _firstEdgeEnd) : 0.0;
+                    DashSpan span = closed
+                        ? (
+                            !polyline ? DashSpan.Curve
+                            : item is DisplayPolyline2 { IsSampled: true } && _firstEdgeEnd >= 1
+                                ? new DashSpan(true, length, 0.0, origin)
+                            : DashSpan.Polygon
+                        )
+                        : DashSpan.Open;
+                    item.Restyle(StyleOfItem(style, closed, span, length, 0.0, length, origin, tolerance));
                     list.Add(item);
                     return;
                 }
@@ -192,17 +179,7 @@ namespace OpenCAD2D
             double y1 = m.Y(line.EndPoint.X, line.EndPoint.Y);
             var item = new DisplayPolyline2(x0, y0, x1, y1, style, handle, layer);
             double length = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-            DashLayout layout = DashPlacement.Open(style.Dashes, length, s_dashTolerance);
-
-            if (layout.Continuous)
-            {
-                item.Restyle(ContinuousStyleOf(style));
-            }
-            else if (layout.Phase != 0.0 || layout.Extend != 0.0 || layout.ExtendEnd != 0.0)
-            {
-                item.Restyle(PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.ExtendEnd));
-            }
-
+            item.Restyle(StyleOfItem(style, false, DashSpan.Open, length, 0.0, length, 0.0, s_dashTolerance));
             list.Add(item);
         }
 
@@ -220,7 +197,7 @@ namespace OpenCAD2D
 
             foreach (DisplayItem2 item in items)
             {
-                double length = LengthOf(item);
+                double length = DashPlacement.LengthOf(item);
 
                 if (!(length >= 0.0) || double.IsInfinity(length))
                 {
@@ -231,43 +208,28 @@ namespace OpenCAD2D
                 total += length;
             }
 
-            DashLayout layout = closed
-                ? DashPlacement.Closed(style.Dashes, total, tolerance)
-                : DashPlacement.Open(style.Dashes, total, tolerance);
-            double[] dashes = layout.Scale == 1.0 ? style.Dashes : ScaledDashesOf(style.Dashes, layout.Scale);
-            double period = PeriodOf(dashes);
-
             // A closed polyline's pattern starts at its second vertex: where its first segment ends.
-            double origin = closed && polyline ? FirstSegmentOf(items[0], _firstEdgeEnd) : 0.0;
+            double origin = closed && polyline ? DashPlacement.FirstSegmentOf(items[0], _firstEdgeEnd) : 0.0;
             double along = 0.0;
 
             for (int i = 0; i < items.Count; i++)
             {
                 DisplayItem2 item = items[i];
-                DisplayStyle styled;
-
-                if (layout.Continuous)
-                {
-                    styled = ContinuousStyleOf(style);
-                }
-                else
-                {
-                    double phase = closed ? Mod(along - origin, total) : layout.Phase + along;
-                    double length = LengthOf(item);
-
-                    // The stretch drawn on at each end goes on into the next item where an item is shorter than it.
-                    styled = PlacedStyleOf(
+                double length = DashPlacement.LengthOf(item);
+                item.Restyle(
+                    StyleOfItem(
                         style,
-                        dashes,
-                        Mod(phase, period),
-                        Math.Max(0.0, Math.Min(length, layout.Extend - along)),
-                        Math.Max(0.0, Math.Min(length, layout.ExtendEnd - (total - along - length)))
-                    );
-                }
-
-                item.Restyle(styled);
+                        closed,
+                        new DashSpan(closed, total, along, origin),
+                        total,
+                        along,
+                        length,
+                        origin,
+                        tolerance
+                    )
+                );
                 placed.Add(item);
-                along += LengthOf(item);
+                along += length;
             }
         }
 
@@ -306,7 +268,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            item.Restyle(SegmentStyleOf(style, LengthOf(item), tolerance));
+            item.Restyle(SegmentStyleOf(style, DashPlacement.LengthOf(item), tolerance));
             placed.Add(item);
         }
 
@@ -317,113 +279,74 @@ namespace OpenCAD2D
                 return style;
             }
 
-            DashLayout layout = DashPlacement.Open(style.Dashes, length, tolerance);
-            return layout.Continuous
-                ? ContinuousStyleOf(style)
-                : PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.ExtendEnd);
-        }
-
-        /// <summary>The length of an item along its way, in drawing units: a chain through its vertices (back to the first where closed), an arc along its curve.</summary>
-        private static double LengthOf(DisplayItem2 item)
-        {
-            if (item is DisplayArc2 arc)
-            {
-                return Math.Abs(arc.Sweep) * arc.Radius;
-            }
-
-            var chain = (DisplayPolyline2)item;
-            int count = chain.Count;
-            double sum = 0.0;
-
-            for (int i = 0; i + 1 < count; i++)
-            {
-                double dx = chain.VertexX(i + 1) - chain.VertexX(i);
-                double dy = chain.VertexY(i + 1) - chain.VertexY(i);
-                sum += Math.Sqrt(dx * dx + dy * dy);
-            }
-
-            if (chain.Closed && count > 2)
-            {
-                double dx = chain.VertexX(0) - chain.VertexX(count - 1);
-                double dy = chain.VertexY(0) - chain.VertexY(count - 1);
-                sum += Math.Sqrt(dx * dx + dy * dy);
-            }
-
-            return sum;
+            return StyleOfItem(style, false, DashSpan.Open, length, 0.0, length, 0.0, tolerance);
         }
 
         /// <summary>
-        /// The length of the first segment of the item a polyline starts with: an arc's length, a chain's first side; for a chain of
-        /// samples, the length of the samples that make its first edge (<paramref name="firstEdgeEnd"/> is where the first edge ends
-        /// among them, as <see cref="AddArcChain"/> noted it; the first side where it is not known).
+        /// The style of an item that has the part of a stretch its pattern is laid out along: the pattern as the stretch's layout
+        /// puts it on the item (<see cref="DashPlacement.Item"/>), or no dashes where the stretch is shorter than one pattern.
         /// </summary>
-        private static double FirstSegmentOf(DisplayItem2 item, int firstEdgeEnd)
+        private DisplayStyle StyleOfItem(
+            DisplayStyle style,
+            bool closed,
+            DashSpan span,
+            double total,
+            double along,
+            double length,
+            double origin,
+            Tolerance tolerance
+        )
         {
-            if (item is DisplayArc2)
+            DashItemLayout layout = DashPlacement.Item(
+                style.Dashes,
+                closed,
+                total,
+                along,
+                origin,
+                length,
+                1.0,
+                tolerance
+            );
+
+            if (layout.Continuous)
             {
-                return LengthOf(item);
+                return ContinuousStyleOf(style, span);
             }
 
-            var chain = (DisplayPolyline2)item;
+            double[] dashes = layout.Scale == 1.0 ? style.Dashes : ScaledDashesOf(style.Dashes, layout.Scale);
 
-            if (chain.Count < 2)
-            {
-                return 0.0;
-            }
-
-            int end = chain.IsSampled && firstEdgeEnd >= 1 && firstEdgeEnd < chain.Count ? firstEdgeEnd : 1;
-            double sum = 0.0;
-
-            for (int i = 0; i < end; i++)
-            {
-                double dx = chain.VertexX(i + 1) - chain.VertexX(i);
-                double dy = chain.VertexY(i + 1) - chain.VertexY(i);
-                sum += Math.Sqrt(dx * dx + dy * dy);
-            }
-
-            return sum;
+            // The stretch drawn on at each end goes on into the next item where an item is shorter than it.
+            return PlacedStyleOf(
+                style,
+                dashes,
+                DashPlacement.Mod(layout.Phase, DashPlacement.PeriodOf(dashes)),
+                layout.ExtendStart,
+                layout.ExtendEnd,
+                span
+            );
         }
 
         // Where, among the points of the first chain AddArcChain makes of a polyline, the first edge ends (its second vertex).
         private int _firstEdgeEnd = -1;
 
-        private static double PeriodOf(double[] dashes)
-        {
-            double sum = 0.0;
-
-            foreach (double dash in dashes)
-            {
-                sum += dash;
-            }
-
-            return sum;
-        }
-
-        private static double Mod(double value, double modulus) =>
-            modulus > 0.0 ? value - Math.Floor(value / modulus) * modulus : 0.0;
-
-        /// <summary>The style of an entity's items with its pattern starting part way along and its ends drawn on; the entity's own where it starts the pattern and draws nothing on.</summary>
+        /// <summary>The style of an entity's items with its pattern starting part way along and its ends drawn on, and the stretch the pattern was laid out along, which a viewport lays it out along again.</summary>
         private DisplayStyle PlacedStyleOf(
             DisplayStyle style,
             double[] dashes,
             double phase,
             double extendStart,
-            double extendEnd
+            double extendEnd,
+            DashSpan span
         )
         {
-            double period = PeriodOf(dashes);
+            double period = DashPlacement.PeriodOf(dashes);
 
             if (period > 0.0)
             {
-                phase = Mod(DashPlacement.Quantised(phase, period), period);
+                phase = DashPlacement.Mod(DashPlacement.Quantised(phase, period), period);
             }
 
-            if (ReferenceEquals(dashes, style.Dashes) && phase == 0.0 && extendStart == 0.0 && extendEnd == 0.0)
-            {
-                return style;
-            }
-
-            var key = new PlacedStyleKey(style, dashes, phase, extendStart, extendEnd);
+            var key = new PlacedStyleKey(style, dashes, phase, extendStart, extendEnd, span);
 
             // The entities that follow one another are mostly alike: the style made last is the answer again.
             if (_lastPlacedStyle != null && _lastPlacedKey.Equals(key))
@@ -445,6 +368,7 @@ namespace OpenCAD2D
                     ColorIndex = style.ColorIndex,
                     Alpha = style.Alpha,
                     ViewportDashes = style.Dashes,
+                    Span = span,
                 };
 
                 if (_placedStyles.Count < MostPlacedStyles)
@@ -461,13 +385,18 @@ namespace OpenCAD2D
         private PlacedStyleKey _lastPlacedKey;
         private DisplayStyle _lastPlacedStyle;
 
-        /// <summary>The style of a line too short for its pattern: no dashes, drawn whole; inside a viewport it keeps its pattern.</summary>
-        private DisplayStyle ContinuousStyleOf(DisplayStyle style)
+        /// <summary>The style of a line too short for its pattern: no dashes, drawn whole; inside a viewport it keeps its pattern and its stretch.</summary>
+        private DisplayStyle ContinuousStyleOf(DisplayStyle style, DashSpan span)
         {
-            _continuousStyles = _continuousStyles
-                ?? new Dictionary<DisplayStyle, DisplayStyle>(StyleReferenceComparer.Instance);
+            // The span of an item that is part of a stretch is its own: its style is too, and is not kept to share.
+            bool shared =
+                ReferenceEquals(span, DashSpan.Open)
+                || ReferenceEquals(span, DashSpan.Curve)
+                || ReferenceEquals(span, DashSpan.Polygon);
+            _continuousStyles = _continuousStyles ?? new Dictionary<ContinuousStyleKey, DisplayStyle>();
+            var key = new ContinuousStyleKey(style, span);
 
-            if (_continuousStyles.TryGetValue(style, out DisplayStyle found))
+            if (shared && _continuousStyles.TryGetValue(key, out DisplayStyle found))
             {
                 found.Reused = true;
             }
@@ -478,24 +407,37 @@ namespace OpenCAD2D
                     ColorIndex = style.ColorIndex,
                     Alpha = style.Alpha,
                     ViewportDashes = style.Dashes,
+                    Span = span,
                 };
 
-                if (_continuousStyles.Count < MostPlacedStyles)
+                if (shared && _continuousStyles.Count < MostPlacedStyles)
                 {
-                    _continuousStyles[style] = found;
+                    _continuousStyles[key] = found;
                 }
             }
 
             return found;
         }
 
-        private sealed class StyleReferenceComparer : IEqualityComparer<DisplayStyle>
+        /// <summary>The style of an entity and the span of the item: what decides a style of dashes left off.</summary>
+        private readonly struct ContinuousStyleKey : IEquatable<ContinuousStyleKey>
         {
-            internal static readonly StyleReferenceComparer Instance = new StyleReferenceComparer();
+            private readonly DisplayStyle _style;
+            private readonly DashSpan _span;
 
-            public bool Equals(DisplayStyle x, DisplayStyle y) => ReferenceEquals(x, y);
+            public ContinuousStyleKey(DisplayStyle style, DashSpan span)
+            {
+                _style = style;
+                _span = span;
+            }
 
-            public int GetHashCode(DisplayStyle obj) => RuntimeHelpers.GetHashCode(obj);
+            public bool Equals(ContinuousStyleKey other) =>
+                ReferenceEquals(_style, other._style) && ReferenceEquals(_span, other._span);
+
+            public override bool Equals(object obj) => obj is ContinuousStyleKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                (RuntimeHelpers.GetHashCode(_style) * 397) ^ RuntimeHelpers.GetHashCode(_span);
         }
 
         /// <summary>The dashes of a pattern multiplied by a scale, the array shared by every entity that scales the same pattern the same; the texts of its linetype follow it.</summary>
@@ -558,13 +500,15 @@ namespace OpenCAD2D
             private readonly long _phase;
             private readonly long _start;
             private readonly long _end;
+            private readonly DashSpan _span;
 
             public PlacedStyleKey(
                 DisplayStyle style,
                 double[] dashes,
                 double phase,
                 double extendStart,
-                double extendEnd
+                double extendEnd,
+                DashSpan span
             )
             {
                 _style = style;
@@ -572,6 +516,7 @@ namespace OpenCAD2D
                 _phase = BitConverter.DoubleToInt64Bits(phase);
                 _start = BitConverter.DoubleToInt64Bits(extendStart);
                 _end = BitConverter.DoubleToInt64Bits(extendEnd);
+                _span = span;
             }
 
             public bool Equals(PlacedStyleKey other) =>
@@ -579,7 +524,8 @@ namespace OpenCAD2D
                 && ReferenceEquals(_dashes, other._dashes)
                 && _phase == other._phase
                 && _start == other._start
-                && _end == other._end;
+                && _end == other._end
+                && ReferenceEquals(_span, other._span);
 
             public override bool Equals(object obj) => obj is PlacedStyleKey other && Equals(other);
 
@@ -589,7 +535,8 @@ namespace OpenCAD2D
                     ^ _phase.GetHashCode()
                 ) * 397
                 ^ (_start.GetHashCode() * 31)
-                ^ _end.GetHashCode();
+                ^ _end.GetHashCode()
+                ^ RuntimeHelpers.GetHashCode(_span);
         }
 
         /// <summary>A pattern and the bits of the scale it is multiplied by.</summary>

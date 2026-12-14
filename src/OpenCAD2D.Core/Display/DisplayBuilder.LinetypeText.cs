@@ -214,71 +214,192 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                var texts = new List<LinetypeSpot>();
-
-                switch (item)
-                {
-                    case DisplayPolyline2 chain:
-                        SpotsAlongChain(chain, style.DashPhase, plan, texts);
-                        break;
-                    case DisplayArc2 arc:
-                        SpotsAlongArc(arc, style.DashPhase, plan, texts);
-                        break;
-                }
-
-                if (texts.Count == 0)
-                {
-                    continue;
-                }
-
-                DisplayStyle textStyle = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
-                var frame = new Frame(Affine2.Identity);
-
-                // A text is laid out once for each turn it has on this item (all along a straight line, each place of an arc) at the
-                // origin, and moved to its places: the layout of the letters is the cost, and moving a text only adds to its numbers.
-                var laid = new Dictionary<LinetypeLayoutKey, DisplayText2>();
-
-                foreach (LinetypeSpot spot in texts)
-                {
-                    LinetypeMark mark = spot.Mark;
-                    double rotation = mark.Absolute ? mark.Rotation : spot.Angle + mark.Rotation;
-                    double cos = Math.Cos(spot.Angle);
-                    double sin = Math.Sin(spot.Angle);
-                    bool flipped = mark.Upright && Math.Cos(rotation) < -1E-9;
-                    var key = new LinetypeLayoutKey(mark, rotation, flipped);
-
-                    if (!laid.TryGetValue(key, out DisplayText2 prototype))
-                    {
-                        prototype = LayLinetypeText(mark, rotation, flipped, textStyle, item, frame);
-                        laid[key] = prototype;
-                    }
-
-                    if (prototype == null)
-                    {
-                        continue;
-                    }
-
-                    // A text kept upright is turned half round about its middle: the same place, read the other way.
-                    DisplayItem2 placed = prototype.Moved(
-                        spot.X + mark.X * cos - mark.Y * sin,
-                        spot.Y + mark.X * sin + mark.Y * cos
-                    );
-
-                    if (placed != null)
-                    {
-                        // A text at the places of a laid-out pattern is told from the others, for a viewport that draws it from the start.
-                        if (style.ViewportDashes != null && placed is DisplayText2 linetypeText)
-                        {
-                            linetypeText.IsLinetypeText = true;
-                        }
-
-                        list.Add(placed);
-                    }
-                }
+                AddLinetypeTextOf(list, item, style, plan, style.DashPhase, style.ViewportDashes != null);
             }
 
             _linetypeTextDone = list.Items.Count;
         }
+
+        /// <summary>
+        /// Sets the words of a linetype along one item, from <paramref name="phase"/> along its pattern, and adds them to
+        /// <paramref name="list"/> with the handle, the layer and the colour of the item.
+        /// </summary>
+        /// <param name="list">The list to add the texts to.</param>
+        /// <param name="item">The line or arc.</param>
+        /// <param name="style">The style of the item, which the colour of the texts is taken from.</param>
+        /// <param name="plan">The texts of the pattern, at the scale the item is drawn at.</param>
+        /// <param name="phase">How far along the pattern the item starts.</param>
+        /// <param name="laidOut">Whether the texts are those of a pattern laid out for the list: a viewport that does not draw it so leaves them out.</param>
+        private void AddLinetypeTextOf(
+            DisplayList2 list,
+            DisplayItem2 item,
+            DisplayStyle style,
+            LinetypePlan plan,
+            double phase,
+            bool laidOut
+        )
+        {
+            var texts = new List<LinetypeSpot>();
+
+            switch (item)
+            {
+                case DisplayPolyline2 chain:
+                    SpotsAlongChain(chain, phase, plan, texts);
+                    break;
+                case DisplayArc2 arc:
+                    SpotsAlongArc(arc, phase, plan, texts);
+                    break;
+            }
+
+            if (texts.Count == 0)
+            {
+                return;
+            }
+
+            DisplayStyle textStyle = PlainStyleOf(style.Rgb, style.LineWeight, style.ColorIndex, style.Alpha);
+            var frame = new Frame(Affine2.Identity);
+
+            // A text is laid out once for each turn it has on this item (all along a straight line, each place of an arc) at the
+            // origin, and moved to its places: the layout of the letters is the cost, and moving a text only adds to its numbers.
+            var laid = new Dictionary<LinetypeLayoutKey, DisplayText2>();
+
+            foreach (LinetypeSpot spot in texts)
+            {
+                LinetypeMark mark = spot.Mark;
+                double rotation = mark.Absolute ? mark.Rotation : spot.Angle + mark.Rotation;
+                double cos = Math.Cos(spot.Angle);
+                double sin = Math.Sin(spot.Angle);
+                bool flipped = mark.Upright && Math.Cos(rotation) < -1E-9;
+                var key = new LinetypeLayoutKey(mark, rotation, flipped);
+
+                if (!laid.TryGetValue(key, out DisplayText2 prototype))
+                {
+                    prototype = LayLinetypeText(mark, rotation, flipped, textStyle, item, frame);
+                    laid[key] = prototype;
+                }
+
+                if (prototype == null)
+                {
+                    continue;
+                }
+
+                // A text kept upright is turned half round about its middle: the same place, read the other way.
+                DisplayItem2 placed = prototype.Moved(
+                    spot.X + mark.X * cos - mark.Y * sin,
+                    spot.Y + mark.X * sin + mark.Y * cos
+                );
+
+                if (placed != null)
+                {
+                    // A text at the places of a laid-out pattern is told from the others, for a viewport that draws it from the start.
+                    if (laidOut && placed is DisplayText2 linetypeText)
+                    {
+                        linetypeText.IsLinetypeText = true;
+                    }
+
+                    list.Add(placed);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The words of the complex linetypes of a list, set again for a viewport that makes the patterns <paramref name="factor"/>
+        /// times as long: each dashed item has its pattern laid out along it at that length (<see cref="DashPlacement.Item"/>) and its
+        /// texts set at the places of the new layout, the letters as many times as high. Null where the list has none.
+        /// </summary>
+        /// <param name="source">The display list of a space.</param>
+        /// <param name="factor">What the patterns are multiplied by in the viewport.</param>
+        private DisplayList2 LinetypeTextsAt(DisplayList2 source, double factor)
+        {
+            if (
+                System.Threading.Volatile.Read(ref s_anyLinetypeText) == 0
+                || !(factor > 0.0)
+                || double.IsInfinity(factor)
+            )
+            {
+                return null;
+            }
+
+            var texts = new DisplayList2();
+            var tolerance = s_dashTolerance;
+            double[] lastDashes = null;
+            bool lastHasText = false;
+
+            foreach (DisplayItem2 item in source.Items)
+            {
+                DisplayStyle style = item.Style;
+                DashSpan span = style?.Span;
+
+                if (span == null || style.ViewportDashes == null || !(item is DisplayPolyline2 || item is DisplayArc2))
+                {
+                    continue;
+                }
+
+                if (!ReferenceEquals(lastDashes, style.ViewportDashes))
+                {
+                    lastDashes = style.ViewportDashes;
+                    lastHasText = s_linetypeText.TryGetValue(lastDashes, out _);
+                }
+
+                if (!lastHasText)
+                {
+                    continue;
+                }
+
+                double length = DashPlacement.LengthOf(item);
+                DashItemLayout layout = DashPlacement.Item(
+                    style.ViewportDashes,
+                    span.Closed,
+                    double.IsNaN(span.Total) ? length : span.Total,
+                    span.Along,
+                    double.IsNaN(span.Origin) ? DashPlacement.FirstSegmentOf(item, -1) : span.Origin,
+                    length,
+                    factor,
+                    tolerance
+                );
+
+                if (layout.Continuous)
+                {
+                    continue;
+                }
+
+                double[] dashes = ScaledDashesOf(style.ViewportDashes, factor * layout.Scale);
+
+                if (s_linetypeText.TryGetValue(dashes, out LinetypePlan plan))
+                {
+                    AddLinetypeTextOf(
+                        texts,
+                        item,
+                        style,
+                        plan,
+                        DashPlacement.Settle(layout.Phase, DashPlacement.PeriodOf(dashes)),
+                        false
+                    );
+                }
+            }
+
+            return texts.Count == 0 ? null : texts;
+        }
+
+        /// <summary>
+        /// The words of the complex linetypes of a display list, set for a viewport that makes the patterns <paramref name="factor"/>
+        /// times as long. Made by a builder of its own, as the list is read by whatever draws it.
+        /// </summary>
+        /// <param name="source">The display list of a space.</param>
+        /// <param name="factor">What the patterns are multiplied by in the viewport.</param>
+        /// <param name="document">The document the list is of, which the text styles are read from.</param>
+        /// <param name="isPlot">Whether the list is drawn for a plot.</param>
+        /// <param name="resolveAlpha">Whether the transparency of the items is resolved, as a plot with transparency does.</param>
+        internal static DisplayList2 LinetypeTextsOf(
+            DisplayList2 source,
+            double factor,
+            CadDocument document,
+            bool isPlot,
+            bool resolveAlpha
+        ) =>
+            document == null
+                ? null
+                : new DisplayBuilder(document.Database, document, resolveAlpha, isPlot).LinetypeTextsAt(source, factor);
 
         /// <summary>What decides the layout of a text of a pattern on one item: the text, its turn, and whether it is turned over.</summary>
         private readonly struct LinetypeLayoutKey : IEquatable<LinetypeLayoutKey>

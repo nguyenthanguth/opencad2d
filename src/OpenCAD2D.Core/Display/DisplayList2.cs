@@ -713,6 +713,34 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the model-space linetype scale factor (1 / CANNOSCALEVALUE when MSLTSCALE is on, else 1) baked into this list's dashes.</summary>
         internal double ModelSpaceLinetypeScale { get; set; } = 1.0;
 
+        // The words of the complex linetypes set for a viewport that makes the patterns so many times as long (the bits of the factor),
+        // made when the first viewport of the factor is drawn: a list does not change once it is made. A factor with no words has null.
+        private Dictionary<long, DisplayList2> _linetypeTexts;
+
+        /// <summary>
+        /// The words of the complex linetypes of the list set for a viewport that makes the patterns <paramref name="factor"/> times
+        /// as long (<see cref="DisplayBuilder"/> sets them), made once for each factor. Null where the list has no such words.
+        /// </summary>
+        /// <param name="factor">What the patterns are multiplied by in the viewport.</param>
+        /// <param name="make">Sets the words, called when the factor has none yet.</param>
+        internal DisplayList2 LinetypeTextsAt(double factor, Func<DisplayList2> make)
+        {
+            long key = BitConverter.DoubleToInt64Bits(factor);
+
+            lock (this)
+            {
+                _linetypeTexts = _linetypeTexts ?? new Dictionary<long, DisplayList2>();
+
+                if (!_linetypeTexts.TryGetValue(key, out DisplayList2 texts))
+                {
+                    texts = make();
+                    _linetypeTexts[key] = texts;
+                }
+
+                return texts;
+            }
+        }
+
         /// <summary>Gets or sets whether an annotative object was met when the list was made, which a viewport of another scale draws model space again for.</summary>
         internal bool AnnotativeSeen { get; set; }
 
