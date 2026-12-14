@@ -129,14 +129,19 @@ namespace OpenCAD2D
             }
 
             // In Verify = Yes mode, AutoCAD 2021 runs a single pass over what is unreferenced at the start, prints
-            // "No unreferenced ... found." inline per kind, and writes neither "Deleting ..." nor "N ... deleted.".
+            // "No unreferenced ... found." inline per kind, and writes neither "Deleting ..." nor "N ... deleted.". Each
+            // name answered Yes is purged at once, all in the command's one undo step, so an Esc at a later question
+            // keeps what was confirmed. What is unreferenced is found for every kind before the first question, so that a
+            // block purged does not free a layer for the next kind to offer (AutoCAD 2021 offers none: "No unreferenced
+            // layers found." after the only block holding LX is purged).
             if (verify)
             {
-                var verified = new List<KeyValuePair<string[], string>>();
+                var unusedByKind = kinds.Select(kind => Unused(c, kind[0], pattern)).ToList();
 
-                foreach (string[] kind in kinds)
+                for (int k = 0; k < kinds.Count; k++)
                 {
-                    List<KeyValuePair<string, DxfDBObject>> unused = Unused(c, kind[0], pattern);
+                    string[] kind = kinds[k];
+                    List<KeyValuePair<string, DxfDBObject>> unused = unusedByKind[k];
 
                     if (unused.Count == 0)
                     {
@@ -159,14 +164,15 @@ namespace OpenCAD2D
 
                         if (c.Input.Is("Yes"))
                         {
-                            verified.Add(new KeyValuePair<string[], string>(kind, item.Key));
+                            ErasePurged(
+                                c,
+                                new List<KeyValuePair<string[], string>>
+                                {
+                                    new KeyValuePair<string[], string>(kind, item.Key),
+                                }
+                            );
                         }
                     }
-                }
-
-                if (verified.Count > 0)
-                {
-                    ErasePurged(c, verified);
                 }
 
                 yield break;
