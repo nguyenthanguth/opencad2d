@@ -1316,6 +1316,16 @@ namespace OpenCAD2D
                 referenced = xrefs.Read(found).Database;
             }
 
+            // The references it places reload with it, those whose files changed read anew; each such file reloads as changed if it
+            // is reloaded in its turn (R *), not as a file read already.
+            if (referenced != null)
+            {
+                foreach (string file in xrefs.ForgetChangedNested(referenced, Path.GetDirectoryName(found)))
+                {
+                    previouslyLoaded.Remove(file);
+                }
+            }
+
             string nestedConflict =
                 referenced == null ? null : xrefs.FindNestedBlockConflict(referenced, Path.GetDirectoryName(found));
 

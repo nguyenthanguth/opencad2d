@@ -87,7 +87,9 @@ namespace OpenCAD2D.UnitTest
             bool overlay = false,
             bool placed = true,
             bool autocadRecords = false,
-            string name = "na"
+            string name = "na",
+            string also = null,
+            bool unloaded = false
         )
         {
             DxfDatabase database = CadTemplate.CreateMetric();
@@ -98,6 +100,18 @@ namespace OpenCAD2D.UnitTest
             DxfBlockTableRecord block = overlay
                 ? database.OverlayXref(inner + ".dxf", inner)
                 : database.AttachXref(inner + ".dxf", inner);
+
+            if (unloaded)
+            {
+                CadXrefLayers.SetBlockUnloaded(database, inner, true, true);
+            }
+
+            if (also != null)
+            {
+                database.ModelSpace.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 2000, 0), database.AttachXref(also + ".dxf", also))
+                );
+            }
 
             if (placed)
             {
@@ -363,6 +377,87 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.Database.LayerTable["nb|WALLB"].IsOff);
             Assert.DoesNotContain(session.History, line => line.Contains("is not in the drawing"));
+        }
+
+        [Fact]
+        public void DetachingTheReference_KeepsTheRecordsOfANestedOneTheDrawingHoldsUnloaded()
+        {
+            string nb = Nb();
+            string na = Na();
+            CadDocument document = Host();
+            Attach(document, "A", nb);
+            Attach(document, "A", na);
+            Run(Session(document), "-XREF", "U", "nb");
+
+            Run(Session(document), "-XREF", "D", "na");
+
+            Assert.Equal("nb|ROOFB[D 5 nb|DASHED 0] nb|WALLB[D 3 Continuous 0] / nb|DASHED[D]", Records(document));
+        }
+
+        [Fact]
+        public void AttachingAReferenceThatPlacesOneTheDrawingHoldsUnloaded_LeavesItsRecordsAsTheyWere()
+        {
+            // AutoCAD 2021 (accoreconsole): nb attached then unloaded, then na that places nb attached: nb|WALLB, nb|ROOFB and
+            // nb|DASHED stay 16, na|WALLA is 48.
+            string nb = Nb();
+            string na = Na();
+            CadDocument document = Host();
+            Attach(document, "A", nb);
+            Run(Session(document), "-XREF", "U", "nb");
+
+            Attach(document, "A", na);
+
+            Assert.Equal(
+                "na|WALLA[DR 1 Continuous 0] nb|ROOFB[D 5 nb|DASHED 0] nb|WALLB[D 3 Continuous 0] / nb|DASHED[D]",
+                Records(document)
+            );
+        }
+
+        [Fact]
+        public void AReferenceNestedThatItsDrawingHasUnloaded_BringsNoLayer()
+        {
+            // AutoCAD 2021 (accoreconsole): na saved with nb unloaded, attached to a host, brought na's layer alone.
+            Nb();
+            string na = Na(unloaded: true);
+            CadDocument document = Host();
+
+            Attach(document, "A", na);
+
+            Assert.Equal("na|WALLA[DR 1 Continuous 0] / ", Records(document));
+        }
+
+        [Fact]
+        public void ReloadingTheReference_ReadsAgainTheNestedOneThatChanged()
+        {
+            string nb = Nb();
+            string na = Na();
+            CadDocument document = Host();
+            Attach(document, "A", na);
+            Assert.DoesNotContain("nb|ROOFNEW", Records(document));
+
+            // nb gains a layer, its file written a minute on.
+            Nb(roof: "ROOFNEW");
+            File.SetLastWriteTimeUtc(nb, DateTime.UtcNow.AddMinutes(1));
+            Run(Session(document), "-XREF", "R", "na");
+
+            Assert.Contains("nb|ROOFNEW[DR 5 nb|DASHED 0]", Records(document));
+        }
+
+        [Fact]
+        public void AReferenceTwoOthersPlace_IsBroughtOnce()
+        {
+            Nb("nd", "WALLD", "ROOFD");
+            Na("nd", name: "nb");
+            Na("nd", name: "nc");
+            string na = Na("nb", also: "nc");
+            CadDocument document = Host();
+
+            Attach(document, "A", na);
+
+            Assert.Equal(
+                "na|WALLA[DR 1 Continuous 0] nb|WALLA[DR 1 Continuous 0] nc|WALLA[DR 1 Continuous 0] nd|ROOFD[DR 5 nd|DASHED 0] nd|WALLD[DR 3 Continuous 0] / nd|DASHED[DR]",
+                Records(document)
+            );
         }
     }
 }

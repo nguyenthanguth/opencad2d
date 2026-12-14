@@ -157,7 +157,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>
-        /// A host that attaches a on HOSTL, a placing b, with the records of a|FURN and b|WALL in its layer table as AutoCAD 2021
+        /// keeps them (dependent, resolved: flag 48), written into the file by hand here so that the pick is tried on its own.
         /// keeps them (dependent, resolved: flag 48), which this program's -XREF does not write for the layer of a nested one.
         /// </summary>
         private CadDocument NestedHost()

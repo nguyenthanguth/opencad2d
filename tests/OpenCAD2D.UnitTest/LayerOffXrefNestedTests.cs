@@ -56,13 +56,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>a.dxf: a circle on FURN at (500, 300), and the drawing named inner attached at (0, 1 000) on FURN.</summary>
-        private string A(string inner = "b")
+        private string A(string inner = "b", string insertLayer = "FURN")
         {
             DxfDatabase a = CadTemplate.CreateMetric();
             a.LayerTable.Add(new DxfLayerTableRecord { Name = "FURN" });
             a.ModelSpace.AppendEntity(new DxfCircle(new GeoPoint3(500, 300, 0), Up, 50) { Layer = "FURN" });
             a.ModelSpace.AppendEntity(
-                new DxfBlockReference(new GeoPoint3(0, 1000, 0), a.AttachXref(inner + ".dxf", inner)) { Layer = "FURN" }
+                new DxfBlockReference(new GeoPoint3(0, 1000, 0), a.AttachXref(inner + ".dxf", inner))
+                {
+                    Layer = insertLayer,
+                }
             );
             string path = PathOf("a");
             a.Save(path);
@@ -127,6 +130,20 @@ namespace OpenCAD2D.UnitTest
                 "Layer \"b|WALL\" is not in the drawing: the layer of the external reference is used.",
                 session.History
             );
+        }
+
+        [Theory]
+        [InlineData("LAYOFF")]
+        [InlineData("LAYFRZ")]
+        public void ANestedReferenceOnLayer0_FallsBackToTheLayerOfTheReferencePicked_NotToLayer0(string command)
+        {
+            B();
+            CadDocument document = Host(A(insertLayer: "0"));
+            Forget(document, "b|WALL");
+
+            Run(Session(document), command, P(500, 1000));
+
+            Assert.Equal("HOSTL", Off(document));
         }
 
         [Fact]

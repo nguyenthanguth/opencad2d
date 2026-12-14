@@ -700,10 +700,11 @@ namespace OpenCAD2D
 
             // An xref-dependent layer the drawing has no record of (a file written by a program that does not keep them): the
             // layer of the reference the object is in is taken, that of the one nested where the object is in one nested, and
-            // that of the reference picked where it has no record of that either; the command says so.
+            // that of the reference picked where it has no record of that either or the nested one is on layer 0 (it takes the layer of the
+            // reference that holds it); the command says so.
             if (layer != null && entity != null && layer.IndexOf('|') >= 0 && !c.Database.LayerTable.Has(layer))
             {
-                string instead = c.Database.LayerTable.Has(holder) ? holder : entity.Layer;
+                string instead = holder != "0" && c.Database.LayerTable.Has(holder) ? holder : entity.Layer;
 
                 if (c.Database.LayerTable.Has(instead))
                 {

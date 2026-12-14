@@ -3020,7 +3020,8 @@ Continuous, `x|DASHED` with its description and dashes; for each layer but 0, `x
 AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and its block 36. The same records are written for the
 drawings the reference places in turn, at any depth, each named after the reference it is in (the console, attaching or overlaying
 na.dwg that attaches nb.dwg, wrote `na|WALLA`, `nb|WALLB`, `nb|ROOFB` and `nb|DASHED`, not `na|nb|WALLB`); one nb overlaid in na, one
-no INSERT of na places and one whose file is not found bring none. Its entities are not
+no INSERT of na places, one na has unloaded (BLOCK group 71) and one whose file is not found bring none, and the records of one the host
+holds unloaded stay as they were; Reload of na reads again the nested files that changed. Its entities are not
 written. Its own attachments are followed, its overlays not; a circular reference back to the host drawing is not drawn, and a nested attachment whose name conflicts with a normal block in the host drawing is refused with `** Error: Name conflict between nested Xref "<name>" and a normal block in the current drawing.`. Zero scales at `-XREF Attach` (typed `0` or a zero-width/zero-height `Corner` or opposite corner) are refused with `Value must be nonzero.` and asked again (negative scales are accepted, with Z defaulting to `|X|`); attaching an already-defined unloaded reference reloads it and its layers, and `U` puts it back as unloaded. The file is looked for as AutoCAD looks: the path saved, from
 the folder of the drawing that names it, then the file's name there, in the drawing's folder and in the support folders.
 A grid of 1 000 by 1 attached at (100, 200) from `D:\Plans\xref\grid.dxf` into `D:\Plans\plans\host.dxf` is saved as
