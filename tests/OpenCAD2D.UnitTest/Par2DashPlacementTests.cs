@@ -29,7 +29,7 @@ namespace OpenCAD2D.UnitTest
 
         private static readonly Tolerance Tol = Tolerance.Default;
 
-        private static CadDocument Document(double ltscale = 1.0, params string[] linetypes)
+        internal static CadDocument Document(double ltscale = 1.0, params string[] linetypes)
         {
             CadDocument document = Blank();
             document.Database.Measurement = DxfMeasurementValue.Metric;
@@ -42,7 +42,7 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
-        private static DisplayList2 Drawn(DxfEntity entity, string linetype = "DASHED", double ltscale = 1.0)
+        internal static DisplayList2 Drawn(DxfEntity entity, string linetype = "DASHED", double ltscale = 1.0)
         {
             CadDocument document = Document(ltscale, linetype);
             entity.Linetype = linetype;
@@ -50,10 +50,10 @@ namespace OpenCAD2D.UnitTest
             return new DisplayBuilder(document.Database, document).Build(document.Database.ModelSpace, true);
         }
 
-        private static DxfLine Line(double x0, double y0, double x1, double y1) =>
+        internal static DxfLine Line(double x0, double y0, double x1, double y1) =>
             new DxfLine(new GeoPoint3(x0, y0, 0), new GeoPoint3(x1, y1, 0));
 
-        private static DxfPolyline Polyline(bool closed, bool plinegen, double[] xy, double[] bulges = null)
+        internal static DxfPolyline Polyline(bool closed, bool plinegen, double[] xy, double[] bulges = null)
         {
             var polyline = new DxfPolyline();
 
@@ -73,7 +73,7 @@ namespace OpenCAD2D.UnitTest
             return polyline;
         }
 
-        private static double LengthOf(DisplayItem2 item)
+        internal static double LengthOf(DisplayItem2 item)
         {
             if (item is DisplayArc2 arc)
             {
@@ -104,7 +104,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>The stretches along an item, from its start, that are drawn: its dashes from the phase of its pattern, and the ends drawn on.</summary>
-        private static List<(double From, double To)> RunsOf(DisplayItem2 item)
+        internal static List<(double From, double To)> RunsOf(DisplayItem2 item)
         {
             double length = LengthOf(item);
             DisplayStyle style = item.Style;
@@ -170,7 +170,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>The drawn stretches of a list's items one after the other, as along the entity from its start.</summary>
-        private static List<(double From, double To)> RunsAlong(DisplayList2 list)
+        internal static List<(double From, double To)> RunsAlong(DisplayList2 list)
         {
             var all = new List<(double From, double To)>();
             double before = 0.0;
@@ -827,20 +827,22 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AViewportThatScalesThePattern_DrawsItFromTheStartOfTheLine_AndLeavesTheGasTextsOut()
+        public void AViewportThatScalesThePattern_LaysItOutAgain_AndSetsTheGasTextsAtItsPlaces()
         {
-            // At scale 2 the pattern is drawn half as long on the model (PSLTSCALE 1): from the start of the line, a dash 0 to 6.35, and
-            // the texts, set where the pattern was laid out for the model, are not drawn: nothing is inked above or below the line.
+            // At scale 2 the pattern is half as long on the model (PSLTSCALE 1), 12.065: GAS_LINE 100 is eight patterns and 3.48, so the
+            // pattern starts (3.48 - 6.35) / 2 = 1.43 before the line and the texts, which the list set for its own layout (at 10.63
+            // ...), are set again at 8.89 - 1.43 - 1.27 = 6.19, 18.26 ...: those of the viewport are drawn, the others left out. (par3
+            // has them pinned to the AutoCAD plot; here the ink above and below the line.)
             using (SKBitmap bitmap = ThroughAViewport("GAS_LINE", 2.0, out int lineY))
             {
                 int ink = 0;
 
                 for (int x = 0; x < 400; x++)
                 {
-                    ink += RedAt(bitmap, x, lineY, 6, 20) ? 1 : 0;
+                    ink += RedAt(bitmap, x, lineY, 3, 12) ? 1 : 0;
                 }
 
-                Assert.Equal(0, ink);
+                Assert.True(ink > 15, "columns of ink beside the line " + ink);
             }
         }
 

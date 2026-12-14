@@ -443,6 +443,20 @@ namespace OpenCAD2D.Wpf
                 indexes[document.ModelSpace] = document.GetPickIndex(document.ModelSpace);
                 TextsOf.GetValue(indexes[document.ModelSpace].List, MakeTexts);
                 BoxesOf.GetValue(indexes[document.ModelSpace].List, MakeBoxes);
+
+                // The words of the complex linetypes of each viewport that scales the patterns are set here, for the bands to read.
+                foreach (DisplayItem2 item in indexes[space].List.Items)
+                {
+                    if (item is DisplayViewport2 viewport && ViewportHasModel(viewport))
+                    {
+                        double factor = DashFactorOf(viewport);
+
+                        if (Math.Abs(factor - 1.0) > 1E-9)
+                        {
+                            LinetypeTextsOf(document, viewport, factor);
+                        }
+                    }
+                }
             }
 
             while (_bandHelpers.Count < bands - 1)

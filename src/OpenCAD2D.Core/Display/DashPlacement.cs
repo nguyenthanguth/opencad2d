@@ -35,6 +35,87 @@ namespace OpenCAD2D
     }
 
     /// <summary>
+    /// What a viewport needs to lay the pattern of an item out again at the length its pattern has there: the stretch the item
+    /// belongs to (the whole of the line or curve the pattern was laid out along, of which an item may be a part), and whether
+    /// that is a closed curve. Held by the style of the item.
+    /// </summary>
+    internal sealed class DashSpan
+    {
+        /// <summary>An item that is a stretch of its own, open: a line, an arc, an open curve, a segment of a polyline with PLINEGEN off.</summary>
+        public static readonly DashSpan Open = new DashSpan(false, double.NaN, 0.0, 0.0, true);
+
+        /// <summary>An item that is a closed curve of its own whose pattern starts at its start: a circle, a closed ellipse.</summary>
+        public static readonly DashSpan Curve = new DashSpan(true, double.NaN, 0.0, 0.0, true);
+
+        /// <summary>An item that is a closed polyline of its own, its pattern starting at its second vertex.</summary>
+        public static readonly DashSpan Polygon = new DashSpan(true, double.NaN, 0.0, double.NaN, true);
+
+        /// <summary>Makes the span of an item that is part of a stretch, or of a closed polyline whose second vertex is not the one of its chain.</summary>
+        /// <param name="closed">Whether the stretch is a closed curve.</param>
+        /// <param name="total">The length of the whole stretch, in drawing units.</param>
+        /// <param name="along">How far along the stretch the item starts, in drawing units.</param>
+        /// <param name="origin">How far along the stretch a closed curve's pattern starts, in drawing units.</param>
+        public DashSpan(bool closed, double total, double along, double origin)
+            : this(closed, total, along, origin, false) { }
+
+        private DashSpan(bool closed, double total, double along, double origin, bool shared)
+        {
+            Closed = closed;
+            Total = total;
+            Along = along;
+            Origin = origin;
+            IsShared = shared;
+        }
+
+        /// <summary>
+        /// Gets whether the span is one of the three that every item of its kind has (<see cref="Open"/>, <see cref="Curve"/> and
+        /// <see cref="Polygon"/>): the styles of those are shared by all the items of a layout, where the style of any other span
+        /// is the item's own and is not kept to share.
+        /// </summary>
+        public bool IsShared { get; }
+
+        /// <summary>Gets whether the stretch is a closed curve, its pattern squeezed to go round a whole number of times.</summary>
+        public bool Closed { get; }
+
+        /// <summary>Gets the length of the whole stretch; NaN where the item is all of it.</summary>
+        public double Total { get; }
+
+        /// <summary>Gets how far along the stretch the item starts.</summary>
+        public double Along { get; }
+
+        /// <summary>Gets how far along a closed stretch its pattern starts; NaN where it starts at the end of the first side of the item.</summary>
+        public double Origin { get; }
+    }
+
+    /// <summary>How the pattern falls on one item of a stretch, as <see cref="DashPlacement.Item"/> works it out, in drawing units.</summary>
+    internal readonly struct DashItemLayout
+    {
+        public DashItemLayout(bool continuous, double scale, double phase, double extendStart, double extendEnd)
+        {
+            Continuous = continuous;
+            Scale = scale;
+            Phase = phase;
+            ExtendStart = extendStart;
+            ExtendEnd = extendEnd;
+        }
+
+        /// <summary>Whether the item is drawn with no dashes at all.</summary>
+        public bool Continuous { get; }
+
+        /// <summary>What the pattern is multiplied by to go round a closed curve a whole number of times; 1 for an open one.</summary>
+        public double Scale { get; }
+
+        /// <summary>How far along the pattern (scaled, and by the factor of the viewport) the item starts, not yet kept to a pattern's length.</summary>
+        public double Phase { get; }
+
+        /// <summary>How much of the start of the item is drawn on.</summary>
+        public double ExtendStart { get; }
+
+        /// <summary>How much of the end of the item is drawn on.</summary>
+        public double ExtendEnd { get; }
+    }
+
+    /// <summary>
     /// Where a dashed linetype starts on a line or a curve, as AutoCAD 2021 draws it (measured on the PDF plots of accoreconsole
     /// of DASHED, CENTER, HIDDEN, DASHDOT, DIVIDE, PHANTOM, BORDER and GAS_LINE on lines, arcs, circles, ellipses, splines and
     /// polylines, at LTSCALE 1 and 2): the pattern is not started at the start of the line but laid out so that the first dash
@@ -58,6 +139,11 @@ namespace OpenCAD2D
     /// </list>
     /// A pattern whose first dash is a dot (D is 0) is shifted the same way but has no ends drawn on: AutoCAD moves its first and
     /// last dots to the ends of the line, which is not done.
+    /// <para>
+    /// A layout viewport that makes the patterns so many times as long (PSLTSCALE 1 at 2:1: half as long on the model) has the same
+    /// rules at that length (<see cref="Item"/>): a DASHED line 100 long has there a pattern of 9.525 and its dashes run 0 to 5.54,
+    /// 8.72 to 15.07 and so on, as AutoCAD 2021 plots them.
+    /// </para>
     /// </summary>
     internal static class DashPlacement
     {
@@ -136,6 +222,144 @@ namespace OpenCAD2D
             double times = Math.Max(2.0, Math.Floor(length / period + 0.5));
             return new DashLayout(false, length / (times * period), 0.0, 0.0, 0.0);
         }
+
+        /// <summary>
+        /// How the pattern falls on one item of a stretch it was laid out along: the layout of the whole stretch
+        /// (<see cref="Open"/> or <see cref="Closed"/>) and what part of it the item takes. Everything is in drawing units, the
+        /// pattern as the item is drawn with it, which is its <paramref name="dashes"/> multiplied by <paramref name="factor"/>:
+        /// 1 for the display list's own, the factor of the viewport for model space seen through one that scales its linetypes.
+        /// </summary>
+        /// <param name="dashes">The dashes of the linetype, not multiplied by the factor.</param>
+        /// <param name="closed">Whether the stretch is a closed curve.</param>
+        /// <param name="total">The length of the whole stretch.</param>
+        /// <param name="along">How far along the stretch the item starts.</param>
+        /// <param name="origin">How far along a closed stretch its pattern starts.</param>
+        /// <param name="length">The length of the item.</param>
+        /// <param name="factor">What the dashes are multiplied by: more than nought.</param>
+        /// <param name="tolerance">The tolerance lengths are compared by.</param>
+        public static DashItemLayout Item(
+            double[] dashes,
+            bool closed,
+            double total,
+            double along,
+            double origin,
+            double length,
+            double factor,
+            Tolerance tolerance
+        )
+        {
+            // The layout is the same whatever the unit: worked in the pattern's own, where it is the one of the display list.
+            double unit = 1.0 / factor;
+            total *= unit;
+            along *= unit;
+            origin *= unit;
+            length *= unit;
+            DashLayout layout = closed ? Closed(dashes, total, tolerance) : Open(dashes, total, tolerance);
+
+            if (layout.Continuous)
+            {
+                return new DashItemLayout(true, 1.0, 0.0, 0.0, 0.0);
+            }
+
+            double phase = closed ? Mod(along - origin, total) : layout.Phase + along;
+            return new DashItemLayout(
+                false,
+                layout.Scale,
+                phase * factor,
+                Math.Max(0.0, Math.Min(length, layout.Extend - along)) * factor,
+                Math.Max(0.0, Math.Min(length, layout.ExtendEnd - (total - along - length))) * factor
+            );
+        }
+
+        /// <summary>How far along a pattern of the length <paramref name="period"/> a distance falls: kept to the pattern and to 1/4096 of it, as the styles of laid-out dashes are.</summary>
+        /// <param name="phase">The distance.</param>
+        /// <param name="period">The length of the pattern.</param>
+        public static double Settle(double phase, double period) =>
+            period > 0.0 ? Mod(Quantised(Mod(phase, period), period), period) : 0.0;
+
+        /// <summary>The length of an item along its way, in drawing units: a chain through its vertices (back to the first where closed), an arc along its curve.</summary>
+        /// <param name="item">A <see cref="DisplayPolyline2"/> or a <see cref="DisplayArc2"/>.</param>
+        public static double LengthOf(DisplayItem2 item)
+        {
+            if (item is DisplayArc2 arc)
+            {
+                return Math.Abs(arc.Sweep) * arc.Radius;
+            }
+
+            var chain = (DisplayPolyline2)item;
+            int count = chain.Count;
+            double sum = 0.0;
+
+            for (int i = 0; i + 1 < count; i++)
+            {
+                double dx = chain.VertexX(i + 1) - chain.VertexX(i);
+                double dy = chain.VertexY(i + 1) - chain.VertexY(i);
+                sum += Math.Sqrt(dx * dx + dy * dy);
+            }
+
+            if (chain.Closed && count > 2)
+            {
+                double dx = chain.VertexX(0) - chain.VertexX(count - 1);
+                double dy = chain.VertexY(0) - chain.VertexY(count - 1);
+                sum += Math.Sqrt(dx * dx + dy * dy);
+            }
+
+            return sum;
+        }
+
+        /// <summary>
+        /// The length of the first segment of the item a polyline starts with: an arc's length, a chain's first side; for a chain of
+        /// samples, the length of the samples that make its first edge (<paramref name="firstEdgeEnd"/> is where the first edge ends
+        /// among them, as the builder noted it; the first side where it is not known).
+        /// </summary>
+        /// <param name="item">A <see cref="DisplayPolyline2"/> or a <see cref="DisplayArc2"/>.</param>
+        /// <param name="firstEdgeEnd">Where the first edge ends among the samples of a chain; -1 where it is not known.</param>
+        public static double FirstSegmentOf(DisplayItem2 item, int firstEdgeEnd)
+        {
+            if (item is DisplayArc2)
+            {
+                return LengthOf(item);
+            }
+
+            var chain = (DisplayPolyline2)item;
+
+            if (chain.Count < 2)
+            {
+                return 0.0;
+            }
+
+            int end = chain.IsSampled && firstEdgeEnd >= 1 && firstEdgeEnd < chain.Count ? firstEdgeEnd : 1;
+            double sum = 0.0;
+
+            for (int i = 0; i < end; i++)
+            {
+                double dx = chain.VertexX(i + 1) - chain.VertexX(i);
+                double dy = chain.VertexY(i + 1) - chain.VertexY(i);
+                sum += Math.Sqrt(dx * dx + dy * dy);
+            }
+
+            return sum;
+        }
+
+        /// <summary>The length of a pattern: its dashes and gaps together.</summary>
+        /// <param name="dashes">The dashes.</param>
+        public static double PeriodOf(double[] dashes)
+        {
+            double sum = 0.0;
+
+            foreach (double dash in dashes)
+            {
+                sum += dash;
+            }
+
+            return sum;
+        }
+
+        /// <summary>What is left of a number after the whole moduli are taken from it, rounding down (-1 modulo 19.05 is 18.05); nought for a modulus that is not more than nought.</summary>
+        /// <param name="value">The number divided.</param>
+        /// <param name="modulus">What it is divided by.</param>
+        public static double Mod(double value, double modulus) =>
+            modulus > 0.0 ? value - Math.Floor(value / modulus) * modulus : 0.0;
 
         private static bool TryMeasure(double[] dashes, double length, out double period, out bool drawn)
         {

@@ -3705,6 +3705,8 @@ namespace OpenCAD2D.Wpf
 
             SKPathEffect ownedEffect = null;
             bool entityDashes = false;
+            double extendStart = 0.0;
+            double extendEnd = 0.0;
             stroke.Color = color;
             stroke.StrokeWidth =
                 _blankFilter != null ? Math.Max(width + 1f, options.SelectedLineWidth)
@@ -3722,24 +3724,44 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                double[] dashes = item.Style.Dashes;
-                double phase = item.Style.DashPhase;
-                bool laidOut = true;
+                DisplayStyle style = item.Style;
+                double[] dashes = style.Dashes;
+                double phase = style.DashPhase;
+                double dashZoom = zoom * _dashZoomFactor;
+                extendStart = style.DashExtendStart;
+                extendEnd = style.DashExtendEnd;
+                bool shared = true;
 
-                // Inside a viewport that scales the pattern as it draws (its factor is not 1) the pattern of a line starts at its
-                // start, as it always did: how it is laid out along a line depends on the length of the pattern, which the
-                // viewport has changed from the one the layout was worked out for.
-                if (!DashesLaidOut && item.Style.ViewportDashes != null)
+                // Inside a viewport that scales the pattern as it draws (its factor is not 1) the pattern of an item is laid out
+                // again at the length it has there, as AutoCAD lays out the pattern of the viewport; an item with no stretch to
+                // lay it along starts it at its start.
+                if (!DashesLaidOut && style.ViewportDashes != null)
                 {
-                    dashes = item.Style.ViewportDashes;
+                    dashes = style.ViewportDashes;
                     phase = 0.0;
-                    laidOut = false;
+                    extendStart = 0.0;
+                    extendEnd = 0.0;
+                    shared = false;
+
+                    if (style.Span != null && (item is DisplayPolyline2 || item is DisplayArc2))
+                    {
+                        ViewportLayout(
+                            item,
+                            style,
+                            ref dashes,
+                            ref dashZoom,
+                            ref phase,
+                            ref extendStart,
+                            ref extendEnd,
+                            zoom
+                        );
+                    }
                 }
 
                 if (dashes != null && dashes.Length > 0)
                 {
-                    dashCache.Apply(dashes, zoom * _dashZoomFactor, phase, out ownedEffect);
-                    entityDashes = laidOut && (item.Style.DashExtendStart > 0.0 || item.Style.DashExtendEnd > 0.0);
+                    dashCache.Apply(shared ? style : null, dashes, dashZoom, phase, out ownedEffect);
+                    entityDashes = extendStart > 0.0 || extendEnd > 0.0;
                 }
                 else
                 {
@@ -3771,7 +3793,7 @@ namespace OpenCAD2D.Wpf
 
                         if (entityDashes)
                         {
-                            DrawDashEnds(canvas, chain, m, zoom, stroke);
+                            DrawDashEnds(canvas, chain, m, zoom, stroke, dashCache, extendStart, extendEnd);
                         }
 
                         break;
@@ -3797,7 +3819,7 @@ namespace OpenCAD2D.Wpf
 
                         if (entityDashes)
                         {
-                            DrawDashEnds(canvas, arc, m, zoom, stroke);
+                            DrawDashEnds(canvas, arc, m, zoom, stroke, dashCache, extendStart, extendEnd);
                         }
 
                         break;
@@ -3881,14 +3903,80 @@ namespace OpenCAD2D.Wpf
         /// <summary>Whether the patterns of the items are drawn as they were laid out: outside a viewport, and inside one that does not scale them (a factor of 1).</summary>
         private bool DashesLaidOut => _viewportDepth == 0 || Math.Abs(_dashZoomFactor - 1.0) <= 1E-9;
 
+        private static readonly GeometryHelper.Tolerance s_dashTolerance = GeometryHelper.Tolerance.Default;
+
+        /// <summary>
+        /// Lays the pattern of an item out again for the viewport being drawn, whose factor (<see cref="_dashZoomFactor"/>) makes
+        /// the pattern longer or shorter than the one it was laid out for: AutoCAD lays the pattern out along a line, an arc or a
+        /// curve at the length it has in the viewport, so a line that fills 4 patterns of the display list may fill 9 here and
+        /// start its first dash elsewhere. The dashes stay the display list's own and the zoom takes the factor and the squeeze of a
+        /// closed curve, so that the effects are those of the dashes and the phase.
+        /// </summary>
+        private void ViewportLayout(
+            DisplayItem2 item,
+            DisplayStyle style,
+            ref double[] dashes,
+            ref double dashZoom,
+            ref double phase,
+            ref double extendStart,
+            ref double extendEnd,
+            double zoom
+        )
+        {
+            double factor = _dashZoomFactor;
+
+            if (!(factor > 0.0) || double.IsInfinity(factor))
+            {
+                return;
+            }
+
+            DashSpan span = style.Span;
+            double length = DashPlacement.LengthOf(item);
+            double total = double.IsNaN(span.Total) ? length : span.Total;
+            double origin = double.IsNaN(span.Origin) ? DashPlacement.FirstSegmentOf(item, -1) : span.Origin;
+            DashItemLayout layout = DashPlacement.Item(
+                style.ViewportDashes,
+                span.Closed,
+                total,
+                span.Along,
+                origin,
+                length,
+                factor,
+                s_dashTolerance
+            );
+
+            if (layout.Continuous)
+            {
+                dashes = null;
+                return;
+            }
+
+            // The effect is made of the display list's dashes at the zoom that takes them to the screen with the factor and the
+            // squeeze, so the phase is in their units: nought to a pattern's length and kept to 1/4096 of it.
+            double scale = factor * layout.Scale;
+            double period = DashPlacement.PeriodOf(dashes) * scale;
+            dashZoom = zoom * scale;
+            phase = DashPlacement.Settle(layout.Phase, period) / scale;
+            extendStart = layout.ExtendStart;
+            extendEnd = layout.ExtendEnd;
+        }
+
         /// <summary>
         /// Draws the stretches at the start and at the end of a dashed line or arc that its pattern is laid out to leave drawn on
-        /// (<see cref="DisplayStyle.DashExtendStart"/>), as plain lines on the dashes already drawn.
+        /// (<see cref="DisplayStyle.DashExtendStart"/>, or what the viewport's layout makes of it), as plain lines on the dashes
+        /// already drawn.
         /// </summary>
-        private void DrawDashEnds(SKCanvas canvas, DisplayItem2 item, Affine2 m, double zoom, SKPaint stroke)
+        private void DrawDashEnds(
+            SKCanvas canvas,
+            DisplayItem2 item,
+            Affine2 m,
+            double zoom,
+            SKPaint stroke,
+            DashCache dashCache,
+            double extendStart,
+            double extendEnd
+        )
         {
-            DisplayStyle style = item.Style;
-
             // A line, which is nearly every item that has ends drawn on, is two plain lines and no arrays.
             if (item is DisplayPolyline2 { Count: 2, Closed: false } line)
             {
@@ -3903,10 +3991,11 @@ namespace OpenCAD2D.Wpf
                     return;
                 }
 
-                double head = Math.Min(style.DashExtendStart, length) / length;
-                double tail = 1.0 - Math.Min(style.DashExtendEnd, length) / length;
-                SKPathEffect lineDashes = stroke.PathEffect;
-                stroke.PathEffect = null;
+                double head = Math.Min(extendStart, length) / length;
+                double tail = 1.0 - Math.Min(extendEnd, length) / length;
+
+                SKPathEffect lineDashes = dashCache.Bound;
+                dashCache.Clear();
 
                 try
                 {
@@ -3934,7 +4023,7 @@ namespace OpenCAD2D.Wpf
                 }
                 finally
                 {
-                    stroke.PathEffect = lineDashes;
+                    dashCache.Bind(lineDashes);
                 }
 
                 return;
@@ -3949,18 +4038,12 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            SKPathEffect dashes = stroke.PathEffect;
-            stroke.PathEffect = null;
+            SKPathEffect dashes = dashCache.Bound;
+            dashCache.Clear();
 
             try
             {
-                foreach (
-                    double[] end in new[]
-                    {
-                        DashEnds.Head(xy, style.DashExtendStart),
-                        DashEnds.Tail(xy, style.DashExtendEnd),
-                    }
-                )
+                foreach (double[] end in new[] { DashEnds.Head(xy, extendStart), DashEnds.Tail(xy, extendEnd) })
                 {
                     if (end != null)
                     {
@@ -3970,7 +4053,7 @@ namespace OpenCAD2D.Wpf
             }
             finally
             {
-                stroke.PathEffect = dashes;
+                dashCache.Bind(dashes);
             }
         }
 
@@ -4334,7 +4417,7 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         private sealed class DashCache : IDisposable
         {
-            private const int MaxEntries = 4096;
+            private const int MaxEntries = 16384;
 
             private readonly SKPaint _stroke;
             private Dictionary<DashKey, SKPathEffect> _map;
@@ -4346,6 +4429,126 @@ namespace OpenCAD2D.Wpf
             private bool _hasLast;
 
             public DashCache(SKPaint stroke) => _stroke = stroke;
+
+            /// <summary>
+            /// Binds the effect of an item's style, found by the style itself where it has been asked for before: the items of a
+            /// drawing share a few thousand styles of laid-out dashes (a phase each), and the style is found by one hash of its
+            /// address where the dashes, the zoom and the phase are found by hashing all three.
+            /// </summary>
+            public void Apply(
+                DisplayStyle style,
+                double[] dashes,
+                double zoom,
+                double phase,
+                out SKPathEffect ownedEffect
+            )
+            {
+                long zoomBits = BitConverter.DoubleToInt64Bits(zoom);
+
+                if (_hasStyle && ReferenceEquals(style, _lastStyle) && zoomBits == _lastStyleZoomBits)
+                {
+                    ownedEffect = null;
+                    Bind(_lastStyleEffect);
+                    return;
+                }
+
+                int slot = -1;
+
+                if (style != null && _styleKeys != null)
+                {
+                    int mask = _styleKeys.Length - 1;
+                    slot =
+                        (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) ^ zoomBits.GetHashCode())
+                        & mask;
+
+                    // Open addressing: a slot with no style is where the style would be were it here.
+                    while (_styleKeys[slot] != null)
+                    {
+                        if (ReferenceEquals(_styleKeys[slot], style) && _styleZooms[slot] == zoomBits)
+                        {
+                            SKPathEffect known = _styleEffects[slot];
+                            ownedEffect = null;
+                            _hasStyle = true;
+                            _lastStyle = style;
+                            _lastStyleZoomBits = zoomBits;
+                            _lastStyleEffect = known;
+                            Bind(known);
+                            return;
+                        }
+
+                        slot = (slot + 1) & mask;
+                    }
+                }
+
+                Apply(dashes, zoom, phase, out ownedEffect);
+
+                if (ownedEffect == null && style != null)
+                {
+                    _hasStyle = true;
+                    _lastStyle = style;
+                    _lastStyleZoomBits = zoomBits;
+                    _lastStyleEffect = _lastEffect;
+                    RememberStyle(style, zoomBits, _lastEffect);
+                }
+            }
+
+            private DisplayStyle _lastStyle;
+            private long _lastStyleZoomBits;
+            private SKPathEffect _lastStyleEffect;
+            private bool _hasStyle;
+
+            // The effects found by style and zoom: a table of slots, half full at most, grown by doubling to the most entries the
+            // cache keeps.
+            private DisplayStyle[] _styleKeys;
+            private long[] _styleZooms;
+            private SKPathEffect[] _styleEffects;
+            private int _styleCount;
+
+            private void RememberStyle(DisplayStyle style, long zoomBits, SKPathEffect effect)
+            {
+                if (_styleCount >= MaxEntries)
+                {
+                    return;
+                }
+
+                if (_styleKeys == null || (_styleCount + 1) * 2 > _styleKeys.Length)
+                {
+                    int size = _styleKeys == null ? 64 : _styleKeys.Length * 2;
+                    DisplayStyle[] keys = _styleKeys;
+                    long[] zooms = _styleZooms;
+                    SKPathEffect[] effects = _styleEffects;
+                    _styleKeys = new DisplayStyle[size];
+                    _styleZooms = new long[size];
+                    _styleEffects = new SKPathEffect[size];
+
+                    for (int i = 0; keys != null && i < keys.Length; i++)
+                    {
+                        if (keys[i] != null)
+                        {
+                            Place(keys[i], zooms[i], effects[i]);
+                        }
+                    }
+                }
+
+                Place(style, zoomBits, effect);
+                _styleCount++;
+            }
+
+            private void Place(DisplayStyle style, long zoomBits, SKPathEffect effect)
+            {
+                int mask = _styleKeys.Length - 1;
+                int slot =
+                    (System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(style) ^ zoomBits.GetHashCode()) & mask;
+
+                while (_styleKeys[slot] != null)
+                {
+                    slot = (slot + 1) & mask;
+                }
+
+                _styleKeys[slot] = style;
+                _styleZooms[slot] = zoomBits;
+                _styleEffects[slot] = effect;
+            }
 
             public void Apply(double[] dashes, double zoom, double phase, out SKPathEffect ownedEffect)
             {
@@ -4408,6 +4611,9 @@ namespace OpenCAD2D.Wpf
                 Bind(effect);
             }
 
+            /// <summary>The effect the stroke has bound now; null for none.</summary>
+            public SKPathEffect Bound => _bound;
+
             public void Bind(SKPathEffect effect)
             {
                 if (!ReferenceEquals(_bound, effect))
@@ -4448,6 +4654,13 @@ namespace OpenCAD2D.Wpf
                 _lastEffect = null;
                 _lastDashes = null;
                 _hasLast = false;
+                _styleKeys = null;
+                _styleZooms = null;
+                _styleEffects = null;
+                _styleCount = 0;
+                _lastStyle = null;
+                _lastStyleEffect = null;
+                _hasStyle = false;
             }
 
             private static bool SameDashes(double[] left, double[] right)
@@ -7132,6 +7345,26 @@ namespace OpenCAD2D.Wpf
             ring.Clear();
         }
 
+        /// <summary>What the patterns of model space are multiplied by in a viewport: 1 / its scale with PSLTSCALE 1, less the factor MSLTSCALE baked into the list.</summary>
+        private static double DashFactorOf(DisplayViewport2 viewport)
+        {
+            double modelMsLtScale = viewport.Model.ModelSpaceLinetypeScale;
+            double baseFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
+            return modelMsLtScale > 0.0 ? (baseFactor / modelMsLtScale) : baseFactor;
+        }
+
+        /// <summary>The words of the complex linetypes of a viewport's model space set for its factor, made once for each factor (null for none).</summary>
+        private DisplayList2 LinetypeTextsOf(CadDocument document, DisplayViewport2 viewport, double factor) =>
+            viewport.Model.LinetypeTextsAt(factor, () =>
+                DisplayBuilder.LinetypeTextsOf(
+                    viewport.Model,
+                    factor,
+                    document,
+                    _plot != null,
+                    _plot != null && _plot.PlotTransparency
+                )
+            );
+
         private void DrawViewport(
             SKCanvas canvas,
             CadDocument document,
@@ -7166,9 +7399,7 @@ namespace OpenCAD2D.Wpf
                 {
                     // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale);
                     // MSLTSCALE only applies in Model Space, so divide out any factor baked into the shared model list.
-                    double modelMsLtScale = viewport.Model.ModelSpaceLinetypeScale;
-                    double baseFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
-                    _dashZoomFactor = modelMsLtScale > 0.0 ? (baseFactor / modelMsLtScale) : baseFactor;
+                    _dashZoomFactor = DashFactorOf(viewport);
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     ClipViewport(canvas, viewport, m, zoom, axisAligned, 0f, options.IdOf == null);
 
@@ -7206,6 +7437,33 @@ namespace OpenCAD2D.Wpf
                             paperBackground,
                             clipRows
                         );
+
+                        // The words of the complex linetypes, which the list set where its patterns were laid out, are set again at the
+                        // places the viewport's layout gives them, after the shapes.
+                        if (!DashesLaidOut)
+                        {
+                            DisplayList2 words = LinetypeTextsOf(document, viewport, _dashZoomFactor);
+
+                            if (words != null)
+                            {
+                                DrawList(
+                                    canvas,
+                                    document,
+                                    document?.ModelSpace,
+                                    words,
+                                    inner,
+                                    visible,
+                                    options,
+                                    null,
+                                    null,
+                                    null,
+                                    null,
+                                    viewport.FrozenLayers,
+                                    paperBackground,
+                                    clipRows
+                                );
+                            }
+                        }
                     }
                 }
                 finally

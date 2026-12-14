@@ -68,11 +68,18 @@ namespace OpenCAD2D
         internal double DashExtendEnd { get; }
 
         /// <summary>
-        /// Gets or sets the pattern an item is drawn with inside a viewport, which does not lay a pattern out along a line, so that
-        /// it starts at the start of the line there; null for an item whose <see cref="Dashes"/> are what it is drawn with. Set once,
-        /// where the style is made, before any item holds it.
+        /// Gets or sets the pattern of the linetype before the layout scaled it, the one a viewport lays out again at the length its
+        /// pattern has there (<see cref="Span"/> says along what); null for an item whose <see cref="Dashes"/> are what it is drawn
+        /// with. Set once, where the style is made, before any item holds it.
         /// </summary>
         internal double[] ViewportDashes { get; set; }
+
+        /// <summary>
+        /// Gets or sets the stretch the pattern was laid out along, which a viewport that changes the length of the pattern lays it
+        /// out along again; null for an item whose pattern is not laid out (a piece cut from a longer line: it starts where its
+        /// line's pattern stood). Set once, where the style is made, before any item holds it.
+        /// </summary>
+        internal DashSpan Span { get; set; }
 
         /// <summary>Gets or sets whether a second item has been given the style: its items then share a look, where the first holds one of its own.</summary>
         internal bool Reused { get; set; }

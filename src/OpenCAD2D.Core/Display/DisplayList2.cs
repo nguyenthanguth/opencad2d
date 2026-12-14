@@ -713,6 +713,53 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the model-space linetype scale factor (1 / CANNOSCALEVALUE when MSLTSCALE is on, else 1) baked into this list's dashes.</summary>
         internal double ModelSpaceLinetypeScale { get; set; } = 1.0;
 
+        /// <summary>The most factors whose words of the complex linetypes <see cref="LinetypeTextsAt"/> keeps for a list.</summary>
+        internal const int MostLinetypeTextFactors = 4;
+
+        // The words of the complex linetypes set for a viewport that makes the patterns so many times as long (the bits of the factor),
+        // made when the first viewport of the factor is drawn: a list does not change once it is made. A factor with no words has null.
+        // The last factors asked for are kept (the least recent goes first): a viewport zoomed with the mouse wheel asks for one
+        // each time its scale changes.
+        private List<KeyValuePair<long, DisplayList2>> _linetypeTexts;
+
+        /// <summary>
+        /// The words of the complex linetypes of the list set for a viewport that makes the patterns <paramref name="factor"/> times
+        /// as long (<see cref="DisplayBuilder"/> sets them), made once for each of the last <see cref="MostLinetypeTextFactors"/>
+        /// factors. Null where the list has no such words.
+        /// </summary>
+        /// <param name="factor">What the patterns are multiplied by in the viewport.</param>
+        /// <param name="make">Sets the words, called when the factor has none kept.</param>
+        internal DisplayList2 LinetypeTextsAt(double factor, Func<DisplayList2> make)
+        {
+            long key = BitConverter.DoubleToInt64Bits(factor);
+
+            lock (this)
+            {
+                _linetypeTexts = _linetypeTexts ?? new List<KeyValuePair<long, DisplayList2>>();
+
+                for (int i = 0; i < _linetypeTexts.Count; i++)
+                {
+                    if (_linetypeTexts[i].Key == key)
+                    {
+                        KeyValuePair<long, DisplayList2> found = _linetypeTexts[i];
+                        _linetypeTexts.RemoveAt(i);
+                        _linetypeTexts.Add(found);
+                        return found.Value;
+                    }
+                }
+
+                DisplayList2 texts = make();
+
+                if (_linetypeTexts.Count >= MostLinetypeTextFactors)
+                {
+                    _linetypeTexts.RemoveAt(0);
+                }
+
+                _linetypeTexts.Add(new KeyValuePair<long, DisplayList2>(key, texts));
+                return texts;
+            }
+        }
+
         /// <summary>Gets or sets whether an annotative object was met when the list was made, which a viewport of another scale draws model space again for.</summary>
         internal bool AnnotativeSeen { get; set; }
 
