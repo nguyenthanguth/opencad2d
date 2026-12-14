@@ -179,7 +179,7 @@ namespace OpenCAD2D
             double y1 = m.Y(line.EndPoint.X, line.EndPoint.Y);
             var item = new DisplayPolyline2(x0, y0, x1, y1, style, handle, layer);
             double length = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-            item.Restyle(StyleOfItem(style, false, DashSpan.Open, length, 0.0, length, 0.0, s_dashTolerance));
+            item.Restyle(OpenStyleOf(style, length, s_dashTolerance));
             list.Add(item);
         }
 
@@ -279,7 +279,19 @@ namespace OpenCAD2D
                 return style;
             }
 
-            return StyleOfItem(style, false, DashSpan.Open, length, 0.0, length, 0.0, tolerance);
+            return OpenStyleOf(style, length, tolerance);
+        }
+
+        /// <summary>
+        /// The style of an item that is a stretch of its own, open: a line, an arc, a segment. The layout of the stretch is the layout
+        /// of the item (the case of <see cref="StyleOfItem"/> with nothing before it and nothing after it, which most items are).
+        /// </summary>
+        private DisplayStyle OpenStyleOf(DisplayStyle style, double length, Tolerance tolerance)
+        {
+            DashLayout layout = DashPlacement.Open(style.Dashes, length, tolerance);
+            return layout.Continuous
+                ? ContinuousStyleOf(style, DashSpan.Open)
+                : PlacedStyleOf(style, style.Dashes, layout.Phase, layout.Extend, layout.ExtendEnd, DashSpan.Open);
         }
 
         /// <summary>
