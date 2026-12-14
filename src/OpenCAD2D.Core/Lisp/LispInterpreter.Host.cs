@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using GeometryHelper;
@@ -161,10 +162,11 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// The milliseconds the owner waits for the worker before it asks <see cref="InterruptPoll"/>: short enough that a tap on
-        /// Esc (about 80 ms) is seen, long enough that the wait costs nothing.
+        /// The most milliseconds that pass between two asks of <see cref="InterruptPoll"/> while the owner waits for an evaluation:
+        /// 25, short enough that a tap on Esc (about 80 ms) is seen and long enough that the asking costs nothing. A test sets it
+        /// to 0 to ask at every turn.
         /// </summary>
-        private const int InterruptPollMilliseconds = 25;
+        internal int InterruptPollMilliseconds { get; set; } = 25;
 
         /// <summary>
         /// Gets or sets what the owner asks while it waits for a running evaluation, every 25 ms: true when the user pressed Esc
@@ -174,6 +176,13 @@ namespace OpenCAD2D.Lisp
         /// instead. Null asks nothing.
         /// </summary>
         internal Func<bool> InterruptPoll { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the owner calls each time it stops waiting for the evaluation (it ended, or it asks the user), so that
+        /// the host can tell the Esc that was pressed meanwhile, which the window's queue still holds, from the ones that come
+        /// later.
+        /// </summary>
+        internal Action InterruptPollEnded { get; set; }
 
         /// <summary>
         /// Esc for an evaluation that is running: at its next turn of a loop or its next function call it fails with
@@ -266,6 +275,7 @@ namespace OpenCAD2D.Lisp
         private LispResult GiveTurn()
         {
             _waiting = null;
+            _interrupted = false;
             _turn = Turn.Worker;
             _workerTurn.Release();
             return Pump();
@@ -279,19 +289,33 @@ namespace OpenCAD2D.Lisp
         {
             _pumping++;
             InterruptPoll?.Invoke();
+            var clock = Stopwatch.StartNew();
+            long polledAt = 0;
 
             try
             {
                 while (true)
                 {
-                    if (!_ownerTurn.Wait(InterruptPollMilliseconds))
+                    bool signalled = _ownerTurn.Wait(Math.Max(1, InterruptPollMilliseconds));
+
+                    // Asked at least every InterruptPollMilliseconds of the wait, whether the worker is quiet (the wait timed out) or
+                    // keeps handing work to the owner (entlast, entget, ssname ...), which would never let the wait time out.
+                    if (
+                        (!signalled || _turn == Turn.OwnerWork)
+                        && InterruptPoll != null
+                        && clock.ElapsedMilliseconds - polledAt >= InterruptPollMilliseconds
+                    )
                     {
-                        // The worker is still busy: ask the host whether the user pressed Esc.
-                        if (InterruptPoll != null && InterruptPoll())
+                        polledAt = clock.ElapsedMilliseconds;
+
+                        if (InterruptPoll())
                         {
                             _interrupted = true;
                         }
+                    }
 
+                    if (!signalled)
+                    {
                         continue;
                     }
 
@@ -311,6 +335,8 @@ namespace OpenCAD2D.Lisp
                             _workerTurn.Release();
                             break;
                         case Turn.Asking:
+                            // A request that came as the routine went to ask must not be taken for the answer's turn.
+                            _interrupted = false;
                             return new LispResult(null, TakeOutput(), false, null, waiting: true);
                         default:
                             _worker.Join();
@@ -335,6 +361,7 @@ namespace OpenCAD2D.Lisp
             finally
             {
                 _pumping--;
+                InterruptPollEnded?.Invoke();
             }
         }
 

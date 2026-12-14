@@ -110,6 +110,7 @@ namespace OpenCAD2D.Wpf
 
         // Esc for a routine of AutoLISP that runs while the window's thread waits for it: the interpreter asks it, as a message cannot come.
         private readonly CadEscapePoll _escapePoll = new CadEscapePoll();
+
         private KnownFile _current;
         private int _revision;
         private int _openCount;
@@ -2589,6 +2590,14 @@ namespace OpenCAD2D.Wpf
             return registry;
         }
 
+        /// <summary>
+        /// Tells whether an Esc key message is the one that stopped a routine of AutoLISP, which the window's thread could not take
+        /// while it waited for the routine and takes now: it must not also cancel the next question or clear the selection.
+        /// </summary>
+        /// <param name="timestamp">The time stamp of the key message.</param>
+        /// <returns>True when the message is to be dropped.</returns>
+        internal bool IsStoppedEscape(int timestamp) => _escapePoll.IsQueuedPress(timestamp);
+
         private void Attach(KnownFile file, CadDocument document)
         {
             file.Document = document;
@@ -2621,6 +2630,7 @@ namespace OpenCAD2D.Wpf
             file.Session.LispEnvironment = _lispEnvironment;
             file.Session.Lisp.HelpOpener = PlotHelp.Open;
             file.Session.Lisp.InterruptPoll = _escapePoll.Pressed;
+            file.Session.Lisp.InterruptPollEnded = _escapePoll.Ended;
             SeedRevcloudLengths(file.Session);
             SeedArrayAssociativity(file.Session);
             SeedPlotTransparencyOverride(file.Session);

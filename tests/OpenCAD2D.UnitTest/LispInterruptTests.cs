@@ -160,5 +160,67 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsLispWaiting);
             Assert.Equal("(1.0 2.0 0.0)", LispInterpreter.Print(session.Lisp.GetValue("P"), true));
         }
+
+        private const string MakeLine = "(entmake '((0 . \"LINE\") (10 0.0 0.0 0.0) (11 1.0 1.0 0.0)))";
+
+        // A loop that hands work to the owner at every turn (entlast, entget, getvar, tblsearch, entmod ask the window's
+        // thread): the owner is woken far oftener than every 25 ms and a poll that waits for a quiet moment is never asked.
+        [Theory]
+        [InlineData("(while T (entlast))")]
+        [InlineData("(while T (entget (entlast)))")]
+        [InlineData("(while T (getvar \"CLAYER\"))")]
+        [InlineData("(while T (tblsearch \"LAYER\" \"0\"))")]
+        [InlineData("(while T (entmod (entget (entlast))))")]
+        [InlineData("(progn (setq e (entlast)) (while T (entget e)))")]
+        public void ALoopThatKeepsAskingTheOwner_IsStoppedByThePoll(string loop)
+        {
+            CadCommandSession session = Run(Session(Blank()), MakeLine);
+            int asked = 0;
+            session.Lisp.InterruptPoll = () => Interlocked.Increment(ref asked) >= 4;
+
+            var thread = new Thread(() => session.Feed(loop)) { IsBackground = true };
+            thread.Start();
+
+            Assert.True(thread.Join(TimeLimit), "the loop was not stopped by the poll");
+            Assert.Contains(session.History, l => l.Contains("; error: Function cancelled"));
+            Assert.False(session.Lisp.IsEvaluating);
+        }
+
+        [Fact]
+        public void APressSeenJustBeforeTheRoutineAsks_DoesNotSurviveIntoTheQuestion()
+        {
+            CadCommandSession session = Session(Blank());
+            Run(session, MakeLine);
+            int asked = 0;
+            session.Lisp.InterruptPollMilliseconds = 0;
+            session.Lisp.InterruptPoll = () => Interlocked.Increment(ref asked) == 2;
+
+            // The poll after the first call to the owner says Esc; the routine then asks, and goes on when answered.
+            Run(session, "(progn (entlast) (setq p (getpoint \"P: \")) (repeat 2 (setq q 1)))");
+            Assert.True(session.IsLispWaiting);
+            Run(session, "1,2");
+
+            Assert.False(session.IsLispWaiting);
+            Assert.Equal("(1.0 2.0 0.0)", LispInterpreter.Print(session.Lisp.GetValue("P"), true));
+            Assert.Equal("1", LispInterpreter.Print(session.Lisp.GetValue("Q"), true));
+            Assert.DoesNotContain(session.History, l => l.Contains("Function cancelled"));
+        }
+
+        [Fact]
+        public void TheHost_IsToldWhenTheOwnerStopsWaiting_AtTheEndAndAtAQuestion()
+        {
+            CadCommandSession session = Session(Blank());
+            int ended = 0;
+            session.Lisp.InterruptPollEnded = () => Interlocked.Increment(ref ended);
+
+            Run(session, "(setq a 1)");
+            Assert.Equal(1, Volatile.Read(ref ended));
+
+            Run(session, "(setq p (getpoint \"P: \"))");
+            Assert.Equal(2, Volatile.Read(ref ended));
+
+            Run(session, "1,2");
+            Assert.Equal(3, Volatile.Read(ref ended));
+        }
     }
 }
