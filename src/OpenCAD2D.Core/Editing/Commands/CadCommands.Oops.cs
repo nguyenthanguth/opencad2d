@@ -60,6 +60,9 @@ namespace OpenCAD2D
 
             /// <summary>The associations of other objects to the entities erased, to be tied again by OOPS; null for none.</summary>
             public ErasedTies Ties { get; set; }
+
+            /// <summary>The handle of the block record of the space the objects were erased from, so that a layout renamed since still gets them; null where it had none.</summary>
+            public string SpaceHandle { get; set; }
         }
 
         private static readonly ConditionalWeakTable<CadDocument, ErasedSet> LastErased =
@@ -134,6 +137,7 @@ namespace OpenCAD2D
                 )
                 {
                     Ties = ties,
+                    SpaceHandle = c.Document.WorkingSpace.Block?.Handle,
                 };
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
@@ -150,6 +154,7 @@ namespace OpenCAD2D
                 )
                 {
                     Ties = ties,
+                    SpaceHandle = c.Document.WorkingSpace.Block?.Handle,
                 };
             }
         }
@@ -411,8 +416,15 @@ namespace OpenCAD2D
                 )
                 {
                     Ties = sameDatabase ? captured.Ties : null,
+                    SpaceHandle = captured.SpaceHandle,
                 }
             );
+
+            if (sameDatabase)
+            {
+                // Only the entities of this set may still come back: what was kept for the others is let go.
+                c.Database.ForgetUnerase(goneEntities);
+            }
         }
 
         private static IEnumerable<CadPrompt> Oops(CadCommandContext c)
@@ -431,7 +443,9 @@ namespace OpenCAD2D
             }
 
             // The space the objects were erased from is gone (a Block Editor session ended): there is nowhere to put them.
-            CadSpace space = c.Document.Spaces.FirstOrDefault(s => s.Name == set.Space);
+            CadSpace space = c.Document.Spaces.FirstOrDefault(s =>
+                set.SpaceHandle != null ? s.Block?.Handle == set.SpaceHandle : s.Name == set.Space
+            );
 
             if (space == null)
             {
@@ -444,7 +458,7 @@ namespace OpenCAD2D
                 set.SourceDatabase != null
                 && ReferenceEquals(c.Database, set.SourceDatabase)
                 && set.CapturedEntities != null
-                && set.CapturedEntities.All(e => e != null && e.IsErased)
+                && set.CapturedEntities.All(e => e != null && e.IsErased && c.Database.UneraseRefusal(e) == null)
             )
             {
                 IReadOnlyList<DxfEntity> erased = set.CapturedEntities;
@@ -454,7 +468,7 @@ namespace OpenCAD2D
 
                     foreach (DxfEntity entity in erased)
                     {
-                        s.Added(space, entity);
+                        s.Unerased(space, entity);
                     }
 
                     RestoreTies(s, set.Ties);
@@ -462,6 +476,7 @@ namespace OpenCAD2D
 
                 if (unerased.Succeeded)
                 {
+                    c.Database.ForgetUnerase(null);
                     yield break;
                 }
             }

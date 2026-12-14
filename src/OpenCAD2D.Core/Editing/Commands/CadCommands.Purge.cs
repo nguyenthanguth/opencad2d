@@ -225,13 +225,23 @@ namespace OpenCAD2D
                 );
             }
 
-            return c.Apply(records, s =>
+            bool purged = c.Apply(records, s =>
             {
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
                     EraseNamed(s.Database, pair.Key[0], pair.Value);
                 }
             }).Succeeded;
+
+            // AutoCAD takes what a purge deleted as the last objects erased (measured: ERASE an INSERT, -PURGE its block, OOPS
+            // brings back neither): nothing comes back of what was erased before.
+            if (purged)
+            {
+                LastErased.Remove(c.Document);
+                c.Database.ForgetUnerase(null);
+            }
+
+            return purged;
         }
 
         /// <summary>
