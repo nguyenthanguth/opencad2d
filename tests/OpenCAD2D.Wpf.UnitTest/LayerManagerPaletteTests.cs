@@ -180,7 +180,7 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void WhileLineRuns_IsEditableAndEditCommandsAreFalse_AndAfterEscTheyReEnable()
+        public void WhileLineRuns_DeleteRenameAndFiltersArePaused_LayerChangesStayLive_AndAfterEscTheyReEnable()
         {
             using (var folder = new TestFolder())
             {
@@ -204,17 +204,18 @@ namespace OpenCAD2D.Wpf.UnitTest
                 Assert.False(manager.IsEditable);
                 Assert.Equal("LINE", manager.RunningCommand);
                 Assert.Equal(
-                    "LINE is running. Changes can be made when it ends (Esc ends it).",
+                    "LINE is running. Layers can be changed; Delete, Rename and Layer states wait until it ends (Esc ends it).",
                     manager.RunningCommandBanner
                 );
-                Assert.False(manager.NewLayerCommand.CanExecute(null));
+                Assert.True(manager.NewLayerCommand.CanExecute(null));
                 Assert.False(manager.DeleteCommand.CanExecute(null));
-                Assert.False(manager.SetCurrentCommand.CanExecute(null));
+                Assert.True(manager.SetCurrentCommand.CanExecute(null));
                 Assert.False(manager.RenameCommand.CanExecute(null));
-                Assert.False(manager.NewLayerVpFrozenCommand.CanExecute(null));
+                Assert.True(manager.NewLayerVpFrozenCommand.CanExecute(null));
                 Assert.False(manager.NewPropertyFilterCommand.CanExecute(null));
                 Assert.False(manager.NewGroupFilterCommand.CanExecute(null));
-                Assert.Null(manager.NewLayer());
+                Assert.False(manager.Delete());
+                Assert.NotNull(manager.NewLayer());
 
                 // Search, sort and column width stay live while a command runs.
                 manager.SearchText = "COL";

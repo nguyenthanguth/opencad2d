@@ -149,30 +149,6 @@
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
-            <!-- Dimmed at 45% opacity while a command is running (D-A5). -->
-            <Style x:Key="EditableToolbar" TargetType="WrapPanel">
-                <Setter Property="Opacity" Value="1" />
-                <Setter Property="IsEnabled" Value="True" />
-                <Style.Triggers>
-                    <DataTrigger Binding="{Binding IsEditable}" Value="False">
-                        <Setter Property="Opacity" Value="0.45" />
-                        <Setter Property="IsEnabled" Value="False" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
-            <Style x:Key="EditableRowGrid" TargetType="Grid">
-                <Setter Property="Opacity" Value="1" />
-                <Setter Property="IsEnabled" Value="True" />
-                <Style.Triggers>
-                    <DataTrigger
-                        Binding="{Binding DataContext.IsEditable, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                        Value="False"
-                    >
-                        <Setter Property="Opacity" Value="0.45" />
-                        <Setter Property="IsEnabled" Value="False" />
-                    </DataTrigger>
-                </Style.Triggers>
-            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -220,7 +196,7 @@
             </DockPanel>
         </Border>
 
-        <!-- Yellow strip shown while a command is running (D-A5). -->
+        <!-- Yellow strip shown while a command is running: Delete, Rename and Layer states wait for it (D-A5). -->
         <Border
             x:Name="RunningCommandStrip"
             DockPanel.Dock="Top"
@@ -240,7 +216,7 @@
 
         <!-- Toolbar: New layer, New layer VP frozen in all viewports, Delete, Set current, Layer states. -->
         <Border DockPanel.Dock="Top" Padding="12,6" BorderBrush="{StaticResource GhBorder}" BorderThickness="0,0,0,1">
-            <WrapPanel Style="{StaticResource EditableToolbar}">
+            <WrapPanel>
                 <Button
                     Style="{StaticResource GhDialogButton}"
                     Content="New layer"
@@ -806,7 +782,7 @@
                             </ListBox.ItemContainerStyle>
                             <ListBox.ItemTemplate>
                                 <DataTemplate DataType="{x:Type local:LayerRowViewModel}">
-                                    <Grid HorizontalAlignment="Left" Style="{StaticResource EditableRowGrid}">
+                                    <Grid HorizontalAlignment="Left">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="28" />
                                             <ColumnDefinition Width="Auto" />

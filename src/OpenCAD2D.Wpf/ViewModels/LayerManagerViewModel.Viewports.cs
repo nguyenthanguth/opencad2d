@@ -100,7 +100,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of "New layer VP frozen in all viewports": a layer named Layer1, or the first LayerN the drawing has not, frozen in every viewport.</summary>
         public ICommand NewLayerVpFrozenCommand =>
-            _newLayerVpFrozen ?? (_newLayerVpFrozen = new DelegateCommand(_ => NewLayerVpFrozen(), _ => IsEditable));
+            _newLayerVpFrozen ?? (_newLayerVpFrozen = new DelegateCommand(_ => NewLayerVpFrozen()));
 
         /// <summary>Gets the command of "VP Freeze Layer in All Viewports", on the rows chosen.</summary>
         public ICommand VpFreezeAllCommand =>
@@ -108,15 +108,10 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _vpFreezeAll = new DelegateCommand(
                     _ =>
-                    {
-                        if (IsEditable)
-                        {
-                            RunLayerEdit(() =>
-                                CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), true)
-                            );
-                        }
-                    },
-                    _ => IsEditable && HasChosen()
+                        RunLayerEdit(() =>
+                            CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), true)
+                        ),
+                    _ => HasChosen()
                 )
             );
 
@@ -126,7 +121,7 @@ namespace OpenCAD2D.Wpf
         /// current layer be off. With layers A, B and C on and B chosen, A and C go off.
         /// </summary>
         public ICommand IsolateCommand =>
-            _isolate ?? (_isolate = new DelegateCommand(_ => Isolate(), _ => IsEditable && HasChosen()));
+            _isolate ?? (_isolate = new DelegateCommand(_ => Isolate(), _ => HasChosen()));
 
         /// <summary>Gets the command of "VP Thaw Layer in All Viewports", on the rows chosen.</summary>
         public ICommand VpThawAllCommand =>
@@ -134,15 +129,10 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _vpThawAll = new DelegateCommand(
                     _ =>
-                    {
-                        if (IsEditable)
-                        {
-                            RunLayerEdit(() =>
-                                CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), false)
-                            );
-                        }
-                    },
-                    _ => IsEditable && HasChosen()
+                        RunLayerEdit(() =>
+                            CadViewportLayerEditor.SetFrozenInAllViewports(Document, ChosenNames(), false)
+                        ),
+                    _ => HasChosen()
                 )
             );
 
@@ -155,7 +145,7 @@ namespace OpenCAD2D.Wpf
             ?? (
                 _removeOverrides = new DelegateCommand(
                     p => RemoveOverrides(p as string),
-                    p => IsEditable && CanRemoveOverrides(p as string)
+                    p => CanRemoveOverrides(p as string)
                 )
             );
 
@@ -177,11 +167,6 @@ namespace OpenCAD2D.Wpf
         /// <returns>The name added, or null where it was refused.</returns>
         public string NewLayerVpFrozen()
         {
-            if (!IsEditable)
-            {
-                return null;
-            }
-
             int n = 1;
 
             while (Document.Database.LayerTable.Has("Layer" + n.ToString(CultureInfo.InvariantCulture)))
@@ -203,11 +188,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>The names of the rows chosen, in the order of the rows; the row of <see cref="SelectedRow"/> where none is.</summary>
         private void Isolate()
         {
-            if (!IsEditable)
-            {
-                return;
-            }
-
             var kept = new HashSet<string>(ChosenNames(), StringComparer.OrdinalIgnoreCase);
 
             if (kept.Count == 0)
@@ -215,6 +195,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            JoinRunningCommand();
             Document.BeginLayerSet();
 
             try
@@ -318,11 +299,6 @@ namespace OpenCAD2D.Wpf
 
         private void RemoveOverrides(string which)
         {
-            if (!IsEditable)
-            {
-                return;
-            }
-
             string[] parts = (which ?? string.Empty).Split(',');
             bool selected = parts.Length == 2 && parts[0] == "Selected";
             bool current = parts.Length == 2 && parts[1] == "Current";
@@ -386,11 +362,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows Select Color for a row's VP Color and overrides the layer's colour in the viewport with the one chosen, one undo step.</summary>
         internal void ChooseVpColor(LayerRowViewModel row)
         {
-            if (!IsEditable)
-            {
-                return;
-            }
-
             var dialog = new SelectColorViewModel(row.VpColor, false);
 
             if (
@@ -408,11 +379,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows Select Linetype for a row's VP Linetype and overrides the layer's linetype in the viewport, one undo step.</summary>
         internal void ChooseVpLinetype(LayerRowViewModel row)
         {
-            if (!IsEditable)
-            {
-                return;
-            }
-
             var dialog = new SelectLinetypeViewModel(Document, row.VpLinetype);
 
             if (
@@ -509,8 +475,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of the VP Color cell: Select Color, the colour chosen overriding the layer's in the viewport.</summary>
         public ICommand ChooseVpColorCommand =>
-            _chooseVpColor
-            ?? (_chooseVpColor = new DelegateCommand(_ => _owner.ChooseVpColor(this), _ => _owner.IsEditable));
+            _chooseVpColor ?? (_chooseVpColor = new DelegateCommand(_ => _owner.ChooseVpColor(this)));
 
         /// <summary>Gets the linetype of the layer in the viewport.</summary>
         public string VpLinetype => _look?.Linetype ?? Linetype;
@@ -520,8 +485,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets the command of the VP Linetype cell: Select Linetype, the linetype chosen overriding the layer's in the viewport.</summary>
         public ICommand ChooseVpLinetypeCommand =>
-            _chooseVpLinetype
-            ?? (_chooseVpLinetype = new DelegateCommand(_ => _owner.ChooseVpLinetype(this), _ => _owner.IsEditable));
+            _chooseVpLinetype ?? (_chooseVpLinetype = new DelegateCommand(_ => _owner.ChooseVpLinetype(this)));
 
         /// <summary>Gets or sets the lineweight of the layer in the viewport: Default, or one of AutoCAD's widths as 0.35.</summary>
         public string VpWeight
