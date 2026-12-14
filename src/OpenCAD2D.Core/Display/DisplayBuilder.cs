@@ -2458,6 +2458,26 @@ namespace OpenCAD2D
             /// <summary>The builder whose linetype table owns <see cref="BlockLinetype"/>; null for the builder drawing the entity.</summary>
             public DisplayBuilder BlockLinetypeSource { get; set; }
 
+            /// <summary>The frame of the block this one stands in; null on the frame of the entities of the space itself.</summary>
+            public Frame Parent { get; private set; }
+
+            /// <summary>The block whose entities this frame draws, set by <see cref="DrawBlock"/>; null for a frame that draws no block (the space, an xref, the attributes of a reference).</summary>
+            public DxfBlockTableRecord Block { get; set; }
+
+            /// <summary>Tells whether <paramref name="block"/> is one of the blocks this frame stands in or draws: a block that holds an INSERT of itself, directly or through others, as a damaged file can.</summary>
+            public bool Holds(DxfBlockTableRecord block)
+            {
+                for (Frame frame = this; frame != null; frame = frame.Parent)
+                {
+                    if (ReferenceEquals(frame.Block, block))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
             public int Depth { get; set; }
 
             /// <summary>Cumulative Z translation of enclosing blocks into world space.</summary>
@@ -2489,6 +2509,7 @@ namespace OpenCAD2D
                     BlockLinetype = BlockLinetype,
                     BlockLinetypeSource = BlockLinetypeSource,
                     Depth = Depth + 1,
+                    Parent = this,
                     ZOffset = ZOffset,
                     ZScale = ZScale,
                     Transform3D = Transform3D,
@@ -5009,7 +5030,9 @@ namespace OpenCAD2D
             GeoTransform3 transform3D = null
         )
         {
-            if (block == null)
+            // A block that holds an INSERT of itself, directly or through others, draws nothing at the inner one, as AutoCAD's AUDIT
+            // leaves it once the reference is deleted: without this each level multiplies the work (4 inserts, 12 levels, 16.7 million).
+            if (block == null || frame.Holds(block))
             {
                 return;
             }
@@ -5023,6 +5046,7 @@ namespace OpenCAD2D
                 LayerNamed(layerName),
                 style
             );
+            inner.Block = block;
             inner.Slabs = slabs;
             ApplyChildZ(frame, inner, placement, zOffset, zScale, transform3D);
 

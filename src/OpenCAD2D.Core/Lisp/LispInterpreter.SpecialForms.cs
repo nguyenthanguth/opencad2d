@@ -217,6 +217,13 @@ namespace OpenCAD2D.Lisp
             {
                 throw new LispException("evaluation aborted", isHard: true);
             }
+
+            // Esc: an error like any other, which *error* sees; it is taken now, so that it ends one evaluation only.
+            if (_interrupted)
+            {
+                _interrupted = false;
+                throw new LispException("Function cancelled");
+            }
         }
 
         /// <summary>A <c>while</c> gives the value of the last form of its body, nil when the body never ran.</summary>
