@@ -709,10 +709,13 @@ namespace OpenCAD2D
             CadSpace host = FindSpace(header.Chain[0]);
 
             // The block the edit writes back to: an INSERT of it, or of a block that places it, would make it place itself.
-            string edited =
-                ResolveChain(header.Chain, out List<RefLevel> levels, out _) && !levels[levels.Count - 1].IsExternal
-                    ? levels[levels.Count - 1].Insert.BlockTableRecord.Name
-                    : null;
+            string edited = EditedBlockName(header);
+
+            // An object made during the edit is in the set already, with no pair of its own until REFSET Remove writes a released one.
+            var madeNow = new HashSet<string>(
+                ObjectsMadeDuringEdit(header, HostsOf(pairs)).Select(e => e.Handle),
+                StringComparer.OrdinalIgnoreCase
+            );
             var added = new List<RefEditPair>();
             var back = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -725,16 +728,8 @@ namespace OpenCAD2D
                     || host == null
                     || !ReferenceEquals(FindSpace(handle), host)
                     || string.Equals(handle, header.Chain[0], StringComparison.OrdinalIgnoreCase)
-                    || (
-                        edited != null
-                        && entity is DxfBlockReference reference
-                        && CadCommands.Places(
-                            Database,
-                            reference.Name,
-                            edited,
-                            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-                        )
-                    )
+                    || madeNow.Contains(handle)
+                    || (entity is DxfBlockReference reference && PlacesEdited(reference, edited))
                 )
                 {
                     continue;
@@ -764,9 +759,19 @@ namespace OpenCAD2D
                 {
                     List<RefEditPair> now = ReadRefEditPairs(s.Database, out _);
 
-                    for (int i = 0; i < now.Count; i++)
+                    for (int i = now.Count - 1; i >= 0; i--)
                     {
-                        if (back.Contains(now[i].Host))
+                        if (!back.Contains(now[i].Host))
+                        {
+                            continue;
+                        }
+
+                        // An object made during the edit is in the set with no pair; one the edit copied or the drawing had has its pair back.
+                        if (now[i].Original == RefEditPair.None && MadeDuringEdit(header, now[i].Host))
+                        {
+                            now.RemoveAt(i);
+                        }
+                        else
                         {
                             now[i] = new RefEditPair(now[i].Host, now[i].Original, false);
                         }
@@ -1184,21 +1189,57 @@ namespace OpenCAD2D
                 return made;
             }
 
+            string edited = null;
+            bool resolved = false;
+
             foreach (DxfEntity added in hostSpace.Block.Where(e => !e.IsErased))
             {
                 if (
-                    added.Handle != null
-                    && !hosts.Contains(added.Handle)
-                    && !string.Equals(added.Handle, header.Chain[0], StringComparison.OrdinalIgnoreCase)
-                    && MadeDuringEdit(header, added.Handle)
+                    added.Handle == null
+                    || hosts.Contains(added.Handle)
+                    || string.Equals(added.Handle, header.Chain[0], StringComparison.OrdinalIgnoreCase)
+                    || !MadeDuringEdit(header, added.Handle)
                 )
                 {
-                    made.Add(added);
+                    continue;
                 }
+
+                // An INSERT of the block being edited, or of one that places it, would make the block place itself: it stays in the drawing.
+                if (added is DxfBlockReference reference)
+                {
+                    if (!resolved)
+                    {
+                        edited = EditedBlockName(header);
+                        resolved = true;
+                    }
+
+                    if (PlacesEdited(reference, edited))
+                    {
+                        continue;
+                    }
+                }
+
+                made.Add(added);
             }
 
             return made;
         }
+
+        /// <summary>The name of the block, or of the external reference's block, the edit is on; null where the chain no longer resolves.</summary>
+        private string EditedBlockName(RefEditHeader header) =>
+            ResolveChain(header.Chain, out List<RefLevel> levels, out _)
+                ? levels[levels.Count - 1].Insert.BlockTableRecord.Name
+                : null;
+
+        /// <summary>Whether an INSERT is of the edited block or of a block that places it.</summary>
+        private bool PlacesEdited(DxfBlockReference reference, string edited) =>
+            edited != null
+            && CadCommands.Places(
+                Database,
+                reference.Name,
+                edited,
+                new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            );
 
         /// <summary>Whether a handle is one the session gave, at or past the first it gave.</summary>
         private static bool MadeDuringEdit(RefEditHeader header, string handle) =>
@@ -2006,7 +2047,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The test of whether the REFEDIT lock holds an object, by its handle: true for an object that is not in the working set and
-        /// was in the drawing before the session opened; null where nothing is locked.
+        /// was in the drawing before the session opened, or that REFSET Remove took out of the set (it is the drawing's again, and
+        /// locked like the rest of it, so that no command cuts it into pieces that would join the set); null where nothing is locked.
         /// </summary>
         internal Func<string, bool> RefEditLockTest()
         {
@@ -2018,22 +2060,23 @@ namespace OpenCAD2D
             }
 
             var open = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var released = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (RefEditPair pair in ReadRefEditPairs(Database, out _))
             {
-                if (!pair.Released)
-                {
-                    open.Add(pair.Host);
-                }
+                (pair.Released ? released : open).Add(pair.Host);
             }
 
             ulong first = edit.Header.FirstNewHandle;
             return handle =>
                 handle != null
                 && !open.Contains(handle)
-                && !(
-                    ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong made)
-                    && made >= first
+                && (
+                    released.Contains(handle)
+                    || !(
+                        ulong.TryParse(handle, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong made)
+                        && made >= first
+                    )
                 );
         }
 

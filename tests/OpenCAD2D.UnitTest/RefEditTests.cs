@@ -242,9 +242,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("1 Removed from working set", session.History);
             Assert.Single(document.RefEdit.WorkingSet);
 
-            // The circle is the drawing's now: it can be erased like any object drawn in the session.
+            // The circle is the drawing's again, and locked like the rest of it: ERASE finds nothing to erase.
+            Assert.Contains(circle, document.RefEditLockedHandles());
             Run(session, "ERASE", new[] { circle }, Enter);
-            Assert.Null(document.FindEntity(circle));
+            Assert.False(Entity<DxfCircle>(document, circle).IsErased);
         }
 
         [Fact]

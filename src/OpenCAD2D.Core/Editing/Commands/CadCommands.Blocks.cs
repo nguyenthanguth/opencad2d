@@ -1666,9 +1666,11 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The full path of a drawing file a command names, found as AutoCAD 2021 searches for one: the path as given (a full
-        /// path, or one from the current folder), then from the folder of the drawing, then the file's name in that folder and in
-        /// each of the support folders; null where it is in none. <c>-INSERT detail1</c> of a drawing in <c>D:\Plans</c> finds
+        /// The full path of a drawing file a command names, found as AutoCAD 2021 searches for one (measured in accoreconsole):
+        /// the path as given (a full path, or one from the current folder); a bare name then in the folder of the drawing and in
+        /// each of the support folders, a path with a folder then from the folder of the drawing; null where it is in none. A
+        /// path with a folder is never searched for by its file's name alone: <c>D:\no\such\door.dwg</c> is not found where a
+        /// <c>door.dwg</c> is in the folder of the drawing. <c>-INSERT detail1</c> of a drawing in <c>D:\Plans</c> finds
         /// <c>D:\Plans\detail1.dwg</c>.
         /// </summary>
         private static string FindDrawingFile(CadCommandContext c, string file)
@@ -1678,7 +1680,28 @@ namespace OpenCAD2D
                 return given;
             }
 
-            return c.Document.Xrefs.Locate(file, c.Document.DrawingFolder);
+            if (file.IndexOfAny(new[] { '\\', '/', ':' }) < 0)
+            {
+                return c.Document.Xrefs.Locate(file, c.Document.DrawingFolder);
+            }
+
+            string folder = c.Document.DrawingFolder;
+
+            if (folder == null || Path.IsPathRooted(file))
+            {
+                return null;
+            }
+
+            try
+            {
+                return TryFullPath(Path.Combine(folder, file), out string beside) && File.Exists(beside)
+                    ? beside
+                    : null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
         }
 
         /// <summary>Reads another drawing's file, null, said why, where it cannot be read.</summary>

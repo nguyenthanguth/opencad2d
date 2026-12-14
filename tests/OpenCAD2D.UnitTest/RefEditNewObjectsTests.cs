@@ -168,6 +168,200 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, document.Database.BlockTable["BOX"].Count(e => !e.IsErased));
         }
 
+        private static int Alive<T>(DxfBlockTableRecord block)
+            where T : DxfEntity => block.OfType<T>().Count(e => !e.IsErased);
+
+        [Fact]
+        public void RefsetAddOfAnObjectMadeDuringTheEdit_WritesNoPairAndNoUndoStep_SoRemoveTakesItOut()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = OpenedWithNewLine(document);
+            string made = DrawnHandle(document);
+            string before = document.NextUndo.Name;
+
+            Run(session, "REFSET", Enter, new[] { made }, Enter);
+
+            Assert.Contains("** 1 selected object is already in the working set **", session.History);
+            Assert.Equal(before, document.NextUndo.Name);
+
+            Run(session, "REFSET", "R", new[] { made }, Enter);
+
+            Assert.Contains("1 Removed from working set", session.History);
+            Assert.Equal(2, document.RefEdit.WorkingSet.Count);
+
+            Run(session, "REFCLOSE", "D");
+
+            Assert.Equal(made, Assert.Single(document.ModelSpace.Block.OfType<DxfLine>(), l => !l.IsErased).Handle);
+        }
+
+        [Fact]
+        public void RefsetRemoveAddRemoveOfAnObjectMadeDuringTheEdit_LeavesItOutOfTheSet_AndSaveKeepsItInTheDrawing()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = OpenedWithNewLine(document);
+            string made = DrawnHandle(document);
+
+            Run(session, "REFSET", "R", new[] { made }, Enter);
+            Assert.Equal(2, document.RefEdit.WorkingSet.Count);
+            Run(session, "REFSET", "A", new[] { made }, Enter);
+            Assert.Equal(3, document.RefEdit.WorkingSet.Count);
+            Run(session, "REFSET", "R", new[] { made }, Enter);
+            Assert.Equal(2, document.RefEdit.WorkingSet.Count);
+
+            Run(session, "REFCLOSE", Enter);
+
+            Assert.Equal(
+                2,
+                Alive<DxfLine>(document.Database.BlockTable["BOX"])
+                    + Alive<DxfCircle>(document.Database.BlockTable["BOX"])
+            );
+            Assert.Equal(made, Assert.Single(document.ModelSpace.Block.OfType<DxfLine>(), l => !l.IsErased).Handle);
+        }
+
+        [Fact]
+        public void AnInsertOfTheEditedBlock_MadeDuringTheEdit_StaysInTheDrawing_AndSaveSucceeds()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "REFEDIT", P(1050, 0), Enter);
+            Run(session, "-INSERT", "BOX", P(3000, 0), "1", "1", "0");
+
+            // It would make BOX place itself, so it is not in the working set.
+            Assert.Equal(2, document.RefEdit.WorkingSet.Count);
+
+            Run(session, "REFCLOSE", Enter);
+
+            Assert.Null(document.RefEdit);
+            Assert.Equal(
+                2,
+                Alive<DxfLine>(document.Database.BlockTable["BOX"])
+                    + Alive<DxfCircle>(document.Database.BlockTable["BOX"])
+            );
+            Assert.Equal(0, Alive<DxfBlockReference>(document.Database.BlockTable["BOX"]));
+            Assert.Equal(2, document.ModelSpace.Block.OfType<DxfBlockReference>().Count(r => !r.IsErased));
+        }
+
+        [Fact]
+        public void AnInsertOfABlockThatPlacesTheEditedBlock_MadeDuringTheEdit_StaysInTheDrawing_AndSaveSucceeds()
+        {
+            CadDocument document = Boxes();
+            var outer = new DxfBlockTableRecord { Name = "OUTER", Origin = new GeoPoint3(0, 0, 0) };
+            document.Database.BlockTable.Add(outer);
+            outer.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), document.Database.BlockTable["BOX"]));
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "REFEDIT", P(1050, 0), Enter);
+            Run(session, "-INSERT", "OUTER", P(3000, 0), "1", "1", "0");
+
+            Run(session, "REFCLOSE", Enter);
+
+            Assert.Null(document.RefEdit);
+            Assert.Equal(0, Alive<DxfBlockReference>(document.Database.BlockTable["BOX"]));
+            Assert.Equal(2, document.ModelSpace.Block.OfType<DxfBlockReference>().Count(r => !r.IsErased));
+        }
+
+        [Fact]
+        public void AnInsertOfTheEditedXref_MadeDuringTheEdit_IsNotWrittenIntoItsOwnFile()
+        {
+            string site = Site();
+            CadDocument document = HostOfSite();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "REFEDIT", P(1050, 0), Enter);
+            DxfBlockTableRecord xref = All<DxfBlockReference>(document.ModelSpace).Single().BlockTableRecord;
+            document.ModelSpace.Block.AppendEntity(new DxfBlockReference(new GeoPoint3(3000, 0, 0), xref));
+
+            Run(session, "REFCLOSE", Enter);
+
+            Assert.Null(document.RefEdit);
+            DxfDatabase file = CadDrawingFile.Open(site);
+            Assert.Equal(0, file.ModelSpace.OfType<DxfBlockReference>().Count(r => !r.IsErased));
+        }
+
+        private static CadCommandSession Opened(CadDocument document)
+        {
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            return Run(session, "REFEDIT", P(1050, 0), Enter);
+        }
+
+        private static string HostLineHandle(CadDocument document) =>
+            document.ModelSpace.Block.OfType<DxfLine>().Single(l => !l.IsErased).Handle;
+
+        [Fact]
+        public void AnObjectTakenOutByRefset_IsLockedLikeTheOthersOutsideTheSet_SoNoCommandCutsItIntoNewObjects()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = Opened(document);
+            string line = HostLineHandle(document);
+            Run(session, "REFSET", "R", new[] { line }, Enter);
+            int objects = document.ModelSpace.Block.Count(e => !e.IsErased);
+
+            Assert.Contains(line, document.RefEditLockedHandles());
+
+            Run(session, "BREAK", P(1030, 0), P(1060, 0));
+            Run(session, "ERASE", new[] { line }, Enter);
+
+            Assert.False(Entity<DxfLine>(document, line).IsErased);
+            Assert.Equal(objects, document.ModelSpace.Block.Count(e => !e.IsErased));
+
+            Run(session, "REFCLOSE", Enter);
+
+            // The block lost the line it came from; the drawing holds the line whole.
+            Assert.Equal(0, Alive<DxfLine>(document.Database.BlockTable["BOX"]));
+            Assert.Equal(line, Assert.Single(document.ModelSpace.Block.OfType<DxfLine>(), l => !l.IsErased).Handle);
+        }
+
+        [Fact]
+        public void ACopyAnOffsetAMirrorAndAnExplodeDuringTheEdit_JoinTheSet_AndAreSavedIntoTheBlock()
+        {
+            CadDocument document = Boxes();
+            CadCommandSession session = Opened(document);
+            string circle = Assert.Single(document.ModelSpace.Block.OfType<DxfCircle>(), c => !c.IsErased).Handle;
+            string line = HostLineHandle(document);
+
+            Run(session, "COPY", new[] { circle }, Enter, P(0, 0), P(0, 200), Enter);
+            Assert.Equal(3, document.RefEdit.WorkingSet.Count);
+            Run(session, "OFFSET", "5", new[] { circle }, P(1050, 30), Enter);
+            Assert.Equal(4, document.RefEdit.WorkingSet.Count);
+            Run(session, "MIRROR", new[] { line }, Enter, P(1000, 100), P(1100, 100), "N");
+            Assert.Equal(5, document.RefEdit.WorkingSet.Count);
+            Run(session, "PLINE", P(1000, 300), P(1100, 300), P(1100, 400), Enter);
+            Assert.Equal(6, document.RefEdit.WorkingSet.Count);
+            string pline = Assert.Single(document.ModelSpace.Block.OfType<DxfPolyline>(), p => !p.IsErased).Handle;
+            Run(session, "EXPLODE", new[] { pline }, Enter);
+            Assert.Equal(7, document.RefEdit.WorkingSet.Count);
+
+            Run(session, "REFCLOSE", Enter);
+
+            DxfBlockTableRecord box = document.Database.BlockTable["BOX"];
+            Assert.Equal(7, box.Count(e => !e.IsErased));
+            Assert.Equal(
+                0,
+                document.ModelSpace.Block.Count(e =>
+                    !e.IsErased
+                    && !(e is DxfBlockReference)
+                    && !(e is DxfLine own && Math.Abs(own.StartPoint.Y - 500) < 1E-9)
+                )
+            );
+        }
+
+        [Fact]
+        public void UndoAfterASaveWithObjectsMadeDuringTheEdit_TakesTheWholeSessionBack()
+        {
+            CadDocument document = Boxes();
+            string start = document.Database.ToText();
+            CadCommandSession session = OpenedWithNewLine(document);
+
+            Run(session, "REFCLOSE", Enter);
+            Assert.Equal("REFEDIT", document.NextUndo.Name);
+            Assert.True(document.Undo());
+
+            Assert.Equal(start, document.Database.ToText());
+            Assert.False(document.CanUndo);
+        }
+
         private string Site()
         {
             DxfDatabase database = CadTemplate.CreateMetric();

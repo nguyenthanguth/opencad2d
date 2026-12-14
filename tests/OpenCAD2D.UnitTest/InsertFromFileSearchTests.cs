@@ -157,6 +157,24 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void APathWithAFolderThatIsNotThere_IsNotSearchedForByItsFileNameAlone_AsAutoCadDoesNot()
+        {
+            WriteDrawing(Path.Combine(_folder, "plans", "door.dwg"), 2);
+            WriteDrawing(Path.Combine(_folder, "library", "door2.dwg"), 2);
+            CadDocument document = Plan();
+            document.SupportFolders = new[] { Path.Combine(_folder, "library") };
+
+            // AutoCAD 2021: "door.dwg": Can't find file in search path, though a door.dwg is in the folder of the drawing.
+            Start(document, "-INSERT", Path.Combine(_folder, "no", "such", "door.dwg").Replace('\\', '/'), P(0, 0));
+            Start(document, "-INSERT", "no/such/door.dwg", P(0, 0));
+            Start(document, "-INSERT", "no/such/door2", P(0, 0));
+
+            Assert.False(document.Database.BlockTable.Has("door"));
+            Assert.False(document.Database.BlockTable.Has("door2"));
+            Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+        }
+
+        [Fact]
         public void AnExplodedInsertOfAName_FoundInTheFolderOfTheDrawing_PlacesItsObjectsLoose()
         {
             WriteDrawing(Path.Combine(_folder, "plans", "detail1.dwg"), 2);
