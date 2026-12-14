@@ -901,7 +901,7 @@ namespace OpenCAD2D
         /// the vertex (100, 100) and leaves two polylines; a pick at (100, 50), on a side nothing cuts, takes that whole side. A
         /// side meets the sides next to it only where they cross it away from their shared vertex (an arc and the straight side
         /// after it). The picked side is tested against the others in one pass, and where it meets none the whole polyline is
-        /// tested once (kept in <paramref name="cache"/>), so a hover over a polyline of thousands of sides stays quick. Null where
+        /// tested once (kept in <paramref name="cache"/>), so a hover over a polyline of thousands of sides stays quick (one so dense that the test would take too long is trimmed as one that meets itself). Null where
         /// the polyline neither crosses nor touches itself, is not a light polyline or is not its own edge, so the ordinary trim
         /// goes on. The piece taken out is given apart.
         /// </summary>
@@ -1244,7 +1244,7 @@ namespace OpenCAD2D
             internal bool Adjacent(int one, int other) =>
                 Math.Abs(one - other) == 1 || (_polyline.Closed && Math.Abs(one - other) == _count - 1);
 
-            /// <summary>Whether two sides that are not next to each other meet anywhere; worked out once.</summary>
+            /// <summary>Whether two sides that are not next to each other meet anywhere, or the polyline is too dense to check; worked out once.</summary>
             internal bool Touching()
             {
                 if (!_touching.HasValue)
@@ -1267,7 +1267,7 @@ namespace OpenCAD2D
             /// grid of cells about as large as the sides are (the median box in the frame the boxes are taken in), each side listed
             /// in the cells its box covers and each pair tried once, in the cell the corner of their common box lies in: a polyline
             /// of 8000 sides lying 0.01 apart level, slanting or winding in a spiral costs a few tests per side, where a sweep along one axis would
-            /// test every side against thousands. The work is capped (64 looks per side), and past the cap the answer is no.
+            /// test every side against thousands. The work is capped (64 looks per side), and past the cap the answer is yes.
             /// </summary>
             private bool FindTouching()
             {
@@ -1373,8 +1373,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                // Work is counted per pair looked at and, dearer, per pair tested; past the budget the polyline is taken as not
-                // meeting itself, so that a bundle of sides whose boxes all meet cannot make the trim wait.
+                // Work is counted per pair looked at and, dearer, per pair tested; past the budget the polyline is taken as meeting
+                // itself, so that a bundle of sides whose boxes all meet cannot make the trim wait, and the trim takes the one side
+                // picked (which Undo gives back) rather than erasing a polyline no edge cuts.
                 long work = 0;
                 long budget = 64L * n + 1024L;
 
@@ -1390,7 +1391,7 @@ namespace OpenCAD2D
                             {
                                 if (++work > budget)
                                 {
-                                    return false;
+                                    return true;
                                 }
 
                                 int one = listing[a];
@@ -1417,7 +1418,7 @@ namespace OpenCAD2D
 
                                 if (work > budget)
                                 {
-                                    return false;
+                                    return true;
                                 }
 
                                 DxfCurve left = Side(one);

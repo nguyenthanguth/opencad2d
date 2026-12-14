@@ -533,6 +533,53 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void TrimQuick_OnAPolylineTooDenseToCheck_IsTrimmedAsOneThatMeetsItself_NotErased()
+        {
+            // Two opposite bundles of 200 long diagonal sides (at +45 and -45 degrees, 3000 apart) then a bow tie at (5000, 0): the
+            // check of the whole polyline hits its work cap, and the polyline is taken as meeting itself, so a pick on the first
+            // side takes that side alone (undoable) where the plain trim erased all of it.
+            var polyline = new DxfPolyline();
+            int k = 0;
+
+            for (int i = 0; i < 200; i++)
+            {
+                double t = i * 0.01;
+                polyline.AddVertexAt(
+                    k++,
+                    i % 2 == 0 ? new GeoPoint2(t, -t) : new GeoPoint2(1000 + t, 1000 - t),
+                    0,
+                    0,
+                    0
+                );
+            }
+
+            for (int i = 0; i < 200; i++)
+            {
+                double t = i * 0.01;
+                polyline.AddVertexAt(
+                    k++,
+                    i % 2 == 0 ? new GeoPoint2(3000 + t, 1000 + t) : new GeoPoint2(4000 + t, t),
+                    0,
+                    0,
+                    0
+                );
+            }
+
+            foreach (GeoPoint2 corner in new[] { P(5000, 0), P(5100, 100), P(5100, 0), P(5000, 100) })
+            {
+                polyline.AddVertexAt(k++, corner, 0, 0, 0);
+            }
+
+            CadDocument document = Drawing(polyline);
+
+            Start(document, "TRIM", P(500, 500), Enter);
+
+            DxfPolyline left = Assert.Single(All<DxfPolyline>(document.ModelSpace));
+            Assert.Equal(403, left.NumberOfVertices);
+            Near(new GeoPoint2(1000.01, 999.99), left.GetPoint2dAt(0));
+        }
+
+        [Fact]
         public void TrimQuick_OnASideDoublingBackOverTheSideBefore_CutsWhereItEnds()
         {
             // AutoCAD 2021 (BACK_1, BACK_3): (0, 0) (100, 0) (50, 0) (50, 50): the second side runs back over the first. Pick (20, 0)

@@ -368,7 +368,7 @@ command is typed; the console does not clear it between lines as long as the lin
   extending its boundary loops even when `EDGEMODE` is 1), honour `PROJMODE` (`0` None checks true 3D intersections;
   `1` UCS and `2` View shift the edge along world Z when each object lies at one constant world Z), and TRIM reports
   `Cannot TRIM this object.` for non-trimmable entities and `Does not intersect with the cutting edge.` in Standard mode
-  when no cutting edge meets the curve or multiline. A lightweight polyline that crosses or touches itself (an open one ending on its start, a vertex given twice) is its own cutting edge
+  when no cutting edge meets the curve or multiline. A lightweight polyline that crosses or touches itself (an open one ending on its start, a vertex given twice; one so dense that checking it would take too long is taken as meeting itself) is its own cutting edge
   (in Quick mode, and in Standard mode when it was selected among the edges) and is trimmed on the side picked, as AutoCAD
   2021 trims it: for (0, 0), (100, 100), (100, 0), (0, 100), which cross at (50, 50), a pick at (10, 10) leaves (50, 50),
   (100, 100), (100, 0), (0, 100); a pick at (70, 70) takes only the stretch to the vertex (100, 100) and leaves two
