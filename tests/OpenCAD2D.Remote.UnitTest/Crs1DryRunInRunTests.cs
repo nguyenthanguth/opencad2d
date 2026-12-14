@@ -181,7 +181,10 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 CadRemoteException closeRefused = Assert.Throws<CadRemoteException>(() => shown.Close());
                 Assert.Contains("a dialog is open", closeRefused.Message);
-                Assert.Throws<CadRemoteException>(() => scene.Drawing.Save());
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Drawing.Save()).Message
+                );
                 Assert.Contains(other, scene.Host.Documents);
 
                 // A line the run writes is not refused, nor is its end.
