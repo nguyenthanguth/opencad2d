@@ -13,9 +13,12 @@ namespace OpenCAD2D
     /// undone does nothing either, the objects being there.
     /// </summary>
     /// <remarks>
-    /// The erased objects are kept as a small drawing of their own (<see cref="CopyToClipboard"/>) and put back where they
-    /// stood, in the space they were erased from, one undo step. They come back as copies: a handle they had is gone, and so is
-    /// a tie to an object that was not erased with them (a hatch to its boundary, a dimension to its points).
+    /// The objects are put back as they were: each erased entity is unerased in the drawing, with its own handle, in the space it
+    /// was erased from, one undo step, so that a group it was in, the dimension that follows it, the hatch bound to it and an
+    /// extension dictionary it had are tied to it again. Only where the drawing was read anew since the erase (an undo of a later
+    /// command did) are the entities of the erase gone with the old reading; they are then kept as a small drawing of their own
+    /// (<see cref="CopyToClipboard"/>) and put back as copies, with new handles, and no tie to an object that was not erased with
+    /// them. An OOPS in a space that is gone (a Block Editor session ended) does nothing.
     /// </remarks>
     internal static partial class CadCommands
     {
@@ -54,6 +57,12 @@ namespace OpenCAD2D
             public IReadOnlyList<DxfEntity> CapturedEntities { get; }
 
             public IReadOnlyList<DxfEntity> OriginalEntities { get; }
+
+            /// <summary>The associations of other objects to the entities erased, to be tied again by OOPS; null for none.</summary>
+            public ErasedTies Ties { get; set; }
+
+            /// <summary>The handle of the block record of the space the objects were erased from, so that a layout renamed since still gets them; null where it had none.</summary>
+            public string SpaceHandle { get; set; }
         }
 
         private static readonly ConditionalWeakTable<CadDocument, ErasedSet> LastErased =
@@ -112,6 +121,8 @@ namespace OpenCAD2D
                 );
             }
 
+            ErasedTies ties = CaptureTies(c, capturedEntities);
+
             try
             {
                 CadClipboardData data = CopyToClipboard(c.Document, capturedHandles, null);
@@ -123,7 +134,11 @@ namespace OpenCAD2D
                     c.Database,
                     capturedEntities,
                     originalEntities
-                );
+                )
+                {
+                    Ties = ties,
+                    SpaceHandle = c.Document.WorkingSpace.Block?.Handle,
+                };
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -136,7 +151,155 @@ namespace OpenCAD2D
                     c.Database,
                     capturedEntities,
                     originalEntities
-                );
+                )
+                {
+                    Ties = ties,
+                    SpaceHandle = c.Document.WorkingSpace.Block?.Handle,
+                };
+            }
+        }
+
+        /// <summary>
+        /// What other objects were tied to the entities an erase took, which the erase let go of as AutoCAD does: the dimensions
+        /// that followed them (their point references) and the associative hatches that followed them (the objects of each loop).
+        /// </summary>
+        private sealed class ErasedTies
+        {
+            public List<KeyValuePair<string, List<DxfOsnapPointRef>>> Dimensions { get; } =
+                new List<KeyValuePair<string, List<DxfOsnapPointRef>>>();
+
+            public List<KeyValuePair<string, List<List<DxfEntity>>>> Hatches { get; } =
+                new List<KeyValuePair<string, List<List<DxfEntity>>>>();
+        }
+
+        /// <summary>The associations of dimensions and hatches to the entities about to be erased, in the order they are found; null where there are none.</summary>
+        private static ErasedTies CaptureTies(CadCommandContext c, IReadOnlyList<DxfEntity> entities)
+        {
+            var ties = new ErasedTies();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfEntity entity in entities)
+            {
+                foreach (string reactor in entity.GetPersistentReactorIds())
+                {
+                    if (!seen.Add(reactor))
+                    {
+                        continue;
+                    }
+
+                    if (
+                        c.Database.TryGetObject(reactor, out DxfDBObject found)
+                        && found is DxfDimAssoc assoc
+                        && assoc.DimensionHandle != null
+                        && c.Document.FindEntity(assoc.DimensionHandle) is DxfDimension dimension
+                        && dimension.DimAssoc != null
+                    )
+                    {
+                        if (seen.Add("dim:" + dimension.Handle))
+                        {
+                            ties.Dimensions.Add(
+                                new KeyValuePair<string, List<DxfOsnapPointRef>>(
+                                    dimension.Handle,
+                                    dimension.DimAssoc.PointReferences.ToList()
+                                )
+                            );
+                        }
+                    }
+                    else if (c.Document.FindEntity(reactor) is DxfHatch hatch && hatch.Associative)
+                    {
+                        var loops = new List<List<DxfEntity>>(hatch.NumberOfLoops);
+
+                        for (int i = 0; i < hatch.NumberOfLoops; i++)
+                        {
+                            loops.Add(hatch.GetAssociatedObjectsAt(i).ToList());
+                        }
+
+                        ties.Hatches.Add(new KeyValuePair<string, List<List<DxfEntity>>>(hatch.Handle, loops));
+                    }
+                }
+            }
+
+            return ties.Dimensions.Count + ties.Hatches.Count == 0 ? null : ties;
+        }
+
+        /// <summary>
+        /// Ties again what the erase let go of, as AutoCAD's OOPS does (measured in accoreconsole: a dimension snapped to a line
+        /// follows it again after ERASE, OOPS and a MOVE; a hatch whose boundary was erased is associative again): a dimension
+        /// that lost some or all of its points, and a hatch that lost its association, where every object they followed is
+        /// in the drawing again.
+        /// </summary>
+        private static void RestoreTies(CadEditScope s, ErasedTies ties)
+        {
+            if (ties == null)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<string, List<DxfOsnapPointRef>> tie in ties.Dimensions)
+            {
+                if (
+                    !(s.Document.FindEntity(tie.Key) is DxfDimension dimension)
+                    || (dimension.DimAssoc != null && dimension.DimAssoc.PointReferences.Count >= tie.Value.Count)
+                )
+                {
+                    continue;
+                }
+
+                try
+                {
+                    dimension.SetDimAssoc(tie.Value);
+                    s.Record(
+                        new CadEditRecord(
+                            CadEditRecordKind.PropertyChanged,
+                            dimension.Handle,
+                            "Associative",
+                            null,
+                            "Tied"
+                        )
+                        {
+                            Space = s.Document.FindSpace(dimension.Handle)?.Name,
+                        }
+                    );
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException || exception is InvalidOperationException)
+                {
+                    GeometryHelperLog.Warn(
+                        "CadCommands: OOPS could not tie the dimension " + tie.Key + " again.",
+                        exception
+                    );
+                }
+            }
+
+            foreach (KeyValuePair<string, List<List<DxfEntity>>> tie in ties.Hatches)
+            {
+                if (
+                    !(s.Document.FindEntity(tie.Key) is DxfHatch hatch)
+                    || hatch.Associative
+                    || tie.Value.Any(loop => loop.Any(e => e.IsErased))
+                )
+                {
+                    continue;
+                }
+
+                try
+                {
+                    hatch.SetAssociatedObjects(tie.Value);
+                    s.Record(
+                        new CadEditRecord(CadEditRecordKind.PropertyChanged, hatch.Handle, "Associative", null, "Tied")
+                        {
+                            Space = s.Document.FindSpace(hatch.Handle)?.Name,
+                        }
+                    );
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException || exception is InvalidOperationException)
+                {
+                    GeometryHelperLog.Warn(
+                        "CadCommands: OOPS could not tie the hatch " + tie.Key + " again.",
+                        exception
+                    );
+                }
             }
         }
 
@@ -175,12 +338,13 @@ namespace OpenCAD2D
 
             LastErased.Remove(c.Document);
 
-            if (captured.Data == null)
+            if (captured.Data == null && !sameDatabase)
             {
                 return;
             }
 
             var gone = new List<string>();
+            var goneEntities = new List<DxfEntity>();
             var survivedIndices = new List<int>();
 
             for (int i = 0; i < captured.Handles.Count; i++)
@@ -192,6 +356,7 @@ namespace OpenCAD2D
                 if (erased)
                 {
                     gone.Add(captured.Handles[i]);
+                    goneEntities.Add(sameDatabase ? captured.CapturedEntities[i] : null);
                 }
                 else
                 {
@@ -206,7 +371,7 @@ namespace OpenCAD2D
 
             CadClipboardData data = captured.Data;
 
-            if (survivedIndices.Count > 0)
+            if (survivedIndices.Count > 0 && data != null)
             {
                 try
                 {
@@ -239,7 +404,27 @@ namespace OpenCAD2D
                 }
             }
 
-            LastErased.Add(c.Document, new ErasedSet(data, gone, gone, captured.Space));
+            LastErased.Add(
+                c.Document,
+                new ErasedSet(
+                    data,
+                    gone,
+                    gone,
+                    captured.Space,
+                    sameDatabase ? c.Database : null,
+                    sameDatabase ? goneEntities : null
+                )
+                {
+                    Ties = sameDatabase ? captured.Ties : null,
+                    SpaceHandle = captured.SpaceHandle,
+                }
+            );
+
+            if (sameDatabase)
+            {
+                // Only the entities of this set may still come back: what was kept for the others is let go.
+                c.Database.ForgetUnerase(goneEntities);
+            }
         }
 
         private static IEnumerable<CadPrompt> Oops(CadCommandContext c)
@@ -252,7 +437,51 @@ namespace OpenCAD2D
             LastErased.Remove(c.Document);
 
             // An erase undone has its objects back already: nothing is restored twice.
-            if (set.Data == null || set.Handles.Any(h => c.Document.FindEntity(h) != null))
+            if (set.Handles.Any(h => c.Document.FindEntity(h) != null))
+            {
+                yield break;
+            }
+
+            // The space the objects were erased from is gone (a Block Editor session ended): there is nowhere to put them.
+            CadSpace space = c.Document.Spaces.FirstOrDefault(s =>
+                set.SpaceHandle != null ? s.Block?.Handle == set.SpaceHandle : s.Name == set.Space
+            );
+
+            if (space == null)
+            {
+                yield break;
+            }
+
+            // The entities erased are brought back in the drawing they were erased in, with their handles. A drawing read
+            // since (an undo of a later command did) has none of them: only the copy kept is left.
+            if (
+                set.SourceDatabase != null
+                && ReferenceEquals(c.Database, set.SourceDatabase)
+                && set.CapturedEntities != null
+                && set.CapturedEntities.All(e => e != null && e.IsErased && c.Database.UneraseRefusal(e) == null)
+            )
+            {
+                IReadOnlyList<DxfEntity> erased = set.CapturedEntities;
+                CadEditResult unerased = c.Apply(null, s =>
+                {
+                    s.Database.UneraseObjects(erased);
+
+                    foreach (DxfEntity entity in erased)
+                    {
+                        s.Unerased(space, entity);
+                    }
+
+                    RestoreTies(s, set.Ties);
+                });
+
+                if (unerased.Succeeded)
+                {
+                    c.Database.ForgetUnerase(null);
+                    yield break;
+                }
+            }
+
+            if (set.Data == null)
             {
                 yield break;
             }
@@ -271,7 +500,6 @@ namespace OpenCAD2D
             }
 
             List<DxfEntity> held = Held(fragment);
-            CadSpace space = c.Document.Spaces.FirstOrDefault(s => s.Name == set.Space) ?? c.Space;
 
             c.Apply(null, s =>
             {

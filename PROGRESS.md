@@ -46,11 +46,11 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] cmd6 (int55; OSMODE 0 with no window) prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
     - [x] cmd7 (int55) blocks/attributes/tables: F-07, F-08, U-04, F-02, F-01 (U-03 dropped: stays 1 as AutoCAD).
     - [x] cmd8 (int56) hatch/boundary commands: F-06, F-19, F-22, F-24. Parked: 'HPSCALE inside -HATCH Properties sub-prompt; -BOUNDARY outer+island picks duplicate the island loop; BOUNDARY dialog form still makes each pick at once; -BOUNDARY repeat-pick wording (GUI check).
-    - [ ] cmd9 (PURGE done; OOPS round 2 with GH ghm8 UneraseObjects) OOPS handles (BUG-13), PURGE (BUG-22).
+    - [x] cmd9 (int57; GH ghm8 UneraseObjects 4f7b8068) OOPS handles (BUG-13), PURGE (BUG-22).
     - [x] xrl1 (int56) -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
     - [ ] xrl2 (parked from xrl1): reload removes the xref-dependent layers the new file no longer has (AutoCAD removed nb|ROOFB; we keep it, also top-level); reload of a parent echoes Reload Xref "nb"/"nb" loaded for nested files; LAYOFF fallback three levels deep with layer 0 should take the inherited layer (carrier from LayerInBlock); host block records of nested xrefs (nb 70=36, nested overlay *U1); text in an xref is picked only near its insertion point (needs real text boxes).
     - [ ] ole1 OleMetafileSizeTests.ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach failed in F3INT55A and F3INT56A (12-20 more pool threads busy, other work settling) though it sits in the speed collection; green alone 3x. Make it robust (measure the pool rise of its own work only, or wait for the pool to settle first).
-    - [ ] cmd10 usability: USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
+    - [ ] cmd10 usability (USE-01 + U-01 done in int57 as cmd10a; USE-02 + U-02 reviewed as cmd10b, int58; BUG-07 open): USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
           freehand/fence, U-02, BUG-07 TRIM of hatches.
     - [x] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
           style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).

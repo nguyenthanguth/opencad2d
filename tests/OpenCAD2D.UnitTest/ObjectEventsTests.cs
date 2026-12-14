@@ -198,17 +198,16 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Oops_AppendsACopyUnderANewHandle()
+        public void Oops_UnerasesTheEntityUnderItsOwnHandle()
         {
+            // AutoCAD 2021 brings the entity back as the same object: objectUnErased, not objectAppended.
             CadDocument document = Plan();
             CadCommandSession session = Session(document);
-            var before = new HashSet<string>(All<DxfEntity>(document.ModelSpace).Select(e => e.Handle));
             var log = Listen(document);
 
             Run(session, "ERASE", new[] { "A3" }, Enter, "OOPS");
 
-            string copy = All<DxfEntity>(document.ModelSpace).Select(e => e.Handle).Single(h => !before.Contains(h));
-            Assert.Equal(new[] { "Erased:A3:Edit", "Appended:" + copy + ":Edit" }, log);
+            Assert.Equal(new[] { "Erased:A3:Edit", "Unerased:A3:Edit" }, log);
         }
 
         #endregion

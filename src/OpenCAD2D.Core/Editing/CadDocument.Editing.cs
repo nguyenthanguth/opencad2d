@@ -3656,6 +3656,18 @@ namespace OpenCAD2D
             _added[record] = entity;
         }
 
+        /// <summary>Records an entity brought back by OOPS under its own handle: told as unerased, not as appended.</summary>
+        internal void Unerased(CadSpace space, DxfEntity entity)
+        {
+            var record = new CadEditRecord(CadEditRecordKind.Added, entity.Handle)
+            {
+                Space = space.Name,
+                Unerases = true,
+            };
+            _records.Add(record);
+            _added[record] = entity;
+        }
+
         /// <summary>Records an entity that was in the drawing already as put in a space, under its own handle (CHSPACE moves it from one space to the other): it is told as modified, not as appended.</summary>
         internal void AddedAgain(CadSpace space, DxfEntity entity)
         {
