@@ -1055,9 +1055,10 @@ reloaded or bound; `Entity` is null for an entity in a block, and an attribute o
 polyline), a table record or a block entity that is changed and stays (a layer given a colour: `Changed.Records` and
 `TablesChanged` say it), the dictionaries (named objects, layouts, groups), the registered applications (the drawing keeps none), and the
 fields worked out again. `ObjectOpenedForModify`, `ObjectUnappended`, `ObjectReappended`
-and the events of one object (`DBObject.Modified`) do not exist: filter by `Handle`. A second `entdel` of an erased entity, or `OOPS`,
+and the events of one object (`DBObject.Modified`) do not exist: filter by `Handle`. A second `entdel` of an erased entity
 makes a copy under a new handle where AutoCAD brings the same one back: it is told as `ObjectErased` for the old handle and
-`ObjectAppended` for the new. A change of many entities raises one event for each (100 000 erased by one `ERASE` raise 100 000
+`ObjectAppended` for the new. `OOPS` does bring the same entity back, under its own handle, and tells it as `ObjectAppended` for
+that handle after the `ObjectErased` of the erase (`ObjectErased` with `Erased` false, AutoCAD's `objectUnErased`, is not raised for it). A change of many entities raises one event for each (100 000 erased by one `ERASE` raise 100 000
 `ObjectErased`): where a whole step is wanted at once, `CadDocument.Changed` is the bulk path, and its `Records` (public since 1.8,
 `ReadOnlyCollection<CadEditRecord>`) carry the old and new value of each property; they hold the records of tables, settings and views
 too, with a null `Handle`, an entity's several records, and the records of the entities that followed the edit (an associative
