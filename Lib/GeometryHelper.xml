@@ -58260,6 +58260,35 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.UcsListed(System.String)">
             <summary>Whether the UCS table has a record of a name, letters of either case the same.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Brings entities of this drawing that were erased back, as AutoCAD's OOPS does: each with its own handle, owner and
+            records, so that what pointed at the handle points at the entity again, at the end of the block it was erased from.
+            </summary>
+            <remarks>
+            <para>
+            What <see cref="M:GeometryHelper.Dxf.DxfEntity.Erase"/> took away when the file was saved or its text asked for comes back too: the entity
+            is listed again by the GROUPs that listed it (at its place among their members), by the lists of reactors that
+            held it, by the SORTENTSTABLE and the dictionaries that named it, and the objects that went with it, such as its
+            extension dictionary and a dimension's DIMASSOC, are written again with their handles. The handles of its records,
+            a POLYLINE's vertices and end and an INSERT's attributes among them, are given back, and <c>$HANDSEED</c> stays as
+            it was. A LINE 100 long with the handle 2F in a GROUP of two lines, erased, the drawing saved and then brought back,
+            is the LINE 2F again in that GROUP.
+            </para>
+            <para>
+            The entity objects are the same objects: the <see cref="T:GeometryHelper.Dxf.DxfEntity"/> that was erased reads as the entity from then
+            on, and is not erased. Only what <see cref="M:GeometryHelper.Dxf.DxfEntity.Erase"/> does for every entity is undone: the other columns
+            of an MTEXT that was erased with them, and the overrides a viewport's layers kept, are not, so a viewport is refused.
+            Entities erased by one call come back by one call, which reads the file once: bringing back 10 000 of them one at a
+            time would read it 10 000 times.
+            </para>
+            </remarks>
+            <param name="entities">The entities, each once, erased from this drawing and not since moved to another block.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the entities are null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when an entity is null, given twice, not erased, of another drawing, a
+            viewport, a record that follows another (a VERTEX or an ATTRIB), or of a block erased too; nothing is brought back
+            then.</exception>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.AnnoAllVisible">
             <summary>Gets or sets whether every annotative object is shown, whatever the scale of its view (ANNOALLVISIBLE), as AutoCAD's <c>AnnoAllVisible</c>; true where the drawing gives none.</summary>
             <exception cref="T:System.InvalidOperationException">Thrown when set in a file with no variables of the OBJECTS section to hold it.</exception>
@@ -73325,7 +73354,7 @@
             said in the log.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.OwnedBy(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.HashSet{System.UInt64},System.UInt64@)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.OwnedBy(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.HashSet{System.UInt64},System.UInt64@,System.UInt64@)">
             <summary>Whether a record is an object owned by something removed (its first 330 outside the groups of the applications), and its handle.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Unlisted(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{System.String},System.Int32@,System.Nullable{GeometryHelper.Dxf.DxfFile.Rec}@)">
@@ -73989,6 +74018,43 @@
             as <see cref="M:GeometryHelper.Dxf.DxfFile.SpliceBytes(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IList{System.Int32},System.Collections.Generic.IList{System.Int32},System.Collections.Generic.IList{System.Byte[]})"/> changes it.
             </summary>
             <returns>The record as it stands now.</returns>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.Taken">
+            <summary>One pointer a cleaning took out of a list, kept so that the entity it pointed at can be put back: the bytes of its groups, and which of its kind it was in its record.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.TakenObject">
+            <summary>One object a cleaning removed because the object that owned it went, as it was written.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.KindAt(GeometryHelper.Dxf.DxfFile.Rec,System.Int32,System.Boolean,System.Boolean)">
+            <summary>The kind of list a group of a record is in, with the code the lists of its kind point by; none for any other group.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Took(GeometryHelper.Dxf.DxfFile.Rec,System.UInt64@,System.Boolean@,GeometryHelper.Dxf.DxfFile.TakenKind,System.Int32,System.UInt64,System.Int32,System.Int32)">
+            <summary>Keeps the groups of one pointer a cleaning took out of a record, for <see cref="M:GeometryHelper.Dxf.DxfFile.Unerase(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem})"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.TookObject(System.UInt64,System.UInt64,GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>Keeps an object a cleaning removed with what owned it, for <see cref="M:GeometryHelper.Dxf.DxfFile.Unerase(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem})"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CanUnerase(GeometryHelper.Dxf.DxfItem)">
+            <summary>Whether an item was removed from its space with its records kept, as an entity erased is; false for one that never was in the file, or is not removed.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Unerase(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem})">
+            <summary>
+            Puts entities that were removed back, each with the handles of its records, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.UneraseObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity})"/>
+            says: at the end of the space it left, its handles given back, the objects the cleaning removed with it written again
+            at the end of the OBJECTS section and the pointers it took out of lists put back into them.
+            </summary>
+            <param name="items">The entities removed, each once, of spaces the file still holds.</param>
+            <returns>The item of each, in the order given, a new one at the end of its space.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Putback(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Taken})">
+            <summary>
+            A record with the pointers a cleaning took out of its lists put back, each at its place among those of its kind as
+            the record stood, or last where the record has fewer now; a list of reactors it has none of is written after its
+            handle. A pointer the record holds already is not written twice. Null where nothing is to be put back.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.Write(GeometryHelper.Dxf.DxfFile.Builder,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Taken},System.Int32)">
+            <summary>Writes the pointers of a queue that stood at or before an ordinal, and takes them out of it.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfFileBlock">
             <summary>
