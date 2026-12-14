@@ -406,6 +406,14 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
+        /// <summary>The threads of the pool that are busy now.</summary>
+        private static int BusyPoolThreads()
+        {
+            ThreadPool.GetMaxThreads(out int most, out _);
+            ThreadPool.GetAvailableThreads(out int available, out _);
+            return most - available;
+        }
+
         [Fact]
         [Trait("Category", "Timing")]
         public async Task ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach()
@@ -419,6 +427,9 @@ namespace OpenCAD2D.UnitTest
             ThreadPool.GetMinThreads(out int minimum, out _);
             string[] keys = Enumerable.Range(0, minimum * 2 + 8).Select(_ => NewKey()).ToArray();
 
+            // The pool may already be busy with work of other tests still settling: only the rise the metafiles bring counts.
+            int before = BusyPoolThreads();
+
             // Both places to play in are taken, so that none of them can play: twice as many as the pool starts threads, and more.
             CadImageCache.MetafileGate.Wait();
             CadImageCache.MetafileGate.Wait();
@@ -431,19 +442,24 @@ namespace OpenCAD2D.UnitTest
                 }
 
                 // Were each to wait for a place on a thread of the pool, they would sit on it: more than the pool starts with, and the rest
-                // queued. Waiting without a thread, the pool is idle once they have all started.
-                int busy = int.MaxValue;
+                // queued, at least as many as the pool starts with. Waiting without a thread, the pool is no busier once they have all
+                // started than it was before (a few threads of other work may come and go).
+                int rise = int.MaxValue;
                 var settle = Stopwatch.StartNew();
 
-                while (busy > 4 && settle.Elapsed < TimeSpan.FromSeconds(5))
+                while (rise > 4 && settle.Elapsed < TimeSpan.FromSeconds(5))
                 {
-                    ThreadPool.GetMaxThreads(out int most, out _);
-                    ThreadPool.GetAvailableThreads(out int available, out _);
-                    busy = most - available;
+                    rise = BusyPoolThreads() - before;
                     await Task.Delay(20);
                 }
 
-                Assert.True(busy <= 4, busy + " threads of the pool are held by the metafiles waiting to be played");
+                Assert.True(
+                    rise <= 4,
+                    rise
+                        + " more threads of the pool are busy while the metafiles wait to be played ("
+                        + before
+                        + " before)"
+                );
             }
             finally
             {
