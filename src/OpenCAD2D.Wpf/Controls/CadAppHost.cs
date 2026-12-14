@@ -290,7 +290,12 @@ namespace OpenCAD2D.Wpf
                 window = new CadAppWindow(model, AppName);
 
                 // An exception nobody catches is written to crash.log; one of the window's thread is shown and the app goes on.
-                CadCrashLog.Install(app, AppName, () => model.Session?.LastCommandName, autosave: model.Autosave);
+                CadCrashLog.Install(
+                    app,
+                    AppName,
+                    () => model.Session?.LastCommandName,
+                    autosave: model.AutosaveBeforeEnd
+                );
 
                 // Windows logging off, shutting down or restarting does not close the window by its x: the drawings with changes
                 // are asked about here, and the end of the session is stopped where the answer is Cancel, as AutoCAD stops it.

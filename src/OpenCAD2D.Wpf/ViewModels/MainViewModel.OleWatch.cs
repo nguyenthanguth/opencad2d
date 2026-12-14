@@ -28,7 +28,8 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Puts the changes saved of a drawing's OLE objects into it and says so on its command line, one line for each object; where a
-        /// command was running, which the change would join, it tries again a second later. Nothing for a drawing closed.
+        /// command was running, which the change would join, or the drawing is being saved or published, which would see it half put in, it
+        /// tries again a second later. Nothing for a drawing closed.
         /// </summary>
         internal void ApplyOleChanges(CadDocument document)
         {
@@ -45,6 +46,14 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
+            // A save or a publish lets the thread run what is queued on it while the file is written or read by another thread: the
+            // change stays held and is tried again once it has ended.
+            if (IsSaving || IsPublishing)
+            {
+                WaitToApplyOleChanges(document);
+                return;
+            }
+
             foreach (string line in document.OleWatch.Apply())
             {
                 file.Session.Write(line);
@@ -57,27 +66,33 @@ namespace OpenCAD2D.Wpf
 
             if (document.OleWatch.Blocked)
             {
-                if (!_oleRetries.TryGetValue(document, out DispatcherTimer timer))
-                {
-                    timer = new DispatcherTimer { Interval = OleRetry };
-                    timer.Tick += (sender, e) =>
-                    {
-                        timer.Stop();
-                        ApplyOleChanges(document);
-                    };
-                    _oleRetries[document] = timer;
-                }
-
-                if (!timer.IsEnabled)
-                {
-                    timer.Start();
-                }
+                WaitToApplyOleChanges(document);
             }
             else if (_oleRetries.TryGetValue(document, out DispatcherTimer done))
             {
                 // Nothing waits any more: the timer goes, so that a drawing closed later is not held by it.
                 done.Stop();
                 _oleRetries.Remove(document);
+            }
+        }
+
+        /// <summary>Starts the timer that tries <see cref="ApplyOleChanges"/> again a second later, for the drawing whose change waits.</summary>
+        private void WaitToApplyOleChanges(CadDocument document)
+        {
+            if (!_oleRetries.TryGetValue(document, out DispatcherTimer timer))
+            {
+                timer = new DispatcherTimer { Interval = OleRetry };
+                timer.Tick += (sender, e) =>
+                {
+                    timer.Stop();
+                    ApplyOleChanges(document);
+                };
+                _oleRetries[document] = timer;
+            }
+
+            if (!timer.IsEnabled)
+            {
+                timer.Start();
             }
         }
     }

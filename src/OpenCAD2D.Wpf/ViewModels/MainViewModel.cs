@@ -4286,6 +4286,9 @@ namespace OpenCAD2D.Wpf
             /// <summary>Whether the drawing changed since autosave last wrote its copy or the drawing was saved: what autosave looks at before it writes the copy again.</summary>
             public bool AutosaveDue { get; set; } = true;
 
+            /// <summary>Whether the last autosave copy of the drawing could not be written, so that the failure is said once and not at every try.</summary>
+            public bool AutosaveFailed { get; set; }
+
             /// <summary>Stable 8-hex-character tag distinguishing an untitled drawing's autosave copy from another app's or drawing's; null until autosaved.</summary>
             public string AutosaveToken { get; set; }
 

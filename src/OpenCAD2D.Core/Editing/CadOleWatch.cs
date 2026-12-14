@@ -306,6 +306,29 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Raises <see cref="Changed"/> one handler at a time: one that throws is written to the log and the next is called, since this runs on a thread of the pool, where a fault would end the app.</summary>
+        private void RaiseChanged()
+        {
+            EventHandler handlers = Changed;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Delegate handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    ((EventHandler)handler)(this, EventArgs.Empty);
+                }
+                catch (Exception exception)
+                {
+                    GeometryHelperLog.Warn("CadOleWatch: a handler of Changed threw.", exception);
+                }
+            }
+        }
+
         /// <summary>After an edit of the drawing, on its thread: a change held for a frame that is back (an erase undone) is announced again.</summary>
         private void OnDocumentChanged(object sender, CadDocumentChangedEventArgs e)
         {
@@ -323,7 +346,7 @@ namespace OpenCAD2D
 
             if (held.Any(h => _document.FindEntity(h) is DxfOle2Frame))
             {
-                Changed?.Invoke(this, EventArgs.Empty);
+                RaiseChanged();
             }
         }
 
@@ -402,7 +425,7 @@ namespace OpenCAD2D
 
             if (raised)
             {
-                Changed?.Invoke(this, EventArgs.Empty);
+                RaiseChanged();
             }
         }
 

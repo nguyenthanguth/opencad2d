@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
@@ -95,11 +96,29 @@ namespace OpenCAD2D
             Intended = outcome;
         }
 
-        /// <summary>Records the end of the run and tells whoever listens.</summary>
+        /// <summary>Records the end of the run and tells whoever listens, one handler at a time: one that throws is written to the log and the command line, and the next is called.</summary>
         internal void Close(CadRemoteToolRunOutcome outcome)
         {
             Outcome = outcome;
-            Ended?.Invoke(this, EventArgs.Empty);
+            EventHandler handlers = Ended;
+
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (Delegate handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    ((EventHandler)handler)(this, EventArgs.Empty);
+                }
+                catch (Exception exception)
+                {
+                    GeometryHelperLog.Warn("CadRemoteToolRun: a handler of Ended threw.", exception);
+                    Session.Write("; error in event handler: " + exception.Message);
+                }
+            }
         }
 
         /// <summary>A question of the tool, asked on the command line of the drawing, and what the user answered.</summary>

@@ -986,6 +986,9 @@ on the drawing's thread, at the point of the event: a callback of AutoLISP is qu
 never is. A handler that sets a variable its own event is raised for is called again, up to 100 deep (less on a thread with little stack, such as the window's: the handlers' own frames
 count), where one line, `; error: event cascade stopped`, ends it. A handler may take itself or another out of an event while it runs: the list is copied
 for the event.
+`CadDocument.Changed` is raised the same way: each handler in turn, one that throws is written to the command line and the log and the next
+is called, so the edit, an `Undo` or the roll-back of a command that failed is never left half done by a plugin's fault (a handler that threw
+used to reach the window, and the command it was told of was taken back). The same holds for the handler of `CadRemoteToolRun.Ended`.
 
 **Saving.** `BeginSave` is raised before the file is written and `SaveComplete` after it is written, just before
 `CadDocument.Changed` tells of the save, with the full path of the file (`FileName` of the document is that file already). A

@@ -362,9 +362,25 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Calls each handler of an object event in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
+        /// <summary>
+        /// Raises <see cref="Changed"/> one handler at a time, in the order they were added: one that throws is written to the log and
+        /// to the command line (<c>; error in event handler: message</c>) and the next is called, so a plugin's fault does not leave the
+        /// edit, or the roll-back of a command that failed, half done.
+        /// </summary>
+        /// <param name="arguments">What changed.</param>
+        private void RaiseChanged(CadDocumentChangedEventArgs arguments)
+        {
+            EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
+
+            if (handlers != null)
+            {
+                RunObjectHandlers(handlers.GetInvocationList(), nameof(Changed), arguments);
+            }
+        }
+
+        /// <summary>Calls each handler of an object event, or of <see cref="Changed"/>, in the order they were added; one that throws is written to the log and to the command line, and the next is called.</summary>
         private void RunObjectHandlers<T>(Delegate[] handlers, string name, T arguments)
-            where T : CadObjectEventArgs
+            where T : EventArgs
         {
             foreach (Delegate handler in handlers)
             {
@@ -400,8 +416,7 @@ namespace OpenCAD2D
                 dropped != null && dropped.Any(r => r.Kind == CadEditRecordKind.TableChanged)
             );
             RaiseObjectEvents(CadChangeKind.Rollback, items);
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Rollback,
                     name,

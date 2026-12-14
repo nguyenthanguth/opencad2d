@@ -419,7 +419,7 @@ is then `plan.autosave.dwg` (`plan.dwg.autosave.dwg` for `plan.dwg`, or `Drawing
 the drawing was last saved as, or AutoCAD 2018 for a drawing never saved as a DWG; a drawing the DWG writer refuses gets no
 copy that time, and the log says so. The numbered copies older versions wrote (`plan.autosave1.dxf`) are not written or
 deleted any more, and the Drawing Recovery Manager still lists and opens them, after the one copy of their drawing.
-Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`.
+Each copy is written to a temporary file and put in the place of the last one when whole, so that a failed autosave leaves the last copy; an autosave never makes a `.bak`. A copy that could not be written (a file another program holds open and no fallback folder to write to) is said once on the command line, the drawing stays due, and the next autosave tries it again without another edit.
 The user's file itself is never written. A drawing with a command running, with a reference edited in
 place (REFEDIT: its file would hold the working set's copies, as Save refuses), or with the Block Editor open (BEDIT: its copy
 would hold uncommitted block edits, as Save refuses; logged when skipped, and a crash during BEDIT likewise leaves any earlier
@@ -1642,7 +1642,7 @@ folder) the message box says so.
 | The window's thread (a click, a key, a command) | The entry is written and a message box says `An error occurred: <message>. Details were written to <path>. The drawing is kept; save your work.`; the app goes on and the drawings stay open |
 | Another thread | The entry is written; the process ends, as .NET ends it |
 | A task nobody awaited | The entry is written and the exception is marked observed, so the app goes on |
-| Out of memory, an access violation or another fault of native code (directly or inside any inner or aggregate exception), on the window's thread | The entry is written (once), the box says the app cannot go on, and it closes: after these the process can no longer be trusted to hold the drawings. After out of memory (with no native fault) the app first tries to write the [autosave](#autosave) copies of the drawings with changes, and the box says so when it did |
+| Out of memory, an access violation or another fault of native code (directly or inside any inner or aggregate exception), on the window's thread | The entry is written (once), the box says the app cannot go on, and it closes: after these the process can no longer be trusted to hold the drawings. After out of memory (with no native fault) the app first tries to write the [autosave](#autosave) copies of the drawings with changes, whatever the autosave minutes are (0 included) and for a drawing with a command running too, as it stands (not one with REFEDIT or the Block Editor open, nor while a sheet set publishes), and the box says so when it did |
 
 One box is up at a time: a fault that comes back while it is open (a timer raising it every minute, say) is written to the log but gets no box of its own.
 

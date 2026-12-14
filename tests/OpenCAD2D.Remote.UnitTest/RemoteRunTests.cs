@@ -608,6 +608,28 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void AHandlerOfEndedThatThrows_IsWrittenToTheCommandLine_AndTheNextHandlerIsCalled()
+        {
+            using (var scene = new Scene())
+            {
+                scene.Begin();
+                int second = 0;
+                scene.Run.Ended += (s, e) => throw new InvalidOperationException("plugin boom");
+                scene.Run.Ended += (s, e) => second++;
+
+                scene.OnApp(() => scene.Run.Cancel());
+
+                Assert.Equal(1, second);
+                Assert.Equal(CadRemoteToolRunOutcome.Cancelled, scene.Run.Outcome);
+                Assert.False(scene.OnApp(() => scene.Session.IsRunning));
+                Assert.Contains(
+                    "; error in event handler: plugin boom",
+                    scene.OnApp(() => scene.Session.History.Select(l => l.TrimEnd()).ToList())
+                );
+            }
+        }
+
+        [Fact]
         public void AWriteInARun_GoesToTheCommandLine()
         {
             using (var scene = new Scene())
