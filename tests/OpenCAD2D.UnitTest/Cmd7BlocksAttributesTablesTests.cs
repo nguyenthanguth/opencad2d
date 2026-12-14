@@ -68,7 +68,12 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("Line1\\PLine2", attribute.MTextAttribute.Contents);
         }
 
-        private static CadCommandSession AttdefDialog(CadDocument document, string defaultText, bool multiple)
+        private static CadCommandSession AttdefDialog(
+            CadDocument document,
+            string defaultText,
+            bool multiple,
+            DxfAttachmentPoint justification = DxfAttachmentPoint.BaseLeft
+        )
         {
             CadCommandSession session = Session(document);
             session.UiRequested += (sender, args) =>
@@ -82,6 +87,7 @@ namespace OpenCAD2D.UnitTest
                     request.SpecifyOnScreen = false;
                     request.Point = new GeoPoint3(10, 20, 0);
                     request.Height = 3.0;
+                    request.Justification = justification;
                     request.Action = CadDialogAction.Ok;
                     args.Handled = true;
                 }
@@ -130,6 +136,7 @@ namespace OpenCAD2D.UnitTest
 
             Assert.False(session.IsRunning);
             Assert.Empty(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.Contains(session.History, line => line.Contains("has no attribute of several lines"));
             Assert.DoesNotContain(session.History, line => line.Contains("Object reference"));
         }
 
@@ -197,6 +204,9 @@ namespace OpenCAD2D.UnitTest
             Assert.True(session.IsRunning);
             Assert.Contains("Point or option keyword required.", session.History);
             Assert.Equal("Specify start point of text or [Justify/Style]:", session.PromptText);
+
+            // The point is asked again alone, as AutoCAD does: the style line is not written a second time.
+            Assert.Single(session.History, line => line.StartsWith("Current text style:", StringComparison.Ordinal));
             Run(session, P(0, 0), "2.5", "0");
             Assert.False(session.IsRunning);
             Assert.Equal("T1", Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace)).Tag);
@@ -321,6 +331,77 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("A drawing of R12 holds no table.", session.History);
             Assert.DoesNotContain(session.History, line => line.Contains("Object reference"));
             Assert.Empty(All<DxfTable>(document.ModelSpace));
+        }
+
+        [Fact]
+        public void InsertBlockOfTheApi_GivesAMultilineAttributeTheContentsOfItsDefinition()
+        {
+            CadDocument document = MultilineBlockDocument();
+            CadMake.Run(document, "insert_block", new CadMakeArgs().Set("name", "B_ML").Set("at", new[] { 40.0, 0.0 }));
+
+            DxfBlockReference insert = Assert.Single(All<DxfBlockReference>(document.ModelSpace));
+            DxfAttributeReference attribute = Assert.Single(insert.AttributeCollection);
+            Assert.Equal("Line1\\PLine2", attribute.MTextAttribute.Contents);
+        }
+
+        [Fact]
+        public void DashAttdef_EnterAfterAMultilineAttribute_GoesOnBelowItAsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole): a multiline attribute with its box from (10, 10) to (30, 0), then Enter: the next
+            // one is five thirds of its height (2.5) below its insertion point, as one of a line.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", "M", Enter, "T1", "P1", "L1", Enter, P(10, 10), P(30, 0));
+            Assert.False(session.IsRunning);
+            Run(session, "-ATTDEF", Enter, "T2", "P2", "D2", Enter);
+            Assert.False(session.IsRunning);
+
+            List<DxfAttributeDefinition> made = All<DxfAttributeDefinition>(document.ModelSpace);
+            Assert.Equal(2, made.Count);
+            Assert.False(made[1].IsMTextAttributeDefinition);
+            Assert.Equal(made[0].Position.X, made[1].Position.X, 6);
+            Assert.Equal(made[0].Position.Y - 2.5 * 5.0 / 3.0, made[1].Position.Y, 6);
+            Assert.Equal(2.5, made[1].Height, 6);
+        }
+
+        [Fact]
+        public void DashAttdef_EnterAfterAnUndo_GoesOnBelowTheAttributeThatStandsAsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole): T1 at (10, 10) height 5 rotation 30, T2 elsewhere, U, then Enter: below T1.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", Enter, "T1", "P1", "D1", P(10, 10), "5", "30");
+            Run(session, "-ATTDEF", Enter, "T2", "P2", "D2", P(20, 20), "5", "0");
+            Run(session, "U");
+            Assert.Equal(new[] { "T1" }, All<DxfAttributeDefinition>(document.ModelSpace).Select(d => d.Tag).ToArray());
+            Run(session, "-ATTDEF", Enter, "T3", "P3", "D3", Enter);
+            Assert.False(session.IsRunning);
+
+            DxfAttributeDefinition third = All<DxfAttributeDefinition>(document.ModelSpace).Last();
+            Assert.Equal("T3", third.Tag);
+            Assert.Equal(14.1667, third.Position.X, 3);
+            Assert.Equal(2.78312, third.Position.Y, 3);
+        }
+
+        [Theory]
+        [InlineData(DxfAttachmentPoint.BaseLeft, DxfAttachmentPoint.TopLeft)]
+        [InlineData(DxfAttachmentPoint.BaseCenter, DxfAttachmentPoint.TopCenter)]
+        [InlineData(DxfAttachmentPoint.BaseRight, DxfAttachmentPoint.TopRight)]
+        [InlineData(DxfAttachmentPoint.BaseMid, DxfAttachmentPoint.MiddleCenter)]
+        [InlineData(DxfAttachmentPoint.MiddleRight, DxfAttachmentPoint.MiddleRight)]
+        [InlineData(DxfAttachmentPoint.BaseAlign, DxfAttachmentPoint.TopLeft)]
+        [InlineData(DxfAttachmentPoint.BaseFit, DxfAttachmentPoint.TopLeft)]
+        public void TheAttdefDialogWithMultipleLines_HoldsTheBoxByAnAttachmentAnMtextHas(
+            DxfAttachmentPoint justification,
+            DxfAttachmentPoint attachment
+        )
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = AttdefDialog(document, "Line1\nLine2", true, justification);
+            Run(session, "ATTDEF");
+
+            DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
+            Assert.Equal(attachment, definition.MTextAttributeDefinition.Attachment);
         }
     }
 }

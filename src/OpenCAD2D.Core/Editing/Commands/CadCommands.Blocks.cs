@@ -2594,7 +2594,7 @@ namespace OpenCAD2D
         /// The default an INSERT gives an attribute: the contents of a multiline definition's MTEXT, its lines apart by
         /// <c>\P</c>, as AutoCAD 2021 offers them, else the definition's text.
         /// </summary>
-        private static string DefaultOf(DxfAttributeDefinition definition) =>
+        internal static string DefaultOf(DxfAttributeDefinition definition) =>
             definition.IsMTextAttributeDefinition
                 ? definition.MTextAttributeDefinition?.Contents ?? string.Empty
                 : definition.TextString;
@@ -3498,11 +3498,21 @@ namespace OpenCAD2D
                         + "  Justify:  "
                         + DTextJustifications[justify]
                 );
-                yield return CadPrompt.ForPoint(
-                    TextPointPrompts[justify] ?? "Specify first endpoint of text baseline",
-                    null,
-                    new[] { "Justify", "Style" }
-                );
+                CadPrompt StartPoint() =>
+                    CadPrompt.ForPoint(
+                        TextPointPrompts[justify] ?? "Specify first endpoint of text baseline",
+                        null,
+                        new[] { "Justify", "Style" }
+                    );
+
+                yield return StartPoint();
+
+                // With no attribute definition before to go on from, Enter is refused and the point asked again, alone.
+                while (c.Input.IsNone && LastAttributeDefinition(c) == null)
+                {
+                    c.Write("Point or option keyword required.");
+                    yield return StartPoint();
+                }
 
                 if (c.Input.IsPoint)
                 {
@@ -3548,12 +3558,6 @@ namespace OpenCAD2D
                 if (c.Input.IsNone)
                 {
                     // Enter goes on below the attribute definition made last, as AutoCAD's.
-                    if (c.Remembered("attdef.next", 0.0) == 0.0)
-                    {
-                        c.Write("Point or option keyword required.");
-                        continue;
-                    }
-
                     goOn = true;
                     break;
                 }
@@ -3593,29 +3597,7 @@ namespace OpenCAD2D
 
             if (goOn)
             {
-                // The attribute definition below the last, with its justification, height and rotation, asking nothing more.
-                request.Justification = TextPoints[(int)c.Remembered("attdef.next.justify", 0.0)];
-                double z = c.Remembered("attdef.next.z", 0.0);
-                request.Point = new GeoPoint3(
-                    c.Remembered("attdef.next.x", 0.0),
-                    c.Remembered("attdef.next.y", 0.0),
-                    z
-                );
-
-                if (
-                    request.Justification == DxfAttachmentPoint.BaseAlign
-                    || request.Justification == DxfAttachmentPoint.BaseFit
-                )
-                {
-                    request.Second = new GeoPoint3(
-                        c.Remembered("attdef.next.x2", 0.0),
-                        c.Remembered("attdef.next.y2", 0.0),
-                        z
-                    );
-                }
-
-                request.Height = c.Remembered("attdef.next.height", request.Height);
-                request.Rotation = c.Remembered("attdef.next.rotation", 0.0);
+                ContinueBelowLast(c, request, LastAttributeDefinition(c));
                 MakeAttributeDefinition(c, request);
                 yield break;
             }
@@ -3673,7 +3655,48 @@ namespace OpenCAD2D
 
         private static string YesNo(bool value) => value ? "Y" : "N";
 
-        /// <summary>The attachment an MTEXT takes for a justification of a text: one on the baseline is held by the top or middle of its box, as a box has no baseline.</summary>
+        /// <summary>The attribute definition made last that still stands in the current space, which Enter at -ATTDEF's start point goes on below; null where there is none (an undo takes the last one out, and the one before it is that).</summary>
+        private static DxfAttributeDefinition LastAttributeDefinition(CadCommandContext c) =>
+            c.Space.Block.OfType<DxfAttributeDefinition>().LastOrDefault();
+
+        /// <summary>
+        /// Gives the request the place of the attribute definition below <paramref name="last"/>, as AutoCAD 2021 places it when
+        /// Enter answers the start point (measured in accoreconsole): five thirds of the height down along the rotation, of the
+        /// justification, height and rotation of <paramref name="last"/>, the start point it was given moved with it. A
+        /// definition of several lines goes on from its insertion point, as one justified left.
+        /// </summary>
+        private static void ContinueBelowLast(
+            CadCommandContext c,
+            CadAttributeDefinitionRequest request,
+            DxfAttributeDefinition last
+        )
+        {
+            bool several = last.IsMTextAttributeDefinition;
+            request.Justification = several ? DxfAttachmentPoint.BaseLeft : last.Justify;
+            bool twoPoints =
+                request.Justification == DxfAttachmentPoint.BaseAlign
+                || request.Justification == DxfAttachmentPoint.BaseFit;
+            GeoPoint3 start = several || last.IsDefaultAlignment || twoPoints ? last.Position : last.AlignmentPoint;
+            double angle = twoPoints
+                ? Math.Atan2(last.AlignmentPoint.Y - last.Position.Y, last.AlignmentPoint.X - last.Position.X)
+                : last.Rotation;
+            var down = new GeoVector3(Math.Sin(angle), -Math.Cos(angle), 0.0) * (last.Height * 5.0 / 3.0);
+            request.Point = start + down;
+
+            if (twoPoints)
+            {
+                request.Second = last.AlignmentPoint + down;
+            }
+
+            // The height the definition was made at: the one asked, over the annotation scale of a text style that has one.
+            DxfAnnotationScale scale = IsAnnotativeStyle(StyleRecord(c, request.TextStyle))
+                ? CurrentScale(c.Database, c.Space.IsModel)
+                : null;
+            request.Height = scale == null ? last.Height : last.Height * scale.Scale;
+            request.Rotation = c.Session.Ucs.AngleToUcs(angle);
+        }
+
+        /// <summary>The attachment an MTEXT takes for a justification of a text: one on the baseline is held by the top or middle of its box, as a box has no baseline, and Align and Fit by its top left.</summary>
         private static DxfAttachmentPoint MTextAttachment(DxfAttachmentPoint justification)
         {
             switch (justification)
@@ -3687,7 +3710,10 @@ namespace OpenCAD2D
                 case DxfAttachmentPoint.BaseMid:
                     return DxfAttachmentPoint.MiddleCenter;
                 default:
-                    return justification;
+                    // The nine attachments of an MTEXT stand; Align, Fit and the rest of a text's, which it has not, go top left.
+                    return (int)justification >= 1 && (int)justification <= 9
+                        ? justification
+                        : DxfAttachmentPoint.TopLeft;
             }
         }
 
@@ -3747,7 +3773,7 @@ namespace OpenCAD2D
                 ? (request.Default ?? string.Empty).Replace("\r\n", "\\P").Replace("\n", "\\P").Replace("\r", "\\P")
                 : (request.Default ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
             string prompt = (request.Prompt ?? string.Empty).Replace("\r", string.Empty).Replace("\n", " ");
-            CadEditResult made = c.Apply(null, s =>
+            c.Apply(null, s =>
             {
                 DxfTextStyleTableRecord style =
                     request.TextStyle != null && s.Database.TextStyleTable.Has(request.TextStyle)
@@ -3821,23 +3847,6 @@ namespace OpenCAD2D
                 }
             });
             SetTextSizeTyped(c, effectiveHeight);
-
-            // Enter at the next -ATTDEF's start point goes on below this one, five thirds of its height down along its turn,
-            // of its justification, height and rotation, as AutoCAD's.
-            if (made.Succeeded && !box)
-            {
-                var down = new GeoVector2(Math.Sin(angle), -Math.Cos(angle)) * (drawn * 5.0 / 3.0);
-                GeoPoint3 second = request.Second ?? request.Point;
-                c.Remember("attdef.next", 1.0);
-                c.Remember("attdef.next.justify", Array.IndexOf(TextPoints, request.Justification));
-                c.Remember("attdef.next.x", request.Point.X + down.X);
-                c.Remember("attdef.next.y", request.Point.Y + down.Y);
-                c.Remember("attdef.next.z", request.Point.Z);
-                c.Remember("attdef.next.x2", second.X + down.X);
-                c.Remember("attdef.next.y2", second.Y + down.Y);
-                c.Remember("attdef.next.height", request.Height);
-                c.Remember("attdef.next.rotation", request.Rotation);
-            }
 
             // AutoCAD 2021: -ATTDEF multiline Style keeps TEXTSTYLE unchanged while updating the chosen variable-height
             // style's last height (group 42 / PriorSize) to the height used.

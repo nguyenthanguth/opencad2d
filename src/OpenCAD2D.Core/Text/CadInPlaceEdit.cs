@@ -157,7 +157,7 @@ namespace OpenCAD2D
         /// that the cell is written empty; false where it was closed with Esc, which leaves the cell as it was. An empty answer
         /// reads as Enter at the prompt, which cannot tell the two apart, so the window sets this before it answers.
         /// </summary>
-        public bool Cleared { get; set; }
+        internal bool Cleared { get; set; }
     }
 
     /// <summary>Where the editor of a table cell goes after the words are written.</summary>
