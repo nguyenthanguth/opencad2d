@@ -358,6 +358,19 @@ namespace OpenCAD2D
                 phase = DashPlacement.Mod(DashPlacement.Quantised(phase, period), period);
             }
 
+            // The span of an item that is part of a stretch is its own, and so is its style: it is not kept, where it would fill the
+            // table of the styles that the lines which come after it share (8 192 pieces of polylines, and every line has a style of its own).
+            if (!span.IsShared)
+            {
+                return new DisplayStyle(style.Rgb, style.LineWeight, dashes, phase, extendStart, extendEnd)
+                {
+                    ColorIndex = style.ColorIndex,
+                    Alpha = style.Alpha,
+                    ViewportDashes = style.Dashes,
+                    Span = span,
+                };
+            }
+
             var key = new PlacedStyleKey(style, dashes, phase, extendStart, extendEnd, span);
 
             // The entities that follow one another are mostly alike: the style made last is the answer again.
@@ -401,10 +414,7 @@ namespace OpenCAD2D
         private DisplayStyle ContinuousStyleOf(DisplayStyle style, DashSpan span)
         {
             // The span of an item that is part of a stretch is its own: its style is too, and is not kept to share.
-            bool shared =
-                ReferenceEquals(span, DashSpan.Open)
-                || ReferenceEquals(span, DashSpan.Curve)
-                || ReferenceEquals(span, DashSpan.Polygon);
+            bool shared = span.IsShared;
             _continuousStyles = _continuousStyles ?? new Dictionary<ContinuousStyleKey, DisplayStyle>();
             var key = new ContinuousStyleKey(style, span);
 

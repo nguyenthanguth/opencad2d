@@ -3639,9 +3639,6 @@ namespace OpenCAD2D.Wpf
 
             var clip = new ClipRun(canvas, m, options.IdOf == null);
 
-            // What is clipped draws its ends inside the clip, and what is waiting is not clipped.
-            dashCache.FlushEnds();
-
             try
             {
                 clip.Enter(item.BlockClip);
@@ -3659,7 +3656,6 @@ namespace OpenCAD2D.Wpf
                     background,
                     dashCache
                 );
-                dashCache.FlushEnds();
             }
             finally
             {
@@ -3712,13 +3708,12 @@ namespace OpenCAD2D.Wpf
             double extendStart = 0.0;
             double extendEnd = 0.0;
             stroke.Color = color;
-            float strokeWidth =
+            stroke.StrokeWidth =
                 _blankFilter != null ? Math.Max(width + 1f, options.SelectedLineWidth)
                 : isSelected ? Math.Max(width, options.SelectedLineWidth)
                 : isHover && _plot == null && options.PlotPreview == null && options.IdOf == null
                     ? Math.Max(width + 1f, options.SelectedLineWidth)
                 : width;
-            stroke.StrokeWidth = strokeWidth;
 
             if (pen != null && pen.HasLinetype)
             {
@@ -3774,10 +3769,6 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            // The cap and the join of the stroke (a plot style sets them), as one number for the ends of dashes to be told by; -1
-            // where the stroke's own stand.
-            int capJoin = -1;
-
             if (pen != null)
             {
                 // The shape of the line's ends and corners set by the plot style; AutoCAD 2021 plots Object end and
@@ -3791,21 +3782,6 @@ namespace OpenCAD2D.Wpf
                     : pen.LineJoin == CadPlotLineJoin.Miter || pen.LineJoin == CadPlotLineJoin.Diamond
                         ? SKStrokeJoin.Miter
                     : SKStrokeJoin.Round;
-                capJoin = ((int)stroke.StrokeCap << 8) | (int)stroke.StrokeJoin;
-            }
-
-            // The ends of dashed lines waiting to be drawn together are drawn before anything that is not a line or an arc or is
-            // drawn another way, so that what is drawn over them is drawn over them.
-            if (dashCache.HasEnds)
-            {
-                if (item is DisplayPolyline2 || item is DisplayArc2)
-                {
-                    dashCache.FlushEndsIfDifferent(canvas, color, strokeWidth, capJoin);
-                }
-                else
-                {
-                    dashCache.FlushEnds();
-                }
             }
 
             try
@@ -3817,19 +3793,7 @@ namespace OpenCAD2D.Wpf
 
                         if (entityDashes)
                         {
-                            DrawDashEnds(
-                                canvas,
-                                chain,
-                                m,
-                                zoom,
-                                stroke,
-                                dashCache,
-                                extendStart,
-                                extendEnd,
-                                capJoin,
-                                color,
-                                strokeWidth
-                            );
+                            DrawDashEnds(canvas, chain, m, zoom, stroke, dashCache, extendStart, extendEnd);
                         }
 
                         break;
@@ -3855,19 +3819,7 @@ namespace OpenCAD2D.Wpf
 
                         if (entityDashes)
                         {
-                            DrawDashEnds(
-                                canvas,
-                                arc,
-                                m,
-                                zoom,
-                                stroke,
-                                dashCache,
-                                extendStart,
-                                extendEnd,
-                                capJoin,
-                                color,
-                                strokeWidth
-                            );
+                            DrawDashEnds(canvas, arc, m, zoom, stroke, dashCache, extendStart, extendEnd);
                         }
 
                         break;
@@ -4022,10 +3974,7 @@ namespace OpenCAD2D.Wpf
             SKPaint stroke,
             DashCache dashCache,
             double extendStart,
-            double extendEnd,
-            int capJoin,
-            SKColor color,
-            float width
+            double extendEnd
         )
         {
             // A line, which is nearly every item that has ends drawn on, is two plain lines and no arrays.
@@ -4045,30 +3994,40 @@ namespace OpenCAD2D.Wpf
                 double head = Math.Min(extendStart, length) / length;
                 double tail = 1.0 - Math.Min(extendEnd, length) / length;
 
-                // The ends of the lines that follow one another in one colour are drawn together, as one path, where the lines are done.
-                bool hasHead = head > 0.0;
-                bool hasTail = tail < 1.0;
-                dashCache.AddEnds(
-                    canvas,
-                    color,
-                    width,
-                    capJoin,
-                    hasHead,
-                    (float)m.X(x0, y0),
-                    (float)m.Y(x0, y0),
-                    (float)m.X(x0 + dx * head, y0 + dy * head),
-                    (float)m.Y(x0 + dx * head, y0 + dy * head),
-                    hasTail,
-                    (float)m.X(x0 + dx * tail, y0 + dy * tail),
-                    (float)m.Y(x0 + dx * tail, y0 + dy * tail),
-                    (float)m.X(x0 + dx, y0 + dy),
-                    (float)m.Y(x0 + dx, y0 + dy)
-                );
+                SKPathEffect lineDashes = dashCache.Bound;
+                dashCache.Clear();
+
+                try
+                {
+                    if (head > 0.0)
+                    {
+                        canvas.DrawLine(
+                            (float)m.X(x0, y0),
+                            (float)m.Y(x0, y0),
+                            (float)m.X(x0 + dx * head, y0 + dy * head),
+                            (float)m.Y(x0 + dx * head, y0 + dy * head),
+                            stroke
+                        );
+                    }
+
+                    if (tail < 1.0)
+                    {
+                        canvas.DrawLine(
+                            (float)m.X(x0 + dx * tail, y0 + dy * tail),
+                            (float)m.Y(x0 + dx * tail, y0 + dy * tail),
+                            (float)m.X(x0 + dx, y0 + dy),
+                            (float)m.Y(x0 + dx, y0 + dy),
+                            stroke
+                        );
+                    }
+                }
+                finally
+                {
+                    dashCache.Bind(lineDashes);
+                }
+
                 return;
             }
-
-            // What an arc or a polyline draws on is drawn at once, after the ends of the lines before it.
-            dashCache.FlushEnds();
 
             double[] xy = item is DisplayArc2 arc
                 ? arc.Flatten((_plot != null ? PlotArcTolerance : 0.3) / zoom)
@@ -4655,139 +4614,6 @@ namespace OpenCAD2D.Wpf
             /// <summary>The effect the stroke has bound now; null for none.</summary>
             public SKPathEffect Bound => _bound;
 
-            // The ends of dashed lines left drawn on, waiting to be drawn together as one path: each is four numbers; the colour, the
-            // width, and the cap and join (-1 where the stroke's own stand) of the stroke they were added with, and the canvas. The
-            // stroke's state is passed, not read from it: reading a property of a paint is a call into Skia.
-            private float[] _ends = new float[256];
-            private int _endCount;
-            private SKCanvas _endCanvas;
-            private SKColor _endColor;
-            private float _endWidth;
-            private int _endCapJoin;
-
-            /// <summary>Whether ends of lines wait to be drawn.</summary>
-            public bool HasEnds => _endCount > 0;
-
-            /// <summary>Whether the stroke is as it was when the ends waiting were added.</summary>
-            private bool SameAsEnds(SKCanvas canvas, SKColor color, float width, int capJoin) =>
-                ReferenceEquals(canvas, _endCanvas)
-                && color == _endColor
-                && width == _endWidth
-                && capJoin == _endCapJoin;
-
-            /// <summary>Adds the two ends of a line to be drawn, after those waiting where the stroke is as it was for them; those are drawn first where it is not.</summary>
-            public void AddEnds(
-                SKCanvas canvas,
-                SKColor color,
-                float width,
-                int capJoin,
-                bool head,
-                float x0,
-                float y0,
-                float x1,
-                float y1,
-                bool tail,
-                float x2,
-                float y2,
-                float x3,
-                float y3
-            )
-            {
-                if (_endCount > 0 && !SameAsEnds(canvas, color, width, capJoin))
-                {
-                    FlushEnds();
-                }
-
-                if (_endCount == 0)
-                {
-                    _endCanvas = canvas;
-                    _endColor = color;
-                    _endWidth = width;
-                    _endCapJoin = capJoin;
-                }
-
-                if (_endCount + 8 > _ends.Length)
-                {
-                    Array.Resize(ref _ends, _ends.Length * 2);
-                }
-
-                if (head)
-                {
-                    _ends[_endCount++] = x0;
-                    _ends[_endCount++] = y0;
-                    _ends[_endCount++] = x1;
-                    _ends[_endCount++] = y1;
-                }
-
-                if (tail)
-                {
-                    _ends[_endCount++] = x2;
-                    _ends[_endCount++] = y2;
-                    _ends[_endCount++] = x3;
-                    _ends[_endCount++] = y3;
-                }
-            }
-
-            /// <summary>Draws the ends waiting, before whatever is drawn with another stroke or on another canvas.</summary>
-            public void FlushEndsIfDifferent(SKCanvas canvas, SKColor color, float width, int capJoin)
-            {
-                if (_endCount > 0 && !SameAsEnds(canvas, color, width, capJoin))
-                {
-                    FlushEnds();
-                }
-            }
-
-            /// <summary>Draws the ends waiting as one path, with the stroke they were added with and no dashes, and leaves the stroke as it was.</summary>
-            public void FlushEnds()
-            {
-                if (_endCount == 0)
-                {
-                    return;
-                }
-
-                int count = _endCount;
-                _endCount = 0;
-                SKColor color = _stroke.Color;
-                float width = _stroke.StrokeWidth;
-                SKStrokeCap cap = _stroke.StrokeCap;
-                SKStrokeJoin join = _stroke.StrokeJoin;
-                SKPathEffect bound = _bound;
-                Clear();
-                _stroke.Color = _endColor;
-                _stroke.StrokeWidth = _endWidth;
-
-                if (_endCapJoin >= 0)
-                {
-                    _stroke.StrokeCap = (SKStrokeCap)(_endCapJoin >> 8);
-                    _stroke.StrokeJoin = (SKStrokeJoin)(_endCapJoin & 0xFF);
-                }
-
-                try
-                {
-                    using (var builder = new SKPathBuilder())
-                    {
-                        for (int i = 0; i < count; i += 4)
-                        {
-                            builder.MoveTo(_ends[i], _ends[i + 1]);
-                            builder.LineTo(_ends[i + 2], _ends[i + 3]);
-                        }
-
-                        using (SKPath built = builder.Detach())
-                        {
-                            _endCanvas.DrawPath(built, _stroke);
-                        }
-                    }
-                }
-                finally
-                {
-                    _stroke.Color = color;
-                    _stroke.StrokeWidth = width;
-                    _stroke.StrokeCap = cap;
-                    _stroke.StrokeJoin = join;
-                    Bind(bound);
-                }
-            }
-
             public void Bind(SKPathEffect effect)
             {
                 if (!ReferenceEquals(_bound, effect))
@@ -4808,7 +4634,6 @@ namespace OpenCAD2D.Wpf
 
             public void Dispose()
             {
-                FlushEnds();
                 Clear();
 
                 if (_map != null)
@@ -7520,6 +7345,26 @@ namespace OpenCAD2D.Wpf
             ring.Clear();
         }
 
+        /// <summary>What the patterns of model space are multiplied by in a viewport: 1 / its scale with PSLTSCALE 1, less the factor MSLTSCALE baked into the list.</summary>
+        private static double DashFactorOf(DisplayViewport2 viewport)
+        {
+            double modelMsLtScale = viewport.Model.ModelSpaceLinetypeScale;
+            double baseFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
+            return modelMsLtScale > 0.0 ? (baseFactor / modelMsLtScale) : baseFactor;
+        }
+
+        /// <summary>The words of the complex linetypes of a viewport's model space set for its factor, made once for each factor (null for none).</summary>
+        private DisplayList2 LinetypeTextsOf(CadDocument document, DisplayViewport2 viewport, double factor) =>
+            viewport.Model.LinetypeTextsAt(factor, () =>
+                DisplayBuilder.LinetypeTextsOf(
+                    viewport.Model,
+                    factor,
+                    document,
+                    _plot != null,
+                    _plot != null && _plot.PlotTransparency
+                )
+            );
+
         private void DrawViewport(
             SKCanvas canvas,
             CadDocument document,
@@ -7554,9 +7399,7 @@ namespace OpenCAD2D.Wpf
                 {
                     // PSLTSCALE = 1 scales model-space linetypes inside this viewport to paper units (1 / viewport.Scale);
                     // MSLTSCALE only applies in Model Space, so divide out any factor baked into the shared model list.
-                    double modelMsLtScale = viewport.Model.ModelSpaceLinetypeScale;
-                    double baseFactor = viewport.PaperSpaceLinetypeScale ? (1.0 / viewport.Scale) : 1.0;
-                    _dashZoomFactor = modelMsLtScale > 0.0 ? (baseFactor / modelMsLtScale) : baseFactor;
+                    _dashZoomFactor = DashFactorOf(viewport);
                     // A viewport clipped by an entity shows model space through the entity's outline, arcs kept to a tenth of a pixel.
                     ClipViewport(canvas, viewport, m, zoom, axisAligned, 0f, options.IdOf == null);
 
@@ -7599,15 +7442,7 @@ namespace OpenCAD2D.Wpf
                         // places the viewport's layout gives them, after the shapes.
                         if (!DashesLaidOut)
                         {
-                            DisplayList2 words = viewport.Model.LinetypeTextsAt(_dashZoomFactor, () =>
-                                DisplayBuilder.LinetypeTextsOf(
-                                    viewport.Model,
-                                    _dashZoomFactor,
-                                    document,
-                                    _plot != null,
-                                    _plot != null && _plot.PlotTransparency
-                                )
-                            );
+                            DisplayList2 words = LinetypeTextsOf(document, viewport, _dashZoomFactor);
 
                             if (words != null)
                             {

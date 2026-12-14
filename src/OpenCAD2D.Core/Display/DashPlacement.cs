@@ -42,13 +42,13 @@ namespace OpenCAD2D
     internal sealed class DashSpan
     {
         /// <summary>An item that is a stretch of its own, open: a line, an arc, an open curve, a segment of a polyline with PLINEGEN off.</summary>
-        public static readonly DashSpan Open = new DashSpan(false, double.NaN, 0.0, 0.0);
+        public static readonly DashSpan Open = new DashSpan(false, double.NaN, 0.0, 0.0, true);
 
         /// <summary>An item that is a closed curve of its own whose pattern starts at its start: a circle, a closed ellipse.</summary>
-        public static readonly DashSpan Curve = new DashSpan(true, double.NaN, 0.0, 0.0);
+        public static readonly DashSpan Curve = new DashSpan(true, double.NaN, 0.0, 0.0, true);
 
         /// <summary>An item that is a closed polyline of its own, its pattern starting at its second vertex.</summary>
-        public static readonly DashSpan Polygon = new DashSpan(true, double.NaN, 0.0, double.NaN);
+        public static readonly DashSpan Polygon = new DashSpan(true, double.NaN, 0.0, double.NaN, true);
 
         /// <summary>Makes the span of an item that is part of a stretch, or of a closed polyline whose second vertex is not the one of its chain.</summary>
         /// <param name="closed">Whether the stretch is a closed curve.</param>
@@ -56,12 +56,23 @@ namespace OpenCAD2D
         /// <param name="along">How far along the stretch the item starts, in drawing units.</param>
         /// <param name="origin">How far along the stretch a closed curve's pattern starts, in drawing units.</param>
         public DashSpan(bool closed, double total, double along, double origin)
+            : this(closed, total, along, origin, false) { }
+
+        private DashSpan(bool closed, double total, double along, double origin, bool shared)
         {
             Closed = closed;
             Total = total;
             Along = along;
             Origin = origin;
+            IsShared = shared;
         }
+
+        /// <summary>
+        /// Gets whether the span is one of the three that every item of its kind has (<see cref="Open"/>, <see cref="Curve"/> and
+        /// <see cref="Polygon"/>): the styles of those are shared by all the items of a layout, where the style of any other span
+        /// is the item's own and is not kept to share.
+        /// </summary>
+        public bool IsShared { get; }
 
         /// <summary>Gets whether the stretch is a closed curve, its pattern squeezed to go round a whole number of times.</summary>
         public bool Closed { get; }
