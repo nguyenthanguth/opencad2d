@@ -91,16 +91,16 @@ namespace OpenCAD2D.Remote.UnitTest
                     new[]
                     {
                         "commandWillStart",
-                        "beginWblock",
                         "beginDeepClone",
+                        "beginWblock",
                         "deepCloneEnded",
                         "wblockEnded",
                         "commandEnded",
                     },
                     read.Events.Select(e => e.Kind).ToArray()
                 );
-                Assert.Equal("objects", read.Events[1].Text);
-                Assert.Equal(file, read.Events[1].File);
+                Assert.Equal("objects", read.Events[2].Text);
+                Assert.Equal(file, read.Events[2].File);
                 Assert.Equal(file, read.Events[4].File);
             }
         }

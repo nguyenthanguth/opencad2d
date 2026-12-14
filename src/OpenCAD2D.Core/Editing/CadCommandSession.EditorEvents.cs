@@ -12,9 +12,10 @@ namespace OpenCAD2D
     /// <remarks>
     /// <para>
     /// There is one pair for each kind of prompt the session asks (<see cref="CadPromptKind"/>): point, distance, angle, selection,
-    /// entity, keyword, string and integer, with the names of AutoCAD's events of the same kinds. AutoCAD has more
-    /// (<c>PromptingForCorner</c>, <c>PromptingForDouble</c>, <c>PromptingForNestedEntity</c>): a corner, a real number and a nested pick are
-    /// asked here as one of the eight. <c>PointMonitor</c>, <c>SelectionAdded</c>, <c>SelectionRemoved</c> and the rest of the Editor's events
+    /// entity, keyword, string and integer, with the names of AutoCAD's events of the same kinds, and a ninth for the real number a routine
+    /// asks with <c>getreal</c> (<c>getint</c> gives the integer pair, as AutoCAD's does). AutoCAD has more
+    /// (<c>PromptingForCorner</c>, <c>PromptingForNestedEntity</c>): a corner and a nested pick are asked here as a point and an entity.
+    /// <c>grread</c> and the wait of a tool at work ask no one and raise none. <c>PointMonitor</c>, <c>SelectionAdded</c>, <c>SelectionRemoved</c> and the rest of the Editor's events
     /// belong to the window and are not raised.
     /// </para>
     /// <para>
@@ -65,6 +66,12 @@ namespace OpenCAD2D
         /// <summary>Raised when a command is about to ask for a whole number (<see cref="CadPromptKind.Integer"/>), as AutoCAD 2021's <c>Editor.PromptingForInteger</c>.</summary>
         public event EventHandler<CadPromptingEventArgs> PromptingForInteger;
 
+        /// <summary>Raised when a routine of AutoLISP is about to ask for a real number with <c>getreal</c>, as AutoCAD 2021's <c>Editor.PromptingForDouble</c>.</summary>
+        public event EventHandler<CadPromptingEventArgs> PromptingForDouble;
+
+        /// <summary>Raised when a <c>getreal</c> has been answered, as AutoCAD 2021's <c>Editor.PromptedForDouble</c>.</summary>
+        public event EventHandler<CadPromptedEventArgs> PromptedForDouble;
+
         /// <summary>Raised when a point prompt has been answered, before the command reads the answer, as AutoCAD 2021's <c>Editor.PromptedForPoint</c>.</summary>
         public event EventHandler<CadPromptedEventArgs> PromptedForPoint;
 
@@ -95,12 +102,20 @@ namespace OpenCAD2D
         /// <summary>Raised when a command or a line of AutoLISP starts at <c>Command:</c>, as AutoCAD 2021's <c>Editor.LeavingQuiescentState</c>.</summary>
         public event EventHandler LeavingQuiescentState;
 
+        // The kind of event a prompt is told as: its kind, except that a routine's getint and getreal give Integer and Double, and that
+        // grread and the wait of a tool at work (which ask nothing of a user) give none.
+        private static CadPromptKind? EventKindOf(CadPrompt prompt) =>
+            prompt.IsWaiting || prompt.ReadsInput ? (CadPromptKind?)null
+            : prompt.AsksNumber.HasValue ? (prompt.AsksNumber.Value ? CadPromptKind.Integer : (CadPromptKind)(-1))
+            : prompt.Kind;
+
         /// <summary>Raises the <c>PromptingFor...</c> event of the kind of a prompt just set.</summary>
         private void RaisePrompting(CadPrompt prompt)
         {
+            CadPromptKind? kind = EventKindOf(prompt);
             EventHandler<CadPromptingEventArgs> handlers;
 
-            switch (prompt.Kind)
+            switch (kind)
             {
                 case CadPromptKind.Point:
                     handlers = PromptingForPoint;
@@ -123,9 +138,14 @@ namespace OpenCAD2D
                 case CadPromptKind.String:
                     handlers = PromptingForString;
                     break;
-                default:
+                case CadPromptKind.Integer:
                     handlers = PromptingForInteger;
                     break;
+                case (CadPromptKind)(-1):
+                    handlers = PromptingForDouble;
+                    break;
+                default:
+                    return;
             }
 
             if (handlers != null)
@@ -137,9 +157,10 @@ namespace OpenCAD2D
         /// <summary>Raises the <c>PromptedFor...</c> event of the kind of a prompt just answered.</summary>
         private void RaisePrompted(CadPrompt prompt, CadInput input)
         {
+            CadPromptKind? kind = EventKindOf(prompt);
             EventHandler<CadPromptedEventArgs> handlers;
 
-            switch (prompt.Kind)
+            switch (kind)
             {
                 case CadPromptKind.Point:
                     handlers = PromptedForPoint;
@@ -162,9 +183,14 @@ namespace OpenCAD2D
                 case CadPromptKind.String:
                     handlers = PromptedForString;
                     break;
-                default:
+                case CadPromptKind.Integer:
                     handlers = PromptedForInteger;
                     break;
+                case (CadPromptKind)(-1):
+                    handlers = PromptedForDouble;
+                    break;
+                default:
+                    return;
             }
 
             if (handlers != null)

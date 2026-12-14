@@ -193,8 +193,9 @@ namespace OpenCAD2D
             GeoPoint3 corner = basePoint.HasValue
                 ? new GeoPoint3(basePoint.Value.X, basePoint.Value.Y, 0.0)
                 : GeoPoint3.Origin;
-            c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
+            c.Session.RaiseWblockNotice();
             c.Session.RaiseDeepCloneBegins(copied);
+            c.Session.RaiseWblockBegins(CadWriteBlockSource.Objects, null, null, copied, corner);
 
             try
             {
@@ -457,6 +458,7 @@ namespace OpenCAD2D
             // A paste brings the Clipboard's drawing in as an insert, which deep clones its objects.
             c.Session.RaiseInsertBegins(null, null);
             c.Session.RaiseDeepCloneBegins(null);
+            c.Session.RaiseInsertOther();
 
             if (mode == PasteMode.Block)
             {

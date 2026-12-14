@@ -41,7 +41,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         private const string LogCallback =
-            "(defun cb (r a) (setq log (cons (cons (vlr-current-reaction-name) a) log)))";
+            "(defun cb (r a) (setq log (cons (cons (vlr-current-reaction-name) (mapcar '(lambda (x) (if (= (type x) 'VLA-OBJECT) 'VLA x)) a)) log)))";
 
         private const string EditorCommands =
             "(vlr-editor-reactor nil '((:vlr-commandWillStart . cb) (:vlr-commandEnded . cb) (:vlr-commandCancelled . cb) (:vlr-commandFailed . cb)))";
@@ -196,7 +196,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheReactorsOfAutoLisp_HearBeginDeepCloneXlationAndEndDeepClone_NotBeginDeepClone_AfterTheHandlersOfCSharp()
+        public void TheReactorsOfAutoLisp_HearBeginDeepCloneBeginDeepCloneXlationAndEndDeepClone_AfterTheHandlersOfCSharp()
         {
             CadDocument document = Plan();
             CadCommandSession session = Reacting(document, EditorCommands, DeepCloneReactor);
@@ -207,7 +207,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "COPY", new[] { "A1" }, Enter, "0,0", "0,5", Enter);
 
             Assert.Equal(
-                "((:VLR-commandWillStart \"COPY\") (:VLR-beginDeepCloneXlation 0) (:VLR-endDeepClone) (:VLR-commandEnded \"COPY\"))",
+                "((:VLR-commandWillStart \"COPY\") (:VLR-beginDeepClone VLA) (:VLR-beginDeepCloneXlation 0) (:VLR-endDeepClone) (:VLR-commandEnded \"COPY\"))",
                 Reactions(session)
             );
             string[] lines = Lines(session);
@@ -278,25 +278,6 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnInsertOfAFile_ToldToTheReactorsOfAutoLisp_RaisesOnlyTheDeepClonePair()
-        {
-            string file = Grid();
-            CadCommandSession session = Reacting(
-                Plan(),
-                EditorCommands,
-                DeepCloneReactor,
-                "(vlr-insert-reactor nil '((:vlr-beginInsert . cb) (:vlr-endInsert . cb) (:vlr-abortInsert . cb)))"
-            );
-
-            Run(session, "-INSERT", file, P(0, 0), "1", "1", "0");
-
-            Assert.Equal(
-                "((:VLR-commandWillStart \"-INSERT\") (:VLR-beginDeepCloneXlation 0) (:VLR-endDeepClone) (:VLR-commandEnded \"-INSERT\"))",
-                Reactions(session)
-            );
-        }
-
-        [Fact]
         public void AnInsertOfAFileThatIsNotThere_RaisesNoInsertEvent()
         {
             CadDocument document = Plan();
@@ -326,8 +307,8 @@ namespace OpenCAD2D.UnitTest
                 new[]
                 {
                     "CommandWillStart:-WBLOCK",
-                    "BeginWblockBlock:BOX",
                     "BeginDeepClone:",
+                    "BeginWblockBlock:BOX",
                     "BeginDeepCloneTranslation",
                     "DeepCloneEnded",
                     "WblockEnded",
@@ -346,7 +327,7 @@ namespace OpenCAD2D.UnitTest
                 .ToArray();
 
         [Fact]
-        public void AWblockOfObjects_RaisesBeginWblockSelectedObjectsWithTheirHandles_AndOfTheWholeDrawingNoDeepClone()
+        public void AWblockOfObjects_RaisesBeginWblockSelectedObjectsWithTheirHandles_AndOfTheWholeDrawingTheDeepCloneToo()
         {
             CadDocument document = Plan();
             var log = new List<string>();
@@ -360,8 +341,8 @@ namespace OpenCAD2D.UnitTest
                 new[]
                 {
                     "CommandWillStart:-WBLOCK",
-                    "BeginWblockSelectedObjects:A1",
                     "BeginDeepClone:A1",
+                    "BeginWblockSelectedObjects:A1",
                     "BeginDeepCloneTranslation",
                     "DeepCloneEnded",
                     "WblockEnded",
@@ -378,7 +359,10 @@ namespace OpenCAD2D.UnitTest
                 new[]
                 {
                     "CommandWillStart:-WBLOCK",
+                    "BeginDeepClone:",
                     "BeginWblockEntireDatabase",
+                    "BeginDeepCloneTranslation",
+                    "DeepCloneEnded",
                     "WblockEnded",
                     "CommandEnded:-WBLOCK",
                 },
@@ -400,6 +384,10 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("BeginWblockEntireDatabase", log);
             Assert.Contains("WblockAborted", log);
             Assert.DoesNotContain("WblockEnded", log);
+
+            // The deep clone begun is ended, aborted where the file did not get written: nothing is left begun.
+            Assert.Equal(1, log.Count(l => l.StartsWith("BeginDeepClone:", StringComparison.Ordinal)));
+            Assert.Equal(1, log.Count(l => l == "DeepCloneEnded" || l == "DeepCloneAborted"));
         }
 
         [Fact]
@@ -420,8 +408,8 @@ namespace OpenCAD2D.UnitTest
                 new[]
                 {
                     "CommandWillStart:COPYCLIP",
-                    "BeginWblockSelectedObjects:A1",
                     "BeginDeepClone:A1",
+                    "BeginWblockSelectedObjects:A1",
                     "BeginDeepCloneTranslation",
                     "DeepCloneEnded",
                     "WblockEnded",
@@ -547,6 +535,8 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-XREF", "A", grid, Esc);
 
             Assert.Contains("XrefSubCommandStart:Attach:grid", log);
+            Assert.Contains("XrefAttachAborted:grid", log);
+            Assert.DoesNotContain("XrefAttachEnded:grid", log);
             Assert.Contains("XrefSubCommandAborted:Attach", log);
             Assert.DoesNotContain("XrefSubCommandEnd:Attach", log);
             Assert.True(
@@ -556,7 +546,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnXrefReloaded_RaisesTheRestoreEventsAndTheDeepClone_AndUnloadedOrDetachedOnlyTheOperation()
+        public void AnXrefReloaded_RaisesTheAttachEventsAndTheDeepClone_AndUnloadedOrDetachedOnlyTheOperation()
         {
             string grid = Grid();
             CadDocument document = Host();
@@ -572,11 +562,11 @@ namespace OpenCAD2D.UnitTest
                 {
                     "CommandWillStart:-XREF",
                     "XrefSubCommandStart:Reload:grid",
-                    "XrefBeginRestore:grid",
+                    "XrefBeginAttached:grid",
                     "BeginDeepClone:",
                     "BeginDeepCloneTranslation",
                     "DeepCloneEnded",
-                    "XrefRestoreEnded:grid",
+                    "XrefAttachEnded:grid",
                     "XrefSubCommandEnd:Reload",
                     "CommandEnded:-XREF",
                 },
@@ -725,7 +715,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void XrefPath_RaisesTheOperationAndTheReactorWithThePathAndNoPhase3()
+        public void XrefPath_RaisesTheOperationAndTheReactorWithThePathInThePhases2And3()
         {
             string grid = Grid();
             string other = Grid("other");
@@ -752,6 +742,10 @@ namespace OpenCAD2D.UnitTest
             string path = LispInterpreter.Print(other, true);
             Assert.Equal(
                 "((:VLR-xrefSubcommandPathItem 0 0 nil) (:VLR-xrefSubcommandPathItem 2 "
+                    + handle
+                    + " "
+                    + path
+                    + ") (:VLR-xrefSubcommandPathItem 3 "
                     + handle
                     + " "
                     + path

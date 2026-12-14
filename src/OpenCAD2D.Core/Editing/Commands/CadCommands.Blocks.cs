@@ -1572,6 +1572,7 @@ namespace OpenCAD2D
             CadSpace space = c.Space;
             c.Session.RaiseInsertBegins(whole, file);
             c.Session.RaiseDeepCloneBegins(null);
+            c.Session.RaiseInsertOther();
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -2984,85 +2985,107 @@ namespace OpenCAD2D
             string blockName = request.Source == CadWriteBlockSource.Block ? request.BlockName : null;
             IReadOnlyList<string> wblockHandles =
                 request.Source == CadWriteBlockSource.Objects ? request.Objects : null;
+
+            // AutoCAD 2021 raises, in this order, wblockNotice, beginDeepClone, then the begin of the block, objects or whole drawing; the
+            // deep clone ends with the copies and the wblock with the file, whatever the way out, so that nothing is left begun.
+            List<string> wblockSources = c.Session.HearsDeepClone ? entities?.Select(e => e.Handle).ToList() : null;
+            bool fileWritten = false;
+            bool cloned = false;
+            c.Session.RaiseWblockNotice();
+            c.Session.RaiseDeepCloneBegins(wblockSources);
             c.Session.RaiseWblockBegins(request.Source, path, blockName, wblockHandles, basePoint);
 
             try
             {
-                int writtenCount;
-
-                if (request.Source == CadWriteBlockSource.EntireDrawing)
+                try
                 {
-                    target = DxfDatabase.Parse(c.Database.ToText());
-                    PurgeAllUnusedSymbols(target);
-                    Keep(() => target.Insunits = units, target.Insunits != units);
-                    writtenCount = target.ModelSpace.Count;
-                }
-                else
-                {
-                    target.Insunits = units;
+                    int writtenCount;
 
-                    if (entities.Count > 0)
+                    if (request.Source == CadWriteBlockSource.EntireDrawing)
                     {
-                        IReadOnlyList<DxfEntity> copies = CloneForWblock(c, entities, target.ModelSpace);
+                        target = DxfDatabase.Parse(c.Database.ToText());
+                        PurgeAllUnusedSymbols(target);
+                        Keep(() => target.Insunits = units, target.Insunits != units);
+                        writtenCount = target.ModelSpace.Count;
+                    }
+                    else
+                    {
+                        target.Insunits = units;
 
-                        if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
+                        if (entities.Count > 0)
                         {
-                            // In the axes of the UCS, as a block made of them is, the base point at the origin.
-                            GeoTransform3 move =
-                                placing != null
-                                    ? placing.Inverse(c.Session.Tolerance)
-                                    : GeoTransform3.Translation(shift);
+                            IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(
+                                entities,
+                                target.ModelSpace
+                            );
 
-                            foreach (DxfEntity copy in copies)
+                            if (placing != null || shift.X != 0.0 || shift.Y != 0.0 || shift.Z != 0.0)
                             {
-                                TurnCopy(copy, move);
+                                // In the axes of the UCS, as a block made of them is, the base point at the origin.
+                                GeoTransform3 move =
+                                    placing != null
+                                        ? placing.Inverse(c.Session.Tolerance)
+                                        : GeoTransform3.Translation(shift);
+
+                                foreach (DxfEntity copy in copies)
+                                {
+                                    TurnCopy(copy, move);
+                                }
                             }
                         }
+
+                        writtenCount = entities.Count;
                     }
 
-                    writtenCount = entities.Count;
+                    c.Session.RaiseDeepCloneEnds(wblockSources, null, true);
+                    cloned = true;
+                    c.Document.ThrowIfDryRun();
+
+                    if (!TryResolveWriteBlockPath(c, path, out string full))
+                    {
+                        c.Write("\"" + path + "\": Invalid file name.");
+                        return;
+                    }
+
+                    string folder = Path.GetDirectoryName(full);
+
+                    if (!string.IsNullOrEmpty(folder))
+                    {
+                        Directory.CreateDirectory(folder);
+                    }
+
+                    leftOut = CadDrawingFile.Save(target, full);
+                    GeometryHelperLog.Info(
+                        "CadCommands: WBLOCK wrote "
+                            + writtenCount.ToString(CultureInfo.InvariantCulture)
+                            + " objects to "
+                            + full
+                            + "."
+                    );
+                    fileWritten = true;
                 }
-
-                c.Document.ThrowIfDryRun();
-
-                if (!TryResolveWriteBlockPath(c, path, out string full))
+                catch (Exception exception)
+                    when (exception is IOException
+                        || exception is UnauthorizedAccessException
+                        || exception is ArgumentException
+                        || exception is NotSupportedException
+                        || exception is InvalidOperationException
+                    )
                 {
-                    c.Write("\"" + path + "\": Invalid file name.");
-                    c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, false);
+                    GeometryHelperLog.Warn("CadCommands: WBLOCK did not write " + path + ".", exception);
+                    c.Write("Cannot write " + path + ": " + exception.Message);
                     return;
                 }
-
-                string folder = Path.GetDirectoryName(full);
-
-                if (!string.IsNullOrEmpty(folder))
+            }
+            finally
+            {
+                if (!cloned)
                 {
-                    Directory.CreateDirectory(folder);
+                    c.Session.RaiseDeepCloneEnds(wblockSources, null, false);
                 }
 
-                leftOut = CadDrawingFile.Save(target, full);
-                GeometryHelperLog.Info(
-                    "CadCommands: WBLOCK wrote "
-                        + writtenCount.ToString(CultureInfo.InvariantCulture)
-                        + " objects to "
-                        + full
-                        + "."
-                );
+                c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, fileWritten);
             }
-            catch (Exception exception)
-                when (exception is IOException
-                    || exception is UnauthorizedAccessException
-                    || exception is ArgumentException
-                    || exception is NotSupportedException
-                    || exception is InvalidOperationException
-                )
-            {
-                GeometryHelperLog.Warn("CadCommands: WBLOCK did not write " + path + ".", exception);
-                c.Write("Cannot write " + path + ": " + exception.Message);
-                c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, false);
-                return;
-            }
-
-            c.Session.RaiseWblockEnds(request.Source, path, blockName, wblockHandles, basePoint, true);
 
             if (leftOut.Length > 0)
             {
@@ -3106,39 +3129,6 @@ namespace OpenCAD2D
             if (EraseAll(c, written))
             {
                 CommitErased(c, snapshot);
-            }
-        }
-
-        /// <summary>Copies objects of the drawing into another drawing's block as -WBLOCK and COPYCLIP do, raising the deep clone events around it.</summary>
-        private static IReadOnlyList<DxfEntity> CloneForWblock(
-            CadCommandContext c,
-            List<DxfEntity> entities,
-            DxfBlockTableRecord into
-        )
-        {
-            bool told = c.Session.HearsDeepClone;
-            List<string> sources = null;
-
-            if (told)
-            {
-                sources = entities.Select(e => e.Handle).ToList();
-                c.Session.RaiseDeepCloneBegins(sources);
-            }
-
-            bool cloned = false;
-
-            try
-            {
-                IReadOnlyList<DxfEntity> copies = c.Database.WblockCloneObjects(entities, into);
-                cloned = true;
-                return copies;
-            }
-            finally
-            {
-                if (told)
-                {
-                    c.Session.RaiseDeepCloneEnds(sources, null, cloned);
-                }
             }
         }
 

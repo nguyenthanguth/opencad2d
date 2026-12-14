@@ -439,7 +439,7 @@ namespace OpenCAD2D
 
                 if (at >= 0)
                 {
-                    _c.Session.RaiseXrefItemStarts(_operation, _names[at], _paths[at], _handles[at]);
+                    _c.Session.RaiseXrefItemStarts(_operation, _paths[at], _handles[at]);
                 }
             }
 
@@ -450,8 +450,15 @@ namespace OpenCAD2D
 
                 if (at >= 0)
                 {
-                    _c.Session.RaiseXrefItemEnds(_operation, _names[at], _paths[at], _handles[at], succeeded);
+                    _c.Session.RaiseXrefItemEnds(_operation, _paths[at], _handles[at], succeeded);
                 }
+            }
+
+            /// <summary>Gets the path and the block record's handle of the reference of a name, as they were when the operation began.</summary>
+            public (string Path, string Handle) Of(string name)
+            {
+                int at = _names.FindIndex(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+                return at < 0 ? (string.Empty, null) : (_paths[at], _handles[at]);
             }
 
             /// <summary>Raises the start of the operation and of every reference's turn.</summary>
@@ -757,8 +764,17 @@ namespace OpenCAD2D
 
             var bound = plan.ConvertAll(p => p.Key);
             var told = new XrefTold(c, CadXrefOperation.Bind, bound);
-            told.BeginAll();
+
+            // AutoCAD 2021 (probe ev5): 0, beginDeepClone, 2 and 3 for each reference, the deep clone's end, then 4.
+            told.Begin();
             c.Session.RaiseDeepCloneBegins(null);
+
+            foreach (string name in bound)
+            {
+                told.ItemBegin(name);
+                told.ItemEnd(name, true);
+            }
+
             CadEditResult result = c.Apply(
                 new[]
                 {
@@ -779,7 +795,7 @@ namespace OpenCAD2D
                 }
             );
             c.Session.RaiseDeepCloneEnds(null, null, result.Succeeded);
-            told.FinishAll(result.Succeeded);
+            told.Finish(result.Succeeded);
 
             if (result.Succeeded)
             {
@@ -1055,10 +1071,44 @@ namespace OpenCAD2D
                 bool restored = xrefs.IsUnloaded(target.Name) || notLoaded.Contains(target.Name);
                 string found = target.Located ?? xrefs.Locate(target.SavedPath);
                 told.ItemBegin(target.Name);
-                c.Session.RaiseDeepCloneBegins(null);
-                bool read = ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
-                c.Session.RaiseDeepCloneEnds(null, null, read);
-                told.ItemEnd(target.Name, read);
+
+                // A file that is not there starts no attach (AutoCAD 2021, probe ev5: 0, 2, 6, 4); one that is raises beginAttach and
+                // the deep clone, and then otherAttach, the third phase and endAttach, whatever way ReloadXref leaves.
+                bool begun = found != null;
+                bool read = false;
+
+                if (begun)
+                {
+                    c.Session.RaiseXrefAttachBegins(target.Name, found, told.Of(target.Name).Path);
+                    c.Session.RaiseDeepCloneBegins(null);
+                }
+
+                try
+                {
+                    read = ReloadXref(c, target.Name, target.SavedPath, found, restored, previouslyLoaded);
+                }
+                finally
+                {
+                    if (begun)
+                    {
+                        c.Session.RaiseDeepCloneEnds(null, null, read);
+                    }
+
+                    if (read)
+                    {
+                        (string path, string handle) = told.Of(target.Name);
+                        c.Session.RaiseXrefLoaded(CadXrefOperation.Reload, path, handle);
+                    }
+                    else
+                    {
+                        told.ItemEnd(target.Name, false);
+                    }
+
+                    if (begun)
+                    {
+                        c.Session.RaiseXrefAttachEnds(target.Name, found, read);
+                    }
+                }
 
                 if (read)
                 {
@@ -1519,14 +1569,24 @@ namespace OpenCAD2D
             }
             finally
             {
+                // An attach that began (the file read, the reference made) and was not placed (Esc at the insertion point, a refusal) is aborted.
+                if (placed.Begun && !placed.Value)
+                {
+                    c.Session.RaiseXrefAttachEnds(placed.Name, request.FileName, false);
+                }
+
                 c.Session.RaiseXrefOperationEnds(operation, names, paths, placed.Value);
             }
         }
 
-        /// <summary>Whether the external reference of a <see cref="PlaceXref"/> was attached.</summary>
+        /// <summary>What happened to the external reference of a <see cref="PlaceXref"/>: whether its attach began and whether its INSERT was placed.</summary>
         private sealed class XrefAttached
         {
+            public bool Begun { get; set; }
+
             public bool Value { get; set; }
+
+            public string Name { get; set; }
         }
 
         private static IEnumerable<CadPrompt> PlaceXrefCore(
@@ -1628,6 +1688,17 @@ namespace OpenCAD2D
                 c.Write("\"" + name + "\" loaded: " + request.FileName);
             }
 
+            // As AutoCAD 2021 raises them (probe ev5), before the insertion point and the scales are asked: the second phase, beginAttach, the
+            // deep clone, then the third phase, otherAttach and endAttach. XrefAttachEnded waits for the INSERT.
+            CadXrefOperation operation = request.IsOverlay ? CadXrefOperation.Overlay : CadXrefOperation.Attach;
+            placed.Begun = true;
+            placed.Name = name;
+            c.Session.RaiseXrefItemStarts(operation, request.FileName, null);
+            c.Session.RaiseXrefAttachBegins(name, request.FileName, request.SavedPath);
+            c.Session.RaiseDeepCloneBegins(null);
+            c.Session.RaiseDeepCloneEnds(null, null, true);
+            c.Session.RaiseXrefLoaded(operation, request.FileName, null);
+
             var placing = new XrefPlacing
             {
                 Point = request.Point,
@@ -1702,9 +1773,6 @@ namespace OpenCAD2D
                 );
             }
 
-            CadXrefOperation operation = overlay ? CadXrefOperation.Overlay : CadXrefOperation.Attach;
-            c.Session.RaiseXrefItemStarts(operation, name, request.FileName, null);
-            c.Session.RaiseDeepCloneBegins(null);
             CadEditResult edit = c.Apply(records, s =>
             {
                 DxfBlockTableRecord block =
@@ -1728,9 +1796,12 @@ namespace OpenCAD2D
                 insert.Rotation = angle;
             });
 
-            c.Session.RaiseDeepCloneEnds(null, null, edit.Succeeded);
-            c.Session.RaiseXrefItemEnds(operation, name, request.FileName, null, edit.Succeeded);
             placed.Value = edit.Succeeded;
+
+            if (edit.Succeeded)
+            {
+                c.Session.RaiseXrefAttachEnds(name, request.FileName, true);
+            }
 
             if (edit.Succeeded && wasUnloaded)
             {

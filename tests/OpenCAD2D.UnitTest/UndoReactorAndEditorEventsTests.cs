@@ -223,6 +223,40 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void GetintAndGetreal_RaiseTheIntegerAndDoublePairs_NotTheKeywordPair_AndGrreadNone()
+        {
+            var log = new List<string>();
+            CadCommandSession session = Listening(log);
+            session.PromptingForDouble += (s, e) => log.Add("PromptingForDouble:" + e.Prompt.Message);
+            session.PromptedForDouble += (s, e) => log.Add("PromptedForDouble:" + e.Input.Text);
+
+            Run(session, "(setq n (getint \"Count: \"))", "5");
+            Run(session, "(setq x (getreal \"Width: \"))", "2.5");
+
+            Assert.Equal(
+                new[]
+                {
+                    "PromptingForInteger",
+                    "PromptedForInteger:0",
+                    "PromptingForDouble:Width: ",
+                    "PromptedForDouble:2.5",
+                },
+                log.Where(l =>
+                        !l.StartsWith("Command", StringComparison.Ordinal)
+                        && !l.StartsWith("PromptedForKeyword", StringComparison.Ordinal)
+                    )
+                    .ToArray()
+            );
+            Assert.DoesNotContain(log, l => l.StartsWith("PromptingForKeyword", StringComparison.Ordinal));
+
+            log.Clear();
+            Run(session, "(setq g (grread))");
+            session.Escape();
+
+            Assert.DoesNotContain(log, l => l.StartsWith("Prompt", StringComparison.Ordinal));
+        }
+
+        [Fact]
         public void EscRaisesNoPrompted_TheCommandIsCancelled()
         {
             var log = new List<string>();

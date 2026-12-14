@@ -44,23 +44,28 @@ namespace OpenCAD2D
     /// <para>
     /// An insert is the bringing in of a drawing's file as a block (-INSERT of a file, the INSERT dialog) or of the objects of the
     /// Clipboard (PASTECLIP, PASTEBLOCK, PASTEORIG): <see cref="BeginInsert"/>, the deep clone events, then <see cref="InsertEnded"/>
-    /// or <see cref="InsertAborted"/>. A wblock is the writing of a drawing of its own (-WBLOCK, WBLOCK, COPYCLIP, CUTCLIP, COPYBASE):
-    /// one of <see cref="BeginWblockBlock"/>, <see cref="BeginWblockSelectedObjects"/> or <see cref="BeginWblockEntireDatabase"/>, the
-    /// deep clone events (not for the whole drawing, which is copied as it stands), then <see cref="WblockEnded"/> or
-    /// <see cref="WblockAborted"/>. A block already in the drawing inserted (-INSERT of its name) raises none of these, as AutoCAD's
-    /// console raises none for it, and neither does an insert or a wblock that is refused before it starts (a file that is not found, a name that
+    /// or <see cref="InsertAborted"/>. A wblock is the writing of a drawing of its own (-WBLOCK, WBLOCK, COPYCLIP, CUTCLIP, COPYBASE): the
+    /// deep clone events (also for the whole drawing, which AutoCAD 2021 deep clones as well) with one of <see cref="BeginWblockBlock"/>,
+    /// <see cref="BeginWblockSelectedObjects"/> or <see cref="BeginWblockEntireDatabase"/> just after <see cref="BeginDeepClone"/> (AutoCAD's
+    /// order: <c>wblockNotice</c>, <c>beginDeepClone</c>, <c>beginWblock...</c>), then <see cref="WblockEnded"/> or
+    /// <see cref="WblockAborted"/>. A block already in the drawing inserted (-INSERT of its name) raises none of these, as AutoCAD
+    /// raises none for it, and neither does an insert or a wblock that is refused before it starts (a file that is not found, a name that
     /// is refused, no object selected).
     /// </para>
     /// <para>
     /// Where each external reference operation raises what, with the start and end of the operation as a whole around it:
-    /// <c>XATTACH</c>, <c>-XREF Attach</c> and <c>Overlay</c> raise <see cref="XrefSubCommandStart"/>, <see cref="XrefBeginAttached"/>,
-    /// the deep clone events, <see cref="XrefAttachEnded"/> and <see cref="XrefSubCommandEnd"/>; <c>-XREF Reload</c> raises
-    /// <see cref="XrefSubCommandStart"/>, then for each reference <see cref="XrefBeginRestore"/>, the deep clone events and
-    /// <see cref="XrefRestoreEnded"/>, and <see cref="XrefSubCommandEnd"/>; <c>Unload</c>, <c>Detach</c> and <c>Path</c> raise only the
-    /// sub-command events, and <c>Bind</c> those with the deep clone events inside them (XBIND of blocks raises the deep clone events alone).
+    /// <c>XATTACH</c>, <c>-XREF Attach</c> and <c>Overlay</c> raise <see cref="XrefSubCommandStart"/>, then, once the file is chosen and
+    /// before the insertion point and the scales are asked, <see cref="XrefBeginAttached"/> and the deep clone events, and, once the INSERT
+    /// is in the drawing, <see cref="XrefAttachEnded"/>, and <see cref="XrefSubCommandEnd"/>; <c>-XREF Reload</c> raises
+    /// <see cref="XrefSubCommandStart"/>, then for each reference whose file is found <see cref="XrefBeginAttached"/>, the deep clone events
+    /// and <see cref="XrefAttachEnded"/> (AutoCAD 2021 reloads with the attach events, as its window showed: <c>beginAttach</c>, not
+    /// <c>beginRestore</c>), and <see cref="XrefSubCommandEnd"/>; <c>Unload</c>, <c>Detach</c> and <c>Path</c> raise only the sub-command events,
+    /// <c>Bind</c> those with the deep clone events inside them, and XBIND the same for the layers, blocks and other symbols it binds.
     /// An attach that stops where it fails, is refused or is cancelled raises <see cref="XrefAttachAborted"/> (once the attach itself has
-    /// started) and <see cref="XrefSubCommandAborted"/> in place of the Ended events. The references read again when a drawing is opened,
-    /// and the palette's own refresh, raise none.
+    /// begun, so that Esc at the insertion point raises it) and <see cref="XrefSubCommandAborted"/> in place of the Ended events.
+    /// <see cref="XrefBeginRestore"/>, <see cref="XrefRestoreEnded"/> and <see cref="XrefRestoreAborted"/> are for the references read when a
+    /// drawing is opened or restored, which the app does not raise yet; the references read again when a drawing is opened, and the
+    /// palette's own refresh, raise none.
     /// </para>
     /// <para>
     /// The handlers of every event here are called on the drawing's thread, in the order they were added, between the steps of the
@@ -70,7 +75,7 @@ namespace OpenCAD2D
     /// line as <c>; error in event handler: message</c>, and the next is called. They are inside the command's
     /// <see cref="CadCommandSession.CommandWillStart"/> and <see cref="CadCommandSession.CommandEnded"/>. An event nobody listens to
     /// costs the command one null check. The reactors of AutoLISP (<c>vlr-deepclone-reactor</c> and <c>vlr-xref-reactor</c>) hear the
-    /// same moments, after the handlers of C#.
+    /// same moments, after the handlers of C#, and so do those of <c>vlr-insert-reactor</c>, <c>vlr-wblock-reactor</c> and the xref ones.
     /// </para>
     /// </remarks>
     public sealed partial class CadDocument
@@ -111,22 +116,22 @@ namespace OpenCAD2D
         /// <summary>Raised in place of <see cref="WblockEnded"/> where nothing was written: the file name is invalid or the file could not be written. As AutoCAD 2021's <c>Database.WblockAborted</c>.</summary>
         public event EventHandler<CadWblockEventArgs> WblockAborted;
 
-        /// <summary>Raised when an external reference is about to be attached or overlaid, with its name and file, as AutoCAD 2021's <c>Database.XrefBeginAttached</c>.</summary>
+        /// <summary>Raised when an external reference is about to be attached, overlaid or reloaded, with its name and file, as AutoCAD 2021's <c>Database.XrefBeginAttached</c>.</summary>
         public event EventHandler<CadXrefEventArgs> XrefBeginAttached;
 
-        /// <summary>Raised when the external reference is attached and its INSERT placed, as AutoCAD 2021's <c>Database.XrefAttachEnded</c>.</summary>
+        /// <summary>Raised when the external reference is attached and its INSERT placed, or read again, as AutoCAD 2021's <c>Database.XrefAttachEnded</c>. AutoCAD raises it before the placing is asked; here it waits for the INSERT, so that it is raised only for an attach that is placed.</summary>
         public event EventHandler<CadXrefEventArgs> XrefAttachEnded;
 
         /// <summary>Raised in place of <see cref="XrefAttachEnded"/> where the attach stopped, as AutoCAD 2021's <c>Database.XrefAttachAborted</c>.</summary>
         public event EventHandler<CadXrefEventArgs> XrefAttachAborted;
 
-        /// <summary>Raised when an external reference is about to be read from its file again (-XREF Reload, and Path, which reads it), as AutoCAD 2021's <c>Database.XrefBeginRestore</c>.</summary>
+        /// <summary>Raised when a reference is about to be restored as a drawing that has references is opened, as AutoCAD 2021's <c>Database.XrefBeginRestore</c>; not raised yet. -XREF Reload raises <see cref="XrefBeginAttached"/>, as AutoCAD's does.</summary>
         public event EventHandler<CadXrefEventArgs> XrefBeginRestore;
 
-        /// <summary>Raised when the external reference is read again, as AutoCAD 2021's <c>Database.XrefRestoreEnded</c>.</summary>
+        /// <summary>Raised when the reference is restored, as AutoCAD 2021's <c>Database.XrefRestoreEnded</c>; not raised yet.</summary>
         public event EventHandler<CadXrefEventArgs> XrefRestoreEnded;
 
-        /// <summary>Raised in place of <see cref="XrefRestoreEnded"/> where the reference could not be read again (its file is not found, a nested reference conflicts), as AutoCAD 2021's <c>Database.XrefRestoreAborted</c>.</summary>
+        /// <summary>Raised in place of <see cref="XrefRestoreEnded"/> where the reference could not be restored, as AutoCAD 2021's <c>Database.XrefRestoreAborted</c>; not raised yet.</summary>
         public event EventHandler<CadXrefEventArgs> XrefRestoreAborted;
 
         /// <summary>Raised when -XREF (or XATTACH) starts an operation, once it knows the references it acts on, as AutoCAD 2021's <c>Database.XrefSubCommandStart</c>; the operation cannot be vetoed.</summary>
