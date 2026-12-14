@@ -74104,7 +74104,7 @@
         <member name="T:GeometryHelper.Dxf.DxfFile.PlacedBack">
             <summary>The pieces an unerase put among those added to a space, each with the piece of the entity that stood before it, to be put in order at once.</summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.Arrange(GeometryHelper.Dxf.DxfFile.PlacedBack,System.Boolean)">
+        <member name="M:GeometryHelper.Dxf.DxfFile.Arrange(GeometryHelper.Dxf.DxfFile.PlacedBack,GeometryHelper.Dxf.DxfSpace)">
             <summary>
             Puts the pieces an unerase added to a space into their order in one walk of the list: each after the piece of the entity
             that stood before it where there is one in the list, else first of those added (last, before the end of the block,
