@@ -1932,6 +1932,7 @@ namespace OpenCAD2D.Wpf
             CanvasView.MarkerSize = Math.Max(1, Math.Min(20, settings.SavedWhole("AUTOSNAPSIZE", 5)));
             CanvasView.TrackPath = settings.SavedWhole("TRACKPATH", 0);
             CanvasView.SelectionPreview = settings.SelectionPreview;
+            CanvasView.PreviewFilter = settings.SavedWhole("PREVIEWFILTER", 3);
             CanvasView.Options.VisibleLineColor = settings.VisibleLines;
             CadDocument activeDocument = _model.Document;
             CanvasView.Options.GripColor = GripShapes.ColorOf(activeDocument?.GripColor ?? 150, 150, settings.Grip);

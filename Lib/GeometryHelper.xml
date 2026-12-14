@@ -32234,6 +32234,10 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the chain is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the distance is not a positive finite number.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the end leg has no length to carry on along.</exception>
+            <remarks>
+            At a tolerance finer than <see cref="P:GeometryHelper.Tolerance.Global"/> the chain is built at that tolerance: a chain of two legs of
+            0.0005, carried on by 0.0005 at a millionth, keeps its three vertices, where the global tolerance would merge them.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Lengthen2.ExtendToLength(GeometryHelper.Geometry.GeoPolyline2,System.Double,GeometryHelper.Enums.LineEnd)">
             <summary>
@@ -32968,6 +32972,10 @@
             <exception cref="T:System.ArgumentNullException">Thrown when the chain is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the distance is not a positive finite number.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the end leg has no length to carry on along.</exception>
+            <remarks>
+            At a tolerance finer than <see cref="P:GeometryHelper.Tolerance.Global"/> the chain is built at that tolerance: a chain of two legs of
+            0.0005, carried on by 0.0005 at a millionth, keeps its three vertices, where the global tolerance would merge them.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Lengthen3.ExtendToLength(GeometryHelper.Geometry.GeoPolyline3,System.Double,GeometryHelper.Enums.LineEnd)">
             <summary>
@@ -33651,7 +33659,9 @@
             </exception>
             <remarks>
             This is the strict form: it will not reorder or reverse anything, and a gap is an error rather
-            than something to bridge. Use <c>Join</c> when the pieces arrive in no particular order.
+            than something to bridge. Use <c>Join</c> when the pieces arrive in no particular order. At a tolerance finer than
+            <see cref="P:GeometryHelper.Tolerance.Global"/> the chain is built at that tolerance: two chains of 0.0005 each, end to end, are one
+            chain of three vertices at a millionth, and not a chain with fewer than two.
             </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Merge3.ConsecutivePolylines(System.Collections.Generic.IEnumerable{GeometryHelper.Geometry.GeoPolyline3})">
@@ -33667,6 +33677,10 @@
             One chain per unbroken run. A gap in the sequence starts a new chain rather than raising an
             error, which is the difference between this and <see cref="M:GeometryHelper.Core.Merge3.Polylines(System.Collections.Generic.IEnumerable{GeometryHelper.Geometry.GeoPolyline3},GeometryHelper.Tolerance)"/>.
             </returns>
+            <remarks>
+            At a tolerance finer than <see cref="P:GeometryHelper.Tolerance.Global"/> the chains are built at that tolerance, as
+            <see cref="M:GeometryHelper.Core.Merge3.Polylines(System.Collections.Generic.IEnumerable{GeometryHelper.Geometry.GeoPolyline3},GeometryHelper.Tolerance)"/> builds its chain.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Core.Merge3.Join(System.Collections.Generic.IEnumerable{GeometryHelper.Geometry.GeoLine3})">
             <summary>
@@ -33699,12 +33713,6 @@
             <see cref="P:GeometryHelper.Tolerance.Global"/> the chains are built at that tolerance: a segment 0.0005 long is a chain of its own
             at a millionth, and not a segment too short to be one.
             </remarks>
-        </member>
-        <member name="M:GeometryHelper.Core.Merge3.Building(GeometryHelper.Tolerance)">
-            <summary>
-            The tolerance a chain is built at: the caller's where it is finer than the global one, so that a leg of half a
-            thousandth is a leg at a tolerance of a millionth, and the global one otherwise, as it always was.
-            </summary>
         </member>
         <member name="M:GeometryHelper.Core.Merge3.ExtendForwards(System.Collections.Generic.List{GeometryHelper.Geometry.GeoPolyline3},System.Boolean[],System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Tolerance)">
             <summary>
@@ -43366,19 +43374,19 @@
             sharper than about 170 degrees would put the mitre at one vertex out beyond any sensible distance.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Core.Sweep3.Circle(System.Double,System.Double)">
+        <member name="M:GeometryHelper.Core.Sweep3.Circle(System.Double,System.Double,GeometryHelper.Tolerance)">
             <summary>
             A regular polygon of a radius about the origin, counter-clockwise, with enough sides that no side
             strays further than a chord tolerance from the circle.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Core.Sweep3.AddSides(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3,System.Boolean)">
+        <member name="M:GeometryHelper.Core.Sweep3.AddSides(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},System.Collections.Generic.List{GeometryHelper.Geometry.GeoPoint3},GeometryHelper.Geometry.GeoVector3,System.Boolean,GeometryHelper.Tolerance)">
             <summary>
             The sides a ring sweeps moving by a vector: outward for an outline wound counter-clockwise about the
             way it moves, and turned round for a hole, whose outside is the hole.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Core.Sweep3.AddBetween(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Geometry.GeoPoint3[],GeometryHelper.Geometry.GeoPoint3[])">
+        <member name="M:GeometryHelper.Core.Sweep3.AddBetween(System.Collections.Generic.List{GeometryHelper.Geometry.GeoFace3},GeometryHelper.Geometry.GeoPoint3[],GeometryHelper.Geometry.GeoPoint3[],GeometryHelper.Tolerance)">
             <summary>
             The sides between two sections of the same number of points, a corner of one to the same corner of the
             next; where two corners of a side meet — a profile corner on the axis of a revolution — the side is a
@@ -43389,6 +43397,13 @@
             <summary>
             The body the faces bound, wound outwards: turned inside out when its signed volume says the faces were
             built the other way round.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Core.Sweep3.Building(GeometryHelper.Tolerance)">
+            <summary>
+            The tolerance the sides and ends of a body are built at: <see cref="M:GeometryHelper.Tolerance.ForBuilding(GeometryHelper.Tolerance)"/>, with the planar
+            tolerance no finer than the global one. A side of four corners is flat to the rounding of its coordinates and
+            no better, and a planar tolerance of nought would refuse it.
             </summary>
         </member>
         <member name="T:GeometryHelper.Core.Touching3">
@@ -55755,10 +55770,16 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ToText">
             <summary>
-            Gets the text of the drawing as it would be saved, read as <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads it from its bytes: UTF-8 from
-            R2007 on, the code page of its header before, the mark of UTF-8 at its start left out.
+            Gets the text of the drawing as it stands in the memory, read as <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads it from its bytes: UTF-8
+            from R2007 on, the code page of its header before, the mark of UTF-8 at its start left out.
             </summary>
             <returns>The text, its line ends as the file has them.</returns>
+            <remarks>
+            This is the drawing itself, not the file <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> writes of it: a save adds what AutoCAD 2021 wants
+            in a file and the drawing in the memory does not hold (the TABLECONTENT of a table made in code, a multiline attribute
+            split into its ACAD_MLATT form before R2018) and leaves out the pointers to the objects of a DWG that were not read.
+            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants.
+            </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Version">
             <summary>
@@ -57449,6 +57470,12 @@
             Finds the records of the tables, the tables and the records that follow an entity by their handles, in one walk: the
             tables in the order layer, linetype, text style, dimension style and block, each before its records, then the
             followers; the first of a handle kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.HandleKey(System.String)">
+            <summary>
+            A handle as it is found by: trimmed and with its leading zeros left off, as a handle is a hexadecimal number and
+            <c>001F</c> is <c>1F</c>; letters of either case are the same where it is compared as OrdinalIgnoreCase.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.EntityByHandle(System.String)">
@@ -60528,6 +60555,9 @@
         <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.IntersectionObjectHandle">
             <summary>Gets the handle of the second entity of an intersection (group 332); null where there is none.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.PathHandles">
+            <summary>The handles of the objects a snap through nested blocks goes through, each a group 331 before that of <see cref="P:GeometryHelper.Dxf.DxfOsnapPointRef.ObjectHandle"/> (and after the viewport's); empty for an object in the space itself.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.ViewportHandle">
             <summary>
             Gets the handle of the viewport the point was snapped through, for a dimension on a layout tied to objects of model
@@ -61498,7 +61528,15 @@
         <member name="M:GeometryHelper.Dxf.DxfField.ToDraft">
             <summary>
             The field as a draft to be evaluated and written again: its evaluator, code, format, children and the handles of the
-            objects it reads, and when it is evaluated; none of the values it kept. A child that names no FIELD is left out.
+            objects it reads, and when it is evaluated; none of the values it kept. A child that names no FIELD is left out,
+            and so is one that is the field itself or a field it stands in (a ring of fields is cut where it closes).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfField.ToDraft(System.Collections.Generic.HashSet{System.String})">
+            <summary>
+            The draft of the field, its children read through <paramref name="inside"/>, the handles of the fields it stands in: a
+            child that is one of them, a field that names itself or one that stands inside it, is left out, so that a ring of
+            fields ends.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.ShownText">
@@ -73514,7 +73552,11 @@
             <summary>The entities that joined a space since this was last called, in their order; none the first time, from which they are kept.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.RemovedCount">
-            <summary>How many records have been taken out of the file since it was read.</summary>
+            <summary>
+            How many records have been taken out of the file since it was read, and how many entities have been moved to another
+            space (the item of a moved entity is a new one, though its handle is kept), so that what is kept of items read before
+            is known to be out of date.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WasRemoved(System.String)">
             <summary>Whether a record of a handle has been taken out of the file since it was opened, an entity erased among them.</summary>
@@ -73634,6 +73676,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LiveHandles(System.Boolean)">
             <summary>The non-zero handles of every live record across TABLES, BLOCKS, ENTITIES and OBJECTS, optionally including handles of unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SectionOf(System.String,System.Int32)">
+            <summary>
+            The place in the sections of the file as it was read of the section of a name that is the <paramref name="ordinal"/>th
+            of that name (0 for the first); -1 where the file as read has none, as one made since (a TABLES for the active
+            viewport of a drawing that had none) is not among them.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)">
             <summary>
@@ -76491,6 +76540,13 @@
         <member name="T:GeometryHelper.Dxf.DxfRecovery.RecordEdit">
             <summary>An in-place handle and/or owner edit computed for one record of a section during <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/>.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.SectionName">
+            <summary>
+            The name of the section the record is in and which of the sections of that name it is (<see cref="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.SectionOrdinal"/>,
+            0 for the first): the section is found by them, not by its place, which a section made in the file since it was
+            read would shift.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.Handles">
             <summary>The handles of the records as the file stands after the repairs, to tell whether a pointer names a record.</summary>
         </member>
@@ -77912,7 +77968,7 @@
             <summary>A symbol's name of a kind as R12 writes it: as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CleanR12Name(System.String,System.Boolean)"/>, but told apart from another that comes to the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NameKind(System.String,System.Int32)">
-            <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7, and for 2 and 3 that of the record; null for none.</summary>
+            <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7 (BLOCK for 5, 6 and 7 of a DIMSTYLE), and for 2 and 3 that of the record; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsZero(System.String)">
             <summary>Whether a value is a number written as nought.</summary>
@@ -113407,6 +113463,12 @@
             </remarks>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the tolerance is negative or not a number, or needs more than 1 048 576 pieces.</exception>
         </member>
+        <member name="M:GeometryHelper.Geometry.GeoArc3.ToPolylineByChordTolerance(System.Double,GeometryHelper.Tolerance)">
+            <summary>
+            Approximates the arc as a chain that strays no further from it than a chord tolerance, a point going only where it
+            lands further than a tolerance from the one kept before it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Geometry.GeoArc3.ToPolylineBySpacing(System.Double)">
             <summary>
             Approximates the arc as a chain whose points are no further apart than a spacing.
@@ -113420,6 +113482,16 @@
             </summary>
             <param name="segmentCount">How many pieces the chain should have; at least one.</param>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when fewer than one piece is asked for.</exception>
+        </member>
+        <member name="M:GeometryHelper.Geometry.GeoArc3.ToPolyline(System.Int32,GeometryHelper.Tolerance)">
+            <summary>
+            Approximates the arc as a chain with a given number of pieces, a point going only where it lands further than a
+            tolerance from the one kept before it.
+            </summary>
+            <remarks>
+            For a body swept along a curve at a tolerance of its own: the public form merges within the global tolerance, so
+            that pieces shorter than it are not kept.
+            </remarks>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoArc3.Extend(System.Double,GeometryHelper.Enums.LineEnd)">
             <summary>
@@ -147443,6 +147515,16 @@
             as for <see cref="M:GeometryHelper.Geometry.GeoPolylineArc2.Flatten(System.Double)"/>; the writers keep every chord.
             </remarks>
         </member>
+        <member name="M:GeometryHelper.Geometry.GeoPolylineArc3.ToPolyline3(System.Double,GeometryHelper.Tolerance)">
+            <summary>
+            Samples the chain as a straight one, a point going only where it lands further than a tolerance from the one kept
+            before it.
+            </summary>
+            <remarks>
+            For a body swept along the chain at a tolerance of its own: the public form merges within the global tolerance, so
+            that chords shorter than it are not kept.
+            </remarks>
+        </member>
         <member name="M:GeometryHelper.Geometry.GeoPolylineArc3.Fillet(System.Double)">
             <summary>
             Rounds every corner of this chain by the same radius.
@@ -154307,7 +154389,7 @@
             </summary>
             <param name="profile">The polygon; it is one end of the body.</param>
             <param name="direction">How far and which way the profile moves; any way out of its plane.</param>
-            <param name="tolerance">The tolerance deciding whether the direction leaves the plane.</param>
+            <param name="tolerance">The tolerance deciding whether the direction leaves the plane. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards whichever way round the profile was drawn.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the direction lies in the plane of the profile.</exception>
@@ -154324,7 +154406,7 @@
             </summary>
             <param name="profile">The face; it is one end of the body.</param>
             <param name="direction">How far and which way the face moves; any way out of its plane.</param>
-            <param name="tolerance">The tolerance deciding whether the direction leaves the plane.</param>
+            <param name="tolerance">The tolerance deciding whether the direction leaves the plane. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the direction lies in the plane of the face.</exception>
@@ -154343,7 +154425,7 @@
             <param name="profile">The profile, drawn in the XY plane of the placement.</param>
             <param name="placement">Where the profile stands; the body runs along its Z axis.</param>
             <param name="length">How far along Z; negative runs the other way.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the length is too short to sweep out any volume, or the profile or the placement has a coordinate that is not a finite number.</exception>
@@ -154361,7 +154443,7 @@
             <param name="profile">The face, drawn in the XY plane of the placement.</param>
             <param name="placement">Where the face stands; the body runs along its Z axis.</param>
             <param name="length">How far along Z; negative runs the other way.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the length is too short to sweep out any volume, or the profile or the placement has a coordinate that is not a finite number.</exception>
@@ -154382,7 +154464,7 @@
             <param name="placement">Where the loop stands; the body runs along its Z axis.</param>
             <param name="length">How far along Z; negative runs the other way.</param>
             <param name="chordTolerance">The largest gap allowed between a chord and its arc; nought picks one from the radius.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the length is too short to sweep out any volume, or the profile or the placement has a coordinate that is not a finite number.</exception>
@@ -154402,7 +154484,7 @@
             <param name="end">The centre of the other.</param>
             <param name="radius">The radius.</param>
             <param name="segments">How many sides the section has; three or more.</param>
-            <param name="tolerance">The tolerance deciding whether the two ends are one.</param>
+            <param name="tolerance">The tolerance deciding whether the two ends are one. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius is not positive or there are fewer than three sides.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the two ends are the same point, or either is not a finite one.</exception>
@@ -154421,7 +154503,7 @@
             up — the world's up where the path allows it.
             </param>
             <param name="path">The chain the section is carried along.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <remarks>
             The section stands square to the path at either end, and at each bend lies on the plane halving it,
@@ -154445,7 +154527,7 @@
             <param name="profile">The section, drawn about the origin; its Y stands along <paramref name="up"/>.</param>
             <param name="path">The chain the section is carried along.</param>
             <param name="up">Which way the section's Y points at the start; any way not along the path.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile or the path is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the path has no length or turns back on itself, or the up direction runs along it, or the profile or the path has a coordinate that is not a finite number.</exception>
@@ -154463,12 +154545,12 @@
             </summary>
             <param name="profile">The section, drawn about the origin, its Y up where the path allows it.</param>
             <param name="path">The chain, such as the centre line of a bent bar.</param>
-            <param name="chordTolerance">The largest gap allowed between a chord and its bend; nought picks one from the radius.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="chordTolerance">The largest gap allowed between a chord and its bend; it must be above nought.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile or the path is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the path has no length or turns back on itself, or the profile or the path has a coordinate that is not a finite number.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the chord tolerance would cut one curve into more than 1 048 576 pieces.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the chord tolerance is not above nought or would cut one curve into more than 1 048 576 pieces.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSolid3.Sweep(GeometryHelper.Geometry.GeoPolygon2,GeometryHelper.Geometry.GeoPolylineArc3,System.Double,GeometryHelper.Geometry.GeoVector3)">
             <summary>
@@ -154484,13 +154566,13 @@
             </summary>
             <param name="profile">The section, drawn about the origin; its Y stands along <paramref name="up"/>.</param>
             <param name="path">The chain.</param>
-            <param name="chordTolerance">The largest gap allowed between a chord and its bend; nought picks one from the radius.</param>
+            <param name="chordTolerance">The largest gap allowed between a chord and its bend; it must be above nought.</param>
             <param name="up">Which way the section's Y points at the start; any way not along the path.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile or the path is null.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the path has no length or turns back on itself, or the up direction runs along it, or the profile or the path has a coordinate that is not a finite number.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the chord tolerance would cut one curve into more than 1 048 576 pieces.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the chord tolerance is not above nought or would cut one curve into more than 1 048 576 pieces.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSolid3.Pipe(GeometryHelper.Geometry.GeoPolyline3,System.Double,System.Double)">
             <summary>
@@ -154505,7 +154587,7 @@
             <param name="path">The centre line.</param>
             <param name="radius">The radius of the bar.</param>
             <param name="chordTolerance">The largest gap allowed between the section and its circle; nought picks one from the radius.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius is not positive.</exception>
@@ -154525,13 +154607,13 @@
             </summary>
             <param name="path">The centre line, bends and all.</param>
             <param name="radius">The radius of the bar.</param>
-            <param name="chordTolerance">The largest gap allowed between a chord and its curve; nought picks one from the radius.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="chordTolerance">The largest gap allowed between a chord and its curve; it must be above nought.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the path is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the radius is not positive.</exception>
             <exception cref="T:System.ArgumentException">Thrown when the path has no length or turns back on itself, or the path has a coordinate that is not a finite number.</exception>
-            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the chord tolerance would cut one curve into more than 1 048 576 pieces.</exception>
+            <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the chord tolerance is not above nought or would cut one curve into more than 1 048 576 pieces.</exception>
         </member>
         <member name="M:GeometryHelper.Geometry.GeoSolid3.Revolve(GeometryHelper.Geometry.GeoPolygon2,GeometryHelper.Geometry.GeoCoordinateSystem3,System.Double,System.Double)">
             <summary>
@@ -154550,7 +154632,7 @@
             <param name="placement">The axis is its Y axis, through its origin.</param>
             <param name="angleRad">How far the profile turns, positively about Y; a whole turn is two pi and leaves no ends.</param>
             <param name="chordTolerance">The largest gap allowed between a facet and the true surface; nought picks one from the radius.</param>
-            <param name="tolerance">The tolerance.</param>
+            <param name="tolerance">The tolerance. Where it is finer than the global tolerance the sides and ends are built at it: a box 0.0005 across is a box at a millionth.</param>
             <returns>The body, wound outwards.</returns>
             <exception cref="T:System.ArgumentNullException">Thrown when the profile is null.</exception>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the angle is not above nought or is more than a whole turn.</exception>
@@ -180310,6 +180392,14 @@
             EqualAngleRad of 0, so an uninitialized Tolerance stays self-consistent.
             </para>
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Tolerance.ForBuilding(GeometryHelper.Tolerance)">
+            <summary>
+            The tolerance a shape is built at where the work is done at another: the work's where its point tolerance is
+            finer than the global one, so that a leg or a side of half a thousandth is a leg or a side at a tolerance of a
+            millionth, and the global one otherwise, as the public constructors build.
+            </summary>
+            <param name="work">The tolerance the operation was asked to work at.</param>
         </member>
         <member name="M:GeometryHelper.Tolerance.Equals(GeometryHelper.Tolerance)">
             <summary>

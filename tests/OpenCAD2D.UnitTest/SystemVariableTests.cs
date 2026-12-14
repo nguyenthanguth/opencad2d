@@ -510,6 +510,7 @@ namespace OpenCAD2D.UnitTest
                     "PLOTROTMODE",
                     "PLOTTRANSPARENCYOVERRIDE",
                     "POLYSIDES",
+                    "PREVIEWFILTER",
                     "PRODUCT",
                     "PROGRAM",
                     "PROJMODE",
