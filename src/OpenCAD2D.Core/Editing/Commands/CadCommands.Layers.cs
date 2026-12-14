@@ -670,7 +670,9 @@ namespace OpenCAD2D
         /// LAYOFF or LAYFRZ, a pick on a block reference takes the layer by their Block selection setting, as AutoCAD 2021 does
         /// (<see cref="CadDocument.FindNestedLayer"/>): Block the reference the object picked is in, the innermost, Entity the
         /// object itself, None the reference picked. An object of an external reference is on the layer of its drawing under
-        /// the reference's name (<c>grid|WALL</c>), and that layer is the one turned off, not the layer of the reference.
+        /// the reference's name (<c>grid|WALL</c>, and <c>column|WALL</c> for one of a reference inside it), and that layer is the
+        /// one turned off, not the layer of the reference; where the drawing has no record of that layer, the layer of the
+        /// reference is taken and the command says so.
         /// </summary>
         private static string LayerOf(CadCommandContext c, string key = null)
         {
@@ -686,6 +688,20 @@ namespace OpenCAD2D
                 {
                     layer = c.Document.FindNestedLayer(top, c.Input.Point, c.Session.PickAperture, nesting == 1);
                 }
+            }
+
+            // An xref-dependent layer the drawing has no record of (a file written by a program that does not keep them, or a
+            // layer of an xref nested in one): the layer of the reference picked is taken, and the command says so.
+            if (
+                layer != null
+                && entity != null
+                && layer.IndexOf('|') >= 0
+                && !c.Database.LayerTable.Has(layer)
+                && c.Database.LayerTable.Has(entity.Layer)
+            )
+            {
+                c.Write("Layer \"" + layer + "\" is not in the drawing: the layer of the external reference is used.");
+                layer = entity.Layer;
             }
 
             return layer == null || !c.Database.LayerTable.Has(layer) ? null : c.Database.LayerTable[layer].Name;

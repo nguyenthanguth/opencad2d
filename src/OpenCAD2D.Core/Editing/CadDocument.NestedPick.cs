@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -37,7 +38,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The name of the layer a pick on a block reference means for LAYOFF and LAYFRZ, which <see cref="FindNestedPick"/>
         /// gives the object of, but going into an external reference as into a block, as AutoCAD 2021 does: the object of the
-        /// drawing it names is on that drawing's layer under the reference's name (<c>grid|WALL</c>), layer 0 staying layer 0.
+        /// drawing it names is on that drawing's layer under the reference's name (<c>grid|WALL</c>), layer 0 staying layer 0, and an
+        /// external reference inside that drawing is gone into the same way, its layers named after it (<c>column|WALL</c>).
         /// Block nesting level Block takes the layer of the object itself where it stands in the external reference (not in a
         /// block of it) or is on layer 0, the layer of the innermost block reference it is in otherwise; Entity the layer of
         /// the object itself; None the layer of the reference picked.
@@ -73,8 +75,9 @@ namespace OpenCAD2D
             string carrier = top.Layer;
 
             // What the layers of the drawing the objects in hand come from are named after: "" for the drawing itself,
-            // "grid|" for the objects of an external reference named grid. Where is that of the reference in hand, inside
-            // that of the objects of its block or of the drawing it names.
+            // "grid|" for the objects of an external reference named grid, as the layer table and the display name them (the
+            // objects of a reference inside grid are "column|", not "grid|column|": AutoCAD 2021 names a nested one so).
+            // Where is that of the reference in hand, inside that of the objects of its block or of the drawing it names.
             string where = string.Empty;
 
             // The same eight levels as REFEDIT's list of nested references.
@@ -82,6 +85,7 @@ namespace OpenCAD2D
             {
                 DxfBlockTableRecord block = current.BlockTableRecord;
                 DxfBlockTableRecord source = null;
+                CadXrefContent opened = null;
                 GeoTransform3 into = placing;
                 string inside = where;
                 bool inXref = false;
@@ -98,9 +102,10 @@ namespace OpenCAD2D
 
                         if (content != null)
                         {
+                            opened = content;
                             source = content.Database.ModelSpace;
                             into = outer.Multiply(PlacingOf(current, content));
-                            inside = where + block.Name + "|";
+                            inside = block.Name + "|";
                             inXref = true;
                             folder = System.IO.Path.GetDirectoryName(content.FullPath);
                             carrier = null;
@@ -117,21 +122,72 @@ namespace OpenCAD2D
                 DxfEntity best = null;
                 double least = double.PositiveInfinity;
 
-                foreach (DxfEntity candidate in Candidates(source, false))
+                // The objects of a drawing an external reference names come with their boxes in its own coordinates, worked out
+                // once: a pick skips at once those that, moved to where the reference draws them, are not near the point, and
+                // copies and places only the rest.
+                IEnumerable<(DxfEntity Entity, GeoAabb3? Known)> pool =
+                    opened != null
+                        ? opened.BoxedObjects().Select(b => (b.Entity, b.Box))
+                        : Candidates(source, false).Select(e => (e, (GeoAabb3?)null));
+
+                foreach ((DxfEntity candidate, GeoAabb3? known) in pool)
                 {
+                    if (known is GeoAabb3 kept)
+                    {
+                        GeoAabb3 coarse = kept.IsEmpty ? kept : kept.TransformBy(into);
+
+                        if (
+                            coarse.IsEmpty
+                            || at.X < coarse.Min.X - aperture
+                            || at.X > coarse.Max.X + aperture
+                            || at.Y < coarse.Min.Y - aperture
+                            || at.Y > coarse.Max.Y + aperture
+                        )
+                        {
+                            continue;
+                        }
+                    }
+
                     if (!IsDrawn(database, candidate, carrier, inside))
                     {
                         continue;
                     }
 
                     GeoAabb3 box;
+                    bool unbounded = false;
 
                     try
                     {
-                        box =
-                            candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(into)
-                            : candidate is DxfDimension dimension ? into.Transform(dimension.GeometricExtents)
-                            : candidate.GetTransformedCopy(into).GeometricExtents;
+                        if (
+                            xrefs != null
+                            && candidate is DxfBlockReference nested
+                            && !(nested is DxfMInsertBlock)
+                            && nested.BlockTableRecord != null
+                            && nested.BlockTableRecord.IsFromExternalReference
+                        )
+                        {
+                            // A reference to an external reference of its own: its block holds no shape here, so it is
+                            // boxed by the drawing it names, as REFEDIT boxes it.
+                            CadXrefContent below = xrefs.ContentOf(nested.BlockTableRecord, folder, out _);
+
+                            if (below == null)
+                            {
+                                continue;
+                            }
+
+                            GeoAabb3? model = below.ModelBox();
+                            unbounded = model == null;
+                            box = unbounded
+                                ? GeoAabb3.Empty
+                                : model.Value.TransformBy(into.Multiply(PlacingOf(nested, below)));
+                        }
+                        else
+                        {
+                            box =
+                                candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(into)
+                                : candidate is DxfDimension dimension ? into.Transform(dimension.GeometricExtents)
+                                : candidate.GetTransformedCopy(into).GeometricExtents;
+                        }
                     }
                     catch (Exception exception)
                         when (exception is ArgumentException
@@ -144,17 +200,20 @@ namespace OpenCAD2D
                     }
 
                     if (
-                        box.IsEmpty
-                        || at.X < box.Min.X - aperture
-                        || at.X > box.Max.X + aperture
-                        || at.Y < box.Min.Y - aperture
-                        || at.Y > box.Max.Y + aperture
+                        !unbounded
+                        && (
+                            box.IsEmpty
+                            || at.X < box.Min.X - aperture
+                            || at.X > box.Max.X + aperture
+                            || at.Y < box.Min.Y - aperture
+                            || at.Y > box.Max.Y + aperture
+                        )
                     )
                     {
                         continue;
                     }
 
-                    double area = (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
+                    double area = unbounded ? double.MaxValue : (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y);
 
                     if (best == null || area < least)
                     {

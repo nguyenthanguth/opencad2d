@@ -61,6 +61,56 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The objects of a space that can break a dimension, sorted by handle, with their boxes, taken the first time they are
+        /// asked for and kept for the dimensions DIMBREAK Multiple breaks after it in one command.
+        /// </summary>
+        private sealed class SpaceCutters
+        {
+            private List<DxfEntity> _cutters;
+            private GeoAabb3[] _boxes;
+
+            /// <summary>The cutters but the dimension itself, and their boxes, in the same order.</summary>
+            internal void Take(
+                CadCommandContext c,
+                DxfDimension dimension,
+                out List<DxfEntity> cutters,
+                out GeoAabb3[] boxes
+            )
+            {
+                if (_cutters == null)
+                {
+                    _cutters = Cutters(c.Document, c.Space, null, null);
+                    _boxes = _cutters.Select(BoxOfObject).ToArray();
+                }
+
+                cutters = new List<DxfEntity>(_cutters.Count);
+                var kept = new List<GeoAabb3>(_cutters.Count);
+
+                for (int i = 0; i < _cutters.Count; i++)
+                {
+                    if (!ReferenceEquals(_cutters[i], dimension))
+                    {
+                        cutters.Add(_cutters[i]);
+                        kept.Add(_boxes[i]);
+                    }
+                }
+
+                boxes = kept.ToArray();
+            }
+
+            /// <summary>Takes the box of a dimension that was broken anew.</summary>
+            internal void Refresh(DxfDimension dimension)
+            {
+                int at = _cutters == null ? -1 : _cutters.FindIndex(e => ReferenceEquals(e, dimension));
+
+                if (at >= 0)
+                {
+                    _boxes[at] = BoxOfObject(dimension);
+                }
+            }
+        }
+
+        /// <summary>
         /// The box a dimension's picture fills where it stands, its points of definition among it, as AutoCAD 2021's
         /// <c>GeometricExtents</c> of a dimension (a level dimension from (0, 0) to (100, 0), its line at y 20, fills
         /// (0, 0) to (100, 20.18)), which <see cref="DxfDimension.GeometricExtents"/> gives; empty for a dimension with no

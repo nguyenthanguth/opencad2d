@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 
 namespace OpenCAD2D
 {
@@ -1124,6 +1125,8 @@ namespace OpenCAD2D
     internal sealed class CadXrefContent
     {
         private readonly bool _failedTransiently;
+        private readonly object _boxesLock = new object();
+        private List<(DxfEntity Entity, GeoAabb3? Box)> _boxed;
 
         internal CadXrefContent(string fullPath)
         {
@@ -1154,6 +1157,72 @@ namespace OpenCAD2D
         internal string FullPath { get; }
 
         internal DxfDatabase Database { get; }
+
+        /// <summary>
+        /// The objects of the model space a pick can reach (not erased, with a handle, no attribute definition), each with its box
+        /// in the drawing's own coordinates, worked out once: null for an object whose box cannot be taken (a reference to an
+        /// external reference of its own, whose block holds no shape here). The drawing is read once and not changed.
+        /// </summary>
+        internal IReadOnlyList<(DxfEntity Entity, GeoAabb3? Box)> BoxedObjects()
+        {
+            lock (_boxesLock)
+            {
+                if (_boxed == null)
+                {
+                    var boxed = new List<(DxfEntity Entity, GeoAabb3? Box)>();
+
+                    foreach (DxfEntity entity in Database.ModelSpace)
+                    {
+                        if (entity.IsErased || entity.Handle == null || entity is DxfAttributeDefinition)
+                        {
+                            continue;
+                        }
+
+                        GeoAabb3? box;
+
+                        try
+                        {
+                            box = entity.GeometricExtents;
+                        }
+                        catch (Exception exception)
+                            when (exception is ArgumentException
+                                || exception is InvalidOperationException
+                                || exception is NotSupportedException
+                            )
+                        {
+                            box = null;
+                        }
+
+                        boxed.Add((entity, box));
+                    }
+
+                    _boxed = boxed;
+                }
+
+                return _boxed;
+            }
+        }
+
+        /// <summary>
+        /// The box of the whole model space in the drawing's own coordinates; empty for none; null where the box of some object
+        /// cannot be taken, so that the space has no box that is known to hold it.
+        /// </summary>
+        internal GeoAabb3? ModelBox()
+        {
+            GeoAabb3 whole = GeoAabb3.Empty;
+
+            foreach ((DxfEntity _, GeoAabb3? box) in BoxedObjects())
+            {
+                if (box == null)
+                {
+                    return null;
+                }
+
+                whole = whole.Union(box.Value);
+            }
+
+            return whole;
+        }
 
         internal string Error { get; }
 

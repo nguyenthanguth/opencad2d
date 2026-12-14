@@ -12,8 +12,8 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// The hatch preview that follows the cursor over open space: the boundary graph of the drawing is built once, not on every
-    /// mouse move. A plan of 20 000 lines spread over 100 m made the preview wait 0.29 s on every move that left the area
-    /// found last (4.7 s at 80 000), where only the point is looked up in a graph that is already there.
+    /// mouse move. A plan of 20 000 lines spread over 100 m made the preview wait 0.27 s on every move that left the area
+    /// found last (4.4 s at 80 000; 1.0 ms and 32 ms a move after the first now), where only the point is looked up in a graph that is already there.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public class HatchHoverSpeedTests

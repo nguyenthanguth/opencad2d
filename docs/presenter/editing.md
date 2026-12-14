@@ -5036,7 +5036,10 @@ that holds a line on LI): Block takes the reference the object picked is in, the
 BO holds directly is LB at Block and None and its own layer at Entity. The nested object is the one whose box, put where the
 blocks draw it, holds the point within the pick aperture, the smallest where several do, the way REFEDIT picks a nested
 object; the objects of an external reference are gone into as those of a block are, and their layers are those of the drawing
-the reference names under its name (`grid|WALL`, layer 0 staying layer 0): in an xref `grid` holding a line on WALL, a circle
+the reference names under its name (`grid|WALL`, layer 0 staying layer 0; an xref inside it is gone into too and its layers
+are named after it, `column|WALL`, as AutoCAD 2021 names them, not `grid|column|WALL`; where the drawing has no record of
+the layer, the layer of the reference is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
+of the external reference is used.`): in an xref `grid` holding a line on WALL, a circle
 on FURN and a block B on FURN with a line on WALL, LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
 `grid|FURN` for one on its circle, and for one on the line inside B the layer of B, `grid|FURN`; Entity gives `grid|WALL` for
 that last pick; None gives the layer the xref's INSERT is on, as AutoCAD 2021's console does. Viewports decides what a pick in a viewport worked through

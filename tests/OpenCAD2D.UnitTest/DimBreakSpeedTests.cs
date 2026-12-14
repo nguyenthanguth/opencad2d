@@ -132,5 +132,40 @@ namespace OpenCAD2D.UnitTest
             );
             _output.WriteLine("DIMBREAK Auto over 79 200 objects: " + best.TotalMilliseconds.ToString("0") + " ms");
         }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void DimbreakMultipleOver10DimensionsAnd79200Objects_WorksOutTheBoxesOnce()
+        {
+            TimeSpan best = SpeedGuard.AssertWithin(
+                2.0,
+                () =>
+                {
+                    CadDocument document = Plan(72000, out string first);
+                    CadCommandSession session = Session(document);
+                    var handles = new List<string> { first };
+
+                    for (int k = 1; k < 10; k++)
+                    {
+                        Run(session, "DLI", P(0, -200 * k), P(100, -200 * k), P(50, -200 * k - 30));
+                    }
+
+                    handles.AddRange(
+                        All<DxfRotatedDimension>(document.ModelSpace).Select(d => d.Handle).Where(h => h != first)
+                    );
+                    Assert.Equal(10, handles.Count);
+                    return (document, handles.ToArray());
+                },
+                state =>
+                {
+                    CadCommandSession session = Session(state.document);
+                    Run(session, "DIMBREAK", "M", state.Item2, Enter);
+                    Run(session, Enter);
+                }
+            );
+            _output.WriteLine(
+                "DIMBREAK Multiple, 10 dimensions, 79 200 objects: " + best.TotalMilliseconds.ToString("0") + " ms"
+            );
+        }
     }
 }
