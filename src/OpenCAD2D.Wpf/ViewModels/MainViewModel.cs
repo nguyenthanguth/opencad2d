@@ -132,6 +132,9 @@ namespace OpenCAD2D.Wpf
         private double _canvasWidth = 1000.0;
         private double _canvasHeight = 600.0;
 
+        // The window's own handlers of the engine's events (its canvas, palettes and view models, all in this assembly) are not isolated as a plugin's are.
+        static MainViewModel() => CadHandlerOwner.Register(typeof(MainViewModel).Assembly);
+
         /// <summary>Makes the view model with no drawing open.</summary>
         public MainViewModel()
         {

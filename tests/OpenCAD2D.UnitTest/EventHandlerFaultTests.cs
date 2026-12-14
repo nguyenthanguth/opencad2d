@@ -91,6 +91,30 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AChangedHandlerOfAPluginNamedLikeTheApp_IsStillIsolated()
+        {
+            CadDocument doc = Blank();
+            CadCommandSession session = Session(doc);
+            int second = 0;
+            doc.Changed += PluginLikeHandler.ThrowingFromAssembly<
+                EventHandler<CadDocumentChangedEventArgs>,
+                InvalidOperationException
+            >("OpenCAD2D.Stairs", "stairs boom");
+            doc.Changed += PluginLikeHandler.ThrowingFromAssembly<
+                EventHandler<CadDocumentChangedEventArgs>,
+                InvalidOperationException
+            >("GeometryHelperTools", "tools boom");
+            doc.Changed += (s, e) => second++;
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+
+            Assert.Single(All<DxfLine>(doc.ModelSpace));
+            Assert.True(second > 0);
+            Assert.Contains("; error in event handler: stairs boom", Lines(session));
+            Assert.Contains("; error in event handler: tools boom", Lines(session));
+        }
+
+        [Fact]
         public void AChangedHandlerOfTheAppItself_ThatThrows_StillReachesTheCaller()
         {
             // A lambda of this assembly is the app's own by its assembly: the isolation is for what comes from outside.

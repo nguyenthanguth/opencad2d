@@ -365,8 +365,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Raises <see cref="Changed"/> one handler at a time, in the order they were added: one that throws is written to the log and
         /// to the command line (<c>; error in event handler: message</c>) and the next is called, so a plugin's fault does not leave the
-        /// edit, or the roll-back of a command that failed, half done. The handlers of the app itself (declared in an
-        /// assembly named OpenCAD2D.* or GeometryHelper*) are called as they were, their exception reaching the caller, and an out of
+        /// edit, or the roll-back of a command that failed, half done. The handlers of the app itself (those declared in the assemblies the
+        /// app has registered with <see cref="CadHandlerOwner"/>, never by name) are called as they were, their exception reaching the caller, and an out of
         /// memory is never caught, so that the crash log and its autosave see it.
         /// </summary>
         /// <param name="arguments">What changed.</param>

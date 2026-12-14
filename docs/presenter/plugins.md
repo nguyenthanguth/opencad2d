@@ -988,7 +988,7 @@ count), where one line, `; error: event cascade stopped`, ends it. A handler may
 for the event.
 `CadDocument.Changed` is raised the same way: each handler in turn, one that throws is written to the command line and the log and the next
 is called, so the edit, an `Undo` or the roll-back of a command that failed is never left half done by a plugin's fault (a handler that threw
-used to reach the window, and the command it was told of was taken back). The same holds for the handler of `CadRemoteToolRun.Ended`. Only handlers from outside the app are isolated: one declared in an `OpenCAD2D.*` or `GeometryHelper` assembly is called as before, and an out of memory is never caught.
+used to reach the window, and the command it was told of was taken back). The same holds for the handler of `CadRemoteToolRun.Ended`. Only handlers from outside the app are isolated: the app's own subscriptions (its engine, window and MCP server assemblies) are called as before, and an out of memory is never caught. The isolation applies to every plugin whatever its assembly is called: a plugin named `OpenCAD2D.Stairs` is isolated too.
 
 **Saving.** `BeginSave` is raised before the file is written and `SaveComplete` after it is written, just before
 `CadDocument.Changed` tells of the save, with the full path of the file (`FileName` of the document is that file already). A
