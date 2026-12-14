@@ -838,7 +838,7 @@ is opened by the program of the system: an object embedded of Office has its doc
 hexadecimal digits (a handle is text of the file, and a hash of it stands in for one that is not) a hash of the document and 8 digits of the drawing that opens it (so that two drawings holding the same object, or two instances of the app, never share one file), so that the same
 document of a drawing is the same file and is left as it is where it is there already, the application holding it open, and written with no mark of the web
 on it (whether AutoCAD marks its copy was not measured) (`.xlsx`, `.xlsm`, `.xlsb`, `.docx`, `.docm`, `.pptx`, `.pptm`, or `.xls`, `.doc`,
-`.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F-5b1c09aa.xlsx.
+`.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F-5b1c09aa-9e41c7d0.xlsx.
 What is saved there is put back into the drawing, its picture as it was.`, or `The file ... could not be opened.` where the system could not; the window answers
 the request OPENDOCUMENT through the function that opens a hyperlink's file. A link opens the file it names (`The linked file C:\a.xlsx was not found.` where
 it is not there) when that is a document: Office's types, `.csv`, `.txt`, `.rtf`, `.pdf`, `.dwg`, `.dxf` or a picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, `.tif`,

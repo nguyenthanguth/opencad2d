@@ -73,6 +73,12 @@ namespace OpenCAD2D.Wpf
                     timer.Start();
                 }
             }
+            else if (_oleRetries.TryGetValue(document, out DispatcherTimer done))
+            {
+                // Nothing waits any more: the timer goes, so that a drawing closed later is not held by it.
+                done.Stop();
+                _oleRetries.Remove(document);
+            }
         }
     }
 }
