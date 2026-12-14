@@ -747,7 +747,12 @@ namespace OpenCAD2D
                 meetings.AddRange(Meet(curve, edge, extendEdges, project, meetCache, curveZ));
             }
 
-            List<DxfCurve> kept = TrimmedPieces(c, curve, P3(at), meetings, out DxfCurve gone);
+            List<DxfCurve> kept = TrimmedAtSelf(c, curve, P3(at), meetings, edges, meetCache, out DxfCurve gone);
+
+            if (kept == null)
+            {
+                kept = TrimmedPieces(c, curve, P3(at), meetings, out gone);
+            }
 
             if (kept == null)
             {
@@ -885,6 +890,591 @@ namespace OpenCAD2D
             gone = kept[low.HasValue ? 1 : 0];
             kept.RemoveAt(low.HasValue ? 1 : 0);
             return kept;
+        }
+
+        /// <summary>
+        /// The pieces left of a polyline that crosses or touches itself once the piece about a point is taken out, as AutoCAD 2021
+        /// trims it: the polyline is its own cutting edge (in Quick mode, or in Standard mode where it was picked among the
+        /// edges), and the piece that goes lies on the side picked, from the cut nearest the pick on either side (a crossing or
+        /// touch of the polyline with itself, or a point an edge meets it at) or from the end of the side where none lies. For
+        /// (0, 0), (100, 100), (100, 0), (0, 100), which cross at (50, 50), a pick at (70, 70) takes the stretch from (50, 50) to
+        /// the vertex (100, 100) and leaves two polylines; a pick at (100, 50), on a side nothing cuts, takes that whole side. A
+        /// side meets the sides next to it only where they cross it away from their shared vertex (an arc and the straight side
+        /// after it). The picked side is tested against the others in one pass, and where it meets none the whole polyline is
+        /// tested once (kept in <paramref name="cache"/>), so a hover over a polyline of thousands of sides stays quick (one so dense that the test would take too long is trimmed as one that meets itself). Null where
+        /// the polyline neither crosses nor touches itself, is not a light polyline or is not its own edge, so the ordinary trim
+        /// goes on. The piece taken out is given apart.
+        /// </summary>
+        private static List<DxfCurve> TrimmedAtSelf(
+            CadCommandContext c,
+            DxfCurve curve,
+            GeoPoint3 pick,
+            IEnumerable<GeoPoint3> foreignCuts,
+            IReadOnlyList<string> edges,
+            EdgeMeetCache cache,
+            out DxfCurve gone
+        )
+        {
+            gone = null;
+
+            if (
+                !(curve is DxfPolyline polyline)
+                || (
+                    edges != null
+                    && !edges.Any(h => string.Equals(h, polyline.Handle, StringComparison.OrdinalIgnoreCase))
+                )
+            )
+            {
+                return null;
+            }
+
+            int count = polyline.NumberOfVertices;
+            int segments = polyline.Closed ? count : count - 1;
+
+            if (segments < 3)
+            {
+                return null;
+            }
+
+            double eps = Slack(c);
+            SideBoxes sides =
+                cache != null && !string.IsNullOrEmpty(polyline.Handle)
+                    ? cache.SidesOf(polyline, eps)
+                    : new SideBoxes(polyline, eps);
+            int side = SegmentAt(polyline, P2(pick), segments);
+            DxfCurve piece = sides.Side(side);
+
+            if (piece == null)
+            {
+                return null;
+            }
+
+            // The crossings of the side picked with the others (one pass over their boxes): the sides next to it meet it at their
+            // shared vertex, which is no cut.
+            var selfCuts = new List<GeoPoint3>();
+
+            for (int other = 0; other < segments; other++)
+            {
+                if (other == side || !sides.Overlap(side, other) || !sides.MayMeet(side, other))
+                {
+                    continue;
+                }
+
+                DxfCurve across = sides.Side(other);
+
+                if (across == null)
+                {
+                    continue;
+                }
+
+                bool next = sides.Adjacent(side, other);
+                GeoPoint3 shared = next
+                    ? polyline.GetPoint3dAt(other == (side + 1) % segments ? other : side)
+                    : default;
+
+                foreach (GeoPoint3 point in Meet(piece, across, false))
+                {
+                    if (!next || point.DistanceTo(shared) > eps)
+                    {
+                        selfCuts.Add(point);
+                    }
+                }
+            }
+
+            if (selfCuts.Count == 0 && !sides.Touching())
+            {
+                return null;
+            }
+
+            Span(piece, out _, out double length);
+            double at = DistanceOf(piece, piece.GetClosestPointTo(pick, false)) ?? double.NaN;
+
+            if (double.IsNaN(at))
+            {
+                return null;
+            }
+
+            // The cuts on the side picked: its crossings with the polyline, and where the other edges meet it.
+            var cuts = new List<double>();
+
+            foreach (GeoPoint3 point in selfCuts.Concat(foreignCuts))
+            {
+                if (
+                    piece.GetClosestPointTo(point, false).DistanceTo(point) <= eps
+                    && DistanceOf(piece, point) is double d
+                )
+                {
+                    cuts.Add(d);
+                }
+            }
+
+            double from = cuts.Where(d => d < at - eps && d > eps).DefaultIfEmpty(0.0).Max();
+            double to = cuts.Where(d => d > at + eps && d < length - eps).DefaultIfEmpty(length).Min();
+            double sideStart = polyline.GetDistanceAtParameter(side);
+            bool fromStart = from <= eps;
+            bool toEnd = to >= length - eps;
+            double lowParameter = fromStart ? side : polyline.GetParameterAtDistance(sideStart + from);
+            double highParameter = toEnd ? side + 1 : polyline.GetParameterAtDistance(sideStart + to);
+
+            if (polyline.Closed)
+            {
+                IReadOnlyList<DxfCurve> halves = polyline.GetSplitCurves(
+                    new[] { lowParameter, highParameter >= count ? 0.0 : highParameter }
+                );
+
+                if (halves.Count != 2)
+                {
+                    return null;
+                }
+
+                GeoPoint3 middle = polyline.GetPointAtParameter((lowParameter + highParameter) / 2.0);
+                int taken =
+                    halves[1].GetClosestPointTo(middle, false).DistanceTo(middle)
+                    < halves[0].GetClosestPointTo(middle, false).DistanceTo(middle)
+                        ? 1
+                        : 0;
+                gone = halves[taken];
+
+                // A closed polyline whose last vertex is its first (a zero-length side closes it) opens with that vertex twice: AutoCAD
+                // leaves it once. A vertex given twice anywhere else stays twice.
+                GeoPoint3 wrap = polyline.GetPoint3dAt(0);
+
+                if (polyline.GetPoint3dAt(count - 1).DistanceTo(wrap) <= eps && halves[1 - taken] is DxfPolyline left)
+                {
+                    for (int v = 1; v < left.NumberOfVertices; v++)
+                    {
+                        if (
+                            left.GetPoint3dAt(v - 1).DistanceTo(left.GetPoint3dAt(v)) <= eps
+                            && left.GetPoint3dAt(v).DistanceTo(wrap) <= eps
+                        )
+                        {
+                            left.RemoveVertexAt(v - 1);
+                            break;
+                        }
+                    }
+                }
+
+                return new List<DxfCurve> { halves[1 - taken] };
+            }
+
+            bool atStart = fromStart && side == 0;
+            bool atEnd = toEnd && side == segments - 1;
+            var parameters = new List<double>();
+
+            if (!atStart)
+            {
+                parameters.Add(lowParameter);
+            }
+
+            if (!atEnd)
+            {
+                parameters.Add(highParameter);
+            }
+
+            if (parameters.Count == 0)
+            {
+                return null;
+            }
+
+            List<DxfCurve> kept = polyline.GetSplitCurves(parameters).ToList();
+
+            if (kept.Count != parameters.Count + 1)
+            {
+                return null;
+            }
+
+            gone = kept[atStart ? 0 : 1];
+            kept.RemoveAt(atStart ? 0 : 1);
+            return kept;
+        }
+
+        /// <summary>
+        /// The sides of a light polyline as boxes (and, when asked for, as lines and arcs of their own), for finding where the
+        /// polyline meets itself without testing every side against every other.
+        /// </summary>
+        private sealed class SideBoxes
+        {
+            private readonly DxfPolyline _polyline;
+            private readonly int _count;
+            private readonly double[] _minX;
+            private readonly double[] _minY;
+            private readonly double[] _maxX;
+            private readonly double[] _maxY;
+            private readonly DxfCurve[] _sides;
+            private readonly bool[] _built;
+            private readonly GeoPoint3[] _begin;
+            private readonly GeoPoint3[] _finish;
+            private readonly double[] _bulge;
+            private readonly double _eps;
+            private readonly double _cos;
+            private readonly double _sin;
+            private bool? _touching;
+
+            /// <summary>The boxes of the sides of a polyline, each wider by the room the point tolerance and the side's bulge allow.</summary>
+            internal SideBoxes(DxfPolyline polyline, double eps)
+            {
+                _polyline = polyline;
+                int vertices = polyline.NumberOfVertices;
+                _count = polyline.Closed ? vertices : vertices - 1;
+                _minX = new double[_count];
+                _minY = new double[_count];
+                _maxX = new double[_count];
+                _maxY = new double[_count];
+                _sides = new DxfCurve[_count];
+                _built = new bool[_count];
+                _begin = new GeoPoint3[_count];
+                _finish = new GeoPoint3[_count];
+                _bulge = new double[_count];
+                _eps = eps;
+
+                for (int i = 0; i < _count; i++)
+                {
+                    _begin[i] = polyline.GetPoint3dAt(i);
+                    _finish[i] = polyline.GetPoint3dAt((i + 1) % vertices);
+                    _bulge[i] = polyline.GetBulgeAt(i);
+                }
+
+                // The boxes are taken in a frame turned to the way most sides run (a bundle of long diagonal sides is then thin, as a
+                // level one is), the sides' directions counted both ways round as one.
+                double sumX = 0.0;
+                double sumY = 0.0;
+
+                for (int i = 0; i < _count; i++)
+                {
+                    double dx = _finish[i].X - _begin[i].X;
+                    double dy = _finish[i].Y - _begin[i].Y;
+                    double length = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (length > eps)
+                    {
+                        double sign = dx < 0.0 || (dx == 0.0 && dy < 0.0) ? -1.0 : 1.0;
+                        sumX += sign * dx / length;
+                        sumY += sign * dy / length;
+                    }
+                }
+
+                double sum = Math.Sqrt(sumX * sumX + sumY * sumY);
+                _cos = sum > 0.5 * _count ? sumX / sum : 1.0;
+                _sin = sum > 0.5 * _count ? sumY / sum : 0.0;
+
+                for (int i = 0; i < _count; i++)
+                {
+                    double room = Math.Abs(_bulge[i]) * _begin[i].DistanceTo(_finish[i]) / 2.0 + eps;
+                    double ax = Along(_begin[i]);
+                    double bx = Along(_finish[i]);
+                    double ay = Across(_begin[i]);
+                    double by = Across(_finish[i]);
+                    _minX[i] = Math.Min(ax, bx) - room;
+                    _minY[i] = Math.Min(ay, by) - room;
+                    _maxX[i] = Math.Max(ax, bx) + room;
+                    _maxY[i] = Math.Max(ay, by) + room;
+                }
+            }
+
+            private double Along(GeoPoint3 point) => point.X * _cos + point.Y * _sin;
+
+            private double Across(GeoPoint3 point) => point.Y * _cos - point.X * _sin;
+
+            /// <summary>The side as a line or an arc of its own, made on first asking; null for a side of no length.</summary>
+            internal DxfCurve Side(int index)
+            {
+                if (!_built[index])
+                {
+                    _sides[index] = SideRun(_polyline, index, 1, index + 1, out _) as DxfCurve;
+                    _built[index] = true;
+                }
+
+                return _sides[index];
+            }
+
+            /// <summary>
+            /// Whether two sides whose boxes meet can meet: two straight sides only where they cross or come within the point
+            /// tolerance of each other, an arc side with any other that its box meets.
+            /// </summary>
+            internal bool MayMeet(int one, int other)
+            {
+                if (_bulge[one] != 0.0 || _bulge[other] != 0.0)
+                {
+                    return true;
+                }
+
+                GeoPoint3 a = _begin[one];
+                GeoPoint3 b = _finish[one];
+                GeoPoint3 c = _begin[other];
+                GeoPoint3 d = _finish[other];
+                double o1 = Turn(a, b, c);
+                double o2 = Turn(a, b, d);
+                double o3 = Turn(c, d, a);
+                double o4 = Turn(c, d, b);
+
+                if (o1 * o2 < 0.0 && o3 * o4 < 0.0)
+                {
+                    return true;
+                }
+
+                return Math.Min(Math.Min(Away(c, a, b), Away(d, a, b)), Math.Min(Away(a, c, d), Away(b, c, d))) <= _eps;
+            }
+
+            private static double Turn(GeoPoint3 a, GeoPoint3 b, GeoPoint3 c) =>
+                (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+
+            /// <summary>How far a point lies from a straight side, in the plan.</summary>
+            private static double Away(GeoPoint3 point, GeoPoint3 a, GeoPoint3 b)
+            {
+                double dx = b.X - a.X;
+                double dy = b.Y - a.Y;
+                double square = dx * dx + dy * dy;
+                double t =
+                    square <= 0.0
+                        ? 0.0
+                        : Math.Max(0.0, Math.Min(1.0, ((point.X - a.X) * dx + (point.Y - a.Y) * dy) / square));
+                double ex = a.X + t * dx - point.X;
+                double ey = a.Y + t * dy - point.Y;
+                return Math.Sqrt(ex * ex + ey * ey);
+            }
+
+            /// <summary>Whether the boxes of two sides meet.</summary>
+            internal bool Overlap(int one, int other) =>
+                _minX[one] <= _maxX[other]
+                && _minX[other] <= _maxX[one]
+                && _minY[one] <= _maxY[other]
+                && _minY[other] <= _maxY[one];
+
+            /// <summary>Whether two sides are next to each other, the last and the first too where the polyline is closed.</summary>
+            internal bool Adjacent(int one, int other) =>
+                Math.Abs(one - other) == 1 || (_polyline.Closed && Math.Abs(one - other) == _count - 1);
+
+            /// <summary>Whether two sides that are not next to each other meet anywhere, or the polyline is too dense to check; worked out once.</summary>
+            internal bool Touching()
+            {
+                if (!_touching.HasValue)
+                {
+                    _touching = FindTouching();
+                }
+
+                return _touching.Value;
+            }
+
+            private static double Median(double[] values)
+            {
+                double[] sorted = (double[])values.Clone();
+                Array.Sort(sorted);
+                return sorted.Length == 0 ? 0.0 : sorted[sorted.Length / 2];
+            }
+
+            /// <summary>
+            /// Looks for two sides that meet, the sides next to each other included where they meet away from their shared vertex, in a
+            /// grid of cells about as large as the sides are (the median box in the frame the boxes are taken in), each side listed
+            /// in the cells its box covers and each pair tried once, in the cell the corner of their common box lies in: a polyline
+            /// of 8000 sides lying 0.01 apart level, slanting or winding in a spiral costs a few tests per side, where a sweep along one axis would
+            /// test every side against thousands. The work is capped (64 looks per side), and past the cap the answer is yes.
+            /// </summary>
+            private bool FindTouching()
+            {
+                int n = _count;
+                double x0 = double.MaxValue;
+                double y0 = double.MaxValue;
+                double x1 = double.MinValue;
+                double y1 = double.MinValue;
+                var widths = new double[n];
+                var heights = new double[n];
+
+                for (int i = 0; i < n; i++)
+                {
+                    x0 = Math.Min(x0, _minX[i]);
+                    y0 = Math.Min(y0, _minY[i]);
+                    x1 = Math.Max(x1, _maxX[i]);
+                    y1 = Math.Max(y1, _maxY[i]);
+                    widths[i] = _maxX[i] - _minX[i];
+                    heights[i] = _maxY[i] - _minY[i];
+                }
+
+                double width = x1 - x0;
+                double height = y1 - y0;
+                double least = Math.Max(width, height) / (4.0 * n + 16.0);
+                double cellWidth = Math.Max(Median(widths), least);
+                double cellHeight = Math.Max(Median(heights), least);
+                int columns;
+                int rows;
+
+                // Coarser cells until there are few cells and each side covers few of them.
+                while (true)
+                {
+                    columns = (int)Math.Min(1 << 20, Math.Floor(width / cellWidth) + 1.0);
+                    rows = (int)Math.Min(1 << 20, Math.Floor(height / cellHeight) + 1.0);
+
+                    if ((long)columns * rows <= 4L * n + 16L)
+                    {
+                        long listed = 0;
+
+                        for (int i = 0; i < n; i++)
+                        {
+                            listed +=
+                                (long)(
+                                    Column(_maxX[i], x0, cellWidth, columns)
+                                    - Column(_minX[i], x0, cellWidth, columns)
+                                    + 1
+                                )
+                                * (Column(_maxY[i], y0, cellHeight, rows) - Column(_minY[i], y0, cellHeight, rows) + 1);
+                        }
+
+                        if (listed <= 16L * n + 64L)
+                        {
+                            break;
+                        }
+                    }
+
+                    cellWidth *= 2.0;
+                    cellHeight *= 2.0;
+                }
+
+                var first = new int[columns * rows + 1];
+                int[] listing = null;
+
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    // The first pass counts what each cell holds, the second lists it, the sides in order.
+                    int[] fill = pass == 0 ? null : (int[])first.Clone();
+
+                    for (int i = 0; i < n; i++)
+                    {
+                        for (
+                            int r = Column(_minY[i], y0, cellHeight, rows);
+                            r <= Column(_maxY[i], y0, cellHeight, rows);
+                            r++
+                        )
+                        {
+                            for (
+                                int q = Column(_minX[i], x0, cellWidth, columns);
+                                q <= Column(_maxX[i], x0, cellWidth, columns);
+                                q++
+                            )
+                            {
+                                if (pass == 0)
+                                {
+                                    first[r * columns + q + 1]++;
+                                }
+                                else
+                                {
+                                    listing[fill[r * columns + q]++] = i;
+                                }
+                            }
+                        }
+                    }
+
+                    if (pass == 0)
+                    {
+                        for (int k = 1; k < first.Length; k++)
+                        {
+                            first[k] += first[k - 1];
+                        }
+
+                        listing = new int[first[first.Length - 1]];
+                    }
+                }
+
+                // Work is counted per pair looked at and, dearer, per pair tested; past the budget the polyline is taken as meeting
+                // itself, so that a bundle of sides whose boxes all meet cannot make the trim wait, and the trim takes the one side
+                // picked (which Undo gives back) rather than erasing a polyline no edge cuts.
+                long work = 0;
+                long budget = 64L * n + 1024L;
+
+                for (int r = 0; r < rows; r++)
+                {
+                    for (int q = 0; q < columns; q++)
+                    {
+                        int cell = r * columns + q;
+
+                        for (int a = first[cell]; a < first[cell + 1]; a++)
+                        {
+                            for (int b = a + 1; b < first[cell + 1]; b++)
+                            {
+                                if (++work > budget)
+                                {
+                                    return true;
+                                }
+
+                                int one = listing[a];
+                                int other = listing[b];
+
+                                // Each pair is tried in the cell its common box starts in, not in each cell it shares.
+                                if (
+                                    !Overlap(one, other)
+                                    || Column(Math.Max(_minX[one], _minX[other]), x0, cellWidth, columns) != q
+                                    || Column(Math.Max(_minY[one], _minY[other]), y0, cellHeight, rows) != r
+                                )
+                                {
+                                    continue;
+                                }
+
+                                bool next = Adjacent(one, other);
+
+                                if (next ? !MayCrossNext(one, other) : !MayMeet(one, other))
+                                {
+                                    continue;
+                                }
+
+                                work += 20;
+
+                                if (work > budget)
+                                {
+                                    return true;
+                                }
+
+                                DxfCurve left = Side(one);
+                                DxfCurve right = Side(other);
+
+                                if (left == null || right == null)
+                                {
+                                    continue;
+                                }
+
+                                GeoPoint3 shared = next ? SharedVertex(one, other) : default;
+
+                                foreach (GeoPoint3 point in Meet(left, right, false))
+                                {
+                                    if (!next || point.DistanceTo(shared) > _eps)
+                                    {
+                                        return true;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return false;
+            }
+
+            /// <summary>The vertex two sides next to each other share.</summary>
+            private GeoPoint3 SharedVertex(int one, int other)
+            {
+                int low = Math.Min(one, other);
+                int high = Math.Max(one, other);
+                return high == low + 1 ? _begin[high] : _begin[low];
+            }
+
+            /// <summary>
+            /// Whether two sides next to each other can meet away from their shared vertex: an arc with the side after it, or two
+            /// straight sides that double back over each other.
+            /// </summary>
+            private bool MayCrossNext(int one, int other)
+            {
+                if (_bulge[one] != 0.0 || _bulge[other] != 0.0)
+                {
+                    return true;
+                }
+
+                GeoPoint3 shared = SharedVertex(one, other);
+                GeoPoint3 a = _begin[one].DistanceTo(shared) <= _eps ? _finish[one] : _begin[one];
+                GeoPoint3 b = _begin[other].DistanceTo(shared) <= _eps ? _finish[other] : _begin[other];
+                return a.DistanceTo(shared) > _eps
+                    && b.DistanceTo(shared) > _eps
+                    && (Away(b, shared, a) <= _eps || Away(a, shared, b) <= _eps);
+            }
+
+            private static int Column(double value, double origin, double size, int count) =>
+                Math.Max(0, Math.Min(count - 1, (int)Math.Floor((value - origin) / size)));
         }
 
         /// <summary>
@@ -3925,7 +4515,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Per-command cache for TRIM and EXTEND edge checks: holds each edge's constant world Z (null if non-planar or
-        /// sloped) and the flattened boundary curves of MLINE and REGION edges so neither is recomputed across edges or picks.
+        /// sloped), the flattened boundary curves of MLINE and REGION edges and the side boxes of a polyline that is its own edge, so
+        /// none is recomputed across edges or picks.
         /// </summary>
         private sealed class EdgeMeetCache
         {
@@ -3936,6 +4527,9 @@ namespace OpenCAD2D
                 string,
                 IReadOnlyList<DxfEntity>
             >(StringComparer.OrdinalIgnoreCase);
+            private readonly Dictionary<string, SideBoxes> _sides = new Dictionary<string, SideBoxes>(
+                StringComparer.OrdinalIgnoreCase
+            );
 
             public bool TryGetZ(string handle, out double? z) => _constantZ.TryGetValue(handle, out z);
 
@@ -3946,12 +4540,25 @@ namespace OpenCAD2D
 
             public void SetExploded(string handle, IReadOnlyList<DxfEntity> parts) => _exploded[handle] = parts;
 
+            /// <summary>The boxes of the sides of a polyline, made on first asking and kept until the polyline is edited.</summary>
+            internal SideBoxes SidesOf(DxfPolyline polyline, double eps)
+            {
+                if (!_sides.TryGetValue(polyline.Handle, out SideBoxes found))
+                {
+                    found = new SideBoxes(polyline, eps);
+                    _sides[polyline.Handle] = found;
+                }
+
+                return found;
+            }
+
             public void Invalidate(string handle)
             {
                 if (!string.IsNullOrEmpty(handle))
                 {
                     _constantZ.Remove(handle);
                     _exploded.Remove(handle);
+                    _sides.Remove(handle);
                 }
             }
 
@@ -3959,6 +4566,7 @@ namespace OpenCAD2D
             {
                 _constantZ.Clear();
                 _exploded.Clear();
+                _sides.Clear();
             }
         }
 
