@@ -1606,6 +1606,16 @@ namespace OpenCAD2D
                 }
                 else
                 {
+                    // A circle or an ellipse loses the arc counter-clockwise from the first point to the second. Any other
+                    // closed object (a polyline, a spline) loses the stretch between the two points taken in the order of
+                    // its own parameter, the one that does not run through its start vertex, whichever point was picked
+                    // first (AutoCAD 2021: a rectangle 1000 by 500 from 0,0, BREAK 800,0 then 200,0 leaves the three other
+                    // sides and the stretch 200..800 goes).
+                    if (a > b && !(curve is DxfCircle || curve is DxfEllipse))
+                    {
+                        (a, b) = (b, a);
+                    }
+
                     pieces = curve.GetSplitCurves(
                         new[] { curve.GetParameterAtDistance(a), curve.GetParameterAtDistance(b) }
                     );

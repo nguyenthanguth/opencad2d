@@ -34,7 +34,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - aud2 fix packages from verify/claude-commands.md (5 real Highs of 46; order by value):
     - [x] cmd1 realtime PAN and ZOOM (BUG-01 the maintainer's report, BUG-02), right-click menu per board CanvasMenuRealtime, Command menu Zoom realtime (int50; F3INT50A green but the OLE pool-thread test under load, alone 3x green).
     - [x] hi2 F-01 objects drawn during REFEDIT kept, D1-01 file commands from LISP/scripts/programs on the command line, D3-12 -INSERT finds drawing files (int51).
-    - [ ] cmd2 BREAK closed polyline (BUG-25 High), TRIM self-intersection (BUG-03), FILLET non-coplanar (BUG-24).
+    - [x] hi3 BUG-25 BREAK closed polyline/spline, BUG-11/12 LAYOFF/LAYFRZ and EXPLODE in xrefs (nested too), F-03 HATCH hover, F-04 DIMBREAK (int52).
+    - [x] hi4 WPF-02 Layer manager current layer, F07 MCP handle, LP-11 VPMAX clipped viewport (int52).
+    - [ ] hi6 F-18 DIM on polyline segments, BUG-03 TRIM self-crossing, BUG-24 FILLET non-coplanar (running: round 3, speed).
     - [ ] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04).
     - [ ] cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages, BUG-28 ribbon toggle.
     - [ ] cmd5 DIM on polyline segments (F-18 High, one AutoCAD GUI check first), F-12 picked included angle.
@@ -47,6 +49,14 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
           freehand/fence, U-02, BUG-07 TRIM of hatches.
     - [x] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
           style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).
+  - e4 crash/data-loss packages (verify/claude-e4.md: 34 confirmed, 8 High):
+    - [ ] crs1 save/switch/close robustness: E4-02, E4-06, E4-14 (save half), E4-10, E4-07 (running: coder).
+    - [ ] crs2 Esc interrupts AutoLISP (E4-01 High: (while T 1) freezes the app).
+    - [ ] crs3 block cycles hang opening/drawing (E4-15 High).
+    - [ ] crs4 isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
+    - [ ] crs5 Remote/tool-run/OLE state: E4-37, E4-09 (OLE write-back during save), E4-12; from crs1 review: a run's activate/open/new/commit during a close question, the publish question at app exit outside Closing.
+    - [ ] crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.
+    - [ ] crs7 low input and API guards: E4-21..E4-31, U08, U01.
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
         GH-04 are not yet taken up: sort them with the aud2 findings.

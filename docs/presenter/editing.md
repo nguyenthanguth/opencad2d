@@ -649,6 +649,12 @@ pick says (the square of 100 cut by the edge (120, -30)-(95, 20) and the line x 
 nearer end on to the nearest edge every element meets. A multiline is a cutting or boundary edge for other objects by its
 elements. OFFSET says `Cannot offset that object.`, FILLET `Fillet requires 2 lines, arcs, or circles.`, CHAMFER `Chamfer
 requires 2 lines.`, LENGTHEN `Cannot LENGTHEN this object.` and BREAK `Object can't be broken` and asks again, AutoCAD's words.
+BREAK of a closed polyline or spline takes out the stretch between the two points in the order of the object's own parameter,
+whichever point is picked first, so the stretch that runs through its first vertex stays: on a rectangle 1 000 by 500 from
+(0, 0), BREAK at (800, 0) then (200, 0), or (200, 0) then (800, 0), leaves (800, 0), (1 000, 0), (1 000, 500), (0, 500),
+(0, 0), (200, 0); a circle or an ellipse loses the arc counter-clockwise from the first point to the second (AutoCAD 2021's
+console). EXPLODE of an external reference says `1 was an external reference.` at "Select objects:" and `None found.` at Enter; XPLODE counts it
+invalid (`1 objects found. 1 invalid.`) and asks for no option.
 FILLET and CHAMFER take a second object picked with Shift held as "shift-select to apply corner": both objects are cut or run
 to their corner whatever FILLETRAD or the chamfer distances say, in the preview too, and the radius and distances stay as set. CHAMFER on two adjacent segments of one polyline applies Dist1 (or Length and Angle) to the segment picked first and Dist2 to the segment picked second, and refuses invalid chamfer angles (negative, clockwise under ANGDIR = 1, 180 degrees or more, or angles whose sum with the corner angle reaches 180 degrees) with `Invalid chamfer angle.`, matching AutoCAD 2021. A closed polyline whose first vertex is rounded or cut (by Polyline or by two segments picked at that vertex) starts at the end of that corner and finishes at its beginning, as AutoCAD 2021 writes it: a closed 20 by 20 square from (0, 0) filleted by 3 reads (3, 0), (17, 0), (20, 3) and so on to (0, 17), (0, 3). FILLET and CHAMFER also join a lightweight or old-style 2D polyline with a line or a second polyline into one polyline in Trim mode (a line and a closed polyline, as AutoCAD 2021 leaves them, make one open polyline that goes on in the direction the polyline had, and two polylines one in the direction of the first picked: with a closed square (0, 0), (100, 0), (100, 100), (0, 100) and a line from (50, -50) to (50, 50), FILLET R5 picked at (80, 0) and (50, -30) reads (50, -50), (50, -5), arc, (55, 0), (100, 0), (100, 100), (0, 100), (0, 0), and picked at (20, 0) reads (0, 0), (45, 0), arc, (50, -5), (50, -50); the side picked decides which part of the ring is kept) (keeping the surviving polyline's handle, type and layer, or adding a standalone arc/line in No trim mode), handle non-adjacent straight segments on an open polyline, support `Polyline` (`_P`) and pairwise corners on old-style 2D polylines (`DxfPolyline2d`, preserving spline-fit group 70 and control-frame vertices on `FILLET`/`CHAMFER` Polyline, refusing two segments of one curve-fit polyline with `Cannot fillet polyline arc segments.` / `Cannot chamfer polyline arc segments.`, and refusing fitted heavy polylines paired with a line with `Cannot fillet a line with a splined or curved polyline.` / `Cannot chamfer a line with a splined or curved polyline.` or with another polyline with `Cannot fillet between these two entities.` / `Cannot chamfer between these two entities.`), reporting `N was/were parallel` for collinear corners of any polyline, and on polylines containing arc (`bulge`) segments (preserving arc radius on chamfer and exact tangent arcs on fillet), and FILLET rounds or meets a planar spline with a line, arc or circle (extending along AutoCAD's extension path or trimming the spline in place). Collinear lines write `Collinear lines connot be filleted.` / `Collinear lines connot be chamfered.`, parallel lines in CHAMFER write `Lines are parallel` and `*Invalid*`, picking an arc or circle in CHAMFER writes `Chamfer requires 2 lines (not arc segments).` and re-prompts, and invalid pairs with a polyline write `Cannot fillet between these two entities.`. With `Edge = Extend`, TRIM and EXTEND in Standard `<select all>` mode also check non-overlapping objects whose extensions cross the picked object (while Quick mode leaves `Edge = Extend` off, matching AutoCAD 2021).
 LENGTHEN (shortening), TRIM and BREAK keep the handle of a line, an arc, a ray, a LWPOLYLINE, an elliptical arc and a spline: the
@@ -5031,7 +5037,14 @@ that holds a line on LI): Block takes the reference the object picked is in, the
 (LI; a line on layer 0 is layer 0, and layer 0 being current is asked about), None the reference picked (LB); a pick on a line
 BO holds directly is LB at Block and None and its own layer at Entity. The nested object is the one whose box, put where the
 blocks draw it, holds the point within the pick aperture, the smallest where several do, the way REFEDIT picks a nested
-object; the objects of an external reference are not gone into. Viewports decides what a pick in a viewport worked through
+object; the objects of an external reference are gone into as those of a block are, and their layers are those of the drawing
+the reference names under its name (`grid|WALL`, layer 0 staying layer 0; an xref inside it is gone into too and its layers
+are named after it, `column|WALL`, as AutoCAD 2021 names them, not `grid|column|WALL`; where the drawing has no record of
+the layer, the layer of the reference is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
+of the external reference is used.`): in an xref `grid` holding a line on WALL, a circle
+on FURN and a block B on FURN with a line on WALL, LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
+`grid|FURN` for one on its circle, and for one on the line inside B the layer of B, `grid|FURN`; Entity gives `grid|WALL` for
+that last pick; None gives the layer the xref's INSERT is on, as AutoCAD 2021's console does. Viewports decides what a pick in a viewport worked through
 does: at Vpfreeze the layer is frozen in that viewport alone (`Layer "WALLS" has been frozen in this viewport.`, the layer
 still on and thawed in the others, U thawing it there) and at Off (Freeze at LAYFRZ) it is turned off (frozen) everywhere;
 on the Model tab and on the paper of a layout the layer is changed everywhere whatever the setting. The current layer is
@@ -5365,7 +5378,13 @@ says `A viewport is currently maximized.`. The viewport takes the
 canvas, ten pixels in from its edges, at the scale it had, and shows the part of model space it showed under the middle of
 that area; the other viewports of the layout that were on go off, and model space is worked through the viewport, so ZOOM
 and PAN change the view of the maximized one. A viewport 200 by 100 at 1:10 over a sheet shown 400 by 240 becomes about 392
-by 232 at 1:10. A viewport whose display is locked is maximized too. VPMIN puts the viewport back as it was, its frame and
+by 232 at 1:10. A viewport whose display is locked is maximized too, and so is one clipped by VPCLIP: it takes the whole area,
+as AutoCAD 2021 shows it (a disc whose upper right part an L clip cuts away was seen whole in the maximized viewport): while it is maximized the clip is
+kept but not used, so the display, the cursor, the snaps and the clicks all treat the viewport as its whole frame. A zoom or a pan in it
+leaves it maximized, a double click off its frame (the ten pixels of margin) does nothing since VPMIN is the way back, a viewport
+that VPMAX turned off is not entered by a click in its old frame, and VPMIN gives back its frame, its view and the other
+viewports with the clip untouched, or, where the clip boundary was edited while the viewport was maximized, with the frame fitted to the
+moved boundary. VPMIN puts the viewport back as it was, its frame and
 its view (a zoom or a pan made while it was maximized is given up, as in AutoCAD), turns the others on and goes back to the
 paper; with none maximized it says `No viewport is currently maximized.`. On the Model tab both are `-VPORTS Toggle`: with
 several tiles it keeps the current one alone and the tiles as `*Multiple`; with one tile and none kept it makes four equal tiles
