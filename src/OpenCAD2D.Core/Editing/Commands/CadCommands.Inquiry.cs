@@ -51,11 +51,19 @@ namespace OpenCAD2D
             }
 
             // AutoCAD 2021 leaves LASTPOINT on the first point after a two-point DIST (and MEASUREGEOM Distance).
-            GeoPoint2 b = c.Input.Point;
+            GeoPoint3 b3 = InputPoint3(c);
             c.Session.SetLastPoint(a3);
 
-            // The angle and the deltas are along the axes of the UCS, as AutoCAD reports them.
-            GeoVector2 d = c.Session.Ucs.ToUcs(b - a);
+            // The distance, the angles and the deltas are along the axes of the UCS and in space, as AutoCAD reports them: from
+            // (0, 0, 0) to (300, 400, 1200) the distance is 1300, with 1200 of Delta Z, at 67 degrees from the XY plane.
+            CadUcs ucs = c.Session.Ucs;
+            GeoVector3 world = b3 - a3;
+            var d = new GeoVector3(
+                world.DotProduct(ucs.XAxis),
+                world.DotProduct(ucs.YAxis),
+                world.DotProduct(ucs.ZAxis)
+            );
+            double plan = Math.Sqrt(d.X * d.X + d.Y * d.Y);
             c.Remember(DistanceKey, d.Length);
             c.Write(
                 "Distance = "
@@ -63,7 +71,7 @@ namespace OpenCAD2D
                     + ",  Angle in XY Plane = "
                     + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Y, d.X)))
                     + ",  Angle from XY Plane = "
-                    + c.FormatAngle(c.Session.CountAngle(0.0))
+                    + c.FormatAngle(c.Session.CountAngle(Math.Atan2(d.Z, plan)))
             );
             c.Write(
                 "Delta X = "
@@ -71,7 +79,7 @@ namespace OpenCAD2D
                     + ",  Delta Y = "
                     + c.FormatLength(d.Y)
                     + ",   Delta Z = "
-                    + c.FormatLength(0.0)
+                    + c.FormatLength(d.Z)
             );
         }
 

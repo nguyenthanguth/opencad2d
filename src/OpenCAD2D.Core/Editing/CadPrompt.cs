@@ -553,6 +553,34 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Whether Enter, Space or a right-click with nothing typed is refused where the prompt has no default to take, and the
+        /// prompt is asked again, with the words a text it cannot take gets ("Invalid point." at ROTATE's base point), as
+        /// AutoCAD 2021 asks the required points and names of its commands: Esc alone ends the command there.
+        /// </summary>
+        internal bool RefusesEmpty { get; private set; }
+
+        /// <summary>Makes Enter at the prompt a refusal where it has no default to take (<see cref="RefusesEmpty"/>).</summary>
+        internal CadPrompt RefusingEmpty()
+        {
+            RefusesEmpty = true;
+            return this;
+        }
+
+        /// <summary>
+        /// Gets whether text typed at the prompt is taken as typed whatever TEXTEVAL says, a "(" or "!" at its start included: the
+        /// text edited in place and the lines of TEXT drawn on the screen, as AutoCAD 2021 takes them. TEXTEVAL 1 evaluates only
+        /// the text typed on the command line (-TEXT, -MTEXT, a routine's TEXT).
+        /// </summary>
+        internal bool TakesTextLiterally { get; private set; }
+
+        /// <summary>Makes the prompt take text as typed whatever TEXTEVAL says (<see cref="TakesTextLiterally"/>).</summary>
+        internal CadPrompt TakingTextLiterally()
+        {
+            TakesTextLiterally = true;
+            return this;
+        }
+
+        /// <summary>
         /// The words AutoCAD lists after "Expects a point or" when a prompt for one object is answered with text that is no
         /// point: "Last/Fence/DElta/Percent/Total" at LENGTHEN's; null for the prompts that say "Expects a single object." (DIVIDE,
         /// DIMRADIUS, DIMLINEAR's Select object and most of the rest).
@@ -982,6 +1010,7 @@ namespace OpenCAD2D
             new CadPrompt(CadPromptKind.String, message, null, null, null)
             {
                 InPlace = edit ?? throw new ArgumentNullException(nameof(edit)),
+                TakesTextLiterally = true,
             }.AllowingSpaces();
 
         /// <summary>

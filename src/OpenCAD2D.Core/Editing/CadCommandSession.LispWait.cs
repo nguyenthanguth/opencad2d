@@ -1118,7 +1118,7 @@ namespace OpenCAD2D
 
             if (
                 (start.StartsWith("(", StringComparison.Ordinal) || start.StartsWith("!", StringComparison.Ordinal))
-                && (!isStringPrompt || !Prompt.TakesSpaces || IsTextEvalEnabled)
+                && (!isStringPrompt || !Prompt.TakesSpaces || EvaluatesTypedText)
             )
             {
                 Write(Prompt.Echo(isStringPrompt ? text : text.Trim()));

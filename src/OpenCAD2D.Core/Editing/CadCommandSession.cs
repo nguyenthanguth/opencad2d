@@ -1337,7 +1337,7 @@ namespace OpenCAD2D
             // prompt for text (unless TEXTEVAL is 1, matching AutoCAD 2021) or at a typed/app-fed name prompt that keeps
             // spaces (matching AutoCAD 2021 where typed -INSERT takes "(strcat \"A\" \"B\")" and "!blk" literally while .scr
             // scripts still evaluate them). An argument of command is text to the prompt, never AutoLISP.
-            bool evalText = Prompt?.Kind == CadPromptKind.String && IsTextEvalEnabled;
+            bool evalText = Prompt?.Kind == CadPromptKind.String && EvaluatesTypedText;
 
             if (
                 !_refeeding
@@ -1805,11 +1805,7 @@ namespace OpenCAD2D
             {
                 if (_lispFeeding)
                 {
-                    string refusal =
-                        Prompt.Kind == CadPromptKind.Point ? PointRefusal()
-                        : Prompt.Kind == CadPromptKind.Keyword ? (Prompt.Refusal ?? "Invalid option keyword.")
-                        : Refused(Prompt);
-                    return Invalid(refusal, Prompt.Text);
+                    return Invalid(RefusalFor(), Prompt.Text);
                 }
 
                 return Prompt.NumericOnly ? Invalid(Refused(Prompt)) : false;
@@ -1947,10 +1943,20 @@ namespace OpenCAD2D
             AnswerEmpty(Prompt.Text);
         }
 
-        /// <summary>Answers the current prompt with an empty answer (default keyword if any, else <see cref="CadInput.Nothing"/>).</summary>
+        /// <summary>
+        /// Answers the current prompt with an empty answer (default keyword if any, else <see cref="CadInput.Nothing"/>); a prompt
+        /// that refuses an empty answer (<see cref="CadPrompt.RefusesEmpty"/>) and has no default keyword is refused with its words
+        /// for a text it cannot take, and asks again.
+        /// </summary>
         private bool AnswerEmpty(string echo)
         {
             string keyword = Prompt.MatchKeyword(Prompt.Default);
+
+            if (keyword == null && Prompt.RefusesEmpty)
+            {
+                return Invalid(RefusalFor(), echo);
+            }
+
             return Answer(
                 keyword != null ? new CadInput(CadInputKind.Keyword, default, 0.0, keyword, null) : CadInput.Nothing,
                 echo,
@@ -2912,6 +2918,9 @@ namespace OpenCAD2D
         // The prompt waiting for clarification after an ambiguous initget keyword prefix ("Ambiguous response, please clarify...").
         private CadPrompt _clarifyFor;
 
+        /// <summary>Gets whether the current prompt for text evaluates a "(" or "!" typed at it as AutoLISP: TEXTEVAL is non-zero and the prompt is not one that takes its text as typed.</summary>
+        private bool EvaluatesTypedText => IsTextEvalEnabled && Prompt != null && !Prompt.TakesTextLiterally;
+
         /// <summary>Gets whether TEXTEVAL is non-zero (evaluating Lisp expressions typed at string prompts).</summary>
         private bool IsTextEvalEnabled =>
             Remembered.TryGetValue(CadCommands.TextEvalKey, out double textEval) && textEval != 0.0;
@@ -3043,6 +3052,12 @@ namespace OpenCAD2D
         /// <summary>The words a prompt for a point says to what is no point: its own, "Point or option keyword required." where it has options, else "Invalid point.".</summary>
         private string PointRefusal() =>
             Prompt.Refusal ?? (Prompt.Keywords.Count > 0 ? "Point or option keyword required." : "Invalid point.");
+
+        /// <summary>The words the current prompt says to text it cannot take: those of a point, an option keyword, or a distance or angle.</summary>
+        private string RefusalFor() =>
+            Prompt.Kind == CadPromptKind.Point ? PointRefusal()
+            : Prompt.Kind == CadPromptKind.Keyword ? (Prompt.Refusal ?? "Invalid option keyword.")
+            : Refused(Prompt);
 
         private bool Invalid(string message, string echo = null)
         {
@@ -3216,6 +3231,8 @@ namespace OpenCAD2D
                 outcome == CadCommandOutcome.Completed
                 && Current != null
                 && !ReferenceEquals(Current, _lispCommand)
+                // The implied window of the Command prompt is a selection, not a command: it leaves what REDO would bring back.
+                && !ReferenceEquals(Current, _windowCommand)
                 && !string.Equals(Current.Name, "U", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Current.Name, "UNDO", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(Current.Name, "REDO", StringComparison.OrdinalIgnoreCase)

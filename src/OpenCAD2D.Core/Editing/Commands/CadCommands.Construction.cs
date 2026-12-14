@@ -299,14 +299,14 @@ namespace OpenCAD2D
             }
 
             c.Remember("polygon.sides", sides);
-            yield return CadPrompt.ForPoint("Specify center of polygon", null, new[] { "Edge" });
+            yield return CadPrompt.ForPoint("Specify center of polygon", null, new[] { "Edge" }).RefusingEmpty();
             var corners = new GeoPoint2[sides];
             double step = 2.0 * Math.PI / sides;
             double elevation;
 
             if (c.Input.Is("Edge"))
             {
-                yield return CadPrompt.ForPoint("Specify first endpoint of edge");
+                yield return CadPrompt.ForPoint("Specify first endpoint of edge").RefusingEmpty();
 
                 if (!c.Input.IsPoint)
                 {
@@ -317,6 +317,8 @@ namespace OpenCAD2D
                 elevation = PointElevation(c);
                 yield return CadPrompt
                     .ForPoint("Specify second endpoint of edge", first)
+                    .Refusing("Invalid 2D point.")
+                    .RefusingEmpty()
                     .Previewing(
                         CadPreview.MakingOne(c, input =>
                             (input.Point - first).Length <= c.Session.Tolerance.EqualPoint
@@ -387,6 +389,7 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt
                         .ForDistance("Specify radius of circle", center)
+                        .RefusingEmpty()
                         .Previewing(
                             CadPreview.MakingOne(
                                 c,
