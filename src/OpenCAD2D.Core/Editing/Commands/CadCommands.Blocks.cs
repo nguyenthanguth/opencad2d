@@ -3486,6 +3486,7 @@ namespace OpenCAD2D
             // The justification chosen is kept for the next -ATTDEF, and shown as typed ("MC"), as AutoCAD 2021 does.
             int justify = (int)c.Remembered("attdef.justify", 0.0);
             bool goOn = false;
+            DxfAttributeDefinition last = null;
 
             while (true)
             {
@@ -3508,7 +3509,7 @@ namespace OpenCAD2D
                 yield return StartPoint();
 
                 // With no attribute definition before to go on from, Enter is refused and the point asked again, alone.
-                while (c.Input.IsNone && LastAttributeDefinition(c) == null)
+                while (c.Input.IsNone && (last = LastAttributeDefinition(c)) == null)
                 {
                     c.Write("Point or option keyword required.");
                     yield return StartPoint();
@@ -3597,7 +3598,7 @@ namespace OpenCAD2D
 
             if (goOn)
             {
-                ContinueBelowLast(c, request, LastAttributeDefinition(c));
+                ContinueBelowLast(c, request, last);
                 MakeAttributeDefinition(c, request);
                 yield break;
             }
@@ -3663,7 +3664,8 @@ namespace OpenCAD2D
         /// Gives the request the place of the attribute definition below <paramref name="last"/>, as AutoCAD 2021 places it when
         /// Enter answers the start point (measured in accoreconsole): five thirds of the height down along the rotation, of the
         /// justification, height and rotation of <paramref name="last"/>, the start point it was given moved with it. A
-        /// definition of several lines goes on from its insertion point, as one justified left.
+        /// definition of several lines goes on from the point its box is held by, justified as the box is (top left at (10, 10),
+        /// 2.5 high, gives one top left at (10, 5.8333), whose baseline starts at (10, 3.3333)), turned as the box is.
         /// </summary>
         private static void ContinueBelowLast(
             CadCommandContext c,
@@ -3671,14 +3673,18 @@ namespace OpenCAD2D
             DxfAttributeDefinition last
         )
         {
-            bool several = last.IsMTextAttributeDefinition;
-            request.Justification = several ? DxfAttachmentPoint.BaseLeft : last.Justify;
+            DxfMText box = last.IsMTextAttributeDefinition ? last.MTextAttributeDefinition : null;
+            request.Justification = box != null ? box.Attachment : last.Justify;
             bool twoPoints =
                 request.Justification == DxfAttachmentPoint.BaseAlign
                 || request.Justification == DxfAttachmentPoint.BaseFit;
-            GeoPoint3 start = several || last.IsDefaultAlignment || twoPoints ? last.Position : last.AlignmentPoint;
-            double angle = twoPoints
-                ? Math.Atan2(last.AlignmentPoint.Y - last.Position.Y, last.AlignmentPoint.X - last.Position.X)
+            GeoPoint3 start =
+                box != null ? box.Location
+                : last.IsDefaultAlignment || twoPoints ? last.Position
+                : last.AlignmentPoint;
+            double angle =
+                twoPoints ? Math.Atan2(last.AlignmentPoint.Y - last.Position.Y, last.AlignmentPoint.X - last.Position.X)
+                : box != null ? box.Rotation
                 : last.Rotation;
             var down = new GeoVector3(Math.Sin(angle), -Math.Cos(angle), 0.0) * (last.Height * 5.0 / 3.0);
             request.Point = start + down;

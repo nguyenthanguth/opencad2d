@@ -347,8 +347,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void DashAttdef_EnterAfterAMultilineAttribute_GoesOnBelowItAsAutoCadDoes()
         {
-            // AutoCAD 2021 (accoreconsole): a multiline attribute with its box from (10, 10) to (30, 0), then Enter: the next
-            // one is five thirds of its height (2.5) below its insertion point, as one of a line.
+            // AutoCAD 2021 (accoreconsole): a multiline attribute held top left at (10, 10), 2.5 high, then Enter: the next one
+            // is held top left too, five thirds of the height (4.1667) below that point, so its baseline starts at
+            // (10, 3.33333), where the multiline one's first baseline is (10, 7.5).
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
             Run(session, "-ATTDEF", "M", Enter, "T1", "P1", "L1", Enter, P(10, 10), P(30, 0));
@@ -359,9 +360,28 @@ namespace OpenCAD2D.UnitTest
             List<DxfAttributeDefinition> made = All<DxfAttributeDefinition>(document.ModelSpace);
             Assert.Equal(2, made.Count);
             Assert.False(made[1].IsMTextAttributeDefinition);
-            Assert.Equal(made[0].Position.X, made[1].Position.X, 6);
-            Assert.Equal(made[0].Position.Y - 2.5 * 5.0 / 3.0, made[1].Position.Y, 6);
+            Assert.Equal(DxfAttachmentPoint.TopLeft, made[1].Justify);
+            Assert.Equal(10.0, made[1].Position.X, 3);
+            Assert.Equal(3.33333, made[1].Position.Y, 3);
             Assert.Equal(2.5, made[1].Height, 6);
+        }
+
+        [Fact]
+        public void DashAttdef_EnterAfterATurnedMultilineAttribute_KeepsItsRotationAsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole): the same box turned 30 degrees, then Enter: the next is held top left at
+            // (12.0833, 6.3925), baseline from (13.3333, 4.2265), turned 30 degrees too.
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", "M", Enter, "T1", "P1", "L1", Enter, P(10, 10), "R", "30", P(30, 0));
+            Assert.False(session.IsRunning);
+            Run(session, "-ATTDEF", Enter, "T2", "P2", "D2", Enter);
+            Assert.False(session.IsRunning);
+
+            DxfAttributeDefinition second = All<DxfAttributeDefinition>(document.ModelSpace).Last();
+            Assert.Equal(13.3333, second.Position.X, 3);
+            Assert.Equal(4.2265, second.Position.Y, 3);
+            Assert.Equal(30.0 * Math.PI / 180.0, second.Rotation, 4);
         }
 
         [Fact]
@@ -402,6 +422,25 @@ namespace OpenCAD2D.UnitTest
 
             DxfAttributeDefinition definition = Assert.Single(All<DxfAttributeDefinition>(document.ModelSpace));
             Assert.Equal(attachment, definition.MTextAttributeDefinition.Attachment);
+        }
+
+        [Fact]
+        public void DashAttdef_EnterAfterAMiddleCenterMultilineAttribute_KeepsItsJustificationAsAutoCadDoes()
+        {
+            // AutoCAD 2021 (accoreconsole): a box from (10, 10) to (30, 0) held middle center, then Enter: the next one is held
+            // middle center too, 4.1667 below the box's middle (20, 5), so its middle point is (20, 0.83333) (AutoCAD's baseline
+            // start (17.9167, -0.416667) also depends on its font's width of the words).
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "-ATTDEF", "M", Enter, "T1", "P1", "L1", Enter, P(10, 10), "J", "MC", P(30, 0));
+            Assert.False(session.IsRunning);
+            Run(session, "-ATTDEF", Enter, "T2", "P2", "D2", Enter);
+            Assert.False(session.IsRunning);
+
+            DxfAttributeDefinition second = All<DxfAttributeDefinition>(document.ModelSpace).Last();
+            Assert.Equal(DxfAttachmentPoint.MiddleCenter, second.Justify);
+            Assert.Equal(20.0, second.AlignmentPoint.X, 3);
+            Assert.Equal(0.83333, second.AlignmentPoint.Y, 3);
         }
     }
 }
