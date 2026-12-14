@@ -142,7 +142,6 @@ namespace OpenCAD2D
         private string _drawingFont = "Arial";
         private double _textHeight = 2.5;
         private double _titleTextHeight = 5.0;
-        private double _widthFactor = 0.8;
         private List<string> _fontFolders = new List<string>(CadFonts.DefaultFolders);
         private string _replacementFont = CadFonts.BuiltInName;
         private string _fontMapFile = string.Empty;
@@ -831,14 +830,6 @@ namespace OpenCAD2D
         {
             get => _titleTextHeight;
             set => _titleTextHeight = Range(value, 0.1, 100.0, nameof(TitleTextHeight));
-        }
-
-        /// <summary>Gets or sets the width factor of the drawing text, which TEXT and MTEXT write, 0.1 to 10: 0.8 by default.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is out of range.</exception>
-        public double WidthFactor
-        {
-            get => _widthFactor;
-            set => _widthFactor = Range(value, 0.1, 10.0, nameof(WidthFactor));
         }
 
         // ---- Fonts
@@ -1960,7 +1951,6 @@ namespace OpenCAD2D
             w.Value("drawingFont", _drawingFont);
             w.Value("textHeight", _textHeight);
             w.Value("titleTextHeight", _titleTextHeight);
-            w.Value("widthFactor", _widthFactor);
             w.Close();
             w.Open("hiddenMessages");
             w.Value("mtextUnsavedChanges", _mtextUnsavedChanges);
@@ -2314,7 +2304,6 @@ namespace OpenCAD2D
                 Text("text", "drawingFont", v => _s.DrawingFont = v);
                 Number("text", "textHeight", v => _s.TextHeight = v);
                 Number("text", "titleTextHeight", v => _s.TitleTextHeight = v);
-                Number("text", "widthFactor", v => _s.WidthFactor = v);
                 Text("hiddenMessages", "mtextUnsavedChanges", v => _s.MTextUnsavedChanges = v);
                 Text("fonts", "replacement", v => _s.ReplacementFont = Replacement(v));
                 Text("fonts", "fontMap", v => _s.FontMapFile = v);
