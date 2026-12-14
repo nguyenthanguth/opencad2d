@@ -707,6 +707,8 @@ namespace OpenCAD2D.Wpf
                 using (var dots = new Dots(new ClipRun(canvas, m, options.IdOf == null)))
                 using (var dashes = new DashCache(stroke))
                 {
+                    DirectHighlightDots(canvas, pixels, dots);
+
                     foreach (DisplayItem2 item in items)
                     {
                         DrawHighlighted(
@@ -731,6 +733,34 @@ namespace OpenCAD2D.Wpf
             finally
             {
                 TrimChainPath();
+            }
+        }
+
+        /// <summary>
+        /// Has the dots of a highlight written straight into the pixels where the canvas draws on the whole of <paramref name="pixels"/>,
+        /// unmoved and unclipped, as <see cref="Dots.Direct"/> says. A dot is drawn whole, with no clip, so each dot batch held back
+        /// took off the clip of a block and put it on again for the next item that was not a dot, and a block of thousands of lines
+        /// and dots in turn made its clip as many times (14 to 28 microseconds a line at the far view of a sheet, against 1.4 with the
+        /// clip left on).
+        /// </summary>
+        private static void DirectHighlightDots(SKCanvas canvas, SKPixmap pixels, Dots dots)
+        {
+            if (
+                pixels == null
+                || pixels.ColorType != SKColorType.Bgra8888
+                || pixels.GetPixels() == IntPtr.Zero
+                || !canvas.IsClipRect
+                || !canvas.TotalMatrix.IsIdentity
+            )
+            {
+                return;
+            }
+
+            SKRectI device = canvas.DeviceClipBounds;
+
+            if (device.Left == 0 && device.Top == 0 && device.Right == pixels.Width && device.Bottom == pixels.Height)
+            {
+                dots.Direct(pixels.GetPixels(), pixels.RowBytes, device);
             }
         }
 

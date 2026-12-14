@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using GeometryHelper.UnitTest;
 using OpenCAD2D.Wpf;
 using SkiaSharp;
@@ -133,6 +134,90 @@ namespace OpenCAD2D.UnitTest
                         + ")"
                 );
             }
+        }
+
+        /// <summary>
+        /// A block of 1 500 lines, each followed by a dot (a circle of radius 0.1, under half a pixel at one pixel to the unit),
+        /// clipped to a triangle, as a sheet of a plan comes in as an XREF: the lines are bounded by the view and are the items a
+        /// highlight draws one by one, with the dots between them.
+        /// </summary>
+        private static CadDocument ClippedBlockOfLinesAndDots(out List<string> handles)
+        {
+            var database = new DxfDatabase("AC1027");
+            database.XclipFrame = 0;
+            var block = new DxfBlockTableRecord { Name = "SHEET" };
+            database.BlockTable.Add(block);
+
+            for (int k = 0; k < 1500; k++)
+            {
+                double x = 10 + (k % 50) * 30;
+                double y = 10 + (k / 50) * 30;
+                block.AppendEntity(new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 12, y + 9, 0)));
+                block.AppendEntity(new DxfCircle(new GeoPoint3(x + 20, y + 3, 0), new GeoVector3(0, 0, 1), 0.1));
+            }
+
+            var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
+            database.ModelSpace.AppendEntity(insert);
+            insert.ClipTo(
+                new[] { new GeoPoint2(0, 0), new GeoPoint2(1600, 0), new GeoPoint2(800, 1000) },
+                GeoTransform3.Identity
+            );
+            handles = new List<string> { insert.Handle };
+            return CadDocument.From(database, "sheet-clip.dxf");
+        }
+
+        /// <summary>
+        /// The block reference of <see cref="ClippedBlockOfLinesAndDots"/> hovered, as the canvas draws the entity under the cursor,
+        /// 1 600 by 1 000 pixels: the pixels are those of the highlight with the canvas given no pixels to write the dots into, and
+        /// the best of five runs takes under 60 ms. A dot is drawn whole, with no clip, so each dot between two lines took the clip
+        /// off and the next line put it on again, 1 500 times: 150 ms before, 7 ms after, where the
+        /// whole sheet of a plan under the cursor took 300 to 1 200 ms to highlight and the mouse stuttered.
+        /// </summary>
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ABlockOfLinesAndDotsUnderAClip_IsHighlightedWithTheClipPutOnOnce_PixelForPixelAsWithoutDirectDots()
+        {
+            CadDocument document = ClippedBlockOfLinesAndDots(out List<string> handles);
+            var view = new CadView(1600, 1000);
+            view.ZoomTo(new DisplayBox(0, 0, 1600, 1000), 0.0);
+            var options = new CanvasOptions();
+            byte[] withoutPixels;
+            byte[] withPixels;
+            TimeSpan best;
+
+            using (var bitmap = new SKBitmap(1600, 1000))
+            using (var canvas = new SKCanvas(bitmap))
+            using (SKPixmap pixels = bitmap.PeekPixels())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                renderer.RenderScene(canvas, document, document.ModelSpace, view, options);
+                byte[] scene = bitmap.Bytes;
+                renderer.RenderHighlight(canvas, document, document.ModelSpace, view, options, handles, true);
+                withoutPixels = bitmap.Bytes;
+                Assert.NotEqual(scene, withoutPixels);
+                best = SpeedGuard.AssertWithin(
+                    0.06,
+                    () =>
+                    {
+                        Marshal.Copy(scene, 0, bitmap.GetPixels(), scene.Length);
+                        renderer.RenderHighlight(
+                            canvas,
+                            document,
+                            document.ModelSpace,
+                            view,
+                            options,
+                            handles,
+                            true,
+                            pixels
+                        );
+                    },
+                    attempts: 5
+                );
+                withPixels = bitmap.Bytes;
+            }
+
+            _output.WriteLine("highlight of the block: best " + best.TotalMilliseconds.ToString("0.0") + " ms");
+            Assert.Equal(withoutPixels, withPixels);
         }
 
         private const int Runs = 3;
