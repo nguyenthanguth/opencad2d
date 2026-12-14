@@ -3718,7 +3718,7 @@ erase that UNDO took back. They come back as the same objects with their own han
 brought back, is the LINE 155 in that group of two, also after BLOCK): the groups that listed them list them again, and so do
 an extension dictionary they had and what was tied to them, a dimension snapped to a line following it again after a MOVE and a
 hatch whose boundary was erased associative again. Only where the drawing was read again since the erase (UNDO of a command
-made after it did) are they copies with new handles, with no tie to an object that stayed. OOPS in a space that is gone (a Block
+made after it did), or when any entity of the set cannot be brought back in place (a viewport of a layout, a layer, block or style it names that is gone), is the whole set put back as copies under new handles, with no tie to an object that stayed. OOPS in a space that is gone (a Block
 Editor session that ended) does nothing, and so does one after a `-PURGE`, as in AutoCAD; a layout renamed since still gets the objects. The polyline WIPEOUT erases is not among them, as in AutoCAD.
 
 ### COPY's options, SELECTSIMILAR, ADDSELECTED and the text window
