@@ -569,7 +569,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets whether text typed at the prompt is taken as typed whatever TEXTEVAL says, a "(" or "!" at its start included: the
         /// text edited in place and the lines of TEXT typed on the screen, as AutoCAD 2021 takes them. The text of -TEXT and -MTEXT, and
-        /// that of TEXT run by a script, by AutoLISP or fed by a program through Feed, is not taken literally by this flag.
+        /// that of TEXT run by a script, by AutoLISP or fed by a program's answers (Remote, FeedForProgram), is not taken literally by this flag.
         /// </summary>
         internal bool TakesTextLiterally { get; private set; }
 
