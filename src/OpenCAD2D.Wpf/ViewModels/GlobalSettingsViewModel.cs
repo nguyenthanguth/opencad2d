@@ -402,7 +402,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets or sets how Select Color... asks for a colour: given the colour as 0xRRGGBB, the colour chosen, or null where it was cancelled.</summary>
-        public Func<int, int?> PickColour { get; set; }
+        internal Func<int, int?> PickColour { get; set; }
 
         // The list is raised only where it changed: a box given a new list clears its selection and asks for it again.
         private void RaiseColour()
