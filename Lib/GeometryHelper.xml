@@ -68463,6 +68463,27 @@
             in a loop.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfCompoundFile.ReadEntry(System.Int32,System.String,System.String@)">
+            <summary>The bytes of the stream of a directory entry, <paramref name="name"/> the name a reason gives it; null, with the reason, as <see cref="M:GeometryHelper.Dxf.DxfCompoundFile.Stream(System.String,System.String@)"/> says.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfCompoundFile.MaxDepth">
+            <summary>The deepest storage inside storage <see cref="M:GeometryHelper.Dxf.DxfCompoundFile.ReadTree(System.String@)"/> follows; a directory nested deeper is damage.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfCompoundFile.ReadTree(System.String@)">
+            <summary>
+            The whole directory as a tree: the root with every storage and stream under it (the sub-storages the root's own streams
+            leave out of <see cref="M:GeometryHelper.Dxf.DxfCompoundFile.Stream(System.String,System.String@)"/>), each stream with its bytes and each entry with its name, class, state bits and
+            times, the children of a storage in the order of their entries. Null, with the reason, where a stream cannot be read,
+            an entry comes twice (a loop in the directory) or storages are nested deeper than 32.
+            </summary>
+            <param name="why">The reason it is refused; null where it is read.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfCompoundFile.Fill(GeometryHelper.Dxf.DxfCompoundNode,System.UInt32,System.Int32,System.Boolean[],System.String@)">
+            <summary>Reads the entries of the sibling tree from <paramref name="first"/> into the children of <paramref name="parent"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfCompoundFile.NodeOf(System.Int32,System.Boolean)">
+            <summary>The node of a directory entry with its name, class, state bits and times, and no bytes or children yet.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfCompoundFile.ReadChain(System.UInt32,System.Int64,System.String@)">
             <summary>
             The bytes of a chain of sectors from its first: as many as the size where it is given, all its sectors where it is -1.
@@ -68485,14 +68506,22 @@
         <member name="T:GeometryHelper.Dxf.DxfCompoundFileWriter">
             <summary>
             Writes a compound file of OLE's structured storage (MS-CFB, version 3: sectors of 512 bytes, mini sectors of 64), for
-            <see cref="T:GeometryHelper.Dxf.DxfOle2Frame"/>: a root of a class, its streams side by side, as Windows' <c>OleSave</c> writes a static
-            picture. A stream under 4 096 bytes goes into the mini stream, a larger one into sectors of its own. The sectors are
-            laid out in one order, the FAT first, then the directory, the mini FAT, the mini stream and the streams; every time
-            is nought, so that the same streams give the same bytes.
+            <see cref="T:GeometryHelper.Dxf.DxfOle2Frame"/>: a root of a class with its streams and any storages under it, each entry with the name, class,
+            state bits and times it is given, as Windows' <c>OleSave</c> writes a static picture. A stream under 4 096 bytes goes
+            into the mini stream, a larger one into sectors of its own. The sectors are laid out in one order, the FAT first, then
+            the directory, the mini FAT, the mini stream and the streams; a time not given is nought, so that the same streams give
+            the same bytes.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfCompoundFileWriter.Write(System.Guid,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.String,System.Byte[]}})">
             <summary>The compound file of a root of the class given and the streams given, in any order.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfCompoundFileWriter.Write(GeometryHelper.Dxf.DxfCompoundNode)">
+            <summary>
+            The compound file of a tree of storages and streams, each kept with the name, class, state bits and times it holds, the
+            children of a storage in the order of the directory's tree and the entries numbered the root first, then the children of
+            each storage in turn, so that a root of streams only gives the bytes <see cref="M:GeometryHelper.Dxf.DxfCompoundFileWriter.Write(System.Guid,System.Collections.Generic.IReadOnlyList{System.Collections.Generic.KeyValuePair{System.String,System.Byte[]}})"/> gives.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfCompoundFileWriter.Chain(System.UInt32[],System.Int32,System.Int32)">
             <summary>Marks a run of sectors from <paramref name="start"/> as one chain; the sector after it.</summary>
@@ -68505,6 +68534,38 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfCompoundFileWriter.Compare(System.String,System.String)">
             <summary>The order of the directory's tree: a shorter name first, then the letters upper-cased, as MS-CFB 2.6.4 compares them.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfCompoundNode">
+            <summary>
+            One entry of a compound file's directory read whole: a storage with the entries under it, or a stream with its bytes.
+            <see cref="M:GeometryHelper.Dxf.DxfCompoundFile.ReadTree(System.String@)"/> gives the root, and <see cref="M:GeometryHelper.Dxf.DxfCompoundFileWriter.Write(GeometryHelper.Dxf.DxfCompoundNode)"/>
+            writes a tree back, every storage and stream of it with the name, class, state bits and times it was read with, so that
+            an object's data can be changed in one stream and the rest left as it was.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.Name">
+            <summary>The name, at most 31 letters.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.IsStorage">
+            <summary>Whether it is a storage (the root among them); false for a stream.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.ClassId">
+            <summary>The class (CLSID) of a storage, or of a stream as the entry holds it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.StateBits">
+            <summary>The state bits of the entry (MS-CFB 2.6.1), as it holds them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.Created">
+            <summary>The creation time of the entry, 64 bits as it holds them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.Modified">
+            <summary>The modified time of the entry, 64 bits as it holds them.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.Data">
+            <summary>The bytes of a stream; empty for a storage.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfCompoundNode.Children">
+            <summary>The entries under a storage; empty for a stream.</summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfConstraintExpression">
             <summary>
@@ -75880,8 +75941,22 @@
             Null, with the reason, for a static or linked object, and one carrying none of these.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.WithDocument(System.Byte[],GeometryHelper.Dxf.DxfCompoundFile,System.String,System.Byte[],System.String@)">
+            <summary>
+            The binary of an embedded object with its document replaced: the head as it was but for the length of the compound file
+            (its u32 at 124), the compound file written anew from the whole tree of the old one, and whatever followed the old
+            compound file. For a document of Office 2007 or later (a zip), the stream <c>Package</c> is the only stream changed;
+            for one of an older Office, the compound file of the document, to which the streams of the old object whose names begin
+            with a character from 1 to 5 (<c>\1Ole</c>, <c>\1CompObj</c>, <c>\2OlePres000</c>, <c>\3ObjInfo</c>) that it lacks are
+            added, so that the object keeps its picture. Null, with the reason, where the document is not of the kind the object
+            carries or the old compound file cannot be read whole.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfOleData.ExtensionOfPackage(GeometryHelper.Dxf.DxfCompoundFile,System.Byte[])">
             <summary>The extension of a zip of Office as the object names it: by ProgID, by its class, then by the content types of the zip; null for none.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOleData.ExtensionOfZip(System.Byte[])">
+            <summary>The extension of a zip of Office as the content types inside it say (the macro-enabled and binary forms first); null where it does not read as a zip or names none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOleData.ProgIdOf(GeometryHelper.Dxf.DxfCompoundFile)">
             <summary>The ProgID of the object, from its <c>\1CompObj</c> stream (MS-OLEDS 2.3.8); null where it has none.</summary>
@@ -92804,10 +92879,34 @@
             a presentation. None for a static picture, which carries no document, for a linked object, whose document is the file
             <see cref="P:GeometryHelper.Dxf.DxfOle2Frame.LinkPath"/> names, for a file packed (<c>OLE Package</c>), and for an object whose zip is none of
             Office's or whose compound file is damaged, said in the log at Debug. Changes made in the application are not in the
-            drawing's copy: the bytes are those the drawing holds.
+            drawing's copy until <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.SetEmbeddedDocument(System.Byte[])"/> puts them there: the bytes are those the drawing holds.
             </summary>
             <param name="extension">The extension with its dot (<c>.xlsx</c>); empty where there is no document.</param>
             <returns>The bytes, a new array on each call; null where there is no document.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.SetEmbeddedDocument(System.Byte[])">
+            <summary>
+            Replaces the document an embedded object carries, as an application that edited it hands it back: for an object of
+            Office 2007 or later, the stream <c>Package</c> becomes the bytes given (a .xlsx of 7 000 bytes in place of one of
+            5 000), every other stream and every sub-storage of the object's compound file kept with the same bytes, name, class
+            and times; for one of an older Office (.xls, .doc, .ppt), the compound file of the document given, every stream of
+            the old object whose name begins with a character from 1 to 5 (<c>\1Ole</c>, <c>\1CompObj</c>, <c>\2OlePres000</c>,
+            <c>\3ObjInfo</c> among them) that the document lacks kept beside them. The compound file is written anew, its sectors laid out as the library lays them, and the
+            binary of the record (its lines of group 310, their length group 90 and the length in the head) is written to match,
+            the rest of the head, the corners among it, as it was. The picture the object keeps (<see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/>)
+            is not changed: AutoCAD draws a new one when the application it runs updates the object. After it,
+            <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetEmbeddedDocument(System.String@)"/> gives the bytes of the Package given, or, for an older Office, the compound file
+            written.
+            </summary>
+            <param name="document">The bytes of the file, as <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetEmbeddedDocument(System.String@)"/> gives them: a zip for an object of
+            Office 2007 or later, a compound file holding the stream of a workbook, document or presentation for an older one.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when <paramref name="document"/> is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when the bytes are not a file of the kind the object carries (no zip, or no
+            compound file with the stream of its kind), or a zip whose content type is another application's (a .docx for an Excel
+            object); a zip that does not read, or names none, is taken.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown when the frame is erased, is a static picture, is linked, or carries no
+            document of Excel, Word or PowerPoint (<see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetEmbeddedDocument(System.String@)"/> gives none), or its compound file cannot be read
+            whole, or its binary cannot be written back.</exception>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfOle2Frame.GeometricExtents">
             <summary>
@@ -92857,6 +92956,14 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOle2Frame.Binary">
             <summary>The bytes of the binary (310), all of them.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.WriteBinary(System.Byte[])">
+            <summary>
+            Writes the binary of the record anew: its lines of group 310 (each as long as the first was, in the case of its letters)
+            and its group 90, the length of the binary, where the record has one.
+            </summary>
+            <exception cref="T:System.InvalidOperationException">Thrown when the record has no binary, or its lines of binary are not
+            together or not pairs of hexadecimal digits.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOle2Frame.NewGroups(System.Byte[])">
             <summary>
