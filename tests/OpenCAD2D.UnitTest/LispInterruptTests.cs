@@ -15,7 +15,10 @@ namespace OpenCAD2D.UnitTest
     /// evaluation, so the interpreter asks the host now and then (<see cref="LispInterpreter.InterruptPoll"/>) and a
     /// request (<see cref="LispInterpreter.Interrupt"/>) ends the evaluation at its next loop turn or function call.
     /// </summary>
-    [Collection("LispSerial")]
+    // Asserts that an interrupt lands within a second, so it runs with the timing tests, alone (which also keeps the
+    // LispApplication state to itself, as LispSerial would).
+    [Trait("Category", "Timing")]
+    [Collection(ViewerSpeedCollection.Name)]
     public sealed class LispInterruptTests : IDisposable
     {
         private const int TimeLimit = 5000;
