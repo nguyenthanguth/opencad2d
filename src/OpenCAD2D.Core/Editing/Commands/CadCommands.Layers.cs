@@ -668,13 +668,15 @@ namespace OpenCAD2D
         /// <summary>
         /// The layer of the object the last prompt picked, by its name in the table; null where none was picked. Given the key of
         /// LAYOFF or LAYFRZ, a pick on a block reference takes the layer by their Block selection setting, as AutoCAD 2021 does
-        /// (<see cref="CadDocument.FindNestedPick"/>): Block the reference the object picked is in, the innermost, Entity the
-        /// object itself, None the reference picked.
+        /// (<see cref="CadDocument.FindNestedLayer"/>): Block the reference the object picked is in, the innermost, Entity the
+        /// object itself, None the reference picked. An object of an external reference is on the layer of its drawing under
+        /// the reference's name (<c>grid|WALL</c>), and that layer is the one turned off, not the layer of the reference.
         /// </summary>
         private static string LayerOf(CadCommandContext c, string key = null)
         {
             DxfEntity entity =
                 c.Input.Kind == CadInputKind.Selection ? c.Document.FindEntity(c.Input.Handles[0]) : null;
+            string layer = entity?.Layer;
 
             if (key != null && entity is DxfBlockReference top && c.Input.IsPickedAt)
             {
@@ -682,19 +684,11 @@ namespace OpenCAD2D
 
                 if (nesting != 2)
                 {
-                    entity = CadDocument.FindNestedPick(
-                        c.Database,
-                        top,
-                        c.Input.Point,
-                        c.Session.PickAperture,
-                        nesting == 1
-                    );
+                    layer = c.Document.FindNestedLayer(top, c.Input.Point, c.Session.PickAperture, nesting == 1);
                 }
             }
 
-            return entity == null || !c.Database.LayerTable.Has(entity.Layer)
-                ? null
-                : c.Database.LayerTable[entity.Layer].Name;
+            return layer == null || !c.Database.LayerTable.Has(layer) ? null : c.Database.LayerTable[layer].Name;
         }
 
         private static void ChangeLayer(
