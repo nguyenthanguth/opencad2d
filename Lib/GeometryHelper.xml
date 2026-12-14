@@ -77927,7 +77927,7 @@
             <summary>A symbol's name of a kind as R12 writes it: as <see cref="M:GeometryHelper.Dxf.DxfVersionConverter.CleanR12Name(System.String,System.Boolean)"/>, but told apart from another that comes to the same.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.NameKind(System.String,System.Int32)">
-            <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7, and for 2 and 3 that of the record; null for none.</summary>
+            <summary>The kind of symbol a group names in a record: LAYER for 8, LTYPE for 6, STYLE for 7 (BLOCK for 5, 6 and 7 of a DIMSTYLE), and for 2 and 3 that of the record; null for none.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfVersionConverter.IsZero(System.String)">
             <summary>Whether a value is a number written as nought.</summary>
