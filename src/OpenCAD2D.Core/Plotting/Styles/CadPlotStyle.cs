@@ -309,7 +309,7 @@ namespace OpenCAD2D
         /// Gets or sets which entry of the table's lineweight list the style plots at, as the file keeps it: 0 for "Use object
         /// lineweight", and from 1 the entry of <see cref="CadPlotStyleSheet.LineWeights"/> at that place counted from 1 (9 is
         /// the ninth, 0.25 mm in AutoCAD's list, and 1 the first, 0 mm: the thinnest line the device draws), as AutoCAD 2021
-        /// reads <c>lineweight=</c> of a plot style table. <see cref="CadPlotStyleSheet.LineWeightOf"/> gives its millimetres.
+        /// reads <c>lineweight=</c> of a plot style table; an index beyond the list plots the object's own lineweight, as AutoCAD does (measured with 28 and 100 on a list of 27). <see cref="CadPlotStyleSheet.LineWeightOf"/> gives its millimetres.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is below nought.</exception>
         public int LineWeightIndex

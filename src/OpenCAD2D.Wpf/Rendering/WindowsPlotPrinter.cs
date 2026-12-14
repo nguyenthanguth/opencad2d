@@ -196,7 +196,8 @@ namespace OpenCAD2D.Wpf
             {
                 name = NamedSize(queue.GetPrintCapabilities().PageMediaSizeCapability, width, height);
             }
-            catch (PrintSystemException exception)
+            catch (Exception exception)
+                when (exception is PrintSystemException || exception is InvalidOperationException)
             {
                 GeometryHelperLog.Debug(
                     "WindowsPlotPrinter: no named sheets for " + queue.FullName + ": " + exception.Message

@@ -8,7 +8,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// Marks a test that asks the local print drivers to validate a print ticket: nothing is printed and no dialog is shown.
-    /// It is skipped, with the reason, on a computer with no print queue that lists an A3 sheet (a build server).
+    /// It is skipped, with the reason, on a computer with no print queue that lists an A4 sheet (a build server); only local queues are asked, as a network queue that is offline takes long to answer.
     /// </summary>
     internal sealed class LocalPrintDriverFactAttribute : FactAttribute
     {
@@ -38,11 +38,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             {
                 using (var server = new LocalPrintServer())
                 {
-                    foreach (
-                        PrintQueue queue in server.GetPrintQueues(
-                            new[] { EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections }
-                        )
-                    )
+                    foreach (PrintQueue queue in server.GetPrintQueues(new[] { EnumeratedPrintQueueTypes.Local }))
                     {
                         using (queue)
                         {
@@ -129,9 +125,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                     using (var server = new LocalPrintServer())
                     using (
                         PrintQueue queue = server
-                            .GetPrintQueues(
-                                new[] { EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections }
-                            )
+                            .GetPrintQueues(new[] { EnumeratedPrintQueueTypes.Local })
                             .First(q => q.FullName == queueName)
                     )
                     {

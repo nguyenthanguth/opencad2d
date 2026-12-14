@@ -12,7 +12,7 @@ namespace OpenCAD2D.UnitTest
     /// The <c>lineweight</c> of a pen in a .ctb or .stb counts from 1, as AutoCAD 2021 reads it: 0 is "Use object lineweight",
     /// 1 the first entry of <c>custom_lineweight_table</c>, 9 the ninth (0.25 mm in AutoCAD's own list), 27 the last (2.11 mm).
     /// Measured with accoreconsole: a CTB whose pens 1, 2, 3, 4 and 5 hold 9, 1, 27, 0 and 8 plotted a PDF at line widths of
-    /// 0.254, 0, 2.117, 0.5 (the object's own) and 0.21 mm, and AutoCAD's own "DWF Virtual Pens.ctb", whose table starts
+    /// 0.254, 0, 2.117, 0.5 (the object's own) and 0.21 mm, a pen holding 28 or 100 (beyond the 27 entries) plotted the object's own 0.5 mm, an STB whose Normal holds 9 plotted every object at 0.254 mm, and AutoCAD's own "DWF Virtual Pens.ctb", whose table starts
     /// <c>0=0.254</c> and whose pens all hold <c>lineweight=1</c>, plotted every pen at 0.254 mm.
     /// </summary>
     public class PlotStyleLineWeightIndexTests
@@ -105,10 +105,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void AnObjectPlottedThroughTheTable_GetsTheNinthEntry_TheHairlineOfIndex1_OrItsOwnLineweightAtIndex0()
+        public void AnObjectPlottedThroughTheTable_GetsTheNinthEntry_TheHairlineOfIndex1_OrItsOwnLineweightAtIndex0OrBeyondTheList()
         {
             string folder = Fresh("pens");
-            CadPlotStyleSheet sheet = CadPlotStyleSheet.FromText(DefaultTable + Styles(9, 1), false);
+            CadPlotStyleSheet sheet = CadPlotStyleSheet.FromText(DefaultTable + Styles(9, 1, 28), false);
             sheet.Save(Path.Combine(folder, "pens.ctb"));
 
             var db = new DxfDatabase("AC1027");
@@ -130,6 +130,12 @@ namespace OpenCAD2D.UnitTest
             db.ModelSpace.AppendEntity(red);
             db.ModelSpace.AppendEntity(yellow);
             db.ModelSpace.AppendEntity(green);
+            var cyan = new DxfLine(new GeoPoint3(0, 30, 0), new GeoPoint3(50, 30, 0))
+            {
+                ColorIndex = 4,
+                LineWeight = DxfLineWeight.LineWeight050,
+            };
+            db.ModelSpace.AppendEntity(cyan);
 
             CadDocument doc = CadDocument.From(db, "pens.dxf");
             doc.PlotStyleFolder = folder;
@@ -145,6 +151,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(0.0, hairline.LineWeight, 6);
 
             Assert.False(resolver.PenFor(ItemOf(green.Handle)).HasLineWeight);
+            Assert.False(resolver.PenFor(ItemOf(cyan.Handle)).HasLineWeight);
         }
     }
 }
