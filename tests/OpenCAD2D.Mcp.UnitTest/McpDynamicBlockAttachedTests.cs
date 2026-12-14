@@ -143,6 +143,31 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal("Linear parameter", (string)made["dynamic"]["parameters"][0]["kind"]);
         }
 
+        [Fact]
+        public async Task get_dynamic_properties_in_an_app_answers_the_handle_of_the_drawing_not_of_the_read_copy()
+        {
+            string path = Save(DynamicBlockDrawings.Door(out string insert));
+            using TestApp app = TestApp.Start();
+            await app.OpenAsync(path);
+            await using McpHarness attached = await McpHarness.StartAsync(
+                new McpOptions { Attach = true, RemoteFolder = app.Folder }
+            );
+            string other = (string)
+                (
+                    await attached.CallAsync(
+                        "insert_block_with_attributes",
+                        ("name", "DOOR"),
+                        ("at", new[] { 3000.0, 0.0 })
+                    )
+                )["handle"];
+
+            foreach (string handle in new[] { insert, other })
+            {
+                JsonNode answer = await attached.CallAsync("get_dynamic_properties", ("handle", handle));
+                Assert.Equal(handle, (string)answer["handle"], ignoreCase: true);
+            }
+        }
+
         [Theory]
         [InlineData(".dxf")]
         [InlineData(".dwg")]

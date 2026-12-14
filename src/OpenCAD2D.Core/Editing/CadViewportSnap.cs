@@ -76,7 +76,7 @@ namespace OpenCAD2D
                     !viewport.On
                     || !(viewport.Height > 0.0)
                     || !(viewport.ViewHeight > 0.0)
-                    || !Reaches(viewport, cursor, aperture)
+                    || !Reaches(document, viewport, cursor, aperture)
                 )
                 {
                     continue;
@@ -111,7 +111,7 @@ namespace OpenCAD2D
                 GeoPoint2 at = CadViewports.ToPaper(viewport, seen.Point);
                 double reach = (at - cursor).Length;
 
-                if (reach < best && Reaches(viewport, at, Tolerance.Default.EqualPoint))
+                if (reach < best && Reaches(document, viewport, at, Tolerance.Default.EqualPoint))
                 {
                     best = reach;
                     found = new CadSnapResult(seen.Kind, at, seen.Handle, null, null, seen.CustomSnap)
@@ -157,7 +157,7 @@ namespace OpenCAD2D
                     !viewport.On
                     || !(viewport.Height > 0.0)
                     || !(viewport.ViewHeight > 0.0)
-                    || !Reaches(viewport, cursor, aperture)
+                    || !Reaches(document, viewport, cursor, aperture)
                 )
                 {
                     continue;
@@ -219,7 +219,7 @@ namespace OpenCAD2D
                     !viewport.On
                     || !(viewport.Height > 0.0)
                     || !(viewport.ViewHeight > 0.0)
-                    || !Reaches(viewport, cursor, aperture)
+                    || !Reaches(document, viewport, cursor, aperture)
                 )
                 {
                     continue;
@@ -247,7 +247,11 @@ namespace OpenCAD2D
                     snap.HiddenLayers = null;
                 }
 
-                if (found != null && reach < nearest && Reaches(viewport, found.Point, Tolerance.Default.EqualPoint))
+                if (
+                    found != null
+                    && reach < nearest
+                    && Reaches(document, viewport, found.Point, Tolerance.Default.EqualPoint)
+                )
                 {
                     best = found;
                     nearest = reach;
@@ -301,7 +305,7 @@ namespace OpenCAD2D
                     !viewport.On
                     || !(viewport.Height > 0.0)
                     || !(viewport.ViewHeight > 0.0)
-                    || !Reaches(viewport, point, aperture)
+                    || !Reaches(document, viewport, point, aperture)
                 )
                 {
                     continue;
@@ -351,7 +355,7 @@ namespace OpenCAD2D
                     {
                         GeoPoint2 on = CadViewports.ToPaper(viewport, seen.Value);
 
-                        if (Reaches(viewport, on, Tolerance.Default.EqualPoint))
+                        if (Reaches(document, viewport, on, Tolerance.Default.EqualPoint))
                         {
                             found.Add(on);
                         }
@@ -370,9 +374,9 @@ namespace OpenCAD2D
             && kind != CadSnapKind.Tracking;
 
         /// <summary>Whether a point of the paper lies in the frame of a viewport, or in its clip outline, or within a reach of its edge.</summary>
-        private static bool Reaches(DxfViewport viewport, GeoPoint2 point, double reach)
+        private static bool Reaches(CadDocument document, DxfViewport viewport, GeoPoint2 point, double reach)
         {
-            DisplayClip2 clip = CadViewportClips.OutlineOf(viewport);
+            DisplayClip2 clip = document.ShownClipOutline(viewport);
 
             if (clip != null)
             {

@@ -100,7 +100,7 @@ namespace OpenCAD2D.Mcp
             [Description("The handle of the block reference.")] string handle
         ) => _session.Run("get_dynamic_properties", false, drawing =>
             {
-                DxfBlockReference insert = DynamicInserts(drawing, new[] { Handle(handle) })[0];
+                (string liveHandle, DxfBlockReference insert) = DynamicInserts(drawing, new[] { Handle(handle) })[0];
                 DxfBlockTableRecord definition = insert.DynamicBlockTableRecord;
                 CadDynamicBlockInfo info = CadDynamicBlocks.Describe(definition);
                 var rows = new List<DynamicPropertyRow>();
@@ -134,7 +134,7 @@ namespace OpenCAD2D.Mcp
 
                 return new DynamicPropertiesResult
                 {
-                    Handle = insert.Handle,
+                    Handle = liveHandle,
                     Block = definition.Name,
                     Properties = rows,
                 };
@@ -223,11 +223,14 @@ namespace OpenCAD2D.Mcp
                 return new ChangedResult { Changed = changed.Count, Handles = changed };
             });
 
-        /// <summary>The block references of the handles, each an INSERT of a dynamic block; refused, in words, for a handle the drawing has not, an object of another kind and a block that is not dynamic.</summary>
-        private static List<DxfBlockReference> DynamicInserts(IDrawingBackend drawing, IReadOnlyList<string> handles)
+        /// <summary>The block references of the handles with their handles in the drawing (an INSERT read from the app carries the handle of its read copy), each an INSERT of a dynamic block; refused, in words, for a handle the drawing has not, an object of another kind and a block that is not dynamic.</summary>
+        private static List<(string Handle, DxfBlockReference Insert)> DynamicInserts(
+            IDrawingBackend drawing,
+            IReadOnlyList<string> handles
+        )
         {
             IReadOnlyList<EntityRef> found = Q(drawing).FindAll(handles);
-            var inserts = new List<DxfBlockReference>();
+            var inserts = new List<(string Handle, DxfBlockReference Insert)>();
 
             foreach (string handle in handles)
             {
@@ -260,7 +263,7 @@ namespace OpenCAD2D.Mcp
                     );
                 }
 
-                inserts.Add(insert);
+                inserts.Add((item.Handle, insert));
             }
 
             return inserts;
