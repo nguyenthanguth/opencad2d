@@ -142,7 +142,7 @@ namespace OpenCAD2D.Wpf
                 return;
             }
 
-            if (modifiers == ModifierKeys.Alt && model.IsEditable)
+            if (modifiers == ModifierKeys.Alt)
             {
                 if (key == Key.N)
                 {

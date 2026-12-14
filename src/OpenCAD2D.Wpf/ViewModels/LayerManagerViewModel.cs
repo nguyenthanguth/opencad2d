@@ -93,12 +93,9 @@ namespace OpenCAD2D.Wpf
             _session = session;
             _lastEditable = IsEditable;
             _lastRunningCommand = RunningCommand;
-            _newLayer = new DelegateCommand(_ => NewLayer(), _ => IsEditable);
+            _newLayer = new DelegateCommand(_ => NewLayer());
             NewLayerCommand = _newLayer;
-            _setCurrent = new DelegateCommand(
-                _ => SetCurrent(),
-                _ => IsEditable && _selected != null && !_selected.IsCurrent
-            );
+            _setCurrent = new DelegateCommand(_ => SetCurrent(), _ => _selected != null && !_selected.IsCurrent);
             SetCurrentCommand = _setCurrent;
             _delete = new DelegateCommand(_ => Delete(), _ => IsEditable && _selected != null);
             DeleteCommand = _delete;
@@ -130,19 +127,23 @@ namespace OpenCAD2D.Wpf
         public string CurrentLayerLabel =>
             "Current layer: " + (Document.Database.Clayer ?? "0") + " · " + Document.Title;
 
-        /// <summary>Gets whether edits are allowed: false while a command is running on the watched session.</summary>
+        /// <summary>
+        /// Gets whether Delete, Rename, the layer states and the filters are allowed: false while a command is running on the
+        /// watched session. The settings of layers (on, freeze, lock, colour, linetype, lineweight, transparency, plot, the
+        /// viewport overrides), New layer and Set current change at any time, as AutoCAD's palette lets them while a command runs.
+        /// </summary>
         public bool IsEditable => _session == null || !_session.IsRunning;
 
-        /// <summary>Gets the name of the running command when edits are paused; empty when idle.</summary>
+        /// <summary>Gets the name of the running command while Delete, Rename and the layer states are paused; empty when idle.</summary>
         public string RunningCommand =>
             _session != null && _session.IsRunning ? (_session.Current?.Name ?? string.Empty) : string.Empty;
 
-        /// <summary>Gets the notice shown in the yellow strip while a command runs; empty when idle.</summary>
+        /// <summary>Gets the notice shown in the yellow strip while a command runs and Delete, Rename and the layer states wait; empty when idle.</summary>
         public string RunningCommandBanner =>
             IsEditable
                 ? string.Empty
                 : (RunningCommand.Length > 0 ? RunningCommand + " is running." : "A command is running.")
-                    + " Changes can be made when it ends (Esc ends it).";
+                    + " Layers can be changed; Delete, Rename and Layer states wait until it ends (Esc ends it).";
 
         /// <summary>Gets or sets the column the rows are sorted by (Name by default).</summary>
         public string SortColumn
@@ -286,11 +287,6 @@ namespace OpenCAD2D.Wpf
         /// <returns>The name added, or null where it was refused.</returns>
         public string NewLayer()
         {
-            if (!IsEditable)
-            {
-                return null;
-            }
-
             int n = 1;
 
             while (Document.Database.LayerTable.Has("Layer" + n.ToString(CultureInfo.InvariantCulture)))
@@ -326,11 +322,6 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether every change was made.</returns>
         internal bool Each(LayerRowViewModel row, Func<string, CadEditResult> change)
         {
-            if (!IsEditable)
-            {
-                return false;
-            }
-
             List<string> names = row.IsChosen
                 ? Rows.Where(r => r.IsChosen).Select(r => r.Name).ToList()
                 : new List<string>();
@@ -341,6 +332,7 @@ namespace OpenCAD2D.Wpf
             }
 
             bool all = true;
+            JoinRunningCommand();
             Document.BeginLayerSet();
 
             try
@@ -487,7 +479,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Makes the chosen layer current.</summary>
         public void SetCurrent()
         {
-            if (IsEditable && _selected != null)
+            if (_selected != null)
             {
                 RunLayerEdit(() => CadLayerEditor.SetCurrent(Document, _selected.Name));
             }
@@ -676,11 +668,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows Select Color for a row and gives its layer the colour chosen, one undo step; nothing on Cancel.</summary>
         internal void ChooseColor(LayerRowViewModel row)
         {
-            if (!IsEditable)
-            {
-                return;
-            }
-
             var dialog = new SelectColorViewModel(row.Color, false);
 
             if (PickColor != null && PickColor(dialog) && HasChange(row, r => !dialog.Color.Equals(r.Color)))
@@ -692,11 +679,6 @@ namespace OpenCAD2D.Wpf
         /// <summary>Shows Select Linetype for a row and gives its layer the linetype chosen, one undo step; nothing on Cancel. A linetype loaded by its Load... is its own undo step.</summary>
         internal void ChooseLinetype(LayerRowViewModel row)
         {
-            if (!IsEditable)
-            {
-                return;
-            }
-
             var dialog = new SelectLinetypeViewModel(Document, row.Linetype);
 
             if (
@@ -709,9 +691,22 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        /// <summary>
+        /// Opens the undo step of the command running, so that a change made here joins it as a transparent <c>'LAYER</c> does, as
+        /// AutoCAD records it: one U takes the command and the change back. Does nothing where no command runs.
+        /// </summary>
+        internal void JoinRunningCommand()
+        {
+            if (_session != null && _session.IsRunning)
+            {
+                _session.OpenUndoStep();
+            }
+        }
+
         /// <summary>Runs one palette edit inside its own LAYERP set so each edit is one LAYERP step without blocking command-line changes.</summary>
         internal bool RunLayerEdit(Func<CadEditResult> edit)
         {
+            JoinRunningCommand();
             Document.BeginLayerSet();
 
             try
@@ -856,8 +851,8 @@ namespace OpenCAD2D.Wpf
             Color = color;
             _weight = weight;
             IsCurrent = isCurrent;
-            _chooseColor = new DelegateCommand(_ => _owner.ChooseColor(this), _ => _owner.IsEditable);
-            _chooseLinetype = new DelegateCommand(_ => _owner.ChooseLinetype(this), _ => _owner.IsEditable);
+            _chooseColor = new DelegateCommand(_ => _owner.ChooseColor(this));
+            _chooseLinetype = new DelegateCommand(_ => _owner.ChooseLinetype(this));
             ChooseColorCommand = _chooseColor;
             ChooseLinetypeCommand = _chooseLinetype;
         }

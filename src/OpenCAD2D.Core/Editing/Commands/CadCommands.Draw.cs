@@ -973,9 +973,37 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The MTEXT editor of a multileader's words: at the landing or the box corner, in the style's text height and text
+        /// style, at the scale the multileader is drawn by.
+        /// </summary>
+        private static CadInPlaceEdit MLeaderWordsEdit(
+            DxfMLeaderStyle style,
+            double scale,
+            GeoPoint2 at,
+            double width
+        ) =>
+            new CadInPlaceEdit(
+                CadInPlaceKind.MText,
+                null,
+                string.Empty,
+                at,
+                style.TextHeight * scale,
+                0.0,
+                width,
+                style.TextStyle != null ? style.TextStyle.Name : "Standard",
+                1
+            );
+
+        /// <summary>
+        /// The words of a multileader, asked as AutoCAD asks them: the MTEXT editor opens at <paramref name="edit"/>, and a line
+        /// typed at the prompt (a script, AutoLISP, a program) is the answer all the same. Where the style has default text,
+        /// "Overwrite default text" comes first.
+        /// </summary>
         private static IEnumerable<CadPrompt> AskMLeaderWords(
             CadCommandContext c,
             string defaultText,
+            CadInPlaceEdit edit,
             Action<string> accept
         )
         {
@@ -995,7 +1023,7 @@ namespace OpenCAD2D
                 }
             }
 
-            yield return CadPrompt.ForString("Enter text").AllowingSpaces();
+            yield return CadPrompt.ForInPlaceEdit("Enter text", edit);
 
             if (c.Input.Kind == CadInputKind.Text && c.Input.Text.Length > 0)
             {
@@ -1694,7 +1722,14 @@ namespace OpenCAD2D
                 }
                 else if (!none)
                 {
-                    foreach (CadPrompt prompt in AskMLeaderWords(c, defaultText, w => words = w))
+                    foreach (
+                        CadPrompt prompt in AskMLeaderWords(
+                            c,
+                            defaultText,
+                            MLeaderWordsEdit(Style(), scale, landing, 0.0),
+                            w => words = w
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -1738,7 +1773,14 @@ namespace OpenCAD2D
                 }
                 else if (!none)
                 {
-                    foreach (CadPrompt prompt in AskMLeaderWords(c, defaultText, w => words = w))
+                    foreach (
+                        CadPrompt prompt in AskMLeaderWords(
+                            c,
+                            defaultText,
+                            MLeaderWordsEdit(Style(), scale, landing, 0.0),
+                            w => words = w
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -1840,7 +1882,10 @@ namespace OpenCAD2D
                         boxTop = Math.Max(firstPicked.Y, opposite.Y);
                         textWidth = Math.Abs(opposite.X - firstPicked.X);
 
-                        yield return CadPrompt.ForString("Enter text").AllowingSpaces();
+                        yield return CadPrompt.ForInPlaceEdit(
+                            "Enter text",
+                            MLeaderWordsEdit(activeStyle, scale, new GeoPoint2(boxLeft, boxTop), boxRight - boxLeft)
+                        );
 
                         if (c.Input.Kind != CadInputKind.Text || c.Input.Text.Length == 0)
                         {

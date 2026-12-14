@@ -2041,7 +2041,8 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Prompts for a dimension's text override, offering the measured value formatted as AutoCAD 2021 offers it
-        /// (<c>Enter dimension text &lt;100.0000&gt;:</c>). Reuses <see cref="DxfDimFormat"/> with the style's
+        /// (<c>Enter dimension text &lt;100.0000&gt;:</c>); after the Mtext option the words are edited in the MTEXT editor
+        /// (<see cref="DimMTextPrompt"/>), after Text one typed line. Reuses <see cref="DxfDimFormat"/> with the style's
         /// DIMLUNIT/DIMDEC/DIMZIN/DIMLFAC or DIMAUNIT/DIMADEC/DIMZIN (omitting DIMPOST, DIMDSEP, DIMRND, DIMALT, MTEXT
         /// fraction stacking, and prefix or degree symbols, matching AutoCAD 2021).
         /// </summary>
@@ -2050,7 +2051,42 @@ namespace OpenCAD2D
             DxfDimStyleTableRecord style,
             double measured,
             bool angular = false
-        ) => DimTextPrompt(DimTextDefault(c, style, measured, angular));
+        )
+        {
+            string defaultText = DimTextDefault(c, style, measured, angular);
+            return c.Input.Is("Mtext")
+                ? DimMTextPrompt(c, style, "Enter dimension text <" + defaultText + ">")
+                : DimTextPrompt(defaultText);
+        }
+
+        /// <summary>
+        /// Asks a dimension's words in the MTEXT editor, as AutoCAD opens it for the Mtext option and for DIMEDIT New: the editor
+        /// holds <c>&lt;&gt;</c>, the measurement, at the cursor (the middle of the view where there is none), in the style's
+        /// text height and text style. A line typed at the prompt (a script, AutoLISP, a program) is the answer all the same;
+        /// Enter keeps the measurement.
+        /// </summary>
+        /// <param name="c">The command's context.</param>
+        /// <param name="style">The dimension style; null for the drawing's own text style and height.</param>
+        /// <param name="message">The prompt, with the default it shows.</param>
+        private static CadPrompt DimMTextPrompt(CadCommandContext c, DxfDimStyleTableRecord style, string message)
+        {
+            CadView view = c.Session.View;
+            GeoPoint2 at = c.Session.Cursor
+                ?? (view != null ? new GeoPoint2(view.CenterX, view.CenterY) : new GeoPoint2(0.0, 0.0));
+            double height = style != null ? TextHeight(c, style) * DrawnScale(c, style) : c.Database.Dimtxt;
+            var edit = new CadInPlaceEdit(
+                CadInPlaceKind.MText,
+                null,
+                "<>",
+                at,
+                height,
+                0.0,
+                0.0,
+                style?.Dimtxsty?.Name ?? "Standard",
+                1
+            );
+            return CadPrompt.ForInPlaceEdit(message, edit).KeepingWhitespaceOnly();
+        }
 
         /// <summary>Prompts for a dimension's text angle (<c>Specify angle of dimension text:</c>).</summary>
         private static CadPrompt DimTextAnglePrompt() => CadPrompt.ForAngle("Specify angle of dimension text");
