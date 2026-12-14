@@ -91,6 +91,12 @@ namespace OpenCAD2D
         internal bool ReplacesObject { get; set; }
 
         /// <summary>
+        /// Gets or sets whether an <see cref="CadEditRecordKind.Added"/> record is of an entity brought back under its own handle
+        /// (OOPS), which the object events tell as unerased, as AutoCAD's <c>objectUnErased</c>, not as appended.
+        /// </summary>
+        internal bool Unerases { get; set; }
+
+        /// <summary>
         /// Gets or sets whether the record is of how a layer is drawn and nothing else: switched on or off, frozen or thawed,
         /// locked, or given a colour, linetype or lineweight, so that only the entities that read that layer are drawn again.
         /// </summary>

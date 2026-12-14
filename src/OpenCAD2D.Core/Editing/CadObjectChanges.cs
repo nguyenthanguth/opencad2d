@@ -113,7 +113,7 @@ namespace OpenCAD2D
 
                 if (record.Kind == CadEditRecordKind.Added)
                 {
-                    flags[at] |= 1;
+                    flags[at] |= record.Unerases ? (byte)9 : (byte)1;
                 }
                 else if (record.Kind == CadEditRecordKind.Erased)
                 {
@@ -134,7 +134,12 @@ namespace OpenCAD2D
                 }
 
                 CadObjectChange what =
-                    !before ? (kind == CadChangeKind.Edit ? CadObjectChange.Appended : CadObjectChange.Unerased)
+                    !before
+                        ? (
+                            kind == CadChangeKind.Edit && (flags[at] & 8) == 0
+                                ? CadObjectChange.Appended
+                                : CadObjectChange.Unerased
+                        )
                     : after ? CadObjectChange.Modified
                     : CadObjectChange.Erased;
                 result.Add(new CadObjectItem(names[at], what, null, spaces[at]));
