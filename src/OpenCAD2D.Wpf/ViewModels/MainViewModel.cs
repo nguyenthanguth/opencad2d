@@ -107,6 +107,9 @@ namespace OpenCAD2D.Wpf
 
         // One for the run of the program: it remembers that acad.lsp was loaded, so that the second drawing opened does not load it again.
         private readonly LispStartup _lispStartup = new LispStartup();
+
+        // Esc for a routine of AutoLISP that runs while the window's thread waits for it: the interpreter asks it, as a message cannot come.
+        private readonly CadEscapePoll _escapePoll = new CadEscapePoll();
         private KnownFile _current;
         private int _revision;
         private int _openCount;
@@ -2617,6 +2620,7 @@ namespace OpenCAD2D.Wpf
             file.Session.LoadSecurity = _loadSecurity;
             file.Session.LispEnvironment = _lispEnvironment;
             file.Session.Lisp.HelpOpener = PlotHelp.Open;
+            file.Session.Lisp.InterruptPoll = _escapePoll.Pressed;
             SeedRevcloudLengths(file.Session);
             SeedArrayAssociativity(file.Session);
             SeedPlotTransparencyOverride(file.Session);

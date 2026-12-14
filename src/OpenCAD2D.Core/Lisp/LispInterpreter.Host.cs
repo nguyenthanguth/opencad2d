@@ -38,6 +38,7 @@ namespace OpenCAD2D.Lisp
         private object _answer;
         private bool _cancelled;
         private volatile bool _aborting;
+        private volatile bool _interrupted;
         private int _pumping;
         private int _chunkStart;
         private int _initgetBits;
@@ -159,6 +160,36 @@ namespace OpenCAD2D.Lisp
             _aborting = _worker != null;
         }
 
+        /// <summary>
+        /// The milliseconds the owner waits for the worker before it asks <see cref="InterruptPoll"/>: short enough that a tap on
+        /// Esc (about 80 ms) is seen, long enough that the wait costs nothing.
+        /// </summary>
+        private const int InterruptPollMilliseconds = 25;
+
+        /// <summary>
+        /// Gets or sets what the owner asks while it waits for a running evaluation, every 25 ms: true when the user pressed Esc
+        /// since it was last asked, which is the same as <see cref="Interrupt"/>. It is asked once, and the answer dropped, when the
+        /// owner starts to wait, so that an Esc still held from the wait it just ended is not a new press. The window's thread is
+        /// the owner and is blocked in the wait, so it cannot take the key as a message; the host looks at the keyboard here
+        /// instead. Null asks nothing.
+        /// </summary>
+        internal Func<bool> InterruptPoll { get; set; }
+
+        /// <summary>
+        /// Esc for an evaluation that is running: at its next turn of a loop or its next function call it fails with
+        /// <c>Function cancelled</c>, which <c>*error*</c> and <c>vl-catch-all-apply</c> see as they see the Esc of a get function,
+        /// so that <c>(while T 1)</c> ends with <c>; error: Function cancelled</c> as in AutoCAD 2021 and the drawing stays open.
+        /// Can be called on any thread. It does nothing where no evaluation runs or the routine waits for the user (Esc is then
+        /// <see cref="CancelWait"/>), so that a request that came too late does not cancel the next evaluation.
+        /// </summary>
+        internal void Interrupt()
+        {
+            if (_worker != null && _waiting == null)
+            {
+                _interrupted = true;
+            }
+        }
+
         /// <summary>Answers the wait: the evaluation goes on until it asks again or ends.</summary>
         /// <param name="answer">The answer, as the kind of the ask says.</param>
         /// <returns>The result at the next wait (with the text written since), or the end.</returns>
@@ -198,6 +229,7 @@ namespace OpenCAD2D.Lisp
             }
 
             _body = body;
+            _interrupted = false;
             _finished = null;
             _workerFailure = null;
             _turn = Turn.Worker;
@@ -246,12 +278,22 @@ namespace OpenCAD2D.Lisp
         private LispResult Pump()
         {
             _pumping++;
+            InterruptPoll?.Invoke();
 
             try
             {
                 while (true)
                 {
-                    _ownerTurn.Wait();
+                    if (!_ownerTurn.Wait(InterruptPollMilliseconds))
+                    {
+                        // The worker is still busy: ask the host whether the user pressed Esc.
+                        if (InterruptPoll != null && InterruptPoll())
+                        {
+                            _interrupted = true;
+                        }
+
+                        continue;
+                    }
 
                     switch (_turn)
                     {
@@ -275,6 +317,7 @@ namespace OpenCAD2D.Lisp
                             _worker = null;
                             _body = null;
                             _aborting = false;
+                            _interrupted = false;
                             Exception failure = _workerFailure;
                             LispResult finished = _finished;
                             _workerFailure = null;

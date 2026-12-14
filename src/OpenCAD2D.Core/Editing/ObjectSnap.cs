@@ -1185,6 +1185,7 @@ namespace OpenCAD2D
                         reference.BlockTransform,
                         reference.Layer,
                         1,
+                        null,
                         references,
                         handle,
                         at,
@@ -1205,6 +1206,7 @@ namespace OpenCAD2D
             GeoTransform3 placing,
             string carrier,
             int depth,
+            CadBlockPath path,
             List<string> references,
             string top,
             GeoPoint2 at,
@@ -1215,7 +1217,14 @@ namespace OpenCAD2D
         {
             DxfBlockTableRecord block = reference.BlockTableRecord;
 
-            if (depth > 8 || block == null || block.IsFromExternalReference || reference is DxfMInsertBlock)
+            if (
+                depth > 8
+                || block == null
+                || block.IsFromExternalReference
+                || reference is DxfMInsertBlock
+                // A block that holds an INSERT of itself, as a damaged file can, is gone into once.
+                || !CadBlockPath.TryEnter(path, block, out CadBlockPath within)
+            )
             {
                 return;
             }
@@ -1273,6 +1282,7 @@ namespace OpenCAD2D
                         placing.Multiply(inner.BlockTransform),
                         CadDocument.LayerInBlock(inner, carrier),
                         depth + 1,
+                        within,
                         references,
                         top,
                         at,
