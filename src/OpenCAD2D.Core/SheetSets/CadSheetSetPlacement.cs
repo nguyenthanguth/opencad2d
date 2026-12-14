@@ -584,7 +584,14 @@ namespace OpenCAD2D.SheetSets
 
                 if (prepared.Referenced != null)
                 {
-                    CadXrefLayers.Bring(database, prepared.XrefName, prepared.Referenced, true);
+                    CadXrefLayers.Bring(
+                        database,
+                        prepared.XrefName,
+                        prepared.Referenced,
+                        true,
+                        s.Document.Xrefs,
+                        Path.GetDirectoryName(prepared.Request.FileName)
+                    );
                 }
             }
             else

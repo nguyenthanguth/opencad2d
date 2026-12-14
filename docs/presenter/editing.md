@@ -3021,7 +3021,11 @@ layers named after the reference (`grid|GRID`) and its layer 0 taking the INSERT
 records AutoCAD 2021 writes for it, as its -XREF Attach of x.dwg wrote them: for each linetype but ByBlock, ByLayer and
 Continuous, `x|DASHED` with its description and dashes; for each layer but 0, `x|WALL` with its colour, linetype
 (`x|DASHED`), lineweight, on, frozen, locked, plotted, transparency and description, and `1001
-AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and its block 36. Its entities are not
+AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and its block 36. The same records are written for the
+drawings the reference places in turn, at any depth, each named after the reference it is in (the console, attaching or overlaying
+na.dwg that attaches nb.dwg, wrote `na|WALLA`, `nb|WALLB`, `nb|ROOFB` and `nb|DASHED`, not `na|nb|WALLB`); one nb overlaid in na, one
+no INSERT of na places, one na has unloaded (BLOCK group 71) and one whose file is not found bring none, and the records of one the host
+holds unloaded stay as they were; Reload of na reads again the nested files that changed. Its entities are not
 written. Its own attachments are followed, its overlays not; a circular reference back to the host drawing is not drawn, and a nested attachment whose name conflicts with a normal block in the host drawing is refused with `** Error: Name conflict between nested Xref "<name>" and a normal block in the current drawing.`. Zero scales at `-XREF Attach` (typed `0` or a zero-width/zero-height `Corner` or opposite corner) are refused with `Value must be nonzero.` and asked again (negative scales are accepted, with Z defaulting to `|X|`); attaching an already-defined unloaded reference reloads it and its layers, and `U` puts it back as unloaded. The file is looked for as AutoCAD looks: the path saved, from
 the folder of the drawing that names it, then the file's name there, in the drawing's folder and in the support folders.
 A grid of 1 000 by 1 attached at (100, 200) from `D:\Plans\xref\grid.dxf` into `D:\Plans\plans\host.dxf` is saved as
@@ -3068,7 +3072,9 @@ watches the folders of the files read; one changed on disk is said once on its d
 changed anew.
 Unload flags the reference's layers and linetypes 16 and its block 4 with DXF group 71 = 1, as AutoCAD 2021 writes them unloaded, and Reload
 flags them 48 and 36 again, removes group 71, and writes those of layers and linetypes the file has gained, each an undo step where anything
-changes; a record the drawing has keeps what it has. Detach takes them out with the block. Unloaded external references stay unloaded across DXF and DWG save and reopen (via BLOCK group 71 = 1). One
+changes; a record the drawing has keeps what it has. Detach takes them out with the block. The layers and linetypes of the references nested in it go
+the same way, flagged 16 by Unload and taken out by Detach (AutoCAD 2021 flagged `nb|WALLB`, `nb|ROOFB` and `nb|DASHED` 16 with `na|WALLA`, and took all out
+with it), except those a reference still loaded holds in use, as `nb` attached on its own. Unloaded external references stay unloaded across DXF and DWG save and reopen (via BLOCK group 71 = 1). One
 not found shows its path at its insertion point. -XREF ? prints AutoCAD 2021's table. -XREF Bind binds the references
 named, as AutoCAD 2021 binds them, by BINDTYPE (0 Bind, the default, 1 Insert, kept by the session): Bind brings the
 drawing's layers, linetypes, text and dimension styles and blocks under the reference's name, `grid$0$GRID`, the number
@@ -5065,7 +5071,8 @@ blocks draw it, holds the point within the pick aperture, the smallest where sev
 object; the objects of an external reference are gone into as those of a block are, and their layers are those of the drawing
 the reference names under its name (`grid|WALL`, layer 0 staying layer 0; an xref inside it is gone into too and its layers
 are named after it, `column|WALL`, as AutoCAD 2021 names them, not `grid|column|WALL`; where the drawing has no record of
-the layer, the layer of the reference is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
+the layer (a file a program that keeps no xref-dependent layers wrote), the layer of the reference the object is in, the nested one for an
+object of an xref inside an xref, is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
 of the external reference is used.`): in an xref `grid` holding a line on WALL, a circle
 on FURN and a block B on FURN with a line on WALL, LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
 `grid|FURN` for one on its circle, and for one on the line inside B the layer of B, `grid|FURN`; Entity gives `grid|WALL` for
