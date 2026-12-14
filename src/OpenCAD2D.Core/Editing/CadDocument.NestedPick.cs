@@ -33,7 +33,7 @@ namespace OpenCAD2D
             GeoPoint2 at,
             double aperture,
             bool entity
-        ) => NestedFrom(database, null, null, top, at, aperture, entity, out _);
+        ) => NestedFrom(database, null, null, top, at, aperture, entity, out _, out _);
 
         /// <summary>
         /// The name of the layer a pick on a block reference means for LAYOFF and LAYFRZ, which <see cref="FindNestedPick"/>
@@ -48,16 +48,25 @@ namespace OpenCAD2D
         /// <param name="at">The point it was picked at, in the drawing.</param>
         /// <param name="aperture">How far from an object's box the point still reaches it.</param>
         /// <param name="entity">Whether the object itself is wanted rather than the block reference it is in.</param>
+        /// <param name="holder">The layer of the reference the object is in, the innermost, named as the layer is (<c>a|FURN</c>
+        /// for one placed in the external reference a on FURN, the layer of <paramref name="top"/> for one placed in the drawing):
+        /// what a layer the drawing has no record of falls back to.</param>
         /// <returns>The layer's name as the drawing's table holds it; where nothing inside the reference is reached, or its
         /// file is not found or is unloaded, the layer of the reference.</returns>
-        internal string FindNestedLayer(DxfBlockReference top, GeoPoint2 at, double aperture, bool entity)
+        internal string FindNestedLayer(
+            DxfBlockReference top,
+            GeoPoint2 at,
+            double aperture,
+            bool entity,
+            out string holder
+        )
         {
-            NestedFrom(Database, Xrefs, DrawingFolder, top, at, aperture, entity, out string layer);
+            NestedFrom(Database, Xrefs, DrawingFolder, top, at, aperture, entity, out string layer, out holder);
             return layer;
         }
 
         // The descent of FindNestedPick; given the external references of the drawing and its folder it goes into them too, and
-        // says the name of the layer it means in the drawing's table.
+        // says the name of the layer it means in the drawing's table, and the layer of the reference the object is in.
         private static DxfEntity NestedFrom(
             DxfDatabase database,
             CadXrefManager xrefs,
@@ -66,7 +75,8 @@ namespace OpenCAD2D
             GeoPoint2 at,
             double aperture,
             bool entity,
-            out string layer
+            out string layer,
+            out string holder
         )
         {
             DxfBlockReference current = top;
@@ -115,7 +125,7 @@ namespace OpenCAD2D
 
                 if (source == null)
                 {
-                    layer = NameOf(current.Layer, where);
+                    layer = holder = NameOf(current.Layer, where);
                     return current;
                 }
 
@@ -224,7 +234,7 @@ namespace OpenCAD2D
 
                 if (best == null)
                 {
-                    layer = NameOf(current.Layer, where);
+                    layer = holder = NameOf(current.Layer, where);
                     return current;
                 }
 
@@ -235,10 +245,11 @@ namespace OpenCAD2D
                     if (entity || inXref || (inside.Length > 0 && best.Layer == "0"))
                     {
                         layer = NameOf(best.Layer, inside);
+                        holder = NameOf(current.Layer, where);
                         return best;
                     }
 
-                    layer = NameOf(current.Layer, where);
+                    layer = holder = NameOf(current.Layer, where);
                     return current;
                 }
 
@@ -249,7 +260,7 @@ namespace OpenCAD2D
                 where = inside;
             }
 
-            layer = NameOf(current.Layer, where);
+            layer = holder = NameOf(current.Layer, where);
             return current;
         }
 

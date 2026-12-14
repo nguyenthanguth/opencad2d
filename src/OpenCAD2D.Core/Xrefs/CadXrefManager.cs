@@ -556,11 +556,123 @@ namespace OpenCAD2D
         /// Returns the name of the first nested external reference (non-overlay, placed by an INSERT, at any depth)
         /// in <paramref name="database"/> whose name conflicts with a normal block in this document; null when none conflicts.
         /// </summary>
-        internal string FindNestedBlockConflict(DxfDatabase database, string folder, List<string> chain = null)
+        internal string FindNestedBlockConflict(DxfDatabase database, string folder)
+        {
+            foreach ((DxfBlockTableRecord block, string _) in NestedReferences(database, folder, null))
+            {
+                if (HasNormalBlock(_document.Database, block.Name))
+                {
+                    return block.Name;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The drawings the external references nested in a drawing name, at any depth, each with the name its block has in the
+        /// drawing that places it, in the order <see cref="NestedReferences"/> gives them: those of which the host holds no
+        /// normal block of the name, whose file is found and read, and whose name comes first (a name is taken once, the
+        /// reference passed in by <paramref name="own"/> never). These are the references whose layers a host takes in with the
+        /// reference that places them.
+        /// </summary>
+        internal List<(string Name, DxfDatabase Database)> NestedDrawings(
+            DxfDatabase database,
+            string folder,
+            string own
+        )
+        {
+            var found = new List<(string Name, DxfDatabase Database)>();
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { own };
+
+            foreach ((DxfBlockTableRecord block, string file) in NestedReferences(database, folder, null))
+            {
+                DxfDatabase nested = file == null ? null : Read(file).Database;
+
+                if (nested != null && !HasNormalBlock(_document.Database, block.Name) && taken.Add(block.Name))
+                {
+                    found.Add((block.Name, nested));
+                }
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// The names of the references nested in the drawing a reference of the name <paramref name="name"/> names (its file
+        /// <paramref name="file"/>), which no other reference the drawing holds loaded, and no reference placed by one, names
+        /// too: the ones whose layers go with the reference when it is unloaded or detached. Those named by
+        /// <paramref name="except"/> are taken as no longer there.
+        /// </summary>
+        internal List<string> NestedOnlyIn(string file, string name, ICollection<string> except)
+        {
+            DxfDatabase database = file == null ? null : Read(file).Database;
+
+            if (database == null)
+            {
+                return new List<string>();
+            }
+
+            HashSet<string> inUse = NamesInUse(except);
+            return NestedDrawings(database, Path.GetDirectoryName(file), name)
+                .Select(n => n.Name)
+                .Where(n => !inUse.Contains(n))
+                .ToList();
+        }
+
+        private HashSet<string> NamesInUse(ICollection<string> except)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord block in _document.Database.BlockTable)
+            {
+                if (
+                    !block.IsFromExternalReference
+                    || block.IsLayout
+                    || block.IsErased
+                    || IsUnloaded(block.Name)
+                    || except.Contains(block.Name, StringComparer.OrdinalIgnoreCase)
+                )
+                {
+                    continue;
+                }
+
+                names.Add(block.Name);
+                string file = Locate(block.PathName);
+                DxfDatabase database = file == null ? null : Read(file).Database;
+
+                if (database != null)
+                {
+                    foreach (
+                        (string name, DxfDatabase _) in NestedDrawings(
+                            database,
+                            Path.GetDirectoryName(file),
+                            block.Name
+                        )
+                    )
+                    {
+                        names.Add(name);
+                    }
+                }
+            }
+
+            return names;
+        }
+
+        /// <summary>
+        /// The external references nested in a drawing, depth first in the order of their names: those it attaches (not overlays)
+        /// and an INSERT places, each with the file its path names from the folder of the drawing that holds it, null where it
+        /// is not found; a file already on the way down (the host's own too) is not followed again.
+        /// </summary>
+        private IEnumerable<(DxfBlockTableRecord Block, string Found)> NestedReferences(
+            DxfDatabase database,
+            string folder,
+            List<string> chain
+        )
         {
             if (database == null)
             {
-                return null;
+                yield break;
             }
 
             if (chain == null)
@@ -593,12 +705,8 @@ namespace OpenCAD2D
 
             foreach (DxfBlockTableRecord block in blocks)
             {
-                if (HasNormalBlock(_document.Database, block.Name))
-                {
-                    return block.Name;
-                }
-
                 string found = Locate(block.PathName, folder);
+                yield return (block, found);
 
                 if (found != null && !chain.Contains(found, StringComparer.OrdinalIgnoreCase))
                 {
@@ -607,18 +715,22 @@ namespace OpenCAD2D
                     if (nestedDb != null)
                     {
                         chain.Add(found);
-                        string inner = FindNestedBlockConflict(nestedDb, Path.GetDirectoryName(found), chain);
-                        chain.RemoveAt(chain.Count - 1);
 
-                        if (inner != null)
+                        foreach (
+                            (DxfBlockTableRecord, string) inner in NestedReferences(
+                                nestedDb,
+                                Path.GetDirectoryName(found),
+                                chain
+                            )
+                        )
                         {
-                            return inner;
+                            yield return inner;
                         }
+
+                        chain.RemoveAt(chain.Count - 1);
                     }
                 }
             }
-
-            return null;
         }
 
         /// <summary>

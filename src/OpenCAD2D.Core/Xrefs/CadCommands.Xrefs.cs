@@ -589,6 +589,17 @@ namespace OpenCAD2D
                 );
             }
 
+            // The layers and linetypes of the references nested in those detached go with them, unless one still loaded holds
+            // them in use.
+            var nestedNames = new List<string>();
+
+            foreach (DxfBlockTableRecord block in blocks)
+            {
+                nestedNames.AddRange(
+                    c.Document.Xrefs.NestedOnlyIn(c.Document.Xrefs.Locate(block.PathName), block.Name, names)
+                );
+            }
+
             var told = new XrefTold(c, CadXrefOperation.Detach, names);
             told.BeginAll();
             CadEditResult result = c.Apply(planned, s =>
@@ -597,6 +608,8 @@ namespace OpenCAD2D
                 {
                     s.Database.DetachXref(s.Database.BlockTable[name]);
                 }
+
+                CadXrefLayers.Detach(s.Database, nestedNames.Distinct(StringComparer.OrdinalIgnoreCase), true);
             });
             told.FinishAll(result.Succeeded);
 
@@ -986,7 +999,13 @@ namespace OpenCAD2D
                             Replay = (document, forward) => document.Xrefs.SetUnloaded(unloaded, forward),
                         },
                     },
-                    s => CadXrefLayers.Unresolve(s.Database, unloaded, true)
+                    s =>
+                        CadXrefLayers.Unresolve(
+                            s.Database,
+                            unloaded,
+                            true,
+                            xrefs.NestedOnlyIn(target.Located, unloaded, targetNames)
+                        )
                 );
                 told.ItemEnd(unloaded, edit.Succeeded);
 
@@ -1064,7 +1083,7 @@ namespace OpenCAD2D
                     if (at >= 0 && tree[at].Status == CadReferenceStatus.Unreferenced)
                     {
                         bool wasUnloaded = xrefs.IsUnloaded(target.Name);
-                        if (ReloadStep(c, target.Name, wasUnloaded, null))
+                        if (ReloadStep(c, target.Name, wasUnloaded, null, null))
                         {
                             xrefs.SetUnloaded(target.Name, false);
                         }
@@ -1262,7 +1281,7 @@ namespace OpenCAD2D
             {
                 c.Write("\"" + savedPath + "\" cannot be found.");
 
-                if (ReloadStep(c, name, wasUnloaded, null))
+                if (ReloadStep(c, name, wasUnloaded, null, null))
                 {
                     xrefs.SetUnloaded(name, false);
                 }
@@ -1310,7 +1329,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (ReloadStep(c, name, wasUnloaded, referenced))
+            if (ReloadStep(c, name, wasUnloaded, referenced, found))
             {
                 xrefs.SetUnloaded(name, false);
             }
@@ -1333,12 +1352,25 @@ namespace OpenCAD2D
         /// The undo step of a reload: the layers and linetypes the file brings, and, for a reference that was unloaded, its state
         /// (loaded again, which U puts back as unloaded, as it does for -XREF Unload). No step where neither changed anything.
         /// </summary>
-        private static bool ReloadStep(CadCommandContext c, string name, bool wasUnloaded, DxfDatabase referenced)
+        private static bool ReloadStep(
+            CadCommandContext c,
+            string name,
+            bool wasUnloaded,
+            DxfDatabase referenced,
+            string found
+        )
         {
             bool brings =
                 referenced != null
                 && HasXrefBlock(c.Database, name)
-                && CadXrefLayers.Bring(c.Database, name, referenced, false);
+                && CadXrefLayers.Bring(
+                    c.Database,
+                    name,
+                    referenced,
+                    false,
+                    c.Document.Xrefs,
+                    Path.GetDirectoryName(found)
+                );
 
             if (!brings && !wasUnloaded)
             {
@@ -1365,7 +1397,14 @@ namespace OpenCAD2D
             {
                 if (brings)
                 {
-                    CadXrefLayers.Bring(s.Database, name, referenced, true);
+                    CadXrefLayers.Bring(
+                        s.Database,
+                        name,
+                        referenced,
+                        true,
+                        c.Document.Xrefs,
+                        Path.GetDirectoryName(found)
+                    );
                 }
                 else if (wasUnloaded)
                 {
@@ -1794,7 +1833,14 @@ namespace OpenCAD2D
                 // The layers and linetypes of the drawing attached, written as AutoCAD 2021 writes them.
                 if (referenced != null)
                 {
-                    CadXrefLayers.Bring(s.Database, name, referenced, true);
+                    CadXrefLayers.Bring(
+                        s.Database,
+                        name,
+                        referenced,
+                        true,
+                        c.Document.Xrefs,
+                        Path.GetDirectoryName(request.FileName)
+                    );
                 }
                 else if (wasUnloaded)
                 {
