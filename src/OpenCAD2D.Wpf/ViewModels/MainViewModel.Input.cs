@@ -161,14 +161,16 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets whether the box of dynamic input is shown at the cursor: DYN on and a command running (with prompting,
-        /// pointer input or dimensional input active, not while editing text in place), or DYN and DYNPROMPT on at the
-        /// Command prompt once something is typed ("REC"); with nothing typed and no command, nothing is shown.
+        /// pointer input or dimensional input active, not while editing text in place, nor while real-time pan or zoom waits, as
+        /// AutoCAD shows the hand alone), or DYN and DYNPROMPT on at the Command prompt once something is typed ("REC"); with nothing typed and no command, nothing is shown.
         /// </summary>
         public bool IsDynamicInputShown =>
             IsDynamicActive
             && (
                 IsCommandRunning
-                    ? IsCommandPromptActive && (IsDynamicPromptOn || IsDynamicInputFields || IsDynamicInputDimensional)
+                    ? IsCommandPromptActive
+                        && (IsDynamicPromptOn || IsDynamicInputFields || IsDynamicInputDimensional)
+                        && (Session.Prompt?.Realtime ?? CadRealtimeMode.None) == CadRealtimeMode.None
                     : CommandText.Length > 0 && IsDynamicPromptOn
             );
 

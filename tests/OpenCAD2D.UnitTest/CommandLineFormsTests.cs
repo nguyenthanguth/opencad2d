@@ -79,7 +79,8 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession other = Session(plain);
             CadView plainView = ViewOf(plain, other);
             Run(other, "LINE", P(0, 0), P(100, 50), Enter);
-            Run(other, "PAN", P(0, 0), P(10, 0));
+            other.FeedForProgram(() => other.Feed("PAN"));
+            Run(other, P(0, 0), P(10, 0));
 
             Assert.Equal(plainView.CenterX, typedView.CenterX, 9);
             Assert.Equal(plainView.CenterY, typedView.CenterY, 9);

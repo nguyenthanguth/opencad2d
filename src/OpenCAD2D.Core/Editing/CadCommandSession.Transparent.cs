@@ -209,8 +209,14 @@ namespace OpenCAD2D
 
             string echo = Prompt.Echo(typed);
 
-            // ZOOM's prompt takes no ZOOM of its own, as AutoCAD's refuses it with these words.
-            if (command.Name == "ZOOM" && Current != null && Current.Name == "ZOOM")
+            // ZOOM's prompt takes no ZOOM of its own, as AutoCAD's refuses it with these words; its real-time mode takes one, the
+            // Zoom Window and Zoom Extents of its shortcut menu.
+            if (
+                command.Name == "ZOOM"
+                && Current != null
+                && Current.Name == "ZOOM"
+                && Prompt.Realtime == CadRealtimeMode.None
+            )
             {
                 Invalid(CadCommands.ZoomRefusal, echo);
                 return true;
@@ -527,6 +533,9 @@ namespace OpenCAD2D
 
             /// <summary>Gets the command that was running.</summary>
             internal CadCommand Command => _command;
+
+            /// <summary>Gets the prompt the command was waiting at.</summary>
+            internal CadPrompt Prompt => _prompt;
 
             internal Suspended(CadCommandSession session, bool saveGathering = false)
             {

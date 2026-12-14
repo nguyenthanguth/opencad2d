@@ -33,7 +33,7 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "ZOOM", "2X");
             Run(session, "ZOOM", "2X");
-            Run(session, "PAN", P(0, 0), P(10, 0));
+            Run(session, "-PAN", P(0, 0), P(10, 0));
             double panned = view.CenterX;
             Assert.Equal(start * 4.0, view.PixelsPerUnit, 9);
             Assert.Equal("PAN", document.NextUndo.Name);
@@ -81,7 +81,7 @@ namespace OpenCAD2D.UnitTest
             double centerX = paper.CenterX;
 
             Run(session, "ZOOM", "2X");
-            Run(session, "PAN", P(0, 0), P(10, 0));
+            Run(session, "-PAN", P(0, 0), P(10, 0));
             Run(session, "ZOOM", "E");
             Assert.Equal("ZOOM", document.NextUndo.Name);
 
