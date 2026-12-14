@@ -591,6 +591,17 @@ namespace OpenCAD2D
 
             if (c.Input.IsNone)
             {
+                // Real-time zoom, which a window runs; with none, a script or a routine, the view is as it was.
+                if (c.Session.CanRunRealtime)
+                {
+                    foreach (CadPrompt prompt in Realtime(c, CadRealtimeMode.Zoom))
+                    {
+                        yield return prompt;
+                    }
+
+                    yield break;
+                }
+
                 c.Write("Real-time zoom is the mouse wheel's: the view is as it was.");
                 yield break;
             }
@@ -1048,10 +1059,75 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static IEnumerable<CadPrompt> Pan(CadCommandContext c) => PanBody(c, false);
+        private static IEnumerable<CadPrompt> Pan(CadCommandContext c) =>
+            c.Session.CanRunRealtime ? Realtime(c, CadRealtimeMode.Pan) : PanBody(c, false);
 
         /// <summary>
-        /// PAN and -PAN: the base point or displacement, then the second point. Typed as -PAN, Enter at the first prompt is
+        /// Real-time PAN, and ZOOM's <c>&lt;real time&gt;</c> (Enter at its first prompt), as AutoCAD 2021 runs them: the command
+        /// line shows "Press ESC or ENTER to exit, or right-click to display shortcut menu." and the window moves the view with the
+        /// mouse (<see cref="CadPrompt.Realtime"/>) until Esc, Enter or Space. The shortcut menu's Pan and Zoom switch the mode and
+        /// Zoom Original puts the view back as it was when the command began; Zoom Window and Zoom Extents run 'ZOOM inside it.
+        /// The whole run is one view change, one undo step and one entry on the ZOOM Previous list, as a two-point PAN is; through
+        /// a viewport the window writes the view of the viewport itself, as it does for the wheel.
+        /// </summary>
+        private static IEnumerable<CadPrompt> Realtime(CadCommandContext c, CadRealtimeMode mode)
+        {
+            string name = mode == CadRealtimeMode.Zoom ? "ZOOM" : "PAN";
+            CadView view = c.Session.CommandView;
+            CadSpace shown = c.Document.CurrentSpace;
+            DisplayBox started = view.VisibleBox;
+            DxfViewport through = c.Document.ActiveViewport;
+            string handle = through != null && !through.Locked ? through.Handle : null;
+            GeoPoint2 startedCenter = handle != null ? through.ViewCenter : default;
+            double startedHeight = handle != null ? through.ViewHeight : 0.0;
+
+            while (true)
+            {
+                yield return CadPrompt.ForRealtime(mode);
+
+                if (c.Input.Is("Pan"))
+                {
+                    mode = CadRealtimeMode.Pan;
+                }
+                else if (c.Input.Is("Zoom"))
+                {
+                    mode = CadRealtimeMode.Zoom;
+                }
+                else if (c.Input.Is("Original"))
+                {
+                    if (handle == null)
+                    {
+                        view.ZoomTo(started, 0.0);
+                    }
+                    else if (c.Document.FindEntity(handle) is DxfViewport viewport)
+                    {
+                        CadZoom.SetViewport(
+                            c.Session,
+                            name,
+                            handle,
+                            startedCenter,
+                            startedHeight,
+                            viewport.ViewCenter,
+                            viewport.ViewHeight
+                        );
+                    }
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            // Through a viewport the window has written its view already; a paper or model space view is recorded once, here.
+            if (handle == null)
+            {
+                c.Session.RecordSpaceView(shown, view, started, name, false);
+            }
+        }
+
+        /// <summary>
+        /// -PAN, and PAN where no window runs it in real time (<see cref="CadCommandSession.CanRunRealtime"/>: a script, AutoLISP's
+        /// <c>command</c>, a program): the base point or displacement, then the second point. Typed as -PAN, Enter at the first prompt is
         /// refused, "Requires two points, or a displacement followed by ENTER.", and the prompt asked again, as AutoCAD 2021 does.
         /// </summary>
         private static IEnumerable<CadPrompt> PanBody(CadCommandContext c, bool typed)

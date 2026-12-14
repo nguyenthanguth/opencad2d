@@ -1232,7 +1232,9 @@ built apart.
 
 The prompts and messages of these were read from AutoCAD 2021 (its resources and accoreconsole probes). -PAN (`-P`) asks
 `Specify base point or displacement:` and `Specify second point:` as PAN does, and refuses Enter at the first, `Requires
-two points, or a displacement followed by ENTER.`, asking again where PAN ends.
+two points, or a displacement followed by ENTER.`, asking again where PAN ends. Where a window shows the drawing PAN is real-time instead
+("Press ESC or ENTER to exit, or right-click to display shortcut menu.", see [the keys and the mouse](app.md#the-keys-and-the-mouse)); where none does,
+as in a script, AutoLISP's `command` or a program, PAN asks these two points as AutoCAD 2021's `(command "_.PAN")` does.
 
 -TEXT asks the same banner, start-point options (`Justify`, `Style`, hidden justification keywords, and Enter to go on below
 the text written last), height and rotation prompts as TEXT, and ends immediately after one `Enter text:` line (an empty line

@@ -82,7 +82,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Viewed(document, out CadView view);
             double centre = view.CenterX;
 
-            Run(session, "ERASE", P(50, 0), "'PAN");
+            Run(session, "ERASE", P(50, 0), "'-PAN");
 
             Assert.Equal(">>Specify base point or displacement:", session.PromptText);
             Assert.Equal(new[] { "A1" }, session.Gathering);
@@ -104,10 +104,10 @@ namespace OpenCAD2D.UnitTest
         {
             CadCommandSession session = Viewed(Plan(), out CadView view);
 
-            Run(session, "LINE", "0,0", "'PAN", "'ZOOM", "E");
+            Run(session, "LINE", "0,0", "'-PAN", "'ZOOM", "E");
 
             Assert.Equal(255, view.CenterX, 6);
-            Assert.Equal("Resuming PAN command.", session.History.Last());
+            Assert.Equal("Resuming -PAN command.", session.History.Last());
             Assert.Equal(">>Specify base point or displacement:", session.PromptText);
             Assert.True(session.IsTransparent);
 

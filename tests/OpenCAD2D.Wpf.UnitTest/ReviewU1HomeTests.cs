@@ -146,9 +146,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.True(model.IsCommandRunning);
             Assert.DoesNotContain(model.History.Skip(before), l => l.Contains("*Cancel*"));
-            Assert.Contains("Specify base point or displacement", model.Prompt);
-            model.Execute("0,0");
-            model.Execute("10,10");
+            Assert.Contains("Press ESC or ENTER to exit", model.Prompt);
+            model.Enter();
 
             Assert.Equal(prompt, model.Prompt);
             Assert.Contains(model.History.Skip(before), l =>
@@ -212,7 +211,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             model.PanCommand.Execute(null);
 
-            Assert.Contains("Specify base point or displacement", model.Prompt);
+            Assert.Contains("Press ESC or ENTER to exit", model.Prompt);
             Assert.Empty(model.Document.ModelSpace.Block.OfType<DxfDBText>());
         }
 
@@ -224,7 +223,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.PanCommand.Execute(null);
 
             Assert.Equal("PAN", model.Session.Current.Name);
-            Assert.Contains("Specify base point or displacement", model.Prompt);
+            Assert.Contains("Press ESC or ENTER to exit", model.Prompt);
         }
 
         // ---- L2: the multileader and table style boxes show Standard where the drawing has no style

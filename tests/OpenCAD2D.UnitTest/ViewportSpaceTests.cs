@@ -118,7 +118,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "ZOOM", "E");
             Assert.Equal(1000, Viewport(document, handle).ViewHeight, 9);
 
-            Run(session, "PAN", P(0, 0), P(100, 50));
+            Run(session, "-PAN", P(0, 0), P(100, 50));
             Near(P(900, 450), Viewport(document, handle).ViewCenter);
 
             Assert.True(document.Undo());
@@ -220,7 +220,7 @@ namespace OpenCAD2D.UnitTest
 
             document.EnterViewport(second);
             double secondStart = Viewport(document, second).ViewHeight;
-            Run(session, "PAN", P(0, 0), P(10, 0));
+            Run(session, "-PAN", P(0, 0), P(10, 0));
             Run(session, "ZOOM", "P");
             Assert.Equal(secondStart, Viewport(document, second).ViewHeight, 9);
             Run(session, "ZOOM", "P");

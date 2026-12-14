@@ -51,6 +51,7 @@ namespace OpenCAD2D.Wpf
             {
                 return !CadPicking.WantsCommandMenu(session, shown) ? null
                     : session.IsGripEditing ? GripsMenu(session)
+                    : session.Prompt?.Realtime != CadRealtimeMode.None ? RealtimeMenu(session)
                     : CommandMenu(session);
             }
 
@@ -84,7 +85,7 @@ namespace OpenCAD2D.Wpf
             items.Add(new CadMenuItemViewModel("Undo", () => Undo(), accessKey: 'U'));
             items.Add(new CadMenuItemViewModel("Redo", () => Redo(), accessKey: 'd'));
             items.Add(MenuCommand("Pan", "PAN", 'a'));
-            items.Add(MenuCommand("Zoom", "ZOOM", 'Z'));
+            items.Add(RealtimeZoomItem());
             items.Add(NotBuilt("SteeringWheels"));
             items.Add(CadMenuItemViewModel.Separator());
 
@@ -96,6 +97,20 @@ namespace OpenCAD2D.Wpf
             items.Add(MenuCommand("Options...", "OPTIONS", 'O'));
             return items;
         }
+
+        /// <summary>Zoom of the Default menu: ZOOM answered with Enter, which is its real-time zoom, as AutoCAD's item runs it.</summary>
+        private CadMenuItemViewModel RealtimeZoomItem() =>
+            HasCommand("ZOOM")
+                ? new CadMenuItemViewModel(
+                    "Zoom",
+                    () =>
+                    {
+                        StartCommand("ZOOM");
+                        Enter();
+                    },
+                    accessKey: 'Z'
+                )
+                : NotBuilt("Zoom", 'Z');
 
         /// <summary>
         /// The items the extensions add for the objects selected (<see cref="CadWorkspaceExtension.CanvasMenuItems"/>), made as the
@@ -307,6 +322,39 @@ namespace OpenCAD2D.Wpf
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(new CadMenuItemViewModel("QuickCalc", () => OpenQuickCalc(), HasCommand("QUICKCALC")));
             return items;
+        }
+
+        /// <summary>
+        /// AutoCAD's shortcut menu of real-time pan and zoom, while PAN or ZOOM's Enter waits: Exit, then Pan and Zoom with a tick on
+        /// the mode that runs, then Zoom Window, Zoom Original and Zoom Extents; AutoCAD's 3D Orbit is left out. Pan and Zoom
+        /// switch the mode and keep the command; Zoom Original puts the view back as the command found it, and Zoom Window and
+        /// Zoom Extents run 'ZOOM inside it, which returns to the mode that ran.
+        /// </summary>
+        private List<CadMenuItemViewModel> RealtimeMenu(CadCommandSession session)
+        {
+            bool zooming = session.Prompt.Realtime == CadRealtimeMode.Zoom;
+            return new List<CadMenuItemViewModel>
+            {
+                new CadMenuItemViewModel("Exit", Enter, accessKey: 'x'),
+                CadMenuItemViewModel.Separator(),
+                new CadMenuItemViewModel("Pan", () => ChooseRealtime("Pan"), isChecked: !zooming, accessKey: 'P'),
+                new CadMenuItemViewModel("Zoom", () => ChooseRealtime("Zoom"), isChecked: zooming, accessKey: 'Z'),
+                CadMenuItemViewModel.Separator(),
+                new CadMenuItemViewModel("Zoom Window", () => ChooseRealtime("'ZOOM", "Window"), accessKey: 'W'),
+                new CadMenuItemViewModel("Zoom Original", () => ChooseRealtime("Original"), accessKey: 'O'),
+                new CadMenuItemViewModel("Zoom Extents", () => ChooseRealtime("'ZOOM", "Extents"), accessKey: 'E'),
+            };
+        }
+
+        /// <summary>An item of the real-time menu chosen: the view a drag of the mouse left unwritten is written first, so that the option works from it, then each word as if typed.</summary>
+        private void ChooseRealtime(params string[] words)
+        {
+            CommitPendingView?.Invoke();
+
+            foreach (string word in words)
+            {
+                ChooseOption(word);
+            }
         }
 
         /// <summary>AutoCAD's Grips menu (POP500), while a grip edit runs: the modes and the options of its prompt.</summary>

@@ -98,11 +98,11 @@ namespace OpenCAD2D.Wpf.UnitTest
                     Headers(Item(items, "Isolate").Items)
                 );
 
-                // Zoom starts ZOOM; after it the menu repeats it, R its key.
+                // Zoom starts ZOOM and answers its first prompt with Enter, real-time zoom; after it the menu repeats ZOOM, R its key.
                 Item(items, "Zoom").Command.Execute(null);
 
                 Assert.True(model.IsCommandRunning);
-                Assert.StartsWith("Specify corner of window", model.Prompt);
+                Assert.StartsWith("Press ESC or ENTER to exit", model.Prompt);
 
                 model.Escape();
                 CadMenuItemViewModel repeat = model.CanvasMenu()[0];

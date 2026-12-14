@@ -377,6 +377,11 @@ namespace OpenCAD2D.Wpf
         private DispatcherTimer _settle;
         private bool _renderQueued;
         private Point? _panFrom;
+
+        // The button that drags the view (_panFrom): the middle one always, the left one in real-time pan and zoom; and whether the drag zooms.
+        private MouseButton _panButton;
+        private bool _dragZooms;
+        private CadRealtimeMode _realtimeShown;
         private Point? _boxFrom;
         private readonly CadSelectionCycler _cycler = new CadSelectionCycler();
         private GeoPoint2 _boxCorner;
@@ -1017,7 +1022,17 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The cursor while nothing is dragged: none where the crosshair is drawn, else the system's cross.</summary>
-        private Cursor IdleCursor => _crosshairPercent > 0.0 ? Cursors.None : Cursors.Cross;
+        private Cursor IdleCursor =>
+            RealtimeMode == CadRealtimeMode.Pan ? Cursors.Hand
+            : RealtimeMode == CadRealtimeMode.Zoom ? CadCursors.Magnifier
+            : _crosshairPercent > 0.0 ? Cursors.None
+            : Cursors.Cross;
+
+        /// <summary>The real-time mode the command running asks the canvas for (PAN, ZOOM's Enter): a drag of the left button moves the view by the drag, or zooms it about its centre; none while no such prompt waits.</summary>
+        private CadRealtimeMode RealtimeMode =>
+            Session != null && Session.IsRunning && Session.Prompt != null
+                ? Session.Prompt.Realtime
+                : CadRealtimeMode.None;
 
         /// <summary>The brush of the grips, in the colour of GRIPCOLOR or <see cref="CanvasOptions.GripColor"/>.</summary>
         private Brush GripBrush =>
@@ -1887,9 +1902,12 @@ namespace OpenCAD2D.Wpf
         /// <returns>Whether there was one to stop.</returns>
         public bool CancelGesture()
         {
+            // Esc in the middle of a drag of real-time pan or zoom ends the drag and, not counted here, goes on to end the command.
+            bool realtimeDrag =
+                _panFrom.HasValue && _panButton == MouseButton.Left && RealtimeMode != CadRealtimeMode.None;
             bool any =
                 _menu != null
-                || _panFrom.HasValue
+                || (_panFrom.HasValue && !realtimeDrag)
                 || _boxFrom.HasValue
                 || _cycler.IsArmed
                 || (_hot.Count > 0 && !_gripEditing)
@@ -1902,6 +1920,11 @@ namespace OpenCAD2D.Wpf
             if (_panFrom.HasValue)
             {
                 EndPan();
+
+                if (realtimeDrag)
+                {
+                    ReleaseMouseCapture();
+                }
             }
 
             bool clearingPreview = _boxing || _lasso != null || (Options.Preview != null && Options.Preview.Count > 0);
@@ -1941,6 +1964,7 @@ namespace OpenCAD2D.Wpf
         private void EndPan()
         {
             _panFrom = null;
+            _dragZooms = false;
             Cursor = IdleCursor;
 
             if (IsSettling)
@@ -2227,10 +2251,21 @@ namespace OpenCAD2D.Wpf
                 else
                 {
                     _panFrom = p;
+                    _panButton = MouseButton.Middle;
+                    _dragZooms = false;
                     CaptureMouse();
                     Cursor = Cursors.SizeAll;
                 }
 
+                e.Handled = true;
+            }
+            else if (e.ChangedButton == MouseButton.Left && RealtimeMode != CadRealtimeMode.None)
+            {
+                // Real-time pan and zoom: the left button drags the view, and a click answers nothing.
+                _panFrom = p;
+                _panButton = MouseButton.Left;
+                _dragZooms = RealtimeMode == CadRealtimeMode.Zoom;
+                CaptureMouse();
                 e.Handled = true;
             }
             else if (e.ChangedButton == MouseButton.Left && ViewportClick(p, e.ClickCount == 2))
@@ -2442,7 +2477,7 @@ namespace OpenCAD2D.Wpf
                 // A right click on an icon of a constraint bar: its menu, whatever the shortcut menu is.
                 e.Handled = true;
             }
-            else if (e.ChangedButton == MouseButton.Middle && _panFrom.HasValue)
+            else if (e.ChangedButton == _panButton && _panFrom.HasValue)
             {
                 EndPan();
                 ReleaseMouseCapture();
@@ -2925,6 +2960,23 @@ namespace OpenCAD2D.Wpf
         private void OnPromptChanged(object sender, EventArgs e)
         {
             CloseGripMenu();
+
+            // The hand or the magnifier while a real-time prompt waits; a drag of it left running when the prompt ends is dropped.
+            CadRealtimeMode realtime = RealtimeMode;
+
+            if (realtime != _realtimeShown)
+            {
+                _realtimeShown = realtime;
+
+                if (realtime == CadRealtimeMode.None && _panFrom.HasValue && _panButton == MouseButton.Left)
+                {
+                    EndPan();
+                    ReleaseMouseCapture();
+                }
+
+                Cursor = IdleCursor;
+            }
+
             _snapped = null;
             _ghost.Follow(Session);
             _markedDirty = true;
@@ -5212,17 +5264,36 @@ namespace OpenCAD2D.Wpf
             {
                 Point from = _panFrom.Value;
 
+                // Real-time zoom: dragging from the centre of the view to the top of the window doubles the scale, to the bottom halves it.
+                double factor = _dragZooms ? Math.Pow(2.0, (from.Y - p.Y) * scale / (view.Height / 2.0)) : 1.0;
+
                 // Through a viewport its view pans, the paper staying; through one whose display is locked, the paper pans.
                 if (MovesThrough)
                 {
-                    view.Pan((p.X - from.X) * scale, (p.Y - from.Y) * scale);
+                    if (_dragZooms)
+                    {
+                        view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+                    }
+                    else
+                    {
+                        view.Pan((p.X - from.X) * scale, (p.Y - from.Y) * scale);
+                    }
+
                     _throughNow = view;
-                    _throughName = "PAN";
+                    _throughName = _dragZooms ? "ZOOM" : "PAN";
                 }
                 else
                 {
-                    BeginGesture(View, "PAN");
-                    View.Pan((p.X - from.X) * scale, (p.Y - from.Y) * scale);
+                    BeginGesture(View, _dragZooms ? "ZOOM" : "PAN");
+
+                    if (_dragZooms)
+                    {
+                        View.ZoomAt(View.Width / 2.0, View.Height / 2.0, factor);
+                    }
+                    else
+                    {
+                        View.Pan((p.X - from.X) * scale, (p.Y - from.Y) * scale);
+                    }
                 }
 
                 _panFrom = p;
@@ -6335,7 +6406,8 @@ namespace OpenCAD2D.Wpf
         /// <summary>Remembers the part of a space the view shows, before the wheel or the middle button moves it; kept from the first move until the gesture is recorded.</summary>
         private void BeginGesture(CadView view, string name)
         {
-            if (_gestureBefore.HasValue || view == null)
+            // Real-time pan and zoom is one view change, recorded by the command when it ends, not one for each pause.
+            if (_gestureBefore.HasValue || view == null || RealtimeMode != CadRealtimeMode.None)
             {
                 return;
             }
@@ -7006,6 +7078,7 @@ namespace OpenCAD2D.Wpf
                 _crosshairPercent <= 0.0
                 || !_mouse.HasValue
                 || _panFrom.HasValue
+                || RealtimeMode != CadRealtimeMode.None
                 || (Through is DxfViewport through && !InsideFrame(through, _mouse.Value))
             )
             {

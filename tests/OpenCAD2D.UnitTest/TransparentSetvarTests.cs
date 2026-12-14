@@ -245,7 +245,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("ZOOM", document.NextUndo.Name);
 
             // AutoCAD 2021: LINE, 'PAN 0,0 50,50, 0,0, 10,0, Enter, U undoes both LINE and PAN in one step.
-            Run(session, "LINE", "'PAN", "0,0", "50,50", "0,0", "10,0", Enter);
+            Run(session, "LINE", "'-PAN", "0,0", "50,50", "0,0", "10,0", Enter);
             Assert.Single(All<DxfLine>(document.ModelSpace));
             Assert.NotEqual(before.MinX, view.VisibleBox.MinX);
             Assert.Equal("LINE", document.NextUndo.Name);

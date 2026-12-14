@@ -333,7 +333,7 @@ from GeometryHelper.Dxf import DxfEndCap
 no_cap = getattr(DxfEndCap, "None")      # int(no_cap) is 0; int(DxfEndCap.Round) is 1
 ```
 
-The library has 36 members so named: 32 `None`, 2 `True` and 2 `False`. The stubs leave them out and the generator lists
+The library has 37 members so named: 33 `None`, 2 `True` and 2 `False`. The stubs leave them out and the generator lists
 them, so an editor does not offer them and a `getattr` returns `Any`. A parameter named `from`, `with` or `except` (14
 of them) is written `from_` in the stubs and made positional-only, because that is the way pythonnet takes it:
 `line.ToLine(0.0, 10.0)` works, `line.ToLine(from_=0.0, to=10.0)` is a `TypeError`, and the editor says so first.
@@ -1711,7 +1711,7 @@ not installed there, as the app brings its own copy of the package. [Python comm
 The wheel carries the stubs of the library, so an editor completes the .NET names and checks a script that uses them. They
 are a PEP 561 stub package per top-level namespace, `GeometryHelper-stubs` and `OpenCAD2D-stubs` (an `__init__.pyi` for each
 of the 19 namespaces of the two libraries), and `System-stubs`, the few BCL classes the library's signatures name, as pythonnet spells them: `System.Array[T]`,
-`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 981 types and 19 985 members (a member is one stub
+`System.Collections.Generic.List[T]`, `System.Action[...]`. They hold 982 types and 19 988 members (a member is one stub
 entry, each overload once), and the summary of each type and member as its docstring, so hovering `GeoPoint3(` in Pylance
 shows its overloads and what each does. A class written in several files shows all its summaries joined in the hover.
 The same text is on the docs site as the [Python API](../docfx/python-api/index.md), a page for each type with

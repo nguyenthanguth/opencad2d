@@ -1978,6 +1978,13 @@ namespace OpenCAD2D
                 return;
             }
 
+            // Esc ends real-time pan and zoom as Enter does: the view stays as it was left, and no *Cancel* is written.
+            if (Prompt != null && Prompt.Realtime != CadRealtimeMode.None)
+            {
+                Enter();
+                return;
+            }
+
             ForgetGrRead();
             Write(Prompt != null && !Prompt.IsWaiting ? Prompt.Echo("*Cancel*") : "*Cancel*");
             Finish(CadCommandOutcome.Cancelled);
@@ -3296,6 +3303,14 @@ namespace OpenCAD2D
 
         /// <summary>Gets whether the session is currently feeding lines of a script (<see cref="QueueScript"/>).</summary>
         internal bool IsScriptRunning => _scriptFeeding;
+
+        /// <summary>
+        /// Gets whether PAN and ZOOM may ask the window for real-time pan and zoom (<see cref="CadPrompt.Realtime"/>): a window
+        /// shows the drawing, and the command was typed, or chosen from a menu or a ribbon, and not run by a script, by AutoLISP's
+        /// <c>command</c> or by a program feeding the session, which get the two-point form, as AutoCAD 2021 gives them.
+        /// </summary>
+        internal bool CanRunRealtime =>
+            View != null && !RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding;
 
         /// <summary>Keeps the lines of a script for the end of the SCRIPT that read them, which feeds them then.</summary>
         internal void QueueScript(List<string> lines, string filePath = null)
