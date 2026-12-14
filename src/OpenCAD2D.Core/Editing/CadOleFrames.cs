@@ -112,8 +112,8 @@ namespace OpenCAD2D
         /// path is said. A static picture has no application, and an object whose document is none of Office's cannot be taken out.
         /// </summary>
         /// <param name="frame">The frame.</param>
-        /// <param name="embedded">Whether the file is a copy the drawing's object was written to, which changes made in the application
-        /// do not reach back to; false for a linked file.</param>
+        /// <param name="embedded">Whether the file is a copy the drawing's object was written to, which what the application saves is
+        /// put back from (<see cref="CadOleWatch"/>); false for a linked file.</param>
         /// <param name="why">The reason there is nothing to open; null where there is.</param>
         /// <returns>The path of the file; null where there is none.</returns>
         internal static string DocumentOf(DxfOle2Frame frame, out bool embedded, out string why)

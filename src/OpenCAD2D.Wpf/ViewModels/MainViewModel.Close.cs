@@ -439,6 +439,7 @@ namespace OpenCAD2D.Wpf
             ForgetHatchOrigin(document);
             StopWatchingReferences(document);
             document.Xrefs.Dispose();
+            document.DisposeOleWatch();
 
             // A drawing let go of normally leaves no autosave copy, as AutoCAD's .sv$ is deleted when a drawing closes.
             if (document.HasFile)

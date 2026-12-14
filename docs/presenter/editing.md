@@ -839,14 +839,24 @@ hexadecimal digits (a handle is text of the file, and a hash of it stands in for
 document is the same file and is left as it is where it is there already, the application holding it open, and written with no mark of the web
 on it (whether AutoCAD marks its copy was not measured) (`.xlsx`, `.xlsm`, `.xlsb`, `.docx`, `.docm`, `.pptx`, `.pptm`, or `.xls`, `.doc`,
 `.ppt` for the older Office; `DxfOle2Frame.GetEmbeddedDocument`) and that file is opened, `Opening C:\Users\me\AppData\Local\Temp\OpenCAD2D\ole\2F-5b1c09aa.xlsx.
-Changes made there are not brought back into the drawing.`, or `The file ... could not be opened.` where the system could not; the window answers
+What is saved there is put back into the drawing, its picture as it was.`, or `The file ... could not be opened.` where the system could not; the window answers
 the request OPENDOCUMENT through the function that opens a hyperlink's file. A link opens the file it names (`The linked file C:\a.xlsx was not found.` where
 it is not there) when that is a document: Office's types, `.csv`, `.txt`, `.rtf`, `.pdf`, `.dwg`, `.dxf` or a picture (`.png`, `.jpg`, `.jpeg`, `.bmp`, `.gif`, `.tif`,
 `.tiff`); a link to a program or any other type is not run from a drawing, and the command says its path (`The linked file ... is not opened: only documents are, and a
 program is not run from a drawing.`); with no window to open it the command says the path, `The document of the OLE object 2F is written to ...`. A static
 picture answers `A static picture has no application to open it.`, and an object that is no document of Excel, Word or PowerPoint
 (a file packed, `OLE Package`) `The document of the OLE Package object cannot be taken out: it is not a document of Excel, Word or PowerPoint.`;
-with no OLE frame selected, `No OLE object was selected.` Writing the changes made in the application back into the drawing is not built.
+with no OLE frame selected, `No OLE object was selected.`
+Where the window opened the file of an object embedded, the file is followed (every half second): when the application saves it (Excel saves through a
+temporary file and a rename; the file counts as saved when its time and size stand still over two polls and it can be read, so a file the
+application still holds locked waits) and its bytes are not those the object holds, they are put into the object on the window's thread: for an object
+of Office 2007 or later the stream `Package` of the frame's compound file is replaced and every other stream kept (`DxfOle2Frame.SetEmbeddedDocument`), the frame, its
+corners and its picture otherwise as they were, in one undo step named OLEOPEN that marks the drawing modified, `The OLE object 2F was updated from
+2F-5b1c09aa.xlsx.` on the command line; a file that is no workbook (`not a zip`) is refused with the reason, `The OLE object 2F was not updated from ...`, and the
+frame left as it was. While a command is running the change waits and is put in a second after it. The picture the frame draws is the presentation the object kept
+(`\2OlePres000`), which is not redrawn: the drawing shows the old sheet until the object is updated by AutoCAD's OLE server (the picture is not rebuilt here, as that needs the
+application; what AutoCAD does with a stale picture was not measured). A frame erased, or the drawing closed, ends the following and deletes the file (left where
+the application holds it open). A link is not followed: its file is the application's own. With no window to open the file, nothing is followed.
 OLERESET puts each frame back to its size at 100 percent, the width and height the drawing keeps beside it from when it was pasted (Scale
 width and Scale height of 100 in Properties), its upper left corner kept, in one undo step, both sizes set or neither, and counts them: `2 OLE objects reset.`
 OLESCALE, OLELINKS, OLECONVERT and COPYLINK are not built.

@@ -15,6 +15,7 @@ namespace OpenCAD2D.UnitTest
     /// refused with their words; and OLERESET, the Reset: a frame put back to its size at 100 percent in one undo step. The tests
     /// write to a folder of their own.
     /// </summary>
+    [Collection(OleOpenFolderCollection.Name)]
     public class OleOpenAndResetTests : IDisposable
     {
         private readonly string _folder = Path.Combine(
@@ -76,7 +77,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Matches("^" + frame.Handle + "-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
             Assert.Equal(package, File.ReadAllBytes(file));
             Assert.Contains(
-                "Opening " + file + ". Changes made there are not brought back into the drawing.",
+                "Opening " + file + ". What is saved there is put back into the drawing, its picture as it was.",
                 session.History
             );
             Assert.False(session.IsRunning);

@@ -80,7 +80,8 @@ namespace OpenCAD2D
         /// document (Office, text, PDF, a drawing, a picture) and not a program; where the system cannot open the file the command says
         /// so, and where no window is there to open it the command says the path. A static picture has no application ("A static picture has
         /// no application to open it."), and an object that is no document of Excel, Word or PowerPoint cannot be taken out.
-        /// What is changed in the application stays in the copy and is not brought back into the drawing.
+        /// Where the window opened the file of an object embedded, the file is followed (<see cref="CadOleWatch"/>): what the
+        /// application saves in it is put back into the object, one undo step, the picture the frame draws left as it was.
         /// </summary>
         private static IEnumerable<CadPrompt> OleOpen(CadCommandContext c)
         {
@@ -125,8 +126,20 @@ namespace OpenCAD2D
             }
             else if (asked.Handled)
             {
+                // The file the window opened is followed, so that what the application saves in it is put back into the drawing.
+                if (embedded)
+                {
+                    c.Document.OleWatch.Watch(frame.Handle, file);
+                }
+
                 c.Write(
-                    "Opening " + file + (embedded ? ". Changes made there are not brought back into the drawing." : ".")
+                    "Opening "
+                        + file
+                        + (
+                            embedded
+                                ? ". What is saved there is put back into the drawing, its picture as it was."
+                                : "."
+                        )
                 );
             }
             else
