@@ -482,8 +482,9 @@ namespace OpenCAD2D
                     );
 
                 // The lines of TEXT typed on the screen are literal whatever TEXTEVAL says, as AutoCAD 2021 takes them unless TEXT is
-                // executed completely from a script or an AutoLISP expression; those of -TEXT, of TEXT in a script or fed by a program,
-                // are taken as TEXTEVAL says (AutoLISP's own command never evaluates them: it passes a value).
+                // executed completely from a script or an AutoLISP expression; those of -TEXT and of TEXT run by a script,
+                // by AutoLISP or fed by a program are not marked, and are taken as TEXTEVAL says by the rule of Feed (AutoLISP's own command
+                // passes a value, which is never evaluated; a whole typed line keeps its text at a prompt that takes spaces).
                 bool typedOnScreen =
                     !singleLine && !c.Session.RunsForLisp && !c.Session.IsScriptRunning && !c.Session.IsProgramFeeding;
                 yield return typedOnScreen ? asked.TakingTextLiterally() : asked;
