@@ -191,26 +191,20 @@ namespace OpenCAD2D
 
             for (int i = 0; i + 1 < path.Count; i++)
             {
-                c.Write("Block \"" + AuditedName(path[i]) + "\" references block \"" + AuditedName(path[i + 1]) + "\"");
+                c.Write("Block \"" + DxfBlockLoops.Said(path[i]) + "\" references block \"" + DxfBlockLoops.Said(path[i + 1]) + "\"");
             }
 
             if (loop.IsFixed)
             {
                 c.Write(
                     "The reference to block \""
-                        + AuditedName(path[path.Count - 2])
+                        + DxfBlockLoops.Said(path[path.Count - 2])
                         + "\" from block \""
-                        + AuditedName(path[path.Count - 1])
+                        + DxfBlockLoops.Said(path[path.Count - 1])
                         + "\" will be deleted"
                 );
             }
         }
-
-        /// <summary>A block's name as AUDIT prints it: as it is, but for an anonymous block, whose number is left off (<c>*U12</c> is <c>*U</c>).</summary>
-        private static string AuditedName(string name) =>
-            name.StartsWith("*", StringComparison.Ordinal)
-                ? name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')
-                : name;
 
         /// <summary>
         /// AUDIT: "Fix any errors detected? [Yes/No] &lt;N&gt;:", then AutoCAD 2021's report, "Auditing Header", "Auditing Tables",
