@@ -35,6 +35,20 @@ namespace OpenCAD2D.Wpf
         public static bool Pick(Window owner, SelectColorViewModel model) =>
             new SelectColorWindow(model) { Owner = owner }.ShowDialog() == true;
 
+        /// <summary>Shows the dialog on its True Color tab over a window, for a setting that holds a colour as 0xRRGGBB (Options' colour rows, Drawing Window Colors).</summary>
+        /// <param name="owner">The window it is shown over; null for none.</param>
+        /// <param name="current">The colour now, as 0xRRGGBB.</param>
+        /// <returns>The colour chosen as 0xRRGGBB, or null where the dialog was cancelled.</returns>
+        internal static int? PickTrueColor(Window owner, int current)
+        {
+            var dialog = new SelectColorViewModel(
+                GeometryHelper.Dxf.DxfColor.FromRgb((byte)(current >> 16), (byte)(current >> 8), (byte)current),
+                false
+            );
+            dialog.IsTrueColorTab = true;
+            return Pick(owner, dialog) ? dialog.ColorRgb : (int?)null;
+        }
+
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ButtonState == MouseButtonState.Pressed && IsLoaded)

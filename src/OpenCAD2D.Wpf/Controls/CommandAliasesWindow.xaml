@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="clr-namespace:OpenCAD2D.Wpf"
     Title="Command Aliases and Keys"
-    Width="760"
+    Width="880"
     Height="640"
     WindowStyle="None"
     ResizeMode="NoResize"
@@ -137,9 +137,9 @@
                     <DockPanel>
                         <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="120" />
-                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="176" />
+                                <ColumnDefinition Width="190" />
+                                <ColumnDefinition Width="130" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Style="{StaticResource Head}" Text="Command" />
@@ -158,9 +158,9 @@
                                         <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0">
                                             <Grid Margin="0,3">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="140" />
-                                                    <ColumnDefinition Width="120" />
-                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="176" />
+                                                    <ColumnDefinition Width="190" />
+                                                    <ColumnDefinition Width="130" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
@@ -172,12 +172,14 @@
                                                     Grid.Column="1"
                                                     Style="{StaticResource GhTextBox}"
                                                     Text="{Binding Aliases, UpdateSourceTrigger=LostFocus}"
+                                                    TextWrapping="Wrap"
                                                     FontFamily="{StaticResource GhMonoFont}"
                                                     Margin="8,0"
                                                 />
                                                 <Border
                                                     x:Name="KeyBox"
                                                     Grid.Column="2"
+                                                    VerticalAlignment="Center"
                                                     Background="{StaticResource GhInput}"
                                                     CornerRadius="2"
                                                     Padding="4,1"
