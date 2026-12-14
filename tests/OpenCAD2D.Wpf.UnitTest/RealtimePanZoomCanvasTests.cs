@@ -399,6 +399,105 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void AMiddleDoubleClickZoomExtentsInTheSession_IsPartOfTheOneViewChange()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    CadView view = canvas.View;
+                    double x = view.CenterX;
+                    double scale = view.PixelsPerUnit;
+                    CadUndoStep start = model.Document.NextUndo;
+                    model.StartCommand("PAN");
+                    Drag(canvas, new Point(300, 200), new Point(350, 230));
+                    canvas.RenderNow();
+
+                    Mouse(canvas, UIElement.MouseMoveEvent, new Point(100, 100));
+                    canvas.Pointer = _ => new Point(100, 100);
+                    var args = new MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, MouseButton.Middle)
+                    {
+                        RoutedEvent = UIElement.MouseDownEvent,
+                    };
+                    typeof(MouseButtonEventArgs)
+                        .GetProperty(nameof(MouseButtonEventArgs.ClickCount))
+                        .GetSetMethod(true)
+                        .Invoke(args, new object[] { 2 });
+                    canvas.RaiseEvent(args);
+                    Drag(canvas, new Point(300, 200), new Point(320, 200));
+                    canvas.RenderNow();
+                    model.Enter();
+
+                    Assert.True(model.Document.Undo());
+                    Assert.Equal(x, view.CenterX, 9);
+                    Assert.Equal(scale, view.PixelsPerUnit, 9);
+                    Assert.Same(start, model.Document.NextUndo);
+                }
+            );
+        }
+
+        [Fact]
+        public void TheMiddleButton_DuringALeftDrag_IsLeftAlone_AndTheLeftDragGoesOn()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    CadView view = canvas.View;
+                    model.StartCommand("PAN");
+                    Mouse(canvas, UIElement.MouseMoveEvent, new Point(300, 200));
+                    Mouse(canvas, UIElement.MouseDownEvent, new Point(300, 200));
+                    Mouse(canvas, UIElement.MouseDownEvent, new Point(300, 200), MouseButton.Middle);
+                    Mouse(canvas, UIElement.MouseUpEvent, new Point(300, 200), MouseButton.Middle);
+
+                    double x = view.CenterX;
+                    Mouse(canvas, UIElement.MouseMoveEvent, new Point(340, 200));
+
+                    Assert.NotEqual(x, view.CenterX, 6);
+
+                    Mouse(canvas, UIElement.MouseUpEvent, new Point(340, 200));
+                    x = view.CenterX;
+                    Mouse(canvas, UIElement.MouseMoveEvent, new Point(380, 200));
+
+                    Assert.Equal(x, view.CenterX, 9);
+                }
+            );
+        }
+
+        [Fact]
+        public void OriginalTyped_PutsTheViewBack_AsTheMenuDoes()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    CadView view = canvas.View;
+                    double x = view.CenterX;
+                    model.StartCommand("PAN");
+                    Drag(canvas, new Point(300, 200), new Point(380, 260));
+
+                    model.Execute("Original");
+
+                    Assert.Equal(x, view.CenterX, 6);
+                    Assert.True(model.IsCommandRunning);
+                }
+            );
+        }
+
+        [Fact]
+        public void TheCanvasGivenAnotherSession_ShowsTheIdleCursorAgain()
+        {
+            OnCanvas(
+                (model, canvas) =>
+                {
+                    model.StartCommand("PAN");
+                    Assert.Same(Cursors.Hand, canvas.Cursor);
+
+                    canvas.Session = null;
+
+                    Assert.NotSame(Cursors.Hand, canvas.Cursor);
+                }
+            );
+        }
+
+        [Fact]
         public void MinusPan_StaysTwoPoints_OnTheCanvas()
         {
             OnCanvas(

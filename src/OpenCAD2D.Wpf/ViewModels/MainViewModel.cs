@@ -1434,6 +1434,12 @@ namespace OpenCAD2D.Wpf
             if (_current != null)
             {
                 AttachTiles(_current);
+
+                // What a drag of real-time pan or zoom has not written yet (through a viewport) is written before an option acts on the view.
+                if ((_current.Session.Prompt?.Realtime ?? CadRealtimeMode.None) != CadRealtimeMode.None)
+                {
+                    CommitPendingView?.Invoke();
+                }
             }
 
             string line = input ?? string.Empty;

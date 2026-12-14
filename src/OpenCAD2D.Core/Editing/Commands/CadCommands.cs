@@ -1081,47 +1081,62 @@ namespace OpenCAD2D
             GeoPoint2 startedCenter = handle != null ? through.ViewCenter : default;
             double startedHeight = handle != null ? through.ViewHeight : 0.0;
 
-            while (true)
-            {
-                yield return CadPrompt.ForRealtime(mode);
+            bool recorded = false;
 
-                if (c.Input.Is("Pan"))
+            try
+            {
+                while (true)
                 {
-                    mode = CadRealtimeMode.Pan;
-                }
-                else if (c.Input.Is("Zoom"))
-                {
-                    mode = CadRealtimeMode.Zoom;
-                }
-                else if (c.Input.Is("Original"))
-                {
-                    if (handle == null)
+                    yield return CadPrompt.ForRealtime(mode);
+
+                    if (c.Input.Is("Pan"))
                     {
-                        view.ZoomTo(started, 0.0);
+                        mode = CadRealtimeMode.Pan;
                     }
-                    else if (c.Document.FindEntity(handle) is DxfViewport viewport)
+                    else if (c.Input.Is("Zoom"))
                     {
-                        CadZoom.SetViewport(
-                            c.Session,
-                            name,
-                            handle,
-                            startedCenter,
-                            startedHeight,
-                            viewport.ViewCenter,
-                            viewport.ViewHeight
-                        );
+                        mode = CadRealtimeMode.Zoom;
+                    }
+                    else if (c.Input.Is("Original"))
+                    {
+                        if (handle == null)
+                        {
+                            view.ZoomTo(started, 0.0);
+                        }
+                        else if (c.Document.FindEntity(handle) is DxfViewport viewport)
+                        {
+                            CadZoom.SetViewport(
+                                c.Session,
+                                name,
+                                handle,
+                                startedCenter,
+                                startedHeight,
+                                viewport.ViewCenter,
+                                viewport.ViewHeight
+                            );
+                        }
+                    }
+                    else
+                    {
+                        break;
                     }
                 }
-                else
+
+                // Through a viewport the window has written its view already; a paper or model space view is recorded once, here.
+                if (handle == null)
                 {
-                    break;
+                    recorded = true;
+                    c.Session.RecordSpaceView(shown, view, started, name, false);
                 }
             }
-
-            // Through a viewport the window has written its view already; a paper or model space view is recorded once, here.
-            if (handle == null)
+            finally
             {
-                c.Session.RecordSpaceView(shown, view, started, name, false);
+                // The command ended by a cancel that came from inside (Esc at the corners of Zoom Window) is disposed with its undo
+                // step closed already: the view it left is a step of its own then, as the view of any zoom is.
+                if (!recorded && handle == null)
+                {
+                    c.Document.RecordSpaceView(shown, view, started, name, false);
+                }
             }
         }
 

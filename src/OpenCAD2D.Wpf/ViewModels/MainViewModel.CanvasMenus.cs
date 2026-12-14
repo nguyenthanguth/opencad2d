@@ -317,7 +317,18 @@ namespace OpenCAD2D.Wpf
             // 'PAN and 'ZOOM inside the command, as AutoCAD's; grey in ZOOM, as its menu file greys them there.
             bool zooming = session.Current != null && session.Current.Name == "ZOOM";
             items.Add(new CadMenuItemViewModel("Pan", () => ChooseOption("'PAN"), !zooming, accessKey: 'P'));
-            items.Add(new CadMenuItemViewModel("Zoom", () => ChooseOption("'ZOOM"), !zooming, accessKey: 'Z'));
+            items.Add(
+                new CadMenuItemViewModel(
+                    "Zoom",
+                    () =>
+                    {
+                        ChooseOption("'ZOOM");
+                        Enter();
+                    },
+                    !zooming,
+                    accessKey: 'Z'
+                )
+            );
             items.Add(NotBuilt("SteeringWheels"));
             items.Add(CadMenuItemViewModel.Separator());
             items.Add(new CadMenuItemViewModel("QuickCalc", () => OpenQuickCalc(), HasCommand("QUICKCALC")));

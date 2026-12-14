@@ -2248,7 +2248,7 @@ namespace OpenCAD2D.Wpf
                 {
                     ZoomExtents();
                 }
-                else
+                else if (!_panFrom.HasValue)
                 {
                     _panFrom = p;
                     _panButton = MouseButton.Middle;
@@ -2261,11 +2261,16 @@ namespace OpenCAD2D.Wpf
             }
             else if (e.ChangedButton == MouseButton.Left && RealtimeMode != CadRealtimeMode.None)
             {
-                // Real-time pan and zoom: the left button drags the view, and a click answers nothing.
-                _panFrom = p;
-                _panButton = MouseButton.Left;
-                _dragZooms = RealtimeMode == CadRealtimeMode.Zoom;
-                CaptureMouse();
+                // Real-time pan and zoom: the left button drags the view, and a click answers nothing; a drag of the middle button
+                // going on is left to finish.
+                if (!_panFrom.HasValue)
+                {
+                    _panFrom = p;
+                    _panButton = MouseButton.Left;
+                    _dragZooms = RealtimeMode == CadRealtimeMode.Zoom;
+                    CaptureMouse();
+                }
+
                 e.Handled = true;
             }
             else if (e.ChangedButton == MouseButton.Left && ViewportClick(p, e.ClickCount == 2))
@@ -2872,6 +2877,7 @@ namespace OpenCAD2D.Wpf
             }
 
             canvas._ghost.Follow(canvas._disposed ? null : e.NewValue as CadCommandSession);
+            canvas.RefreshRealtime();
 
             canvas.RequestRender();
         }
@@ -2957,26 +2963,31 @@ namespace OpenCAD2D.Wpf
             RequestRender();
         }
 
+        /// <summary>The hand or the magnifier while a real-time prompt waits; a drag of it left running when the prompt ends is dropped.</summary>
+        private void RefreshRealtime()
+        {
+            CadRealtimeMode realtime = RealtimeMode;
+
+            if (realtime == _realtimeShown)
+            {
+                return;
+            }
+
+            _realtimeShown = realtime;
+
+            if (realtime == CadRealtimeMode.None && _panFrom.HasValue && _panButton == MouseButton.Left)
+            {
+                EndPan();
+                ReleaseMouseCapture();
+            }
+
+            Cursor = IdleCursor;
+        }
+
         private void OnPromptChanged(object sender, EventArgs e)
         {
             CloseGripMenu();
-
-            // The hand or the magnifier while a real-time prompt waits; a drag of it left running when the prompt ends is dropped.
-            CadRealtimeMode realtime = RealtimeMode;
-
-            if (realtime != _realtimeShown)
-            {
-                _realtimeShown = realtime;
-
-                if (realtime == CadRealtimeMode.None && _panFrom.HasValue && _panButton == MouseButton.Left)
-                {
-                    EndPan();
-                    ReleaseMouseCapture();
-                }
-
-                Cursor = IdleCursor;
-            }
-
+            RefreshRealtime();
             _snapped = null;
             _ghost.Follow(Session);
             _markedDirty = true;
@@ -5264,15 +5275,21 @@ namespace OpenCAD2D.Wpf
             {
                 Point from = _panFrom.Value;
 
-                // Real-time zoom: dragging from the centre of the view to the top of the window doubles the scale, to the bottom halves it.
-                double factor = _dragZooms ? Math.Pow(2.0, (from.Y - p.Y) * scale / (view.Height / 2.0)) : 1.0;
+                // Real-time zoom: dragging from the centre of the view to the top of the window doubles the scale, to the bottom halves
+                // it; through a viewport, the view is the frame's, about the middle of the frame on the canvas.
+                Rect frame = MovesThrough
+                    ? FrameOnScreen(Through)
+                    : new Rect(0.0, 0.0, view.Width / scale, view.Height / scale);
+                double factor = _dragZooms ? Math.Pow(2.0, (from.Y - p.Y) * 2.0 / frame.Height) : 1.0;
+                double aboutX = (frame.X + frame.Width / 2.0) * scale;
+                double aboutY = (frame.Y + frame.Height / 2.0) * scale;
 
                 // Through a viewport its view pans, the paper staying; through one whose display is locked, the paper pans.
                 if (MovesThrough)
                 {
                     if (_dragZooms)
                     {
-                        view.ZoomAt(view.Width / 2.0, view.Height / 2.0, factor);
+                        view.ZoomAt(aboutX, aboutY, factor);
                     }
                     else
                     {
@@ -5288,7 +5305,7 @@ namespace OpenCAD2D.Wpf
 
                     if (_dragZooms)
                     {
-                        View.ZoomAt(View.Width / 2.0, View.Height / 2.0, factor);
+                        View.ZoomAt(aboutX, aboutY, factor);
                     }
                     else
                     {
@@ -6083,7 +6100,12 @@ namespace OpenCAD2D.Wpf
             view.ZoomTo(CadZoom.Extents(document, Space), CadZoom.ExtentsMarginFraction);
             ViewChanged?.Invoke(this, EventArgs.Empty);
             RequestRender();
-            Report(document.RecordSpaceView(Space, view, was, "ZOOM", false));
+
+            // In real-time pan or zoom the command records the whole session, this move with it.
+            if (RealtimeMode == CadRealtimeMode.None)
+            {
+                Report(document.RecordSpaceView(Space, view, was, "ZOOM", false));
+            }
         }
 
         /// <summary>The viewport of the layout shown that is worked through (MSPACE); null on the paper and in model space.</summary>

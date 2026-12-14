@@ -239,6 +239,82 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void ASessionCancelledInsideItsZoomWindow_StillRecordsItsViewChange()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Viewed(document, out CadView view);
+            double x = view.CenterX;
+            double scale = view.PixelsPerUnit;
+            Run(session, "ZOOM", Enter);
+            view.ZoomAt(500.0, 250.0, 2.0);
+
+            // Zoom Window of the menu, then Esc at its first corner: the cancel goes on to end real-time zoom too.
+            Run(session, "'ZOOM", "W", Esc);
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(scale * 2.0, view.PixelsPerUnit, 9);
+            Assert.Equal("ZOOM", document.NextUndo.Name);
+
+            Run(session, "ZOOM", "P");
+
+            Assert.Equal(scale, view.PixelsPerUnit, 9);
+            Assert.Equal(x, view.CenterX, 9);
+        }
+
+        [Fact]
+        public void ASessionThatRanZoomExtents_IsOneUndoStepAndOneZoomPreviousEntry()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Viewed(document, out CadView view);
+            double x = view.CenterX;
+            double scale = view.PixelsPerUnit;
+            Run(session, "PAN");
+            view.Pan(40.0, 10.0);
+            Run(session, "'ZOOM", "E");
+            view.Pan(-5.0, 0.0);
+            double endX = view.CenterX;
+            Run(session, Enter);
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(endX, view.CenterX, 9);
+
+            // ZOOM Previous once: the view before the session, and nothing before that.
+            Run(session, "ZOOM", "P");
+            Assert.Equal(x, view.CenterX, 9);
+            Assert.Equal(scale, view.PixelsPerUnit, 9);
+            Run(session, "ZOOM", "P");
+            Assert.Equal("No previous view saved.", session.History.Last());
+
+            // U takes the ZOOM Previous back, and then the session in one step, to the view before it.
+            Run(session, "U");
+            Assert.Equal(endX, view.CenterX, 9);
+            Run(session, "U");
+            Assert.Equal(x, view.CenterX, 9);
+            Assert.Equal(scale, view.PixelsPerUnit, 9);
+        }
+
+        [Fact]
+        public void UAfterASessionThatRanZoomExtents_GoesBackToTheViewBeforeIt()
+        {
+            CadDocument document = Plan();
+            CadCommandSession session = Viewed(document, out CadView view);
+            double x = view.CenterX;
+            double scale = view.PixelsPerUnit;
+            CadUndoStep start = document.NextUndo;
+            Run(session, "PAN");
+            view.Pan(40.0, 10.0);
+            Run(session, "'ZOOM", "E");
+            view.Pan(-5.0, 0.0);
+            Run(session, Enter);
+
+            Run(session, "U");
+
+            Assert.Equal(x, view.CenterX, 9);
+            Assert.Equal(scale, view.PixelsPerUnit, 9);
+            Assert.Same(start, document.NextUndo);
+        }
+
+        [Fact]
         public void ZoomOutsideRealtimeZoom_IsStillRefusedAtZoomsOwnPrompt()
         {
             CadCommandSession session = Viewed(Plan(), out _);

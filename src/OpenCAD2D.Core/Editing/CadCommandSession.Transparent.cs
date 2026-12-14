@@ -534,6 +534,9 @@ namespace OpenCAD2D
             /// <summary>Gets the command that was running.</summary>
             internal CadCommand Command => _command;
 
+            /// <summary>Gets the prompt the command was waiting at.</summary>
+            internal CadPrompt Prompt => _prompt;
+
             internal Suspended(CadCommandSession session, bool saveGathering = false)
             {
                 _command = session.Current;
