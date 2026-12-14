@@ -2260,7 +2260,12 @@ namespace OpenCAD2D
         {
             // Inside real-time pan or zoom the view moves of a nested 'ZOOM (Zoom Window, Zoom Extents) are no entries of their own:
             // the command records the whole session once, from the view it began with to the view it ends with.
-            if (taken == null && _suspended.Count > 0 && _suspended.Peek().Prompt?.Realtime != CadRealtimeMode.None)
+            if (
+                taken == null
+                && _suspended.Count > 0
+                && _suspended.Peek().Prompt is CadPrompt waiting
+                && waiting.Realtime != CadRealtimeMode.None
+            )
             {
                 // The command's undo step is open for what the zoom writes with it, the extents.
                 if (!before.IsEmpty && !CadDocument.IsSameViewBox(before, view.VisibleBox))

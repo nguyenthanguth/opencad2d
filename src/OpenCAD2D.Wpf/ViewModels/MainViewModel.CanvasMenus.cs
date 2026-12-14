@@ -98,6 +98,18 @@ namespace OpenCAD2D.Wpf
             return items;
         }
 
+        /// <summary>
+        /// Enter for the real-time zoom of a menu's Zoom, only when ZOOM did start: where it could not (a text prompt, the nesting
+        /// limit, an undefined ZOOM) the Enter would answer the prompt that waits instead.
+        /// </summary>
+        private void EnterWhenZooming()
+        {
+            if (Session?.Current?.Name == "ZOOM")
+            {
+                Enter();
+            }
+        }
+
         /// <summary>Zoom of the Default menu: ZOOM answered with Enter, which is its real-time zoom, as AutoCAD's item runs it.</summary>
         private CadMenuItemViewModel RealtimeZoomItem() =>
             HasCommand("ZOOM")
@@ -106,7 +118,7 @@ namespace OpenCAD2D.Wpf
                     () =>
                     {
                         StartCommand("ZOOM");
-                        Enter();
+                        EnterWhenZooming();
                     },
                     accessKey: 'Z'
                 )
@@ -323,7 +335,7 @@ namespace OpenCAD2D.Wpf
                     () =>
                     {
                         ChooseOption("'ZOOM");
-                        Enter();
+                        EnterWhenZooming();
                     },
                     !zooming,
                     accessKey: 'Z'
