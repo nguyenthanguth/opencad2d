@@ -165,19 +165,7 @@ namespace OpenCAD2D.Wpf
             {
                 using (PrintQueue queue = Open())
                 {
-                    var wanted = new PrintTicket
-                    {
-                        PageMediaSize = new PageMediaSize(
-                            Math.Min(job.Paper.Width, job.Paper.Height) / MillimetresPerUnit,
-                            Math.Max(job.Paper.Width, job.Paper.Height) / MillimetresPerUnit
-                        ),
-                        PageOrientation =
-                            job.SheetWidth > job.SheetHeight ? PageOrientation.Landscape : PageOrientation.Portrait,
-                        CopyCount = job.Copies,
-                    };
-                    PrintTicket ticket = queue
-                        .MergeAndValidatePrintTicket(queue.UserPrintTicket, wanted)
-                        .ValidatedPrintTicket;
+                    PrintTicket ticket = TicketFor(queue, job.Paper, job.SheetWidth > job.SheetHeight, job.Copies);
                     var dialog = new PrintDialog { PrintQueue = queue, PrintTicket = ticket };
 
                     // The dialog is not shown: it is WPF's way to send a visual to a queue under a job name.
@@ -191,6 +179,82 @@ namespace OpenCAD2D.Wpf
                     exception
                 );
             }
+        }
+
+        /// <summary>The print ticket a plot is sent with: the paper, the turn and the copies, validated by the driver of the queue.</summary>
+        /// <param name="queue">The queue the plot goes to.</param>
+        /// <param name="paper">The sheet of the printer's list the plot is printed on.</param>
+        /// <param name="landscape">Whether the sheet lies wider than it is high.</param>
+        /// <param name="copies">The number of copies.</param>
+        internal static PrintTicket TicketFor(PrintQueue queue, CadPaper paper, bool landscape, int copies)
+        {
+            double width = Math.Min(paper.Width, paper.Height);
+            double height = Math.Max(paper.Width, paper.Height);
+            PageMediaSizeName? name = null;
+
+            try
+            {
+                name = NamedSize(queue.GetPrintCapabilities().PageMediaSizeCapability, width, height);
+            }
+            catch (PrintSystemException exception)
+            {
+                GeometryHelperLog.Debug(
+                    "WindowsPlotPrinter: no named sheets for " + queue.FullName + ": " + exception.Message
+                );
+            }
+
+            var wanted = new PrintTicket
+            {
+                PageMediaSize = name.HasValue
+                    ? new PageMediaSize(name.Value, width / MillimetresPerUnit, height / MillimetresPerUnit)
+                    : new PageMediaSize(width / MillimetresPerUnit, height / MillimetresPerUnit),
+                PageOrientation = landscape ? PageOrientation.Landscape : PageOrientation.Portrait,
+                CopyCount = copies,
+            };
+
+            return queue.MergeAndValidatePrintTicket(queue.UserPrintTicket, wanted).ValidatedPrintTicket;
+        }
+
+        /// <summary>
+        /// The driver's own name for the sheet of this size, when its list has one: a driver that is sent a size with no name
+        /// (an A3 as 297 by 420 mm) may take it for the queue's default sheet and print on Letter, and one sent
+        /// <c>ISOA3</c> keeps it. The sheets are looked at upright (a size the driver lists on its side, <c>ISOA4Rotated</c>,
+        /// is not taken), the sizes agree to half a millimetre, and where several carry the size the name that comes first in
+        /// ordinal order wins.
+        /// </summary>
+        /// <param name="sizes">The sheets the driver lists.</param>
+        /// <param name="width">The short side of the sheet in millimetres.</param>
+        /// <param name="height">The long side of the sheet in millimetres.</param>
+        /// <returns>The name; <see langword="null"/> where no named sheet of the list has this size.</returns>
+        internal static PageMediaSizeName? NamedSize(IEnumerable<PageMediaSize> sizes, double width, double height)
+        {
+            PageMediaSizeName? best = null;
+
+            foreach (PageMediaSize size in sizes)
+            {
+                if (
+                    !size.PageMediaSizeName.HasValue
+                    || size.PageMediaSizeName.Value == PageMediaSizeName.Unknown
+                    || !size.Width.HasValue
+                    || !size.Height.HasValue
+                    || size.Width.Value > size.Height.Value
+                    || Math.Abs(Mm(size.Width.Value) - width) >= 0.5
+                    || Math.Abs(Mm(size.Height.Value) - height) >= 0.5
+                )
+                {
+                    continue;
+                }
+
+                if (
+                    !best.HasValue
+                    || string.CompareOrdinal(size.PageMediaSizeName.Value.ToString(), best.Value.ToString()) < 0
+                )
+                {
+                    best = size.PageMediaSizeName;
+                }
+            }
+
+            return best;
         }
 
         /// <summary>The queue of this printer, found among the local and connected ones by its name.</summary>

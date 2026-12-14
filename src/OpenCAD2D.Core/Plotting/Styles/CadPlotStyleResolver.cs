@@ -306,7 +306,7 @@ namespace OpenCAD2D
             bool hasLinetype = style.Linetype != CadPlotStyle.ObjectLinetype;
             return new CadPlotPen(
                 color,
-                mm > 0.0,
+                style.LineWeightIndex > 0,
                 mm,
                 hasLinetype,
                 hasLinetype ? CadPlotPatterns.Dashes(style.Linetype, style.LinePatternSize) : null,

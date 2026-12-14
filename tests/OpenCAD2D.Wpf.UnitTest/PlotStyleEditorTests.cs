@@ -449,9 +449,10 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(2.5, editor.Sheet.ScaleFactor);
             Assert.True(editor.Sheet.ApplyGlobalScaleFactor);
             Assert.Equal("A table", editor.Sheet.Description);
-            Assert.Equal(27, editor.LineWeightOptions.Count);
+            Assert.Equal(28, editor.LineWeightOptions.Count);
             Assert.Equal("Use object lineweight", editor.LineWeightOptions[0]);
-            Assert.Equal("0.050 mm", editor.LineWeightOptions[1]);
+            Assert.Equal("0.000 mm", editor.LineWeightOptions[1]);
+            Assert.Equal("0.250 mm", editor.LineWeightOptions[9]);
         }
 
         [Fact]
