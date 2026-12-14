@@ -1676,7 +1676,7 @@ namespace OpenCAD2D
         /// The path a point answer stands for, in the order dragged: the freehand path of TRIM and EXTEND in Quick mode, whose
         /// first point is <see cref="Point"/>; null for a point clicked or typed and for every other answer.
         /// </summary>
-        public IReadOnlyList<GeoPoint2> Path { get; internal set; }
+        internal IReadOnlyList<GeoPoint2> Path { get; set; }
 
         /// <summary>Gets whether the answer is Enter with nothing typed.</summary>
         public bool IsNone => Kind == CadInputKind.None;

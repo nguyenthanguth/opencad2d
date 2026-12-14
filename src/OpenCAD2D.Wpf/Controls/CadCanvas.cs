@@ -2690,7 +2690,7 @@ namespace OpenCAD2D.Wpf
                 InvalidateVisual();
             }
 
-            if (!_boxing && _lasso == null)
+            if (!_boxing && _lasso == null && _path == null)
             {
                 ClearPreview();
             }

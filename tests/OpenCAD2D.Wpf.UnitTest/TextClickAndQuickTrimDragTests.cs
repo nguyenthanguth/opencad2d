@@ -240,5 +240,31 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Equal(30.0, text.Position.X, 9);
             Assert.Equal(20.0, text.Position.Y, 9);
         }
+
+        [Fact]
+        public void AClickWhileTextWaitsOnAnEndpoint_StartsTheNextLineAtTheEndpointWithItsHeight()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(30, 20, 5), new GeoPoint3(60, 20, 5)));
+            CadDocument document = CadDocument.From(database, "snap.dxf");
+            var session = new CadCommandSession(document) { Tolerance = Tolerance.Default };
+            var snap = new ObjectSnap(Tolerance.Default) { Modes = CadSnapModes.Endpoint };
+            session.Feed("TEXT");
+            session.Feed(new GeoPoint2(0, 0));
+            session.Feed("2.5");
+            session.Feed("0");
+
+            // The click is a little off the endpoint: the snap takes it there, at the height of the line's end.
+            Assert.True(
+                CadPicking.Click(document, document.ModelSpace, session, snap, new GeoPoint2(30.2, 20.1), 1.0, false)
+            );
+            session.Feed("Snapped");
+            session.Enter();
+
+            DxfDBText text = Assert.Single(document.ModelSpace.Block.OfType<DxfDBText>());
+            Assert.Equal(30.0, text.Position.X, 9);
+            Assert.Equal(20.0, text.Position.Y, 9);
+            Assert.Equal(5.0, text.Position.Z, 9);
+        }
     }
 }

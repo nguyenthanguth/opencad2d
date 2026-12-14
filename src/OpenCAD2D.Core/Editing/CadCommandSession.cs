@@ -1738,13 +1738,14 @@ namespace OpenCAD2D
         /// <summary>
         /// Answers the prompt for one object of TRIM or EXTEND in Quick mode with a path dragged on empty space, as AutoCAD 2021
         /// takes a press and drag there: a fence along the path, which trims or extends each object it crosses where it
-        /// crosses it, in one step. A path drawn on the canvas is thinned by the window first, a point every 2 pixels. Refused
+        /// crosses it, in one step. A path of points a pixel or two apart is thinned to what changes it by more than a quarter of
+        /// <see cref="PickAperture"/>, so that hundreds of points cost a few segments. Refused
         /// (false, nothing changes) at any other prompt, in Standard mode, and for fewer than two points.
         /// </summary>
         /// <param name="path">The points of the path, in drawing units, in the order dragged.</param>
         /// <returns>Whether the prompt took it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
-        public bool FeedPath(IReadOnlyList<GeoPoint2> path)
+        internal bool FeedPath(IReadOnlyList<GeoPoint2> path)
         {
             ThrowIfInEventHandler(nameof(FeedPath));
 

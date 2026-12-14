@@ -209,6 +209,59 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(50.0, Entity<DxfLine>(document, b.Handle).EndPoint.Y, 9);
         }
 
+        /// <summary>Two boundaries, y = 50 and y = 80, over a line from (20, 0) to (20, 30).</summary>
+        private static CadDocument LineUnderTwoBoundaries(out DxfLine line)
+        {
+            line = Line(20, 0, 20, 30);
+            var database = new DxfDatabase("AC1027");
+
+            foreach (DxfLine each in new[] { Line(0, 50, 100, 50), Line(0, 80, 100, 80), line })
+            {
+                database.ModelSpace.AppendEntity(each);
+            }
+
+            return CadDocument.From(database, "two-boundaries.dxf");
+        }
+
+        [Fact]
+        public void ExtendQuick_APathWithAVertexOnTheLine_ExtendsItOnceToTheNearerBoundary()
+        {
+            CadDocument document = LineUnderTwoBoundaries(out DxfLine line);
+            CadCommandSession session = Start(document, "EXTEND");
+
+            // The vertex (20, 28) lies on the line: it ends one segment and starts the next, and meets the line at both.
+            Assert.True(session.FeedPath(new[] { P(10, 25), P(20, 28), P(40, 28) }));
+
+            Assert.Equal(50.0, Entity<DxfLine>(document, line.Handle).EndPoint.Y, 9);
+        }
+
+        [Fact]
+        public void ExtendQuick_ATypedFenceWithAVertexOnTheLine_ExtendsItOnceToTheNearerBoundary()
+        {
+            CadDocument document = LineUnderTwoBoundaries(out DxfLine line);
+            CadCommandSession session = Start(document, "EXTEND", "F", P(10, 25), P(20, 28), P(40, 28), Enter);
+
+            Assert.StartsWith("Select object to extend or shift-select to trim", session.PromptText);
+            Assert.Equal(50.0, Entity<DxfLine>(document, line.Handle).EndPoint.Y, 9);
+        }
+
+        [Fact]
+        public void TrimQuick_APathWithManyPointsOnOneStroke_CutsAsTheStraightFenceDoes()
+        {
+            // 400 points a pixel or so apart along y = 5, wobbling by a tenth of the pick aperture, over both crossing lines.
+            CadDocument document = WallPair(out _, out _, out DxfLine lower, out DxfLine upper);
+            CadCommandSession session = Start(document, "TRIM");
+            var path = new GeoPoint2[400];
+
+            for (int i = 0; i < path.Length; i++)
+            {
+                path[i] = P(5 + i * 0.2, 5 + (i % 2 == 0 ? 0.05 : -0.05));
+            }
+
+            Assert.True(session.FeedPath(path));
+            AssertWallGapCut(document, lower, upper);
+        }
+
         [Fact]
         public void TrimStandard_AClickOnNothing_IsStillNothingSelected()
         {

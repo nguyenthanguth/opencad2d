@@ -268,7 +268,9 @@ namespace OpenCAD2D.Wpf
                 if (session.Prompt.TakesPointAtText)
                 {
                     CadSnapResult snappedText = Snap(document, space, snap, cursor, aperture, null);
-                    return session.Feed(snappedText?.Point ?? cursor, false, control);
+                    return snappedText != null && snappedText.Handle != null
+                        ? session.Feed(snappedText, control)
+                        : session.Feed(snappedText?.Point ?? cursor, false, control);
                 }
 
                 if (!WantsObjects(session))

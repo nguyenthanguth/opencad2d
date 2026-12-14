@@ -142,7 +142,7 @@ namespace OpenCAD2D
 
                         if (dragged != null)
                         {
-                            FenceCrossings(c, dragged, extend, picks);
+                            FenceCrossings(c, ThinnedPath(dragged, c.Session.PickAperture / 4.0), extend, picks);
                         }
                         else
                         {
@@ -425,7 +425,79 @@ namespace OpenCAD2D
             FenceCrossings(c, points, extend, picks);
         }
 
-        /// <summary>Gives each crossing of the fence along <paramref name="points"/> with an object, in the order along the fence.</summary>
+        /// <summary>
+        /// The path a drag drew with the points that change it by no more than <paramref name="tolerance"/> left out (the
+        /// Douglas-Peucker rule: a point stays where it lies farther than that from the line between the points kept on
+        /// each side of it), so that a path sampled every 2 pixels is a handful of segments and not hundreds, and the
+        /// crossings are as before to within a pixel. The first and the last point always stay; a tolerance of nought leaves
+        /// the path as it is.
+        /// </summary>
+        private static IReadOnlyList<GeoPoint2> ThinnedPath(IReadOnlyList<GeoPoint2> path, double tolerance)
+        {
+            if (!(tolerance > 0.0) || path.Count < 3)
+            {
+                return path;
+            }
+
+            var keep = new bool[path.Count];
+            keep[0] = true;
+            keep[path.Count - 1] = true;
+            var spans = new Stack<KeyValuePair<int, int>>();
+            spans.Push(new KeyValuePair<int, int>(0, path.Count - 1));
+
+            while (spans.Count > 0)
+            {
+                KeyValuePair<int, int> span = spans.Pop();
+                GeoPoint2 from = path[span.Key];
+                GeoVector2 along = path[span.Value] - from;
+                double length2 = along.X * along.X + along.Y * along.Y;
+                double farthest = 0.0;
+                int at = -1;
+
+                for (int i = span.Key + 1; i < span.Value; i++)
+                {
+                    GeoVector2 offset = path[i] - from;
+                    double t =
+                        length2 > 0.0
+                            ? Math.Max(0.0, Math.Min(1.0, (offset.X * along.X + offset.Y * along.Y) / length2))
+                            : 0.0;
+                    double dx = offset.X - along.X * t;
+                    double dy = offset.Y - along.Y * t;
+                    double distance = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (distance > farthest)
+                    {
+                        farthest = distance;
+                        at = i;
+                    }
+                }
+
+                if (at >= 0 && farthest > tolerance)
+                {
+                    keep[at] = true;
+                    spans.Push(new KeyValuePair<int, int>(span.Key, at));
+                    spans.Push(new KeyValuePair<int, int>(at, span.Value));
+                }
+            }
+
+            var thinned = new List<GeoPoint2>();
+
+            for (int i = 0; i < keep.Length; i++)
+            {
+                if (keep[i])
+                {
+                    thinned.Add(path[i]);
+                }
+            }
+
+            return thinned;
+        }
+
+        /// <summary>
+        /// Gives each crossing of the fence along <paramref name="points"/> with an object, in the order along the fence. A
+        /// vertex of the fence that lies on an object is the end of one segment and the start of the next and meets it twice
+        /// at one place: the second is left out, so that EXTEND does not run the object a second time.
+        /// </summary>
         private static void FenceCrossings(
             CadCommandContext c,
             IReadOnlyList<GeoPoint2> points,
@@ -436,6 +508,17 @@ namespace OpenCAD2D
             double eps = Slack(c);
             var found = new List<Tuple<double, string, GeoPoint2>>();
             double along = 0.0;
+
+            // The xlines and rays reach any box: found once for the fence, not again for each of its segments.
+            var infinite = new List<string>();
+
+            foreach (DxfEntity entity in c.Space.Block)
+            {
+                if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
+                {
+                    infinite.Add(entity.Handle);
+                }
+            }
 
             for (int i = 0; i + 1 < points.Count; i++)
             {
@@ -457,7 +540,9 @@ namespace OpenCAD2D
                             Math.Max(a.Y, b.Y)
                         ).Inflate(eps),
                         null,
-                        null
+                        null,
+                        false,
+                        infinite
                     )
                 )
                 {
@@ -501,7 +586,18 @@ namespace OpenCAD2D
             found.Sort(
                 (x, y) => x.Item1 != y.Item1 ? x.Item1.CompareTo(y.Item1) : string.CompareOrdinal(x.Item2, y.Item2)
             );
-            picks.AddRange(found.Select(f => new KeyValuePair<string, GeoPoint2>(f.Item2, f.Item3)));
+            var last = new Dictionary<string, GeoPoint2>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (Tuple<double, string, GeoPoint2> crossing in found)
+            {
+                if (last.TryGetValue(crossing.Item2, out GeoPoint2 before) && (crossing.Item3 - before).Length <= eps)
+                {
+                    continue;
+                }
+
+                last[crossing.Item2] = crossing.Item3;
+                picks.Add(new KeyValuePair<string, GeoPoint2>(crossing.Item2, crossing.Item3));
+            }
         }
 
         /// <summary>
@@ -4505,7 +4601,8 @@ namespace OpenCAD2D
             DisplayBox box,
             string except,
             IReadOnlyList<string> only,
-            bool extendEdges = false
+            bool extendEdges = false,
+            IReadOnlyList<string> infinite = null
         )
         {
             var handles = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -4528,11 +4625,19 @@ namespace OpenCAD2D
                     }
                 }
 
-                foreach (DxfEntity entity in c.Space.Block)
+                // The xlines and rays of the space, which reach every box; a caller that asks for many boxes gives them.
+                if (infinite != null)
                 {
-                    if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
+                    handles.UnionWith(infinite);
+                }
+                else
+                {
+                    foreach (DxfEntity entity in c.Space.Block)
                     {
-                        handles.Add(entity.Handle);
+                        if ((entity is DxfXline || entity is DxfRay) && !string.IsNullOrEmpty(entity.Handle))
+                        {
+                            handles.Add(entity.Handle);
+                        }
                     }
                 }
             }
