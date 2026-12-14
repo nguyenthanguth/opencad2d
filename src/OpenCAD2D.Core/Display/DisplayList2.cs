@@ -2326,6 +2326,38 @@ namespace OpenCAD2D
         /// <summary>Gets the model-space items the viewport shows.</summary>
         public DisplayList2 Model { get; }
 
+        /// <summary>Gets whether the viewport has a scale and a frame to show model space through: all of them finite and above nought.</summary>
+        internal bool ShowsModel =>
+            !double.IsNaN(Scale)
+            && !double.IsInfinity(Scale)
+            && Scale > 0.0
+            && !double.IsNaN(Width)
+            && !double.IsInfinity(Width)
+            && Width > 0.0
+            && !double.IsNaN(Height)
+            && !double.IsInfinity(Height)
+            && Height > 0.0;
+
+        /// <summary>
+        /// Gets the box of model space that can show through the frame, whatever the twist: a square about the view's centre as far
+        /// each way as the frame's half-diagonal is in model units (a frame 200 by 100 at 1:50 reaches 5 590 to each side).
+        /// </summary>
+        internal DisplayBox ModelReach
+        {
+            get
+            {
+                double halfW = Width / 2.0 / Scale;
+                double halfH = Height / 2.0 / Scale;
+                double reach = Math.Sqrt(halfW * halfW + halfH * halfH);
+                return new DisplayBox(
+                    ViewCenterX - reach,
+                    ViewCenterY - reach,
+                    ViewCenterX + reach,
+                    ViewCenterY + reach
+                );
+            }
+        }
+
         /// <summary>Gets the layers frozen in this viewport.</summary>
         public ISet<string> FrozenLayers { get; }
 

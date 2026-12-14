@@ -191,20 +191,6 @@ namespace OpenCAD2D.Wpf
             return pictures.ToArray();
         }
 
-        /// <summary>The model-space box visible through a layout viewport (shared with <see cref="DrawViewport"/>).</summary>
-        private static DisplayBox ViewportVisibleBox(DisplayViewport2 viewport)
-        {
-            double halfW = viewport.Width / 2.0 / viewport.Scale;
-            double halfH = viewport.Height / 2.0 / viewport.Scale;
-            double reach = Math.Sqrt(halfW * halfW + halfH * halfH);
-            return new DisplayBox(
-                viewport.ViewCenterX - reach,
-                viewport.ViewCenterY - reach,
-                viewport.ViewCenterX + reach,
-                viewport.ViewCenterY + reach
-            );
-        }
-
         /// <summary>
         /// Counts the items left in <paramref name="seen"/> after culling, capped at <paramref name="cap"/>, including model
         /// items shown through visible viewports when <paramref name="space"/> is a layout.
@@ -298,7 +284,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                DisplayBox vpBox = ViewportVisibleBox(vp);
+                DisplayBox vpBox = vp.ModelReach;
 
                 if (ReferenceEquals(vpModel, modelDisplay) && vpModel.Items.Count >= LeastBandedItems)
                 {
@@ -449,9 +435,9 @@ namespace OpenCAD2D.Wpf
                 {
                     if (item is DisplayViewport2 viewport && ViewportHasModel(viewport))
                     {
-                        double factor = DashFactorOf(viewport);
+                        double factor = ViewportDashes.FactorOf(viewport);
 
-                        if (Math.Abs(factor - 1.0) > 1E-9)
+                        if (!ViewportDashes.IsLaidOut(factor))
                         {
                             LinetypeTextsOf(document, viewport, factor);
                         }
