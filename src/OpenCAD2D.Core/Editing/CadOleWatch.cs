@@ -306,7 +306,7 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Raises <see cref="Changed"/> one handler at a time: one that throws is written to the log and the next is called, since this runs on a thread of the pool, where a fault would end the app.</summary>
+        /// <summary>Raises <see cref="Changed"/> one handler at a time: one that throws is written to the log and the next is called, since this runs on a thread of the pool, where a fault would end the app; an out of memory is not caught.</summary>
         private void RaiseChanged()
         {
             EventHandler handlers = Changed;
@@ -322,7 +322,7 @@ namespace OpenCAD2D
                 {
                     ((EventHandler)handler)(this, EventArgs.Empty);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("CadOleWatch: a handler of Changed threw.", exception);
                 }

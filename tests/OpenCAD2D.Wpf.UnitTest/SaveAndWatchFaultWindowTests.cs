@@ -183,5 +183,29 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(File.Exists(beside));
             Assert.Single(Lines(CadDocument.Open(beside)));
         }
+
+        [Fact]
+        public void TheAutosaveBeforeTheEnd_LeavesADrawingInADryRun_AsItsTrialEditsAreMeantToBeThrownAway()
+        {
+            MainViewModel model = WithAFile(0, out _, out _);
+            model.Execute("LINE");
+            model.Session.Feed("0,0");
+            model.Session.Feed("10,0");
+            model.Session.Enter();
+            string beside = Path.Combine(_folder.FullPath, "plan.autosave.dxf");
+            model.Document.BeginDryRun();
+
+            try
+            {
+                Assert.Empty(model.AutosaveBeforeEnd());
+                Assert.False(File.Exists(beside));
+            }
+            finally
+            {
+                model.Document.EndDryRun();
+            }
+
+            Assert.Contains(beside, model.AutosaveBeforeEnd());
+        }
     }
 }

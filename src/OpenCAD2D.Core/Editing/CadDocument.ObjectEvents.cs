@@ -365,16 +365,30 @@ namespace OpenCAD2D
         /// <summary>
         /// Raises <see cref="Changed"/> one handler at a time, in the order they were added: one that throws is written to the log and
         /// to the command line (<c>; error in event handler: message</c>) and the next is called, so a plugin's fault does not leave the
-        /// edit, or the roll-back of a command that failed, half done.
+        /// edit, or the roll-back of a command that failed, half done. The handlers of the app itself (declared in an
+        /// assembly named OpenCAD2D.* or GeometryHelper*) are called as they were, their exception reaching the caller, and an out of
+        /// memory is never caught, so that the crash log and its autosave see it.
         /// </summary>
         /// <param name="arguments">What changed.</param>
         private void RaiseChanged(CadDocumentChangedEventArgs arguments)
         {
             EventHandler<CadDocumentChangedEventArgs> handlers = Changed;
 
-            if (handlers != null)
+            if (handlers == null)
             {
-                RunObjectHandlers(handlers.GetInvocationList(), nameof(Changed), arguments);
+                return;
+            }
+
+            foreach (Delegate handler in handlers.GetInvocationList())
+            {
+                if (CadHandlerOwner.IsOwn(handler))
+                {
+                    ((EventHandler<CadDocumentChangedEventArgs>)handler)(this, arguments);
+                }
+                else
+                {
+                    RunObjectHandlers(new[] { handler }, nameof(Changed), arguments);
+                }
             }
         }
 
@@ -388,7 +402,7 @@ namespace OpenCAD2D
                 {
                     ((EventHandler<T>)handler)(this, arguments);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("CadDocument: a handler of " + name + " threw.", exception);
                     ObjectHandlerErrorWriter?.Invoke("; error in event handler: " + exception.Message);

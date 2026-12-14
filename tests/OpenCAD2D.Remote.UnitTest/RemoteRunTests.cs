@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.UnitTest;
 using Xunit;
 
 namespace OpenCAD2D.Remote.UnitTest
@@ -614,7 +615,7 @@ namespace OpenCAD2D.Remote.UnitTest
             {
                 scene.Begin();
                 int second = 0;
-                scene.Run.Ended += (s, e) => throw new InvalidOperationException("plugin boom");
+                scene.Run.Ended += PluginLikeHandler.Throwing<EventHandler, InvalidOperationException>("plugin boom");
                 scene.Run.Ended += (s, e) => second++;
 
                 scene.OnApp(() => scene.Run.Cancel());
@@ -625,6 +626,34 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Contains(
                     "; error in event handler: plugin boom",
                     scene.OnApp(() => scene.Session.History.Select(l => l.TrimEnd()).ToList())
+                );
+            }
+        }
+
+        [Fact]
+        public void AHandlerOfEndedOfTheAppItself_ThatThrows_StillReachesTheCaller()
+        {
+            using (var scene = new Scene())
+            {
+                scene.Begin();
+                scene.Run.Ended += (s, e) => throw new InvalidOperationException("app boom");
+
+                Assert.Throws<InvalidOperationException>(() =>
+                    scene.OnApp(() => scene.Run.Close(CadRemoteToolRunOutcome.Cancelled))
+                );
+            }
+        }
+
+        [Fact]
+        public void AnOutOfMemoryOfAHandlerOfEnded_IsNotSwallowed()
+        {
+            using (var scene = new Scene())
+            {
+                scene.Begin();
+                scene.Run.Ended += PluginLikeHandler.Throwing<EventHandler, OutOfMemoryException>("no memory");
+
+                Assert.Throws<OutOfMemoryException>(() =>
+                    scene.OnApp(() => scene.Run.Close(CadRemoteToolRunOutcome.Cancelled))
                 );
             }
         }

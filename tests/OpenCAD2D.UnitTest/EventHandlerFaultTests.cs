@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -31,7 +32,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = Blank();
             CadCommandSession session = Session(doc);
             int second = 0;
-            doc.Changed += (s, e) => throw new InvalidOperationException("plugin boom");
+            doc.Changed += PluginLikeHandler.Throwing<
+                EventHandler<CadDocumentChangedEventArgs>,
+                InvalidOperationException
+            >("plugin boom");
             doc.Changed += (s, e) => second++;
 
             Run(session, "LINE", P(0, 0), P(10, 0), Enter);
@@ -49,7 +53,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = Blank();
             CadCommandSession session = Session(doc);
             int second = 0;
-            doc.Changed += (s, e) => throw new InvalidOperationException("plugin boom");
+            doc.Changed += PluginLikeHandler.Throwing<
+                EventHandler<CadDocumentChangedEventArgs>,
+                InvalidOperationException
+            >("plugin boom");
             doc.Changed += (s, e) => second++;
 
             Run(session, "LINE", P(0, 0), P(10, 0));
@@ -68,7 +75,10 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = Blank();
             CadCommandSession session = Session(doc);
             Run(session, "LINE", P(0, 0), P(10, 0), Enter);
-            doc.Changed += (s, e) => throw new InvalidOperationException("plugin boom");
+            doc.Changed += PluginLikeHandler.Throwing<
+                EventHandler<CadDocumentChangedEventArgs>,
+                InvalidOperationException
+            >("plugin boom");
 
             Run(session, "U");
             Assert.Empty(All<DxfLine>(doc.ModelSpace));
@@ -81,6 +91,44 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AChangedHandlerOfTheAppItself_ThatThrows_StillReachesTheCaller()
+        {
+            // A lambda of this assembly is the app's own by its assembly: the isolation is for what comes from outside.
+            CadDocument doc = Blank();
+            doc.Changed += (s, e) => throw new InvalidOperationException("app boom");
+
+            InvalidOperationException thrown = Assert.Throws<InvalidOperationException>(() => doc.Regen());
+
+            Assert.Equal("app boom", thrown.Message);
+        }
+
+        [Fact]
+        public void AnOutOfMemoryOfAChangedHandler_IsNotSwallowed()
+        {
+            CadDocument doc = Blank();
+            int second = 0;
+            doc.Changed += PluginLikeHandler.Throwing<EventHandler<CadDocumentChangedEventArgs>, OutOfMemoryException>(
+                "no memory"
+            );
+            doc.Changed += (s, e) => second++;
+
+            Assert.Throws<OutOfMemoryException>(() => doc.Regen());
+            Assert.Equal(0, second);
+        }
+
+        [Fact]
+        public void AnOutOfMemoryOfAnObjectEventHandler_IsNotSwallowed()
+        {
+            CadDocument doc = Blank();
+            doc.ObjectAppended += PluginLikeHandler.Throwing<EventHandler<CadObjectEventArgs>, OutOfMemoryException>(
+                "no memory"
+            );
+            var line = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0));
+
+            Assert.Throws<OutOfMemoryException>(() => doc.ApplyEdit("EDIT", null, s => s.Append(doc.ModelSpace, line)));
+        }
+
+        [Fact]
         public void AChangedHandlerThatThrows_IsAlsoIsolatedWhereTheDocumentIsSaved()
         {
             string folder = Path.Combine(Path.GetTempPath(), "gk", "eventfault-" + Guid.NewGuid().ToString("N"));
@@ -90,7 +138,10 @@ namespace OpenCAD2D.UnitTest
             {
                 CadDocument doc = Blank();
                 int second = 0;
-                doc.Changed += (s, e) => throw new InvalidOperationException("plugin boom");
+                doc.Changed += PluginLikeHandler.Throwing<
+                    EventHandler<CadDocumentChangedEventArgs>,
+                    InvalidOperationException
+                >("plugin boom");
                 doc.Changed += (s, e) => second++;
 
                 doc.SaveAs(Path.Combine(folder, "a.dxf"));
@@ -174,7 +225,9 @@ namespace OpenCAD2D.UnitTest
 
                     try
                     {
-                        doc.OleWatch.Changed += (s, e) => throw new InvalidOperationException("subscriber fault");
+                        doc.OleWatch.Changed += PluginLikeHandler.Throwing<EventHandler, InvalidOperationException>(
+                            "subscriber fault"
+                        );
                         doc.OleWatch.Changed += (s, e) => heard.Set();
 
                         File.WriteAllBytes(opened + ".tmp", updated);

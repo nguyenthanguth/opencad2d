@@ -244,8 +244,6 @@ namespace OpenCAD2D.UnitTest
             int seen = 0;
 
             // The layer freeze, the last of the edits, is the one that fails: the viewport is made by then.
-            // A handler of Changed that throws is isolated (reported, the edit goes on), so the failure is the report itself failing.
-            document.ObjectHandlerErrorWriter = line => throw new InvalidOperationException("The edit failed.");
             document.Changed += (sender, args) =>
             {
                 if (seen++ > 0)
@@ -272,8 +270,6 @@ namespace OpenCAD2D.UnitTest
             int seen = 0;
 
             // The page setup, the last of the edits, is the one that fails: the layout is made by then.
-            // A handler of Changed that throws is isolated (reported, the edit goes on), so the failure is the report itself failing.
-            document.ObjectHandlerErrorWriter = line => throw new InvalidOperationException("The edit failed.");
             document.Changed += (sender, args) =>
             {
                 if (seen++ > 0)

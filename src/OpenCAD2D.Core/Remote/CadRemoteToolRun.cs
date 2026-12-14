@@ -96,7 +96,7 @@ namespace OpenCAD2D
             Intended = outcome;
         }
 
-        /// <summary>Records the end of the run and tells whoever listens, one handler at a time: one that throws is written to the log and the command line, and the next is called.</summary>
+        /// <summary>Records the end of the run and tells whoever listens, one handler at a time: one that throws is written to the log and the command line, and the next is called (the handlers of the app itself, and an out of memory, are not caught).</summary>
         internal void Close(CadRemoteToolRunOutcome outcome)
         {
             Outcome = outcome;
@@ -109,11 +109,17 @@ namespace OpenCAD2D
 
             foreach (Delegate handler in handlers.GetInvocationList())
             {
+                if (CadHandlerOwner.IsOwn(handler))
+                {
+                    ((EventHandler)handler)(this, EventArgs.Empty);
+                    continue;
+                }
+
                 try
                 {
                     ((EventHandler)handler)(this, EventArgs.Empty);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
                 {
                     GeometryHelperLog.Warn("CadRemoteToolRun: a handler of Ended threw.", exception);
                     Session.Write("; error in event handler: " + exception.Message);

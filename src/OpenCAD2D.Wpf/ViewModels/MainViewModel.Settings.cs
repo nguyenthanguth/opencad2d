@@ -759,9 +759,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Writes the autosave copies as <see cref="Autosave()"/> does, for the moment before the app ends on a fault it cannot go
         /// on from (out of memory): whatever SAVETIME is (even 0, which is off), and for a drawing with a command running or an
-        /// undo group open too, as the drawing stands, since the copy is the one chance to keep the work. A drawing with a
+        /// undo group open too, as the drawing stands, since the copy is the one chance to keep the work. What a command has changed
+        /// for itself meanwhile (the current layer and colour ADDSELECTED sets, until the command ends) is written as it stands, as AutoCAD's
+        /// save after a crash writes the drawing as it stands. A drawing with a
         /// reference edited in place or the Block Editor open, or any while a sheet set publish runs, is left as
-        /// <see cref="Autosave()"/> leaves it.
+        /// <see cref="Autosave()"/> leaves it. A drawing in a dry run (trial edits a client means
+        /// to throw away) is left out too.
         /// </summary>
         /// <returns>The copies written.</returns>
         public IReadOnlyList<string> AutosaveBeforeEnd() => RunAutosave(out _, true);
@@ -812,6 +815,7 @@ namespace OpenCAD2D.Wpf
                 if (
                     (!beforeEnd && (file.Session.IsRunning || file.Document.IsInGroup))
                     || file.Document.RefEdit != null
+                    || (beforeEnd && file.Document.IsDryRun)
                 )
                 {
                     skipped = true;
