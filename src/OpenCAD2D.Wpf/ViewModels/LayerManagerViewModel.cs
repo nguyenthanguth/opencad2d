@@ -71,6 +71,7 @@ namespace OpenCAD2D.Wpf
         private bool _isFilterTreeExpanded = true;
         private bool _lastEditable = true;
         private string _lastRunningCommand = string.Empty;
+        private string _shownCurrent;
         private LayerRowViewModel _selected;
         private string _summary = string.Empty;
         private bool _disposed;
@@ -553,6 +554,7 @@ namespace OpenCAD2D.Wpf
                 StringComparer.OrdinalIgnoreCase
             );
             string current = Document.Database.Clayer;
+            _shownCurrent = current;
             ReadViewport();
             var layers = Document.Layers.ToList();
             layers.Sort(
@@ -811,9 +813,12 @@ namespace OpenCAD2D.Wpf
 
         private void OnChanged(object sender, CadDocumentChangedEventArgs e)
         {
+            // The current layer is a setting, not a change of the table: Set current, CLAYER typed and a program's SetCurrent come
+            // with TablesChanged false, and the check mark and the header follow the setting all the same.
             // A viewport's frozen layers are of the viewport, not of the layer table: the VP Freeze column reads them again.
             if (
                 e.TablesChanged
+                || !string.Equals(_shownCurrent, Document.Database.Clayer, StringComparison.Ordinal)
                 || e.Kind == CadChangeKind.Undo
                 || e.Kind == CadChangeKind.Redo
                 || (HasViewportColumns && e.Handles.Any(h => Document.FindEntity(h) is DxfViewport))

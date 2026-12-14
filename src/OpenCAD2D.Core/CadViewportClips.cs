@@ -559,6 +559,13 @@ namespace OpenCAD2D
                             continue;
                     }
 
+                    // VPMAX and VPMIN give a clipped viewport a frame of their own on purpose: fitting it back to the clip would
+                    // undo the maximizing and strand the viewports it turned off.
+                    if (record.Kind == CadEditRecordKind.PropertyChanged && record.Property == "Maximized")
+                    {
+                        continue;
+                    }
+
                     pairs = pairs ?? Partners(document);
 
                     if (pairs.Count == 0)
@@ -585,7 +592,12 @@ namespace OpenCAD2D
 
             foreach (string handle in viewports)
             {
-                if (document.FindEntity(handle) is DxfViewport viewport && viewport.FitToClip())
+                // A viewport maximized keeps the frame VPMAX gave it, whatever is done to its view meanwhile (a zoom, a pan).
+                if (
+                    document.FindEntity(handle) is DxfViewport viewport
+                    && !document.IsMaximizedViewport(handle)
+                    && viewport.FitToClip()
+                )
                 {
                     followed.Add(
                         new CadEditRecord(CadEditRecordKind.Reshaped, viewport.Handle)

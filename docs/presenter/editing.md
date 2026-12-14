@@ -5363,7 +5363,9 @@ says `A viewport is currently maximized.`. The viewport takes the
 canvas, ten pixels in from its edges, at the scale it had, and shows the part of model space it showed under the middle of
 that area; the other viewports of the layout that were on go off, and model space is worked through the viewport, so ZOOM
 and PAN change the view of the maximized one. A viewport 200 by 100 at 1:10 over a sheet shown 400 by 240 becomes about 392
-by 232 at 1:10. A viewport whose display is locked is maximized too. VPMIN puts the viewport back as it was, its frame and
+by 232 at 1:10. A viewport whose display is locked is maximized too, and so is one clipped by VPCLIP: it takes the whole area
+(drawn through its frame, not through its clip, which is kept as it is), a zoom or a pan in it leaves it maximized, and VPMIN gives
+back its frame, its view and the other viewports with the clip untouched. VPMIN puts the viewport back as it was, its frame and
 its view (a zoom or a pan made while it was maximized is given up, as in AutoCAD), turns the others on and goes back to the
 paper; with none maximized it says `No viewport is currently maximized.`. On the Model tab both are `-VPORTS Toggle`: with
 several tiles it keeps the current one alone and the tiles as `*Multiple`; with one tile and none kept it makes four equal tiles

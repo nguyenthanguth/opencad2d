@@ -66,6 +66,11 @@ namespace OpenCAD2D
         /// <summary>Gets whether a viewport of the layout shown is maximized (<see cref="MaximizedViewportHandle"/>).</summary>
         public bool IsViewportMaximized => MaximizedViewportHandle != null;
 
+        /// <summary>Gets whether the viewport of the handle is the one VPMAX has maximized in its layout and VPMIN has not yet taken back.</summary>
+        internal bool IsMaximizedViewport(string handle) =>
+            handle != null
+            && AllSpaces.Any(s => string.Equals(MaximizedOf(s)?.Handle, handle, StringComparison.OrdinalIgnoreCase));
+
         /// <summary>
         /// The handles of the other viewports of <paramref name="space"/> that VPMAX turned off while a viewport of that
         /// layout is maximized; null when no viewport of the space is currently maximized.
