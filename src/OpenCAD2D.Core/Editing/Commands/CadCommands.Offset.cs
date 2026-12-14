@@ -91,6 +91,12 @@ namespace OpenCAD2D
                     GeoPoint2 first = c.Input.Point;
                     yield return CadPrompt.ForPoint("Specify second point", first);
 
+                    // Enter takes the distance the first prompt offered, as AutoCAD 2021 does, a Through distance or the one shown.
+                    if (c.Input.IsNone)
+                    {
+                        break;
+                    }
+
                     if (!c.Input.IsPoint)
                     {
                         yield break;

@@ -52,6 +52,7 @@ namespace OpenCAD2D.UnitTest
             yield return new object[] { "PICKAUTO", "0", 0, true };
             yield return new object[] { "PICKDRAG", "0", 0, true };
             yield return new object[] { "PREVIEWFILTER", "0", 0, true };
+            yield return new object[] { "OSMODE", "5", 5, true };
             yield return new object[] { "OSNAPCOORD", "1", 1, true };
             yield return new object[] { "OSNAPZ", "1", 1, true };
             yield return new object[] { "XREFTYPE", "1", 1, true };

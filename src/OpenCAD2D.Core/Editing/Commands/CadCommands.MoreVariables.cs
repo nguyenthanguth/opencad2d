@@ -315,6 +315,10 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("PREVIEWFILTER", 0, 63, "previewfilter", 3).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
+            // The running object snaps of a session with no window (a script, AutoLISP, the MCP server, a Python tool): none, so that
+            // typed points stay exact; -OSNAP and the routines that save OSMODE, set it and put it back find it. A window adds its own,
+            // which replaces this.
+            registry.AddVariable(KeptWhole("OSMODE", 0, 32767, "osmode", 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("XREFTYPE", 0, 1, XrefTypeKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("XLOADCTL", 0, 2, "xloadctl", 2).KeptIn(CadVariableStorage.App));
             registry.AddVariable(

@@ -107,6 +107,7 @@ namespace OpenCAD2D
             "**Outside limits",
             "Cannot set ",
             "Point or option keyword required.",
+            "Tag cannot be null",
             "2D point or option keyword required.",
             "The two points coincide.",
             "The 1st and 2nd point coincide.",

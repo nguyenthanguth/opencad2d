@@ -807,7 +807,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            yield return CadPrompt.ForPoint("Specify first source point");
+            yield return CadPrompt.ForPoint("Specify first source point").Refusing("Invalid input.").RefusingEmpty();
 
             if (!c.Input.IsPoint)
             {
@@ -819,6 +819,8 @@ namespace OpenCAD2D
             // The objects moved by the one pair, as they are moved where no second pair is given.
             yield return CadPrompt
                 .ForPoint("Specify first destination point", p1)
+                .Refusing("Invalid input.")
+                .RefusingEmpty()
                 .Previewing(
                     CadPreview.MovingOne(
                         c,
@@ -861,6 +863,8 @@ namespace OpenCAD2D
             // The objects moved and turned by the two pairs, as they are where the third is not given and they are not scaled.
             yield return CadPrompt
                 .ForPoint("Specify second destination point", p2)
+                .Refusing("Invalid input.")
+                .RefusingEmpty()
                 .Previewing(
                     CadPreview.MovingOne(
                         c,
@@ -892,7 +896,10 @@ namespace OpenCAD2D
             if (c.Input.IsPoint)
             {
                 GeoPoint2 p3 = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify third destination point", p3);
+                yield return CadPrompt
+                    .ForPoint("Specify third destination point", p3)
+                    .Refusing("Invalid input.")
+                    .RefusingEmpty();
 
                 if (!c.Input.IsPoint)
                 {

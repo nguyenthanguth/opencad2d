@@ -414,7 +414,7 @@ namespace OpenCAD2D
 
             while (true)
             {
-                CadPrompt pointPrompt = CadPrompt.ForPoint(pointMessage, null, pointKeywords);
+                CadPrompt pointPrompt = CadPrompt.ForPoint(pointMessage, null, pointKeywords).RefusingEmpty();
 
                 if (!windowPick)
                 {

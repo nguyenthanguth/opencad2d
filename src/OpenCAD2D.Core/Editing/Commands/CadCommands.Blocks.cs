@@ -161,7 +161,7 @@ namespace OpenCAD2D
 
             if (request.SpecifyBasePointOnScreen)
             {
-                yield return CadPrompt.ForPoint("Specify insertion base point");
+                yield return CadPrompt.ForPoint("Specify insertion base point").RefusingEmpty();
 
                 if (!c.Input.IsPoint)
                 {
@@ -243,7 +243,9 @@ namespace OpenCAD2D
             // Annotative and mOde are asked where the base point is, and the base point again after each, as AutoCAD 2021 asks.
             while (true)
             {
-                yield return CadPrompt.ForPoint("Specify insertion base point", null, new[] { "Annotative", "mOde" });
+                yield return CadPrompt
+                    .ForPoint("Specify insertion base point", null, new[] { "Annotative", "mOde" })
+                    .RefusingEmpty();
 
                 if (c.Input.Is("Annotative"))
                 {
@@ -3390,7 +3392,10 @@ namespace OpenCAD2D
 
             while (true)
             {
-                yield return CadPrompt.ForString("Enter attribute tag name");
+                yield return CadPrompt
+                    .ForString("Enter attribute tag name")
+                    .Refusing("Tag cannot be null")
+                    .RefusingEmpty();
 
                 if (c.Input.Kind != CadInputKind.Text)
                 {

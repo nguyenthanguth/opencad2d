@@ -13,16 +13,6 @@ namespace OpenCAD2D.Lisp
     {
         static partial void RegisterVariables(LispInterpreter lisp, CadCommandSession session)
         {
-            // A session with no window has no OSMODE: the routines that save it, set it and put it back (ZZ) need one, and the
-            // drawing of AutoCAD's blank template has 167. A window adds its own, which replaces this.
-            if (session.Registry.FindVariable("OSMODE") == null)
-            {
-                int modes = 167;
-                session.Registry.AddVariable(
-                    CadSystemVariable.Integer("OSMODE", 0, 32767, () => modes, v => modes = v)
-                );
-            }
-
             lisp.Define("GETVAR", 1, 1, a => GetVar(lisp, session, VariableName(a[0])));
             lisp.Define("SETVAR", 2, 2, a => SetVar(lisp, session, a[0], VariableName(a[0]), a[1]));
         }
