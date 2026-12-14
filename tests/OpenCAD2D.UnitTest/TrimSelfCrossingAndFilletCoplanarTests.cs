@@ -260,6 +260,34 @@ namespace OpenCAD2D.UnitTest
             AssertUntouched(document, 0.00001);
         }
 
+        [Theory]
+        [InlineData(0.000008, false)]
+        [InlineData(0.00001, true)]
+        public void Fillet_OfTwoLinesFarFromTheOrigin_RefusesAtTheSameHeightsAsNearIt(double height, bool refused)
+        {
+            // AutoCAD 2021 (accoreconsole, the same pair moved to (1000000, 1000000)): the limit does not scale with the position.
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(1E6, 1E6, 0), new GeoPoint3(1E6 + 1000, 1E6, 0))
+            );
+            database.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(1E6 + 1000, 1E6 + 10, height), new GeoPoint3(1E6 + 1000, 1E6 + 100, height))
+            );
+            CadDocument document = CadDocument.From(database, "far.dxf");
+
+            CadCommandSession session = Start(
+                document,
+                "FILLET",
+                "R",
+                "10",
+                P(1E6 + 500, 1E6),
+                P(1E6 + 1000, 1E6 + 50)
+            );
+
+            Assert.Equal(refused, session.History.Contains("Lines are non coplanar."));
+            Assert.Equal(refused ? 0 : 1, All<DxfArc>(document.ModelSpace).Count);
+        }
+
         [Fact]
         public void Fillet_OfTwoLinesAHairBelowAutoCadsLimitApartInHeight_StillRoundsTheCorner()
         {
@@ -461,6 +489,49 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected.Split('|').OrderBy(s => s, System.StringComparer.Ordinal).ToList(), Left(document));
         }
 
+        [Theory]
+        [InlineData(0, 50, "0,0 100,0 100,0 100,100 0,100")]
+        [InlineData(100, 50, "100,100 0,100 0,0 100,0 100,0")]
+        [InlineData(50, 0, "100,0 100,0 100,100 0,100 0,0")]
+        [InlineData(50, 100, "0,100 0,0 100,0 100,0 100,100")]
+        public void TrimQuick_OnAClosedPolylineWithAVertexGivenTwiceInTheMiddle_KeepsBothVertices(
+            double x,
+            double y,
+            string expected
+        )
+        {
+            // AutoCAD 2021 (CDUP_OTHER, CDUP_OTHER2, CDUP_SIDE1, CDUP_TOP): closed (0, 0) (100, 0) (100, 0) (100, 100) (0, 100):
+            // only a repeated vertex where the polyline wraps round is left once, this one stays twice whichever side goes.
+            CadDocument document = Drawing(Polyline(true, 0, 0, 0, 100, 0, 0, 100, 0, 0, 100, 100, 0, 0, 100, 0));
+
+            Start(document, "TRIM", P(x, y), Enter);
+
+            Assert.Equal(new[] { expected }, Left(document));
+        }
+
+        [Theory]
+        [InlineData(25.0, -100.0, "0,0b1 100,0 50,-100", false)]
+        [InlineData(0.0, -75.0, "0,0b1 100,0 50,-100 0,-100", true)]
+        public void TrimQuick_OnAThirdSideOfAPolylineWhoseArcCrossesTheNextSide_TakesThatSideWhole(
+            double x,
+            double y,
+            string expected,
+            bool longer
+        )
+        {
+            // AutoCAD 2021 (ARCX_THIRD, ARCX_THIRD_C): the arc crossed by the straight side after it makes the polyline one that
+            // meets itself, so a pick on a side that crosses nothing takes that side whole, where the plain trim erased all.
+            CadDocument document = Drawing(
+                longer
+                    ? Polyline(false, 0, 0, 1, 100, 0, 0, 50, -100, 0, 0, -100, 0, 0, -50, 0)
+                    : Polyline(false, 0, 0, 1, 100, 0, 0, 50, -100, 0, 0, -100, 0)
+            );
+
+            Start(document, "TRIM", P(x, y), Enter);
+
+            Assert.Equal(new[] { expected }, Left(document));
+        }
+
         [Fact]
         public void TrimQuick_OnASideDoublingBackOverTheSideBefore_CutsWhereItEnds()
         {
@@ -496,6 +567,26 @@ namespace OpenCAD2D.UnitTest
             for (int i = 0; i < 8000; i++)
             {
                 polyline.AddVertexAt(i, new GeoPoint2((i % 2) * 1000.0, i * 0.01), 0.0, 0.0, 0.0);
+            }
+
+            return polyline;
+        }
+
+        private static DxfPolyline DiagonalZigzag()
+        {
+            // Vertices alternate (t, -t) and (1000 + t, 1000 - t), t = 0.01 i.
+            var polyline = new DxfPolyline();
+
+            for (int i = 0; i < 8000; i++)
+            {
+                double t = i * 0.01;
+                polyline.AddVertexAt(
+                    i,
+                    i % 2 == 0 ? new GeoPoint2(t, -t) : new GeoPoint2(1000.0 + t, 1000.0 - t),
+                    0.0,
+                    0.0,
+                    0.0
+                );
             }
 
             return polyline;
@@ -561,6 +652,28 @@ namespace OpenCAD2D.UnitTest
         public void Trim_OfASpiralOf8000Sides_TakesUnderAQuarterOfASecond()
         {
             TimeTrim("spiral", () => Drawing(Spiral()), P(10, 0.0), 0.25);
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Trim_OfADiagonalZigzagOf8000Sides_TakesUnderASecond()
+        {
+            // 8000 sides each 1414 long, all running the same way at 45 degrees and 0.014 apart: every box meets every other, none
+            // of the sides do (base 38 ms; a grid on boxes alone tested thousands of sides against each, 45.8 s).
+            TimeTrim("diagonal zigzag, nothing cuts", () => Drawing(DiagonalZigzag()), P(500, 500));
+        }
+
+        // A line across all 8000 sides would be a trim with 8000 cuts, which takes 17 s with or without the check for a polyline
+        // meeting itself; this one crosses the first ten.
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void Trim_OfADiagonalZigzagOf8000SidesAndALineAcrossItsFirstSides_TakesUnderASecond()
+        {
+            TimeTrim(
+                "diagonal zigzag, a line across its first sides",
+                () => Drawing(DiagonalZigzag(), Line(499.9, 500.1, 500.1, 499.9)),
+                P(500, 500)
+            );
         }
     }
 }

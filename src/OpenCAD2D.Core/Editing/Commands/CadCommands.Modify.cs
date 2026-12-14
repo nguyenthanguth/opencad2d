@@ -1035,14 +1035,21 @@ namespace OpenCAD2D
                         : 0;
                 gone = halves[taken];
 
-                // A closed polyline whose first vertex is given twice opens with that vertex twice: AutoCAD leaves it once.
-                if (halves[1 - taken] is DxfPolyline left)
+                // A closed polyline whose last vertex is its first (a zero-length side closes it) opens with that vertex twice: AutoCAD
+                // leaves it once. A vertex given twice anywhere else stays twice.
+                GeoPoint3 wrap = polyline.GetPoint3dAt(0);
+
+                if (polyline.GetPoint3dAt(count - 1).DistanceTo(wrap) <= eps && halves[1 - taken] is DxfPolyline left)
                 {
-                    for (int v = left.NumberOfVertices - 1; v > 0; v--)
+                    for (int v = 1; v < left.NumberOfVertices; v++)
                     {
-                        if (left.GetPoint3dAt(v - 1).DistanceTo(left.GetPoint3dAt(v)) <= eps)
+                        if (
+                            left.GetPoint3dAt(v - 1).DistanceTo(left.GetPoint3dAt(v)) <= eps
+                            && left.GetPoint3dAt(v).DistanceTo(wrap) <= eps
+                        )
                         {
                             left.RemoveVertexAt(v - 1);
+                            break;
                         }
                     }
                 }
@@ -1099,6 +1106,8 @@ namespace OpenCAD2D
             private readonly GeoPoint3[] _finish;
             private readonly double[] _bulge;
             private readonly double _eps;
+            private readonly double _cos;
+            private readonly double _sin;
             private bool? _touching;
 
             /// <summary>The boxes of the sides of a polyline, each wider by the room the point tolerance and the side's bulge allow.</summary>
@@ -1120,18 +1129,51 @@ namespace OpenCAD2D
 
                 for (int i = 0; i < _count; i++)
                 {
-                    GeoPoint3 begin = polyline.GetPoint3dAt(i);
-                    GeoPoint3 finish = polyline.GetPoint3dAt((i + 1) % vertices);
-                    double room = Math.Abs(polyline.GetBulgeAt(i)) * begin.DistanceTo(finish) / 2.0 + eps;
-                    _minX[i] = Math.Min(begin.X, finish.X) - room;
-                    _minY[i] = Math.Min(begin.Y, finish.Y) - room;
-                    _maxX[i] = Math.Max(begin.X, finish.X) + room;
-                    _maxY[i] = Math.Max(begin.Y, finish.Y) + room;
-                    _begin[i] = begin;
-                    _finish[i] = finish;
+                    _begin[i] = polyline.GetPoint3dAt(i);
+                    _finish[i] = polyline.GetPoint3dAt((i + 1) % vertices);
                     _bulge[i] = polyline.GetBulgeAt(i);
                 }
+
+                // The boxes are taken in a frame turned to the way most sides run (a bundle of long diagonal sides is then thin, as a
+                // level one is), the sides' directions counted both ways round as one.
+                double sumX = 0.0;
+                double sumY = 0.0;
+
+                for (int i = 0; i < _count; i++)
+                {
+                    double dx = _finish[i].X - _begin[i].X;
+                    double dy = _finish[i].Y - _begin[i].Y;
+                    double length = Math.Sqrt(dx * dx + dy * dy);
+
+                    if (length > eps)
+                    {
+                        double sign = dx < 0.0 || (dx == 0.0 && dy < 0.0) ? -1.0 : 1.0;
+                        sumX += sign * dx / length;
+                        sumY += sign * dy / length;
+                    }
+                }
+
+                double sum = Math.Sqrt(sumX * sumX + sumY * sumY);
+                _cos = sum > 0.5 * _count ? sumX / sum : 1.0;
+                _sin = sum > 0.5 * _count ? sumY / sum : 0.0;
+
+                for (int i = 0; i < _count; i++)
+                {
+                    double room = Math.Abs(_bulge[i]) * _begin[i].DistanceTo(_finish[i]) / 2.0 + eps;
+                    double ax = Along(_begin[i]);
+                    double bx = Along(_finish[i]);
+                    double ay = Across(_begin[i]);
+                    double by = Across(_finish[i]);
+                    _minX[i] = Math.Min(ax, bx) - room;
+                    _minY[i] = Math.Min(ay, by) - room;
+                    _maxX[i] = Math.Max(ax, bx) + room;
+                    _maxY[i] = Math.Max(ay, by) + room;
+                }
             }
+
+            private double Along(GeoPoint3 point) => point.X * _cos + point.Y * _sin;
+
+            private double Across(GeoPoint3 point) => point.Y * _cos - point.X * _sin;
 
             /// <summary>The side as a line or an arc of its own, made on first asking; null for a side of no length.</summary>
             internal DxfCurve Side(int index)
@@ -1221,10 +1263,11 @@ namespace OpenCAD2D
             }
 
             /// <summary>
-            /// Looks for two sides that meet in a grid of cells about as large as the sides are (the median box), each side listed
+            /// Looks for two sides that meet, the sides next to each other included where they meet away from their shared vertex, in a
+            /// grid of cells about as large as the sides are (the median box in the frame the boxes are taken in), each side listed
             /// in the cells its box covers and each pair tried once, in the cell the corner of their common box lies in: a polyline
-            /// of 8000 sides lying 0.01 apart or winding in a spiral costs a few tests per side, where a sweep along one axis would
-            /// test every side against thousands.
+            /// of 8000 sides lying 0.01 apart level, slanting or winding in a spiral costs a few tests per side, where a sweep along one axis would
+            /// test every side against thousands. The work is capped (64 looks per side), and past the cap the answer is no.
             /// </summary>
             private bool FindTouching()
             {
@@ -1330,6 +1373,11 @@ namespace OpenCAD2D
                     }
                 }
 
+                // Work is counted per pair looked at and, dearer, per pair tested; past the budget the polyline is taken as not
+                // meeting itself, so that a bundle of sides whose boxes all meet cannot make the trim wait.
+                long work = 0;
+                long budget = 64L * n + 1024L;
+
                 for (int r = 0; r < rows; r++)
                 {
                     for (int q = 0; q < columns; q++)
@@ -1340,13 +1388,17 @@ namespace OpenCAD2D
                         {
                             for (int b = a + 1; b < first[cell + 1]; b++)
                             {
+                                if (++work > budget)
+                                {
+                                    return false;
+                                }
+
                                 int one = listing[a];
                                 int other = listing[b];
 
                                 // Each pair is tried in the cell its common box starts in, not in each cell it shares.
                                 if (
                                     !Overlap(one, other)
-                                    || Adjacent(one, other)
                                     || Column(Math.Max(_minX[one], _minX[other]), x0, cellWidth, columns) != q
                                     || Column(Math.Max(_minY[one], _minY[other]), y0, cellHeight, rows) != r
                                 )
@@ -1354,17 +1406,36 @@ namespace OpenCAD2D
                                     continue;
                                 }
 
-                                if (!MayMeet(one, other))
+                                bool next = Adjacent(one, other);
+
+                                if (next ? !MayCrossNext(one, other) : !MayMeet(one, other))
                                 {
                                     continue;
+                                }
+
+                                work += 20;
+
+                                if (work > budget)
+                                {
+                                    return false;
                                 }
 
                                 DxfCurve left = Side(one);
                                 DxfCurve right = Side(other);
 
-                                if (left != null && right != null && Meet(left, right, false).Count > 0)
+                                if (left == null || right == null)
                                 {
-                                    return true;
+                                    continue;
+                                }
+
+                                GeoPoint3 shared = next ? SharedVertex(one, other) : default;
+
+                                foreach (GeoPoint3 point in Meet(left, right, false))
+                                {
+                                    if (!next || point.DistanceTo(shared) > _eps)
+                                    {
+                                        return true;
+                                    }
                                 }
                             }
                         }
@@ -1372,6 +1443,33 @@ namespace OpenCAD2D
                 }
 
                 return false;
+            }
+
+            /// <summary>The vertex two sides next to each other share.</summary>
+            private GeoPoint3 SharedVertex(int one, int other)
+            {
+                int low = Math.Min(one, other);
+                int high = Math.Max(one, other);
+                return high == low + 1 ? _begin[high] : _begin[low];
+            }
+
+            /// <summary>
+            /// Whether two sides next to each other can meet away from their shared vertex: an arc with the side after it, or two
+            /// straight sides that double back over each other.
+            /// </summary>
+            private bool MayCrossNext(int one, int other)
+            {
+                if (_bulge[one] != 0.0 || _bulge[other] != 0.0)
+                {
+                    return true;
+                }
+
+                GeoPoint3 shared = SharedVertex(one, other);
+                GeoPoint3 a = _begin[one].DistanceTo(shared) <= _eps ? _finish[one] : _begin[one];
+                GeoPoint3 b = _begin[other].DistanceTo(shared) <= _eps ? _finish[other] : _begin[other];
+                return a.DistanceTo(shared) > _eps
+                    && b.DistanceTo(shared) > _eps
+                    && (Away(b, shared, a) <= _eps || Away(a, shared, b) <= _eps);
             }
 
             private static int Column(double value, double origin, double size, int count) =>
