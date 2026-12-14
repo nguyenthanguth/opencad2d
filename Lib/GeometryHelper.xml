@@ -57478,6 +57478,12 @@
             <c>001F</c> is <c>1F</c>; letters of either case are the same where it is compared as OrdinalIgnoreCase.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.SameHandle(System.String,System.String)">
+            <summary>
+            Whether two handles are the same handle as <see cref="M:GeometryHelper.Dxf.DxfDatabase.HandleKey(System.String)"/> reads them: <c>001F</c> and <c>1f</c> are the
+            same; a null is the same only as a null, as <c>string.Equals</c> has it.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.EntityByHandle(System.String)">
             <summary>
             The entity of a handle among those of model space, paper space and every block, letters of either case the same; null
@@ -60557,6 +60563,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.PathHandles">
             <summary>The handles of the objects a snap through nested blocks goes through, each a group 331 before that of <see cref="P:GeometryHelper.Dxf.DxfOsnapPointRef.ObjectHandle"/> (and after the viewport's); empty for an object in the space itself.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.IntersectionPathHandles">
+            <summary>The handles of the nested blocks the second entity of an intersection is reached through, each a group 332 before that of <see cref="P:GeometryHelper.Dxf.DxfOsnapPointRef.IntersectionObjectHandle"/> (and after the viewport's); empty for an object in the space itself.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.ViewportHandle">
             <summary>
@@ -65296,6 +65305,12 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRepair.TargetHandle">
             <summary>Gets the offending or assigned handle text associated with the finding (such as the missing handle <c>FACE</c> or <c>0</c> of a broken dictionary entry, the bad owner handle of <see cref="F:GeometryHelper.Dxf.DxfRepairKind.BadOwner"/>, the new handle given for <see cref="F:GeometryHelper.Dxf.DxfRepairKind.MissingHandle"/> or <see cref="F:GeometryHelper.Dxf.DxfRepairKind.DuplicateHandle"/>, or the low <c>$HANDSEED</c> text); null where none applies.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfRepair.NotFixed">
+            <summary>
+            Gives the finding as it stands where what was done about it could not be: not fixed, reported only, its message the
+            finding alone, and no new handle given (the bad owner of a <see cref="F:GeometryHelper.Dxf.DxfRepairKind.BadOwner"/> is the finding, and stays).
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRepair.ToString">
             <summary>Gives the message.</summary>
@@ -73687,7 +73702,8 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)">
             <summary>
             Applies the handle, owner and <c>$HANDSEED</c> repairs computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> directly to
-            this open file in place, updating cached items and handle indexes.
+            this open file in place, updating cached items and handle indexes. Gives the edits it did not apply: those of a section
+            the file as read has not, or of a record it has no place for.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Inside(GeometryHelper.Dxf.DxfFile.Section)">
@@ -76547,6 +76563,9 @@
             read would shift.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.Repairs">
+            <summary>The places in the repairs of <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> of the findings this edit fixes: they are not fixed where it is not applied.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.Handles">
             <summary>The handles of the records as the file stands after the repairs, to tell whether a pointer names a record.</summary>
         </member>
@@ -76579,6 +76598,12 @@
             for <see cref="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)"/> to apply directly to the open file. Handles in
             <paramref name="skippedHandles"/> (unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>) are treated as
             live when checking record owners.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfRecovery.NotFixed(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfRecovery.RecordEdit})">
+            <summary>
+            Makes the findings of the edits that were not applied (<see cref="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)"/> gives them) findings
+            only, in the repairs <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> was given: not fixed, and with no new handle said to be given.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfRecovery.Find(GeometryHelper.Dxf.DxfRecovery.Record,System.Int32,System.Boolean)">
@@ -94756,7 +94781,8 @@
         <member name="P:GeometryHelper.Dxf.DxfPolyline2d.Elevation">
             <summary>
             Gets or sets how far the plane of the polyline stands from the origin along its normal (group 30 of its point), as
-            AutoCAD's <c>Elevation</c>: the height of the first vertex where the record gives none, as the reader reads it.
+            AutoCAD's <c>Elevation</c>: nought where the record gives none, whatever height its vertices have, as AutoCAD 2021
+            reads one (a polyline whose point has no group 30 and whose vertices stand at 25 mm is at elevation 0).
             </summary>
             <exception cref="T:System.ArgumentOutOfRangeException">Thrown when the elevation set is not a finite number.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when set on a polyline that is erased.</exception>
@@ -106038,8 +106064,8 @@
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.ReadPolyline(GeometryHelper.Dxf.DxfReader.Record,System.Collections.Generic.List{GeometryHelper.Dxf.DxfReader.Record},System.Int32)">
             <summary>
             Reads a POLYLINE of the plane or a 3D one with its vertices. A 2D one is in the plane of its extrusion at the
-            polyline's elevation (its group 30, or the first vertex's height where it has none, as ezdxf reads it), with the
-            bulge of the edge each vertex starts (42); a 3D one in world coordinates. Of a polyline fitted with a spline,
+            polyline's elevation (its group 30, or nought where it has none, whatever the heights of its vertices, as AutoCAD 2021
+            reads it), with the bulge of the edge each vertex starts (42); a 3D one in world coordinates. Of a polyline fitted with a spline,
             the frame the spline was fitted to (vertices flagged 16) is left out and the spline drawn (flagged 8) kept, as
             AutoCAD draws it.
             </summary>

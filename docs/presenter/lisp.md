@@ -870,6 +870,19 @@ Choose [Yes/No]: y
 
 `(initget 1.5)` is `bad argument type: fixnump: 1.5`, and `(initget 1 nil)` / `(initget 1 2)` are `bad argument type: stringp: nil` / `bad argument type: stringp: 2`. `(exit ...)` and `(quit ...)` ignore any extra arguments and abort with `quit / exit abort`.
 
+**Esc** while a routine runs, with no question open, as in an endless `(while T 1)`, stops it as AutoCAD 2021 does: the
+error is `Function cancelled`, `*error*` is called with it (or `; error: Function cancelled` is written where the routine
+has none), and the drawing stays open and usable. The window's thread is busy evaluating and cannot take the key as a
+message, so while it waits for the routine it looks at the keyboard at least every 25 ms, also where the routine keeps
+asking the window for work (`entlast`, `entget`, `getvar`, `entmod` in a loop). Esc counts while a window of the app is in
+front, or the "(Not Responding)" window Windows shows over it after 5 seconds; an Esc typed in another program does not.
+The request is seen at the next turn of a `while`, `repeat` or `foreach` or the next call of a function the routine
+defined, not inside one long built-in, and a request that comes as the routine asks the user a question is dropped. A
+routine that catches the error (`vl-catch-all-apply`) and loops again goes on until the next Esc. The key press that
+stopped the routine is still in the window's queue when the evaluation ends: the window drops it, so that it does not
+cancel the next question or clear the selection as well. Esc held down from the question that ended just before is not a
+new press. Deep recursion keeps its own limit (`internal stack limit reached`).
+
 **Esc** at a get function is `Function cancelled` in the routine, with the locals as they were, so `*error*` sees them. A
 routine that catches it and asks again gets a new question: Esc cancels one question at a time. **A form typed at the
 prompt** is not read as AutoLISP while a routine waits: `(list 1 2)` typed at `(getstring "S: ")` (or at `(getstring T "S: ")` when `TEXTEVAL` is `1`) is the answer `"(list 1 2)"`

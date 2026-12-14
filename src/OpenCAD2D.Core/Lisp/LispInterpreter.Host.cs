@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using GeometryHelper;
@@ -38,6 +39,7 @@ namespace OpenCAD2D.Lisp
         private object _answer;
         private bool _cancelled;
         private volatile bool _aborting;
+        private volatile bool _interrupted;
         private int _pumping;
         private int _chunkStart;
         private int _initgetBits;
@@ -159,6 +161,44 @@ namespace OpenCAD2D.Lisp
             _aborting = _worker != null;
         }
 
+        /// <summary>
+        /// The most milliseconds that pass between two asks of <see cref="InterruptPoll"/> while the owner waits for an evaluation:
+        /// 25, short enough that a tap on Esc (about 80 ms) is seen and long enough that the asking costs nothing. A test sets it
+        /// to 0 to ask at every turn.
+        /// </summary>
+        internal int InterruptPollMilliseconds { get; set; } = 25;
+
+        /// <summary>
+        /// Gets or sets what the owner asks while it waits for a running evaluation, every 25 ms: true when the user pressed Esc
+        /// since it was last asked, which is the same as <see cref="Interrupt"/>. It is asked once, and the answer dropped, when the
+        /// owner starts to wait, so that an Esc still held from the wait it just ended is not a new press. The window's thread is
+        /// the owner and is blocked in the wait, so it cannot take the key as a message; the host looks at the keyboard here
+        /// instead. Null asks nothing.
+        /// </summary>
+        internal Func<bool> InterruptPoll { get; set; }
+
+        /// <summary>
+        /// Gets or sets what the owner calls each time it stops waiting for the evaluation (it ended, or it asks the user), so that
+        /// the host can tell the Esc that was pressed meanwhile, which the window's queue still holds, from the ones that come
+        /// later.
+        /// </summary>
+        internal Action InterruptPollEnded { get; set; }
+
+        /// <summary>
+        /// Esc for an evaluation that is running: at its next turn of a loop or its next function call it fails with
+        /// <c>Function cancelled</c>, which <c>*error*</c> and <c>vl-catch-all-apply</c> see as they see the Esc of a get function,
+        /// so that <c>(while T 1)</c> ends with <c>; error: Function cancelled</c> as in AutoCAD 2021 and the drawing stays open.
+        /// Can be called on any thread. It does nothing where no evaluation runs or the routine waits for the user (Esc is then
+        /// <see cref="CancelWait"/>), so that a request that came too late does not cancel the next evaluation.
+        /// </summary>
+        internal void Interrupt()
+        {
+            if (_worker != null && _waiting == null)
+            {
+                _interrupted = true;
+            }
+        }
+
         /// <summary>Answers the wait: the evaluation goes on until it asks again or ends.</summary>
         /// <param name="answer">The answer, as the kind of the ask says.</param>
         /// <returns>The result at the next wait (with the text written since), or the end.</returns>
@@ -198,6 +238,7 @@ namespace OpenCAD2D.Lisp
             }
 
             _body = body;
+            _interrupted = false;
             _finished = null;
             _workerFailure = null;
             _turn = Turn.Worker;
@@ -234,6 +275,7 @@ namespace OpenCAD2D.Lisp
         private LispResult GiveTurn()
         {
             _waiting = null;
+            _interrupted = false;
             _turn = Turn.Worker;
             _workerTurn.Release();
             return Pump();
@@ -246,12 +288,36 @@ namespace OpenCAD2D.Lisp
         private LispResult Pump()
         {
             _pumping++;
+            InterruptPoll?.Invoke();
+            var clock = Stopwatch.StartNew();
+            long polledAt = 0;
 
             try
             {
                 while (true)
                 {
-                    _ownerTurn.Wait();
+                    bool signalled = _ownerTurn.Wait(Math.Max(1, InterruptPollMilliseconds));
+
+                    // Asked at least every InterruptPollMilliseconds of the wait, whether the worker is quiet (the wait timed out) or
+                    // keeps handing work to the owner (entlast, entget, ssname ...), which would never let the wait time out.
+                    if (
+                        (!signalled || _turn == Turn.OwnerWork)
+                        && InterruptPoll != null
+                        && clock.ElapsedMilliseconds - polledAt >= InterruptPollMilliseconds
+                    )
+                    {
+                        polledAt = clock.ElapsedMilliseconds;
+
+                        if (InterruptPoll())
+                        {
+                            _interrupted = true;
+                        }
+                    }
+
+                    if (!signalled)
+                    {
+                        continue;
+                    }
 
                     switch (_turn)
                     {
@@ -269,12 +335,15 @@ namespace OpenCAD2D.Lisp
                             _workerTurn.Release();
                             break;
                         case Turn.Asking:
+                            // A request that came as the routine went to ask must not be taken for the answer's turn.
+                            _interrupted = false;
                             return new LispResult(null, TakeOutput(), false, null, waiting: true);
                         default:
                             _worker.Join();
                             _worker = null;
                             _body = null;
                             _aborting = false;
+                            _interrupted = false;
                             Exception failure = _workerFailure;
                             LispResult finished = _finished;
                             _workerFailure = null;
@@ -292,6 +361,7 @@ namespace OpenCAD2D.Lisp
             finally
             {
                 _pumping--;
+                InterruptPollEnded?.Invoke();
             }
         }
 

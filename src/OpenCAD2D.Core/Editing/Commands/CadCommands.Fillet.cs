@@ -733,6 +733,52 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The heights two flat objects may differ by and still lie in one plane, as AutoCAD 2021's FILLET and CHAMFER allow it
+        /// (measured in accoreconsole on lines 1000 long: a line at Z 0.000008 above the other is rounded with it, one at 0.00001 is
+        /// refused).
+        /// </summary>
+        private const double SamePlaneHeight = 1E-5;
+
+        /// <summary>
+        /// Whether two objects of a FILLET or CHAMFER lie in two planes, not one, writing it as AutoCAD 2021 does: lines at
+        /// different heights that cross in the plan ("Lines are non coplanar."; two parallel lines share a plane at any
+        /// heights), a line and a polyline ("Line and polyline are non coplanar."), or any other two objects ("Two entities are
+        /// non coplanar."). An arc, circle or spline with a polyline is left to the refusal that comes first for any heights,
+        /// "Cannot fillet between these two entities." Heights come from <see cref="ConstantZOf"/>.
+        /// </summary>
+        private static bool NonCoplanar(CadCommandContext c, DxfEntity a, DxfEntity b)
+        {
+            bool polylineWithOther =
+                (IsPolyline2d(a) && !(b is DxfLine || IsPolyline2d(b)))
+                || (IsPolyline2d(b) && !(a is DxfLine || IsPolyline2d(a)));
+            double? za = polylineWithOther ? null : ConstantZOf(a, null);
+            double? zb = polylineWithOther ? null : ConstantZOf(b, null);
+
+            if (!za.HasValue || !zb.HasValue || Math.Abs(za.Value - zb.Value) < SamePlaneHeight)
+            {
+                return false;
+            }
+
+            if (a is DxfLine lineA && b is DxfLine lineB)
+            {
+                GeoVector2 u = P2(lineA.EndPoint) - P2(lineA.StartPoint);
+                GeoVector2 v = P2(lineB.EndPoint) - P2(lineB.StartPoint);
+
+                if (Math.Abs(u.X * v.Y - u.Y * v.X) <= c.Session.Tolerance.EqualVector * u.Length * v.Length)
+                {
+                    return false;
+                }
+
+                c.Write("Lines are non coplanar.");
+                return true;
+            }
+
+            bool lineAndPolyline = (a is DxfLine && IsPolyline2d(b)) || (b is DxfLine && IsPolyline2d(a));
+            c.Write(lineAndPolyline ? "Line and polyline are non coplanar." : "Two entities are non coplanar.");
+            return true;
+        }
+
         /// <summary>One FILLET pick: the two objects rounded by an arc of the radius, or run to a corner where it is nought.</summary>
         private static bool Round(
             CadCommandContext c,
@@ -747,6 +793,11 @@ namespace OpenCAD2D
         {
             DxfEntity a = c.Document.FindEntity(first);
             DxfEntity b = c.Document.FindEntity(second);
+
+            if (NonCoplanar(c, a, b))
+            {
+                return false;
+            }
 
             if (IsPolyline2d(a) || IsPolyline2d(b))
             {
@@ -909,6 +960,11 @@ namespace OpenCAD2D
         {
             DxfEntity a = c.Document.FindEntity(first);
             DxfEntity b = c.Document.FindEntity(second);
+
+            if (NonCoplanar(c, a, b))
+            {
+                return false;
+            }
 
             if (IsPolyline2d(a) || IsPolyline2d(b))
             {

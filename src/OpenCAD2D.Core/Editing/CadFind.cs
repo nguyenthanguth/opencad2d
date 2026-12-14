@@ -971,7 +971,7 @@ namespace OpenCAD2D
                 _results = results;
             }
 
-            internal void Entity(DxfEntity entity, string top, string location, int depth)
+            internal void Entity(DxfEntity entity, string top, string location, int depth, CadBlockPath path = null)
             {
                 if (_hidden.Contains(entity.Layer ?? "0") || (_options.IgnoreHidden && !entity.Visible))
                 {
@@ -1150,7 +1150,7 @@ namespace OpenCAD2D
                             {
                                 if (!attribute.IsErased)
                                 {
-                                    Entity(attribute, top, location, depth);
+                                    Entity(attribute, top, location, depth, path);
                                 }
                             }
                         }
@@ -1159,16 +1159,18 @@ namespace OpenCAD2D
                         {
                             DxfBlockTableRecord block = reference.BlockTableRecord;
 
+                            // A block that holds an INSERT of itself, as a damaged file can, is searched once.
                             if (
                                 block != null
                                 && !block.IsLayout
                                 && !block.IsFromExternalReference
                                 && !block.IsFromOverlayReference
+                                && CadBlockPath.TryEnter(path, block, out CadBlockPath inside)
                             )
                             {
                                 foreach (DxfEntity inner in block)
                                 {
-                                    Entity(inner, top, block.Name, depth + 1);
+                                    Entity(inner, top, block.Name, depth + 1, inside);
                                 }
                             }
                         }

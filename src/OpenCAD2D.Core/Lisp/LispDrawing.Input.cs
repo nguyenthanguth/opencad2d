@@ -347,6 +347,7 @@ namespace OpenCAD2D.Lisp
                         if (
                             !entity.IsErased
                             && entity is DxfBlockReference reference
+                            && !OnChain(chain, reference.BlockTableRecord)
                             && PathTo(reference, inner, chain, depth + 1)
                         )
                         {
@@ -357,6 +358,20 @@ namespace OpenCAD2D.Lisp
             }
 
             chain.RemoveAt(chain.Count - 1);
+            return false;
+        }
+
+        /// <summary>Whether a block is one the references of a chain are of: a block that holds an INSERT of itself, as a damaged file can, is not gone into again.</summary>
+        private static bool OnChain(List<DxfBlockReference> chain, DxfBlockTableRecord block)
+        {
+            foreach (DxfBlockReference reference in chain)
+            {
+                if (ReferenceEquals(reference.BlockTableRecord, block))
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
 

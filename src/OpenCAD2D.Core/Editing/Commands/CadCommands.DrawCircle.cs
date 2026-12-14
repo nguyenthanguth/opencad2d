@@ -842,13 +842,13 @@ namespace OpenCAD2D
             bool hasZ = false;
             double uniformZ = 0.0;
 
-            if (TryFindUniformBlockZ(block, block.BlockTransform, 0, ref hasZ, ref uniformZ))
+            if (TryFindUniformBlockZ(block, block.BlockTransform, 0, null, ref hasZ, ref uniformZ))
             {
                 return new BlockZInfo(hasZ ? uniformZ : block.Position.Z);
             }
 
             var entries = new List<BlockZEntry>();
-            CollectBlockZEntries(block, block.BlockTransform, 0, entries);
+            CollectBlockZEntries(block, block.BlockTransform, 0, null, entries);
             return new BlockZInfo(entries.ToArray());
         }
 
@@ -860,6 +860,7 @@ namespace OpenCAD2D
             DxfBlockReference reference,
             GeoTransform3 placing,
             int depth,
+            CadBlockPath path,
             ref bool hasZ,
             ref double uniformZ
         )
@@ -872,6 +873,12 @@ namespace OpenCAD2D
             DxfBlockTableRecord record = reference.BlockTableRecord;
 
             if (record == null)
+            {
+                return true;
+            }
+
+            // A block that holds an INSERT of itself, as a damaged file can, is gone into once: the INSERT that closes the loop adds nothing.
+            if (!CadBlockPath.TryEnter(path, record, out CadBlockPath within))
             {
                 return true;
             }
@@ -1016,6 +1023,7 @@ namespace OpenCAD2D
                                 nested,
                                 placing.Multiply(nested.BlockTransform),
                                 depth + 1,
+                                within,
                                 ref seenZ,
                                 ref seenUniformZ
                             )
@@ -1039,6 +1047,7 @@ namespace OpenCAD2D
             DxfBlockReference reference,
             GeoTransform3 placing,
             int depth,
+            CadBlockPath path,
             List<BlockZEntry> entries
         )
         {
@@ -1054,6 +1063,12 @@ namespace OpenCAD2D
                 return;
             }
 
+            // A block that holds an INSERT of itself, as a damaged file can, is gone into once: the INSERT that closes the loop adds nothing.
+            if (!CadBlockPath.TryEnter(path, record, out CadBlockPath within))
+            {
+                return;
+            }
+
             foreach (DxfEntity inside in record)
             {
                 if (inside == null || inside.IsErased || !inside.Visible)
@@ -1063,7 +1078,7 @@ namespace OpenCAD2D
 
                 if (inside is DxfBlockReference nested)
                 {
-                    CollectBlockZEntries(nested, placing.Multiply(nested.BlockTransform), depth + 1, entries);
+                    CollectBlockZEntries(nested, placing.Multiply(nested.BlockTransform), depth + 1, within, entries);
                     continue;
                 }
 
@@ -1110,7 +1125,7 @@ namespace OpenCAD2D
             double bestDist = aperture + 1E-6;
             GeoPoint2 bestGce = default;
             bool found = false;
-            FindBlockBulgeCentroid(block, block.BlockTransform, cursor, 0, ref bestDist, ref bestGce, ref found);
+            FindBlockBulgeCentroid(block, block.BlockTransform, cursor, 0, null, ref bestDist, ref bestGce, ref found);
             centroid = bestGce;
             return found;
         }
@@ -1120,6 +1135,7 @@ namespace OpenCAD2D
             GeoTransform3 placing,
             GeoPoint2 cursor,
             int depth,
+            CadBlockPath path,
             ref double bestDist,
             ref GeoPoint2 bestGce,
             ref bool found
@@ -1133,6 +1149,12 @@ namespace OpenCAD2D
             DxfBlockTableRecord record = reference.BlockTableRecord;
 
             if (record == null)
+            {
+                return;
+            }
+
+            // A block that holds an INSERT of itself, as a damaged file can, is gone into once: the INSERT that closes the loop adds nothing.
+            if (!CadBlockPath.TryEnter(path, record, out CadBlockPath within))
             {
                 return;
             }
@@ -1153,6 +1175,7 @@ namespace OpenCAD2D
                             placing.Multiply(nested.BlockTransform),
                             cursor,
                             depth + 1,
+                            within,
                             ref bestDist,
                             ref bestGce,
                             ref found

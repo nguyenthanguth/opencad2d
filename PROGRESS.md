@@ -23,7 +23,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [x] ghm4 GeometryHelper R12 save names the arrowhead blocks of dimension styles and dimension overrides as the
         blocks are cleaned (GH main 7ecd06d0, verify green, Lib in int49).
   - [x] ghm5 GeometryHelper fb-12-13 DXF Mediums G1-05, G1-06, G1-08, G1-15, G1-19, G1-20, G1-21 fixed, G1-04 documented (GH a95bfbd5, Lib in int49).
-  - [ ] ghm6 (running: coder) GeometryHelper: 2D polyline elevation as AutoCAD (header 30 or 0), the remaining raw handle compares, DIMASSOC 332 path, audit report of a skipped repair.
+  - [x] ghm6 (int54, GH ec2c57cf) GeometryHelper: 2D polyline elevation as AutoCAD (header 30 or 0), the remaining raw handle compares, DIMASSOC 332 path, audit report of a skipped repair.
   - [x] GripStretchPreviewSpeedTests best of 25 moves (int49).
   - [x] fl3 OleMetafileSizeTests.ManyMetafilesAskedForTogether counts busy pool threads of the whole process (red under load in F3INT50A, alone green 3x): assert the rise over a baseline (int51).
   - [x] vpd1 SVG/EPS/WMF plots of a layout leave out what viewports show (frame and model): done in int53
@@ -39,12 +39,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] hi5 LP-19 named paper size for Windows printing, LP-01 CTB/STB lineweight index 1-based as AutoCAD (int53, BREAKING index meaning).
     - [x] vpd1 viewports drawn in SVGOUT/PSOUT/WMFOUT with clips and per-viewport dashes (int53).
     - [x] crs1 save/switch/close robustness E4-02, E4-06, E4-14, E4-10, E4-07 (int53).
-    - [ ] hi6 F-18 DIM on polyline segments, BUG-03 TRIM self-crossing, BUG-24 FILLET non-coplanar (running: round 3, speed).
+    - [x] hi6 F-18 DIM on polyline segments, BUG-03 TRIM self-crossing, BUG-24 FILLET non-coplanar (int54).
     - [ ] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04).
     - [ ] cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages, BUG-28 ribbon toggle.
     - [ ] cmd5 DIM on polyline segments (F-18 High, one AutoCAD GUI check first), F-12 picked included angle.
-    - [ ] cmd6 prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
-    - [ ] cmd7 blocks/attributes/tables: F-07, F-08, U-04, U-03, F-02, F-01.
+    - [ ] cmd6 (round 2: OSMODE Core 0, script TEXT evaluates) prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
+    - [ ] cmd7 (in review) blocks/attributes/tables: F-07, F-08, U-04, F-02, F-01 (U-03 dropped: stays 1 as AutoCAD).
     - [ ] cmd8 hatch/boundary commands: F-06, F-19, F-22, F-24.
     - [ ] cmd9 OOPS handles (BUG-13), PURGE (BUG-22).
     - [ ] xrl1 -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
@@ -54,10 +54,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
           style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).
   - e4 crash/data-loss packages (verify/claude-e4.md: 34 confirmed, 8 High):
     - [x] crs1 save/switch/close robustness: E4-02, E4-06, E4-14 (save half), E4-10, E4-07 (int53).
-    - [ ] crs2 Esc interrupts AutoLISP (E4-01 High: (while T 1) freezes the app).
-    - [ ] crs3 block cycles hang opening/drawing (E4-15 High).
+    - [x] crs2 (crs23, int54) Esc interrupts AutoLISP (E4-01 High: (while T 1) freezes the app).
+    - [x] crs3 (crs23, int54) block cycles hang opening/drawing (E4-15 High).
     - [ ] ghm7 GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
-    - [ ] crs4 (running: coder, + E4-09 OLE during save) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
+    - [ ] crs4 (reviewed MERGE r3, waits for int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
     - [ ] crs5 Remote/tool-run/OLE state: E4-37, E4-09 (OLE write-back during save), E4-12; from crs1 review: a run's activate/open/new/commit during a close question, the publish question at app exit outside Closing.
     - [ ] crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.
     - [ ] crs7 low input and API guards: E4-21..E4-31, U08, U01.

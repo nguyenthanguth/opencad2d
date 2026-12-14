@@ -1124,16 +1124,36 @@ namespace OpenCAD2D
         /// <summary>
         /// The references of two lines selected for DIMANGULAR: the start and the end of the dimension's first line (the line
         /// selected second, as AutoCAD 2021 writes it), then of its second, the four points of the dimension, as AutoCAD 2021
-        /// ties each to its line.
+        /// ties each to its line. Where a line is the side of a polyline DIM took (<paramref name="firstOf"/>, <paramref name="secondOf"/>)
+        /// the reference names the polyline and the side's marker (1 for the first side), as AutoCAD 2021 writes them.
         /// </summary>
-        internal static DxfOsnapPointRef[] TwoLines(DxfLine first, DxfLine second) =>
-            new[]
+        internal static DxfOsnapPointRef[] TwoLines(
+            DxfLine first,
+            DxfLine second,
+            DxfPolyline firstOf = null,
+            int firstMarker = 0,
+            DxfPolyline secondOf = null,
+            int secondMarker = 0
+        )
+        {
+            string firstHandle = firstOf != null ? firstOf.Handle : first.Handle;
+            string secondHandle = secondOf != null ? secondOf.Handle : second.Handle;
+            return new[]
             {
-                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, first.Handle, 0, 0.0, first.StartPoint, null),
-                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, first.Handle, 0, 1.0, first.EndPoint, null),
-                new DxfOsnapPointRef(2, DxfOsnapType.StartPoint, second.Handle, 0, 0.0, second.StartPoint, null),
-                new DxfOsnapPointRef(3, DxfOsnapType.Endpoint, second.Handle, 0, 1.0, second.EndPoint, null),
+                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, firstHandle, firstMarker, 0.0, first.StartPoint, null),
+                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, firstHandle, firstMarker, 1.0, first.EndPoint, null),
+                new DxfOsnapPointRef(
+                    2,
+                    DxfOsnapType.StartPoint,
+                    secondHandle,
+                    secondMarker,
+                    0.0,
+                    second.StartPoint,
+                    null
+                ),
+                new DxfOsnapPointRef(3, DxfOsnapType.Endpoint, secondHandle, secondMarker, 1.0, second.EndPoint, null),
             };
+        }
 
         /// <summary>The references of a line selected for DIMLINEAR or DIMALIGNED: its start and its end, as AutoCAD 2021 writes them.</summary>
         internal static DxfOsnapPointRef[] LineEnds(DxfLine line) =>
@@ -1141,6 +1161,18 @@ namespace OpenCAD2D
             {
                 new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, line.Handle, 0, 0.0, line.StartPoint, null),
                 new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, line.Handle, 0, 1.0, line.EndPoint, null),
+            };
+
+        /// <summary>
+        /// The references of a straight side of a light polyline (<paramref name="marker"/>, 1 for the first side) selected for
+        /// DIMLINEAR, DIMALIGNED or DIM: its start and its end, as AutoCAD 2021 writes them for a line, each naming the polyline
+        /// and the marker of the side.
+        /// </summary>
+        internal static DxfOsnapPointRef[] SideEnds(DxfPolyline polyline, DxfLine side, int marker) =>
+            new[]
+            {
+                new DxfOsnapPointRef(0, DxfOsnapType.StartPoint, polyline.Handle, marker, 0.0, side.StartPoint, null),
+                new DxfOsnapPointRef(1, DxfOsnapType.Endpoint, polyline.Handle, marker, 1.0, side.EndPoint, null),
             };
 
         /// <summary>The reference of an arc or a circle selected for DIMRADIUS or DIMDIAMETER: its center, the second point, as AutoCAD 2021 writes it.</summary>
@@ -1278,6 +1310,45 @@ namespace OpenCAD2D
                 new DxfOsnapPointRef(0, startType, polyline.Handle, marker, piece.Start, startPoint, null),
                 new DxfOsnapPointRef(1, endType, polyline.Handle, marker, piece.Start + piece.Sweep, endPoint, null),
             };
+        }
+
+        /// <summary>
+        /// The reference of the arc segment of a light polyline (<paramref name="marker"/>, 1 for the first segment) selected for
+        /// DIMRADIUS or DIMDIAMETER through DIM: its center, the second point, as a Center of the marker whose parameter is the
+        /// angle the arc starts at running counter-clockwise, as AutoCAD 2021 writes it (4.71239 for the half circle that starts at
+        /// -90 degrees). A reference of null where that segment is straight.
+        /// </summary>
+        internal static DxfOsnapPointRef[] PolylineArcCenter(DxfPolyline polyline, int marker)
+        {
+            if (!PieceOf(polyline, marker, out Piece piece) || !piece.IsRound)
+            {
+                return new DxfOsnapPointRef[1];
+            }
+
+            double z = polyline.GetPointAtParameter(marker - 1.0).Z;
+            return new[]
+            {
+                new DxfOsnapPointRef(
+                    1,
+                    DxfOsnapType.Center,
+                    polyline.Handle,
+                    marker,
+                    piece.Start,
+                    new GeoPoint3(piece.Center.X, piece.Center.Y, z),
+                    null
+                ),
+            };
+        }
+
+        /// <summary>
+        /// The references of an arc segment of a light polyline (<paramref name="marker"/>, 1 for the first segment) selected for
+        /// DIMANGULAR through DIM: its start and end as <see cref="PolylineArcEnds"/> gives them, then its center as an arc's
+        /// third reference.
+        /// </summary>
+        internal static DxfOsnapPointRef[] PolylineArcAngleEnds(DxfPolyline polyline, int marker)
+        {
+            DxfOsnapPointRef[] ends = PolylineArcEnds(polyline, marker);
+            return new[] { ends[0], ends[1], Renumbered(PolylineArcCenter(polyline, marker)[0], 2) };
         }
 
         /// <summary>

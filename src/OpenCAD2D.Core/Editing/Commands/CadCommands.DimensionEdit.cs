@@ -2150,7 +2150,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity cutter in cutters)
             {
-                AddShapes(cutter, cutter, shapes, 0);
+                AddShapes(cutter, cutter, shapes, 0, null);
             }
 
             return shapes;
@@ -2160,7 +2160,8 @@ namespace OpenCAD2D
             DxfEntity owner,
             DxfEntity entity,
             List<KeyValuePair<DxfEntity, DxfEntity>> shapes,
-            int depth
+            int depth,
+            CadBlockPath path
         )
         {
             if (entity is DxfDimension other)
@@ -2200,7 +2201,8 @@ namespace OpenCAD2D
 
             DxfBlockTableRecord block = insert.BlockTableRecord;
 
-            if (block == null || depth >= 8)
+            // A block that holds an INSERT of itself, as a damaged file can, is opened once: the INSERT inside it adds nothing.
+            if (block == null || depth >= 8 || !CadBlockPath.TryEnter(path, block, out CadBlockPath inside))
             {
                 return;
             }
@@ -2218,7 +2220,7 @@ namespace OpenCAD2D
                 {
                     DxfEntity copy = inner.Clone();
                     copy.TransformBy(placed);
-                    AddShapes(owner, copy, shapes, depth + 1);
+                    AddShapes(owner, copy, shapes, depth + 1, inside);
                 }
                 catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
                 {

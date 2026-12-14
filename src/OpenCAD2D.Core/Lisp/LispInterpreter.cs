@@ -673,6 +673,11 @@ namespace OpenCAD2D.Lisp
                 throw new LispException("too many arguments");
             }
 
+            if (_interrupted)
+            {
+                CheckAbort();
+            }
+
             if (++_depth > MaxDepth)
             {
                 throw new LispException("internal stack limit reached (simulated)", isHard: true);

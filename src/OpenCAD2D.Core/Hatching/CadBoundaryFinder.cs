@@ -579,7 +579,7 @@ namespace OpenCAD2D
                 if (entity is DxfBlockReference insert)
                 {
                     var children = new List<DxfEntity>();
-                    ExpandBlock(insert, hidden, 0, children);
+                    ExpandBlock(insert, hidden, 0, null, children);
                     int beforeCount = loops.Count;
                     var blockOpen = new List<OpenPiece>();
 
@@ -2653,10 +2653,15 @@ namespace OpenCAD2D
             DxfBlockReference insert,
             HashSet<string> hidden,
             int depth,
+            CadBlockPath path,
             List<DxfEntity> into
         )
         {
-            if (depth >= 8)
+            // A block that holds an INSERT of itself, as a damaged file can, is expanded once: the INSERT that closes the loop adds nothing.
+            DxfBlockTableRecord block = insert.BlockTableRecord;
+            CadBlockPath within = null;
+
+            if (depth >= 8 || (block != null && !CadBlockPath.TryEnter(path, block, out within)))
             {
                 return;
             }
@@ -2698,7 +2703,7 @@ namespace OpenCAD2D
 
                 if (child is DxfBlockReference nested)
                 {
-                    ExpandBlock(nested, hidden, depth + 1, into);
+                    ExpandBlock(nested, hidden, depth + 1, within, into);
                 }
                 else
                 {
@@ -3143,7 +3148,7 @@ namespace OpenCAD2D
                 try
                 {
                     var children = new List<DxfEntity>();
-                    ExpandBlock(insert, hidden, 0, children);
+                    ExpandBlock(insert, hidden, 0, null, children);
 
                     foreach (DxfEntity child in children)
                     {

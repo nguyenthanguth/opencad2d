@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Input;
 
 namespace OpenCAD2D.Wpf
 {
@@ -38,6 +39,10 @@ namespace OpenCAD2D.Wpf
 
             // A window made maximised before it is shown (the one the app puts back as it was closed) is laid out as one too.
             Loaded += (s, e) => KeepInsideScreen();
+
+            // The Esc that stopped a routine of AutoLISP is still in the queue when the window's thread is free: dropped, so that it
+            // does not cancel the next question as well.
+            PreviewKeyDown += (s, e) => e.Handled |= e.Key == Key.Escape && Model.IsStoppedEscape(e.Timestamp);
 
             // Drawings with changes not saved are asked about once, for all of them, before the window closes.
             Closing += (s, e) => e.Cancel = !Model.ConfirmExit();

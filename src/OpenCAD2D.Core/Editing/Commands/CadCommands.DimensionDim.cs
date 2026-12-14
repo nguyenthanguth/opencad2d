@@ -55,9 +55,10 @@ namespace OpenCAD2D
                     GeoPoint2 at = c.Input.Point;
                     // A point an object snap gave is an origin, as AutoCAD's DIM takes it, not a pick of the object under it.
                     bool snapped = c.Input.Snap != null && c.Input.Snap.Kind != CadSnapKind.None;
-                    DxfEntity picked = c.Input.Text == null && !snapped ? Dimensionable(c, at) : null;
+                    PolySide side = null;
+                    DxfEntity picked = c.Input.Text == null && !snapped ? Dimensionable(c, at, out side) : null;
                     twoOrigins = picked == null;
-                    step = twoOrigins ? DimLine(c, false, at, lastBefore) : DimObject(c, picked, at);
+                    step = twoOrigins ? DimLine(c, false, at, lastBefore) : DimObject(c, picked, at, side);
                 }
                 else if (c.Input.Is("Angular"))
                 {
@@ -136,14 +137,56 @@ namespace OpenCAD2D
         private static List<string> Dimensions(CadCommandContext c) =>
             c.Space.Block.OfType<DxfDimension>().Where(d => !d.IsErased).Select(d => d.Handle).ToList();
 
-        /// <summary>The line, circle or arc under a point picked, as DIM highlights one under the cursor; null for none.</summary>
-        private static DxfEntity Dimensionable(CadCommandContext c, GeoPoint2 at)
+        /// <summary>
+        /// The side of a light polyline DIM took as a line or an arc of its own: the polyline and the marker of the side, 1 for
+        /// its first, which the dimension's ties name.
+        /// </summary>
+        private sealed class PolySide
         {
+            internal PolySide(DxfPolyline polyline, int marker)
+            {
+                Polyline = polyline;
+                Marker = marker;
+            }
+
+            internal DxfPolyline Polyline { get; }
+
+            internal int Marker { get; }
+
+            /// <summary>Whether two sides are the same side of the same polyline (both null are not).</summary>
+            internal static bool Same(PolySide one, PolySide other) =>
+                one != null
+                && other != null
+                && string.Equals(one.Polyline.Handle, other.Polyline.Handle, StringComparison.OrdinalIgnoreCase)
+                && one.Marker == other.Marker;
+        }
+
+        /// <summary>
+        /// The line, circle or arc under a point picked, as DIM highlights one under the cursor; null for none. A polyline of the
+        /// plan gives the side nearest the point, a line or an arc of its own (a RECTANG's four sides are four lines), with
+        /// <paramref name="side"/> saying which side of which polyline; <paramref name="side"/> is null for any other object.
+        /// </summary>
+        private static DxfEntity Dimensionable(CadCommandContext c, GeoPoint2 at, out PolySide side)
+        {
+            side = null;
             double equal = c.Session.Tolerance.EqualPoint;
 
             foreach (string handle in c.Document.GetPickIndex(c.Space).Pick(at.X, at.Y, c.Session.PickAperture))
             {
                 DxfEntity entity = c.Document.FindEntity(handle);
+
+                if (entity is DxfPolyline polyline && Flat(polyline))
+                {
+                    DxfEntity part = SideAt(polyline, at, c.Session.Tolerance, out int segment);
+
+                    if (part is DxfLine || (part is DxfArc partArc && partArc.Radius > equal))
+                    {
+                        side = new PolySide(polyline, segment + 1);
+                        return part;
+                    }
+
+                    continue;
+                }
 
                 if (
                     entity is DxfLine
@@ -164,7 +207,12 @@ namespace OpenCAD2D
         /// (Diameter for its diameter, Angular for the angle it spans). Mtext and Text give the words, Text angle turns them, Undo
         /// goes back to DIM's prompt.
         /// </summary>
-        private static IEnumerable<CadPrompt> DimObject(CadCommandContext c, DxfEntity picked, GeoPoint2 pickedAt)
+        private static IEnumerable<CadPrompt> DimObject(
+            CadCommandContext c,
+            DxfEntity picked,
+            GeoPoint2 pickedAt,
+            PolySide side
+        )
         {
             DxfDimStyleTableRecord style = DimStyle(c);
             string text = null;
@@ -227,7 +275,7 @@ namespace OpenCAD2D
                     // the radius or the diameter prompt of the arc, keeping the words given.
                     var back = new DimBack { Text = text, TextAngle = textAngle };
 
-                    foreach (CadPrompt prompt in DimAngularFrom(c, picked, null, back))
+                    foreach (CadPrompt prompt in DimAngularFrom(c, picked, null, back, givenSide: side))
                     {
                         yield return prompt;
                     }
@@ -256,11 +304,24 @@ namespace OpenCAD2D
             if (picked is DxfLine line)
             {
                 bool snapped = c.Input.Snap != null && c.Input.Snap.Kind != CadSnapKind.None;
-                DxfLine second = c.Input.Text == null && !snapped ? Dimensionable(c, at) as DxfLine : null;
+                PolySide secondSide = null;
+                DxfLine second =
+                    c.Input.Text == null && !snapped ? Dimensionable(c, at, out secondSide) as DxfLine : null;
 
-                if (second != null && !ReferenceEquals(second, line))
+                // The side picked again is no second line: it is where the dimension goes.
+                if (second != null && !ReferenceEquals(second, line) && !PolySide.Same(side, secondSide))
                 {
-                    foreach (CadPrompt prompt in DimAngularFrom(c, line, second, null, fromDim: true))
+                    foreach (
+                        CadPrompt prompt in DimAngularFrom(
+                            c,
+                            line,
+                            second,
+                            null,
+                            fromDim: true,
+                            givenSide: side,
+                            secondSide: secondSide
+                        )
+                    )
                     {
                         yield return prompt;
                     }
@@ -280,7 +341,9 @@ namespace OpenCAD2D
                 CadDimAssociation.Tie(
                     c,
                     MakeLinear(c, style, Beside(c, p1, p2, at), p1, p2, at, text, null, textAngle),
-                    CadDimAssociation.LineEnds(line)
+                    side != null
+                        ? CadDimAssociation.SideEnds(side.Polyline, line, side.Marker)
+                        : CadDimAssociation.LineEnds(line)
                 );
                 yield break;
             }
@@ -289,7 +352,13 @@ namespace OpenCAD2D
             GeoPoint2 center = Center(picked);
             double radius = picked is DxfCircle circle ? circle.Radius : ((DxfArc)picked).Radius;
             string handle = MakeRadial(c, style, center, radius, diameter, at, text, textAngle, pickedAt);
-            CadDimAssociation.Tie(c, handle, CadDimAssociation.CenterOf(picked));
+            CadDimAssociation.Tie(
+                c,
+                handle,
+                side != null
+                    ? CadDimAssociation.PolylineArcCenter(side.Polyline, side.Marker)
+                    : CadDimAssociation.CenterOf(picked)
+            );
 
             if (handle != null && !IsExplodedDim(c))
             {
