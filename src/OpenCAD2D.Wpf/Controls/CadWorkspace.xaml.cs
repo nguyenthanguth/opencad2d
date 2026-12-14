@@ -148,6 +148,17 @@ namespace OpenCAD2D.Wpf
 
                 return held;
             };
+            CanvasView.TakeTyped = () =>
+            {
+                string words = _model?.CommandText ?? string.Empty;
+
+                if (_model != null)
+                {
+                    _model.CommandText = string.Empty;
+                }
+
+                return words;
+            };
             CanvasView.ViewChanged += (s, e) => _model?.NotifyViewChangedByUser();
             CanvasView.PixelSizeChanged += (s, e) =>
                 _model?.SetCanvasSize(CanvasView.PixelWidth, CanvasView.PixelHeight);

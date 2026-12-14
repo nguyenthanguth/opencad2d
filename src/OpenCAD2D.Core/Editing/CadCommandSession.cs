@@ -1223,6 +1223,16 @@ namespace OpenCAD2D
                             return true;
                         }
 
+                        // TRIM and EXTEND in Quick mode: a click on nothing is the first point of a fence, as AutoCAD 2021's.
+                        if (Prompt.Kind == CadPromptKind.Entity && Prompt.StartsFenceOnMiss)
+                        {
+                            return Answer(
+                                new CadInput(CadInputKind.Point, point, 0.0, null, null) { Snap = _snapFed },
+                                PickEcho,
+                                point
+                            );
+                        }
+
                         WritePick();
 
                         // entsel gives nil at once for a pick on nothing: the routine goes on, the prompt is not asked again.
@@ -1258,6 +1268,13 @@ namespace OpenCAD2D
                     }
 
                     return TakeSelection(new[] { picked[0] }, point, shift, null, false);
+                case CadPromptKind.String when Prompt.TakesPointAtText:
+                    // TEXT: a click while a line is typed ends it and starts the next line at the point, as AutoCAD 2021's.
+                    return Answer(
+                        new CadInput(CadInputKind.Point, point, 0.0, null, null) { Control = control, Snap = _snapFed },
+                        Prompt.Text,
+                        point
+                    );
                 default:
                     return Invalid("Point is not valid here.");
             }
@@ -1716,6 +1733,52 @@ namespace OpenCAD2D
                 default:
                     return Invalid("Invalid input.", echo);
             }
+        }
+
+        /// <summary>
+        /// Answers the prompt for one object of TRIM or EXTEND in Quick mode with a path dragged on empty space, as AutoCAD 2021
+        /// takes a press and drag there: a fence along the path, which trims or extends each object it crosses where it
+        /// crosses it, in one step. A path drawn on the canvas is thinned by the window first, a point every 2 pixels. Refused
+        /// (false, nothing changes) at any other prompt, in Standard mode, and for fewer than two points.
+        /// </summary>
+        /// <param name="path">The points of the path, in drawing units, in the order dragged.</param>
+        /// <returns>Whether the prompt took it.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when the path is null.</exception>
+        public bool FeedPath(IReadOnlyList<GeoPoint2> path)
+        {
+            ThrowIfInEventHandler(nameof(FeedPath));
+
+            if (path == null)
+            {
+                throw new ArgumentNullException(nameof(path));
+            }
+
+            if (
+                Prompt == null
+                || Prompt.IsWaiting
+                || Prompt.Kind != CadPromptKind.Entity
+                || !Prompt.StartsFenceOnMiss
+                || _option != null
+                || _modifiers.Count > 0
+                || path.Count < 2
+            )
+            {
+                return false;
+            }
+
+            var kept = new GeoPoint2[path.Count];
+
+            for (int i = 0; i < kept.Length; i++)
+            {
+                if (!path[i].IsValid)
+                {
+                    return false;
+                }
+
+                kept[i] = path[i];
+            }
+
+            return Answer(new CadInput(CadInputKind.Point, kept[0], 0.0, null, null) { Path = kept }, null, kept[0]);
         }
 
         /// <summary>

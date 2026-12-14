@@ -264,6 +264,13 @@ namespace OpenCAD2D.Wpf
                         : session.Feed(snapped?.Point ?? cursor, false, control);
                 }
 
+                // TEXT: a click while a line is typed gives the point the next line starts at, snapped as any point is.
+                if (session.Prompt.TakesPointAtText)
+                {
+                    CadSnapResult snappedText = Snap(document, space, snap, cursor, aperture, null);
+                    return session.Feed(snappedText?.Point ?? cursor, false, control);
+                }
+
                 if (!WantsObjects(session))
                 {
                     return false;

@@ -94,9 +94,10 @@ namespace OpenCAD2D
                             : "Fence/cuTting edges/Crossing/mOde/Project/Edge"
                     );
 
+                // Quick mode: a click on nothing starts a fence and a path dragged on nothing is one, as AutoCAD 2021's.
                 if (quick)
                 {
-                    asked = asked.Hiding("Fence");
+                    asked = asked.Hiding("Fence").StartingFenceOnMiss();
                 }
 
                 // The object under the cursor previews the piece a trim takes out, faded, or the object an extension runs on,
@@ -129,15 +130,38 @@ namespace OpenCAD2D
                     TakeBackModify(c, undo);
                     meetCache.Clear();
                 }
-                else if (c.Input.Is("Fence") || c.Input.Is("Crossing"))
+                else if (c.Input.Is("Fence") || c.Input.Is("Crossing") || c.Input.IsPoint)
                 {
                     var picks = new List<KeyValuePair<string, GeoPoint2>>();
 
-                    foreach (
-                        CadPrompt prompt in c.Input.Is("Fence") ? Fence(c, picks, extend) : Crossing(c, picks, extend)
-                    )
+                    if (c.Input.IsPoint)
                     {
-                        yield return prompt;
+                        // A point on nothing: the first point of a fence asked on, or a path dragged, which is the whole fence.
+                        GeoPoint2 first = c.Input.Point;
+                        IReadOnlyList<GeoPoint2> dragged = c.Input.Path;
+
+                        if (dragged != null)
+                        {
+                            FenceCrossings(c, dragged, extend, picks);
+                        }
+                        else
+                        {
+                            foreach (CadPrompt prompt in Fence(c, picks, extend, first))
+                            {
+                                yield return prompt;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        foreach (
+                            CadPrompt prompt in c.Input.Is("Fence")
+                                ? Fence(c, picks, extend)
+                                : Crossing(c, picks, extend)
+                        )
+                        {
+                            yield return prompt;
+                        }
                     }
 
                     CadGroupMark mark = c.Document.MarkGroup();
@@ -344,14 +368,23 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Asks the points of a fence and gives each crossing of it with an object, along the fence.</summary>
+        /// <summary>
+        /// Asks the points of a fence and gives each crossing of it with an object, along the fence; a first point already
+        /// given (a click on nothing in Quick mode) is not asked for again.
+        /// </summary>
         private static IEnumerable<CadPrompt> Fence(
             CadCommandContext c,
             List<KeyValuePair<string, GeoPoint2>> picks,
-            bool extend
+            bool extend,
+            GeoPoint2? given = null
         )
         {
             var points = new List<GeoPoint2>();
+
+            if (given.HasValue)
+            {
+                points.Add(given.Value);
+            }
 
             while (true)
             {
@@ -389,6 +422,17 @@ namespace OpenCAD2D
                 }
             }
 
+            FenceCrossings(c, points, extend, picks);
+        }
+
+        /// <summary>Gives each crossing of the fence along <paramref name="points"/> with an object, in the order along the fence.</summary>
+        private static void FenceCrossings(
+            CadCommandContext c,
+            IReadOnlyList<GeoPoint2> points,
+            bool extend,
+            List<KeyValuePair<string, GeoPoint2>> picks
+        )
+        {
             double eps = Slack(c);
             var found = new List<Tuple<double, string, GeoPoint2>>();
             double along = 0.0;
