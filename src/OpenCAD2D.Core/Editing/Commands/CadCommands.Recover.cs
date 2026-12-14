@@ -120,8 +120,9 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Writes the audit summary (Auditing Header, Tables, Entities Pass 1/2, Blocks, AcDsRecords, repair lines up to
-        /// <see cref="CadRecovery.Shown"/>, total errors/fixed and erased count) matching AUDIT and reused by RECOVER.
+        /// Writes the audit summary (Auditing Header, Tables, Entities Pass 1/2, Blocks with the blocks that insert themselves as
+        /// AutoCAD words them, AcDsRecords, repair lines up to <see cref="CadRecovery.Shown"/>, total errors/fixed and erased
+        /// count) matching AUDIT and reused by RECOVER.
         /// </summary>
         private static void WriteAuditReport(CadCommandContext c, DxfDatabase database, DxfRepairReport report)
         {
@@ -138,12 +139,26 @@ namespace OpenCAD2D
             c.Write("Auditing Entities Pass 2");
             c.Write("Pass 2 " + counted + "objects audited");
             c.Write("Auditing Blocks");
+
+            // The blocks that insert themselves are told under "Auditing Blocks", before the count of blocks, as AutoCAD 2021 tells
+            // them; every other repair after "Auditing AcDsRecords". The first Shown of the report are told.
+            for (int i = 0; i < report.Count && i < CadRecovery.Shown; i++)
+            {
+                if (report.Repairs[i].Kind == DxfRepairKind.SelfReferencingBlock)
+                {
+                    WriteSelfReferencing(c, report.Repairs[i]);
+                }
+            }
+
             c.Write(" " + blocks.ToString(CultureInfo.InvariantCulture).PadRight(8) + "Blocks audited");
             c.Write("Auditing AcDsRecords");
 
             for (int i = 0; i < report.Count && i < CadRecovery.Shown; i++)
             {
-                c.Write(report.Repairs[i].Message);
+                if (report.Repairs[i].Kind != DxfRepairKind.SelfReferencingBlock)
+                {
+                    c.Write(report.Repairs[i].Message);
+                }
             }
 
             if (report.Count > CadRecovery.Shown)
@@ -164,11 +179,41 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The lines AutoCAD 2021 writes under "Auditing Blocks" for blocks that insert themselves: "Blocks are self referencing",
+        /// a line <c>Block "A" references block "B"</c> for each step of the path walked, and, where the INSERT was replaced,
+        /// <c>The reference to block "B" from block "A" will be deleted</c> (the block the closing INSERT stands in first, as
+        /// AutoCAD words it). An anonymous block is named without its number: <c>*U</c> for <c>*U12</c>.
+        /// </summary>
+        private static void WriteSelfReferencing(CadCommandContext c, DxfRepair loop)
+        {
+            IReadOnlyList<string> path = loop.BlockPath;
+            c.Write("Blocks are self referencing");
+
+            for (int i = 0; i + 1 < path.Count; i++)
+            {
+                c.Write("Block \"" + DxfBlockLoops.Said(path[i]) + "\" references block \"" + DxfBlockLoops.Said(path[i + 1]) + "\"");
+            }
+
+            if (loop.IsFixed)
+            {
+                c.Write(
+                    "The reference to block \""
+                        + DxfBlockLoops.Said(path[path.Count - 2])
+                        + "\" from block \""
+                        + DxfBlockLoops.Said(path[path.Count - 1])
+                        + "\" will be deleted"
+                );
+            }
+        }
+
+        /// <summary>
         /// AUDIT: "Fix any errors detected? [Yes/No] &lt;N&gt;:", then AutoCAD 2021's report, "Auditing Header", "Auditing Tables",
         /// "Auditing Entities Pass 1" and the objects it counted, a hundred at a time, "Pass 1 100     objects audited", Pass 2 the
-        /// same, "Auditing Blocks" and the blocks audited, "Auditing AcDsRecords", each error the presenter found as
+        /// same, "Auditing Blocks" with the blocks that insert themselves as AutoCAD words them ("Blocks are self referencing",
+        /// <c>Block "A" references block "A"</c> and, with Yes, <c>The reference to block "A" from block "A" will be deleted</c>)
+        /// and the blocks audited, "Auditing AcDsRecords", each other error the presenter found as
         /// <see cref="DxfDatabase.Audit"/> words it, "Total errors found 1 fixed 0" and "Erased 0 objects". With Yes, what can be
-        /// fixed is fixed as one undo step.
+        /// fixed is fixed as one undo step; the INSERT that closes a loop of blocks is replaced by a text, as AutoCAD does.
         /// </summary>
         private static IEnumerable<CadPrompt> Audit(CadCommandContext c)
         {
@@ -191,6 +236,7 @@ namespace OpenCAD2D
                     r.Kind >= DxfRepairKind.BadNumber && r.Kind <= DxfRepairKind.WrongLoopCount
                     || (r.Kind >= DxfRepairKind.MissingLayer && r.Kind <= DxfRepairKind.MissingDimStyle)
                     || r.Kind == DxfRepairKind.BrokenDictionaryEntry
+                    || r.Kind == DxfRepairKind.SelfReferencingBlock
                 )
             )
             {

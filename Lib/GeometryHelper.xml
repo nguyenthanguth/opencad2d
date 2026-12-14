@@ -52808,6 +52808,54 @@
         <member name="P:GeometryHelper.Dxf.DxfBlockLookupRow.Values">
             <summary>Gets the value of each input column, in the order of the columns.</summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockLoops">
+            <summary>
+            Finds the blocks of a drawing that insert themselves, directly or through other blocks, as AutoCAD's AUDIT walks them
+            ("Blocks are self referencing"): each block in the order of the table is walked depth first along its INSERTs in the
+            order they stand, and an INSERT of a block on the path walked closes a loop.
+            </summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockLoops.Edge">
+            <summary>An INSERT of a block, standing in a block of the drawing.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLoops.Edge.To">
+            <summary>The index of the block the INSERT places.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLoops.Edge.Reference">
+            <summary>The INSERT.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLoops.Edge.Deleted">
+            <summary>Whether the walk has taken the INSERT out, to go on as AUDIT goes on once it deletes the reference.</summary>
+        </member>
+        <member name="T:GeometryHelper.Dxf.DxfBlockLoops.Loop">
+            <summary>One loop found: the blocks of the path from where the walk began to the block that closes it, and the INSERT that closes it.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLoops.Loop.Path">
+            <summary>The indices of the blocks on the path, the first where the walk began, and the last the block the closing INSERT places (which stands earlier on the path, or is the last but one itself).</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLoops.Loop.Holder">
+            <summary>The index of the block the closing INSERT stands in.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfBlockLoops.Loop.Closing">
+            <summary>The INSERT that places a block already on the path.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLoops.Find(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockLoops.Edge}[],System.Boolean)">
+            <summary>
+            Walks the blocks and gives the loops found. Where not fixing, a walk from a block stops at the first loop it meets,
+            so each block that reaches a loop gives one: <c>A</c> and <c>B</c> inserting each other give two, one from each.
+            Where fixing, the INSERT that closes a loop is taken out of the walk (and marked <see cref="P:GeometryHelper.Dxf.DxfBlockLoops.Edge.Deleted"/>) and the
+            walk goes on, so that each loop is found once and the blocks the loop left alone give none.
+            </summary>
+            <param name="edges">For each block, in the order of the table, its INSERTs of blocks of the table in the order they stand.</param>
+            <param name="fix">Whether the walk takes out the INSERT that closes a loop and goes on.</param>
+            <returns>The loops, in the order they were found.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockLoops.Said(System.String)">
+            <summary>
+            The name of a block as AUDIT prints it: as it is, except for an anonymous block, whose number is left off
+            (<c>*U12</c> is printed <c>*U</c>).
+            </summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfBlockParameterValueSet">
             <summary>
             The values a distance or an angle of a dynamic block's parameter may take, as AutoCAD's Block Editor sets them in its
@@ -57595,7 +57643,8 @@
             polyline the record stands in; an ENDBLK, a SEQEND and <c>$HANDSEED</c> written where missing. The file so written
             is then opened, and audited as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> audits it, fixing: layers, linetypes, text styles and dimension
             styles the entities name and the tables lack are added; a broken or dangling entry of a dictionary (including a
-            pointer to a handle no live record holds) is taken out. An INSERT of a block not defined, an entity of a type
+            pointer to a handle no live record holds) is taken out; the INSERT that closes a loop of blocks that insert themselves
+            is replaced by a text, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.Audit(System.Boolean)"/> does. An INSERT of a block not defined, an entity of a type
             unknown, a missing TABLES, BLOCKS or OBJECTS section are reported and left as they are.
             </para>
             <para>
@@ -57640,6 +57689,14 @@
             its layer table does not list, gives one error, and fixed, the layer WALLS of colour 7 and the linetype Continuous.
             </para>
             <para>
+            A block that inserts itself, directly or through other blocks (<see cref="F:GeometryHelper.Dxf.DxfRepairKind.SelfReferencingBlock"/>), is
+            walked as AUDIT walks it: each block in the order of the table, along its INSERTs in the order they stand. Without
+            fixing, a walk stops at the first loop it meets, so each block that reaches a loop gives one finding; fixing, the
+            INSERT that closes the loop is replaced by a text <c>Circular block ref "A"</c> at the origin (handle, layer and look
+            kept) and the walk goes on. Blocks <c>A</c> and <c>B</c> inserting each other give two findings (<c>A, B, A</c> and
+            <c>B, A, B</c>) not fixed, and one (<c>A, B, A</c>, the INSERT in <c>B</c> replaced) fixed.
+            </para>
+            <para>
             Found and not fixed here: an INSERT of a block not defined, an entity of a type neither AutoCAD's own nor named in
             the CLASSES section, and an orphan object whose owner names nothing with no container to point it at, all kept; and
             what the file itself would need written again, such as sections out of order, missing ENDBLK/SEQEND records, or a
@@ -57669,6 +57726,14 @@
             Audits the objects of the drawing: the numbers of each entity, the names its tables should list, the block of an
             INSERT and the type; then the entries of the dictionaries, against the handles of the file. What is fixed is fixed
             after every entity was read.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.AuditBlockLoops(System.Collections.Generic.List{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.List{System.Tuple{System.Int32,GeometryHelper.Dxf.DxfBlockReference,System.String}},System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair})">
+            <summary>
+            Audits the blocks for one that inserts itself, directly or through others, as AUDIT's "Blocks are self referencing"
+            does: one finding for each loop, the path of blocks as it was walked from the block that found it; where fixing, the
+            INSERT that closes the loop (and the attributes it holds) is replaced by a text <c>Circular block ref "A"</c> at the
+            origin, as AUDIT does, which keeps the handle, the layer and the look, and the walk goes on.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfDatabase.MissingName">
@@ -65370,6 +65435,14 @@
         <member name="P:GeometryHelper.Dxf.DxfRepair.TargetHandle">
             <summary>Gets the offending or assigned handle text associated with the finding (such as the missing handle <c>FACE</c> or <c>0</c> of a broken dictionary entry, the bad owner handle of <see cref="F:GeometryHelper.Dxf.DxfRepairKind.BadOwner"/>, the new handle given for <see cref="F:GeometryHelper.Dxf.DxfRepairKind.MissingHandle"/> or <see cref="F:GeometryHelper.Dxf.DxfRepairKind.DuplicateHandle"/>, or the low <c>$HANDSEED</c> text); null where none applies.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfRepair.BlockPath">
+            <summary>
+            Gets the names of the blocks of a <see cref="F:GeometryHelper.Dxf.DxfRepairKind.SelfReferencingBlock"/>, in the order AUDIT lists them: the block
+            the walk began with, each block it inserts in turn, and last the block the closing INSERT places, which is one of
+            those before it. <c>A</c> and <c>B</c> inserting each other, found from <c>A</c>, are <c>A</c>, <c>B</c>, <c>A</c>; the
+            INSERT that closes the loop stands in the last but one (<see cref="P:GeometryHelper.Dxf.DxfRepair.Handle"/>). Null for the other kinds.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfRepair.NotFixed">
             <summary>
             Gives the finding as it stands where what was done about it could not be: not fixed, reported only, its message the
@@ -65390,7 +65463,7 @@
             <summary>Reported only, leaving the drawing untouched (for <c>Audit(false)</c> or an error that cannot be fixed in place).</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfRepairAction.Fixed">
-            <summary>Repaired in place or added (a handle, owner, <c>$HANDSEED</c>, count, number, table record or section structure).</summary>
+            <summary>Repaired in place or added (a handle, owner, <c>$HANDSEED</c>, count, number, table record or section structure; an INSERT that closes a loop of blocks written as a text).</summary>
         </member>
         <member name="F:GeometryHelper.Dxf.DxfRepairAction.Erased">
             <summary>The entity or object was erased or left out (an entity holding a number that is not finite); counted in <see cref="P:GeometryHelper.Dxf.DxfRepairReport.ErasedCount"/>.</summary>
@@ -65498,6 +65571,14 @@
             <summary>
             What was left after the repairs still could not be read: only its entities kept (fixed), or an empty drawing (not
             fixed); or nothing of a DXF was found in the file, not one record (not fixed), the drawing empty.
+            </summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfRepairKind.SelfReferencingBlock">
+            <summary>
+            A block that inserts itself, directly or through other blocks (a damaged file can hold one; AutoCAD 2021 opens it and
+            tells of it in AUDIT as <c>Blocks are self referencing</c>): the INSERT that closes the loop replaced by a text, as
+            AUDIT deletes the reference. Listed after <see cref="F:GeometryHelper.Dxf.DxfRepairKind.Unreadable"/> so that the values of the kinds before it stay as
+            they were.
             </summary>
         </member>
         <member name="T:GeometryHelper.Dxf.DxfRepairReport">
@@ -73768,6 +73849,13 @@
             Applies the handle, owner and <c>$HANDSEED</c> repairs computed by <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/> directly to
             this open file in place, updating cached items and handle indexes. Gives the edits it did not apply: those of a section
             the file as read has not, or of a record it has no place for.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WriteAsText(GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfText)">
+            <summary>
+            Writes an INSERT (with the attributes and end it holds) anew as a TEXT in its place, as AutoCAD's AUDIT puts a text where
+            it deletes the INSERT of a block that comes round to itself: the handle, owner, layer, colour, linetype, linetype scale
+            and lineweight kept, the text standing as the file reads it from then on.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Inside(GeometryHelper.Dxf.DxfFile.Section)">
