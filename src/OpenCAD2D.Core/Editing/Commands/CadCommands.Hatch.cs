@@ -127,6 +127,46 @@ namespace OpenCAD2D
             IReadOnlyList<CadBoundaryLoop> region = null;
             DisplayList2 regionList = null;
 
+            // The objects of the space as the moves of the cursor look at them, and what they were gathered for: the graph of the
+            // drawing is traced once, however far the cursor goes over open space, while the drawing (its display list), the
+            // view, the tolerance and HPGAPTOL stay as they were.
+            CadBoundaryFinder.Scene scene = null;
+            object sceneFor = null;
+
+            CadBoundaryFinder.Scene SceneOf(DisplayList2 list)
+            {
+                DisplayBox? within = c.Session.WorkView?.VisibleBox;
+                double gap = c.Document.HatchSettings.GapTolerance;
+                double pixel = GapPixel(c);
+                object key = (
+                    list,
+                    within?.MinX,
+                    within?.MinY,
+                    within?.MaxX,
+                    within?.MaxY,
+                    gap,
+                    pixel,
+                    c.Session.Tolerance
+                );
+
+                if (scene == null || !key.Equals(sceneFor))
+                {
+                    scene = CadBoundaryFinder.Scene.ForPoints(
+                        c.Document,
+                        c.Space,
+                        c.Session.Tolerance,
+                        within,
+                        null,
+                        gap,
+                        pixel,
+                        true
+                    );
+                    sceneFor = key;
+                }
+
+                return scene;
+            }
+
             IEnumerable<DxfEntity> Previewed(CadInput input)
             {
                 DisplayList2 list = c.Document.GetPickIndex(c.Space).List;
@@ -134,16 +174,7 @@ namespace OpenCAD2D
                 if (region == null || !ReferenceEquals(list, regionList) || !Within(region, input.Point))
                 {
                     regionList = list;
-                    region = CadBoundaryFinder.Find(
-                        c.Document,
-                        c.Space,
-                        input.Point,
-                        c.Session.Tolerance,
-                        c.Session.WorkView?.VisibleBox,
-                        null,
-                        c.Document.HatchSettings.GapTolerance,
-                        GapPixel(c)
-                    );
+                    region = SceneOf(list).Find(input.Point);
                 }
 
                 if (region == null)

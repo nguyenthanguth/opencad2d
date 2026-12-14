@@ -554,10 +554,11 @@ namespace OpenCAD2D
             using (Measuring(c.Document))
             {
                 List<DxfEntity> cutters = Cutters(c.Document, c.Space, dimension, picked);
-                List<DxfEntity> crossed = BreakAt(dimension, cutters, null);
+                GeoAabb3[] boxes = cutters.Select(BoxOfObject).ToArray();
+                List<DxfEntity> crossed = BreakAt(dimension, cutters, null, null, null, boxes);
                 KeepObjectBreaks(
                     dimension,
-                    picked == null ? NamedByAuto(PictureBox(dimension), cutters, crossed) : crossed
+                    picked == null ? NamedByAuto(PictureBox(dimension), cutters, crossed, boxes) : crossed
                 );
             }
         }
@@ -1771,7 +1772,8 @@ namespace OpenCAD2D
             List<DxfEntity> cutters,
             GeoPoint2[] manual,
             DxfBlockTableRecord block = null,
-            double? dimscale = null
+            double? dimscale = null,
+            GeoAabb3[] boxes = null
         )
         {
             DxfBlockTableRecord picture = block ?? dimension.DimBlock;
@@ -1834,7 +1836,9 @@ namespace OpenCAD2D
                 return crossed;
             }
 
-            List<KeyValuePair<DxfEntity, DxfEntity>> shapes = CutterShapes(cutters);
+            List<KeyValuePair<DxfEntity, DxfEntity>> shapes = CutterShapes(
+                NearThePicture(cutters, boxes, placing, lines, picture, size)
+            );
 
             foreach (DxfLine line in lines)
             {
@@ -1993,6 +1997,71 @@ namespace OpenCAD2D
         /// <summary>The break size AutoCAD 2021 takes where a style has none: 3.75 where the header's MEASUREMENT is 1, else 0.125.</summary>
         private static double DefaultBreakSize(DxfDatabase database) =>
             CadHeaderDefaults.IsMetricMeasurement(database) ? 3.75 : 0.125;
+
+        /// <summary>
+        /// The cutters that can reach the lines of a dimension's picture: those whose box meets the box of the lines, grown by
+        /// the break size, an xline or a ray (which has no box), and one whose box cannot be taken; the rest cannot cross a line
+        /// and are not opened into their shapes, so a drawing of tens of thousands of objects costs a dimension what its
+        /// neighbours cost. All of them where the picture has an arc, whose box is not worked out here. The order is kept.
+        /// <paramref name="boxes"/> are the boxes of the cutters in the same order where they are known already.
+        /// </summary>
+        private static List<DxfEntity> NearThePicture(
+            List<DxfEntity> cutters,
+            GeoAabb3[] boxes,
+            GeoTransform3 placing,
+            List<DxfLine> lines,
+            DxfBlockTableRecord picture,
+            double size
+        )
+        {
+            if (lines.Count == 0 || picture.OfType<DxfArc>().Any(a => !a.IsErased))
+            {
+                return cutters;
+            }
+
+            double minX = double.PositiveInfinity;
+            double minY = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double maxY = double.NegativeInfinity;
+
+            foreach (DxfLine line in lines)
+            {
+                foreach (GeoPoint3 end in new[] { line.StartPoint, line.EndPoint })
+                {
+                    GeoPoint3 at = placing.Transform(end);
+                    minX = Math.Min(minX, at.X);
+                    minY = Math.Min(minY, at.Y);
+                    maxX = Math.Max(maxX, at.X);
+                    maxY = Math.Max(maxY, at.Y);
+                }
+            }
+
+            double reach = size + Tolerance.Default.EqualPoint;
+            var near = new List<DxfEntity>();
+
+            for (int i = 0; i < cutters.Count; i++)
+            {
+                DxfEntity cutter = cutters[i];
+                GeoAabb3 box = boxes != null ? boxes[i] : BoxOfObject(cutter);
+
+                if (
+                    cutter is DxfXline
+                    || cutter is DxfRay
+                    || box.IsEmpty
+                    || (
+                        box.Min.X <= maxX + reach
+                        && box.Max.X >= minX - reach
+                        && box.Min.Y <= maxY + reach
+                        && box.Max.Y >= minY - reach
+                    )
+                )
+                {
+                    near.Add(cutter);
+                }
+            }
+
+            return near;
+        }
 
         /// <summary>
         /// The shapes that break a dimension, each with the cutter it belongs to: a cutter as it is, and of a block reference each

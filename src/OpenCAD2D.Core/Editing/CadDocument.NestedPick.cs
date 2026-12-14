@@ -199,7 +199,8 @@ namespace OpenCAD2D
             prefix.Length == 0 || string.Equals(layer, "0", StringComparison.Ordinal) ? layer : prefix + layer;
 
         /// <summary>The layer an object of a block is drawn on: its own, or where that is layer 0 the layer of the reference it is in.</summary>
-        internal static string LayerInBlock(DxfEntity entity, string carrier) => LayerInBlock(entity, carrier, string.Empty);
+        internal static string LayerInBlock(DxfEntity entity, string carrier) =>
+            LayerInBlock(entity, carrier, string.Empty);
 
         // As above for an object of a drawing an external reference names, whose layers are in the table under prefix.
         private static string LayerInBlock(DxfEntity entity, string carrier, string prefix) =>

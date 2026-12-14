@@ -117,7 +117,11 @@ namespace OpenCAD2D
         /// a solid and a hatch are not), the newest first. AutoCAD takes a margin of about a pixel of its view round the boxes,
         /// which the presenter, with no view of its own, does not.
         /// </summary>
-        private static List<DxfEntity> MeetingBoxes(GeoAabb3 host, IEnumerable<DxfEntity> cutters)
+        private static List<DxfEntity> MeetingBoxes(
+            GeoAabb3 host,
+            IReadOnlyList<DxfEntity> cutters,
+            GeoAabb3[] boxes = null
+        )
         {
             var named = new List<DxfEntity>();
 
@@ -128,8 +132,10 @@ namespace OpenCAD2D
 
             double tolerance = Tolerance.Default.EqualPoint;
 
-            foreach (DxfEntity entity in cutters)
+            for (int i = 0; i < cutters.Count; i++)
             {
+                DxfEntity entity = cutters[i];
+
                 if (entity is DxfXline || entity is DxfRay)
                 {
                     if (LineMeetsBox(entity, host, tolerance))
@@ -140,7 +146,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                GeoAabb3 box = BoxOfObject(entity);
+                GeoAabb3 box = boxes != null ? boxes[i] : BoxOfObject(entity);
 
                 if (
                     !box.IsEmpty
@@ -162,10 +168,11 @@ namespace OpenCAD2D
         private static List<DxfEntity> NamedByAuto(
             GeoAabb3 host,
             IReadOnlyList<DxfEntity> cutters,
-            List<DxfEntity> crossed
+            List<DxfEntity> crossed,
+            GeoAabb3[] boxes = null
         )
         {
-            List<DxfEntity> named = MeetingBoxes(host, cutters);
+            List<DxfEntity> named = MeetingBoxes(host, cutters, boxes);
 
             foreach (DxfEntity entity in crossed)
             {

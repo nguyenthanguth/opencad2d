@@ -87,7 +87,7 @@ namespace OpenCAD2D
     /// lying inside it is an island, its outline the loop. Corners are one within the point tolerance. Ellipses and splines
     /// are drawn through 64 points. Objects of blocks, texts and hatches are not boundaries.
     /// </remarks>
-    public static class CadBoundaryFinder
+    public static partial class CadBoundaryFinder
     {
         private const int CurvePoints = 64;
 
@@ -133,42 +133,30 @@ namespace OpenCAD2D
             double gap,
             double pixel,
             bool includeText = true
-        )
+        ) => Scene.ForOnePoint(document, space, tolerance, within, candidates, gap, pixel, includeText).Find(point);
+
+        /// <summary>
+        /// The search of <see cref="Find(CadDocument, CadSpace, GeoPoint2, Tolerance, DisplayBox?, IReadOnlyCollection{string}, double, double, bool)"/>
+        /// for a point, in the objects a <see cref="Scene"/> gathered.
+        /// </summary>
+        private static IReadOnlyList<CadBoundaryLoop> Find(Scene scene, GeoPoint2 point)
         {
-            if (document == null)
-            {
-                throw new ArgumentNullException(nameof(document));
-            }
+            CadDocument document = scene.Document;
+            Tolerance tolerance = scene.Tolerance;
+            DisplayBox? within = scene.Within;
+            double gap = scene.Gap;
+            double pixel = scene.Pixel;
+            double tol = scene.Tol;
+            HashSet<string> hidden = scene.Hidden;
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache = scene.BlockBoxCache;
+            List<DxfBlockReference> deferredInserts = scene.DeferredInserts;
+            List<Raw> plainRaws = scene.PlainRaws;
+            List<CurveSource> curves = scene.Curves;
 
-            if (space == null)
-            {
-                throw new ArgumentNullException(nameof(space));
-            }
-
-            double tol = Math.Max(tolerance.EqualPoint, 1E-9);
-            var textEntities = includeText ? new List<(DxfEntity Entity, string Source)>() : null;
-            var hidden = new HashSet<string>(
-                document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
-                StringComparer.OrdinalIgnoreCase
-            );
-            var blockBoxCache = new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
-            var deferredInserts = new List<DxfBlockReference>();
-            var plainRaws = new List<Raw>();
-            var curves = new List<CurveSource>();
-            Gather(
-                document,
-                space,
-                within,
-                tolerance,
-                tol,
-                candidates,
-                hidden,
-                blockBoxCache,
-                plainRaws,
-                curves,
-                textEntities,
-                deferredInserts
-            );
+            // The text found in blocks joins the text of the space in a copy of its own, so that a scene asked again and again
+            // starts from the text of the space each time.
+            var textEntities =
+                scene.TextEntities == null ? null : new List<(DxfEntity Entity, string Source)>(scene.TextEntities);
 
             // Pass 1: trace plain (non-INSERT, non-analytic-curve) geometry first when plain geometry can enclose point.
             // If that already encloses point in a closed face outer, any INSERT or ellipse/spline whose conservative
@@ -187,9 +175,17 @@ namespace OpenCAD2D
 
             if (runPass1)
             {
-                var graph = new Graph(tol);
-                pass1AlongX = graph.Build(plainRaws, gap, pixel);
-                cycles = graph.Trace();
+                if (scene.Reused)
+                {
+                    cycles = scene.PlainCycles();
+                }
+                else
+                {
+                    var graph = new Graph(tol);
+                    pass1AlongX = graph.Build(plainRaws, gap, pixel);
+                    cycles = graph.Trace();
+                }
+
                 outer = SmallestOuter(cycles, point, tol);
             }
 
@@ -396,6 +392,13 @@ namespace OpenCAD2D
                             outer = localOuter;
                         }
                     }
+                }
+                else if (scene.Reused)
+                {
+                    // The graph of every object, made once for the point after this one that is on no area as for this.
+                    cycles = scene.FullCycles(out List<(DxfEntity Entity, string Source)> inBlocks);
+                    textEntities?.AddRange(inBlocks);
+                    outer = SmallestOuter(cycles, point, tol);
                 }
                 else
                 {
@@ -2811,7 +2814,7 @@ namespace OpenCAD2D
                 || coarse.MinY > box.MaxY + tol
             );
 
-        private readonly struct BlockBoxEntry
+        internal readonly struct BlockBoxEntry
         {
             public readonly sbyte State; // 0 = empty, 1 = bounded, 2 = unbounded
             public readonly DisplayBox Box;
@@ -3786,7 +3789,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The exact analytic curve (ellipse/elliptic arc or NURBS spline) carried by chord segments during planar tracing.</summary>
-        private sealed class CurveSource
+        internal sealed class CurveSource
         {
             private CurveSource(
                 string handle,
@@ -4002,7 +4005,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>An edge of an object: a line, or an arc of a bulge of half a turn at most; and where it is cut.</summary>
-        private sealed class Raw
+        internal sealed class Raw
         {
             public Raw(
                 GeoPoint2 start,
@@ -4123,7 +4126,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>A face traced: its pieces in order, its signed area, the group of connected objects it belongs to.</summary>
-        private sealed class Cycle
+        internal sealed class Cycle
         {
             public List<GeoPoint2> Vertices { get; } = new List<GeoPoint2>();
 
@@ -5782,7 +5785,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>A piece between two corners: a line or an arc of a bulge, the object it is of.</summary>
-        private sealed class Piece
+        internal sealed class Piece
         {
             public Piece(
                 int a,
