@@ -55770,10 +55770,16 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.ToText">
             <summary>
-            Gets the text of the drawing as it would be saved, read as <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads it from its bytes: UTF-8 from
-            R2007 on, the code page of its header before, the mark of UTF-8 at its start left out.
+            Gets the text of the drawing as it stands in the memory, read as <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads it from its bytes: UTF-8
+            from R2007 on, the code page of its header before, the mark of UTF-8 at its start left out.
             </summary>
             <returns>The text, its line ends as the file has them.</returns>
+            <remarks>
+            This is the drawing itself, not the file <see cref="M:GeometryHelper.Dxf.DxfDatabase.Save(System.String)"/> writes of it: a save adds what AutoCAD 2021 wants
+            in a file and the drawing in the memory does not hold (the TABLECONTENT of a table made in code, a multiline attribute
+            split into its ACAD_MLATT form before R2018) and leaves out the pointers to the objects of a DWG that were not read.
+            The text read again with <see cref="M:GeometryHelper.Dxf.DxfDatabase.Parse(System.String)"/> is the drawing as it is, which is what a copy of it wants.
+            </remarks>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.Version">
             <summary>
@@ -57464,6 +57470,12 @@
             Finds the records of the tables, the tables and the records that follow an entity by their handles, in one walk: the
             tables in the order layer, linetype, text style, dimension style and block, each before its records, then the
             followers; the first of a handle kept.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.HandleKey(System.String)">
+            <summary>
+            A handle as it is found by: trimmed and with its leading zeros left off, as a handle is a hexadecimal number and
+            <c>001F</c> is <c>1F</c>; letters of either case are the same where it is compared as OrdinalIgnoreCase.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.EntityByHandle(System.String)">
@@ -60543,6 +60555,9 @@
         <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.IntersectionObjectHandle">
             <summary>Gets the handle of the second entity of an intersection (group 332); null where there is none.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.PathHandles">
+            <summary>The handles of the objects a snap through nested blocks goes through, each a group 331 before that of <see cref="P:GeometryHelper.Dxf.DxfOsnapPointRef.ObjectHandle"/> (and after the viewport's); empty for an object in the space itself.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfOsnapPointRef.ViewportHandle">
             <summary>
             Gets the handle of the viewport the point was snapped through, for a dimension on a layout tied to objects of model
@@ -61513,7 +61528,15 @@
         <member name="M:GeometryHelper.Dxf.DxfField.ToDraft">
             <summary>
             The field as a draft to be evaluated and written again: its evaluator, code, format, children and the handles of the
-            objects it reads, and when it is evaluated; none of the values it kept. A child that names no FIELD is left out.
+            objects it reads, and when it is evaluated; none of the values it kept. A child that names no FIELD is left out,
+            and so is one that is the field itself or a field it stands in (a ring of fields is cut where it closes).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfField.ToDraft(System.Collections.Generic.HashSet{System.String})">
+            <summary>
+            The draft of the field, its children read through <paramref name="inside"/>, the handles of the fields it stands in: a
+            child that is one of them, a field that names itself or one that stands inside it, is left out, so that a ring of
+            fields ends.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfField.ShownText">
@@ -73529,7 +73552,11 @@
             <summary>The entities that joined a space since this was last called, in their order; none the first time, from which they are kept.</summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.RemovedCount">
-            <summary>How many records have been taken out of the file since it was read.</summary>
+            <summary>
+            How many records have been taken out of the file since it was read, and how many entities have been moved to another
+            space (the item of a moved entity is a new one, though its handle is kept), so that what is kept of items read before
+            is known to be out of date.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.WasRemoved(System.String)">
             <summary>Whether a record of a handle has been taken out of the file since it was opened, an entity erased among them.</summary>
@@ -73649,6 +73676,13 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LiveHandles(System.Boolean)">
             <summary>The non-zero handles of every live record across TABLES, BLOCKS, ENTITIES and OBJECTS, optionally including handles of unread DWG object types left out by <see cref="T:GeometryHelper.Dwg.DwgReader"/>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SectionOf(System.String,System.Int32)">
+            <summary>
+            The place in the sections of the file as it was read of the section of a name that is the <paramref name="ordinal"/>th
+            of that name (0 for the first); -1 where the file as read has none, as one made since (a TABLES for the active
+            viewport of a drawing that had none) is not among them.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.ApplyAuditRepairs(System.Collections.Generic.List{GeometryHelper.Dxf.DxfRecovery.RecordEdit},System.UInt64,System.UInt64)">
             <summary>
@@ -76505,6 +76539,13 @@
         </member>
         <member name="T:GeometryHelper.Dxf.DxfRecovery.RecordEdit">
             <summary>An in-place handle and/or owner edit computed for one record of a section during <see cref="M:GeometryHelper.Dxf.DxfRecovery.RunAudit(System.Byte[],System.Int32,System.Boolean,System.Collections.Generic.List{GeometryHelper.Dxf.DxfRepair},System.Collections.Generic.HashSet{System.UInt64})"/>.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.SectionName">
+            <summary>
+            The name of the section the record is in and which of the sections of that name it is (<see cref="P:GeometryHelper.Dxf.DxfRecovery.RecordEdit.SectionOrdinal"/>,
+            0 for the first): the section is found by them, not by its place, which a section made in the file since it was
+            read would shift.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfRecovery.Handles">
             <summary>The handles of the records as the file stands after the repairs, to tell whether a pointer names a record.</summary>
