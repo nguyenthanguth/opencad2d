@@ -2165,9 +2165,17 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets whether a command asks the window for a file by its file dialog, as AutoCAD's FILEDIA 1, the default; FILEDIA 0
         /// typed makes PNGOUT, JPGOUT, BMPOUT and the window's SAVEAS ask "Enter file name:" or "Save drawing as" on the
-        /// command line instead, as AutoCAD does in a script.
+        /// command line instead, as AutoCAD does in a script. It is false whatever FILEDIA says while a command is run by a
+        /// routine of AutoLISP (<c>command</c>, <c>command-s</c>, <c>vl-cmdf</c>), by a script, or by a program (a Remote
+        /// client, a Python tool, MCP, a file dropped), as AutoCAD 2021 asks on the command line then: <c>(command "_.SAVEAS"
+        /// "2018" "D:/out.dwg")</c> saves the file and opens no dialog with FILEDIA 1. Every command that has a file dialog
+        /// asks this.
         /// </summary>
-        public bool FileDialogs => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
+        public bool FileDialogs =>
+            FileDialogsOn && !RunsForLisp && !_lispFeeding && !_scriptFeeding && !_programFeeding;
+
+        /// <summary>Gets FILEDIA as it was set, 1 unless it was set to 0, which <see cref="FileDialogs"/> goes by except while a routine, a script or a program runs a command.</summary>
+        internal bool FileDialogsOn => !(Remembered.TryGetValue("filedia", out double value) && value == 0.0);
 
         /// <summary>
         /// Gets the way the last segment drawn ran at its end, a line or an arc of LINE, ARC or a continued arc, as a unit

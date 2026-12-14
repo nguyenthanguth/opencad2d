@@ -1250,10 +1250,16 @@ namespace OpenCAD2D
                     typed = c.Database.BlockTable[block].Name;
                 }
             }
+            else if (!c.Database.BlockTable.Has(typed) && FindDrawingFile(c, DrawingFileWithDefault(typed)) != null)
+            {
+                // A name that is no block of the drawing is the file of that name along the search path, as AutoCAD 2021 takes it.
+                file = typed;
+            }
 
             if (file != null)
             {
                 file = DrawingFileWithDefault(file);
+                file = FindDrawingFile(c, file) ?? file;
             }
 
             string name = typed;
@@ -1657,6 +1663,22 @@ namespace OpenCAD2D
             }
 
             return duplicates;
+        }
+
+        /// <summary>
+        /// The full path of a drawing file a command names, found as AutoCAD 2021 searches for one: the path as given (a full
+        /// path, or one from the current folder), then from the folder of the drawing, then the file's name in that folder and in
+        /// each of the support folders; null where it is in none. <c>-INSERT detail1</c> of a drawing in <c>D:\Plans</c> finds
+        /// <c>D:\Plans\detail1.dwg</c>.
+        /// </summary>
+        private static string FindDrawingFile(CadCommandContext c, string file)
+        {
+            if (TryFullPath(file, out string given) && File.Exists(given))
+            {
+                return given;
+            }
+
+            return c.Document.Xrefs.Locate(file, c.Document.DrawingFolder);
         }
 
         /// <summary>Reads another drawing's file, null, said why, where it cannot be read.</summary>
