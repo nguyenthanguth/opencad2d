@@ -313,6 +313,7 @@ namespace OpenCAD2D
             registry.AddVariable(KeptWhole("HIGHLIGHT", 0, 1, "highlight", 1));
             registry.AddVariable(KeptWhole("PICKAUTO", -7, 7, "pickauto", 5).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("PICKDRAG", 0, 2, "pickdrag", 2).KeptIn(CadVariableStorage.App));
+            registry.AddVariable(KeptWhole("PREVIEWFILTER", 0, 63, "previewfilter", 3).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("OSNAPZ", 0, 1, "osnapz", 0));
             registry.AddVariable(KeptWhole("XREFTYPE", 0, 1, XrefTypeKey, 0).KeptIn(CadVariableStorage.App));
             registry.AddVariable(KeptWhole("XLOADCTL", 0, 2, "xloadctl", 2).KeptIn(CadVariableStorage.App));

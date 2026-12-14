@@ -253,7 +253,7 @@ are all variables, so a SETVAR takes effect at once, as the ones of the tab do.
 | Ribbon options | Contextual Tab States…, grey |
 | Grip size | 1 to 20 on the slider (GRIPSIZE takes up to 255 in its box) |
 | Grips | **Grip Colors…**, **Show grips** (GRIPS), **Show grips within blocks** (GRIPBLOCK), **Show grip tips** (GRIPTIPS), **Show dynamic grip menu** and **Allow Ctrl+cycling behavior** (bits 2 and 1 of GRIPMULTIFUNCTIONAL), **Object selection limit for display of grips** (GRIPOBJLIMIT, 100 by default); Show single grip on groups and Show bounding box on groups are grey |
-| Preview | **When a command is active** and **When no command is active** (SELECTIONPREVIEW 2 and 1); Visual Effect Settings…, Command preview and Property preview are grey |
+| Preview | **When a command is active** and **When no command is active** (SELECTIONPREVIEW 2 and 1); Visual Effect Settings… (whose Exclude boxes are PREVIEWFILTER, set on the command line for now), Command preview and Property preview are grey |
 
 **Window selection method** is PICKDRAG: **Click and click** (0), **Press and drag** (1) and **Both - Automatic detection** (2, the
 default). It is one store with the old Select by dragging, which is PICKDRAG 1: a settings file from before the merge that has

@@ -653,8 +653,10 @@ namespace OpenCAD2D.Wpf
         /// <param name="handles">The entities.</param>
         /// <param name="hover">True to draw them as hovered, false as selected.</param>
         /// <param name="pixels">
-        /// The pixels the canvas draws on, the whole of them shown unmoved and unclipped; given, several thousand items are drawn
-        /// by several threads at once, pixel for pixel as one draws them. Null to draw them all on the calling thread.
+        /// The pixels the canvas draws on, the whole of them shown unmoved and unclipped, with no layer saved on the canvas (a dot
+        /// written into the pixels would bypass the layer's alpha); given, several thousand items are drawn by several threads at
+        /// once, pixel for pixel as one draws them, and the dots among the items (a dot is drawn whole, with no clip) are written
+        /// straight into the pixels. Null to draw them all on the calling thread, the dots through the canvas.
         /// </param>
         internal void RenderHighlight(
             SKCanvas canvas,
@@ -746,22 +748,30 @@ namespace OpenCAD2D.Wpf
         private static void DirectHighlightDots(SKCanvas canvas, SKPixmap pixels, Dots dots)
         {
             if (
-                pixels == null
-                || pixels.ColorType != SKColorType.Bgra8888
-                || pixels.GetPixels() == IntPtr.Zero
-                || !canvas.IsClipRect
-                || !canvas.TotalMatrix.IsIdentity
+                pixels != null
+                && pixels.ColorType == SKColorType.Bgra8888
+                && pixels.GetPixels() != IntPtr.Zero
+                && CoversPixmap(canvas, pixels)
             )
             {
-                return;
+                dots.Direct(pixels.GetPixels(), pixels.RowBytes, new SKRectI(0, 0, pixels.Width, pixels.Height));
             }
+        }
 
+        /// <summary>
+        /// Whether the canvas draws on the whole of <paramref name="pixels"/>, unmoved and unclipped to anything but a rectangle
+        /// that is the whole of them: what a highlight needs to be drawn by several threads, or to have its dots written into the
+        /// pixels.
+        /// </summary>
+        private static bool CoversPixmap(SKCanvas canvas, SKPixmap pixels)
+        {
             SKRectI device = canvas.DeviceClipBounds;
-
-            if (device.Left == 0 && device.Top == 0 && device.Right == pixels.Width && device.Bottom == pixels.Height)
-            {
-                dots.Direct(pixels.GetPixels(), pixels.RowBytes, device);
-            }
+            return canvas.TotalMatrix.IsIdentity
+                && canvas.IsClipRect
+                && device.Left == 0
+                && device.Top == 0
+                && device.Right == pixels.Width
+                && device.Bottom == pixels.Height;
         }
 
         /// <summary>
@@ -2465,16 +2475,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                SKRectI device = canvas.DeviceClipBounds;
-
-                if (
-                    !canvas.TotalMatrix.IsIdentity
-                    || !canvas.IsClipRect
-                    || device.Left != 0
-                    || device.Top != 0
-                    || device.Right != pixels.Width
-                    || device.Bottom != pixels.Height
-                )
+                if (!CoversPixmap(canvas, pixels))
                 {
                     return false;
                 }
@@ -2643,6 +2644,13 @@ namespace OpenCAD2D.Wpf
                                 using (var dots = new Dots(new ClipRun(surface.Canvas, m, options.IdOf == null)))
                                 using (var dashes = new DashCache(stroke))
                                 {
+                                    // The tile draws only items whose pixels lie in its own, or all threads wait at it: a dot
+                                    // written here touches no pixel another thread draws.
+                                    if (pixels.ColorType == SKColorType.Bgra8888)
+                                    {
+                                        dots.Direct(address, rowBytes, new SKRectI(0, 0, info.Width, info.Height));
+                                    }
+
                                     foreach (int i in queue)
                                     {
                                         // What this thread has put off is drawn before another may draw an item they share.

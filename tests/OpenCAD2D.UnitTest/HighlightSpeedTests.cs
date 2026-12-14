@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -141,20 +142,27 @@ namespace OpenCAD2D.UnitTest
         /// clipped to a triangle, as a sheet of a plan comes in as an XREF: the lines are bounded by the view and are the items a
         /// highlight draws one by one, with the dots between them.
         /// </summary>
-        private static CadDocument ClippedBlockOfLinesAndDots(out List<string> handles)
+        private static CadDocument ClippedBlockOfLinesAndDots(
+            out List<string> handles,
+            int pairs = 1500,
+            int columns = 50
+        )
         {
             var database = new DxfDatabase("AC1027");
             database.XclipFrame = 0;
             var block = new DxfBlockTableRecord { Name = "SHEET" };
             database.BlockTable.Add(block);
 
-            for (int k = 0; k < 1500; k++)
+            for (int k = 0; k < pairs; k++)
             {
-                double x = 10 + (k % 50) * 30;
-                double y = 10 + (k / 50) * 30;
+                double x = 10 + (k % columns) * (1500.0 / columns);
+                double y = 10 + (k / columns) * (850.0 * columns / pairs);
                 block.AppendEntity(new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 12, y + 9, 0)));
                 block.AppendEntity(new DxfCircle(new GeoPoint3(x + 20, y + 3, 0), new GeoVector3(0, 0, 1), 0.1));
             }
+
+            // A dot outside the clip, the last of the block: the highlight leaves it out.
+            block.AppendEntity(new DxfCircle(new GeoPoint3(20.5, 900.5, 0), new GeoVector3(0, 0, 1), 0.1));
 
             var insert = new DxfBlockReference(new GeoPoint3(0, 0, 0), block);
             database.ModelSpace.AppendEntity(insert);
@@ -170,7 +178,7 @@ namespace OpenCAD2D.UnitTest
         /// The block reference of <see cref="ClippedBlockOfLinesAndDots"/> hovered, as the canvas draws the entity under the cursor,
         /// 1 600 by 1 000 pixels: the pixels are those of the highlight with the canvas given no pixels to write the dots into, and
         /// the best of five runs takes under 60 ms. A dot is drawn whole, with no clip, so each dot between two lines took the clip
-        /// off and the next line put it on again, 1 500 times: 150 ms before, 7 ms after, where the
+        /// off and the next line put it on again, 3 000 times: see the times in the output of the test, where the
         /// whole sheet of a plan under the cursor took 300 to 1 200 ms to highlight and the mouse stuttered.
         /// </summary>
         [Fact]
@@ -214,11 +222,73 @@ namespace OpenCAD2D.UnitTest
                     attempts: 5
                 );
                 withPixels = bitmap.Bytes;
+
+                // The dot outside the clip (pixel 20, 99) keeps the colour the scene gave it: a dot is left out where its middle is
+                // outside the clip, written into the pixels or not.
+                int outside = 4 * (99 * 1600 + 20);
+                Assert.Equal(scene.Skip(outside).Take(4), withPixels.Skip(outside).Take(4));
             }
 
             _output.WriteLine("highlight of the block: best " + best.TotalMilliseconds.ToString("0.0") + " ms");
             Assert.Equal(withoutPixels, withPixels);
         }
+
+        /// <summary>
+        /// The same block with 12 000 lines and dots in turn, so many that the highlight is drawn by several threads, each tile with
+        /// its own clip of the block: the pixels are those of one thread drawing with the dots through the canvas. Each thread
+        /// took its clip off and put it on again at each dot, as one thread did: 200 ms before, 12 ms after, the best of five runs
+        /// on 24 processors; the limit is 60 ms.
+        /// </summary>
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ABlockOfThousandsOfLinesAndDotsUnderAClip_HighlightedByThreads_IsPixelForPixelThatOfOneThread()
+        {
+            CadDocument document = ClippedBlockOfLinesAndDots(out List<string> handles, 6000, 100);
+            var view = new CadView(1600, 1000);
+            view.ZoomTo(new DisplayBox(0, 0, 1600, 1000), 0.0);
+            var options = new CanvasOptions();
+            byte[] alone;
+            byte[] together;
+            TimeSpan best;
+
+            using (var bitmap = new SKBitmap(1600, 1000))
+            using (var canvas = new SKCanvas(bitmap))
+            using (SKPixmap pixels = bitmap.PeekPixels())
+            using (var renderer = new SkiaCanvasRenderer())
+            {
+                renderer.RenderScene(canvas, document, document.ModelSpace, view, options);
+                byte[] scene = bitmap.Bytes;
+                renderer.RenderHighlight(canvas, document, document.ModelSpace, view, options, handles, true);
+                alone = bitmap.Bytes;
+                Assert.NotEqual(scene, alone);
+                best = SpeedGuard.AssertWithin(
+                    TileLimitSeconds,
+                    () =>
+                    {
+                        Marshal.Copy(scene, 0, bitmap.GetPixels(), scene.Length);
+                        renderer.RenderHighlight(
+                            canvas,
+                            document,
+                            document.ModelSpace,
+                            view,
+                            options,
+                            handles,
+                            true,
+                            pixels
+                        );
+                    },
+                    attempts: 5
+                );
+                together = bitmap.Bytes;
+            }
+
+            _output.WriteLine(
+                "highlight of the block by threads: best " + best.TotalMilliseconds.ToString("0.0") + " ms"
+            );
+            Assert.Equal(alone, together);
+        }
+
+        private const double TileLimitSeconds = 0.06;
 
         private const int Runs = 3;
 
