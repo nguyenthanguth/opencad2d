@@ -230,22 +230,22 @@ namespace OpenCAD2D
             + "120, 3.175,0, 3.175,5.499261, 3.175,-3.175\n"
             +
             // ISO 128-20 for a pen of 1.0 mm, lines 5 apart: a dash 12, a long dash 24, a short dash 6, a gap 3, a space 18, a dot
-            // nought. A line takes six dashes at most, so a type of more (06, 13, 14, 15) is two lines on the same line: its
-            // dashes, then its dots from where they start.
+            // 0.5 long. A line takes six dashes at most, so a type of more (06, 13, 14, 15) is two lines on the same line: its
+            // dashes, then its dots from where they start (06 repeats every 37.5, 13 every 37, 14 every 25.5, 15 every 40.5).
             "*ACAD_ISO02W100,ISO 02 dashed, pen 1.0 mm\n0, 0,0, 0,5, 12,-3\n"
             + "*ACAD_ISO03W100,ISO 03 dashed spaced, pen 1.0 mm\n0, 0,0, 0,5, 12,-18\n"
-            + "*ACAD_ISO04W100,ISO 04 long dash dot, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0,-3\n"
-            + "*ACAD_ISO05W100,ISO 05 long dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0,-3,0,-3\n"
-            + "*ACAD_ISO06W100,ISO 06 long dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-12\n0, 27,0, 0,5, 0,-3,0,-3,0,-30\n"
-            + "*ACAD_ISO07W100,ISO 07 dotted, pen 1.0 mm\n0, 0,0, 0,5, 0,-3\n"
+            + "*ACAD_ISO04W100,ISO 04 long dash dot, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0.5,-3\n"
+            + "*ACAD_ISO05W100,ISO 05 long dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,0.5,-3,0.5,-3\n"
+            + "*ACAD_ISO06W100,ISO 06 long dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 24,-13.5\n0, 27,0, 0,5, 0.5,-3,0.5,-3,0.5,-30\n"
+            + "*ACAD_ISO07W100,ISO 07 dotted, pen 1.0 mm\n0, 0,0, 0,5, 0.5,-3\n"
             + "*ACAD_ISO08W100,ISO 08 long dash short dash, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,6,-3\n"
             + "*ACAD_ISO09W100,ISO 09 long dash two short dashes, pen 1.0 mm\n0, 0,0, 0,5, 24,-3,6,-3,6,-3\n"
-            + "*ACAD_ISO10W100,ISO 10 dash dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0,-3\n"
-            + "*ACAD_ISO11W100,ISO 11 two dashes dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-3,0,-3\n"
-            + "*ACAD_ISO12W100,ISO 12 dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0,-3,0,-3\n"
-            + "*ACAD_ISO13W100,ISO 13 two dashes two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-9\n0, 30,0, 0,5, 0,-3,0,-33\n"
-            + "*ACAD_ISO14W100,ISO 14 dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-12\n0, 15,0, 0,5, 0,-3,0,-3,0,-18\n"
-            + "*ACAD_ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-12\n0, 30,0, 0,5, 0,-3,0,-3,0,-33\n"
+            + "*ACAD_ISO10W100,ISO 10 dash dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0.5,-3\n"
+            + "*ACAD_ISO11W100,ISO 11 two dashes dot, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-3,0.5,-3\n"
+            + "*ACAD_ISO12W100,ISO 12 dash two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,0.5,-3,0.5,-3\n"
+            + "*ACAD_ISO13W100,ISO 13 two dashes two dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-10\n0, 30,0, 0,5, 0.5,-3,0.5,-33\n"
+            + "*ACAD_ISO14W100,ISO 14 dash three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-13.5\n0, 15,0, 0,5, 0.5,-3,0.5,-3,0.5,-18\n"
+            + "*ACAD_ISO15W100,ISO 15 two dashes three dots, pen 1.0 mm\n0, 0,0, 0,5, 12,-3,12,-13.5\n0, 30,0, 0,5, 0.5,-3,0.5,-3,0.5,-33\n"
             +
             // The architectural ones, at their real size in millimetres. These are our own drawings under AutoCAD's names: they
             // look like what the name says and do not match AutoCAD's patterns line for line. AR-BRSTD: bricks 200 by 100 in

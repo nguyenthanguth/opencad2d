@@ -315,7 +315,13 @@ namespace OpenCAD2D
                 return settings;
             }
 
-            settings.PatternName = hatch.PatternName;
+            // A pattern of the presenter's own set is held under its name now, so a hatch written with a bare ISO name of before is
+            // found by the Hatch Editor; one a file or the drawing defines keeps its own.
+            settings.PatternName = (
+                hatch.PatternType == DxfHatchPatternType.PreDefined
+                    ? CadPatternFile.FindBuiltIn(hatch.PatternName)?.Name
+                    : null
+            ) ?? hatch.PatternName;
             settings.Scale = hatch.PatternScale;
             return settings;
         }

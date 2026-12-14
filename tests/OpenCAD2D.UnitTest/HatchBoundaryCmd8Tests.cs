@@ -332,5 +332,121 @@ namespace OpenCAD2D.UnitTest
         }
 
         #endregion
+
+        #region round 2
+
+        /// <summary>A square 100 by 100 hatched with its retained REGION (HPBOUND 0); the hatch and the region.</summary>
+        private static CadDocument HatchedWithRegion(out DxfHatch hatch, out DxfUnknownEntity region)
+        {
+            CadDocument document = Squares(0, 0, 100);
+            Start(document, "HPBOUND", "0", "-HATCH", "A", "R", "Y", Enter, P(50, 50), Enter);
+            hatch = OnlyHatch(document);
+            region = Assert.Single(Regions(document));
+            return document;
+        }
+
+        private static (double MinX, double MinY, double MaxX, double MaxY) BoxOfLoop(DxfHatch hatch)
+        {
+            CadGrips.HatchBoundary shape = CadGrips.BoundaryOf(hatch.GetLoopAt(0), 0);
+            return (
+                shape.Points.Min(p => p.X),
+                shape.Points.Min(p => p.Y),
+                shape.Points.Max(p => p.X),
+                shape.Points.Max(p => p.Y)
+            );
+        }
+
+        [Fact]
+        public void ARegionBoundaryMoved_KeepsTheHatchAssociative_AndTheHatchFollowsIt()
+        {
+            CadDocument document = HatchedWithRegion(out DxfHatch hatch, out DxfUnknownEntity region);
+            CadCommandSession session = Start(document);
+
+            Run(session, "MOVE", new[] { region.Handle }, Enter, P(0, 0), P(100, 0));
+
+            Assert.True(hatch.Associative);
+            Assert.Same(region, Assert.Single(hatch.GetAssociatedObjectsAt(0)));
+            var box = BoxOfLoop(hatch);
+            Assert.Equal(100.0, box.MinX, 4);
+            Assert.Equal(200.0, box.MaxX, 4);
+            Assert.Equal(0.0, box.MinY, 4);
+            Assert.Equal(100.0, box.MaxY, 4);
+        }
+
+        [Fact]
+        public void ARegionBoundaryScaledAndRotated_KeepsTheHatchAssociative()
+        {
+            CadDocument document = HatchedWithRegion(out DxfHatch hatch, out DxfUnknownEntity region);
+            CadCommandSession session = Start(document);
+
+            Run(session, "SCALE", new[] { region.Handle }, Enter, P(0, 0), "2");
+
+            Assert.True(hatch.Associative);
+            var box = BoxOfLoop(hatch);
+            Assert.Equal(200.0, box.MaxX, 4);
+            Assert.Equal(200.0, box.MaxY, 4);
+
+            Run(session, "ROTATE", new[] { region.Handle }, Enter, P(0, 0), "90");
+
+            Assert.True(hatch.Associative);
+            box = BoxOfLoop(hatch);
+            Assert.Equal(-200.0, box.MinX, 4);
+            Assert.Equal(0.0, box.MaxX, 4);
+            Assert.Equal(200.0, box.MaxY, 4);
+        }
+
+        [Fact]
+        public void ARegionBoundaryErased_StillTakesTheHatchOffItsObjects()
+        {
+            CadDocument document = HatchedWithRegion(out DxfHatch hatch, out DxfUnknownEntity region);
+            CadCommandSession session = Start(document);
+
+            Run(session, "ERASE", new[] { region.Handle }, Enter);
+
+            Assert.False(hatch.Associative);
+        }
+
+        [Fact]
+        public void TheIsoPatterns_AreLaidAsIso128LaysThem_TheDotsHalfALong()
+        {
+            double[] Dashes(string name, int line) => CadPatternFile.FindBuiltIn(name).Lines[line].Dashes.ToArray();
+
+            Assert.Equal(new[] { 24.0, -3.0, 0.5, -3.0 }, Dashes("ACAD_ISO04W100", 0));
+            Assert.Equal(new[] { 12.0, -3.0, 0.5, -3.0, 0.5, -3.0 }, Dashes("ACAD_ISO12W100", 0));
+            Assert.Equal(new[] { 0.5, -3.0 }, Dashes("ACAD_ISO07W100", 0));
+
+            // 06 repeats every 37.5: the long dash and its gap, then the three dots from 27 along.
+            CadHatchPattern iso06 = CadPatternFile.FindBuiltIn("ACAD_ISO06W100");
+            Assert.Equal(new[] { 24.0, -13.5 }, Dashes("ACAD_ISO06W100", 0));
+            Assert.Equal(new[] { 0.5, -3.0, 0.5, -3.0, 0.5, -30.0 }, Dashes("ACAD_ISO06W100", 1));
+            Assert.Equal(27.0, iso06.Lines[1].BaseX, 9);
+            Assert.All(iso06.Lines, l => Assert.Equal(37.5, l.Dashes.Sum(d => Math.Abs(d)), 9));
+
+            // 13, 14 and 15 are two lines of one period each: 37, 25.5 and 40.5.
+            Assert.All(CadPatternFile.FindBuiltIn("ACAD_ISO13W100").Lines, l =>
+                Assert.Equal(37.0, l.Dashes.Sum(d => Math.Abs(d)), 9)
+            );
+            Assert.All(CadPatternFile.FindBuiltIn("ACAD_ISO14W100").Lines, l =>
+                Assert.Equal(25.5, l.Dashes.Sum(d => Math.Abs(d)), 9)
+            );
+            Assert.All(CadPatternFile.FindBuiltIn("ACAD_ISO15W100").Lines, l =>
+                Assert.Equal(40.5, l.Dashes.Sum(d => Math.Abs(d)), 9)
+            );
+        }
+
+        [Fact]
+        public void TheHatchSettingsOfAHatchWithABareOldIsoName_HoldAutoCadsName()
+        {
+            var hatch = new DxfHatch();
+            hatch.SetHatchPattern(DxfHatchPatternType.PreDefined, "ISO02W100");
+
+            Assert.Equal("ACAD_ISO02W100", CadHatchSettings.Of(hatch).PatternName);
+
+            var custom = new DxfHatch();
+            custom.SetHatchPattern(DxfHatchPatternType.CustomDefined, "ISO02W100");
+            Assert.Equal("ISO02W100", CadHatchSettings.Of(custom).PatternName);
+        }
+
+        #endregion
     }
 }
