@@ -123,6 +123,12 @@ namespace OpenCAD2D.Wpf
             }
 
             KnownFile shown = _current;
+
+            if (file == _current)
+            {
+                KeepOpenTextEditor();
+            }
+
             EndCommands(file.Session);
             CadSaveChoice choice = CadSaveChoice.DontSave;
 
@@ -133,6 +139,12 @@ namespace OpenCAD2D.Wpf
                 if (choice == CadSaveChoice.Cancel)
                 {
                     return false;
+                }
+
+                // Closed meanwhile by the question's own message loop (work another program sent): nothing is left to save or let go.
+                if (file.Document == null)
+                {
+                    return true;
                 }
             }
 
@@ -257,6 +269,8 @@ namespace OpenCAD2D.Wpf
                 return false;
             }
 
+            // The words typed in the MTEXT editor are a change the question has to count.
+            KeepOpenTextEditor();
             IReadOnlyList<CadDocument> unsaved = UnsavedDocuments;
             CadSaveChoice choice = CadSaveChoice.DontSave;
 
@@ -315,6 +329,11 @@ namespace OpenCAD2D.Wpf
 
             KnownFile shown = _current;
 
+            if (open.Contains(_current))
+            {
+                KeepOpenTextEditor();
+            }
+
             foreach (KnownFile file in open)
             {
                 EndCommands(file.Session);
@@ -331,6 +350,10 @@ namespace OpenCAD2D.Wpf
             {
                 return false;
             }
+
+            // Drawings closed meanwhile by the question's own message loop have nothing left to save or let go.
+            open.RemoveAll(f => f.Document == null);
+            unsaved.RemoveAll(f => f.Document == null);
 
             KnownFile published = open.FirstOrDefault(f => IsDocumentBeingPublished(f.Document));
 

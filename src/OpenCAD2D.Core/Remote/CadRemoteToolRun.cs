@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using GeometryHelper.Geometry;
 
@@ -95,9 +96,18 @@ namespace OpenCAD2D
             Intended = outcome;
         }
 
-        /// <summary>Records the end of the run and tells whoever listens.</summary>
+        /// <summary>The drawings the tool has begun a dry run in and not ended, one entry for each begin; ended with the run, so that a tool that dies leaves no drawing refusing every save.</summary>
+        internal List<CadDocument> DryRuns { get; } = new List<CadDocument>();
+
+        /// <summary>Records the end of the run, ends the dry runs the tool left open, and tells whoever listens.</summary>
         internal void Close(CadRemoteToolRunOutcome outcome)
         {
+            foreach (CadDocument document in DryRuns)
+            {
+                document.EndDryRun();
+            }
+
+            DryRuns.Clear();
             Outcome = outcome;
             Ended?.Invoke(this, EventArgs.Empty);
         }

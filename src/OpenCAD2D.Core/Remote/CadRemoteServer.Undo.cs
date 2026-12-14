@@ -121,10 +121,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Begins or ends a dry-run scope on <paramref name="document"/>, tracking the open scope on <paramref name="connection"/>
-        /// so a client disconnect cannot leave the drawing stuck in dry-run mode.
+        /// Begins or ends a dry-run scope on <paramref name="document"/>, tracking the open scope on <paramref name="run"/> where
+        /// the tool of a run asks (it ends with the run), else on <paramref name="connection"/>, so that neither a tool that dies
+        /// nor a client that disconnects can leave the drawing stuck in dry-run mode.
         /// </summary>
-        private JsonObject DryRunOf(Connection connection, CadDocument document, JsonObject request)
+        private JsonObject DryRunOf(
+            Connection connection,
+            CadRemoteToolRun run,
+            CadDocument document,
+            JsonObject request
+        )
         {
             string action = request.GetString("action");
 
@@ -132,7 +138,11 @@ namespace OpenCAD2D
             {
                 document.BeginDryRun();
 
-                if (connection != null)
+                if (run != null)
+                {
+                    run.DryRuns.Add(document);
+                }
+                else if (connection != null)
                 {
                     if (connection.DryRuns == null)
                     {
@@ -146,7 +156,11 @@ namespace OpenCAD2D
             {
                 document.EndDryRun();
 
-                if (connection?.DryRuns != null)
+                if (run != null)
+                {
+                    run.DryRuns.Remove(document);
+                }
+                else if (connection?.DryRuns != null)
                 {
                     for (int i = connection.DryRuns.Count - 1; i >= 0; i--)
                     {

@@ -561,6 +561,8 @@ namespace OpenCAD2D
                         case RemoteOps.Save:
                         case RemoteOps.SaveAs:
                             return SavedInRun(run, op, request);
+                        case RemoteOps.DryRun:
+                            return DryRunOf(null, run, Find(request), request);
                         default:
                             return Execute(op, request);
                     }
