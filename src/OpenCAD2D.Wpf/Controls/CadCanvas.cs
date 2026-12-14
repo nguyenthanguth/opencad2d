@@ -5370,7 +5370,15 @@ namespace OpenCAD2D.Wpf
                 Func<DxfEntity, bool> filter =
                     session != null && session.IsRunning ? session.Prompt?.EntityFilter : null;
 
-                if (CanPreviewEntity(document, filter, found[0], _previewFilter))
+                if (
+                    CanPreviewEntity(
+                        document,
+                        filter,
+                        found[0],
+                        _previewFilter,
+                        grouped: (_previewFilter & 32) != 0 ? GroupedHandles(document) : null
+                    )
+                )
                 {
                     hovered = found[0];
                 }
@@ -5508,7 +5516,8 @@ namespace OpenCAD2D.Wpf
             Func<DxfEntity, bool> filter,
             string handle,
             int excluded,
-            HashSet<string> lockedLayers = null
+            HashSet<string> lockedLayers = null,
+            HashSet<string> grouped = null
         )
         {
             DxfEntity entity = document.FindEntity(handle);
@@ -5531,7 +5540,7 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (IsLeftOutOfPreview(document, entity, excluded))
+            if (IsLeftOutOfPreview(document, entity, excluded, grouped))
             {
                 return false;
             }
@@ -5543,7 +5552,12 @@ namespace OpenCAD2D.Wpf
         /// Whether PREVIEWFILTER leaves an entity out by what it is: a reference to an external reference (bit 2), a table (4),
         /// multiline text (8), a hatch (16) or a member of a group (32).
         /// </summary>
-        private static bool IsLeftOutOfPreview(CadDocument document, DxfEntity entity, int excluded)
+        private static bool IsLeftOutOfPreview(
+            CadDocument document,
+            DxfEntity entity,
+            int excluded,
+            HashSet<string> grouped
+        )
         {
             if ((excluded & 62) == 0)
             {
@@ -5569,21 +5583,28 @@ namespace OpenCAD2D.Wpf
                 return true;
             }
 
-            if ((excluded & 32) != 0 && entity.Handle != null)
+            return (excluded & 32) != 0
+                && entity.Handle != null
+                && (grouped ?? GroupedHandles(document)).Contains(entity.Handle);
+        }
+
+        /// <summary>The handles of every member of every group of the drawing, made once for a pass of the preview.</summary>
+        private static HashSet<string> GroupedHandles(CadDocument document)
+        {
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfGroup group in document.Groups())
             {
-                foreach (DxfGroup group in document.Groups())
+                foreach (DxfEntity member in group.GetAllEntityIds())
                 {
-                    foreach (DxfEntity member in group.GetAllEntityIds())
+                    if (member.Handle != null)
                     {
-                        if (string.Equals(member.Handle, entity.Handle, StringComparison.OrdinalIgnoreCase))
-                        {
-                            return true;
-                        }
+                        handles.Add(member.Handle);
                     }
                 }
             }
 
-            return false;
+            return handles;
         }
 
         private void ClearPreview()
@@ -5807,8 +5828,9 @@ namespace OpenCAD2D.Wpf
             }
 
             HashSet<string> knownLocked = lockedLayers ?? NoLockedLayers;
+            HashSet<string> grouped = (_previewFilter & 32) != 0 ? GroupedHandles(document) : null;
             Options.Preview = FirstHandles(candidates, PreviewLimit, StringComparer.Ordinal, handle =>
-                CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked)
+                CanPreviewEntity(document, filter, handle, _previewFilter, knownLocked, grouped)
             );
         }
 

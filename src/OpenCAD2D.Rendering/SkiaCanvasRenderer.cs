@@ -670,6 +670,7 @@ namespace OpenCAD2D.Wpf
         )
         {
             DropStaleAlternateCache(document);
+            LastHighlightTiles = 0;
 
             if (handles == null || handles.Count == 0)
             {
@@ -737,6 +738,9 @@ namespace OpenCAD2D.Wpf
                 TrimChainPath();
             }
         }
+
+        /// <summary>Gets the tiles, one thread each, the last <see cref="RenderHighlight"/> was drawn in; 0 where the calling thread drew it alone.</summary>
+        internal int LastHighlightTiles { get; private set; }
 
         /// <summary>
         /// Has the dots of a highlight written straight into the pixels where the canvas draws on the whole of <paramref name="pixels"/>,
@@ -2561,7 +2565,7 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                return Draw(
+                bool drawn = Draw(
                     renderer,
                     pixels,
                     document,
@@ -2574,6 +2578,13 @@ namespace OpenCAD2D.Wpf
                     hover,
                     background
                 );
+
+                if (drawn)
+                {
+                    renderer.LastHighlightTiles = columns * rows;
+                }
+
+                return drawn;
             }
 
             /// <summary>

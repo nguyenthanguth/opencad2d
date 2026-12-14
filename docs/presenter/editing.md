@@ -4832,14 +4832,14 @@ crossing selection box (or a closed lasso) is dragged on the canvas, each render
 query as final selection, excludes the objects PREVIEWFILTER names (those on locked layers, by default) and objects filtered out by the active prompt, caps the
 preview at 2 000 handles (first in ordinal handle order), and draws previewed and hovered items in their colour mixed
 halfway to the selection colour and one device pixel thicker on the canvas only (never in plots or PDF output).
-PREVIEWFILTER, 0 to 63 and 3 by default as AutoCAD 2021 starts it (read in accoreconsole; AutoCAD keeps it in the registry
+PREVIEWFILTER, 0 to 63 and 3 by default as AutoCAD 2021 starts it (read in accoreconsole and in the AutoCAD 2021 window; AutoCAD keeps it in the registry
 and writes none into a drawing, and the window keeps it in the settings file), leaves objects out of both: of the highlight
 under the cursor and of the preview of a window, crossing or lasso box. It is a sum of bits: 1 objects on locked layers, 2
 objects in external references (a reference to one), 4 tables, 8 multiline text, 16 hatches, 32 objects in groups. With 3 a
 line on a locked layer and a reference to an attached drawing show no preview, and a hatch, an MTEXT or a block do; 0
 previews every one, and 35 leaves out the objects in a group too. Setting it clears the preview shown. It is set from the command line
 (`PREVIEWFILTER`, AutoLISP `setvar`); Options' Visual Effect Settings, which has its Exclude boxes, is not built yet. Blocks inserted
-as a block are not external references: a plan whose sheets were bound or inserted as blocks highlights them as before.
+as a block are not external references: a plan whose sheets were bound or inserted as blocks highlights them as before. Bit 2 looks at the reference under the cursor only: an external reference nested inside a plain block is highlighted with its block.
 The window keeps PICKBOX, GRIPSIZE, APERTURE and POLARANG in the settings file as it keeps DYN and the snaps
 (`LWDISPLAY` is kept in the drawing's `$LWDISPLAY` while a drawing is open, and in the settings file only with no
 drawing open or from Global settings), POLARANG 30 written `"polarAngle": 30`, and POLARMODE too: its 2 runs

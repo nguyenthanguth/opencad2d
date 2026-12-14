@@ -250,6 +250,7 @@ namespace OpenCAD2D.UnitTest
             byte[] alone;
             byte[] together;
             TimeSpan best;
+            int tiles = 0;
 
             using (var bitmap = new SKBitmap(1600, 1000))
             using (var canvas = new SKCanvas(bitmap))
@@ -276,6 +277,7 @@ namespace OpenCAD2D.UnitTest
                             true,
                             pixels
                         );
+                        tiles = renderer.LastHighlightTiles;
                     },
                     attempts: 5
                 );
@@ -283,9 +285,20 @@ namespace OpenCAD2D.UnitTest
             }
 
             _output.WriteLine(
-                "highlight of the block by threads: best " + best.TotalMilliseconds.ToString("0.0") + " ms"
+                "highlight of the block by threads: best "
+                    + best.TotalMilliseconds.ToString("0.0")
+                    + " ms in "
+                    + tiles
+                    + " tiles"
             );
             Assert.Equal(alone, together);
+
+            // The run that was within the limit was drawn by threads, not by the calling thread alone (which, with dots written into
+            // the pixels, would be inside the limit too): with one processor there are no threads to ask for.
+            if (Environment.ProcessorCount > 1)
+            {
+                Assert.True(tiles > 1, "the highlight was drawn by the calling thread alone, not by tiles");
+            }
         }
 
         private const double TileLimitSeconds = 0.06;

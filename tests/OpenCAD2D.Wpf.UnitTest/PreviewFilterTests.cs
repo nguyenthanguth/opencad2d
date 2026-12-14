@@ -4,7 +4,9 @@ using System.Windows;
 using System.Windows.Input;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace OpenCAD2D.Wpf.UnitTest
 {
@@ -164,7 +166,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 canvas.PreviewFilter = 2;
                 Assert.Equal(line.Handle, HoverAt(canvas, 50, 0));
                 canvas.PreviewFilter = 3;
-                Assert.Null(canvas.Options.Hover);
+                Assert.Null(HoverAt(canvas, 50, 0));
             });
         }
 
@@ -200,6 +202,36 @@ namespace OpenCAD2D.Wpf.UnitTest
                 canvas.PreviewFilter = 3 | 8;
                 Assert.Equal(hatch.Handle, HoverAt(canvas, 20, 0));
                 Assert.Null(HoverAt(canvas, 65, 16));
+            });
+        }
+
+        [Fact]
+        public void AMemberOfAGroup_IsHighlightedOnlyWithoutBit32_AndATableWithoutBit4()
+        {
+            var database = new DxfDatabase("AC1027");
+            DxfLine grouped = Line(database);
+            var other = new DxfLine(new GeoPoint3(0, 30, 0), new GeoPoint3(100, 30, 0));
+            database.ModelSpace.AppendEntity(other);
+            var group = new DxfGroup("Pair", true);
+            database.GroupDictionary.SetAt("PAIR", group);
+            group.Append(new DxfEntity[] { grouped });
+            var table = new DxfTable(new GeoPoint3(20, -10, 0), 2, 2, 10.0, 20.0);
+            database.ModelSpace.AppendEntity(table);
+            CadDocument document = CadDocument.From(database, "group-table.dxf");
+
+            OnCanvas(document, canvas =>
+            {
+                Assert.Equal(grouped.Handle, HoverAt(canvas, 80, 0));
+                canvas.PreviewFilter = 3 | 32;
+                Assert.Null(HoverAt(canvas, 80, 0));
+                Assert.Equal(other.Handle, HoverAt(canvas, 80, 30));
+                canvas.PreviewFilter = 3;
+                Assert.Equal(grouped.Handle, HoverAt(canvas, 80, 0));
+
+                Assert.Equal(table.Handle, HoverAt(canvas, 30, -10));
+                canvas.PreviewFilter = 3 | 4;
+                Assert.Null(HoverAt(canvas, 30, -10));
+                Assert.Equal(grouped.Handle, HoverAt(canvas, 80, 0));
             });
         }
 
@@ -241,5 +273,109 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.Null(variable.SetFromText(model.Session, "35"));
             Assert.Equal(35, model.Settings.SavedWhole("PREVIEWFILTER", 3));
         }
+    }
+
+    /// <summary>The cost of PREVIEWFILTER's bit 32 (objects in groups) over many groups.</summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public sealed class PreviewFilterSpeedTests
+    {
+        private readonly ITestOutputHelper _output;
+
+        /// <summary>Initializes the timing test with xUnit output.</summary>
+        public PreviewFilterSpeedTests(ITestOutputHelper output) => _output = output;
+
+        /// <summary>
+        /// A crossing box over 10 000 lines, every one a member of one of 1 000 groups of 10, with bit 32 on: the preview of a
+        /// tick is made from one set of the grouped handles, where asking each line whether it is in a group went over the
+        /// members of every group (10 000 lines by 10 000 members: 3.3 s a tick, 0.15 s the limit).
+        /// </summary>
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ACrossingBoxOverTenThousandGroupedLines_WithBit32_IsPreviewedInOneSetOfTheGroupedHandles()
+        {
+            var database = new DxfDatabase("AC1027");
+            var lines = new System.Collections.Generic.List<DxfEntity>();
+
+            for (int i = 0; i < 10000; i++)
+            {
+                double x = (i % 100) * 10.0;
+                double y = (i / 100) * 10.0;
+                var line = new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 8.0, y, 0));
+                database.ModelSpace.AppendEntity(line);
+                lines.Add(line);
+            }
+
+            for (int g = 0; g < 1000; g++)
+            {
+                var group = new DxfGroup("G" + g, true);
+                database.GroupDictionary.SetAt("G" + g, group);
+                group.Append(lines.GetRange(g * 10, 10).ToArray());
+            }
+
+            CadDocument document = CadDocument.From(database, "grouped-10k.dxf");
+            document.GetDisplay(document.ModelSpace);
+            document.GetPickIndex(document.ModelSpace);
+            Exception failure = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    var view = new CadView(Width, Height);
+                    view.ZoomTo(document.GetDisplay(document.ModelSpace).Bounds);
+                    var canvas = new CadCanvas
+                    {
+                        Document = document,
+                        Space = document.ModelSpace,
+                        View = view,
+                        SelectByDragging = true,
+                        PreviewFilter = 35,
+                    };
+
+                    try
+                    {
+                        canvas.Measure(new Size(Width, Height));
+                        canvas.Arrange(new Rect(0, 0, Width, Height));
+                        canvas.RenderNow();
+                        var start = new Point(750, 550);
+                        var near = new Point(60, 60);
+                        CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, start);
+                        CanvasMouseTests.Mouse(canvas, UIElement.MouseDownEvent, start);
+                        CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, near);
+                        canvas.RenderNow();
+
+                        TimeSpan best = SpeedGuard.AssertWithin(
+                            0.15,
+                            () =>
+                            {
+                                CanvasMouseTests.Mouse(canvas, UIElement.MouseMoveEvent, near);
+                                canvas.RenderNow();
+                            },
+                            attempts: 5
+                        );
+
+                        // Every line is grouped, so none is previewed.
+                        Assert.Empty(canvas.Options.Preview);
+                        _output.WriteLine(
+                            "bit 32 box preview tick: best " + best.TotalMilliseconds.ToString("0.0") + " ms"
+                        );
+                    }
+                    finally
+                    {
+                        canvas.Dispose();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            WpfTestSync.JoinOrFail(thread);
+            Assert.Null(failure);
+        }
+
+        private const int Width = 800;
+        private const int Height = 600;
     }
 }
