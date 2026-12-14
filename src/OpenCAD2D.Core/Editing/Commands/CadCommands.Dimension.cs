@@ -499,28 +499,7 @@ namespace OpenCAD2D
                 {
                     p1 = P2(segLine.StartPoint);
                     p2 = P2(segLine.EndPoint);
-                    int marker = segment + 1;
-                    tied = new[]
-                    {
-                        new DxfOsnapPointRef(
-                            0,
-                            DxfOsnapType.StartPoint,
-                            polyline.Handle,
-                            marker,
-                            0.0,
-                            segLine.StartPoint,
-                            null
-                        ),
-                        new DxfOsnapPointRef(
-                            1,
-                            DxfOsnapType.Endpoint,
-                            polyline.Handle,
-                            marker,
-                            1.0,
-                            segLine.EndPoint,
-                            null
-                        ),
-                    };
+                    tied = CadDimAssociation.SideEnds(polyline, segLine, segment + 1);
                     return true;
                 }
 
@@ -1180,13 +1159,17 @@ namespace OpenCAD2D
         /// it keeps its words in: it asks "Specify angular dimension location or [Radius/Diameter/Mtext/Text/text aNgle/Undo]:" and
         /// answers Radius or Diameter by handing control back to DIM's radius or diameter prompt. DIM's line-then-line path sets
         /// <paramref name="fromDim"/> so it keeps its existing <c>[Text]</c> prompt without DIMANGULAR's extra options.
+        /// Where DIM took the object or the second line from the side of a polyline, <paramref name="givenSide"/> and <paramref name="secondSide"/>
+        /// say which, and the ties name that polyline and the side's marker.
         /// </summary>
         private static IEnumerable<CadPrompt> DimAngularFrom(
             CadCommandContext c,
             DxfEntity given,
             DxfLine secondGiven,
             DimBack back,
-            bool fromDim = false
+            bool fromDim = false,
+            PolySide givenSide = null,
+            PolySide secondSide = null
         )
         {
             DxfDimStyleTableRecord style = DimStyle(c);
@@ -1726,10 +1709,23 @@ namespace OpenCAD2D
             CadDimAssociation.Tie(
                 c,
                 handle,
-                tiedArc != null ? CadDimAssociation.WithViewport(CadDimAssociation.ArcEnds(tiedArc), throughVp)
+                tiedArc != null
+                    ? givenSide != null
+                        ? CadDimAssociation.PolylineArcAngleEnds(givenSide.Polyline, givenSide.Marker)
+                        : CadDimAssociation.WithViewport(CadDimAssociation.ArcEnds(tiedArc), throughVp)
                     : first != null
-                        ? CadDimAssociation.WithViewport(CadDimAssociation.TwoLines(first, second), throughVp)
-                    : snapped
+                        ? CadDimAssociation.WithViewport(
+                            CadDimAssociation.TwoLines(
+                                first,
+                                second,
+                                secondSide?.Polyline,
+                                secondSide?.Marker ?? 0,
+                                givenSide?.Polyline,
+                                givenSide?.Marker ?? 0
+                            ),
+                            throughVp
+                        )
+                        : snapped
             );
         }
 

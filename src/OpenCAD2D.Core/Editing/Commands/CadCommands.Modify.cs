@@ -747,7 +747,12 @@ namespace OpenCAD2D
                 meetings.AddRange(Meet(curve, edge, extendEdges, project, meetCache, curveZ));
             }
 
-            List<DxfCurve> kept = TrimmedPieces(c, curve, P3(at), meetings, out DxfCurve gone);
+            List<DxfCurve> kept = TrimmedAtSelf(c, curve, P3(at), meetings, edges, out DxfCurve gone);
+
+            if (kept == null)
+            {
+                kept = TrimmedPieces(c, curve, P3(at), meetings, out gone);
+            }
 
             if (kept == null)
             {
@@ -884,6 +889,226 @@ namespace OpenCAD2D
 
             gone = kept[low.HasValue ? 1 : 0];
             kept.RemoveAt(low.HasValue ? 1 : 0);
+            return kept;
+        }
+
+        /// <summary>
+        /// The pieces left of a polyline that crosses itself once the piece about a point is taken out, as AutoCAD 2021 trims it:
+        /// the polyline is its own cutting edge (in Quick mode, or in Standard mode where it was picked among the edges), and the
+        /// piece that goes lies on the side picked, from the cut nearest the pick on either side (a crossing of the polyline with
+        /// itself or a point an edge meets it at) or from the end of the side where none lies. For (0, 0), (100, 100), (100, 0),
+        /// (0, 100), which cross at (50, 50), a pick at (70, 70) takes the stretch from (50, 50) to the vertex (100, 100) and
+        /// leaves two polylines; a pick at (100, 50), on a side nothing cuts, takes that whole side. Null where the polyline does
+        /// not cross itself, is not a light polyline or is not its own edge, so the ordinary trim goes on. The piece taken out is
+        /// given apart.
+        /// </summary>
+        private static List<DxfCurve> TrimmedAtSelf(
+            CadCommandContext c,
+            DxfCurve curve,
+            GeoPoint3 pick,
+            IEnumerable<GeoPoint3> foreignCuts,
+            IReadOnlyList<string> edges,
+            out DxfCurve gone
+        )
+        {
+            gone = null;
+
+            if (
+                !(curve is DxfPolyline polyline)
+                || (
+                    edges != null
+                    && !edges.Any(h => string.Equals(h, polyline.Handle, StringComparison.OrdinalIgnoreCase))
+                )
+            )
+            {
+                return null;
+            }
+
+            int count = polyline.NumberOfVertices;
+            int segments = polyline.Closed ? count : count - 1;
+
+            if (segments < 3)
+            {
+                return null;
+            }
+
+            double eps = Slack(c);
+            var sides = new DxfCurve[segments];
+            var built = new bool[segments];
+
+            // The side as a line or an arc of its own, made when a pair of sides asks for it; null for a side of no length.
+            DxfCurve Side(int index)
+            {
+                if (!built[index])
+                {
+                    sides[index] = SideRun(polyline, index, 1, index + 1, out _) as DxfCurve;
+                    built[index] = true;
+                }
+
+                return sides[index];
+            }
+
+            // The box of each side from its two vertices, wider by what its bulge can reach past the chord.
+            var low = new GeoPoint2[segments];
+            var high = new GeoPoint2[segments];
+
+            for (int i = 0; i < segments; i++)
+            {
+                GeoPoint3 begin = polyline.GetPoint3dAt(i);
+                GeoPoint3 finish = polyline.GetPoint3dAt((i + 1) % count);
+                double room = Math.Abs(polyline.GetBulgeAt(i)) * begin.DistanceTo(finish) / 2.0 + eps;
+                low[i] = new GeoPoint2(Math.Min(begin.X, finish.X) - room, Math.Min(begin.Y, finish.Y) - room);
+                high[i] = new GeoPoint2(Math.Max(begin.X, finish.X) + room, Math.Max(begin.Y, finish.Y) + room);
+            }
+
+            // The crossings of one side with another, each on both; the sides next to each other meet at their vertex only. The
+            // sides are swept along the longer way of the polyline, in order of where they start, ties to the lower side.
+            var crossings = new List<GeoPoint3>[segments];
+            bool crosses = false;
+            GeoAabb3 whole = polyline.GeometricExtents;
+            bool alongX = whole.Max.X - whole.Min.X >= whole.Max.Y - whole.Min.Y;
+            double Start(int index) => alongX ? low[index].X : low[index].Y;
+            double Finish(int index) => alongX ? high[index].X : high[index].Y;
+            double AcrossStart(int index) => alongX ? low[index].Y : low[index].X;
+            double AcrossFinish(int index) => alongX ? high[index].Y : high[index].X;
+            List<int> order = Enumerable.Range(0, segments).ToList();
+            order.Sort(
+                (p, q) =>
+                {
+                    int byStart = Start(p).CompareTo(Start(q));
+                    return byStart != 0 ? byStart : p.CompareTo(q);
+                }
+            );
+
+            for (int a = 0; a < order.Count; a++)
+            {
+                int p = order[a];
+
+                for (int b = a + 1; b < order.Count && Start(order[b]) <= Finish(p); b++)
+                {
+                    int q = order[b];
+                    int first = Math.Min(p, q);
+                    int second = Math.Max(p, q);
+
+                    if (
+                        second - first == 1
+                        || (polyline.Closed && first == 0 && second == segments - 1)
+                        || AcrossStart(q) > AcrossFinish(p)
+                        || AcrossStart(p) > AcrossFinish(q)
+                    )
+                    {
+                        continue;
+                    }
+
+                    DxfCurve one = Side(first);
+                    DxfCurve other = Side(second);
+
+                    if (one == null || other == null)
+                    {
+                        continue;
+                    }
+
+                    foreach (GeoPoint3 point in Meet(one, other, false))
+                    {
+                        (crossings[first] ?? (crossings[first] = new List<GeoPoint3>())).Add(point);
+                        (crossings[second] ?? (crossings[second] = new List<GeoPoint3>())).Add(point);
+                        crosses = true;
+                    }
+                }
+            }
+
+            if (!crosses)
+            {
+                return null;
+            }
+
+            int side = SegmentAt(polyline, P2(pick), segments);
+            DxfCurve piece = Side(side);
+
+            if (piece == null)
+            {
+                return null;
+            }
+
+            Span(piece, out _, out double length);
+            double at = DistanceOf(piece, piece.GetClosestPointTo(pick, false)) ?? double.NaN;
+
+            if (double.IsNaN(at))
+            {
+                return null;
+            }
+
+            // The cuts on the side picked: its crossings with the polyline, and where the other edges meet it.
+            var cuts = new List<double>();
+
+            foreach (GeoPoint3 point in (crossings[side] ?? new List<GeoPoint3>()).Concat(foreignCuts))
+            {
+                if (
+                    piece.GetClosestPointTo(point, false).DistanceTo(point) <= eps
+                    && DistanceOf(piece, point) is double d
+                )
+                {
+                    cuts.Add(d);
+                }
+            }
+
+            double from = cuts.Where(d => d < at - eps && d > eps).DefaultIfEmpty(0.0).Max();
+            double to = cuts.Where(d => d > at + eps && d < length - eps).DefaultIfEmpty(length).Min();
+            double sideStart = polyline.GetDistanceAtParameter(side);
+            bool fromStart = from <= eps;
+            bool toEnd = to >= length - eps;
+            double lowParameter = fromStart ? side : polyline.GetParameterAtDistance(sideStart + from);
+            double highParameter = toEnd ? side + 1 : polyline.GetParameterAtDistance(sideStart + to);
+
+            if (polyline.Closed)
+            {
+                IReadOnlyList<DxfCurve> halves = polyline.GetSplitCurves(
+                    new[] { lowParameter, highParameter >= count ? 0.0 : highParameter }
+                );
+
+                if (halves.Count != 2)
+                {
+                    return null;
+                }
+
+                GeoPoint3 middle = polyline.GetPointAtParameter((lowParameter + highParameter) / 2.0);
+                int taken =
+                    halves[1].GetClosestPointTo(middle, false).DistanceTo(middle)
+                    < halves[0].GetClosestPointTo(middle, false).DistanceTo(middle)
+                        ? 1
+                        : 0;
+                gone = halves[taken];
+                return new List<DxfCurve> { halves[1 - taken] };
+            }
+
+            bool atStart = fromStart && side == 0;
+            bool atEnd = toEnd && side == segments - 1;
+            var parameters = new List<double>();
+
+            if (!atStart)
+            {
+                parameters.Add(lowParameter);
+            }
+
+            if (!atEnd)
+            {
+                parameters.Add(highParameter);
+            }
+
+            if (parameters.Count == 0)
+            {
+                return null;
+            }
+
+            List<DxfCurve> kept = polyline.GetSplitCurves(parameters).ToList();
+
+            if (kept.Count != parameters.Count + 1)
+            {
+                return null;
+            }
+
+            gone = kept[atStart ? 0 : 1];
+            kept.RemoveAt(atStart ? 0 : 1);
             return kept;
         }
 
