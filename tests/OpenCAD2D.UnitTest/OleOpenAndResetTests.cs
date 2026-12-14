@@ -15,6 +15,7 @@ namespace OpenCAD2D.UnitTest
     /// refused with their words; and OLERESET, the Reset: a frame put back to its size at 100 percent in one undo step. The tests
     /// write to a folder of their own.
     /// </summary>
+    [Collection(OleOpenFolderCollection.Name)]
     public class OleOpenAndResetTests : IDisposable
     {
         private readonly string _folder = Path.Combine(
@@ -73,10 +74,10 @@ namespace OpenCAD2D.UnitTest
 
             string file = Assert.Single(opened);
             Assert.Equal(Path.Combine(_folder, "ole"), Path.GetDirectoryName(file));
-            Assert.Matches("^" + frame.Handle + "-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
+            Assert.Matches("^" + frame.Handle + "-[0-9a-f]{8}-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
             Assert.Equal(package, File.ReadAllBytes(file));
             Assert.Contains(
-                "Opening " + file + ". Changes made there are not brought back into the drawing.",
+                "Opening " + file + ". What is saved there is put back into the drawing, its picture as it was.",
                 session.History
             );
             Assert.False(session.IsRunning);
@@ -140,7 +141,7 @@ namespace OpenCAD2D.UnitTest
             string folder = Path.GetFullPath(Path.Combine(_folder, "ole"));
             string file = Assert.Single(opened);
             Assert.Equal(folder, Path.GetDirectoryName(Path.GetFullPath(file)));
-            Assert.Matches("^[0-9a-f]+-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
+            Assert.Matches("^[0-9a-f]+-[0-9a-f]{8}-[0-9a-f]{8}\\.xlsx$", Path.GetFileName(file));
             Assert.True(File.Exists(file));
             Assert.Empty(Directory.GetFiles(_folder));
             Assert.False(File.Exists(Path.Combine(_folder, "..", "pwned.xlsx")));

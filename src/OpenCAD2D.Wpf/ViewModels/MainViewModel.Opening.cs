@@ -344,6 +344,7 @@ namespace OpenCAD2D.Wpf
         private void TellClosed(CadDocument document)
         {
             document.Xrefs.Dispose();
+            document.DisposeOleWatch();
 
             foreach (CadWorkspaceExtension extension in _extensions)
             {
