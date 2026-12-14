@@ -292,8 +292,18 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.Execute("0,0");
             model.Execute("1000,0");
 
+            // Zoom is 'ZOOM answered with Enter, real-time zoom (AutoCAD's '_zoom ;); its own menu is the real-time one.
             Item(model.CanvasMenu(), "Zoom").Command.Execute(null);
 
+            Assert.StartsWith(">>Press ESC or ENTER to exit", model.Prompt);
+            Assert.Equal("Exit", model.CanvasMenu()[0].Header);
+            model.Enter();
+
+            Assert.Equal("Specify next point or [Undo]:", model.Prompt);
+            Assert.Contains("Resuming LINE command.", model.History);
+
+            // At ZOOM's first prompt, typed, the items of the Command menu are grey.
+            model.Execute("'ZOOM");
             Assert.StartsWith(">>Specify corner of window", model.Prompt);
             IReadOnlyList<CadMenuItemViewModel> inZoom = model.CanvasMenu();
             Assert.False(Item(inZoom, "Pan").IsEnabled);

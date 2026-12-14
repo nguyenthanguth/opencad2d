@@ -108,13 +108,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Gets whether a right-click while a command runs shows a menu rather than being Enter, as AutoCAD's SHORTCUTMENU 11
         /// has it: the Grips menu while a grip edit runs, the Command menu while the prompt offers options in its brackets
-        /// ("Specify next point or [Undo]:"); "Specify first point:" and "Select objects:" offer none, so a right-click there is
-        /// Enter.
+        /// ("Specify next point or [Undo]:"), and the menu of real-time pan and zoom; "Specify first point:" and "Select objects:"
+        /// offer none, so a right-click there is Enter.
         /// </summary>
         public static bool WantsCommandMenu(CadCommandSession session) =>
             session != null
             && session.IsRunning
-            && (session.IsGripEditing || (session.Prompt != null && session.Prompt.Keywords.Count > 0));
+            && (
+                session.IsGripEditing
+                || (
+                    session.Prompt != null
+                    && (session.Prompt.Keywords.Count > 0 || session.Prompt.Realtime != CadRealtimeMode.None)
+                )
+            );
 
         /// <summary>
         /// Gets whether a right-click while a command runs shows a menu rather than being Enter, by AutoCAD's SHORTCUTMENU

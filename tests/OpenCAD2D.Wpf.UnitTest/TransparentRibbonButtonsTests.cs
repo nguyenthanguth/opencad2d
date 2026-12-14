@@ -55,9 +55,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             model.PanCommand.Execute(null);
             Assert.True(model.IsCommandRunning);
             Assert.DoesNotContain(model.History.Skip(before), l => l.Contains("*Cancel*"));
-            Assert.Contains("Specify base point or displacement", model.Prompt);
-            model.Execute("0,0");
-            model.Execute("10,10");
+            Assert.Contains("Press ESC or ENTER to exit", model.Prompt);
+            model.Enter();
             Assert.Equal(prompt, model.Prompt);
 
             model.StartCommandCommand.Execute("ID");
@@ -211,9 +210,8 @@ namespace OpenCAD2D.Wpf.UnitTest
             view.RunCommand.Execute("PAN");
             Assert.True(model.IsCommandRunning);
             Assert.DoesNotContain(model.History.Skip(before), l => l.Contains("*Cancel*"));
-            Assert.Contains("Specify base point or displacement", model.Prompt);
-            model.Execute("0,0");
-            model.Execute("20,0");
+            Assert.Contains("Press ESC or ENTER to exit", model.Prompt);
+            model.Enter();
             Assert.Equal(prompt, model.Prompt);
 
             model.Execute("100,500");

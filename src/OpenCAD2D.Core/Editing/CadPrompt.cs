@@ -1000,6 +1000,34 @@ namespace OpenCAD2D
             new CadPrompt(CadPromptKind.String, message, null, null, null) { IsWaiting = true }.AsRaw();
 
         /// <summary>
+        /// Gets the real-time mode the prompt asks the window for, as PAN and ZOOM ask it in AutoCAD 2021: the window moves the
+        /// view with the mouse, and Esc, Enter and Space end the command. <see cref="CadRealtimeMode.None"/> for every other prompt.
+        /// </summary>
+        public CadRealtimeMode Realtime { get; private set; }
+
+        /// <summary>
+        /// Asks the window for real-time pan or zoom, "Press ESC or ENTER to exit, or right-click to display shortcut menu."
+        /// (<see cref="Realtime"/>). The keywords Pan and Zoom switch the mode and Original puts the view back as the command
+        /// found it; they are taken but not shown, and what chooses them leaves no line in the history.
+        /// </summary>
+        /// <param name="mode">The mode the window starts in.</param>
+        /// <returns>The prompt.</returns>
+        internal static CadPrompt ForRealtime(CadRealtimeMode mode) =>
+            new CadPrompt(
+                CadPromptKind.Keyword,
+                "Press ESC or ENTER to exit, or right-click to display shortcut menu.",
+                null,
+                null,
+                null
+            )
+            {
+                Realtime = mode,
+            }
+                .AsRaw(endsAtSpace: true)
+                .Hiding("Pan", "Zoom", "Original")
+                .WithoutHistory();
+
+        /// <summary>
         /// Whether the prompt is <c>grread</c>'s: it shows no words, the window answers it with every key and click as it comes
         /// (<see cref="CadCommandSession.FeedKey"/>, <see cref="CadCommandSession.FeedRightClick"/>), and it has no rubber band,
         /// no dynamic input and no snap. False for every other prompt.

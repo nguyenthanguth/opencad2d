@@ -143,7 +143,7 @@ namespace OpenCAD2D.UnitTest
             GeoPoint2 middle = CadViewports.ToModel(viewport, P(100, 100));
 
             // PAN by (100, 0) of model space moves the point at the frame's middle by as much.
-            Run(session, "PAN", P(0, 0), P(100, 0));
+            Run(session, "-PAN", P(0, 0), P(100, 0));
             Near(
                 P(middle.X - 100, middle.Y),
                 CadViewports.ToModel(Entity<DxfViewport>(document, a), P(100, 100)),

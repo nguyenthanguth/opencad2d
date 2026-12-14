@@ -474,18 +474,19 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void EnterAtZoomsPrompt_LeavesTheViewAsItWas_AndSaysSo()
+        public void EnterAtZoomsPrompt_WithNoWindow_LeavesTheViewAsItWas_AndSaysSo()
         {
             CadCommandSession session = Session(Plan());
-            var view = new CadView(1000, 500);
-            session.View = view;
+            CadView view = session.CommandView;
+            double scale = view.PixelsPerUnit;
+            double center = view.CenterX;
 
             Run(session, "Z", Enter);
 
             Assert.False(session.IsRunning);
             Assert.Equal("Real-time zoom is the mouse wheel's: the view is as it was.", session.History.Last());
-            Assert.Equal(1, view.PixelsPerUnit, 12);
-            Assert.Equal(0, view.CenterX, 12);
+            Assert.Equal(scale, view.PixelsPerUnit, 12);
+            Assert.Equal(center, view.CenterX, 12);
         }
 
         [Fact]
