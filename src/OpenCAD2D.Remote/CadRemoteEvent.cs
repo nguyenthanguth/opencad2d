@@ -14,7 +14,11 @@ namespace OpenCAD2D.Remote
     /// <c>systemVariableChanged</c> (with <see cref="Variable"/>), <c>objectAppended</c>, <c>objectModified</c>, <c>objectErased</c> (with
     /// <see cref="Handle"/>, <see cref="Cause"/> and either <see cref="Entity"/> or <see cref="Table"/> and <see cref="Name"/>; for an
     /// entity of a block definition also <see cref="Block"/>; <c>objectErased</c> has <see cref="Erased"/>), <c>beginSave</c>,
-    /// <c>saveComplete</c> (with <see cref="File"/>), <c>abortSave</c>, <c>documentCreated</c>, <c>documentToBeActivated</c>,
+    /// <c>saveComplete</c> (with <see cref="File"/>), <c>abortSave</c>, <c>beginDeepClone</c>, <c>deepCloneEnded</c>, <c>deepCloneAborted</c>,
+    /// <c>beginInsert</c>, <c>insertEnded</c>, <c>insertAborted</c> (with <see cref="Name"/>, the block, and <see cref="File"/>), <c>beginWblock</c> (with
+    /// <see cref="Text"/> <c>block</c>, <c>objects</c> or <c>drawing</c>), <c>wblockEnded</c>, <c>wblockAborted</c> (with <see cref="Name"/> and <see cref="File"/>),
+    /// <c>xrefSubCommandStart</c>, <c>xrefSubCommandEnd</c>, <c>xrefSubCommandAborted</c> (with <see cref="Text"/>, the operation in lower case, <see cref="Name"/>, the
+    /// references' blocks parted by commas, and <see cref="File"/>, the first path), <c>documentCreated</c>, <c>documentToBeActivated</c>,
     /// <c>documentActivated</c>, <c>documentToBeDeactivated</c>, <c>documentToBeDestroyed</c>, <c>documentDestroyed</c> (with
     /// <see cref="File"/>) and <c>beginQuit</c> (no <see cref="Document"/>). They are the events plugins hear in the app; the idle
     /// event is not logged.

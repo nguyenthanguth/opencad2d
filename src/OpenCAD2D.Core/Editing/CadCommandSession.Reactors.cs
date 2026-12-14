@@ -319,6 +319,7 @@ namespace OpenCAD2D
         {
             // A line the last evaluation left open is closed by the one that starts.
             _openLine = -1;
+            LeaveQuiescence();
             List<string> forms = LispFormTexts(source);
             _lispReactForms = forms.Count;
 
@@ -371,6 +372,8 @@ namespace OpenCAD2D
                     RaiseReaction("vlr-lispEnded");
                 }
             }
+
+            EnterQuiescence();
         }
 
         /// <summary>The first lines of the top-level forms of a text: a list in parentheses, a string or an atom, with the quote in front of it.</summary>
@@ -558,6 +561,56 @@ namespace OpenCAD2D
             }
 
             return taken;
+        }
+
+        /// <summary>
+        /// Raises <c>vlr-undoSubcommandNumber</c> where U or UNDO with a number is about to take steps back, before it does: the parameters
+        /// are 0 and the number of steps asked (AutoCAD 2021, probe ev5: <c>(0 1)</c> for U and for UNDO 1, once and before the steps are
+        /// undone). REDO raises none. AutoCAD .NET has no event for the undo reactor; it is for AutoLISP only.
+        /// </summary>
+        /// <param name="count">The number of steps asked.</param>
+        internal void RaiseUndoNumber(int count)
+        {
+            if (_addedReactors != null)
+            {
+                RaiseReaction("vlr-undoSubcommandNumber", 0, count);
+            }
+        }
+
+        /// <summary>Raises <c>vlr-undoSubcommandBegin</c>, <c>...End</c>, <c>...Mark</c> or <c>...Back</c> as UNDO is given the option, with the one parameter 0 (probe ev5); Back raises it before it asks whether to undo everything.</summary>
+        /// <param name="option">The option: <c>Begin</c>, <c>End</c>, <c>Mark</c> or <c>Back</c>.</param>
+        internal void RaiseUndoOption(string option)
+        {
+            if (_addedReactors != null)
+            {
+                RaiseReaction("vlr-undoSubcommand" + option, 0);
+            }
+        }
+
+        /// <summary>Raises <c>vlr-undoSubcommandAuto</c> once UNDO Auto is answered, with 4 and whether it is on (probe ev5: <c>(4 T)</c> for On, <c>(4 nil)</c> for Off).</summary>
+        /// <param name="on">Whether Auto is now on.</param>
+        internal void RaiseUndoAuto(bool on)
+        {
+            if (_addedReactors != null)
+            {
+                RaiseReaction("vlr-undoSubcommandAuto", 4, _lisp.Bool(on));
+            }
+        }
+
+        /// <summary>Raises <c>vlr-undoSubcommandControl</c> once UNDO Control is answered with All, None or One, with 4 and the setting: 0 for None, 1 for One, 2 for All (probe ev5).</summary>
+        /// <param name="control">The setting.</param>
+        internal void RaiseUndoControl(CadUndoControl control)
+        {
+            if (_addedReactors != null)
+            {
+                RaiseReaction(
+                    "vlr-undoSubcommandControl",
+                    4,
+                    control == CadUndoControl.None ? 0
+                        : control == CadUndoControl.One ? 1
+                        : 2
+                );
+            }
         }
 
         /// <summary>Raises <c>vlr-beginClose</c>, as the window does just before it lets the document go.</summary>

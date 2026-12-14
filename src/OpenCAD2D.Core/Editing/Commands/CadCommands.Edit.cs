@@ -2295,6 +2295,7 @@ namespace OpenCAD2D
                     : c.Input.Is("One") ? CadUndoControl.One
                     : CadUndoControl.All
                 );
+                c.Session.RaiseUndoControl(document.UndoControl);
             }
         }
 
@@ -2363,12 +2364,14 @@ namespace OpenCAD2D
                     c.Document.UndoAuto ? "On" : "Off"
                 );
                 c.Document.UndoAuto = c.Input.Is("ON");
+                c.Session.RaiseUndoAuto(c.Document.UndoAuto);
                 yield break;
             }
 
             if (c.Input.Is("BEgin"))
             {
                 c.Session.CloseGroup();
+                c.Session.RaiseUndoOption("Begin");
                 c.Document.BeginUndoGroup();
                 yield break;
             }
@@ -2376,6 +2379,7 @@ namespace OpenCAD2D
             if (c.Input.Is("End"))
             {
                 c.Session.CloseGroup();
+                c.Session.RaiseUndoOption("End");
                 c.Document.EndUndoGroup();
                 yield break;
             }
@@ -2383,12 +2387,14 @@ namespace OpenCAD2D
             if (c.Input.Is("Mark"))
             {
                 c.Session.CloseGroup();
+                c.Session.RaiseUndoOption("Mark");
                 c.Document.MarkUndo();
                 yield break;
             }
 
             if (c.Input.Is("Back"))
             {
+                c.Session.RaiseUndoOption("Back");
                 bool marked = c.Document.PeekUndoMark(out int mark);
 
                 if (!marked)
@@ -2491,6 +2497,7 @@ namespace OpenCAD2D
         /// </summary>
         private static void UndoSteps(CadCommandContext c, int count)
         {
+            c.Session.RaiseUndoNumber(count);
             c.Session.CancelGroup();
             var names = new List<string>();
             int ops = 0;
@@ -2871,7 +2878,20 @@ namespace OpenCAD2D
         )
         {
             CadEditPlan plan = CadEdits.Transform(handles, transform, copy, how, value, readable);
+            bool told = copy && c.Session.HearsDeepClone;
+
+            if (told)
+            {
+                c.Session.RaiseDeepCloneBegins(handles);
+            }
+
             CadEditResult result = c.Apply(plan.Planned, plan.Write);
+
+            if (told)
+            {
+                c.Session.RaiseDeepCloneEnds(handles, result.Succeeded ? plan.Made : null, result.Succeeded);
+            }
+
             return result.Succeeded ? plan.Made : new List<string>();
         }
 

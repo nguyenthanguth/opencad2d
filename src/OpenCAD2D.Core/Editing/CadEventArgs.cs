@@ -36,6 +36,40 @@ namespace OpenCAD2D
         public string FirstLine { get; }
     }
 
+    /// <summary>
+    /// What the <c>PromptingFor...</c> events of <see cref="CadCommandSession"/> tell: the question a command is about to ask, as
+    /// AutoCAD 2021's <c>Editor.PromptingForPoint</c> and its sisters tell it with the options of the prompt.
+    /// </summary>
+    public sealed class CadPromptingEventArgs : EventArgs
+    {
+        internal CadPromptingEventArgs(CadPrompt prompt)
+        {
+            Prompt = prompt;
+        }
+
+        /// <summary>Gets the prompt: its message, its keywords and its default, as the command line shows them. Read only: it cannot be changed from the handler.</summary>
+        public CadPrompt Prompt { get; }
+    }
+
+    /// <summary>
+    /// What the <c>PromptedFor...</c> events of <see cref="CadCommandSession"/> tell: the question that was asked and the answer it
+    /// got, before the command uses it, as AutoCAD 2021's <c>Editor.PromptedForPoint</c> and its sisters tell it with the result.
+    /// </summary>
+    public sealed class CadPromptedEventArgs : EventArgs
+    {
+        internal CadPromptedEventArgs(CadPrompt prompt, CadInput input)
+        {
+            Prompt = prompt;
+            Input = input;
+        }
+
+        /// <summary>Gets the prompt that was answered.</summary>
+        public CadPrompt Prompt { get; }
+
+        /// <summary>Gets the answer: a point, a number, a keyword, text, objects picked, or nothing for Enter.</summary>
+        public CadInput Input { get; }
+    }
+
     /// <summary>What <see cref="CadCommandSession.SystemVariableChanging"/> tells: the name of the variable.</summary>
     public sealed class CadSystemVariableEventArgs : EventArgs
     {

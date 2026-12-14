@@ -647,7 +647,10 @@ namespace OpenCAD2D
                     break;
                 case LispAskKind.Integer:
                 case LispAskKind.Real:
-                    built = CadPrompt.ForKeywordOrText(text, shown, null).AsRaw(endsAtSpace: true);
+                    built = CadPrompt
+                        .ForKeywordOrText(text, shown, null)
+                        .AsRaw(endsAtSpace: true)
+                        .AskingNumber(ask.Kind == LispAskKind.Integer);
                     break;
                 case LispAskKind.String:
                     return CadPrompt.ForString(text).AsRaw(endsAtSpace: !ask.Spaces);

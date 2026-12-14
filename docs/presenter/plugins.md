@@ -146,7 +146,7 @@ slide-outs, dialog launchers, macro buttons or `CadSnapRequest.BlockReferences` 
 [editor](#the-editor-the-view-selection-and-variables) states 1.3; one that uses the
 [open drawings](#the-open-drawings-open-add-show-and-close) states 1.4; one that uses the
 [dry run of an edit](#the-editor-edits) (`CadEditor.Check`) states 1.5; one that leaves locked layers out of that dry
-run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6; one that hears the [events](#events) of the command line and of saving states 1.7, and one that hears the [object events](#object-events) (`ObjectAppended`, `ObjectModified`, `ObjectErased`) or reads `CadDocumentChangedEventArgs.Records` states 1.8, and one that reads `CadPluginHost.Documents` and hears the [events of the drawings](#drawing-events) (`DocumentCreated`, `DocumentActivated`, `DocumentToBeDestroyed`, `BeginQuit`, `Idle` and the others), or the table records and block contents the object events tell of (`CadObjectEventArgs.Table`, `Name`, `Block`), states 1.9.
+run (`CadEditor.Check(edit, ignoreLockedLayers)`) states 1.6; one that hears the [events](#events) of the command line and of saving states 1.7, and one that hears the [object events](#object-events) (`ObjectAppended`, `ObjectModified`, `ObjectErased`) or reads `CadDocumentChangedEventArgs.Records` states 1.8, and one that reads `CadPluginHost.Documents` and hears the [events of the drawings](#drawing-events) (`DocumentCreated`, `DocumentActivated`, `DocumentToBeDestroyed`, `BeginQuit`, `Idle` and the others), or the table records and block contents the object events tell of (`CadObjectEventArgs.Table`, `Name`, `Block`), or the [copy events](#copy-events) of a document (`BeginDeepClone`, `BeginInsert`, `BeginWblockBlock`, `XrefSubCommandStart` and the others) or the [events of the command line's input](#input-events) (`PromptingForPoint`, `PromptedForPoint`, `EnteringQuiescentState` and the others), states 1.9.
 
 A [Python tool](python.md#pluginjson) declares two more things the app shows with no Python running, a C# plugin declaring them in
 code instead (`CadCustomSnap` through the host, `[CadSetting]` on a property): `"snaps"` and `"settings"`.
@@ -903,6 +903,14 @@ AutoCAD plugin does, through events. A [`CadCommandSession`](xref:OpenCAD2D.CadC
 | `Database.ObjectAppended` | `CadDocument.ObjectAppended` | `CadObjectEventArgs`: `Handle`, `Entity`, `Cause`, and for a table record or an entity of a block definition `Table`, `Name`, `Block` |
 | `Database.ObjectModified` | `CadDocument.ObjectModified` | the same |
 | `Database.ObjectErased` | `CadDocument.ObjectErased` | `CadObjectErasedEventArgs`: the same and `Erased` |
+| `Database.BeginDeepClone`, `BeginDeepCloneTranslation`, `DeepCloneEnded`, `DeepCloneAborted` | `CadDocument.BeginDeepClone`, `BeginDeepCloneTranslation`, `DeepCloneEnded`, `DeepCloneAborted` | `CadIdMappingEventArgs`: `SourceHandles`, `CloneHandles` |
+| `Database.BeginInsert`, `InsertEnded`, `InsertAborted` | `CadDocument.BeginInsert`, `InsertEnded`, `InsertAborted` | `CadInsertEventArgs`: `BlockName`, `FileName` |
+| `Database.BeginWblockBlock`, `BeginWblockSelectedObjects`, `BeginWblockEntireDatabase`, `WblockEnded`, `WblockAborted` | `CadDocument.BeginWblockBlock` and the others | `CadWblockEventArgs`: `FileName`, `BlockName`, `Handles`, `BasePoint` |
+| `Database.XrefBeginAttached`, `XrefAttachEnded`, `XrefAttachAborted`, `XrefBeginRestore`, `XrefRestoreEnded`, `XrefRestoreAborted` | `CadDocument.XrefBeginAttached` and the others | `CadXrefEventArgs`: `Name`, `FileName` |
+| `Database.XrefSubCommandStart`, `XrefSubCommandEnd`, `XrefSubCommandAborted` | `CadDocument.XrefSubCommandStart`, `XrefSubCommandEnd`, `XrefSubCommandAborted` | `CadXrefSubCommandEventArgs`: `Operation`, `Names`, `Paths` |
+| `Editor.PromptingForPoint`, `Distance`, `Angle`, `Selection`, `Entity`, `Keyword`, `String`, `Integer`, `Double` | `CadCommandSession.PromptingForPoint` and the eight others | `CadPromptingEventArgs.Prompt` |
+| `Editor.PromptedForPoint`, `Distance`, `Angle`, `Selection`, `Entity`, `Keyword`, `String`, `Integer`, `Double` | `CadCommandSession.PromptedForPoint` and the eight others | `CadPromptedEventArgs`: `Prompt`, `Input` |
+| `Editor.EnteringQuiescentState`, `LeavingQuiescentState` | `CadCommandSession.EnteringQuiescentState`, `LeavingQuiescentState` | `EventArgs` |
 | `DocumentCollection.DocumentCreated` | `CadDocuments.DocumentCreated` | `CadDocumentEventArgs.Document` |
 | `DocumentCollection.DocumentToBeActivated`, `DocumentActivated` | `CadDocuments.DocumentToBeActivated`, `DocumentActivated` | the same |
 | `DocumentCollection.DocumentToBeDeactivated` | `CadDocuments.DocumentToBeDeactivated` | the same |
@@ -1052,6 +1060,75 @@ makes a copy under a new handle where AutoCAD brings the same one back: it is to
 `ReadOnlyCollection<CadEditRecord>`) carry the old and new value of each property; they hold the records of tables, settings and views
 too, with a null `Handle`, an entity's several records, and the records of the entities that followed the edit (an associative
 dimension, a hatch).
+
+**Copies.** <a id="copy-events"></a>A document tells of objects and drawings copied, as AutoCAD's `Database` does, in four families raised
+where the commands copy: the deep clone (`BeginDeepClone`, `BeginDeepCloneTranslation`, `DeepCloneEnded`, `DeepCloneAborted`), the
+insert of a drawing's file or of the Clipboard (`BeginInsert`, `InsertEnded`, `InsertAborted`), the wblock that writes a drawing of its
+own (`BeginWblockBlock`, `BeginWblockSelectedObjects`, `BeginWblockEntireDatabase`, `WblockEnded`, `WblockAborted`), and the external
+reference (`XrefBeginAttached`, `XrefAttachEnded`, `XrefAttachAborted`, `XrefBeginRestore`, `XrefRestoreEnded`, `XrefRestoreAborted`, and
+`XrefSubCommandStart`, `XrefSubCommandEnd`, `XrefSubCommandAborted` around the whole operation). All come inside the command's
+`CommandWillStart` and `CommandEnded`, the handlers of C# first and then the reactors of AutoLISP that hear the same moment. What
+raises what, and in which order:
+
+| What happens | The events, in order |
+|---|---|
+| `COPY` of the line `A1` once; `MIRROR`, `ROTATE` and `SCALE` that keep the original, the same | `CommandWillStart("COPY")`, `BeginDeepClone` (`SourceHandles` `A1`), `ObjectAppended`, `BeginDeepCloneTranslation` and `DeepCloneEnded` (`CloneHandles` the copy's handle), `CommandEnded("COPY")`; a `COPY` of several copies raises the pair for each |
+| `-BLOCK B1` of `A1` | `CommandWillStart`, `BeginDeepClone`, `BeginDeepCloneTranslation`, `DeepCloneEnded`, `CommandEnded`; `-INSERT B1` of a block the drawing has raises none |
+| `-INSERT` of `grid.dxf` (and the INSERT dialog) | `BeginInsert` (`BlockName` `grid`, `FileName`), `BeginDeepClone`, `BeginDeepCloneTranslation`, `DeepCloneEnded`, `InsertEnded` |
+| `-WBLOCK` of a block, of objects, of the whole drawing | `BeginDeepClone` (`SourceHandles` the objects, none for the whole drawing), then `BeginWblockBlock`, `BeginWblockSelectedObjects` or `BeginWblockEntireDatabase`; `BeginDeepCloneTranslation`, `DeepCloneEnded`; `WblockEnded` once the file is written, `WblockAborted` where it could not be (the deep clone is ended whichever way it goes) |
+| `COPYCLIP`, `CUTCLIP`, `COPYBASE` | the wblock of the objects selected, with a `FileName` of null (the Clipboard) |
+| `PASTECLIP`, `PASTEBLOCK`, `PASTEORIG` | `BeginInsert` (`BlockName` null, `FileName` null), the deep clone events, `InsertEnded` (`BlockName` the block `PASTEBLOCK` made) |
+| `-XREF Attach` or `Overlay`, `XATTACH` | `XrefSubCommandStart`, then, once the file is chosen and before the insertion point and the scales are asked, `XrefBeginAttached` and the deep clone events; once the INSERT is in the drawing `XrefAttachEnded`, then `XrefSubCommandEnd`. Where the file is not found or a refusal comes first, `XrefSubCommandStart` and `XrefSubCommandAborted` only; where Esc ends the placing, `XrefAttachAborted` and `XrefSubCommandAborted` |
+| `-XREF Reload` | `XrefSubCommandStart`, then for each reference whose file is found `XrefBeginAttached`, the deep clone events and `XrefAttachEnded` (AutoCAD reloads with the attach events), `XrefSubCommandEnd`; a reference whose file is gone raises none of them, and where all are, `XrefSubCommandAborted` |
+| `-XREF Unload`, `Detach`, `Path` | `XrefSubCommandStart`, `XrefSubCommandEnd` |
+| `-XREF Bind` | `XrefSubCommandStart`, the deep clone events, `XrefSubCommandEnd` |
+| `XBIND` of layers, blocks, dimension styles, linetypes, text styles | the same as Bind, with the names of what is bound as `Names` and no `Paths` |
+
+**A handler may not edit the drawing.** The handlers of every event of this family run on the drawing's thread, between the steps of the command, and
+`ApplyEdit`, `Undo`, `Redo`, `BeginGroup`, `Feed`, `Start` and the others the [object events](#object-events) refuse throw `InvalidOperationException` from
+them (`ApplyEdit cannot be called from an event handler: keep the work for after the event.`), which is written to the command line as `; error in event
+handler: message` and does not stop the command. Read what the event gives and keep the work for after it.
+
+The deep clone pair brackets the objects appended, except for an attach or an overlay: its deep clone ends before the insertion point is asked, as AutoCAD's does, so
+the block and the INSERT are appended after `DeepCloneEnded`, and Esc at the insertion point gives `DeepCloneEnded` and then `XrefAttachAborted`. The copies of the Array option
+of `COPY` are made in one step, so the pair of each copy is raised once that step is in the drawing.
+
+The order of `CommandWillStart`, the deep clone pair and `CommandEnded` is what AutoCAD 2021 did (COPY, MIRROR, ROTATE, SCALE, -BLOCK, -WBLOCK, -INSERT
+of a file, -XREF and XBIND raised its deep clone reactors between the command's start and end, one pair for each copy made). Its window also
+raised, which its console could not deliver, `vlr-beginDeepClone`, `vlr-insert-reactor`, `vlr-wblock-reactor` and the begin and end reactions of
+`vlr-xref-reactor`: a wblock gave `wblockNotice`, `beginDeepClone`, `beginWblock` (`beginWblockId` for a block, `beginWblockPt` for objects),
+`otherWblock`, the Xlation and end of the deep clone, `endWblock`; an insert `beginInsert`, `beginDeepClone`, `otherInsert`, the Xlation, `endDeepClone`,
+`endInsert`; an attach `beginAttach`, `beginDeepClone`, the Xlation and end, `otherAttach` and `endAttach` around the third phase. The events of C# follow
+these moments (`BeginDeepClone` before `BeginWblockBlock`), and the reactors of AutoLISP are told of the same ones ([the reactors](lisp.md#reactors)).
+`SourceHandles` lists the objects of this drawing that were copied and `CloneHandles` what the copy added to it, in the order it added them
+(it is empty at `BeginDeepClone`, and where the copy is made into another drawing, as `-WBLOCK` and `COPYCLIP` do, or comes from a file or
+the Clipboard, so that there is no handle of this drawing to tell). An insert that stops before it starts (the file is not found, the name is
+refused, the redefine is answered No) raises none. `Operation` of the external reference events is one of `Attach`, `Overlay`, `Detach`, `Reload`,
+`Unload`, `Bind` and `Path`; `Names` and `Paths` list the references acted on (the names the typed patterns matched, less the nested ones a detach or a bind
+refuses), and an operation that finds none (`-XREF Reload nothing`) raises nothing. `-XREF Path` raises the operation only: AutoCAD's reads the file again
+in it, which this does not. `XrefBeginRestore`, `XrefRestoreEnded` and `XrefRestoreAborted` are for the references AutoCAD restores as a drawing
+is opened, and are not raised yet. Not raised: `BeginWblockObjects`, `WblockNotice`, `InsertMappingAvailable` and
+`WblockMappingAvailable` (a file's or a drawing's objects have no handle in this drawing to map), `XrefBeginOtherAttached`, `XrefComandeered`,
+`XrefRedirected`, `XrefPreXrefLockFile`, the veto of `XrefSubCommandStart`, the references read when a drawing is opened, and `-ARRAY`
+(AutoCAD's raises its deep clone for each copy; here it raises none yet). Measured in AutoCAD 2021's window (probe ev5, `gui/ev_run_full.txt`): the
+whole sequence of a wblock, an insert, an attach, an overlay, a reload, an unload, a detach, a bind, XBIND of a layer and of a block, and a reload of a file
+that is gone. Not measured: `COPYCLIP` and `PASTECLIP` (they would touch the real clipboard), the aborted events, a dimension style, a linetype and
+a text style bound by XBIND, and AutoCAD's C# `Database` events themselves (they follow the reactors of AutoLISP, which hear the same notifications). A
+handler is called in the order it was added. An event nobody listens to costs a command one null check.
+
+**The command line's input.** <a id="input-events"></a>`PromptingForPoint`, `PromptingForDistance`, `PromptingForAngle`, `PromptingForSelection`,
+`PromptingForEntity`, `PromptingForKeyword`, `PromptingForString`, `PromptingForInteger` and `PromptingForDouble` are raised on the session when a command asks a
+question of that kind (its `Prompt` has the message, the keywords and the default), and the `PromptedFor...` of the same kinds when it is answered,
+before the command reads the answer, with the `Prompt` and the answer (`Input`: a point, a keyword, a number, text, handles, or `None` for Enter). A `LINE`
+typed, `0,0` and `10,0` given and Enter gives `CommandWillStart("LINE")`, `PromptingForPoint("Specify first point")`, `PromptedForPoint`,
+`PromptingForPoint("Specify next point")`, `PromptedForPoint`, `PromptingForPoint("Specify next point")`, `PromptedForPoint` (`Input.Kind` `None`),
+`CommandEnded("LINE")`; Esc raises no `PromptedFor...`, only `CommandCancelled`. A question a routine asks with `getpoint`, `entsel` or `ssget` is
+raised the same way, `getint` as an integer one and `getreal` as a double one (`PromptingForDouble`, `PromptedForDouble`; `Input.Number` is the number answered, `7` for `getint` answered 7 and `2.5` for `getreal` answered 2.5, and `Input.Text` what was typed; an answer that is no number is refused and asked again: it is told with `Input.Kind` `Text` and no number (`Input.Number` 0), and `PromptingForInteger` is raised again for the new question); `grread`, which asks no one, and a tool at
+work that only waits for Esc raise none. `LeavingQuiescentState` is raised when the command line, waiting at `Command:`, starts a command or a line of AutoLISP (before
+`CommandWillStart` or `LispWillStart`), and `EnteringQuiescentState` when it has ended and nothing else runs (after `CommandEnded` or `LispEnded`); a
+`(command ...)` a routine runs inside its evaluation raises neither again. A corner and a nested pick are asked here as a point and an entity; `PointMonitor`, `SelectionAdded`, `SelectionRemoved`, `Rollover` and the other events of AutoCAD's `Editor` that follow the
+cursor belong to a window and are not raised, and the layout and plot events wait for the design of their dialogs. The handlers run on the
+session's thread under the guard of the command events: they may not start or feed a command.
 
 **Drawing events.** <a id="drawing-events"></a>The drawings open and the app have their own events, on the object that lists the drawings, `CadPluginHost.Documents`
 (the [`CadDocuments`](xref:OpenCAD2D.CadDocuments) of [the open drawings](#the-open-drawings-open-add-show-and-close), the same one `context.Documents` is), where a plugin
