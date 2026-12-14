@@ -223,8 +223,7 @@ namespace OpenCAD2D
             SyncLayerFilter();
             _readReset?.Drop();
             _readReset = null;
-            Changed?.Invoke(
-                this,
+            RaiseChanged(
                 new CadDocumentChangedEventArgs(
                     CadChangeKind.Rollback,
                     "RESET",

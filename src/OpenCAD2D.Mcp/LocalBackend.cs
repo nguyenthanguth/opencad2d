@@ -15,6 +15,9 @@ namespace OpenCAD2D.Mcp
     /// </summary>
     internal sealed partial class LocalBackend : IDrawingBackend, IDrawingEditing
     {
+        // Its handler of the document's Changed is the app's own, not isolated as a plugin's is.
+        static LocalBackend() => CadHandlerOwner.Register(typeof(LocalBackend).Assembly);
+
         private CadCommandSession _session;
 
         /// <summary>Starts from a document of the engine.</summary>

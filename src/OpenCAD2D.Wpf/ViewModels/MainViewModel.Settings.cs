@@ -744,7 +744,8 @@ namespace OpenCAD2D.Wpf
         /// drawing, written over at each autosave, and the user's file itself is never written. With
         /// <see cref="GlobalSettings.AutosaveFormat"/> DWG the copy is .dwg, written by the DWG writer in the version the
         /// drawing is saved as (AutoCAD 2018 where it never was saved as a DWG); a drawing the DWG writer refuses gets no copy
-        /// that time, said in the log. The numbered copies older versions wrote (plan.autosave1.dxf) are left where they are.
+        /// that time, said in the log; a copy that could not be written is said on the command line once, and tried again at the next
+        /// autosave with no new edit needed. The numbered copies older versions wrote (plan.autosave1.dxf) are left where they are.
         /// A drawing with a command running, with a reference edited in place (its file would hold the working set's copies, as
         /// <see cref="SaveAs(string)"/> refuses), with the Block Editor open (its copy would hold uncommitted block edits, as
         /// <see cref="Save()"/> refuses; logged when skipped), or with nothing changed since its last copy, is left for the next
@@ -756,15 +757,28 @@ namespace OpenCAD2D.Wpf
         public IReadOnlyList<string> Autosave() => RunAutosave(out _);
 
         /// <summary>
+        /// Writes the autosave copies as <see cref="Autosave()"/> does, for the moment before the app ends on a fault it cannot go
+        /// on from (out of memory): whatever SAVETIME is (even 0, which is off), and for a drawing with a command running or an
+        /// undo group open too, as the drawing stands, since the copy is the one chance to keep the work. What a command has changed
+        /// for itself meanwhile (the current layer and colour ADDSELECTED sets, until the command ends) is written as it stands, as AutoCAD's
+        /// save after a crash writes the drawing as it stands. A drawing with a
+        /// reference edited in place or the Block Editor open, or any while a sheet set publish runs, is left as
+        /// <see cref="Autosave()"/> leaves it. A drawing in a dry run (trial edits a client means
+        /// to throw away) is left out too.
+        /// </summary>
+        /// <returns>The copies written.</returns>
+        public IReadOnlyList<string> AutosaveBeforeEnd() => RunAutosave(out _, true);
+
+        /// <summary>
         /// Runs <see cref="Autosave()"/> and reports in <paramref name="skipped"/> whether any modified drawing due for
         /// autosave was left for later (Block Editor, REFEDIT, a running command, an open undo group or a sheet set publish).
         /// </summary>
-        private IReadOnlyList<string> RunAutosave(out bool skipped)
+        private IReadOnlyList<string> RunAutosave(out bool skipped, bool beforeEnd = false)
         {
             var written = new List<string>();
             skipped = false;
 
-            if (_settings.AutosaveMinutes <= 0)
+            if (!beforeEnd && _settings.AutosaveMinutes <= 0)
             {
                 return written;
             }
@@ -798,7 +812,11 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                if (file.Session.IsRunning || file.Document.IsInGroup || file.Document.RefEdit != null)
+                if (
+                    (!beforeEnd && (file.Session.IsRunning || file.Document.IsInGroup))
+                    || file.Document.RefEdit != null
+                    || (beforeEnd && file.Document.IsDryRun)
+                )
                 {
                     skipped = true;
                     continue;
@@ -849,6 +867,7 @@ namespace OpenCAD2D.Wpf
                     }
 
                     file.AutosaveDue = false;
+                    file.AutosaveFailed = false;
 
                     if (!storedInAutosaveFolder)
                     {
@@ -874,12 +893,20 @@ namespace OpenCAD2D.Wpf
                         || ex is ArgumentException
                     )
                 {
-                    file.AutosaveDue = false;
+                    // The drawing stays due, so that the next try (a lock may have ended) writes it without another edit; the
+                    // failure is said the first time only.
                     GeometryHelperLog.Warn(
                         "MainViewModel: the autosave copy of " + path + " could not be written.",
                         ex
                     );
-                    Say("Autosave could not write a copy of " + CadSettingsFile.FileNameOf(path) + ": " + ex.Message);
+
+                    if (!file.AutosaveFailed)
+                    {
+                        file.AutosaveFailed = true;
+                        Say(
+                            "Autosave could not write a copy of " + CadSettingsFile.FileNameOf(path) + ": " + ex.Message
+                        );
+                    }
                 }
             }
 
