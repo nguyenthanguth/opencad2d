@@ -5103,13 +5103,8 @@ namespace OpenCAD2D
 
             // A viewport turned off (MVIEW OFF) still keeps its border visible and selectable while showing no model content.
             DisplayList2 shownModel = viewport.On ? ModelSeenThrough(viewport, projection) : new DisplayList2();
-            DisplayClip2 outline = CadViewportClips.OutlineOf(viewport);
-
-            // A clipped viewport maximized by VPMAX shows through the whole frame it was given, not through its clip.
-            if (outline != null && _document != null && _document.IsMaximizedViewport(viewport.Handle))
-            {
-                outline = null;
-            }
+            DisplayClip2 outline =
+                _document != null ? _document.ShownClipOutline(viewport) : CadViewportClips.OutlineOf(viewport);
 
             var drawn = new DisplayViewport2(
                 center.X,

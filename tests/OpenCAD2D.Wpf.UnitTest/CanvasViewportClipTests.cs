@@ -413,6 +413,79 @@ namespace OpenCAD2D.Wpf.UnitTest
             });
         }
 
+        /// <summary>The L, and a second viewport 2 by 1.5 about (10.75, 8) on the sheet, which VPMAX turns off.</summary>
+        private static DxfEntity LShapeAndASibling(DxfViewport frame)
+        {
+            var sibling = new DxfViewport
+            {
+                CenterPoint = new GeoPoint3(10.75, 8.0, 0),
+                Width = 2,
+                Height = 1.5,
+                ViewHeight = 750,
+                ViewCenter = new GeoPoint2(2000, 1500),
+            };
+            ((DxfBlockTableRecord)frame.Owner).AppendEntity(sibling);
+            sibling.On = true;
+            return LShape(frame);
+        }
+
+        [Fact]
+        public void AClippedViewportMaximized_TakesAClickWhereItsClipLeftOut_AsItsWholeFrame()
+        {
+            OnClippedLayout(LShape, false, (model, canvas, viewport) =>
+            {
+                // The corner the L leaves out is of the paper's rectangle of the viewport, not of its outline.
+                Assert.False(canvas.ViewportClick(At(canvas, 8.5, 5.5), true));
+                model.Execute("VPMAX");
+                Assert.True(model.Document.IsViewportMaximized);
+                Assert.Equal(viewport.Handle, canvas.ThroughHandle);
+
+                // Maximized, the frame is the whole area: a click in the corner is left to the canvas, as inside any frame.
+                Assert.False(canvas.ViewportClick(At(canvas, 8.5, 5.5), false));
+                Assert.False(canvas.ViewportClick(At(canvas, 4, 3), false));
+                Assert.Equal(viewport.Handle, canvas.ThroughHandle);
+            });
+        }
+
+        [Fact]
+        public void ADoubleClickOffTheFrameOfAMaximizedViewport_LeavesItMaximized_AndWorkedThrough()
+        {
+            OnClippedLayout(LShape, false, (model, canvas, viewport) =>
+            {
+                model.Execute("VPMAX");
+                Assert.True(model.Document.IsViewportMaximized);
+
+                // The margin of ten pixels round the frame: nothing of the paper to go back to, VPMIN is the way back.
+                Assert.True(canvas.ViewportClick(new Point(3, 3), true));
+
+                Assert.True(model.Document.IsViewportMaximized);
+                Assert.Equal(viewport.Handle, canvas.ThroughHandle);
+            });
+        }
+
+        [Fact]
+        public void AViewportVpmaxTurnedOff_IsNotWorkedThroughByAClickInItsOldFrame()
+        {
+            OnClippedLayout(LShapeAndASibling, false, (model, canvas, viewport) =>
+            {
+                DxfViewport sibling = model
+                    .Document.Spaces.Single(s => s.Name == "Layout1")
+                    .Block.OfType<DxfViewport>()
+                    .Single(v => v.Number > 1 && v.Handle != viewport.Handle);
+
+                // With two viewports VPMAX asks which: the one worked through already is the one.
+                Assert.True(model.Document.EnterViewport(viewport.Handle));
+                model.Execute("VPMAX");
+                Assert.True(model.Document.IsViewportMaximized);
+                model.Document.LeaveViewport();
+                Assert.False(sibling.On);
+
+                CanvasViewportDoubleClickTests.DoubleClick(canvas, At(canvas, 10.75, 8.0));
+
+                Assert.NotEqual(sibling.Handle, canvas.ThroughHandle);
+            });
+        }
+
         /// <summary>A REGION of a disc of radius 2.4 about the middle of the viewport with a hole of radius 0.3, which holds the column of radius 0.2.</summary>
         private static DxfEntity Ring(DxfViewport frame)
         {

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -175,6 +176,106 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(document.IsViewportMaximized);
             Assert.False(Viewport(document, other).On);
+        }
+
+        [Fact]
+        public void ASnapThroughAMaximizedClippedViewport_ReachesWhereTheOldClipDidNot()
+        {
+            CadDocument document = WithClippedViewport(out CadCommandSession session, out string clipped, out _);
+            DisplayClip2 oldClip = CadViewportClips.OutlineOf(Viewport(document, clipped));
+            Run(session, "VPMAX", (object)new[] { clipped });
+            DxfViewport max = Viewport(document, clipped);
+            var snaps = new ObjectSnap(Tight) { Modes = CadSnapModes.Endpoint };
+            CadSpace space = document.CurrentSpace;
+            GeoPoint2[] corners =
+            {
+                new GeoPoint2(0, 0),
+                new GeoPoint2(2000, 0),
+                new GeoPoint2(2000, 1000),
+                new GeoPoint2(0, 1000),
+            };
+            int tried = 0;
+
+            foreach (GeoPoint2 corner in corners)
+            {
+                GeoPoint2 paper = CadViewports.ToPaper(max, corner);
+                bool inFrame =
+                    Math.Abs(paper.X - max.CenterPoint.X) < max.Width / 2.0
+                    && Math.Abs(paper.Y - max.CenterPoint.Y) < max.Height / 2.0;
+
+                if (!inFrame || oldClip.Contains(paper.X, paper.Y) || oldClip.DistanceToEdge(paper.X, paper.Y) < 3.0)
+                {
+                    continue;
+                }
+
+                tried++;
+                CadSnapResult own = snaps.Snap(document.GetPickIndex(space), paper, 2.0);
+                CadSnapResult through = CadViewportSnap.Through(document, space, snaps, own, paper, 2.0, null, null);
+                Assert.Equal(CadSnapKind.Endpoint, through.Kind);
+                Assert.Equal(clipped, through.ViewportHandle);
+            }
+
+            Assert.True(tried > 0);
+        }
+
+        [Fact]
+        public void AViewportVpmaxTurnedOff_CannotBeEnteredByAClickInItsOldFrame()
+        {
+            CadDocument document = WithClippedViewport(
+                out CadCommandSession session,
+                out string clipped,
+                out string other
+            );
+            Run(session, "VPMAX", (object)new[] { clipped });
+            document.LeaveViewport();
+
+            Assert.False(Viewport(document, other).On);
+            Assert.DoesNotContain(other, document.EnterableViewports.Select(v => v.Handle));
+            Assert.False(document.EnterViewport(other));
+            Assert.Null(document.ActiveViewport);
+        }
+
+        [Fact]
+        public void AClipEditedWhileMaximized_IsFittedByVpmin()
+        {
+            CadDocument document = WithClippedViewport(
+                out CadCommandSession session,
+                out string clipped,
+                out string other
+            );
+            DxfViewport start = Viewport(document, clipped);
+            DxfEntity clip = start.NonRectClipEntity;
+            double centerX = start.CenterPoint.X;
+            Run(session, "VPMAX", (object)new[] { clipped });
+            string maxText = document.Database.ToText();
+
+            // The boundary moves 12 to the right, as a program or a grip on it would; the viewport keeps the frame VPMAX gave it.
+            Assert.True(
+                document
+                    .ApplyEdit(
+                        "TEST",
+                        new[] { new CadEditRecord(CadEditRecordKind.Transformed, clip.Handle, "Move", null, "12,0") },
+                        s =>
+                            s.Document.FindEntity(clip.Handle)
+                                .TransformBy(GeoTransform3.Translation(new GeoVector3(12, 0, 0)))
+                    )
+                    .Succeeded
+            );
+            Assert.True(document.IsViewportMaximized);
+            Assert.Equal(clipped, document.MaximizedViewportHandle);
+
+            Run(session, "VPMIN");
+
+            Assert.False(document.IsViewportMaximized);
+            DxfViewport back = Viewport(document, clipped);
+            Assert.Equal(160.0, back.Width, 6);
+            Assert.Equal(centerX + 12.0, back.CenterPoint.X, 6);
+            Assert.True(Viewport(document, other).On);
+            Assert.NotEqual(maxText, document.Database.ToText());
+
+            // One undo takes VPMIN back to the maximized viewport, a second the edit of the boundary.
+            Assert.True(document.Undo());
+            Assert.True(document.IsViewportMaximized);
         }
     }
 }

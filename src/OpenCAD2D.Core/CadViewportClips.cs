@@ -559,9 +559,14 @@ namespace OpenCAD2D
                             continue;
                     }
 
-                    // VPMAX and VPMIN give a clipped viewport a frame of their own on purpose: fitting it back to the clip would
-                    // undo the maximizing and strand the viewports it turned off.
-                    if (record.Kind == CadEditRecordKind.PropertyChanged && record.Property == "Maximized")
+                    // VPMAX gives a clipped viewport a frame of its own on purpose: fitting it back to the clip would undo the
+                    // maximizing and strand the viewports it turned off. VPMIN is not skipped: it fits the frame it gives back to
+                    // the clip, which an edit of the boundary meanwhile may have moved.
+                    if (
+                        record.Kind == CadEditRecordKind.PropertyChanged
+                        && record.Property == "Maximized"
+                        && document.IsMaximizing(record)
+                    )
                     {
                         continue;
                     }

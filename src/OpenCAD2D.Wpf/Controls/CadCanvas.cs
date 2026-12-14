@@ -3139,7 +3139,7 @@ namespace OpenCAD2D.Wpf
                 }
 
                 // A viewport clipped by an entity keeps its grid inside the entity's outline, as it keeps its picture.
-                DisplayClip2 outline = through == null ? null : CadViewportClips.OutlineOf(through);
+                DisplayClip2 outline = through == null ? null : Document.ShownClipOutline(through);
 
                 if (outline != null)
                 {
@@ -6165,7 +6165,7 @@ namespace OpenCAD2D.Wpf
         private Point[][] OutlineOnScreen(DxfViewport viewport)
         {
             CadView view = View;
-            DisplayClip2 clip = view == null ? null : CadViewportClips.OutlineOf(viewport);
+            DisplayClip2 clip = view == null ? null : Document.ShownClipOutline(viewport);
 
             if (clip == null)
             {
@@ -6361,6 +6361,13 @@ namespace OpenCAD2D.Wpf
                 }
 
                 if (IsRunning)
+                {
+                    return true;
+                }
+
+                // A viewport VPMAX maximized has no paper to go back to by a click: leaving it would leave the layout half
+                // maximized, the others off. VPMIN is the way back.
+                if (document.IsViewportMaximized)
                 {
                     return true;
                 }

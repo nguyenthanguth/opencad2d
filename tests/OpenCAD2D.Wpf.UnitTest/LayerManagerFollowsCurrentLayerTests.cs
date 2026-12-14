@@ -64,14 +64,20 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void AnEditThatDoesNotChangeTheCurrentLayer_DoesNotMakeTheManagerReadTheTableAgain()
+        public void AnEntityEdit_DoesNotMakeTheManagerReadTheTableAgain()
         {
-            CadDocument document = Opened();
-            LayerManagerViewModel manager = Manager(document);
+            var model = new MainViewModel();
+            model.OpenDocument(Opened());
+            LayerManagerViewModel manager = Manager(model.Document);
             LayerRowViewModel before = manager.Rows.First();
+            int lines = model.Document.ModelSpace.Block.OfType<DxfLine>().Count();
 
-            Assert.True(CadLayerEditor.SetCurrent(document, "0").Succeeded);
+            model.Execute("LINE");
+            model.Execute("0,0");
+            model.Execute("10,0");
+            model.Execute(string.Empty);
 
+            Assert.Equal(lines + 1, model.Document.ModelSpace.Block.OfType<DxfLine>().Count());
             Assert.Same(before, manager.Rows.First());
         }
     }

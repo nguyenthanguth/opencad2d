@@ -66,6 +66,28 @@ namespace OpenCAD2D
         /// <summary>Gets whether a viewport of the layout shown is maximized (<see cref="MaximizedViewportHandle"/>).</summary>
         public bool IsViewportMaximized => MaximizedViewportHandle != null;
 
+        /// <summary>
+        /// The outline a viewport is shown through: its clip boundary's (<see cref="CadViewportClips.OutlineOf"/>), but null, the
+        /// rectangle of its frame, while VPMAX has it maximized, as AutoCAD 2021 shows the whole area a clipped viewport is given.
+        /// The display, the cursor, the snaps, the clicks and the grid all take the outline from here.
+        /// </summary>
+        internal DisplayClip2 ShownClipOutline(DxfViewport viewport)
+        {
+            DisplayClip2 outline = CadViewportClips.OutlineOf(viewport);
+            return outline != null && IsMaximizedViewport(viewport.Handle) ? null : outline;
+        }
+
+        /// <summary>Gets whether a record is the VPMAX edit of a viewport's frame, not the VPMIN one that takes it back.</summary>
+        internal bool IsMaximizing(CadEditRecord record)
+        {
+            lock (_maximizedCacheLock)
+            {
+                return _maximizedRecords != null
+                    && _maximizedRecords.TryGetValue(record, out MaximizedChange change)
+                    && change.After != null;
+            }
+        }
+
         /// <summary>Gets whether the viewport of the handle is the one VPMAX has maximized in its layout and VPMIN has not yet taken back.</summary>
         internal bool IsMaximizedViewport(string handle) =>
             handle != null
