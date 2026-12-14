@@ -155,6 +155,45 @@ namespace OpenCAD2D.Wpf
             throw new NotSupportedException();
     }
 
+    /// <summary>Turns a choice of a colour row of Options, as "White #FFFFFF", into a brush of the colour it ends with; Select Color... gives none.</summary>
+    public sealed class ColourChoiceBrushConverter : IValueConverter
+    {
+        /// <summary>Turns a choice into a frozen brush.</summary>
+        /// <param name="value">The choice, a string ending in #RRGGBB; anything else gives no brush.</param>
+        /// <param name="targetType">Not used.</param>
+        /// <param name="parameter">Not used.</param>
+        /// <param name="culture">Not used.</param>
+        /// <returns>The brush; null where the choice ends in no colour.</returns>
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            string text = value as string;
+
+            if (
+                text == null
+                || text.Length < 7
+                || text[text.Length - 7] != '#'
+                || !GlobalSettings.TryParseHex(text.Substring(text.Length - 7), out int rgb)
+            )
+            {
+                return null;
+            }
+
+            var brush = new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+            brush.Freeze();
+            return brush;
+        }
+
+        /// <summary>Not supported: the colour is read, never written back.</summary>
+        /// <param name="value">Not used.</param>
+        /// <param name="targetType">Not used.</param>
+        /// <param name="parameter">Not used.</param>
+        /// <param name="culture">Not used.</param>
+        /// <returns>Nothing; it throws.</returns>
+        /// <exception cref="NotSupportedException">Always.</exception>
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
+            throw new NotSupportedException();
+    }
+
     /// <summary>
     /// Turns where a value lies along a picture, 0 at its start to 1 at its end, into the offset of its marker: the fraction
     /// times the length, plus a shift that centres the marker. With the parameter "218 -7", 0.5 gives 102.

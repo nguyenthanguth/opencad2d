@@ -172,10 +172,10 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the space left of the control: 20 pixels for each level a control is indented.</summary>
         public System.Windows.Thickness IndentMargin => new System.Windows.Thickness(_indent, 0, 0, 0);
 
-        /// <summary>Gets the width of the list of a choice: 130 pixels, 200 where one of its choices is over 17 characters long and 240 where one is over 30.</summary>
+        /// <summary>Gets the width of the list of a choice: 130 pixels, 200 where one of its choices is over 17 characters long and 250 where one is over 30.</summary>
         public double ChoiceWidth =>
             Options == null ? 130.0
-            : Options.Any(o => o.Length > 30) ? 240.0
+            : Options.Any(o => o.Length > 30) ? 250.0
             : Options.Any(o => o.Length > 17) ? 200.0
             : 130.0;
 
@@ -311,7 +311,7 @@ namespace OpenCAD2D.Wpf
 
                 if (IsColour)
                 {
-                    Raise(nameof(NamedColour));
+                    RaiseColour();
                 }
 
                 _changed?.Invoke();
@@ -328,24 +328,94 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the colour of a colour row as 0xRRGGBB, for its swatch; 0 where it does not read.</summary>
         public int Rgb => GlobalSettings.TryParseHex(_value, out int rgb) ? rgb : 0;
 
-        /// <summary>Gets or sets a named colour chosen for a colour row: "Black · #000000" sets #000000.</summary>
+        /// <summary>The words of the last choice of the list of a colour row: it opens Select Color, as the last choice of AutoCAD's colour lists does.</summary>
+        public const string SelectColour = "Select Color...";
+
+        private const string CustomColour = "Custom";
+
+        private List<string> _colourChoices;
+
+        /// <summary>
+        /// Gets or sets the choice of a colour row that shows its colour: "Black #000000" sets #000000, and the colour of a row
+        /// that is none of the list's reads "Custom #123456". Select Color... asks <see cref="PickColour"/> for a colour and
+        /// leaves the colour as it was where none is given.
+        /// </summary>
         public string NamedColour
         {
-            get =>
-                GlobalSettings.TryParseHex(_value, out int rgb)
-                    ? Options?.FirstOrDefault(o =>
-                        o.EndsWith(GlobalSettings.Hex(rgb), StringComparison.OrdinalIgnoreCase)
-                    )
-                    : null;
+            get
+            {
+                if (!GlobalSettings.TryParseHex(_value, out int rgb))
+                {
+                    return null;
+                }
+
+                string hex = GlobalSettings.Hex(rgb);
+                return Options?.FirstOrDefault(o => o.EndsWith(hex, StringComparison.OrdinalIgnoreCase))
+                    ?? CustomColour + " " + hex;
+            }
             set
             {
-                if (value != null && value.Length >= 7)
+                // A list that is replaced clears the selection of the box showing it: that is no choice.
+                if (value == null)
+                {
+                    return;
+                }
+
+                if (string.Equals(value, SelectColour, StringComparison.Ordinal))
+                {
+                    int? picked = PickColour?.Invoke(Rgb);
+
+                    if (picked.HasValue)
+                    {
+                        Value = GlobalSettings.Hex(picked.Value);
+                    }
+                }
+                else if (value.Length >= 7)
                 {
                     Value = value.Substring(value.Length - 7);
                 }
 
-                Raise(nameof(NamedColour));
+                RaiseColour();
             }
+        }
+
+        /// <summary>Gets the choices of the list of a colour row: the colour it has where that is none of the list's, then the list, then Select Color....</summary>
+        public IReadOnlyList<string> ColourChoices => _colourChoices ?? (_colourChoices = MakeColourChoices());
+
+        private List<string> MakeColourChoices()
+        {
+            string now = NamedColour;
+            var choices = new List<string>();
+
+            if (now != null && Options?.Contains(now) != true)
+            {
+                choices.Add(now);
+            }
+
+            if (Options != null)
+            {
+                choices.AddRange(Options);
+            }
+
+            choices.Add(SelectColour);
+            return choices;
+        }
+
+        /// <summary>Gets or sets how Select Color... asks for a colour: given the colour as 0xRRGGBB, the colour chosen, or null where it was cancelled.</summary>
+        internal Func<int, int?> PickColour { get; set; }
+
+        // The list is raised only where it changed: a box given a new list clears its selection and asks for it again.
+        private void RaiseColour()
+        {
+            List<string> fresh = MakeColourChoices();
+
+            if (_colourChoices == null || !_colourChoices.SequenceEqual(fresh))
+            {
+                _colourChoices = fresh;
+                Raise(nameof(ColourChoices));
+            }
+
+            Raise(nameof(NamedColour));
         }
 
         /// <summary>Gets why the value typed is not taken; empty where it is.</summary>
@@ -398,7 +468,7 @@ namespace OpenCAD2D.Wpf
 
                 if (IsColour)
                 {
-                    Raise(nameof(NamedColour));
+                    RaiseColour();
                 }
             }
         }
@@ -726,16 +796,17 @@ namespace OpenCAD2D.Wpf
 
         private static readonly string[] NamedColours =
         {
-            "Black · #000000",
-            "Dark grey · #212830",
-            "Grey · #3A414C",
-            "Light grey · #9AA4B1",
-            "White · #FFFFFF",
-            "Blue · #3D9BFF",
-            "Green · #3FB950",
-            "Amber · #D29922",
-            "Red · #F85149",
-            "Cyan · #39C5CF",
+            "Black #000000",
+            "Dark grey #212830",
+            "Mid grey #3A414C",
+            "Grey #5B6573",
+            "Light grey #9AA4B1",
+            "White #FFFFFF",
+            "Blue #3D9BFF",
+            "Green #3FB950",
+            "Amber #D29922",
+            "Red #F85149",
+            "Cyan #39C5CF",
         };
 
         private static readonly Dictionary<string, string> Descriptions = new Dictionary<string, string>(
@@ -1562,6 +1633,9 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets or sets how the window asks for a python.exe: its path, or null where none was chosen.</summary>
         public Func<string> BrowsePythonFile { get; set; }
 
+        /// <summary>Gets or sets how the window asks for a colour of Select Color... in a colour row: given the colour as 0xRRGGBB, the colour chosen, or null where it was cancelled.</summary>
+        public Func<int, int?> PickColour { get; set; }
+
         /// <summary>Gets whether the Python section of Folder preference is shown: where the app uses Python (PYRUN and PYLOAD are there).</summary>
         public bool IsPythonUsed => _model.UsesPython;
 
@@ -1922,16 +1996,19 @@ namespace OpenCAD2D.Wpf
                 ),
             };
 
-            GlobalSettingRow lengthExample = _lengthExample = Info("Example", null, () =>
+            GlobalSettingRow lengthExample = Info("Example", null, () =>
                 s.FormatNumber(12345.678, s.CoordinateDecimals) + " mm"
             );
-            GlobalSettingRow angleExample = _angleExample = Info("Example", null, () =>
-                s.FormatNumber(30.0, s.AngleDecimals) + "°"
+            GlobalSettingRow angleExample = Info("Example", null, () => s.FormatNumber(30.0, s.AngleDecimals) + "°");
+            // The OpenCAD2D tab shows both examples on one line, as the design does.
+            _numbersExample = Info("Example", null, () =>
+                s.FormatNumber(12345.678, s.CoordinateDecimals) + " mm, " + s.FormatNumber(30.0, s.AngleDecimals) + "°"
             );
             Action examples = () =>
             {
                 lengthExample.Refresh();
                 angleExample.Refresh();
+                _numbersExample.Refresh();
             };
             _pages["Units and rounding"] = new[]
             {
@@ -2495,7 +2572,10 @@ namespace OpenCAD2D.Wpf
                     ),
                 Changed,
                 NamedColours
-            );
+            )
+            {
+                PickColour = rgb => PickColour?.Invoke(rgb),
+            };
 
         private static GlobalSettingRow Info(string label, string value, Func<string> get = null) =>
             new GlobalSettingRow(GlobalSettingKind.Info, label, null, get ?? (() => value), null, null);

@@ -219,6 +219,8 @@ namespace OpenCAD2D.Wpf.UnitTest
                 "Where it is left empty",
                 "Where it is empty",
                 "Where it is not found either",
+                // The two Example lines of Units and rounding (one for the length, one for the angle) are one line on the OpenCAD2D tab.
+                "Example",
             };
             int seen = 0;
 
@@ -333,7 +335,6 @@ namespace OpenCAD2D.Wpf.UnitTest
                     "Coordinate decimals",
                     "Thousands separator",
                     "Decimal separator",
-                    "Example",
                     "Decimals",
                     "Example",
                     "F3 toggles snaps",

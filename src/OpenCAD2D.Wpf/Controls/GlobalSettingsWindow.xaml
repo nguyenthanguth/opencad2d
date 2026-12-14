@@ -18,6 +18,30 @@
                 <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/OptionsDialog.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
+            <local:ColourChoiceBrushConverter x:Key="ColourChoiceBrush" />
+
+            <!-- A choice of a colour row: a 12 by 12 swatch before its name, the wheel before Select Color... as AutoCAD draws it. -->
+            <DataTemplate x:Key="ColourChoice">
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center">
+                        <Border
+                            x:Name="Swatch"
+                            BorderBrush="#5A6270"
+                            BorderThickness="1"
+                            Background="{Binding Converter={StaticResource ColourChoiceBrush}}"
+                        />
+                        <Ellipse x:Name="Wheel" Fill="{StaticResource ColorWheelBrush}" Visibility="Collapsed" />
+                    </Grid>
+                    <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                </StackPanel>
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding}" Value="Select Color...">
+                        <Setter TargetName="Swatch" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="Wheel" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+
             <!-- The folder and the page of a node of the Files tree, 13 by 13, drawn on a 16 by 16 sheet as the design draws them. -->
             <DataTemplate x:Key="FileNodeIcon" DataType="{x:Type local:OptionsFileNode}">
                 <Grid Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center">
@@ -236,39 +260,16 @@
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
-                        <StackPanel
-                            Orientation="Horizontal"
+                        <!-- A colour: its swatch and name in one box, whose list ends with Select Color... (the design's Options tab). -->
+                        <ComboBox
+                            Style="{StaticResource GhComboBox}"
+                            Width="160"
+                            ItemTemplate="{StaticResource ColourChoice}"
+                            ItemsSource="{Binding ColourChoices}"
+                            SelectedItem="{Binding NamedColour, Mode=TwoWay}"
                             Visibility="{Binding IsColour, Converter={StaticResource Shown}}"
-                        >
-                            <Border Background="{StaticResource GhInput}" CornerRadius="2" Padding="6,3" Width="104">
-                                <DockPanel>
-                                    <Border
-                                        DockPanel.Dock="Left"
-                                        Width="12"
-                                        Height="12"
-                                        BorderBrush="#5A6270"
-                                        BorderThickness="1"
-                                        Margin="0,0,6,0"
-                                        Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
-                                        VerticalAlignment="Center"
-                                    />
-                                    <TextBox
-                                        Style="{StaticResource GhTextBox}"
-                                        Text="{Binding Value, UpdateSourceTrigger=LostFocus}"
-                                        FontFamily="{StaticResource GhMonoFont}"
-                                        AutomationProperties.Name="{Binding Caption}"
-                                    />
-                                </DockPanel>
-                            </Border>
-                            <ComboBox
-                                Style="{StaticResource GhComboBox}"
-                                Width="124"
-                                Margin="6,0,0,0"
-                                ItemsSource="{Binding Options}"
-                                SelectedItem="{Binding NamedColour, Mode=TwoWay}"
-                                ToolTip="A named colour"
-                            />
-                        </StackPanel>
+                            AutomationProperties.Name="{Binding Caption}"
+                        />
                         <ContentPresenter
                             Grid.Column="1"
                             Content="{Binding}"
