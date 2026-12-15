@@ -155,6 +155,26 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(document.ModelSpace.Block.OfType<DxfCircle>());
         }
 
+        [Fact]
+        public void BlockEditorDiscarded_UnderUndoControlOne_LeavesNothingToUndoBeforeTheEditor()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "UNDO", "C", "O");
+            Assert.False(document.CanUndo);
+
+            Run(session, "-BEDIT", "NB", "LINE", P(0, 0), P(5, 5), Enter);
+            Run(session, "BCLOSE", "D");
+            Assert.Null(document.BlockEditor);
+
+            // The drawing before UNDO Control One was let go of: U must not reach for it.
+            Assert.False(document.CanUndo);
+            Assert.False(document.Undo());
+            Assert.Single(document.ModelSpace.Block.OfType<DxfLine>());
+        }
+
         /// <summary>A blank drawing with one line, shown, and its handle.</summary>
         private static CadDocument OneLine(out DxfLine line)
         {
@@ -382,7 +402,6 @@ namespace OpenCAD2D.UnitTest
             Assert.False(document.Database.LayerTable["B"].IsOff);
             Run(session, "LAYUNISO");
             Assert.Equal("No layers to restore from LAYISO command.", session.History.Last());
-
         }
 
         [Fact]

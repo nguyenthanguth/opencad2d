@@ -734,7 +734,7 @@ namespace OpenCAD2D
             }
 
             _position = from + 1;
-            ClampUndoLimit();
+            ClampUndoLimit(true);
             ForgetUndoMarks();
 
             // The drawing the next undo goes to is now the one before the first step merged: read it ahead, as after a step.
@@ -742,11 +742,16 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Keeps the undo limit within the list after steps were merged or discarded: no further than the last step, and under UNDO
-        /// Control One one step short of it, so that the last command is the one U takes back, as AutoCAD 2021 does.
+        /// Keeps the undo limit within the list after steps were merged or discarded: no further than the last step, and after a merge
+        /// under UNDO Control One one step short of it, so that the merged session is the one U takes back, as AutoCAD 2021 does. A
+        /// discard leaves no step of its own, so under One the limit stays where the editor found it: the drawing before it may have
+        /// been let go of.
         /// </summary>
-        private void ClampUndoLimit() =>
-            _undoLimit = Math.Max(0, Math.Min(_undoLimit, _position - (_undoControl == CadUndoControl.One ? 1 : 0)));
+        private void ClampUndoLimit(bool merged) =>
+            _undoLimit = Math.Max(
+                0,
+                Math.Min(_undoLimit, _position - (merged && _undoControl == CadUndoControl.One ? 1 : 0))
+            );
 
         /// <summary>Reads the drawing back as it stood after a step, the steps after it forgotten, as the Block Editor's changes discarded.</summary>
         private void Discard(int target)
@@ -787,7 +792,7 @@ namespace OpenCAD2D
             _states.RemoveRange(target + 1, _states.Count - target - 1);
 
             _position = target;
-            ClampUndoLimit();
+            ClampUndoLimit(false);
             _modifiedSinceSave = _modifiedBeforeBlockEditor;
             ForgetUndoMarks();
 
