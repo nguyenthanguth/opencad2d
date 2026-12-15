@@ -165,6 +165,11 @@ namespace OpenCAD2D.Mcp
             {
                 pinned.InPlan = transaction != null;
             }
+            else if (drawing is LocalBackend pinnedLocal)
+            {
+                pinnedLocal.InPlan = transaction != null;
+                pinnedLocal.StepSavepoints = transaction != null && !stopOnError;
+            }
 
             bool finishedPlanState = false;
             PlanStepResult takenBy = null;
@@ -206,7 +211,10 @@ namespace OpenCAD2D.Mcp
                         results[step.Id] = answer.Result ?? new JsonObject();
                     }
 
-                    // A tool that cancelled its own group of edits took the whole plan back with it.
+                    // A tool that cancelled its own group of edits took the whole plan back with it. Tool steps through
+                    // LocalBackend.Group no longer do (they take back to a savepoint); the engine's own take-back (a command that
+                    // failed inside the plan's group cancels it) still can, and is kept here as the answer to it. No tool reaches it
+                    // in the tests: a command that throws needs a defect, so this branch is defensive.
                     if (transaction != null && !transaction.IsOpen)
                     {
                         takenBy = answer;
@@ -242,6 +250,11 @@ namespace OpenCAD2D.Mcp
                     if (drawing is RemoteBackend pinnedDone)
                     {
                         pinnedDone.InPlan = false;
+                    }
+                    else if (drawing is LocalBackend localDone)
+                    {
+                        localDone.InPlan = false;
+                        localDone.StepSavepoints = false;
                     }
 
                     if (back)
@@ -334,6 +347,11 @@ namespace OpenCAD2D.Mcp
                 if (drawing is RemoteBackend pinnedEnd)
                 {
                     pinnedEnd.InPlan = false;
+                }
+                else if (drawing is LocalBackend localEnd)
+                {
+                    localEnd.InPlan = false;
+                    localEnd.StepSavepoints = false;
                 }
 
                 if (!finishedPlanState)
@@ -553,10 +571,18 @@ namespace OpenCAD2D.Mcp
                 return "run_command is not allowed to pass a non-literal command name to AutoLISP (command ...) in a plan: the plan cannot verify before running that it will not start a refused history or file command. Pass a literal command name, or call run_command alone.";
             }
 
-            return "run_command is not allowed to start "
-                + refused
-                + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone.";
+            return RefusedStartMessage(refused);
         }
+
+        /// <summary>The refusal of a plan's <c>run_command</c> that starts a command in <see cref="RefusedCommands"/>.</summary>
+        internal static string RefusedStartMessage(string command) =>
+            "run_command is not allowed to start "
+            + command
+            + " in a plan: it steps through the history the plan's undo step is part of, or writes or replaces the drawing's file, which a plan that stops cannot take back. Call it alone.";
+
+        /// <summary>The refusal for a command about to start with the name the engine gives it, or null where a plan may start it.</summary>
+        internal static string RefusedStart(string command) =>
+            RefusedCommands.Contains(command) ? RefusedStartMessage(command) : null;
 
         private const string DynamicCommandMarker = "#dynamic";
 

@@ -12,6 +12,13 @@ namespace OpenCAD2D.Mcp
     /// <summary>The tools of blocks: defining one from objects, attribute definitions, inserting a block with its attributes, setting an attribute.</summary>
     internal sealed partial class DrawingTools
     {
+        private const string ScaleXText =
+            "The scale along the block's x axis, not 0 and negative to mirror it (-1 flips it left to right); scale where left out.";
+        private const string ScaleYText =
+            "The scale along the block's y axis, not 0 and negative to mirror it (-1 flips it top to bottom); scale where left out.";
+        private const string ScaleZText =
+            "The scale along the block's z axis, not 0; the size of scale_x (without its sign) where left out, as AutoCAD's -INSERT takes it.";
+
         [McpServerTool(
             Name = "add_attribute_definition",
             ReadOnly = false,
@@ -122,7 +129,10 @@ namespace OpenCAD2D.Mcp
             string layer = null,
             int? color = null,
             string layout = null,
-            string linetype = null
+            string linetype = null,
+            double? scaleX = null,
+            double? scaleY = null,
+            double? scaleZ = null
         )
         {
             List<DxfAttributeDefinition> asked = AskedFor(drawing, block);
@@ -194,6 +204,21 @@ namespace OpenCAD2D.Mcp
                 args.Set("linetype", linetype);
             }
 
+            if (scaleX.HasValue)
+            {
+                args.Set("scale_x", scaleX.Value);
+            }
+
+            if (scaleY.HasValue)
+            {
+                args.Set("scale_y", scaleY.Value);
+            }
+
+            if (scaleZ.HasValue)
+            {
+                args.Set("scale_z", scaleZ.Value);
+            }
+
             string handle = Editing(drawing).Make("insert_block", args).FirstOrDefault()
                 ?? throw new InvalidOperationException("The block " + block + " was not inserted.");
             return new InsertedBlockResult
@@ -212,20 +237,26 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing at a point, as -INSERT, and fills its attributes: values gives the words by tag ({\"TITLE\": \"PLATE\", \"NUMBER\": \"A-101\"}); a tag left out keeps the block's default, and a non-preset tag given \"\" is left empty. Preset attributes keep their default even when given a value (as -INSERT does), and presetKeptDefault lists any such tags in the result. Constant attributes are not asked for. Unit conversion uses the block's and drawing's explicit INSUNITS only (INSUNITSDEFSOURCE and INSUNITSDEFTARGET are not applied, as with AutoCAD's API). One undo step."
+            "Places a block of the drawing at a point, as -INSERT, and fills its attributes: values gives the words by tag ({\"TITLE\": \"PLATE\", \"NUMBER\": \"A-101\"}); a tag left out keeps the block's default, and a non-preset tag given \"\" is left empty. Preset attributes keep their default even when given a value (as -INSERT does), and presetKeptDefault lists any such tags in the result. Constant attributes are not asked for. Unit conversion uses the block's and drawing's explicit INSUNITS only (INSUNITSDEFSOURCE and INSUNITSDEFTARGET are not applied, as with AutoCAD's API). scale_x, scale_y and scale_z give an axis a scale of its own, and a negative one mirrors the block across that axis (as add_insert). One undo step."
         )]
         public InsertedBlockResult InsertBlockWithAttributes(
             [Description("The name of a block of the drawing (list_blocks).")] string name,
             [Description("Insertion point [x, y].")] double[] at,
             [Description("The words of the attributes by tag.")] Dictionary<string, string> values = null,
-            [Description("Scale factor, above 0.")] double scale = 1.0,
+            [Description(
+                "Scale factor, above 0; the scale of x and y where they have none of their own (z left out takes the size of x)."
+            )]
+                double scale = 1.0,
             [Description("Rotation in degrees, counter-clockwise.")] double rotation = 0.0,
             [Description(LayerText)] string layer = null,
             [Description(ColorText)] int? color = null,
-            [Description(LayoutText)] string layout = null
+            [Description(LayoutText)] string layout = null,
+            [Description(ScaleXText)] double? scale_x = null,
+            [Description(ScaleYText)] double? scale_y = null,
+            [Description(ScaleZText)] double? scale_z = null
         ) =>
             _session.Run("insert_block_with_attributes", true, drawing =>
-                Place(drawing, name, at, values, scale, rotation, layer, color, null, layout)
+                Place(drawing, name, at, values, scale, rotation, layer, color, null, layout, scale_x, scale_y, scale_z)
             );
 
         /// <summary>
@@ -242,7 +273,10 @@ namespace OpenCAD2D.Mcp
             string layer,
             int? color,
             string linetype,
-            string layout
+            string layout,
+            double? scaleX = null,
+            double? scaleY = null,
+            double? scaleZ = null
         )
         {
             GeoPoint3 p = Point("at", at);
@@ -250,6 +284,21 @@ namespace OpenCAD2D.Mcp
             if (!(scale > 0.0) || double.IsInfinity(scale) || double.IsNaN(rotation) || double.IsInfinity(rotation))
             {
                 throw new ArgumentException("The scale is above nought and the rotation a number.");
+            }
+
+            if (scaleX.HasValue)
+            {
+                EntityFactory.NotNought("scale_x", scaleX.Value);
+            }
+
+            if (scaleY.HasValue)
+            {
+                EntityFactory.NotNought("scale_y", scaleY.Value);
+            }
+
+            if (scaleZ.HasValue)
+            {
+                EntityFactory.NotNought("scale_z", scaleZ.Value);
             }
 
             string blockName = RecordName(name, "block");
@@ -271,7 +320,10 @@ namespace OpenCAD2D.Mcp
                 targetLayer,
                 color,
                 space,
-                linetype
+                linetype,
+                scaleX,
+                scaleY,
+                scaleZ
             );
         }
 

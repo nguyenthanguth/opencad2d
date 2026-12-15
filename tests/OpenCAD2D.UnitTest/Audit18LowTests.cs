@@ -133,9 +133,15 @@ namespace OpenCAD2D.UnitTest
             double negAngle = CadUnits.FromDirection(-1.3E17, 0.0, false);
             Assert.True(negAngle >= 0.0 && negAngle < 2.0 * Math.PI, "Got " + negAngle);
 
-            Assert.True(CadUnits.TryAngles("1.3e17r", 3, out double[] parsed));
+            // AutoCAD 2021 reads a typed angle only up to 1E8 radians (POLARADDANG 1e8r is taken, 1.3e17r and 1.0001e8r are "Cannot set
+            // POLARADDANG to that value."): the largest angle it takes is still brought into [0, 2*pi).
+            Assert.True(CadUnits.TryAngles("1e8r", 3, out double[] parsed));
             Assert.Single(parsed);
             Assert.True(parsed[0] >= 0.0 && parsed[0] < 2.0 * Math.PI, "Got " + parsed[0]);
+            Assert.Equal(1e8 - 2.0 * Math.PI * Math.Floor(1e8 / (2.0 * Math.PI)), parsed[0], 6);
+
+            Assert.False(CadUnits.TryAngles("1.3e17r", 3, out _));
+            Assert.False(CadUnits.TryAngles("1.0001e8r", 3, out _));
         }
 
         #endregion

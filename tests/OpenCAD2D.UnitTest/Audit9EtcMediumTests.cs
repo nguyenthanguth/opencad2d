@@ -191,7 +191,7 @@ namespace OpenCAD2D.UnitTest
                 P(0, 0),
                 "Reference",
                 "1e-10",
-                "1e305",
+                "1" + new string('0', 305),
                 "2"
             );
 

@@ -92,21 +92,40 @@ namespace OpenCAD2D.Mcp
                 string justify = null
         ) => _session.Run("measure_mtext", false, drawing =>
             {
-                DxfMText made = EntityFactory.MText(Words(text), Point("at", at), height, width, text_style);
-                Finite("The rotation of an MTEXT", rotation);
-
-                if (rotation != 0.0)
-                {
-                    made.Rotation = Radians(rotation);
-                }
-
-                if (justify != null)
-                {
-                    made.Attachment = Justification(justify, false);
-                }
-
+                DxfMText made = TurnedMText(text, at, height, width, rotation, text_style, justify);
                 return Measured(drawing.Measure(made));
             });
+
+        /// <summary>
+        /// The MTEXT of <c>add_mtext</c> and <c>measure_mtext</c>: turned by <paramref name="rotation"/> degrees counter-clockwise
+        /// from east (as <c>add_text</c> turns a TEXT, whatever ANGBASE and ANGDIR say) and attached at the point a justify code
+        /// names, the top left corner where none is given.
+        /// </summary>
+        private static DxfMText TurnedMText(
+            string text,
+            double[] at,
+            double height,
+            double width,
+            double rotation,
+            string textStyle,
+            string justify
+        )
+        {
+            DxfMText made = EntityFactory.MText(Words(text), Point("at", at), height, width, textStyle);
+            Finite("The rotation of an MTEXT", rotation);
+
+            if (rotation != 0.0)
+            {
+                made.Rotation = Radians(rotation);
+            }
+
+            if (justify != null)
+            {
+                made.Attachment = Justification(justify, false);
+            }
+
+            return made;
+        }
 
         [McpServerTool(
             Name = "measure_dimension",

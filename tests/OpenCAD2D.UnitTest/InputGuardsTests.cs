@@ -41,7 +41,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "RECTANG", "F");
 
-            Run(session, "-1e308,0", "1e308,0");
+            Run(session, P(-1e308, 0), P(1e308, 0));
             Assert.Equal("Requires numeric distance or two points.", session.History.Last());
             Assert.True(session.IsRunning);
 
@@ -60,7 +60,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "FILLET", "R");
 
-            Run(session, "-1e308,0", "1e308,0");
+            Run(session, P(-1e308, 0), P(1e308, 0));
 
             Assert.Equal("Requires numeric distance or two points.", session.History.Last());
             Assert.DoesNotContain(session.History, line => line.Contains("Parameter name"));
@@ -89,7 +89,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "XLINE", "B", P(-1e308, 0));
 
-            Run(session, "1e308,0");
+            Run(session, P(1e308, 0));
             Assert.Equal("Invalid point.", session.History.Last());
             Assert.Equal("Specify angle start point:", session.PromptText);
 
@@ -110,7 +110,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Start(document, "OFFSET");
 
-            Run(session, "-1e308,0", "1e308,0");
+            Run(session, P(-1e308, 0), P(1e308, 0));
             Assert.Equal("Requires numeric distance, two points, or option keyword.", session.History.Last());
             Assert.StartsWith("Specify offset distance", session.PromptText);
             Assert.True(session.IsRunning);

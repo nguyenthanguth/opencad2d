@@ -181,6 +181,33 @@ namespace OpenCAD2D
             return Set(document, layer, "Lock", layer.IsLocked, locked, CadXrefLayers.Locked, l => l.IsLocked = locked);
         }
 
+        /// <summary>
+        /// Switches layers on or off as one edit, one undo step and one announcement, as a command that changes every layer of a
+        /// drawing asks for; the same change as <see cref="SetOn(CadDocument, string, bool)"/> for each, none made where a name is not a layer.
+        /// </summary>
+        internal static CadEditResult SetOn(CadDocument document, IReadOnlyList<string> names, bool on) =>
+            SetAll(document, names, "On", l => !l.IsOff, on, CadXrefLayers.Off, l => l.IsOff = !on);
+
+        /// <summary>Freezes or thaws layers as one edit, as <see cref="SetOn(CadDocument, IReadOnlyList{string}, bool)"/> does; the current layer is not frozen.</summary>
+        internal static CadEditResult SetFrozen(CadDocument document, IReadOnlyList<string> names, bool frozen) =>
+            SetAll(
+                document,
+                names,
+                "Freeze",
+                l => l.IsFrozen,
+                frozen,
+                CadXrefLayers.Frozen,
+                l => l.IsFrozen = frozen,
+                l =>
+                    frozen && string.Equals(l.Name, document.Database.Clayer, StringComparison.OrdinalIgnoreCase)
+                        ? "Cannot freeze layer \"" + l.Name + "\".  It is the CURRENT layer."
+                        : null
+            );
+
+        /// <summary>Locks or unlocks layers as one edit, as <see cref="SetOn(CadDocument, IReadOnlyList{string}, bool)"/> does.</summary>
+        internal static CadEditResult SetLocked(CadDocument document, IReadOnlyList<string> names, bool locked) =>
+            SetAll(document, names, "Lock", l => l.IsLocked, locked, CadXrefLayers.Locked, l => l.IsLocked = locked);
+
         /// <summary>Gives a layer a colour of AutoCAD's index, 1 to 255; a true colour it had is taken out, as AutoCAD's index colour does.</summary>
         /// <param name="document">The document.</param>
         /// <param name="name">The layer's name.</param>
@@ -689,10 +716,80 @@ namespace OpenCAD2D
             bool value,
             int overrideBits,
             Action<DxfLayerTableRecord> write
+        ) => Apply(document, new[] { layer.Name }, new[] { Look(what, layer.Name, old, value) }, overrideBits, write);
+
+        /// <summary>
+        /// One edit that changes the same look of every layer named, none where a name is not a layer; a name is found as it is
+        /// written in the table, else without the spaces at its ends, and a layer named twice (letters of either case) once.
+        /// <paramref name="refusal"/> says why a layer may not be changed, or null.
+        /// </summary>
+        private static CadEditResult SetAll(
+            CadDocument document,
+            IReadOnlyList<string> names,
+            string what,
+            Func<DxfLayerTableRecord, bool> old,
+            bool value,
+            int overrideBits,
+            Action<DxfLayerTableRecord> write,
+            Func<DxfLayerTableRecord, string> refusal = null
         )
         {
-            string layerName = layer.Name;
-            var record = new CadEditRecord(
+            // The layers are found by one walk of the table, where a name looked up in it each time walks it each time.
+            Dictionary<string, DxfLayerTableRecord> byName = LayersByName(document.Database);
+            var added = new HashSet<DxfLayerTableRecord>();
+            var layerNames = new List<string>(names.Count);
+            var records = new List<CadEditRecord>(names.Count);
+
+            foreach (string name in names)
+            {
+                if (
+                    string.IsNullOrWhiteSpace(name)
+                    || !(
+                        byName.TryGetValue(name, out DxfLayerTableRecord layer)
+                        || byName.TryGetValue(name.Trim(), out layer)
+                    )
+                )
+                {
+                    return Refuse("Cannot find layer \"" + name + "\".");
+                }
+
+                string refused = refusal?.Invoke(layer);
+
+                if (refused != null)
+                {
+                    return Refuse(refused);
+                }
+
+                if (added.Add(layer))
+                {
+                    layerNames.Add(layer.Name);
+                    records.Add(Look(what, layer.Name, old(layer), value));
+                }
+            }
+
+            return records.Count == 0
+                ? CadEditResult.Done(Array.Empty<CadEditRecord>())
+                : Apply(document, layerNames, records, overrideBits, write);
+        }
+
+        /// <summary>The layers of a drawing by name, letters of either case the same, the first where two share a name, as the table finds one.</summary>
+        internal static Dictionary<string, DxfLayerTableRecord> LayersByName(DxfDatabase database)
+        {
+            var byName = new Dictionary<string, DxfLayerTableRecord>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfLayerTableRecord layer in database.LayerTable)
+            {
+                if (!byName.ContainsKey(layer.Name))
+                {
+                    byName.Add(layer.Name, layer);
+                }
+            }
+
+            return byName;
+        }
+
+        private static CadEditRecord Look(string what, string layerName, bool old, bool value) =>
+            new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
                 what + " " + layerName,
@@ -702,10 +799,22 @@ namespace OpenCAD2D
             {
                 IsLayerLook = true,
             };
-            return document.ApplyEdit("LAYER", new[] { record }, s =>
-                Write(s.Database.LayerTable[layerName], overrideBits, write)
-            );
-        }
+
+        private static CadEditResult Apply(
+            CadDocument document,
+            IReadOnlyList<string> layerNames,
+            IReadOnlyList<CadEditRecord> records,
+            int overrideBits,
+            Action<DxfLayerTableRecord> write
+        ) => document.ApplyEdit("LAYER", records, s =>
+            {
+                Dictionary<string, DxfLayerTableRecord> byName = LayersByName(s.Database);
+
+                foreach (string layerName in layerNames)
+                {
+                    Write(byName[layerName], overrideBits, write);
+                }
+            });
 
         /// <summary>
         /// Changes a layer; one of an external reference also keeps that the drawing changed it, as AutoCAD 2021 keeps it

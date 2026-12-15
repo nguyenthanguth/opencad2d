@@ -21,10 +21,11 @@ namespace OpenCAD2D
             return new JsonObject().Set("names", names);
         }
 
-        private static JsonObject CurrentDimStyle(CadDocument document, string name)
+        private JsonObject CurrentDimStyle(CadDocument document, string name)
         {
             if (name != null)
             {
+                RefuseIfBusyUnlessRunOwns(document, "The current dimension style was not changed.");
                 CadEditResult result = CadDimStyleEditor.SetCurrent(document, name);
 
                 if (!result.Succeeded)

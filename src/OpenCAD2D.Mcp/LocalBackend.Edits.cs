@@ -102,8 +102,17 @@ namespace OpenCAD2D.Mcp
         private static string Said(CadCommandSession session, int mark) =>
             "The command line said: " + string.Join(" | ", session.History.Skip(mark).Reverse().Take(6).Reverse());
 
+        /// <summary>
+        /// Runs edits as one undo step. Inside a group already open (a plan's) that goes on after a failed step
+        /// (<see cref="StepSavepoints"/>) a failure takes back only what this call made, to the savepoint taken before it, and the
+        /// group stays open for the steps after it, as the engine's own edits do; in a plan that stops at a failure the group is
+        /// cancelled, which takes the whole plan back, and no savepoint is paid for.
+        /// </summary>
         public void Group(Action work)
         {
+            bool own = !Document.IsInGroup;
+            bool savepoint = !own && StepSavepoints;
+            CadGroupMark mark = savepoint ? Document.MarkGroup() : null;
             Document.BeginGroup("MCP");
 
             try
@@ -112,7 +121,17 @@ namespace OpenCAD2D.Mcp
             }
             catch
             {
-                if (Document.IsInGroup)
+                if (savepoint)
+                {
+                    // The work may have closed every group already (a command that failed takes its group back).
+                    Document.BackTo(mark);
+
+                    if (Document.IsInGroup)
+                    {
+                        Document.EndGroup();
+                    }
+                }
+                else if (Document.IsInGroup)
                 {
                     Document.CancelGroup();
                 }

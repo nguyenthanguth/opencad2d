@@ -773,9 +773,9 @@ namespace OpenCAD2D.Mcp.UnitTest
             await harness.FailAsync("edit_text", ("handle", txt), ("height", 6.0), ("justify", "   "));
         }
 
-        /// <summary>Row 19: PlanRunner.Done blames the step that cancelled the undo group, not an earlier clean failure.</summary>
+        /// <summary>Row 19: with stop_on_error false each failed step carries its own reason, the one on a locked layer named as its own and none taking the plan back.</summary>
         [Fact]
-        public async Task Row19_PlanRunner_BlamesStepThatCancelledUndoGroup()
+        public async Task Row19_PlanRunner_NamesEachFailedStepInItsOwnResult()
         {
             await using McpHarness harness = await McpHarness.StartAsync(new McpOptions());
             await harness.CallAsync("new_drawing");
@@ -817,10 +817,12 @@ namespace OpenCAD2D.Mcp.UnitTest
                 )
             );
 
-            string message = (string)plan["message"];
-            Assert.Contains("s2", message);
-            Assert.Contains("set_properties", message);
-            Assert.DoesNotContain("Step s1", message);
+            // Each step carries its own reason; the failing set_properties is named in its own step, and no step takes the plan back.
+            Assert.Equal("set_properties", (string)plan["steps"][1]["tool"]);
+            Assert.Contains("locked layer", (string)plan["steps"][1]["error"]);
+            Assert.Contains("NO_SUCH", (string)plan["steps"][0]["error"]);
+            Assert.DoesNotContain("took the whole plan back", (string)plan["message"]);
+            Assert.False((bool)plan["rolledBack"]);
         }
     }
 }

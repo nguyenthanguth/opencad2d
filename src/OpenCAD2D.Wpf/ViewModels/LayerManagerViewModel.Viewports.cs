@@ -431,13 +431,17 @@ namespace OpenCAD2D.Wpf
                 Change(
                     target != null
                         && _owner.HasChange(this, r => value != r._vpFrozen)
-                        && _owner.Each(this, name =>
-                            CadViewportLayerEditor.SetFrozen(
-                                _owner.Document,
-                                new[] { target.Handle },
-                                new[] { name },
-                                value
-                            )
+                        && _owner.Each(
+                            this,
+                            name =>
+                                CadViewportLayerEditor.SetFrozen(
+                                    _owner.Document,
+                                    new[] { target.Handle },
+                                    new[] { name },
+                                    value
+                                ),
+                            names =>
+                                CadViewportLayerEditor.SetFrozen(_owner.Document, new[] { target.Handle }, names, value)
                         ),
                     nameof(IsVpFrozen)
                 );

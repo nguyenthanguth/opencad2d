@@ -16,7 +16,7 @@ namespace OpenCAD2D.Mcp
 
         public string Layer { get; set; }
 
-        /// <summary>Gets or sets the key numbers of the kind, in millimetres and degrees; empty for a kind this does not describe.</summary>
+        /// <summary>Gets or sets the key numbers of the kind, in millimetres and degrees (the plain words of an MTEXT); for a kind with no key numbers of its own, the values <c>get_entity</c> gives it, and empty for a kind that has none.</summary>
         public Dictionary<string, object> Geometry { get; set; }
 
         /// <summary>Gets or sets the box the entity takes as it is drawn, <c>[minX, minY, maxX, maxY]</c>; null where it draws nothing.</summary>
@@ -26,7 +26,7 @@ namespace OpenCAD2D.Mcp
     /// <summary>Gives the key geometry of an entity, in plain numbers an agent reads, to 0.0001 of a millimetre.</summary>
     internal static class EntityDescriber
     {
-        /// <summary>The most corners of a polyline given in full.</summary>
+        /// <summary>The most corners of a polyline, cells of a table and points of a leader given in full.</summary>
         public const int MostVertices = 24;
 
         public static EntityInfo Describe(EntityRef item)
@@ -85,7 +85,7 @@ namespace OpenCAD2D.Mcp
                     Justified(text, g);
                     break;
                 case DxfMText mtext:
-                    g["text"] = mtext.Contents;
+                    g["text"] = mtext.Text;
                     g["at"] = Point(mtext.Location.X, mtext.Location.Y);
                     g["height"] = R(mtext.TextHeight);
                     g["width"] = R(mtext.Width);
@@ -118,6 +118,15 @@ namespace OpenCAD2D.Mcp
                     break;
                 case DxfHatch hatch:
                     g["pattern"] = hatch.PatternName;
+                    break;
+                default:
+                    // A kind this does not describe is given the values get_entity gives it (an ellipse, a spline, a multileader,
+                    // a table ...), from the same code; a kind that has none stays empty.
+                    foreach (KeyValuePair<string, object> value in EntityDetails.Of(entity, MostVertices))
+                    {
+                        g[value.Key] = value.Value;
+                    }
+
                     break;
             }
 

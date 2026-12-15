@@ -38,10 +38,11 @@ namespace OpenCAD2D
             return new JsonObject().Set("layers", layers);
         }
 
-        private static JsonObject CurrentLayer(CadDocument document, string name)
+        private JsonObject CurrentLayer(CadDocument document, string name)
         {
             if (name != null)
             {
+                RefuseIfBusyUnlessRunOwns(document, "The current layer was not changed.");
                 CadEditResult result = CadLayerEditor.SetCurrent(document, name);
 
                 if (!result.Succeeded)

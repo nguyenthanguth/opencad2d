@@ -15,7 +15,8 @@ namespace OpenCAD2D.Mcp
         /// <summary>The most vertices of a polyline, cells of a table or loops given in full.</summary>
         public const int MostItems = 500;
 
-        public static Dictionary<string, object> Of(DxfEntity entity)
+        /// <summary>The values of an entity in full; at most <paramref name="most"/> cells of a table and points of a leader (500 where not given).</summary>
+        public static Dictionary<string, object> Of(DxfEntity entity, int most = MostItems)
         {
             var d = new Dictionary<string, object>();
 
@@ -144,7 +145,7 @@ namespace OpenCAD2D.Mcp
                     d["leaders"] = mleader.LeaderLineCount;
                     break;
                 case DxfTable table:
-                    Table(table, d);
+                    Table(table, d, most);
                     break;
                 case DxfSpline spline:
                     d["closed"] = spline.Closed;
@@ -161,13 +162,14 @@ namespace OpenCAD2D.Mcp
                 case DxfLeader leader:
                 {
                     var points = new List<double[]>();
-                    int n = Math.Min(leader.NumVertices, MostItems);
+                    int n = Math.Min(leader.NumVertices, most);
 
                     for (int i = 0; i < n; i++)
                     {
                         points.Add(P(leader.VertexAt(i)));
                     }
 
+                    d["pointCount"] = leader.NumVertices;
                     d["points"] = points;
                     d["style"] = leader.DimensionStyleName;
                     break;
@@ -342,7 +344,7 @@ namespace OpenCAD2D.Mcp
             return points;
         }
 
-        private static void Table(DxfTable table, Dictionary<string, object> d)
+        private static void Table(DxfTable table, Dictionary<string, object> d, int most)
         {
             int rows = table.NumRows;
             int columns = table.NumColumns;
@@ -350,14 +352,15 @@ namespace OpenCAD2D.Mcp
             d["at"] = P(table.Position);
             d["rows"] = rows;
             d["columns"] = columns;
+            d["cellCount"] = rows * columns;
             var cells = new List<List<string>>();
             int added = 0;
 
-            for (int r = 0; r < rows && added < MostItems; r++)
+            for (int r = 0; r < rows && added < most; r++)
             {
                 var line = new List<string>();
 
-                for (int c = 0; c < columns && added < MostItems; c++)
+                for (int c = 0; c < columns && added < most; c++)
                 {
                     line.Add(table.TextString(r, c));
                     added++;

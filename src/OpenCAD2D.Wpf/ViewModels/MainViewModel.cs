@@ -2642,6 +2642,7 @@ namespace OpenCAD2D.Wpf
             file.Session.Lisp.InterruptPollEnded = _escapePoll.Ended;
             SeedRevcloudLengths(file.Session);
             SeedArrayAssociativity(file.Session);
+            SeedLayerIsolate(file.Session);
             SeedPlotTransparencyOverride(file.Session);
             SeedAppVariables(file.Session);
             file.Session.SelectionFilter.FilePath = FilterListsPath;
@@ -2811,6 +2812,7 @@ namespace OpenCAD2D.Wpf
             // REVCLOUD's shortest and longest arc, ARRAYASSOCIATIVITY, PLOTTRANSPARENCYOVERRIDE and registry-stored system variables are kept between sessions, as AutoCAD keeps them.
             KeepRevcloudLengths(_current.Session);
             KeepArrayAssociativity(_current.Session);
+            KeepLayerIsolate(_current.Session);
             KeepPlotTransparencyOverride(_current.Session);
             KeepAppVariables(_current.Session);
 
