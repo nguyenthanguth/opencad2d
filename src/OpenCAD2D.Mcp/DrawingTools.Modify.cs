@@ -474,7 +474,7 @@ namespace OpenCAD2D.Mcp
                     .Word("P")
                     .Point(c.X, c.Y)
                     .Word(count.ToString(CultureInfo.InvariantCulture))
-                    .Number(angle)
+                    .PlainAngle(angle)
                     .Word(rotate_items ? "Y" : "N");
             });
 
@@ -819,15 +819,14 @@ namespace OpenCAD2D.Mcp
                     .HandlesIn(drawing.CurrentLayout, CadAreaSelection.Crossing, corners, Tol.EqualPoint);
 
                 return Script(drawing, watch, true, () =>
-                    new CommandScript()
-                        .Word("STRETCH")
-                        .Word("C")
-                        .Point(box.MinX, box.MinY)
-                        .Point(box.MaxX, box.MaxY)
-                        .Enter()
-                        .Point(0.0, 0.0)
-                        .Point(d.X, d.Y)
-                );
+                    // A crossing polygon, not a crossing window: the polygon is not held to what the view shows.
+                    new CommandScript().Word("STRETCH").Word("CP").Point(box.MinX, box.MinY).Point(
+                        box.MaxX,
+                        box.MinY
+                    ).Point(box.MaxX, box.MaxY).Point(box.MinX, box.MaxY).Enter().Enter().Point(0.0, 0.0).Point(
+                        d.X,
+                        d.Y
+                    ));
             });
 
         [McpServerTool(Name = "lengthen", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]

@@ -257,7 +257,7 @@ namespace OpenCAD2D
 
                 if (
                     (kinds != null && !kinds.Contains(entity.DxfName))
-                    || (layers != null && !layers.Contains(entity.Layer))
+                    || (rows != "texts" && layers != null && !layers.Contains(entity.Layer))
                     || (linetypes != null && !linetypes.Contains(entity.Linetype ?? "ByLayer"))
                     || (colors != null && !(EffectiveColor(entity, palette) is int index && colors.Contains(index)))
                     || (handles != null && !handles.Contains(item.Handle))
@@ -286,7 +286,14 @@ namespace OpenCAD2D
                 {
                     int number = part++;
 
-                    if (rows == "texts" && !Wanted(words, styles, request.Contains))
+                    // The layer of a word is its own: an attribute of a block reference on Walls may be on Notes.
+                    if (
+                        rows == "texts"
+                        && (
+                            !Wanted(words, styles, request.Contains)
+                            || (layers != null && !layers.Contains(words.Layer ?? string.Empty))
+                        )
+                    )
                     {
                         continue;
                     }
@@ -540,7 +547,7 @@ namespace OpenCAD2D
                 case "layer":
                     return entity.Layer;
                 case "block":
-                    return entity is DxfBlockReference insert ? insert.Name : null;
+                    return entity is DxfBlockReference insert ? CadDynamicBlocks.NameOf(insert) : null;
                 case "color":
                     return ColorKey(entity, layerColors);
                 default:
@@ -592,7 +599,11 @@ namespace OpenCAD2D
                 default:
                     return x is DxfBlockReference p
                         && y is DxfBlockReference q
-                        && string.Equals(p.Name, q.Name, StringComparison.OrdinalIgnoreCase);
+                        && string.Equals(
+                            CadDynamicBlocks.NameOf(p),
+                            CadDynamicBlocks.NameOf(q),
+                            StringComparison.OrdinalIgnoreCase
+                        );
             }
         }
 

@@ -560,7 +560,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT. One undo step."
+            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT: a block with attributes gets each of them with its default (use insert_block_with_attributes to give the words, or set_attribute afterwards). One undo step."
         )]
         public AddedResult AddInsert(
             [Description("The name of a block of the drawing.")] string name,
@@ -571,10 +571,22 @@ namespace OpenCAD2D.Mcp
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
             [Description(LayoutText)] string layout = null
-        ) =>
-            Add("add_insert", layout, layer, color, linetype, _ =>
-                EntityFactory.Insert(name, Point("at", at), scale, Radians(rotation))
-            );
+        ) => _session.Run("add_insert", true, drawing =>
+            {
+                InsertedBlockResult placed = Place(
+                    drawing,
+                    name,
+                    at,
+                    null,
+                    scale,
+                    rotation,
+                    layer,
+                    color,
+                    linetype,
+                    layout
+                );
+                return new AddedResult { Handle = placed.Handle, Kind = placed.Kind };
+            });
 
         /// <summary>
         /// Makes the entity, applies its layer (falling back to the drawing's current layer when left out), colour and
