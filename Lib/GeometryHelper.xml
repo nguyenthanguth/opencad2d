@@ -62931,6 +62931,18 @@
             list is added to it too, as <see cref="P:GeometryHelper.Dxf.DxfEntity.Layer"/> says.
             </remarks>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfLayerTable.NameIndex">
+            <summary>The layers by name as they stood under a token of the file's layers and a list of its records, good while both are the same.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTable.KeptNames">
+            <summary>The layers by name where they stand for the table as it is now; null where the table has changed since they were made.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTable.Named">
+            <summary>The layers by name, made again where the table has changed since they were made.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTable.Find(System.String)">
+            <summary>The first layer of a name, letters of either case the same; null where there is none.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfLayerTable.Item(System.String)">
             <summary>
             Gets the layer of a name, letters of either case the same.
@@ -73883,6 +73895,13 @@
             <summary>
             The records of a section as they stand, between its SECTION and its ENDSEC: those of the file and those put in since,
             which stand in the place of the ENDSEC, before it, where what is added at the end of the section is put.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.LayersToken">
+            <summary>
+            A token that is another object each time the layer records change (a layer added, erased, renamed or given another
+            look) and the same until then: the file reads its layers again on exactly those changes, so a list made of the layer
+            table, as the layers by name, is good for as long as the token is the one it was made under.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.LayersDrawnOn">
