@@ -88,7 +88,7 @@ namespace OpenCAD2D
                     foreach (
                         CadPrompt prompt in older
                             ? RevCloudOlderArcLength(c, least, most)
-                            : RevCloudArcLength(c, approximate)
+                            : RevCloudArcLength(c, approximate, true)
                     )
                     {
                         yield return prompt;
@@ -274,7 +274,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>Arc length: "Specify approximate length of arc", above nought, kept as REVCLOUDAPPROXARCLEN, as AutoCAD 2021 asks it.</summary>
-        private static IEnumerable<CadPrompt> RevCloudArcLength(CadCommandContext c, double approximate)
+        /// <param name="c">The context.</param>
+        /// <param name="approximate">The length offered.</param>
+        /// <param name="undoable">Whether the length is kept in the undo step of the command, as REVCLOUD does; REVCLOUDPROPERTIES makes a step only where a cloud changes.</param>
+        private static IEnumerable<CadPrompt> RevCloudArcLength(CadCommandContext c, double approximate, bool undoable)
         {
             while (true)
             {
@@ -288,7 +291,7 @@ namespace OpenCAD2D
 
                 if (length > 0.0)
                 {
-                    RevCloudKeep(c, length);
+                    RevCloudKeep(c, length, undoable);
                     yield break;
                 }
 
@@ -301,12 +304,88 @@ namespace OpenCAD2D
         /// and REVCLOUDMAXARCLENGTH (two thirds of it and four thirds while REVCLOUDARCVARIANCE is on, all of it when off), as
         /// AutoCAD 2021 does at Arc length and REVCLOUDPROPERTIES: 30 gives 20 and 40, or 30 and 30 with the variance off.
         /// </summary>
-        private static void RevCloudKeep(CadCommandContext c, double length)
+        /// <param name="c">The context.</param>
+        /// <param name="length">The approximate arc length.</param>
+        /// <param name="undoable">Whether the variables are kept in the undo step of the command running, so that the drawing is marked modified and U takes them back.</param>
+        private static void RevCloudKeep(CadCommandContext c, double length, bool undoable)
         {
             bool varies = c.Remembered("revcloud.variance", 1.0) != 0.0;
-            WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", length, v => c.Remember("revcloud.approx", v));
-            c.Remember("revcloud.least", varies ? length * 2.0 / 3.0 : length);
-            c.Remember("revcloud.most", varies ? length * 4.0 / 3.0 : length);
+            double least = varies ? length * 2.0 / 3.0 : length;
+            double most = varies ? length * 4.0 / 3.0 : length;
+
+            if (!undoable)
+            {
+                WriteDrawingRealVariable(c.Database, "REVCLOUDAPPROXARCLEN", length, v =>
+                    c.Remember("revcloud.approx", v)
+                );
+                c.Remember("revcloud.least", least);
+                c.Remember("revcloud.most", most);
+                return;
+            }
+
+            // The step of the command is open before anything is written, so that the keys kept in memory join it where the drawing
+            // cannot hold REVCLOUDAPPROXARCLEN itself.
+            c.OpenUndoStep();
+            Dictionary<string, double> kept = c.Session.Remembered;
+            bool inDrawing = CanWriteDictionaryVariable(c.Database);
+            string[] keys = inDrawing
+                ? new[] { "revcloud.least", "revcloud.most" }
+                : new[] { "revcloud.approx", "revcloud.least", "revcloud.most" };
+            double[] now = inDrawing ? new[] { least, most } : new[] { length, least, most };
+            var was = new List<double?>();
+
+            foreach (string key in keys)
+            {
+                was.Add(kept.TryGetValue(key, out double held) ? held : (double?)null);
+            }
+
+            WriteDrawingRealVariableStep(c, "REVCLOUDAPPROXARCLEN", length, v => c.Remember("revcloud.approx", v));
+
+            // The shortest and longest arc go back with the arc length when the step is undone, as AutoCAD 2021 puts them.
+            c.Document.RecordSetting(
+                "REVCLOUD",
+                "REVCLOUDMINARCLENGTH",
+                () =>
+                    string.Join(
+                        " ",
+                        keys.Select(key =>
+                            kept.TryGetValue(key, out double held)
+                                ? held.ToString("R", CultureInfo.InvariantCulture)
+                                : "-"
+                        )
+                    ),
+                () => Put(kept, keys, was, now, true),
+                (document, forward) => Put(kept, keys, was, now, forward),
+                false,
+                false,
+                true
+            );
+        }
+
+        /// <summary>Puts values kept in memory as they are after a step (forward) or as they were before it, a key that was not kept left out again.</summary>
+        private static void Put(
+            Dictionary<string, double> kept,
+            string[] keys,
+            List<double?> was,
+            double[] now,
+            bool forward
+        )
+        {
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (forward)
+                {
+                    kept[keys[i]] = now[i];
+                }
+                else if (was[i].HasValue)
+                {
+                    kept[keys[i]] = was[i].Value;
+                }
+                else
+                {
+                    kept.Remove(keys[i]);
+                }
+            }
         }
 
         /// <summary>
@@ -839,7 +918,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (CadPrompt prompt in RevCloudArcLength(c, RevCloudStored(clouds[0]).Value))
+            foreach (CadPrompt prompt in RevCloudArcLength(c, RevCloudStored(clouds[0]).Value, false))
             {
                 yield return prompt;
             }

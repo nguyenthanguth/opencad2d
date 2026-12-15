@@ -31,108 +31,116 @@ namespace OpenCAD2D
         {
             var request = new CadViewManagerRequest(c.Document);
             CadGroupMark mark = null;
+            bool accepted = false;
 
-            while (true)
+            // Whatever way the dialog ends but OK (Cancel, Esc at a corner, an error), the changes it made while open are taken back.
+            try
             {
-                ReadViews(c, request);
-                request.Action = CadDialogAction.Cancel;
-                request.Pick = null;
-                request.Changing = (what, texts) =>
+                while (true)
                 {
-                    if (mark == null && what != "Apply")
-                    {
-                        c.OpenUndoStep();
-                        mark = c.Document.MarkGroup();
-                    }
-
-                    string said = ChangeViewInDialog(c, request, what, texts);
                     ReadViews(c, request);
-                    return said;
-                };
-
-                bool asked = c.Session.Request("VIEW", c.Document, request);
-                request.Changing = null;
-
-                if (!asked)
-                {
-                    foreach (CadPrompt prompt in ViewTyped(c))
+                    request.Action = CadDialogAction.Cancel;
+                    request.Pick = null;
+                    request.Changing = (what, texts) =>
                     {
-                        yield return prompt;
-                    }
-
-                    yield break;
-                }
-
-                if (request.Action == CadDialogAction.Ok)
-                {
-                    if (request.ToRestore != null)
-                    {
-                        CadNamedViews.Restore(c, request.ToRestore);
-                    }
-
-                    yield break;
-                }
-
-                if (request.Action != CadDialogAction.SelectObjects)
-                {
-                    if (mark != null)
-                    {
-                        c.Document.BackTo(mark);
-                    }
-
-                    yield break;
-                }
-
-                // Edit Boundaries… and Define window: two corners on the command line, the dialog hidden.
-                yield return CadPrompt.ForPoint("Specify first corner");
-
-                if (!c.Input.IsPoint)
-                {
-                    continue;
-                }
-
-                GeoPoint2 first = c.Input.Point;
-                yield return CadPrompt.ForPoint("Specify opposite corner", first);
-
-                if (!c.Input.IsPoint)
-                {
-                    continue;
-                }
-
-                DisplayBox box = CadNamedViews.Box(first, c.Input.Point);
-
-                if (!IsValidViewBox(box))
-                {
-                    c.Write("The window has no size.");
-                    continue;
-                }
-
-                if (request.Pick == "NewWindow")
-                {
-                    request.NewWindow = box;
-                }
-                else if (CadNamedViews.Find(c, request.Selected) != null)
-                {
-                    if (mark == null)
-                    {
-                        c.OpenUndoStep();
-                        mark = c.Document.MarkGroup();
-                    }
-
-                    string name = request.Selected;
-                    c.Apply(
-                        new[]
+                        if (mark == null && what != "Apply")
                         {
-                            new CadEditRecord(
-                                CadEditRecordKind.TableChanged,
-                                null,
-                                "View boundaries",
-                                name,
-                                Values(box.MinX, box.MinY, box.MaxX, box.MaxY)
-                            ),
-                        },
-                        s => CadNamedViews.Bound(CadNamedViews.Find(c, name), box)
-                    );
+                            c.OpenUndoStep();
+                            mark = c.Document.MarkGroup();
+                        }
+
+                        string said = ChangeViewInDialog(c, request, what, texts);
+                        ReadViews(c, request);
+                        return said;
+                    };
+
+                    bool asked = c.Session.Request("VIEW", c.Document, request);
+                    request.Changing = null;
+
+                    if (!asked)
+                    {
+                        foreach (CadPrompt prompt in ViewTyped(c))
+                        {
+                            yield return prompt;
+                        }
+
+                        yield break;
+                    }
+
+                    if (request.Action == CadDialogAction.Ok)
+                    {
+                        accepted = true;
+                        if (request.ToRestore != null)
+                        {
+                            CadNamedViews.Restore(c, request.ToRestore);
+                        }
+
+                        yield break;
+                    }
+
+                    if (request.Action != CadDialogAction.SelectObjects)
+                    {
+                        yield break;
+                    }
+
+                    // Edit Boundaries… and Define window: two corners on the command line, the dialog hidden.
+                    yield return CadPrompt.ForPoint("Specify first corner");
+
+                    if (!c.Input.IsPoint)
+                    {
+                        continue;
+                    }
+
+                    GeoPoint2 first = c.Input.Point;
+                    yield return CadPrompt.ForPoint("Specify opposite corner", first);
+
+                    if (!c.Input.IsPoint)
+                    {
+                        continue;
+                    }
+
+                    DisplayBox box = CadNamedViews.Box(first, c.Input.Point);
+
+                    if (!IsValidViewBox(box))
+                    {
+                        c.Write("The window has no size.");
+                        continue;
+                    }
+
+                    if (request.Pick == "NewWindow")
+                    {
+                        request.NewWindow = box;
+                    }
+                    else if (CadNamedViews.Find(c, request.Selected) != null)
+                    {
+                        if (mark == null)
+                        {
+                            c.OpenUndoStep();
+                            mark = c.Document.MarkGroup();
+                        }
+
+                        string name = request.Selected;
+                        c.Apply(
+                            new[]
+                            {
+                                new CadEditRecord(
+                                    CadEditRecordKind.TableChanged,
+                                    null,
+                                    "View boundaries",
+                                    name,
+                                    Values(box.MinX, box.MinY, box.MaxX, box.MaxY)
+                                ),
+                            },
+                            s => CadNamedViews.Bound(CadNamedViews.Find(c, name), box)
+                        );
+                    }
+                }
+            }
+            finally
+            {
+                if (!accepted && mark != null)
+                {
+                    c.Document.BackTo(mark);
                 }
             }
         }

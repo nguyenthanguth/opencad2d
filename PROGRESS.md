@@ -61,7 +61,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] ghm7 (int58, GH a7d4ee7f) GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
     - [x] crs4 (int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
     - [x] crs5 (int60) Remote/tool-run/OLE state: E4-37 undo groups per connection closed on disconnect (runs too), E4-12 blackboard refuses enames as AutoCAD, run open/new/activate/commit refused while a dialog is up; E4-09 was done in crs4; publish question at exit not reproduced (pin test).
-    - [ ] (running) crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.
+    - [x] crs6 (int62) undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34 (+SKETCH), E4-32 (+REFCLOSE, -ARRAYCLOSE) fixed; E4-33 fixed by cmd9; U06/BUG-17 done in cmd6; LAYISO undo as AutoCAD.
     - [ ] (running) crs7 low input and API guards: E4-21..E4-31, U08, U01.
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,

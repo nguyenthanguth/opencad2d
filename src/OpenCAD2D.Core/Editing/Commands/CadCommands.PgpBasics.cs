@@ -641,6 +641,12 @@ namespace OpenCAD2D
                     }
 
                     WriteIsolatedList(s.Database, listed);
+
+                    // What is hidden for the session only goes with the step, so that U and REDO move the list with the objects.
+                    if (!saved)
+                    {
+                        s.Record(IsolationListRecord(s.Document, s.Document.IsolationHidden.Concat(hidden)));
+                    }
                 }))
             {
                 yield break;
@@ -822,6 +828,7 @@ namespace OpenCAD2D
 
                     WriteIsolatedList(s.Database, Array.Empty<string>());
                     WriteIsolationRecord(s.Database, kind);
+                    s.Record(IsolationListRecord(s.Document, Array.Empty<string>()));
                 }))
             {
                 yield break;
@@ -829,6 +836,35 @@ namespace OpenCAD2D
 
             c.Document.IsolationHidden.Clear();
             c.Write(shown.Count.ToString(CultureInfo.InvariantCulture) + " object(s) unisolated.");
+        }
+
+        /// <summary>
+        /// The record that puts the list of objects hidden for the session back as it was (undo) or on as it is after the step (redo):
+        /// the list as it stands and the list the step leaves, an in-memory record, as the list is kept in the session and not in the drawing.
+        /// </summary>
+        private static CadEditRecord IsolationListRecord(CadDocument document, IEnumerable<string> after)
+        {
+            string[] was = document.IsolationHidden.ToArray();
+            string[] now = new SortedSet<string>(after, StringComparer.OrdinalIgnoreCase).ToArray();
+            return new CadEditRecord(
+                CadEditRecordKind.SettingChanged,
+                null,
+                "IsolationHidden",
+                string.Join(" ", was),
+                string.Join(" ", now)
+            )
+            {
+                InMemory = true,
+                Replay = (target, forward) =>
+                {
+                    target.IsolationHidden.Clear();
+
+                    foreach (string handle in forward ? now : was)
+                    {
+                        target.IsolationHidden.Add(handle);
+                    }
+                },
+            };
         }
 
         private static bool SetShown(
