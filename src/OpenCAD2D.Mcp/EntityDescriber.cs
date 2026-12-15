@@ -26,7 +26,7 @@ namespace OpenCAD2D.Mcp
     /// <summary>Gives the key geometry of an entity, in plain numbers an agent reads, to 0.0001 of a millimetre.</summary>
     internal static class EntityDescriber
     {
-        /// <summary>The most corners of a polyline given in full.</summary>
+        /// <summary>The most corners of a polyline, cells of a table and points of a leader given in full.</summary>
         public const int MostVertices = 24;
 
         public static EntityInfo Describe(EntityRef item)
@@ -122,7 +122,7 @@ namespace OpenCAD2D.Mcp
                 default:
                     // A kind this does not describe is given the values get_entity gives it (an ellipse, a spline, a multileader,
                     // a table ...), from the same code; a kind that has none stays empty.
-                    foreach (KeyValuePair<string, object> value in EntityDetails.Of(entity))
+                    foreach (KeyValuePair<string, object> value in EntityDetails.Of(entity, MostVertices))
                     {
                         g[value.Key] = value.Value;
                     }

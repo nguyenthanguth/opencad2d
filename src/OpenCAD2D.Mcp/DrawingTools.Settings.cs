@@ -38,7 +38,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Writes the words of the cells of a table (a TABLE of add_table), a row of texts at a time from the top left cell: the first row is the title, the second the header. An empty text leaves its cell as it is, and cells not given are not touched. Refused for an object that is not a table, for more rows or columns than the table has, for a locked cell and on a locked layer. One undo step."
+            "Writes the words of the cells of a table (a TABLE of add_table), a row of texts at a time from the top left cell: the first row is the title, the second the header. An empty text leaves its cell as it is, and cells not given are not touched; where no cell would show other words, nothing is changed and the answer is changed 0. Refused for an object that is not a table, for more rows or columns than the table has, for a locked cell and on a locked layer. One undo step."
         )]
         public ChangedResult EditTable(
             [Description("The handle of the table.")] string handle,
@@ -73,13 +73,37 @@ namespace OpenCAD2D.Mcp
                     throw new ArgumentException("The object " + trimmed + " is on a locked layer.");
                 }
 
+                // A cell is changed where the words differ from what it shows and from what its editor opens with, as the cell
+                // editor takes them; an edit that changes none is answered with changed 0.
+                bool differs =
+                    !(target is DxfTable table)
+                    || cells
+                        .Select((words, r) => new { words, r })
+                        .Any(line =>
+                            line.r < table.NumRows
+                            && line.words.Select((word, c) => new { word, c })
+                                .Any(cell =>
+                                    cell.c < table.NumColumns
+                                    && !string.IsNullOrEmpty(cell.word)
+                                    && !string.Equals(
+                                        table.TextString(line.r, cell.c),
+                                        cell.word,
+                                        StringComparison.Ordinal
+                                    )
+                                    && !string.Equals(
+                                        table.TextStringForEditing(line.r, cell.c),
+                                        cell.word,
+                                        StringComparison.Ordinal
+                                    )
+                                )
+                        );
                 editing.Make(
                     "table_cells",
                     new CadMakeArgs()
                         .Set("handle", trimmed)
-                        .Set("cells", cells.Select(r => r?.Select(c => c ?? string.Empty).ToArray()).ToArray())
+                        .Set("cells", cells.Select(r => r.Select(c => c ?? string.Empty).ToArray()).ToArray())
                 );
-                return Changed(trimmed);
+                return differs ? Changed(trimmed) : new ChangedResult { Changed = 0, Handles = Array.Empty<string>() };
             });
 
         [McpServerTool(

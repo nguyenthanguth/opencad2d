@@ -579,12 +579,12 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT. scale_x, scale_y and scale_z give an axis a scale of its own, and a negative one mirrors the block across that axis: a door mirrored about its own y axis is scale_x -1 with the rest left out. One undo step."
+            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT. scale_x, scale_y and scale_z give an axis a scale of its own, and a negative one mirrors the block across that axis: a door mirrored about its own y axis is scale_x -1 with the rest left out. scale stands for x and y where they are left out; z left out takes the size of x, as AutoCAD's -INSERT gives it (scale 2 with scale_x -1 is -1, 2, 1). One undo step."
         )]
         public AddedResult AddInsert(
             [Description("The name of a block of the drawing.")] string name,
             [Description("Insertion point [x, y].")] double[] at,
-            [Description("Scale factor, above 0; the scale of every axis that has none of its own.")]
+            [Description("Scale factor, above 0; the scale of x and y where they have none of their own (z left out takes the size of x).")]
                 double scale = 1.0,
             [Description("Rotation in degrees, counter-clockwise.")] double rotation = 0.0,
             [Description(LayerText)] string layer = null,

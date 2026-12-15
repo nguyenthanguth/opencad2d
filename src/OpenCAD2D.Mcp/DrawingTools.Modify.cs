@@ -134,6 +134,13 @@ namespace OpenCAD2D.Mcp
                         info.Geometry.OrderBy(g => g.Key, StringComparer.Ordinal)
                             .Select(g => g.Key + "=" + Flat(g.Value))
                     );
+
+                    // The words of an MTEXT are described plain; a change of its formatting codes alone is still a change.
+                    if (item.Entity is DxfMText formatted)
+                    {
+                        geometry += ";contents=" + formatted.Contents;
+                    }
+
                     shapes[item.Handle] =
                         info.Layer
                         + "|"

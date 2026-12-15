@@ -283,12 +283,55 @@ namespace OpenCAD2D.Mcp.UnitTest
                 );
                 JsonNode geometry = row["geometry"];
                 Assert.True(geometry.AsObject().Count > 0, item.Key + " has no geometry.");
-                Assert.Equal((await Details(bench, item.Value)).ToJsonString(), geometry.ToJsonString());
+                // Every key is the same but the cells of a table and the points of a leader, which a page cuts at 24.
+                JsonObject whole = (await Details(bench, item.Value)).AsObject().DeepClone().AsObject();
+                JsonObject asked = geometry.AsObject().DeepClone().AsObject();
+                foreach (string trimmed in new[] { "cells", "points" })
+                {
+                    whole.Remove(trimmed);
+                    asked.Remove(trimmed);
+                }
+
+                Assert.Equal(whole.ToJsonString(), asked.ToJsonString());
             }
 
             JsonNode ellipse = rows.Single(r => (string)r["handle"] == made["ELLIPSE"])["geometry"];
             Assert.Equal(40.0, (double)ellipse["majorRadius"], 3);
             Assert.Equal(20.0, (double)ellipse["minorRadius"], 3);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task Query_entities_cuts_a_big_table_and_a_long_leader_at_24_and_get_entity_gives_them_whole(
+            string mode
+        )
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string table = await bench.Add("add_table", ("at", new[] { 0.0, 0.0 }), ("columns", 5), ("rows", 10));
+            double[][] points = Enumerable.Range(0, 30).Select(i => new[] { i * 10.0, (i % 2) * 5.0 }).ToArray();
+            string leader = await bench.Add("add_leader", ("points", points));
+            JsonNode[] rows = await bench.Entities();
+
+            JsonNode cut = rows.Single(r => (string)r["handle"] == table)["geometry"];
+            JsonNode whole = await Details(bench, table);
+            Assert.Equal(60, (int)cut["cellCount"]);
+            Assert.Equal(60, (int)whole["cellCount"]);
+            Assert.Equal(24, cut["cells"].AsArray().Sum(line => line.AsArray().Count));
+            Assert.Equal(60, whole["cells"].AsArray().Sum(line => line.AsArray().Count));
+            Assert.Equal(5, cut["cells"][0].AsArray().Count);
+            Assert.Equal(5, cut["cells"].AsArray().Count);
+            Assert.Equal((string)whole["style"], (string)cut["style"]);
+            Assert.Equal(12, (int)cut["rows"]);
+            Assert.Equal(5, (int)cut["columns"]);
+
+            JsonNode shortLeader = rows.Single(r => (string)r["handle"] == leader)["geometry"];
+            Assert.Equal(30, (int)shortLeader["pointCount"]);
+            Assert.Equal(24, shortLeader["points"].AsArray().Count);
+            Assert.Equal(30, (await Details(bench, leader))["points"].AsArray().Count);
+            Assert.Equal(
+                (await Details(bench, leader))["points"][23].ToJsonString(),
+                shortLeader["points"][23].ToJsonString()
+            );
         }
 
         // ---- U02: add_mtext rotation and justify ----
@@ -494,6 +537,68 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Contains("scale_y", await bench.Fail("add_insert", ("name", "LEG"), ("at", at), ("scale_y", 0.0)));
             Assert.Contains("scale_z", await bench.Fail("add_insert", ("name", "LEG"), ("at", at), ("scale_z", 0.0)));
             Assert.Equal(1, await bench.Count("INSERT"));
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task Add_insert_with_a_uniform_scale_and_a_negative_scale_x_takes_the_size_of_x_for_z(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string leg = await bench.Add("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 10.0, 0.0 }));
+            await bench.Call(
+                "define_block",
+                ("name", "LEG"),
+                ("handles", new[] { leg }),
+                ("base_point", new[] { 0.0, 0.0 }),
+                ("source", "delete")
+            );
+
+            // AutoCAD's -INSERT with x -1 and y 2 gives z 1 (measured): z follows the size of x, not the uniform scale.
+            string both = await bench.Add(
+                "add_insert",
+                ("name", "LEG"),
+                ("at", new[] { 0.0, 0.0 }),
+                ("scale", 2.0),
+                ("scale_x", -1.0)
+            );
+
+            JsonNode scale = (await Details(bench, both))["scale"];
+            Assert.Equal(new[] { -1.0, 2.0, 1.0 }, new[] { (double)scale[0], (double)scale[1], (double)scale[2] });
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task Edit_table_refuses_a_row_that_is_null_and_answers_changed_0_where_no_cell_changes(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string table = await bench.Add(
+                "add_table",
+                ("at", new[] { 0.0, 0.0 }),
+                ("columns", 2),
+                ("rows", 1),
+                ("cells", new[] { new[] { "TITLE" }, new[] { "KEY", "VALUE" } })
+            );
+
+            Assert.Contains(
+                "cells[1] is null but the tool takes array",
+                await bench.Fail("edit_table", ("handle", table), ("cells", new[] { new[] { "A" }, null }))
+            );
+            Assert.Equal("TITLE", (string)(await Details(bench, table))["cells"][0][0]);
+
+            JsonNode same = await bench.Call(
+                "edit_table",
+                ("handle", table),
+                ("cells", new[] { new[] { "TITLE" }, new[] { string.Empty, "VALUE" } })
+            );
+            Assert.Equal(0, (int)same["changed"]);
+            Assert.Empty(same["handles"].AsArray());
+
+            JsonNode different = await bench.Call(
+                "edit_table",
+                ("handle", table),
+                ("cells", new[] { new[] { "TITLE" }, new[] { string.Empty, "OTHER" } })
+            );
+            Assert.Equal(1, (int)different["changed"]);
         }
 
         // ---- U04: lineweight units in words ----
