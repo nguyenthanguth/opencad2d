@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 
 namespace OpenCAD2D.Mcp.UnitTest
@@ -115,6 +116,65 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal("CONTINUOUS", ((string)entity["linetype"]).ToUpperInvariant());
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task add_insert_keeps_the_height_of_the_insertion_point(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string id = await bench.Add(
+                "add_attribute_definition",
+                ("tag", "ID"),
+                ("at", new[] { 4.0, 4.0 }),
+                ("height", 5.0)
+            );
+            await bench.Call(
+                "define_block",
+                ("name", "TAG"),
+                ("base_point", new[] { 0.0, 0.0 }),
+                ("handles", new[] { id }),
+                ("source", "delete")
+            );
+
+            string insert = await bench.Add("add_insert", ("name", "TAG"), ("at", new[] { 10.0, 10.0, 7.5 }));
+
+            JsonNode entity = await bench.Call("get_entity", ("handle", insert));
+            JsonNode height = entity["properties"]
+                ["groups"]
+                .AsArray()
+                .SelectMany(g => g["rows"].AsArray())
+                .Single(r => (string)r["label"] == "Position Z");
+            Assert.Equal(
+                7.5,
+                double.Parse((string)height["value"], System.Globalization.CultureInfo.InvariantCulture),
+                3
+            );
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task add_insert_takes_the_current_colour_as_INSERT_does(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string id = await bench.Add(
+                "add_attribute_definition",
+                ("tag", "ID"),
+                ("at", new[] { 4.0, 4.0 }),
+                ("height", 5.0)
+            );
+            await bench.Call(
+                "define_block",
+                ("name", "TAG"),
+                ("base_point", new[] { 0.0, 0.0 }),
+                ("handles", new[] { id }),
+                ("source", "delete")
+            );
+            await bench.Call("set_variable", ("name", "CECOLOR"), ("value", "3"));
+
+            string insert = await bench.Add("add_insert", ("name", "TAG"), ("at", new[] { 10.0, 10.0 }));
+
+            Assert.Equal("3", (string)(await bench.Call("get_entity", ("handle", insert)))["color"]);
+        }
+
         // ---- F09 ----
 
         private static async Task WithDoor(string mode, Func<McpHarness, string, Task> body)
@@ -122,11 +182,15 @@ namespace OpenCAD2D.Mcp.UnitTest
             DxfDatabase database = DynamicBlockDrawings.Door(out string insert);
             string path = Path.Combine(TestFolder.Make("mcp7door"), "door.dxf");
             CadDocument.From(database, "door.dxf").SaveAs(path);
+            await WithFile(mode, path, harness => body(harness, insert));
+        }
 
+        private static async Task WithFile(string mode, string path, Func<McpHarness, Task> body)
+        {
             if (mode == "file")
             {
                 await using McpHarness file = await McpHarness.StartAsync(new McpOptions { File = path });
-                await body(file, insert);
+                await body(file);
                 return;
             }
 
@@ -135,7 +199,7 @@ namespace OpenCAD2D.Mcp.UnitTest
             await using McpHarness attached = await McpHarness.StartAsync(
                 new McpOptions { Attach = true, RemoteFolder = app.Folder }
             );
-            await body(attached, insert);
+            await body(attached);
         }
 
         [Theory]
@@ -310,6 +374,30 @@ namespace OpenCAD2D.Mcp.UnitTest
             }
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task stretch_with_a_window_of_no_height_or_no_area_takes_what_it_touches(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string line = await bench.Add("add_line", ("start", new[] { 10.0, 0.0 }), ("end", new[] { 10.0, 5.0 }));
+
+            // A window of no height across the top end of the line, then a window that is one point on it.
+            JsonNode first = await bench.Call(
+                "stretch",
+                ("window", new[] { 0.0, 5.0, 20.0, 5.0 }),
+                ("displacement", new[] { 0.0, 10.0 })
+            );
+            Assert.Equal(line, (string)Assert.Single(first["changed"].AsArray()));
+            Assert.Equal(new[] { 10.0, 0.0, 10.0, 15.0 }, Bench.LineEnds((await bench.Entities("LINE")).Single()));
+
+            await bench.Call(
+                "stretch",
+                ("window", new[] { 10.0, 0.0, 10.0, 0.0 }),
+                ("displacement", new[] { 0.0, -3.0 })
+            );
+            Assert.Equal(new[] { 10.0, -3.0, 10.0, 15.0 }, Bench.LineEnds((await bench.Entities("LINE")).Single()));
+        }
+
         // ---- F27 ----
 
         [Theory]
@@ -345,6 +433,118 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             Assert.Equal("Notes", (string)Assert.Single(onNotes)["layer"]);
             Assert.Empty(onFrames);
+        }
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task get_texts_by_layer_puts_an_attribute_on_layer_0_on_the_layer_of_its_block_reference(
+            string mode
+        )
+        {
+            // A title block as a drawing from another program has it: the attribute definition, and so the attribute, on layer 0.
+            var database = new DxfDatabase("AC1032");
+            var block = new DxfBlockTableRecord { Name = "TITLE", Origin = new GeoPoint3(0, 0, 0) };
+            database.BlockTable.Add(block);
+            var definition = new DxfAttributeDefinition(new GeoPoint3(4, 4, 0), "A-1", "ID", "Number", null)
+            {
+                Height = 5.0,
+            };
+            block.AppendEntity(definition);
+            var insert = new DxfBlockReference(new GeoPoint3(10, 10, 0), block) { Layer = "A-TTLB" };
+            database.ModelSpace.AppendEntity(insert);
+            var attribute = new DxfAttributeReference();
+            attribute.SetAttributeFromBlock(definition, insert.BlockTransform);
+            attribute.TextString = "A-1";
+            attribute.Layer = "0";
+            insert.AttributeCollection.AppendAttribute(attribute);
+            CadDocument document = CadDocument.From(database, "title.dxf");
+            CadLayerEditor.Add(document, "A-TTLB");
+            string path = Path.Combine(TestFolder.Make("mcp7title"), "title.dxf");
+            document.SaveAs(path);
+
+            await WithFile(mode, path, async harness =>
+            {
+                JsonNode[] found = (await harness.CallAsync("get_texts", ("layers", new[] { "A-TTLB" })))["texts"]
+                    .AsArray()
+                    .ToArray();
+                JsonNode[] onZero = (await harness.CallAsync("get_texts", ("layers", new[] { "0" })))["texts"]
+                    .AsArray()
+                    .ToArray();
+
+                JsonNode row = Assert.Single(found);
+                Assert.Equal("ATTRIB", (string)row["kind"]);
+                Assert.Equal("A-TTLB", (string)row["layer"]);
+                Assert.Empty(onZero);
+            });
+        }
+
+        // ---- get_attributes of a changed dynamic block ----
+
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task get_attributes_of_a_changed_dynamic_block_names_the_block_and_lists_its_missing_tags(
+            string mode
+        )
+        {
+            DxfDatabase database = DynamicBlockDrawings.Door(out string insert);
+            database
+                .BlockTable["DOOR"]
+                .AppendEntity(
+                    new DxfAttributeDefinition(new GeoPoint3(10, 10, 0), "D-1", "ID", "Door number", null)
+                    {
+                        Height = 5.0,
+                    }
+                );
+            string path = Path.Combine(TestFolder.Make("mcp7doorattr"), "door.dxf");
+            CadDocument.From(database, "door.dxf").SaveAs(path);
+            await WithFile(mode, path, async harness =>
+            {
+                await harness.CallAsync(
+                    "set_dynamic_property",
+                    ("handles", new[] { insert }),
+                    ("name", "Width"),
+                    ("value", "1100")
+                );
+
+                JsonNode answer = await harness.CallAsync("get_attributes", ("handle", insert));
+
+                Assert.Equal("DOOR", (string)answer["block"]);
+                Assert.Equal("ID", (string)Assert.Single(answer["missing"].AsArray()));
+            });
+        }
+
+        // ---- a dynamic block scaled unlike along its axes ----
+
+        [Fact]
+        public async Task A_changed_dynamic_block_scaled_unlike_is_still_named_by_its_block()
+        {
+            DxfDatabase database = DynamicBlockDrawings.Door(out string insert);
+            string first = Path.Combine(TestFolder.Make("mcp7unlike"), "door.dxf");
+            string second = Path.Combine(Path.GetDirectoryName(first), "scaled.dxf");
+            CadDocument.From(database, "door.dxf").SaveAs(first);
+            await using (McpHarness file = await McpHarness.StartAsync(new McpOptions { File = first }))
+            {
+                await file.CallAsync(
+                    "set_dynamic_property",
+                    ("handles", new[] { insert }),
+                    ("name", "Width"),
+                    ("value", "1100")
+                );
+                await file.CallAsync("save_as", ("path", second));
+            }
+
+            CadDocument changed = CadDocument.Open(second);
+            DxfBlockReference placed = changed.ModelSpace.Block.OfType<DxfBlockReference>().Single();
+            Assert.StartsWith("*U", placed.Name);
+            placed.ScaleFactors = new GeoVector3(2, 3, 2);
+            string third = Path.Combine(Path.GetDirectoryName(first), "unlike.dxf");
+            changed.SaveAs(third);
+
+            await using McpHarness harness = await McpHarness.StartAsync(new McpOptions { File = third });
+            JsonNode entity = await harness.CallAsync("get_entity", ("handle", placed.Handle));
+            Assert.Equal("DOOR", (string)entity["details"]["block"]);
+            JsonNode counted = await harness.CallAsync("count_entities", ("group_by", "block"));
+            Assert.Equal("DOOR", (string)Assert.Single(counted["groups"].AsArray())["key"]);
         }
 
         // ---- F33 ----

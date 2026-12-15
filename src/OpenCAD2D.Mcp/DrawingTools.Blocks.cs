@@ -173,7 +173,7 @@ namespace OpenCAD2D.Mcp
                 .ToArray();
             CadMakeArgs args = new CadMakeArgs()
                 .Set("name", block)
-                .Set("at", new[] { at.X, at.Y })
+                .Set("at", new[] { at.X, at.Y, at.Z })
                 .Set("scale", scale)
                 .Set("rotation", rotation)
                 .Set("rows", rows)
