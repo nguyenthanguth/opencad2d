@@ -115,7 +115,10 @@ namespace OpenCAD2D
             bool paper = !c.Document.CurrentSpace.IsModel;
             CadUcs ucsToSave = saveUcs ? c.Document.Ucs.Current : null;
             CadEditResult saved = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) { IsLayerLook = true },
+                },
                 s =>
                 {
                     DxfViewTableRecord view = Find(c, name);

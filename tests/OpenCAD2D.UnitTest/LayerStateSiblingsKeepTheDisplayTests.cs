@@ -78,6 +78,17 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void AViewSaved_DrawsNoObjectAgain()
+        {
+            CadDocument document = TwoLines(out DisplayItem2 line);
+
+            Run(Session(document), "-VIEW", "S", "V1");
+
+            Assert.True(document.Database.ViewTable.Has("V1"));
+            Assert.Same(line, document.GetDisplay(document.ModelSpace).Items.First());
+        }
+
+        [Fact]
         public void AViewLayerSnapshotSavedAndDeleted_DrawsNoObjectAgain()
         {
             CadDocument document = TwoLines(out DisplayItem2 line);
