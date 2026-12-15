@@ -311,7 +311,7 @@ namespace OpenCAD2D
 
             foreach (DxfLayerTableRecord layer in c.Database.LayerTable)
             {
-                if (thaw ? layer.IsFrozen : layer.IsOff)
+                if (!string.IsNullOrWhiteSpace(layer.Name) && (thaw ? layer.IsFrozen : layer.IsOff))
                 {
                     changing.Add(layer.Name);
                 }
@@ -436,7 +436,8 @@ namespace OpenCAD2D
             foreach (DxfLayerTableRecord record in c.Database.LayerTable)
             {
                 if (
-                    !kept.Contains(record.Name)
+                    !string.IsNullOrWhiteSpace(record.Name)
+                    && !kept.Contains(record.Name)
                     && (
                         lockMode ? !record.IsLocked
                         : viewport != null ? !viewport.IsLayerFrozenInViewport(record)
@@ -858,7 +859,7 @@ namespace OpenCAD2D
         /// <summary>Adds the name of a layer to a list where the drawing still has the layer, as the names of its layers say.</summary>
         private static void AddLayerOf(HashSet<string> present, List<string> names, string name)
         {
-            if (present.Contains(name))
+            if (!string.IsNullOrWhiteSpace(name) && present.Contains(name))
             {
                 names.Add(name);
             }

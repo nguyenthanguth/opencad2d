@@ -189,25 +189,20 @@ namespace OpenCAD2D
             SetAll(document, names, "On", l => !l.IsOff, on, CadXrefLayers.Off, l => l.IsOff = !on);
 
         /// <summary>Freezes or thaws layers as one edit, as <see cref="SetOn(CadDocument, IReadOnlyList{string}, bool)"/> does; the current layer is not frozen.</summary>
-        internal static CadEditResult SetFrozen(CadDocument document, IReadOnlyList<string> names, bool frozen)
-        {
-            string current = document.Database.Clayer;
-
-            if (frozen && names.Any(n => string.Equals(n?.Trim(), current, StringComparison.OrdinalIgnoreCase)))
-            {
-                return Refuse("Cannot freeze layer \"" + current + "\".  It is the CURRENT layer.");
-            }
-
-            return SetAll(
+        internal static CadEditResult SetFrozen(CadDocument document, IReadOnlyList<string> names, bool frozen) =>
+            SetAll(
                 document,
                 names,
                 "Freeze",
                 l => l.IsFrozen,
                 frozen,
                 CadXrefLayers.Frozen,
-                l => l.IsFrozen = frozen
+                l => l.IsFrozen = frozen,
+                l =>
+                    frozen && string.Equals(l.Name, document.Database.Clayer, StringComparison.OrdinalIgnoreCase)
+                        ? "Cannot freeze layer \"" + l.Name + "\".  It is the CURRENT layer."
+                        : null
             );
-        }
 
         /// <summary>Locks or unlocks layers as one edit, as <see cref="SetOn(CadDocument, IReadOnlyList{string}, bool)"/> does.</summary>
         internal static CadEditResult SetLocked(CadDocument document, IReadOnlyList<string> names, bool locked) =>
@@ -723,7 +718,11 @@ namespace OpenCAD2D
             Action<DxfLayerTableRecord> write
         ) => Apply(document, new[] { layer.Name }, new[] { Look(what, layer.Name, old, value) }, overrideBits, write);
 
-        /// <summary>One edit that changes the same look of every layer named, none where a name is not a layer.</summary>
+        /// <summary>
+        /// One edit that changes the same look of every layer named, none where a name is not a layer; a name is found as it is
+        /// written in the table, else without the spaces at its ends, and a layer named twice (letters of either case) once.
+        /// <paramref name="refusal"/> says why a layer may not be changed, or null.
+        /// </summary>
         private static CadEditResult SetAll(
             CadDocument document,
             IReadOnlyList<string> names,
@@ -731,23 +730,41 @@ namespace OpenCAD2D
             Func<DxfLayerTableRecord, bool> old,
             bool value,
             int overrideBits,
-            Action<DxfLayerTableRecord> write
+            Action<DxfLayerTableRecord> write,
+            Func<DxfLayerTableRecord, string> refusal = null
         )
         {
             // The layers are found by one walk of the table, where a name looked up in it each time walks it each time.
             Dictionary<string, DxfLayerTableRecord> byName = LayersByName(document.Database);
+            var added = new HashSet<DxfLayerTableRecord>();
             var layerNames = new List<string>(names.Count);
             var records = new List<CadEditRecord>(names.Count);
 
             foreach (string name in names)
             {
-                if (name == null || !byName.TryGetValue(name.Trim(), out DxfLayerTableRecord layer))
+                if (
+                    string.IsNullOrWhiteSpace(name)
+                    || !(
+                        byName.TryGetValue(name, out DxfLayerTableRecord layer)
+                        || byName.TryGetValue(name.Trim(), out layer)
+                    )
+                )
                 {
                     return Refuse("Cannot find layer \"" + name + "\".");
                 }
 
-                layerNames.Add(layer.Name);
-                records.Add(Look(what, layer.Name, old(layer), value));
+                string refused = refusal?.Invoke(layer);
+
+                if (refused != null)
+                {
+                    return Refuse(refused);
+                }
+
+                if (added.Add(layer))
+                {
+                    layerNames.Add(layer.Name);
+                    records.Add(Look(what, layer.Name, old(layer), value));
+                }
             }
 
             return records.Count == 0
