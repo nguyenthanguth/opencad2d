@@ -66,7 +66,11 @@ namespace OpenCAD2D
         /// brought on its own instead: AutoCAD 2021's console, the host attaching or overlaying na.dwg, which attaches nb.dwg,
         /// wrote <c>na|WALLA</c> and <c>nb|WALLB</c>, <c>nb|ROOFB</c> on <c>nb|DASHED</c> and the linetype <c>nb|DASHED</c>
         /// alike (flag 48, 1071 0), named after the reference they are in and not <c>na|nb|WALLB</c>, down to any depth; one
-        /// nb overlaid in na, one no INSERT of na places and one whose file is not found it wrote none for.
+        /// nb overlaid in na, one no INSERT of na places and one whose file is not found it wrote none for. It wrote the block of
+        /// each reference nested too, <c>nb</c> flagged 36 and holding the path na holds for it, and <c>*U1</c> flagged 1 where
+        /// na overlays one, placed or not (<c>*U2</c> for one nb overlays, and so on down the references: the block of the
+        /// level its drawing stands at, once however many that drawing overlays); the layers and linetypes it wrote only for
+        /// those it brought.
         /// </summary>
         /// <param name="host">The drawing that references.</param>
         /// <param name="xref">The name of the reference.</param>
@@ -84,13 +88,79 @@ namespace OpenCAD2D
         )
         {
             bool changes = BringOwn(host, xref, referenced, write);
+            var overlays = new SortedSet<int>();
 
-            foreach ((string name, DxfDatabase nested) in xrefs.NestedDrawings(referenced, folder, xref))
+            foreach (
+                (string name, DxfDatabase nested, string saved) in xrefs.NestedDrawings(
+                    referenced,
+                    folder,
+                    xref,
+                    overlays
+                )
+            )
             {
+                changes |= BringBlock(host, name, saved, write);
                 changes |= BringOwn(host, name, nested, write);
             }
 
+            foreach (int level in overlays)
+            {
+                changes |= BringOverlayBlock(host, level, write);
+            }
+
             return changes;
+        }
+
+        // The block of a reference nested in the drawing referenced, which AutoCAD 2021 wrote in the host unplaced, with the
+        // path the drawing that places it holds for it.
+        private static bool BringBlock(DxfDatabase host, string name, string saved, bool write)
+        {
+            if (host.BlockTable.Has(name) || string.IsNullOrEmpty(saved))
+            {
+                return false;
+            }
+
+            if (write)
+            {
+                try
+                {
+                    host.AttachXref(saved, name).SetXrefResolved(true);
+                }
+                catch (ArgumentException e)
+                {
+                    GeometryHelperLog.Debug(
+                        "CadXrefLayers: no block is written for the nested " + name + ": " + e.Message
+                    );
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The anonymous block AutoCAD 2021 wrote for the overlays of the drawing at a level, *U1 for those of the drawing
+        // referenced: the library names such a block the first number that is free, so only the next one is written.
+        private static bool BringOverlayBlock(DxfDatabase host, int level, bool write)
+        {
+            string name = "*U" + level.ToString(CultureInfo.InvariantCulture);
+            int free = 1;
+
+            while (host.BlockTable.Has("*U" + free.ToString(CultureInfo.InvariantCulture)))
+            {
+                free++;
+            }
+
+            if (host.BlockTable.Has(name) || free != level)
+            {
+                return false;
+            }
+
+            if (write)
+            {
+                host.BlockTable.Add(new DxfBlockTableRecord { Name = "*U" });
+            }
+
+            return true;
         }
 
         // The records of the drawing a reference names, those of the references it places not included.
@@ -202,19 +272,19 @@ namespace OpenCAD2D
         /// </summary>
         internal static bool Unresolve(DxfDatabase host, string xref, bool write, IEnumerable<string> nested)
         {
-            bool changes = UnresolveOwn(host, xref, write);
+            bool changes = UnresolveOwn(host, xref, write, true);
 
             foreach (string name in nested)
             {
-                changes |= UnresolveOwn(host, name, write);
+                changes |= UnresolveOwn(host, name, write, false);
             }
 
             return changes;
         }
 
         /// <summary>
-        /// Takes out the layers and linetypes of the external references nested in one that is detached (<c>nb|WALLB</c>,
-        /// <c>nb|DASHED</c>), as AutoCAD 2021's console took them out with <c>na|WALLA</c>; those named by
+        /// Takes out the external references nested in one that is detached, with their records (the block <c>nb</c>, the layers
+        /// <c>nb|WALLB</c>, the linetype <c>nb|DASHED</c>), as AutoCAD 2021's console took them out with <c>na|WALLA</c>; those named by
         /// <paramref name="nested"/>, which no reference left holds in use. Gives whether any is taken out.
         /// </summary>
         internal static bool Detach(DxfDatabase host, IEnumerable<string> nested, bool write)
@@ -223,16 +293,137 @@ namespace OpenCAD2D
 
             foreach (string name in nested)
             {
+                if (host.BlockTable.Has(name) && host.BlockTable[name].IsFromExternalReference)
+                {
+                    changes = true;
+
+                    if (write)
+                    {
+                        host.DetachXref(host.BlockTable[name]);
+                    }
+                }
+
                 changes |= Remove(host, name + "|", write);
             }
 
             return changes;
         }
 
-        private static bool UnresolveOwn(DxfDatabase host, string xref, bool write)
+        /// <summary>
+        /// Takes out of a reloaded reference's records, and of those of the references nested in it, what its file no longer
+        /// holds, as AutoCAD 2021's console did (nb.dwg reloaded after it lost the layer ROOFB, drawn on <c>nb|DASHED</c>, and gained
+        /// ROOFNEW: <c>nb|ROOFB</c> gone, <c>nb|ROOFNEW</c> written, <c>nb|DASHED</c> kept flagged 16): a layer is erased, also where
+        /// a viewport freezes it, which then freezes nothing; a linetype is flagged 16, as AutoCAD does not erase it. A layer an
+        /// object is on is flagged 16 and kept, as no object here may lose its layer.
+        /// </summary>
+        /// <param name="host">The drawing that references.</param>
+        /// <param name="xref">The name of the reference reloaded.</param>
+        /// <param name="referenced">The drawing it names, as the file holds it now.</param>
+        /// <param name="write">Whether to change the records; false only says whether any is to change.</param>
+        /// <param name="xrefs">The manager that reads the drawings nested in the one referenced.</param>
+        /// <param name="folder">The folder of the file of the drawing referenced.</param>
+        /// <param name="layers">The names of the layers to erase, which a viewport may freeze, in ordinal order.</param>
+        internal static bool Prune(
+            DxfDatabase host,
+            string xref,
+            DxfDatabase referenced,
+            bool write,
+            CadXrefManager xrefs,
+            string folder,
+            out List<string> layers
+        )
+        {
+            layers = new List<string>();
+            bool changes = PruneOwn(host, xref, referenced, write, layers);
+
+            foreach ((string name, DxfDatabase nested, string _) in xrefs.NestedDrawings(referenced, folder, xref))
+            {
+                changes |= PruneOwn(host, name, nested, write, layers);
+            }
+
+            layers.Sort(StringComparer.Ordinal);
+            return changes;
+        }
+
+        // What the drawing a reference names no longer holds, of the records the host has under the reference's name.
+        private static bool PruneOwn(
+            DxfDatabase host,
+            string xref,
+            DxfDatabase referenced,
+            bool write,
+            List<string> layers
+        )
         {
             string prefix = xref + "|";
-            bool changes = Resolve(host, xref, false, write);
+            bool changes = false;
+
+            foreach (DxfLinetypeTableRecord linetype in host.LinetypeTable)
+            {
+                if (
+                    linetype.IsDependent
+                    && linetype.IsResolved
+                    && linetype.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && IsOwnName(linetype.Name.Substring(prefix.Length))
+                    && !referenced.LinetypeTable.Has(linetype.Name.Substring(prefix.Length))
+                )
+                {
+                    changes = true;
+
+                    if (write)
+                    {
+                        linetype.SetDependent(true, false);
+                    }
+                }
+            }
+
+            foreach (DxfLayerTableRecord layer in host.LayerTable.Cast<DxfLayerTableRecord>().ToArray())
+            {
+                if (
+                    !layer.IsDependent
+                    || !layer.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    || !IsOwnName(layer.Name.Substring(prefix.Length))
+                    || referenced.LayerTable.Has(layer.Name.Substring(prefix.Length))
+                )
+                {
+                    continue;
+                }
+
+                if (layer.IsUsed)
+                {
+                    if (layer.IsResolved)
+                    {
+                        changes = true;
+
+                        if (write)
+                        {
+                            layer.SetDependent(true, false);
+                        }
+                    }
+
+                    continue;
+                }
+
+                changes = true;
+                layers.Add(layer.Name);
+
+                if (write)
+                {
+                    layer.Erase();
+                }
+            }
+
+            return changes;
+        }
+
+        // A name of the drawing a reference names, not one of a reference nested in it (which has a | in it).
+        private static bool IsOwnName(string name) => name.Length > 0 && name.IndexOf('|') < 0;
+
+        // The records of a reference unloaded, or of one nested in it, which AutoCAD 2021 flags 4 as it does the unloaded one but
+        // without group 71, which only an unload of its own writes (a block nb of an unloaded na: BLOCK 70 4, no 71).
+        private static bool UnresolveOwn(DxfDatabase host, string xref, bool write, bool unloaded)
+        {
+            string prefix = xref + "|";
+            bool changes = Resolve(host, xref, false, write, unloaded);
 
             if (!host.Visretain)
             {
@@ -507,8 +698,8 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>Flags the block of an external reference resolved (70 of 36, no 71) or unloaded (70 of 4, 71 of 1), as AutoCAD 2021 writes it; gives whether it changes.</summary>
-        private static bool Resolve(DxfDatabase host, string xref, bool resolved, bool write)
+        /// <summary>Flags the block of an external reference resolved (70 of 36, no 71) or unloaded (70 of 4, 71 of 1, the 71 left out where <paramref name="unloaded"/> is false: a reference nested in one unloaded), as AutoCAD 2021 writes it; gives whether it changes.</summary>
+        private static bool Resolve(DxfDatabase host, string xref, bool resolved, bool write, bool unloaded = true)
         {
             DxfBlockTableRecord block = host.BlockTable.Has(xref) ? host.BlockTable[xref] : null;
 
@@ -529,7 +720,11 @@ namespace OpenCAD2D
                 }
             }
 
-            changes |= SetBlockUnloaded(host, xref, !resolved, write);
+            if (unloaded || resolved)
+            {
+                changes |= SetBlockUnloaded(host, xref, !resolved, write);
+            }
+
             return changes;
         }
 

@@ -66,7 +66,9 @@ namespace OpenCAD2D
         }
 
         // The descent of FindNestedPick; given the external references of the drawing and its folder it goes into them too, and
-        // says the name of the layer it means in the drawing's table, and the layer of the reference the object is in.
+        // says the name of the layer it means in the drawing's table, and the layer of the reference the object is in. A text is
+        // reached anywhere on its box where the drawing's fonts are known (that is, where the references are given, as for LAYOFF),
+        // at its point alone where they are not (the pick of a snap or of nentselp).
         private static DxfEntity NestedFrom(
             DxfDatabase database,
             CadXrefManager xrefs,
@@ -75,6 +77,25 @@ namespace OpenCAD2D
             GeoPoint2 at,
             double aperture,
             bool entity,
+            out string layer,
+            out string holder
+        )
+        {
+            using (var measures = new TextMeasures(xrefs?.Document))
+            {
+                return NestedFrom(database, xrefs, folder, top, at, aperture, entity, measures, out layer, out holder);
+            }
+        }
+
+        private static DxfEntity NestedFrom(
+            DxfDatabase database,
+            CadXrefManager xrefs,
+            string folder,
+            DxfBlockReference top,
+            GeoPoint2 at,
+            double aperture,
+            bool entity,
+            TextMeasures measures,
             out string layer,
             out string holder
         )
@@ -89,6 +110,9 @@ namespace OpenCAD2D
             // objects of a reference inside grid are "column|", not "grid|column|": AutoCAD 2021 names a nested one so).
             // Where is that of the reference in hand, inside that of the objects of its block or of the drawing it names.
             string where = string.Empty;
+
+            // The drawing the objects in hand are in: the host's, or the one the last external reference gone into names.
+            DxfDatabase owner = database;
 
             // The same eight levels as REFEDIT's list of nested references.
             for (int depth = 0; depth < 8; depth++)
@@ -137,8 +161,9 @@ namespace OpenCAD2D
                 // copies and places only the rest.
                 IEnumerable<(DxfEntity Entity, GeoAabb3? Known)> pool =
                     opened != null
-                        ? opened.BoxedObjects().Select(b => (b.Entity, b.Box))
+                        ? opened.BoxedObjects().Select(b => (b.Entity, measures.CoarseBoxOf(b.Entity, b.Box)))
                         : Candidates(source, false).Select(e => (e, (GeoAabb3?)null));
+                owner = opened != null ? opened.Database : owner;
 
                 foreach ((DxfEntity candidate, GeoAabb3? known) in pool)
                 {
@@ -194,9 +219,9 @@ namespace OpenCAD2D
                         else
                         {
                             box =
-                                candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(into)
+                                candidate is DxfBlockReference reference ? measures.ExtentsOf(reference, into, owner)
                                 : candidate is DxfDimension dimension ? into.Transform(dimension.GeometricExtents)
-                                : candidate.GetTransformedCopy(into).GeometricExtents;
+                                : measures.ExtentsOf(candidate, into, owner);
                         }
                     }
                     catch (Exception exception)
@@ -241,8 +266,10 @@ namespace OpenCAD2D
                 if (!(best is DxfBlockReference inner))
                 {
                     // AutoCAD 2021 (accoreconsole, LAYOFF with Block nesting level Block): an object standing in an external
-                    // reference itself, or on layer 0 inside a block of one, gives its own layer, not that of the block.
-                    if (entity || inXref || (inside.Length > 0 && best.Layer == "0"))
+                    // reference itself gives its own layer, layer 0 too; one inside a block of it gives the layer of that block's
+                    // reference, whatever layer the object is on (a line on layer 0 in a block on FURN of grid: grid|FURN), however
+                    // deep the reference is nested.
+                    if (entity || inXref)
                     {
                         layer = NameOf(best.Layer, inside);
                         holder = NameOf(current.Layer, where);
@@ -262,6 +289,128 @@ namespace OpenCAD2D
 
             layer = holder = NameOf(current.Layer, where);
             return current;
+        }
+
+        /// <summary>
+        /// The words of the texts a pick measures, in the fonts of the document that shows the drawing: the drawing of a text (the
+        /// host's, or one an external reference names) is lent them once for the pick, whatever number of texts it meets.
+        /// </summary>
+        private sealed class TextMeasures : IDisposable
+        {
+            private readonly CadDocument _document;
+            private readonly Dictionary<DxfDatabase, IDisposable> _lent = new Dictionary<DxfDatabase, IDisposable>();
+
+            internal TextMeasures(CadDocument document)
+            {
+                _document = document;
+            }
+
+            /// <summary>
+            /// The box the pool of a drawing's objects is first sifted by: that of a text taken from where it is placed and how many
+            /// letters it has (a box that holds its words however the fonts draw them, as the hatch finder takes it), not the point
+            /// the drawing's extents give for it before its fonts are known; none for a reference to a block that holds a text, whose
+            /// box is only known once measured; any other object keeps the box it has.
+            /// </summary>
+            internal GeoAabb3? CoarseBoxOf(DxfEntity entity, GeoAabb3? known)
+            {
+                if (_document == null)
+                {
+                    return known;
+                }
+
+                if (
+                    (entity is DxfDBText || entity is DxfMText)
+                    && CadBoundaryFinder.CoarseTextBox(entity, out DisplayBox coarse)
+                )
+                {
+                    return new GeoAabb3(
+                        new GeoPoint3(coarse.MinX, coarse.MinY, 0.0),
+                        new GeoPoint3(coarse.MaxX, coarse.MaxY, 0.0)
+                    );
+                }
+
+                return entity is DxfBlockReference && HoldsText(entity, 0) ? null : known;
+            }
+
+            /// <summary>The extents of an object put where a reference draws it; a text, or a block that holds one, measured in its drawing's fonts where they are known.</summary>
+            internal GeoAabb3 ExtentsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            {
+                if (_document != null && !_lent.ContainsKey(owner) && HoldsText(entity, 0))
+                {
+                    _lent.Add(owner, new Lisp.LispActiveX.MeasuringScope(_document, owner));
+                }
+
+                return entity is DxfBlockReference reference
+                    ? HoldsText(reference, 0) && _lent.ContainsKey(owner)
+                        ? BlockBox(reference, into, 0)
+                        : reference.GeometryExtentsBestFit(into)
+                    : entity.GetTransformedCopy(into).GeometricExtents;
+            }
+
+            // The box of a reference to a block that holds a text: the boxes of what it holds put where it draws them, a text by
+            // its words, which the extents of the reference leave at the point of the text.
+            private static GeoAabb3 BlockBox(DxfBlockReference reference, GeoTransform3 into, int depth)
+            {
+                if (depth >= 4 || reference is DxfMInsertBlock || reference.BlockTableRecord == null)
+                {
+                    return reference.GeometryExtentsBestFit(into);
+                }
+
+                GeoTransform3 inside = into.Multiply(reference.BlockTransform);
+                GeoAabb3 whole = GeoAabb3.Empty;
+
+                foreach (DxfEntity inner in reference.BlockTableRecord)
+                {
+                    if (inner.IsErased || inner is DxfAttributeDefinition)
+                    {
+                        continue;
+                    }
+
+                    GeoAabb3 box =
+                        inner is DxfBlockReference nested ? BlockBox(nested, inside, depth + 1)
+                        : inner is DxfDimension dimension ? inside.Transform(dimension.GeometricExtents)
+                        : inner.GetTransformedCopy(inside).GeometricExtents;
+
+                    if (!box.IsEmpty)
+                    {
+                        whole = whole.Union(box);
+                    }
+                }
+
+                return whole;
+            }
+
+            // Whether an object is a text, or a reference to a block that holds one, down the four levels the pick goes.
+            private static bool HoldsText(DxfEntity entity, int depth)
+            {
+                if (entity is DxfDBText || entity is DxfMText)
+                {
+                    return true;
+                }
+
+                if (!(entity is DxfBlockReference reference) || depth >= 4 || reference.BlockTableRecord == null)
+                {
+                    return false;
+                }
+
+                foreach (DxfEntity inner in reference.BlockTableRecord)
+                {
+                    if (HoldsText(inner, depth + 1))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            public void Dispose()
+            {
+                foreach (IDisposable scope in _lent.Values)
+                {
+                    scope.Dispose();
+                }
+            }
         }
 
         /// <summary>The name a layer of an object has in the drawing's table: layer 0 is layer 0, any other under the name of the external reference its drawing is read as, <c>grid|WALL</c>; the layer itself for an object of the drawing.</summary>
