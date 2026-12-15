@@ -151,6 +151,36 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        [Trait("Category", "Timing")]
+        public void ThirtySingleLayerEditsOnEightHundredLayers_TakeUnderTwoSeconds_AndLayerpKeepsTheLastOne()
+        {
+            SpeedGuard.AssertWithin(
+                2.0,
+                () => Big(off: i => i < 30),
+                document =>
+                {
+                    for (int i = 0; i < 30; i++)
+                    {
+                        Assert.True(CadLayerEditor.SetOn(document, "L" + i.ToString("D3"), true).Succeeded);
+                    }
+
+                    Assert.DoesNotContain(document.Database.LayerTable, l => l.IsOff);
+                }
+            );
+
+            // LAYERP puts back the last single edit: the layers it kept are those the edit changed, found by name.
+            CadDocument kept = Big();
+            Assert.True(CadLayerEditor.SetOn(kept, "L007", false).Succeeded);
+            Assert.True(CadLayerEditor.SetLocked(kept, "l009", true).Succeeded);
+            CadCommandSession session = Session(kept);
+
+            Run(session, "LAYERP");
+
+            Assert.False(kept.Database.LayerTable["L009"].IsLocked);
+            Assert.True(kept.Database.LayerTable["L007"].IsOff);
+        }
+
+        [Fact]
         public void LayisoAndLayunisoOnEightHundredLayers_AreOneUndoStepEach_AndLayerpTakesLayisoBack()
         {
             CadDocument document = Big(off: i => i % 5 == 0, locked: i => i % 7 == 0);

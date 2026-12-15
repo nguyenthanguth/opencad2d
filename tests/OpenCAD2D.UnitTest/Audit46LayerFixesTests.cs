@@ -159,7 +159,7 @@ namespace OpenCAD2D.UnitTest
 
             // LAYISO -> Settings -> Lock and fade -> 60 -> isolate L1 & L2.
             Run(session, "LAYISO");
-            Assert.Contains("Current setting: Hide layers, Viewports=Off", session.History);
+            Assert.Contains("Current setting: Hide layers, Viewports=Vpfreeze", session.History);
             Assert.Equal("Select objects on the layer(s) to be isolated or [Settings]:", session.PromptText);
 
             Run(session, "Settings");
@@ -505,7 +505,7 @@ namespace OpenCAD2D.UnitTest
         // --- Round 2 ---
 
         [Fact]
-        public void Round2_Finding1_LayisoInLayoutViewport_DefaultTurnsLayersOff_AndVpfreezeFreezesInViewport()
+        public void Round2_Finding1_LayisoInLayoutViewport_DefaultFreezesInViewport_AndSettingsOffTurnsLayersOff()
         {
             CadDocument doc = Blank();
             Assert.True(CadLayerEditor.Add(doc, "WALLS").Succeeded);
@@ -527,20 +527,21 @@ namespace OpenCAD2D.UnitTest
 
             DxfLayerTableRecord other = doc.Database.LayerTable["OTHER"];
 
-            // Default LAYISO setting is Viewports=Off: turns OTHER off globally and does NOT VP-freeze it.
+            // The default LAYISO setting is Viewports=Vpfreeze, as AutoCAD 2021 shows on a profile that never set it (probe lay10):
+            // it VP-freezes OTHER in the active viewport without turning it off globally.
             Run(session, "LAYISO", new[] { wallLine.Handle }, Enter);
-            Assert.Contains("Current setting: Hide layers, Viewports=Off", session.History);
-            Assert.True(other.IsOff);
-            Assert.False(viewport.IsLayerFrozenInViewport(other));
-
-            Run(session, "LAYUNISO");
-            Assert.False(other.IsOff);
-            Assert.NotNull(doc.ActiveViewport);
-
-            // Settings -> Off -> Vpfreeze: VP-freezes OTHER in active viewport without turning it off globally.
-            Run(session, "LAYISO", "Settings", "Off", "Vpfreeze", new[] { wallLine.Handle }, Enter);
+            Assert.Contains("Current setting: Hide layers, Viewports=Vpfreeze", session.History);
             Assert.False(other.IsOff);
             Assert.True(viewport.IsLayerFrozenInViewport(other));
+
+            Run(session, "LAYUNISO");
+            Assert.False(viewport.IsLayerFrozenInViewport(other));
+            Assert.NotNull(doc.ActiveViewport);
+
+            // Settings -> Off -> Off: turns OTHER off globally and does NOT VP-freeze it.
+            Run(session, "LAYISO", "Settings", "Off", "Off", new[] { wallLine.Handle }, Enter);
+            Assert.True(other.IsOff);
+            Assert.False(viewport.IsLayerFrozenInViewport(other));
 
             Run(session, "LAYUNISO");
             Assert.False(viewport.IsLayerFrozenInViewport(other));

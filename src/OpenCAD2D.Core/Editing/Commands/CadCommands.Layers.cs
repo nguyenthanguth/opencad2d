@@ -331,14 +331,19 @@ namespace OpenCAD2D
             yield break;
         }
 
+        // The session keys of the LAYISO setting (mode 1 is Lock and fade; viewports 1 is Off and 0 is Vpfreeze, the default), which
+        // MainViewModel keeps in the settings between sessions.
+        internal const string LayerIsolateModeKey = "layiso.mode";
+        internal const string LayerIsolateViewportsKey = "layiso.viewports";
+
         /// <summary>
         /// LAYISO: isolates the layers of selected objects by turning off (or VP-freezing) or locking and fading all other
         /// layers, with AutoCAD 2021's Settings [Off/Lock and fade] options, current-layer switch and wording.
         /// </summary>
         private static IEnumerable<CadPrompt> LayerIsolate(CadCommandContext c)
         {
-            bool lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
-            bool vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
+            bool lockMode = c.Remembered(LayerIsolateModeKey, 0.0) > 0.5;
+            bool vpOff = c.Remembered(LayerIsolateViewportsKey, 0.0) > 0.5;
             c.Write(
                 lockMode
                     ? "Current setting: Lock layers, Fade="
@@ -398,8 +403,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
-            vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
+            lockMode = c.Remembered(LayerIsolateModeKey, 0.0) > 0.5;
+            vpOff = c.Remembered(LayerIsolateViewportsKey, 0.0) > 0.5;
             c.OpenUndoStep();
             SortedDictionary<string, double> before = IsolationKeys(c);
 
@@ -500,7 +505,7 @@ namespace OpenCAD2D
         /// <summary>Settings option of LAYISO: [Off/Lock and fade], then [Vpfreeze/Off] or fade value (0-90) updating LAYLOCKFADECTL.</summary>
         private static IEnumerable<CadPrompt> LayerIsolateSettings(CadCommandContext c)
         {
-            bool lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
+            bool lockMode = c.Remembered(LayerIsolateModeKey, 0.0) > 0.5;
             yield return CadPrompt.ForKeyword(
                 "Enter setting for layers not isolated",
                 new[] { "Off", "Lock and fade" },
@@ -509,8 +514,8 @@ namespace OpenCAD2D
 
             if (c.Input.Is("Off"))
             {
-                c.Remember("layiso.mode", 0.0);
-                bool vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
+                c.Remember(LayerIsolateModeKey, 0.0);
+                bool vpOff = c.Remembered(LayerIsolateViewportsKey, 0.0) > 0.5;
                 yield return CadPrompt.ForKeyword(
                     "In paper space viewport use",
                     new[] { "Vpfreeze", "Off" },
@@ -519,12 +524,12 @@ namespace OpenCAD2D
 
                 if (c.Input.Kind == CadInputKind.Keyword)
                 {
-                    c.Remember("layiso.viewports", c.Input.Is("Vpfreeze") ? 0.0 : 1.0);
+                    c.Remember(LayerIsolateViewportsKey, c.Input.Is("Vpfreeze") ? 0.0 : 1.0);
                 }
             }
             else if (c.Input.Is("Lock and fade"))
             {
-                c.Remember("layiso.mode", 1.0);
+                c.Remember(LayerIsolateModeKey, 1.0);
                 int currentFade = Math.Abs(c.Document.LayerLockFadeControl);
 
                 while (true)

@@ -163,5 +163,63 @@ namespace OpenCAD2D.UnitTest
             Assert.True(restore <= 3, restore + " announcements.");
             Assert.False(viewport.IsLayerFrozenInViewport(document.Database.LayerTable["V799"]));
         }
+
+        [Theory]
+        [InlineData("ON", "Yes")]
+        [InlineData("OFF", "No")]
+        [InlineData("F", "Frozen")]
+        [InlineData("T", "Thawed")]
+        [InlineData("LO", "Locked")]
+        [InlineData("U", "Unlocked")]
+        public void LayerCommandOptionOnEveryLayer_IsOneAnnouncement_AndOneUndoStep(string option, string kind)
+        {
+            CadDocument document = Big(
+                off: i => kind == "Yes",
+                locked: i => kind == "Unlocked",
+                frozen: i => kind == "Thawed"
+            );
+            document.Database.Clayer = "0";
+            CadCommandSession session = Session(document);
+            string before = Looks(document);
+
+            int changes = Count(document, () => Run(session, "-LAYER", option, "L*", Enter));
+
+            Assert.True(changes <= 3, changes + " announcements.");
+            Assert.NotEqual(before, Looks(document));
+            Assert.Equal(
+                800,
+                document.Database.LayerTable.Count(l =>
+                    kind switch
+                    {
+                        "Yes" => !l.IsOff,
+                        "No" => l.IsOff,
+                        "Frozen" => l.IsFrozen,
+                        "Thawed" => !l.IsFrozen,
+                        "Locked" => l.IsLocked,
+                        _ => !l.IsLocked,
+                    } && l.Name.StartsWith("L", StringComparison.Ordinal)
+                )
+            );
+            Assert.True(document.Undo());
+            Assert.Equal(before, Looks(document));
+        }
+
+        [Fact]
+        public void LayerCommandFreezeOfEveryLayerWithTheCurrentOne_FreezesTheOthers_AndSaysWhyNotTheCurrent()
+        {
+            CadDocument document = Big();
+            document.Database.Clayer = "L005";
+            CadCommandSession session = Session(document);
+
+            int changes = Count(document, () => Run(session, "-LAYER", "F", "L*", Enter));
+
+            Assert.True(changes <= 3, changes + " announcements.");
+            Assert.Contains(session.History, s =>
+                s.Contains("Cannot freeze layer \"L005\".  It is the CURRENT layer.")
+            );
+            Assert.False(document.Database.LayerTable["L005"].IsFrozen);
+            Assert.True(document.Database.LayerTable["L006"].IsFrozen);
+            Assert.Equal(799, document.Database.LayerTable.Count(l => l.IsFrozen));
+        }
     }
 }
