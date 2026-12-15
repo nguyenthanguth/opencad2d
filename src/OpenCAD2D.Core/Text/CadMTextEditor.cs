@@ -1149,7 +1149,17 @@ namespace OpenCAD2D
                 return false;
             }
 
-            Match selected = SelectionLength > 0 ? pattern.Match(places, SelectionStart) : Match.Empty;
+            Match selected = Match.Empty;
+
+            try
+            {
+                selected = SelectionLength > 0 ? pattern.Match(places, SelectionStart) : Match.Empty;
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on the text matches nothing in it.
+            }
+
             bool replaced = selected.Success && selected.Index == SelectionStart && selected.Length == SelectionLength;
 
             if (replaced)
@@ -1419,18 +1429,25 @@ namespace OpenCAD2D
         /// <summary>The first match from a place that is not empty.</summary>
         private static bool FindFrom(string places, Regex pattern, int from, out int start, out int length)
         {
-            for (
-                Match match = pattern.Match(places, Math.Min(from, places.Length));
-                match.Success;
-                match = match.NextMatch()
-            )
+            try
             {
-                if (match.Length > 0)
+                for (
+                    Match match = pattern.Match(places, Math.Min(from, places.Length));
+                    match.Success;
+                    match = match.NextMatch()
+                )
                 {
-                    start = match.Index;
-                    length = match.Length;
-                    return true;
+                    if (match.Length > 0)
+                    {
+                        start = match.Index;
+                        length = match.Length;
+                        return true;
+                    }
                 }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on the text finds nothing in it.
             }
 
             start = 0;

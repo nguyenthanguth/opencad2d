@@ -23,7 +23,7 @@ CadEditResult result = document.ApplyEdit("ERASE",
 |---|---|
 | the gate | the document's [`ICadEditGate`](xref:OpenCAD2D.ICadEditGate) is asked about each planned change of an existing entity; one refusal refuses the whole edit, with nothing written |
 | the owners | a change to an entity whose owner takes its own edits is handed to the owner first (see [Owners](owners.md)) |
-| the action | it writes the change through the entity's own members (`TransformBy`, its setters, `Erase`) and adds entities with `scope.Append(space, entity)`; if it throws, the drawing is read back as it stood, and the result says `Failed` |
+| the action | it writes the change through the entity's own members (`TransformBy`, its setters, `Erase`) and adds entities with `scope.Append(space, entity)` (the space must be one of this drawing: another drawing's is an `ArgumentException`); if it throws, the drawing is read back as it stood, and the result says `Failed` |
 | the record | the step is kept for undo, the display lists and pick indexes of the spaces it touched are dropped, and `Changed` is raised |
 
 A [`CadEditResult`](xref:OpenCAD2D.CadEditResult) says `Succeeded`, `Refused` (before anything was written) or
@@ -96,7 +96,7 @@ have done: about ten edits of the drawing above, about eight hundred of one of 1
 of, as UNDO Control One lets go of all but the last: `U` takes back the steps that are left, then says "Everything has been
 undone", and "Nothing to undo" after that, as at the beginning of the list. The step just made is always left to undo, a group
 (UNDO BEgin and End, or steps that join) is let go of whole or not at all, and the steps undone and waiting for a redo are never
-let go of. While the Block Editor or a reference edit is open nothing is let go of. The UNDO Mark and Back marks set below the
+let go of. The Block Editor lets steps go as any, and holds itself the drawing it opened at or last saved at, which `BCLOSE` Discard reads back; a reference edit lets go of nothing from the step before it began (its steps become one at `REFCLOSE`) and of the steps before that as any. The UNDO Mark and Back marks set below the
 place the list now begins are forgotten (UNDO Back then takes back what is left and says "Everything has been undone"), and a
 snapshot whose point was let go of is reset to from its own bytes, the slower reset, with the undo list starting afresh.
 

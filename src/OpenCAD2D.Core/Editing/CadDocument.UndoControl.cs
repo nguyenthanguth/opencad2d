@@ -278,15 +278,31 @@ namespace OpenCAD2D
         /// 100 MB, and a long session kept every one (100 edits, 10 GB). The step just made is always left to undo, whatever its drawing weighs, a group (UNDO BEgin
         /// and End, or steps that join) is let go of whole or not at all, and the steps undone and put again are never touched.
         /// The steps let go of are as those UNDO Control One drops (<see cref="UndoLimit"/> is raised past them), so that U says
-        /// "Everything has been undone" where the list now begins and "Nothing to undo" after. Nothing is let go of while the Block
-        /// Editor or a reference edit is open, whose discard reads the state it began at.
+        /// "Everything has been undone" where the list now begins and "Nothing to undo" after. The Block Editor, whose close without
+        /// saving reads back the drawing it opened at or last saved at, and whose save undoes to the one before BEDIT, holds those two itself
+        /// (<see cref="CadBlockEditor.KeepForDiscard"/>, <see cref="CadBlockEditor.KeepForStart"/>),
+        /// so its steps are let go of as any; a reference edit lets go of nothing from the step before it began, whose drawing its close
+        /// leaves to undo, and of the steps before it as any.
         /// </summary>
         private void TrimUndoStates()
         {
-            if (_undoControl != CadUndoControl.All || _blockEditor != null || _refEdit != null || _position < 1)
+            if (_undoControl != CadUndoControl.All || _position < 1)
             {
                 return;
             }
+
+            // BCLOSE Discard reads back the drawing the editor opened at or last saved at, and a save undoes to the drawing before BEDIT: the editor holds both, whatever the cut.
+            CadBlockEditor editor = _blockEditor;
+
+            if (editor != null && editor.DiscardTarget < _states.Count)
+            {
+                editor.KeepForDiscard(editor.DiscardTarget, _states[editor.DiscardTarget]);
+                editor.KeepForStart(_states[editor.Start]);
+            }
+
+            // A reference edit's steps become one at REFCLOSE, whose undo reads the drawing before the first: nothing from where it
+            // began is let go of, the steps before it are.
+            int cap = _refEdit != null ? _refEdit.Start : int.MaxValue;
 
             // The drawing shown and the drawings a redo goes to stay.
             long held = 0;
@@ -316,6 +332,8 @@ namespace OpenCAD2D
                 above = state;
                 oldest = i;
             }
+
+            oldest = Math.Min(oldest, cap);
 
             // A cut falls between two groups, not inside one.
             while (oldest > _undoLimit && !StartsAGroup(oldest))

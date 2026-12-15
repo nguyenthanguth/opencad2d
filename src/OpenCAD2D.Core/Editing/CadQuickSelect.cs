@@ -563,7 +563,7 @@ namespace OpenCAD2D
                 case CadQuickSelectOperator.LessThan:
                     return isNumber && hasNumber && wanted - ownNumber > within;
                 case CadQuickSelectOperator.Wildcard:
-                    return pattern.IsMatch(own);
+                    return CadWildcard.IsMatch(pattern, own);
                 default:
                     return true;
             }

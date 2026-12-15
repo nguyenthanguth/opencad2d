@@ -162,11 +162,11 @@ namespace OpenCAD2D
                     && !CadLayerEditor.IsLocked(c.Database, insert.Layer)
                     && (held == null || !held(insert.Handle))
                     && (
-                        blocks.IsMatch(insert.Name)
+                        CadWildcard.IsMatch(blocks, insert.Name)
                         || (
                             (insert.Name ?? string.Empty).StartsWith("*", StringComparison.Ordinal)
                             && insert.AnonymousBlockTableRecord != null
-                            && blocks.IsMatch(insert.DynamicBlockTableRecord.Name)
+                            && CadWildcard.IsMatch(blocks, insert.DynamicBlockTableRecord.Name)
                         )
                     )
                 )
@@ -198,8 +198,8 @@ namespace OpenCAD2D
                         if (
                             (clicked == null || clicked.Contains(attribute.Handle))
                             && (!shownOnly || mode == 2 || (mode == 1 && !attribute.Invisible))
-                            && tags.IsMatch(attribute.Tag)
-                            && values.IsMatch(attribute.TextString ?? string.Empty)
+                            && CadWildcard.IsMatch(tags, attribute.Tag)
+                            && CadWildcard.IsMatch(values, attribute.TextString)
                         )
                         {
                             found.Add(new KeyValuePair<string, string>(handle, attribute.Handle));

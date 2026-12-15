@@ -221,6 +221,12 @@ namespace OpenCAD2D
                     continue;
                 }
 
+                if (OpenInBlockEditor(c, name))
+                {
+                    c.Write(OpenInBlockEditorRefusal(name));
+                    yield break;
+                }
+
                 request.Name = name;
                 break;
             }
@@ -659,6 +665,22 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The words said of a block the Block Editor has open when -BLOCK or BLOCK would redefine it.</summary>
+        private static string OpenInBlockEditorRefusal(string name) =>
+            "\"" + name + "\" is open in the Block Editor. It cannot be redefined.";
+
+        /// <summary>
+        /// Gets whether the Block Editor has the block of the name open: the block cannot be made anew from objects while its
+        /// definition is the space being edited (the objects to copy are then in the very block they would replace).
+        /// </summary>
+        private static bool OpenInBlockEditor(CadCommandContext c, string name)
+        {
+            CadBlockEditor editor = c.Document.BlockEditor;
+            return editor != null
+                && !editor.IsCurrentDrawing
+                && string.Equals(editor.Name, name, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// Makes the block a request describes, one edit: a new block, or the block of the name defined again where
         /// <see cref="CadBlockDefinitionRequest.Redefine"/> says so, holding copies of the objects moved by minus the base point
@@ -674,6 +696,12 @@ namespace OpenCAD2D
             if (!IsBlockName(name))
             {
                 c.Write("Invalid block name.");
+                return false;
+            }
+
+            if (OpenInBlockEditor(c, name))
+            {
+                c.Write(OpenInBlockEditorRefusal(name));
                 return false;
             }
 
@@ -4751,7 +4779,9 @@ namespace OpenCAD2D
 
                         string typed = c.Input.Text.Trim();
                         Regex pattern = Wildcard(typed);
-                        List<string> matched = AttributedBlocks(c.Database).Where(n => pattern.IsMatch(n)).ToList();
+                        List<string> matched = AttributedBlocks(c.Database)
+                            .Where(n => CadWildcard.IsMatch(pattern, n))
+                            .ToList();
 
                         if (matched.Count == 0)
                         {
