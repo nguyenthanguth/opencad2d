@@ -361,8 +361,8 @@ namespace OpenCAD2D.UnitTest
 
             document.Selection.Set(new[] { line.Handle });
             Assert.True(session.StartGripEdit(new[] { new KeyValuePair<string, int>(line.Handle, 0) }));
-            // Cycle 3 times: Stretch -> Move -> Rotate -> Scale -> Reference 1e-10 -> 1e305
-            Run(session, " ", " ", " ", "R", "1e-10", "1e305", Esc);
+            // Cycle 3 times: Stretch -> Move -> Rotate -> Scale -> Reference 1e-10 -> a one and 305 noughts (1e305 typed has an exponent past 99)
+            Run(session, " ", " ", " ", "R", "1e-10", "1" + new string('0', 305), Esc);
 
             Assert.Contains("Value must be positive and nonzero.", session.History);
             Assert.True(line.EndPoint.IsEqualTo(new GeoPoint3(10, 0, 0), Tol));

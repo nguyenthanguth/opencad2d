@@ -251,10 +251,10 @@ namespace OpenCAD2D.UnitTest
                 CadEpsWriter.Write(pic, new DisplayBox(1e307, 0.0, 1e307 + 100.0, 100.0), 100.0, 100.0, 100.0, "bad")
             );
 
-            // PSOUT rejects Window (-1e308,0)..(1e308,100) cleanly without writing NaN to EPS.
+            // PSOUT rejects Window (-1e308,0)..(1e308,100), picked (typed, 1e308 is past what AutoCAD reads), cleanly without writing NaN to EPS.
             string epsPath = Path.Combine(_folder, "huge.eps");
             CadCommandSession session = Session(doc);
-            Run(session, "PSOUT", epsPath, "W", "-1e308,0", "1e308,100");
+            Run(session, "PSOUT", epsPath, "W", P(-1e308, 0), P(1e308, 100));
             Assert.False(File.Exists(epsPath));
             Assert.Contains(session.History, line => line.Contains("Invalid window"));
         }

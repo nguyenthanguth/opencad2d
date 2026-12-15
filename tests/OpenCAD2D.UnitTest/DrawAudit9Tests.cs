@@ -65,18 +65,31 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Start(document);
 
-            // AutoCAD 2021 rejects both 1e308 and 1e200 and creates no arc.
+            // AutoCAD 2021 (accoreconsole): 1e308 typed has an exponent past 99 and is no number at the radius prompt, which asks
+            // again; a one and 200 or 308 noughts is a number, and its radius overflows: *Invalid* and no arc.
             Run(session, "ARC", "0,0", "E", "10,0", "R", "1e308");
+            Assert.Equal("Requires numeric distance or second point.", session.History.Last());
+            Assert.True(session.IsRunning);
+            session.Escape();
             Assert.Empty(All<DxfArc>(document.ModelSpace));
 
-            Run(session, "ARC", "0,0", "E", "10,0", "R", "-1e308");
-            Assert.Empty(All<DxfArc>(document.ModelSpace));
-
-            Run(session, "ARC", "0,0", "E", "10,0", "R", "1e200");
-            Assert.Empty(All<DxfArc>(document.ModelSpace));
+            foreach (
+                string radius in new[]
+                {
+                    "1" + new string('0', 200),
+                    "1" + new string('0', 308),
+                    "-1" + new string('0', 308),
+                }
+            )
+            {
+                Run(session, "ARC", "0,0", "E", "10,0", "R", radius);
+                Assert.False(session.IsRunning);
+                Assert.Empty(All<DxfArc>(document.ModelSpace));
+            }
 
             // Center, Start, Chord Length with huge radius overflow.
-            Run(session, "ARC", "C", "0,0", "1e308,0", "L", "10");
+            Run(session, "ARC", "C", "0,0", "1" + new string('0', 308) + ",0", "L", "10");
+            Assert.False(session.IsRunning);
             Assert.Empty(All<DxfArc>(document.ModelSpace));
         }
 

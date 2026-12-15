@@ -182,6 +182,19 @@ session.Enter();
 | presses Enter, Space or the right button where a command cannot go on without a point or a name | asks again with the words a text it cannot take gets, as AutoCAD 2021 does: ROTATE and SCALE at `Specify base point:` say `Invalid point.`, MIRROR at the points of its line `Invalid 2D point.`, ALIGN at its source and destination points `Invalid input.`, TEXT at the point of a justification `Invalid point.`, MTEXT at its first corner `Invalid point.`, POLYGON at its centre `Point or option keyword required.`, -BLOCK at its base point the same, -ATTDEF at its tag `Tag cannot be null`; only Esc ends the command there (Enter where AutoCAD takes a default, as at the angle of ROTATE, still takes it) |
 | presses Esc | ends the command; what a LINE drew stays, as in AutoCAD, and what a MOVE had not yet done is not done |
 
+A number typed at a prompt is read as AutoCAD 2021 reads it (measured in accoreconsole). Written with an exponent it is taken
+only when the exponent is from -99 to 99, whatever its value: `9E99`, `10E99` and `1E-99` are taken, `1E100`, `1E-100`, `0.1E101` and
+`0E100` are not. A number written in digits has no such limit (a one and a hundred noughts is taken; a one and 309 noughts is past a
+double and is not), and an integer prompt takes no exponent at all. An angle is taken only up to 1E8 radians, 5729577951 degrees
+(`1E9` is taken, `1E10` is not; 6.3661977E9 grads is taken, 6.3661978E9 is not), in whatever units it is typed. A number refused is
+answered by the words of its prompt (a point prompt: `Point or option keyword required.`, `Invalid point.` where it has no
+options; a radius: `Requires numeric radius, point on circumference, or "D".`; an angle: `Requires valid numeric angle, second point,
+or option keyword.`; `SETVAR` of a real variable: `Requires numeric distance or two points.`, of an angle `Requires valid numeric
+angle or two points.`; `LTSCALE`: `Requires numeric value.`) and the prompt is asked again. The same limit holds for `distof` and
+`angtof` (nil), for the text a routine gives to `command` (a real of `1e200` is refused at the prompt) and for `getreal`, and the Properties palette Length and Angle rows, the polar angle box of Drafting Settings and the angle box of
+Drawing Units read numbers by the same limits. A result of `'CAL` is given to the prompt in digits, so that `1e60*1e60` is taken. A point
+given to `command` as a list, and a value given to `setvar`, `atof` or `read`, are not typed text and have no limit.
+
 A command that fails part way has its edits taken back. Its outcome is `session.LastOutcome`: `Completed`, `Cancelled` or
 `Failed`. A selection of entities on a locked layer is taken without them, and the line says "1 was on a locked layer." right after
 the "N found" of the pick or window that took them (`2 found`, `1 was on a locked layer.`, then the next `Select objects:`), as

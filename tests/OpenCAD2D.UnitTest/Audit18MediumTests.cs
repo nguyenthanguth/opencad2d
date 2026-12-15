@@ -319,9 +319,9 @@ namespace OpenCAD2D.UnitTest
         public void Audit18_Row65_SessionRejectsNonFinitePointsAndRelativeOverflow()
         {
             CadCommandSession s = NewSession();
-            Run(s, "LINE", "1e308,0");
+            Run(s, "LINE", new GeoPoint2(1e308, 0));
             GeoPoint2 before = s.LastPoint;
-            Assert.False(s.Feed("@1e308,0"));
+            Assert.False(s.Feed("@1" + new string('0', 308) + ",0"));
             Assert.True(s.LastPoint.IsValid);
             Assert.True(s.LastPoint.IsEqualTo(before, Tol));
 

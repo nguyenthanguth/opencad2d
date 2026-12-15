@@ -1421,7 +1421,7 @@ namespace OpenCAD2D
             return prefix + RoundTripPlain(seconds) + "\"";
         }
 
-        private static string RoundTripPlain(double value)
+        internal static string RoundTripPlain(double value)
         {
             string text = RoundTrip(value);
             int exp = text.IndexOfAny(new[] { 'E', 'e' });

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using GeometryHelper;
 using GeometryHelper.Geometry;
 using OpenCAD2D.Lisp;
 
@@ -126,8 +127,14 @@ namespace OpenCAD2D
             return IsInteger ? ((long)X).ToString(CultureInfo.InvariantCulture) : Typed(X);
         }
 
-        private static string Typed(double value) =>
-            (value == 0.0 ? 0.0 : value).ToString("R", CultureInfo.InvariantCulture);
+        // Past an exponent of 99 the number is written in digits, as a typed number with such an exponent is refused (CadUnits.TryReal).
+        private static string Typed(double value)
+        {
+            string text = (value == 0.0 ? 0.0 : value).ToString("R", CultureInfo.InvariantCulture);
+            return Guard.IsFinite(value) && !CadUnits.TryReal(text, out _)
+                ? CadSystemVariable.RoundTripPlain(value)
+                : text;
+        }
 
         // The %.9g of C: nine significant digits, the plain form or the one with an exponent, whichever C picks, no trailing zeros.
         private static string Write(double value) =>

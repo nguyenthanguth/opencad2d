@@ -279,17 +279,21 @@ namespace OpenCAD2D.UnitTest
             CadDocument doc = PlotTests.Plan();
             CadCommandSession session = Session(doc);
 
+            // Typed, 1e308 has an exponent past 99 and is no number to AutoCAD: the limits are written in digits.
+            string Big = "1" + new string('0', 308);
+            string Tiny = "0." + new string('0', 307) + "1";
+
             // -PLOT in Inches with 1e308=1 overflows paper * 25.4 to +Infinity; must reject cleanly, not throw.
-            Run(session, "-PLOT", "Y", Enter, "OpenCAD2D PDF", Enter, "I", Enter, Enter, "E", "1e308=1");
+            Run(session, "-PLOT", "Y", Enter, "OpenCAD2D PDF", Enter, "I", Enter, Enter, "E", Big + "=1");
             Assert.Contains("not a valid scale", session.History.Last());
-            Run(session, "1=1", "1e308,0");
+            Run(session, "1=1", Big + ",0");
             Assert.Contains("not a valid offset", session.History.Last());
             session.Escape();
 
             // PSOUT with 1e-308=1e308 or 1e308=1e-308 must reject, not underflow to 0 (Fit) or overflow.
-            Run(session, "PSOUT", Path.Combine(_folder, "ov.eps"), "E", Enter, "M", "1e-308=1e308");
+            Run(session, "PSOUT", Path.Combine(_folder, "ov.eps"), "E", Enter, "M", Tiny + "=" + Big);
             Assert.Contains("Requires two positive numbers", session.History.Last());
-            Run(session, "1e308=1e-308");
+            Run(session, Big + "=" + Tiny);
             Assert.Contains("Requires two positive numbers", session.History.Last());
             session.Escape();
 

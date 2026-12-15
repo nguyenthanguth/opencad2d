@@ -898,27 +898,6 @@ namespace OpenCAD2D
                 return false;
             }
 
-            int expIndex = typed.IndexOfAny(new[] { 'e', 'E' });
-
-            if (expIndex >= 0)
-            {
-                string expPart = typed.Substring(expIndex + 1);
-
-                if (
-                    !int.TryParse(
-                        expPart,
-                        NumberStyles.AllowLeadingSign,
-                        CultureInfo.InvariantCulture,
-                        out int exponent
-                    )
-                    || exponent < -99
-                    || exponent > 99
-                )
-                {
-                    return false;
-                }
-            }
-
             return CadUnits.TryLength(typed, 2, out value);
         }
 

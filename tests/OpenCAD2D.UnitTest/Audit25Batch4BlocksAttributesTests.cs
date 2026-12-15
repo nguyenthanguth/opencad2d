@@ -279,7 +279,7 @@ namespace OpenCAD2D.UnitTest
             var inchBlock = new DxfBlockTableRecord { Name = "INCHBLK", Units = DxfUnits.Inches };
             doc.Database.BlockTable.Add(inchBlock);
             inchBlock.AppendEntity(new DxfLine(GeoPoint3.Origin, new GeoPoint3(1.0, 0.0, 0.0)));
-            Run(session, "-INSERT", "INCHBLK", "0,0", "1e308", "1", "0");
+            Run(session, "-INSERT", "INCHBLK", "0,0", "1" + new string('0', 308), "1", "0");
             Assert.Empty(All<DxfBlockReference>(doc.ModelSpace));
         }
 
