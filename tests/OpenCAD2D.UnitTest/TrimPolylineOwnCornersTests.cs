@@ -422,26 +422,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { expected }, Left(document));
         }
 
-        [Fact]
-        public void TrimQuick_OverAVertexAnotherSidePassesThrough_StopsThereAlsoTurnedAndFarFromTheOrigin()
+        [Theory]
+        [InlineData(100000.0, 30.0)]
+        [InlineData(100000.0, 137.0)]
+        [InlineData(100000.0, 200.0)]
+        [InlineData(1000000.0, 200.0)]
+        [InlineData(2000000.0, 200.0)]
+        [InlineData(0.0, 0.0)]
+        public void TrimQuick_OverAVertexAnotherSidePassesThrough_StopsThereAlsoTurnedAndFarFromTheOrigin(
+            double offset,
+            double degrees
+        )
         {
             // The drawing of the vertex that another side passes through, (0, 0) (50, 0) (100, 0) (100, 50) (50, 50) (50, -50),
-            // turned 30 degrees and moved to (100000, 100000): pick (25, 0) there leaves what starts at the vertex (50, 0).
-            double cos = System.Math.Cos(System.Math.PI / 6.0);
-            double sin = System.Math.Sin(System.Math.PI / 6.0);
+            // turned and moved: pick (25, 0) there leaves what starts at the vertex (50, 0), the vertex once (as the cut lies on it,
+            // rounding must not put it a hair past).
+            double cos = System.Math.Cos(degrees * System.Math.PI / 180.0);
+            double sin = System.Math.Sin(degrees * System.Math.PI / 180.0);
             double[] x = { 0, 50, 100, 100, 50, 50 };
             double[] y = { 0, 0, 0, 50, 50, -50 };
             var xyBulge = new double[18];
 
             for (int i = 0; i < 6; i++)
             {
-                xyBulge[3 * i] = 100000.0 + (x[i] * cos) - (y[i] * sin);
-                xyBulge[(3 * i) + 1] = 100000.0 + (x[i] * sin) + (y[i] * cos);
+                xyBulge[3 * i] = offset + (x[i] * cos) - (y[i] * sin);
+                xyBulge[(3 * i) + 1] = offset + (x[i] * sin) + (y[i] * cos);
             }
 
             CadDocument document = Drawing(Polyline(false, xyBulge));
 
-            Start(document, "TRIM", P(100000.0 + (25 * cos), 100000.0 + (25 * sin)), Enter);
+            Start(document, "TRIM", P(offset + (25 * cos), offset + (25 * sin)), Enter);
 
             string expected = string.Join(
                 " ",

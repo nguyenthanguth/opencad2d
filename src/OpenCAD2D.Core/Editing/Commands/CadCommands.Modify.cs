@@ -1304,7 +1304,8 @@ namespace OpenCAD2D
             bool fromStart = from <= eps;
             bool toEnd = to >= length - eps;
 
-            // The parameter of the polyline a distance along the run is at.
+            // The parameter of the polyline a distance along the run is at; the whole number of a vertex where it is within the point
+            // tolerance of one, so that a cut on a vertex does not come out a hair past it and leave the vertex twice.
             double ParameterAt(double distance)
             {
                 double begun = 0.0;
@@ -1312,6 +1313,16 @@ namespace OpenCAD2D
                 for (int i = 0; i < members.Count; i++)
                 {
                     double along = SideLength(members[i]);
+
+                    if (Math.Abs(distance - begun) <= eps)
+                    {
+                        return members[i];
+                    }
+
+                    if (Math.Abs(distance - (begun + along)) <= eps)
+                    {
+                        return members[i] + 1;
+                    }
 
                     if (distance <= begun + along || i == members.Count - 1)
                     {
