@@ -586,7 +586,7 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
   `The viewport was not added.` or `Nothing was closed.`). Where the command is a program's own run it reads
   `The app is busy with a command: NAME.`, and where an edit group is open with no command current,
   `The app is busy: the drawing is in the middle of an edit group.`. Nothing is typed, cancelled or changed, and
-  the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed.
+  the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed. A group a program began is also closed when its connection goes away (the program is killed, or its pipe breaks), so the next edit of the drawing is a step of its own and not one more in the dead program's group; a group begun after it by another program is that program's, and is left open.
 - **The requests.** `undo` (`count`, answers `done` and `name`), `redo` and `undoGroup` (`action` `begin` or `end`), announced as the
   features `undo`, `redo` and `undoGroup`, still protocol version 1. The MCP server's `undo`, `redo`, `run_plan` and the tools that
   group their steps use them when the app announces the words, and type as before for an app that does not.
@@ -654,8 +654,8 @@ the work could open a window over it. A command already running when the dialog 
 answers that it is not done; a save or publish, unlike a dialog, is waited for, but a save the close of a drawing makes is refused, not
 waited for, as the close is a question that is open. A request that was waiting for another when the dialog came up is
 refused too. The feeds and steps of a tool that is already running, and the end of its run, are not refused: they cannot type
-into the dialog's own drawing. Its `close`, `save` and `saveAs` are: they would run in the message loop of the question and could
-close the drawing it asks about.
+into the dialog's own drawing. Its `close`, `save`, `saveAs`, `open`, `new`, `activate` and `commit` are: they would run in the message loop of the question and could
+close, replace or change the drawing it asks about.
 
 ## The setting
 
