@@ -7,7 +7,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// Two circles that touch give one snap point, where they touch; two circles that nearly share a centre, one inside the
-    /// other within the point tolerance, touch nowhere and give none.
+    /// other within the point tolerance, give the point where they come closest, which lies within the tolerance of both.
     /// </summary>
     public sealed class Pfs1CircleCircleTests
     {
@@ -34,21 +34,54 @@ namespace OpenCAD2D.UnitTest
                 aperture
             );
 
+        private static double OffCircle(GeoPoint2 point, double centreX, double radius) =>
+            System.Math.Abs(System.Math.Sqrt((point.X - centreX) * (point.X - centreX) + point.Y * point.Y) - radius);
+
         [Theory]
         [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection)]
         [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection)]
-        public void ACircleInsideAnotherThatNearlyShareItsCentreGivesNoPointFarFromBoth(
+        public void ACircleInsideAnotherThatNearlyShareItsCentreGivesItsClosestApproachNotAPointFarFromBoth(
             CadSnapModes modes,
             CadSnapKind kind
         )
         {
-            // A circle of radius 100 at (0, 0) and one of 99.997 at (0.0021, 0), with a point tolerance of 0.001: they do not
-            // touch, and the point 142.856 along the way between the centres is 42.9 off each.
+            // A circle of radius 100 at (0, 0) and one of 99.997 at (0.0021, 0), with a point tolerance of 0.001: the circles
+            // come within 0.0009 of each other at (100, 0), and that is the point; the point 142.856 along the way between the
+            // centres, 42.9 off each, is not.
             Circles(0.0, 100.0, 0.0021, 99.997, out PickIndex pick);
 
             CadSnapResult result = SnapAt(pick, modes, 1e-3, new GeoPoint2(100.5, 0.0), 60.0);
 
-            Assert.NotEqual(kind, result.Kind);
+            Assert.Equal(kind, result.Kind);
+            Assert.True(OffCircle(result.Point, 0.0, 100.0) <= 1e-3 + 1e-9);
+            Assert.True(OffCircle(result.Point, 0.0021, 99.997) <= 1e-3 + 1e-9);
+            Assert.True(result.Point.IsEqualTo(new GeoPoint2(100.0, 0.0), new Tolerance(2e-3, 2e-3)));
+        }
+
+        [Theory]
+        [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection, 5.0, 1.9995, 3.0)]
+        [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection, 5.0, 1.9995, 3.0)]
+        [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection, 100.0, 39.9995, 60.0)]
+        [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection, 100.0, 39.9995, 60.0)]
+        [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection, 100.0, 9.99975, 90.0)]
+        [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection, 100.0, 9.99975, 90.0)]
+        public void ACircleInsideAnotherAHalfToleranceShortOfTouchingStillTouchesIt(
+            CadSnapModes modes,
+            CadSnapKind kind,
+            double r1,
+            double x2,
+            double r2
+        )
+        {
+            // The small circle's edge is 0.0005 (0.00025 for 100 and 90) inside the big one's, where they would touch at (r1, 0).
+            Circles(0.0, r1, x2, r2, out PickIndex pick);
+
+            CadSnapResult result = SnapAt(pick, modes, 1e-3, new GeoPoint2(r1 - 0.1, 0.0), 2.0);
+
+            Assert.Equal(kind, result.Kind);
+            Assert.True(OffCircle(result.Point, 0.0, r1) <= 1e-3 + 1e-9);
+            Assert.True(OffCircle(result.Point, x2, r2) <= 1e-3 + 1e-9);
+            Assert.True(result.Point.IsEqualTo(new GeoPoint2(r1, 0.0), new Tolerance(2e-3, 2e-3)));
         }
 
         [Theory]
@@ -87,6 +120,12 @@ namespace OpenCAD2D.UnitTest
             CadSnapResult outer = SnapAt(outside, modes, 1e-3, new GeoPoint2(10.2, 0.1), 2.0);
             Assert.Equal(kind, outer.Kind);
             Assert.True(outer.Point.IsEqualTo(new GeoPoint2(10.0, 0.0), new Tolerance(1e-3, 1e-3)));
+
+            // Outside, 0.00095 apart, up to the point tolerance: the circles still touch.
+            Circles(0.0, 10.0, 15.00095, 5.0, out PickIndex nearly);
+            CadSnapResult last = SnapAt(nearly, modes, 1e-3, new GeoPoint2(10.2, 0.1), 2.0);
+            Assert.Equal(kind, last.Kind);
+            Assert.True(last.Point.IsEqualTo(new GeoPoint2(10.0, 0.0), new Tolerance(1e-3, 1e-3)));
 
             Circles(0.0, 10.0, 5.9995, 4.0, out PickIndex inside);
             CadSnapResult inner = SnapAt(inside, modes, 1e-3, new GeoPoint2(9.8, 0.1), 2.0);

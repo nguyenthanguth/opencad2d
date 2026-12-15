@@ -3643,8 +3643,11 @@ namespace OpenCAD2D
             var normal = new GeoVector2(-unit.Y, unit.X);
             bool touching = h <= Tolerance.EqualPoint;
 
-            // Circles that nearly share a centre pass the distance test above with the foot of the chord far beyond both: the
-            // one point they touch at lies within the point tolerance of each, or they touch nowhere.
+            // Where the circles touch the foot of the chord is that point, unless it lies off one of them by more than the point
+            // tolerance, as it does when one is inside the other and nearly shares its centre (the foot of a circle of 100 and
+            // one of 99.997 at 0.0021 is 142.856 from the first centre) or the small one is a half tolerance short of the big
+            // one's edge: then the point is where the circles come closest, on the line through the centres, and is kept only
+            // where it is within the tolerance of both circles, so that a touching point is never further off.
             if (
                 touching
                 && (
@@ -3653,7 +3656,12 @@ namespace OpenCAD2D
                 )
             )
             {
-                return 0;
+                middle = a.Center + unit * (along >= 0.0 ? a.Radius : -a.Radius);
+
+                if (Math.Abs((middle - b.Center).Length - b.Radius) > Tolerance.EqualPoint)
+                {
+                    return 0;
+                }
             }
 
             int count = 0;
