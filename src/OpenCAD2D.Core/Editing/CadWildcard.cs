@@ -18,7 +18,7 @@ namespace OpenCAD2D
         /// The longest a match may run: a pattern of stars between fixed characters backtracks without end on a text that nearly
         /// matches, and a search of a drawing's names must not stall on one. No pattern a person means takes a thousandth of it.
         /// </summary>
-        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+        internal static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
         /// <summary>
         /// Gets whether a text matches a pattern as a whole; a text the pattern cannot be told to match or not within a second

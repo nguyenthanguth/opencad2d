@@ -627,10 +627,12 @@ namespace OpenCAD2D.UnitTest
             document.ModelSpace.Block.Cast<DxfEntity>().Count(e => e is DxfCircle && !e.IsErased);
 
         [Fact]
-        public void TheBudget_IsNotAppliedWhileTheBlockEditorIsOpen_WhoseDiscardReadsTheStateItBeganAt()
+        public void TheBudget_IsAppliedInTheBlockEditorToo_AndTheDiscardStillReadsTheStateItBeganAt()
         {
             CadDocument document = CadDocument.From(DxfDatabase.Parse(BigDrawing.Text(2000)), "budget-editor.dxf");
             AddCircleAndPack(document, 10);
+            int inModel = Circles(document);
+            int inBlock = document.Database.BlockTable["B20"].Count(e => e is DxfCircle && !e.IsErased);
             Assert.True(document.OpenBlockEditor("B20").Succeeded);
             document.UndoBudget = 0;
 
@@ -639,8 +641,11 @@ namespace OpenCAD2D.UnitTest
                 AddCircleInBlockEditor(document, i);
             }
 
-            Assert.Equal(0, document.UndoLimit);
+            Assert.True(document.UndoLimit > 0);
             Assert.True(document.CloseBlockEditor(false).Succeeded);
+            Assert.Null(document.BlockEditor);
+            Assert.Equal(inBlock, document.Database.BlockTable["B20"].Count(e => e is DxfCircle && !e.IsErased));
+            Assert.Equal(inModel, Circles(document));
         }
 
         private static void AddCircleInBlockEditor(CadDocument document, int i)

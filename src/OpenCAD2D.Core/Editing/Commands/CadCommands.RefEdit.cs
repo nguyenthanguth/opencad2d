@@ -383,6 +383,9 @@ namespace OpenCAD2D
             string name = edit.Name;
             bool xref = edit.IsExternalReference;
             c.Document.RefEditSaveCounts(out int added, out int removed, out int updated);
+
+            // A transparent ZOOM or PAN at the question opened the command's undo step: it ends here, so that the edit can close.
+            c.Session.CloseGroup();
             CadEditResult result = c.Document.CloseRefEdit(save);
 
             if (!result.Succeeded)

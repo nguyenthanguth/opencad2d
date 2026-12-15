@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -207,6 +208,46 @@ namespace OpenCAD2D.UnitTest
     [Collection(ViewerSpeedCollection.Name)]
     public class WildcardSpeedTests
     {
+        [Fact]
+        public void FindWithAWildcardThatBacktracksWithoutEnd_EndsWithTheTextsFoundBefore_NotAHang()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "b",
+                    Height = 2.5,
+                    Position = new GeoPoint3(0, 0, 0),
+                }
+            );
+            database.ModelSpace.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = new string('a', 70),
+                    Height = 2.5,
+                    Position = new GeoPoint3(0, 10, 0),
+                }
+            );
+            CadDocument document = CadDocument.From(database, "find.dxf");
+            string pattern = string.Concat(Enumerable.Repeat("*a", 12)) + "*b";
+            IReadOnlyList<CadFindResult> found = null;
+            var worker = new Thread(() =>
+                found = CadFind.Find(
+                    document,
+                    pattern,
+                    new CadFindOptions { UseWildcards = true },
+                    CadFindScope.EntireDrawing
+                )
+            )
+            {
+                IsBackground = true,
+            };
+            worker.Start();
+
+            Assert.True(worker.Join(TimeSpan.FromSeconds(15)), "the search did not end");
+            Assert.NotNull(found);
+        }
+
         [Fact]
         public void AWildcardThatBacktracksWithoutEnd_IsNoMatchAfterTheTimeout_NotAHang()
         {
