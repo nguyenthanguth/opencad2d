@@ -85,6 +85,31 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Theory]
+        [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection, 3.0, 1.9995, 5.0, -3.0)]
+        [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection, 3.0, 1.9995, 5.0, -3.0)]
+        [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection, 5.0, -1.9995, 3.0, -5.0)]
+        [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection, 5.0, -1.9995, 3.0, -5.0)]
+        public void ACircleInsideAnotherAHalfToleranceShortTouchesItOnTheOtherSideToo(
+            CadSnapModes modes,
+            CadSnapKind kind,
+            double r1,
+            double x2,
+            double r2,
+            double touchX
+        )
+        {
+            // The first circle inside the second, or the second's centre on -x: they would touch at (touchX, 0).
+            Circles(0.0, r1, x2, r2, out PickIndex pick);
+
+            CadSnapResult result = SnapAt(pick, modes, 1e-3, new GeoPoint2(touchX + 0.1, 0.0), 2.0);
+
+            Assert.Equal(kind, result.Kind);
+            Assert.True(OffCircle(result.Point, 0.0, r1) <= 1e-3 + 1e-9);
+            Assert.True(OffCircle(result.Point, x2, r2) <= 1e-3 + 1e-9);
+            Assert.True(result.Point.IsEqualTo(new GeoPoint2(touchX, 0.0), new Tolerance(2e-3, 2e-3)));
+        }
+
+        [Theory]
         [InlineData(CadSnapModes.Intersection, CadSnapKind.Intersection)]
         [InlineData(CadSnapModes.ApparentIntersection, CadSnapKind.ApparentIntersection)]
         public void CirclesThatTouchOutsideGiveThePointWhereTheyTouch(CadSnapModes modes, CadSnapKind kind)
