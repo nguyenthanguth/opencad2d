@@ -68,6 +68,9 @@ namespace OpenCAD2D
         /// <summary>Gets whether UNDO BEgin has opened a group that UNDO End has not closed.</summary>
         internal bool IsUndoGroupOpen => _undoGroup != 0;
 
+        /// <summary>Gets the number of the group UNDO BEgin has opened, 0 where none is open: each group has a number of its own, so that whoever began one can tell whether the one open now is still theirs.</summary>
+        internal int UndoGroupId => _undoGroup;
+
         /// <summary>
         /// Sets what UNDO Control keeps. None and One drop the steps made so far (they cannot be undone, nor can those made while
         /// None is on once All is back) and turn Auto off, and U says "Nothing to undo" at once (<see cref="UndoListEnded"/>); All turns

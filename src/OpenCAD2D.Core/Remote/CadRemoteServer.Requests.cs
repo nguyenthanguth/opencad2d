@@ -357,7 +357,7 @@ namespace OpenCAD2D
                 case RemoteOps.Redo:
                     return UndoOrRedo(Find(request), request, true);
                 case RemoteOps.UndoGroup:
-                    return UndoGroupOf(Find(request), request);
+                    return UndoGroupOf(connection, Find(request), request);
                 case RemoteOps.DryRun:
                     return DryRunOf(connection, null, Find(request), request);
                 default:

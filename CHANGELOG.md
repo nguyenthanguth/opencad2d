@@ -4,6 +4,10 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** A group of undo steps a program opens over Remote (`undoGroup` begin, which the MCP server and Python tools use) is closed when that program's connection goes away, as a dry run is: a tool killed in the middle of its group left it open, and every later edit of the drawing, the user's own commands included, joined it, so one `U` took them all back. After the connection drops the next edit is a step of its own; a group begun by another program after it is left open.
+- **FIXED.** `vl-bb-set` and `vl-propagate` refuse an entity name, alone or inside a list, with `; error: Visual LISP: Illegal inter-doc import/export object <Entity name: ...>`, as AutoCAD 2021 does (measured in accoreconsole), leaving the old value of the name as it was. A name stored in one drawing and read in another stood for the object with the same handle there, so an `entdel` in the second drawing erased that drawing's own object.
+- **FIXED.** While the question "Save changes?" (or one of the other questions about closing) is open, the requests of a running tool that open a drawing, make a new one, show one or put a commit into one are refused with `OpenCAD2D is busy: a dialog is open in the app`, as its `close` and `save` already were: they ran in the message loop of the question and could change the drawing it asked about.
+
 ## 4.0.0 (2026-12-15)
 
 A major version: three changes below are marked **BREAKING.** (the global text width factor removed from the settings,

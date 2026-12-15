@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper.Geometry;
 using Xunit;
 
 namespace OpenCAD2D.Remote.UnitTest
@@ -195,6 +196,51 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.Host.DialogUp = false;
                 shown.Close();
                 Assert.DoesNotContain(other, scene.Host.Documents);
+            }
+        }
+
+        [Fact]
+        public void OpeningMakingShowingAndCommitting_AreRefusedInARunWhileADialogIsUp_AndWorkAgainAfterIt()
+        {
+            using (var scene = new Scene())
+            {
+                CadDocument other = scene.Host.Inner.Add(Drawing("B-102.dxf"));
+                scene.Host.Inner.Activate(scene.Document);
+                CadRemoteDocument shown = scene.Client.Documents.First(d => d.Name == "B-102.dxf");
+                scene.Host.DialogUp = true;
+                int count = scene.Host.Documents.Count;
+                scene.Drawing.Insert(new GeometryHelper.Dxf.DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Client.Open("C-103.dxf")).Message
+                );
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Client.New()).Message
+                );
+                Assert.Contains("a dialog is open", Assert.Throws<CadRemoteException>(() => shown.Activate()).Message);
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Drawing.CommitChanges()).Message
+                );
+                Assert.Equal(count, scene.Host.Documents.Count);
+                Assert.False(ReferenceEquals(scene.Host.ActiveDocument, other));
+                Assert.Empty(
+                    scene.OnApp(() => scene.Document.Database.ModelSpace.OfType<GeometryHelper.Dxf.DxfLine>().ToList())
+                );
+
+                // The writes and the end of the run are not refused.
+                scene.Joined.Write("still working");
+
+                scene.Host.DialogUp = false;
+                shown.Activate();
+                scene.Drawing.Insert(new GeometryHelper.Dxf.DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+                Assert.True(ReferenceEquals(scene.Host.ActiveDocument, other));
+                scene.Drawing.CommitChanges();
+                Assert.Single(
+                    scene.OnApp(() => scene.Document.Database.ModelSpace.OfType<GeometryHelper.Dxf.DxfLine>().ToList())
+                );
             }
         }
     }

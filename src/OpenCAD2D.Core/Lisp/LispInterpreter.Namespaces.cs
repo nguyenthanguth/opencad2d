@@ -197,7 +197,7 @@ namespace OpenCAD2D.Lisp
         /// <summary>
         /// Detaches a value from this interpreter before storing it on the process-wide blackboard or propagation queue so
         /// that closed interpreters and documents are never pinned, and refuses objects that AutoCAD 2021 rejects for
-        /// inter-document import/export (safearrays, variants, selection sets, files and reactors).
+        /// inter-document import/export (safearrays, variants, selection sets, files, reactors and entity names, which are valid in their own drawing only).
         /// </summary>
         private static object Detach(object value)
         {
@@ -207,7 +207,6 @@ namespace OpenCAD2D.Lisp
                 case int _:
                 case double _:
                 case string _:
-                case LispEntityName _:
                 case DetachedSymbol _:
                 case DetachedBuiltin _:
                 case DetachedLambda _:
@@ -266,6 +265,7 @@ namespace OpenCAD2D.Lisp
                 case LispSelectionSet _:
                 case LispFile _:
                 case LispVlaObject _:
+                case LispEntityName _:
                     throw new LispException(
                         "Visual LISP: Illegal inter-doc import/export object " + Print(value, true)
                     );

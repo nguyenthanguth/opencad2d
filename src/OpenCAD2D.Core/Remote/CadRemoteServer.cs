@@ -505,7 +505,7 @@ namespace OpenCAD2D
             }
             finally
             {
-                ReleaseConnectionDryRuns(connection);
+                ReleaseConnectionHolds(connection);
 
                 lock (_gate)
                 {
@@ -591,6 +591,9 @@ namespace OpenCAD2D
 
             /// <summary>Drawings this connection entered dry run on and has not yet ended, cleaned up on disconnect.</summary>
             public List<WeakReference<CadDocument>> DryRuns;
+
+            /// <summary>The groups of undo steps this connection began and has not yet ended, with the number of each, closed on disconnect where still open.</summary>
+            public List<KeyValuePair<WeakReference<CadDocument>, int>> UndoGroups;
         }
     }
 }
