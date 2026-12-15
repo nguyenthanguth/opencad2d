@@ -50,8 +50,18 @@ document.IsModified;             // stays true after U back to the saved point u
 The library writes a change into the drawing at once and has no undo of its own, and a record written anew is written in
 the library's style, not in the bytes the file had. So an edit is not undone by setting its old values back. The document keeps the drawing
 as it stood before the first edit and after every step, each saved to bytes and compressed (a drawing of 10 MB takes about a
-tenth of that), and undoing a step reads the drawing it stood at before. Undoing every step gives the drawing back byte
-for byte: the plate, saved after six edits and every one undone, is the 5 127 bytes it was opened as.
+tenth of that), and undoing a step reads the drawing it stood at before. The save of a step is not a copy of the drawing: the
+drawing saves itself as the few long runs of the bytes it was read from and a record for each thing the edits wrote anew, and a
+step keeps the runs where they lie and the records it wrote, and packs a run once, in blocks of 4 MB, for every step that has it.
+So what a step costs is what it changed, not the size of the drawing. A single-layer `-LAYER` `ON` in a DWG of 309 000
+objects (185 MB as text), 100 in a row: where the drawing was written at every step they took 30 to 35 s (110 to 130 ms
+each, and 430 to 550 ms where a collection of the whole heap fell in the step, which it did at 6 in 10), 457 MB allocated and
+1.2 CPU-seconds of packing and 25 MB held for each step; now they take 11.4 s (88 ms at the median, 200 to 330 ms at the 1 in 5
+that has a collection), 215 MB allocated (211 MB of it by the reading ahead below, 4 MB without it) and 0.4 CPU-seconds
+for each step, a few kilobytes held for it, and the drawing packed at the first step only. The drawing is packed whole
+again at the first step after an undo or a redo, which read it into a new array (about a CPU-second in that DWG, on the
+worker threads), and the steps after that share its blocks. Undoing every step gives the
+drawing back byte for byte: the plate, saved after six edits and every one undone, is the 5 127 bytes it was opened as.
 
 On a large drawing most of an undo was reading those bytes back and meeting every entity of the drawing read for the first
 time, when the display is patched. So after every step, undo and redo, a worker thread reads ahead the drawings the next
@@ -78,15 +88,11 @@ drawing of 1 000 000 entities is 77 MB and does as described above) is too large
 decides: where it is over the limit no redo is read ahead and only the drawing the next undo goes to is (a small drawing shown
 with a large one to undo to reads both, as before). The readings run at below-normal priority, so a settled `U` still takes
 0.01 s, and a redo reads its drawing when it is asked, 1.2 to 4 s on that drawing. The state kept for each step is packed one at
-a time in the whole process, on a quarter of the processors (one at least) at below-normal priority, and saved into the buffer an
-earlier state was packed from where the drawing still fits it (and is not more than twice as long as it, plus 64 KB), not a new
-one of 801 MB; the array is let go of 30 s after the last state was packed, so an idle document does not hold it; a closed document lets go of it at once. A plain `add_line`
-on the drawing allocated 1.9 to 3.7 GB in the benchmark runs before these changes and allocates 2.9 GB in the runs after them; the
-reused buffer is 0.8 GB of that, measured in a run with no undo read-ahead, where an edit allocated 1.0 GB with a new buffer and
-0.22 GB with the one reused. Ten `add_line` in a row on the drawing, on the same build with and without the one-at-a-time rule,
-ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and settle after 9 s; the
-queued states hold their 801 MB arrays until their turn, so the working set still reaches the 14 GB cap of the bench in a burst.
-A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
+a time in the whole process, on a quarter of the processors (one at least) at below-normal priority; a state is not a copy of
+the 801 MB (see above), so it holds the runs of the drawing's own bytes only until it is packed, and is not saved into an
+array of 801 MB at every step as it was. Ten `add_line` in a row on the drawing, on the same build with and without the
+one-at-a-time rule, ran 86 threads and 33.7 CPU-seconds and settled after 18 s, and run 28 threads and 13.1 CPU-seconds and
+settle after 9 s (measured before states shared their packed blocks). A drawing below 256 MB does as before. (`CadSnapshot` readings ahead for a reset run at low priority too.)
 
 ### How long the undo list is
 

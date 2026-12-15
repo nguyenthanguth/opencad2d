@@ -136,58 +136,6 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        // ----- the buffer of the state before is used again -----
-
-        [Fact]
-        public void TheBufferAStateWasSavedInto_IsUsedAgainByTheNextOnceThatStateIsPacked()
-        {
-            CadDocument document = Large();
-            AddCircleAndPack(document, 10);
-            AddCircleAndPack(document, 20);
-            CadDocument.KeptState third = AddCircleAndPack(document, 30);
-            CadDocument.KeptState fourth = AddCircleAndPack(document, 40);
-
-            // Each state is a few hundred bytes longer than the one before: a buffer made new for it has the length of the last
-            // save and a thirty-second, so its capacity differs, and one used again has that of the state it was taken from.
-            Assert.True(fourth.Length > third.Length);
-            Assert.Equal(third.Capacity, fourth.Capacity);
-        }
-
-        [Fact]
-        public void ADrawingThatGrewPastTheBufferUsedAgain_IsSavedAllTheSame_AndGivenBack()
-        {
-            CadDocument document = Large();
-            AddCircleAndPack(document, 10);
-            AddCircleAndPack(document, 20);
-            CadDocument.KeptState third = AddCircleAndPack(document, 30);
-            byte[] before = Saved(document);
-
-            Assert.True(
-                document
-                    .ApplyEdit("LINES", null, s =>
-                    {
-                        for (int i = 0; i < 1500; i++)
-                        {
-                            s.Append(
-                                s.Document.ModelSpace,
-                                new DxfLine(new GeoPoint3(0, i, 0), new GeoPoint3(100 + i, i, 0))
-                            );
-                        }
-                    })
-                    .Succeeded
-            );
-            byte[] after = Saved(document);
-
-            // The array used again holds the length of the last save and 64 KB: 1 500 lines are more, so the save began in it, ran
-            // out, and was made again into a buffer that grows, which is not that array.
-            Assert.True(after.Length > third.Capacity, after.Length + " bytes against a buffer of " + third.Capacity);
-            Assert.NotEqual(third.Capacity, document.NewestKept.Capacity);
-            Assert.True(after.SequenceEqual(document.NewestKept.Bytes.Unpack()));
-
-            Assert.True(document.Undo());
-            Assert.True(before.SequenceEqual(Saved(document)));
-        }
-
         // ----- a few threads of low priority -----
 
         [Fact]
@@ -293,105 +241,58 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadDocument.LargeDrawingBytes, Plan().LargeDrawingLimit);
         }
 
-        [Fact]
-        public void TheArrayOfAPackedState_IsLetGoOfOnceNoEditTakesIt_WithinTheSpareLife()
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference EditLargeDocumentAndLetGo()
         {
             CadDocument document = Large();
-            document.SpareLife = TimeSpan.FromMilliseconds(50);
             AddCircleAndPack(document, 10);
             AddCircleAndPack(document, 20);
             AddCircleAndPack(document, 30);
+            Assert.True(document.Undo());
+            WaitForReadAhead(document);
 
-            for (int i = 0; i < 600 && Field(document, "_spare") != null; i++)
-            {
-                Thread.Sleep(50);
-            }
-
-            Assert.Null(Field(document, "_spare"));
-
-            // The next edit saves into a new buffer, and the one after it into that one's array once it is packed.
-            CadDocument.KeptState fresh = AddCircleAndPack(document, 40);
-            Assert.NotNull(fresh.Bytes);
+            return new WeakReference(document);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static (WeakReference Document, WeakReference Spare) EditLargeDocumentAndLetGo()
+        private static WeakReference PackAnArrayAndLetGo()
         {
-            CadDocument document = Large();
-            Assert.Equal(TimeSpan.FromSeconds(30), document.SpareLife);
+            var array = new byte[SavedSlices.Share * 3];
+            new Random(3).NextBytes(array);
+            var saved = new SavedSlices();
+            saved.Write(array, 0, array.Length);
+            saved.Complete();
+            Assert.Equal(array.Length, PackedDrawing.Pack(saved, false).Unpack().Length);
 
-            AddCircleAndPack(document, 10);
-            AddCircleAndPack(document, 20);
-            WaitForReadAhead(document);
-
-            object spare = Field(document, "_spare");
-            Assert.NotNull(spare);
-
-            return (new WeakReference(document), new WeakReference(spare));
+            return new WeakReference(array);
         }
 
-        [Fact]
-        public void AClosedLargeDocument_AndItsUndoSpareArray_AreCollectableWithoutWaitingForSpareLife()
+        private static void CollectUntilDead(params WeakReference[] references)
         {
-            (WeakReference document, WeakReference spare) = EditLargeDocumentAndLetGo();
-
-            for (int i = 0; i < 5 && (document.IsAlive || spare.IsAlive); i++)
+            for (int i = 0; i < 5 && references.Any(r => r.IsAlive); i++)
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
             }
-
-            Assert.False(document.IsAlive, "closed document is still reachable while SpareLife has not elapsed");
-            Assert.False(spare.IsAlive, "undo spare array is still reachable after the document was closed");
         }
 
         [Fact]
-        public void ReusingTheUndoSpareBeforeSpareLifeExpires_IsNotClearedByTheEarlierTimer()
+        public void AClosedLargeDocument_IsCollectable_WhereTheTableOfPackedBlocksHoldsTheBlocksOfItsArrays()
         {
-            CadDocument document = Large();
-            AddCircleAndPack(document, 10);
+            WeakReference document = EditLargeDocumentAndLetGo();
+            CollectUntilDead(document);
 
-            document.SpareLife = TimeSpan.FromSeconds(30);
-            AddCircleAndPack(document, 20);
-            object firstSpare = Field(document, "_spare");
-            long firstStamp = (long)Field(document, "_spareStamp");
-            Assert.NotNull(firstSpare);
-
-            // The next edit reuses the exact same array and advances the stamp.
-            AddCircleAndPack(document, 30);
-            object reusedSpare = Field(document, "_spare");
-            long reusedStamp = (long)Field(document, "_spareStamp");
-            Assert.Same(firstSpare, reusedSpare);
-            Assert.NotEqual(firstStamp, reusedStamp);
-
-            // Firing the earlier edit's stale release callback must not clear the reused array, while the current stamp does.
-            MethodInfo releaseSpare = typeof(CadDocument).GetMethod(
-                "ReleaseSpare",
-                BindingFlags.NonPublic | BindingFlags.Instance
-            );
-            Assert.NotNull(releaseSpare);
-            releaseSpare.Invoke(document, new object[] { firstStamp });
-            Assert.Same(firstSpare, Field(document, "_spare"));
-
-            releaseSpare.Invoke(document, new object[] { reusedStamp });
-            Assert.Null(Field(document, "_spare"));
+            Assert.False(document.IsAlive, "a closed document is still reachable after its states were packed");
         }
 
         [Fact]
-        public void AnArrayMoreThanTwiceTheDrawingAnd64KB_IsNotUsedAgain()
+        public void AnArrayPackedForUndo_IsCollectable_WhereTheTableOfPackedBlocksHoldsItsBlocks()
         {
-            CadDocument document = Large();
-            AddCircleAndPack(document, 10);
-            AddCircleAndPack(document, 20);
-            AddCircleAndPack(document, 30);
-            typeof(CadDocument)
-                .GetField("_spare", BindingFlags.NonPublic | BindingFlags.Instance)
-                .SetValue(document, new byte[1 << 20]);
+            WeakReference array = PackAnArrayAndLetGo();
+            CollectUntilDead(array);
 
-            AddCircle(document, 40);
-
-            Assert.NotEqual(1 << 20, document.NewestKept.Capacity);
+            Assert.False(array.IsAlive, "the packed blocks keep the array they were packed from alive");
         }
 
         [Fact]
