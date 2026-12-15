@@ -174,7 +174,13 @@ namespace OpenCAD2D
 
                     c.OpenUndoStep();
                     c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, typed) },
+                        new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, typed)
+                            {
+                                IsLayerLook = true,
+                            },
+                        },
                         s => CadLayerStates.Rename(s.Database, chosen, typed)
                     );
                     request.Selected = typed;
@@ -210,7 +216,10 @@ namespace OpenCAD2D
                                     "Layer state mask",
                                     chosen,
                                     Values(written)
-                                ),
+                                )
+                                {
+                                    IsLayerLook = true,
+                                },
                             },
                             s => CadLayerStates.SetMask(CadLayerStates.Find(s.Database, chosen), written)
                         );
@@ -248,7 +257,13 @@ namespace OpenCAD2D
             string name = edit.Name;
             c.OpenUndoStep();
             c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Edit layer state", name, name) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Edit layer state", name, name)
+                    {
+                        IsLayerLook = true,
+                    },
+                },
                 s => CadLayerStates.Find(s.Database, name).Data = data
             );
             return null;
@@ -404,7 +419,10 @@ namespace OpenCAD2D
                                         "Layer state mask",
                                         state,
                                         Values(edited.Value)
-                                    ),
+                                    )
+                                    {
+                                        IsLayerLook = true,
+                                    },
                                 },
                                 s => CadLayerStates.SetMask(CadLayerStates.Find(s.Database, state), edited.Value)
                             );
@@ -438,7 +456,10 @@ namespace OpenCAD2D
                                             "Layer state",
                                             state,
                                             typed
-                                        ),
+                                        )
+                                        {
+                                            IsLayerLook = true,
+                                        },
                                     },
                                     s => CadLayerStates.Rename(s.Database, state, typed)
                                 )

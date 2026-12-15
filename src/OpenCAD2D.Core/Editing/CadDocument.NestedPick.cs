@@ -543,8 +543,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// A test of whether an object is drawn, as <see cref="IsDrawn(DxfDatabase, DxfEntity, string)"/> says it, for a walk over
-        /// many objects of one drawing: the layer table is read once, not twice for each object (each reading scans the table, 0.18
-        /// ms an object on 355 layers). The drawing's layers are not to change while the test is in use.
+        /// many objects of one drawing: the layers are read once into a name map that answers for each object, with each
+        /// layer's IsOff and IsFrozen kept in it, so that no object asks the layer table at all. The drawing's layers are
+        /// not to change while the test is in use.
         /// </summary>
         /// <param name="database">The drawing.</param>
         /// <returns>The test.</returns>

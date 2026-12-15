@@ -365,7 +365,10 @@ namespace OpenCAD2D
                         "View layer snapshot",
                         name,
                         save ? state : null
-                    ),
+                    )
+                    {
+                        IsLayerLook = true,
+                    },
                 },
                 s =>
                 {
@@ -416,7 +419,10 @@ namespace OpenCAD2D
         {
             c.Apply(
                 names
-                    .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null))
+                    .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null)
+                    {
+                        IsLayerLook = true,
+                    })
                     .ToArray(),
                 s =>
                 {

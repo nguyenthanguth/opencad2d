@@ -470,7 +470,13 @@ namespace OpenCAD2D
                     }
 
                     result = c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename view", was, wanted) },
+                        new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename view", was, wanted)
+                            {
+                                IsLayerLook = true,
+                            },
+                        },
                         s => CadNamedViews.Rename(c, was, wanted)
                     );
                     break;

@@ -79,20 +79,20 @@ namespace OpenCAD2D.Wpf
             .Concat(Enumerable.Range(0, 10).Select(i => (i * 10).ToString(CultureInfo.InvariantCulture)))
             .ToList();
 
-        /// <summary>What the combos show for a selection of more objects than PROPOBJLIMIT: nothing shared, as the Properties palette shows none.</summary>
+        /// <summary>What the boxes show for a selection of more objects than PROPOBJLIMIT: nothing shared, the style boxes too, as the Properties palette shows none. The objects of each style box are read when a style is picked.</summary>
         private static readonly CadSharedGeneral OverTheObjectLimit = new CadSharedGeneral(
             CadPropertyRow.VariesText,
             CadPropertyRow.VariesText,
             CadPropertyRow.VariesText,
             CadPropertyRow.VariesText,
             CadPropertyRow.VariesText,
-            null,
+            CadPropertyRow.VariesText,
             Array.Empty<string>(),
-            null,
+            CadPropertyRow.VariesText,
             Array.Empty<string>(),
-            null,
+            CadPropertyRow.VariesText,
             Array.Empty<string>(),
-            null,
+            CadPropertyRow.VariesText,
             Array.Empty<string>()
         );
 
@@ -342,8 +342,8 @@ namespace OpenCAD2D.Wpf
         /// What the selected objects share of layer, colour, linetype, lineweight, transparency and the four annotation styles,
         /// which the combos of Home and Annotate show in place of the drawing's current settings; null with none selected. It is
         /// read once and kept until the selection or the drawing changes, as the combos and swatch read it in turn. A selection
-        /// of more objects than PROPOBJLIMIT shares nothing the combos show (they are blank, as the Properties palette shows no
-        /// row) and its objects are not looked over: reading 309,000 of them froze the window for 3.7 s.
+        /// of more objects than PROPOBJLIMIT shares nothing the combos and the four style boxes show (they are blank, as the Properties palette shows no
+        /// row) and its objects are not looked over as it changes, but when a style is picked: reading 309,000 of them froze the window for 3.7 s.
         /// </summary>
         private CadSharedGeneral SelectedGeneral()
         {
