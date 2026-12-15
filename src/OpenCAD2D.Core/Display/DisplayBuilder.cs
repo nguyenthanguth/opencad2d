@@ -1013,6 +1013,7 @@ namespace OpenCAD2D
                     if (older != null && TryPatchInPlace(space, older, list, handles, layers, overflowChanged, root))
                     {
                         list.EndPatch(older);
+                        CarryBlockZ(list, older, handles, isModel);
                         list.AnnotativeSeen = _sawAnnotative || older.AnnotativeSeen;
                         list.PaperOrientationSeen = _sawPaperOrientation || older.PaperOrientationSeen;
 
@@ -1148,6 +1149,7 @@ namespace OpenCAD2D
                 if (older != null)
                 {
                     list.EndPatch(older);
+                    CarryBlockZ(list, older, handles, isModel);
                 }
 
                 // Every entity of the block was walked, in the order its records stand: the next patch can find the entity of a
@@ -1403,6 +1405,49 @@ namespace OpenCAD2D
             }
 
             return keys;
+        }
+
+        /// <summary>
+        /// Hands the summaries of block references' heights the older list holds (<see cref="DisplayList2.BlockZCache"/>, which the
+        /// Intersection snap fills, 2.7 s for a block of 22 346 entities) on to the list a patch made of it, for every reference
+        /// the edit did not name and no entity it named drew a picture of. An edit that changes a block's definition is no patch
+        /// of this kind, it draws every entity of the space anew (see <c>CadDocument.Invalidate</c>), and so does an edit of a
+        /// layout. A summary is of the block as the older list saw it and of the reference's own place, which the edit's
+        /// handles name: those it names are dropped and made again by the next snap.
+        /// </summary>
+        private static void CarryBlockZ(DisplayList2 list, DisplayList2 older, ISet<string> handles, bool isModel)
+        {
+            if (!isModel || older.BlockZCache == null || older.BlockZCache.Count == 0)
+            {
+                return;
+            }
+
+            HashSet<string> keys = KeysOf(older, handles);
+            bool[] reading = RunsReading(older, keys);
+            var kept = new Dictionary<string, object>(StringComparer.Ordinal);
+
+            foreach (KeyValuePair<string, object> summary in older.BlockZCache)
+            {
+                if (keys == null || !keys.Contains(summary.Key))
+                {
+                    kept.Add(summary.Key, summary.Value);
+                }
+            }
+
+            if (reading != null)
+            {
+                for (int run = 0; run < reading.Length; run++)
+                {
+                    string handle = reading[run] ? older.RunHandle(run) : null;
+
+                    if (!string.IsNullOrEmpty(handle))
+                    {
+                        kept.Remove(handle);
+                    }
+                }
+            }
+
+            list.BlockZCache = kept;
         }
 
         /// <summary>The runs of the older list that read one of the keys an edit can have changed, marked; null where none did.</summary>

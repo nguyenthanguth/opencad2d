@@ -689,17 +689,31 @@ namespace OpenCAD2D
             public readonly double UniformZ;
             public readonly BlockZEntry[] Entries;
 
+            // The boxes of Entries side by side, four numbers each (MinX, MinY, MaxX, MaxY): a walk of thousands of entries
+            // that nearly all miss reads one run of memory, not an object each.
+            public readonly double[] Boxes;
+
             public BlockZInfo(double uniformZ)
             {
                 IsUniform = true;
                 UniformZ = uniformZ;
                 Entries = Array.Empty<BlockZEntry>();
+                Boxes = Array.Empty<double>();
             }
 
             public BlockZInfo(BlockZEntry[] entries)
             {
                 IsUniform = false;
                 Entries = entries;
+                Boxes = new double[entries.Length * 4];
+
+                for (int i = 0; i < entries.Length; i++)
+                {
+                    Boxes[4 * i] = entries[i].MinX;
+                    Boxes[4 * i + 1] = entries[i].MinY;
+                    Boxes[4 * i + 2] = entries[i].MaxX;
+                    Boxes[4 * i + 3] = entries[i].MaxY;
+                }
             }
         }
 
@@ -734,20 +748,21 @@ namespace OpenCAD2D
                 }
 
                 BlockZEntry[] entries = info.Entries;
+                double[] boxes = info.Boxes;
 
                 for (int i = 0; i < entries.Length; i++)
                 {
-                    BlockZEntry e = entries[i];
-
                     if (
-                        at.X < e.MinX - tolerance
-                        || at.X > e.MaxX + tolerance
-                        || at.Y < e.MinY - tolerance
-                        || at.Y > e.MaxY + tolerance
+                        at.X < boxes[4 * i] - tolerance
+                        || at.X > boxes[4 * i + 2] + tolerance
+                        || at.Y < boxes[4 * i + 1] - tolerance
+                        || at.Y > boxes[4 * i + 3] + tolerance
                     )
                     {
                         continue;
                     }
+
+                    BlockZEntry e = entries[i];
 
                     if (Distance2DToEntity(e.Copy, at) <= tolerance && TryEntityZAt(e.Copy, at, out double childZ))
                     {
@@ -781,21 +796,21 @@ namespace OpenCAD2D
             double bestZ = 0.0;
             bool found = false;
             BlockZEntry[] entries = info.Entries;
+            double[] boxes = info.Boxes;
 
             for (int i = 0; i < entries.Length; i++)
             {
-                BlockZEntry e = entries[i];
-
                 if (
-                    at.X < e.MinX - bestDist
-                    || at.X > e.MaxX + bestDist
-                    || at.Y < e.MinY - bestDist
-                    || at.Y > e.MaxY + bestDist
+                    at.X < boxes[4 * i] - bestDist
+                    || at.X > boxes[4 * i + 2] + bestDist
+                    || at.Y < boxes[4 * i + 1] - bestDist
+                    || at.Y > boxes[4 * i + 3] + bestDist
                 )
                 {
                     continue;
                 }
 
+                BlockZEntry e = entries[i];
                 double d = Distance2DToEntity(e.Copy, at);
 
                 if (d <= bestDist && TryEntityZAt(e.Copy, at, out double childZ))

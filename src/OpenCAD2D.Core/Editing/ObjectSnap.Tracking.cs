@@ -352,24 +352,35 @@ namespace OpenCAD2D
             Candidate bestOnObject = null;
             Curve bestOnObjectCurve = null;
 
-            for (int i = 0; i < curves.Count; i++)
-            {
-                Curve a = curves[i];
+            // The pairs, nearest carrier first. Two curves cross on both of their carriers (the endless line or the whole
+            // circle each is taken as), so a crossing is no nearer the cursor than the farther carrier is: once a crossing is
+            // held, or the aperture is the limit, a pair whose farther carrier lies beyond it cannot give a nearer one, and
+            // the walk stops there. Of crossings that tie in everything Compare reads, the one of the first pair in the order
+            // the curves were found is kept, as a walk of the pairs in that order keeps it.
+            int[] order = ApparentOrder(curves, cursor, out double[] away, out int ordered);
+            double slack = 10.0 * Tolerance.EqualPoint;
+            int bestI = -1,
+                bestJ = -1,
+                bestK = -1;
 
-                if (a.Sampled)
+            for (int q = 1; q < ordered; q++)
+            {
+                double limit =
+                    bestNear != null ? bestNear.Reach
+                    : SnapOnHit ? double.PositiveInfinity
+                    : aperture;
+
+                if (away[order[q]] - slack > limit)
                 {
-                    continue;
+                    break;
                 }
 
-                for (int j = i + 1; j < curves.Count; j++)
+                for (int p = 0; p < q; p++)
                 {
+                    int i = Math.Min(order[p], order[q]);
+                    int j = Math.Max(order[p], order[q]);
+                    Curve a = curves[i];
                     Curve b = curves[j];
-
-                    if (b.Sampled)
-                    {
-                        continue;
-                    }
-
                     int made = Cross(a, b, true, out GeoPoint2 first, out GeoPoint2 second);
 
                     for (int k = 0; k < made; k++)
@@ -389,14 +400,33 @@ namespace OpenCAD2D
 
                         string handle = string.CompareOrdinal(a.Handle, b.Handle) <= 0 ? a.Handle : b.Handle;
                         var candidate = new Candidate(CadSnapKind.ApparentIntersection, point, handle, reach);
+                        int compared = bestNear == null ? -1 : Compare(candidate, bestNear);
 
-                        if (bestNear == null || Compare(candidate, bestNear) < 0)
+                        if (
+                            compared < 0
+                            || (
+                                compared == 0 && (i < bestI || (i == bestI && (j < bestJ || (j == bestJ && k < bestK))))
+                            )
+                        )
                         {
                             bestNear = candidate;
                             bestNearA = a;
                             bestNearB = b;
+                            bestI = i;
+                            bestJ = j;
+                            bestK = k;
                         }
                     }
+                }
+            }
+
+            for (int i = 0; i < curves.Count; i++)
+            {
+                Curve a = curves[i];
+
+                if (a.Sampled)
+                {
+                    continue;
                 }
 
                 if (_firstObject != null)
@@ -475,6 +505,64 @@ namespace OpenCAD2D
                     )
                 );
             }
+        }
+
+        /// <summary>
+        /// The curves that take part in the pairs of <see cref="AddApparent"/> (those not drawn as chains), their numbers in the
+        /// order of how far the cursor lies from the carrier of each, the endless line or the whole circle, nearest first and,
+        /// of curves as far, the first found first; <paramref name="away"/> holds that distance by the curve's number in
+        /// <paramref name="curves"/>, and a line of no length, which crosses nothing, is infinitely far.
+        /// </summary>
+        private static int[] ApparentOrder(List<Curve> curves, GeoPoint2 cursor, out double[] away, out int ordered)
+        {
+            var order = new int[curves.Count];
+            away = new double[curves.Count];
+            ordered = 0;
+
+            for (int i = 0; i < curves.Count; i++)
+            {
+                Curve curve = curves[i];
+
+                if (curve.Sampled)
+                {
+                    continue;
+                }
+
+                double distance;
+
+                if (curve.Radius < 0.0)
+                {
+                    GeoVector2 run = curve.Run;
+                    GeoVector2 toCursor = cursor - curve.A;
+                    distance = Math.Abs(run.X * toCursor.Y - run.Y * toCursor.X) / run.Length;
+                }
+                else
+                {
+                    distance = Math.Abs((cursor - curve.Center).Length - curve.Radius);
+                }
+
+                away[i] = double.IsNaN(distance) ? double.PositiveInfinity : distance;
+                order[ordered++] = i;
+            }
+
+            if (ordered > 1)
+            {
+                double[] by = away;
+                Array.Sort(
+                    order,
+                    0,
+                    ordered,
+                    Comparer<int>.Create(
+                        (x, y) =>
+                        {
+                            int c = by[x].CompareTo(by[y]);
+                            return c != 0 ? c : x.CompareTo(y);
+                        }
+                    )
+                );
+            }
+
+            return order;
         }
 
         /// <summary>
