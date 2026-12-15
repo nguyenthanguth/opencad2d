@@ -226,7 +226,7 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => MakeArc(c, center, radius, a0, Included(c, input.Number, false), elevation),
+                            input => MakeArc(c, center, radius, a0, Included(c, input, false), elevation),
                             true
                         )
                     );
@@ -390,7 +390,7 @@ namespace OpenCAD2D
                     .Previewing(
                         CadPreview.MakingOne(
                             c,
-                            input => ArcOfEnds(c, start, end, Included(c, input.Number, false), elevation),
+                            input => ArcOfEnds(c, start, end, Included(c, input, false), elevation),
                             true
                         )
                     );
@@ -590,7 +590,7 @@ namespace OpenCAD2D
         /// </summary>
         private static bool IncludedAngle(CadCommandContext c, out double sweep)
         {
-            sweep = Included(c, c.Input.Number, c.Input.Control);
+            sweep = Included(c, c.Input, c.Input.Control);
 
             if (NoArc(c, sweep))
             {
@@ -600,10 +600,14 @@ namespace OpenCAD2D
             return true;
         }
 
-        /// <summary>An included angle of a number answered, turned by Ctrl (the session has counted a typed one by ANGDIR); NaN for none or a whole turn.</summary>
-        private static double Included(CadCommandContext c, double number, bool control)
+        /// <summary>
+        /// An included angle answered, turned by Ctrl (the session has counted a typed one by ANGDIR); NaN for none or a whole
+        /// turn. An angle picked is taken from 0 up to a whole turn, as AutoCAD 2021 does: ARC 100,0 C 0,0 A with the point
+        /// 0,-100 picked makes the arc 0 to 270 degrees, not 90 degrees clockwise; a negative angle typed (-90) stays clockwise.
+        /// </summary>
+        private static double Included(CadCommandContext c, CadInput input, bool control)
         {
-            double sweep = number;
+            double sweep = input.IsPickedAt ? CadUnits.NormalizeAngle(input.Number) : input.Number;
 
             if (control)
             {

@@ -185,16 +185,21 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TrimQuick_OnAPolylineThatDoesNotCrossItself_StillErasesWhatNothingCuts()
+        public void TrimQuick_OnAnOpenPolylineOfTwoSidesThatNothingCuts_TakesThePickedSideAlone()
         {
-            // Unchanged: Quick mode erases an object no other object cuts.
-            var database = new DxfDatabase("AC1027");
-            var polyline = new DxfPolyline();
-            polyline.AddVertexAt(0, new GeoPoint2(0, 0), 0.0, 0.0, 0.0);
-            polyline.AddVertexAt(1, new GeoPoint2(100, 0), 0.0, 0.0, 0.0);
-            polyline.AddVertexAt(2, new GeoPoint2(100, 50), 0.0, 0.0, 0.0);
-            database.ModelSpace.AppendEntity(polyline);
-            CadDocument document = CadDocument.From(database, "open.dxf");
+            // AutoCAD 2021 (p4 K): (0, 0) (100, 0) (100, 50), pick (50, 0): the first side goes, (100, 0) (100, 50) is left.
+            CadDocument document = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0, 100, 50, 0));
+
+            Start(document, "TRIM", P(50, 0), Enter);
+
+            Assert.Equal(new[] { "100,0 100,50" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAPolylineOfOneSideThatNothingCuts_ErasesIt()
+        {
+            // AutoCAD 2021 (p4 L): a polyline of a single side has no corner to stop at; Quick mode erases it.
+            CadDocument document = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0));
 
             Start(document, "TRIM", P(50, 0), Enter);
 
