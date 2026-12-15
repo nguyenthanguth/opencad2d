@@ -15,6 +15,7 @@ namespace OpenCAD2D.UnitTest
     /// commands and where they come among the names and aliases, <c>load</c> through the document's support folders and what
     /// APPLOAD writes.
     /// </summary>
+    [Collection("LispSerial")]
     public sealed class LispCommandLineTests : IDisposable
     {
         private readonly string _folder = Path.Combine(

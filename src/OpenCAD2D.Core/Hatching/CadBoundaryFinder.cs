@@ -2747,7 +2747,7 @@ namespace OpenCAD2D
             return new DisplayBox(minX, minY, maxX, maxY);
         }
 
-        private static bool CoarseTextBox(DxfEntity entity, out DisplayBox coarse)
+        internal static bool CoarseTextBox(DxfEntity entity, out DisplayBox coarse)
         {
             if (entity is DxfDBText text)
             {

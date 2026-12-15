@@ -3040,7 +3040,15 @@ AcXRefLayerPropertyOverride, 1071 0`; each flagged 48 (dependent, resolved), and
 drawings the reference places in turn, at any depth, each named after the reference it is in (the console, attaching or overlaying
 na.dwg that attaches nb.dwg, wrote `na|WALLA`, `nb|WALLB`, `nb|ROOFB` and `nb|DASHED`, not `na|nb|WALLB`); one nb overlaid in na, one
 no INSERT of na places, one na has unloaded (BLOCK group 71) and one whose file is not found bring none, and the records of one the host
-holds unloaded stay as they were; Reload of na reads again the nested files that changed. Its entities are not
+holds unloaded stay as they were; Reload of na reads again the nested files that changed, and takes out the layers `na|X` and
+`nb|X` the new file no longer has (`nb|ROOFB` once nb.dwg lost ROOFB), as AutoCAD 2021 does (measured): a layer an object is on is
+kept and flagged unresolved, and so is a linetype the file no longer has, which AutoCAD does not erase; the layers of the host
+with their own overrides are kept (VISRETAIN 1), and one a viewport froze goes with its entry there, undone by `U`. The host also
+holds a block record for each nested attach, `nb` flagged 36 with the path as na stores it (measured with the host in one folder and na in a
+subfolder of it: `nb.dwg`, not a path made relative to the host), and, where na or a drawing nested in it overlays a reference, an
+anonymous block `*U<depth>` with no path (`*U1` for na's overlays), one for each depth, written only when that number is
+the next one the host has free, as AutoCAD writes it; a reference no INSERT of na places brings no record and no layer;
+`-XREF Unload` of na marks nb's record flag 4 and Reload gives 36 back, Detach of na takes its records out. Its entities are not
 written. Its own attachments are followed, its overlays not; a circular reference back to the host drawing is not drawn, and a nested attachment whose name conflicts with a normal block in the host drawing is refused with `** Error: Name conflict between nested Xref "<name>" and a normal block in the current drawing.`. Zero scales at `-XREF Attach` (typed `0` or a zero-width/zero-height `Corner` or opposite corner) are refused with `Value must be nonzero.` and asked again (negative scales are accepted, with Z defaulting to `|X|`); attaching an already-defined unloaded reference reloads it and its layers, and `U` puts it back as unloaded. The file is looked for as AutoCAD looks: the path saved, from
 the folder of the drawing that names it, then the file's name there, in the drawing's folder and in the support folders.
 A grid of 1 000 by 1 attached at (100, 200) from `D:\Plans\xref\grid.dxf` into `D:\Plans\plans\host.dxf` is saved as
@@ -3070,7 +3078,8 @@ Unload plan writes `Xref "plan": path`, `"plan" is unloaded.` and, for column, `
 (`"column" is unloaded.` where column was unloaded already), and Unload * says each of the two once, plan first; a reference
 orphaned counts as loaded for Unload. Reload of column while plan is unloaded writes only `Xref "column": path` and `"column"
 is orphaned.` and changes nothing; Reload of plan writes `Reload Xref "plan": path`, `<full path> has not changed.` or, where the
-file changed, `"plan" loaded: <full path>`, and `"plan" has been restored.` where it was unloaded or orphaned, then each reference
+file changed, `"plan" loaded: <full path>`, and `"plan" has been restored.` where it was unloaded or orphaned, then, for each
+nested reference that is loaded, its file read again or not (AutoCAD's console says it at every reload), `Reload Xref "column": <path plan stores>` and `"column" loaded: <full path>`, then each reference
 it places that is unloaded, `Xref "column": path` and `"column" is unloaded.`. A reference no INSERT places, here or in a drawing
 it is nested in, is unloaded as any other; Reload says `Xref "x": path`, `"x" is unreferenced.` and clears its unloaded state,
 and Bind refuses it as it refuses a nested one. A nested reference unloaded is no longer drawn. -IMAGE of a drawing with no image
@@ -5093,7 +5102,11 @@ are named after it, `column|WALL`, as AutoCAD 2021 names them, not `grid|column|
 the layer (a file a program that keeps no xref-dependent layers wrote), the layer of the reference the object is in, the nested one for an
 object of an xref inside an xref, is turned off and the command says `Layer "grid|WALL" is not in the drawing: the layer
 of the external reference is used.`): in an xref `grid` holding a line on WALL, a circle
-on FURN and a block B on FURN with a line on WALL, LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
+on FURN and a block B on FURN with a line on WALL, a line on layer 0 inside a block of an xref (B on FURN) takes the layer of that block, `grid|FURN`, at Block, as one inside a block of the
+drawing does, and "0" at Entity; where that block is itself on layer 0, inside one on FURN, a pick on its circle turns off layer 0, as
+AutoCAD 2021's console does (the layer of the innermost reference); a text of an xref is picked anywhere on its box (a TEXT 400 mm long picked at its middle or its far end, an
+MTEXT, a text inside a block), not only by its insertion point. A block that holds a text is reached by the box of what it holds, the text by its words, moved to where the reference places it: for a
+block turned at an angle that is the box of the turned box, a little larger than the text itself, and a pick in the corner it adds still takes the block. LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
 `grid|FURN` for one on its circle, and for one on the line inside B the layer of B, `grid|FURN`; Entity gives `grid|WALL` for
 that last pick; None gives the layer the xref's INSERT is on, as AutoCAD 2021's console does. Viewports decides what a pick in a viewport worked through
 does: at Vpfreeze the layer is frozen in that viewport alone (`Layer "WALLS" has been frozen in this viewport.`, the layer

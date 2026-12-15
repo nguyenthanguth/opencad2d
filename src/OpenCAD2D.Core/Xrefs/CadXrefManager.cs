@@ -34,6 +34,9 @@ namespace OpenCAD2D
     {
         private readonly CadDocument _document;
 
+        /// <summary>The document whose external references these are, which measures the words of their texts in its fonts.</summary>
+        internal CadDocument Document => _document;
+
         // Read files by full path, and the names unloaded: looked up only, never listed.
         private readonly Dictionary<string, CadXrefContent> _loaded = new Dictionary<string, CadXrefContent>(
             StringComparer.OrdinalIgnoreCase
@@ -571,22 +574,29 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The drawings the external references nested in a drawing name, at any depth, each with the name its block has in the
-        /// drawing that places it, in the order <see cref="NestedReferences"/> gives them: those of which the host holds no
+        /// drawing that places it and the path that block holds there, in the order <see cref="NestedReferences"/> gives them: those of which the host holds no
         /// normal block of the name and has not unloaded it (AutoCAD 2021's console left the records of an unloaded nb as they were when
         /// na, placing it, was attached), whose file is found and read, and whose name comes first (a name is taken once, the
         /// reference passed in by <paramref name="own"/> never). These are the references whose layers a host takes in with the
         /// reference that places them.
         /// </summary>
-        internal List<(string Name, DxfDatabase Database)> NestedDrawings(
+        /// <param name="database">The drawing the references are nested in.</param>
+        /// <param name="folder">The folder of its file.</param>
+        /// <param name="own">The name of the reference that names the drawing, never listed.</param>
+        /// <param name="overlays">Where given, takes the levels of the drawings that overlay a reference, 1 for the drawing itself, 2 for one it places, and so on.</param>
+        internal List<(string Name, DxfDatabase Database, string SavedPath)> NestedDrawings(
             DxfDatabase database,
             string folder,
-            string own
+            string own,
+            SortedSet<int> overlays = null
         )
         {
-            var found = new List<(string Name, DxfDatabase Database)>();
+            var found = new List<(string Name, DxfDatabase Database, string SavedPath)>();
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { own };
 
-            foreach ((DxfBlockTableRecord block, string file) in NestedReferences(database, folder, true, null))
+            foreach (
+                (DxfBlockTableRecord block, string file) in NestedReferences(database, folder, true, null, 1, overlays)
+            )
             {
                 DxfDatabase nested = file == null ? null : Read(file).Database;
 
@@ -597,7 +607,7 @@ namespace OpenCAD2D
                     && taken.Add(block.Name)
                 )
                 {
-                    found.Add((block.Name, nested));
+                    found.Add((block.Name, nested, block.PathName));
                 }
             }
 
@@ -630,6 +640,38 @@ namespace OpenCAD2D
         {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+            // The record of a nested reference that the drawing keeps, as AutoCAD 2021 writes it with the reference that places it
+            // (no INSERT of the drawing places it), is no hold on it where the references taken as gone are those that place it.
+            var recordsOfGone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (DxfBlockTableRecord gone in _document.Database.BlockTable)
+            {
+                if (
+                    gone.IsFromExternalReference
+                    && !gone.IsLayout
+                    && !gone.IsErased
+                    && except.Contains(gone.Name, StringComparer.OrdinalIgnoreCase)
+                )
+                {
+                    string file = Locate(gone.PathName);
+                    DxfDatabase database = file == null ? null : Read(file).Database;
+
+                    if (database != null)
+                    {
+                        foreach (
+                            (string name, DxfDatabase _, string _) in NestedDrawings(
+                                database,
+                                Path.GetDirectoryName(file),
+                                gone.Name
+                            )
+                        )
+                        {
+                            recordsOfGone.Add(name);
+                        }
+                    }
+                }
+            }
+
             foreach (DxfBlockTableRecord block in _document.Database.BlockTable)
             {
                 if (
@@ -637,6 +679,7 @@ namespace OpenCAD2D
                     || block.IsLayout
                     || block.IsErased
                     || except.Contains(block.Name, StringComparer.OrdinalIgnoreCase)
+                    || (recordsOfGone.Contains(block.Name) && block.GetBlockReferences(true).Count == 0)
                 )
                 {
                     continue;
@@ -657,7 +700,7 @@ namespace OpenCAD2D
                 if (database != null)
                 {
                     foreach (
-                        (string name, DxfDatabase _) in NestedDrawings(
+                        (string name, DxfDatabase _, string _) in NestedDrawings(
                             database,
                             Path.GetDirectoryName(file),
                             block.Name
@@ -673,26 +716,39 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Forgets the files of the references nested in a drawing that changed on disk since they were read, so that they are
-        /// read anew: AutoCAD 2021's console, reloading na.dwg whose nested nb.dwg had changed, said <c>Reload Xref "nb"</c> and
-        /// <c>"nb" loaded</c> with it.
+        /// Walks the references nested in a drawing, those it places loaded, and forgets the files that changed on disk since they
+        /// were read, so that they are read anew: AutoCAD 2021's console, reloading na.dwg, said <c>Reload Xref "nb"</c> and
+        /// <c>"nb" loaded</c> for the nested nb.dwg changed or not. A reference the drawing holds unloaded is left as it is, with
+        /// what it places.
         /// </summary>
-        /// <returns>The files forgotten.</returns>
-        internal List<string> ForgetChangedNested(DxfDatabase database, string folder)
+        /// <returns>The references found, each by its name, the path its block holds, the file and whether the file changed and
+        /// was forgotten.</returns>
+        internal List<(string Name, string SavedPath, string File, bool Changed)> ForgetChangedNested(
+            DxfDatabase database,
+            string folder
+        )
         {
-            var forgotten = new List<string>();
+            var walked = new List<(string Name, string SavedPath, string File, bool Changed)>();
 
-            foreach ((DxfBlockTableRecord _, string file) in NestedReferences(database, folder, false, null))
+            foreach ((DxfBlockTableRecord block, string file) in NestedReferences(database, folder, false, null))
             {
+                if (file == null || IsUnloaded(block.Name))
+                {
+                    continue;
+                }
+
                 // Forgotten as it comes, before the walk reads it to go into it.
-                if (file != null && TryGetLoaded(file, out CadXrefContent content) && content.HasChanged)
+                bool changed = TryGetLoaded(file, out CadXrefContent content) && content.HasChanged;
+
+                if (changed)
                 {
                     Forget(file);
-                    forgotten.Add(file);
                 }
+
+                walked.Add((block.Name, block.PathName, file, changed));
             }
 
-            return forgotten;
+            return walked;
         }
 
         /// <summary>
@@ -701,13 +757,16 @@ namespace OpenCAD2D
         /// is not found; a file already gone into (the host's own too) is not gone into again, so that a reference two
         /// references place is walked once. With <paramref name="skipUnloaded"/> one the drawing that holds it has unloaded
         /// (AutoCAD 2021's console, na.dwg saved with nb unloaded and attached to a host, brought no layer of nb) is left out
-        /// with what it places.
+        /// with what it places. Given <paramref name="overlays"/>, takes the level (<paramref name="level"/> for the drawing
+        /// passed in, one more for each drawing a reference leads to) of every drawing that holds an overlay, placed or not.
         /// </summary>
         private IEnumerable<(DxfBlockTableRecord Block, string Found)> NestedReferences(
             DxfDatabase database,
             string folder,
             bool skipUnloaded,
-            HashSet<string> visited
+            HashSet<string> visited,
+            int level = 1,
+            SortedSet<int> overlays = null
         )
         {
             if (database == null)
@@ -730,6 +789,16 @@ namespace OpenCAD2D
 
             foreach (DxfBlockTableRecord block in database.BlockTable)
             {
+                if (
+                    overlays != null
+                    && block.IsFromExternalReference
+                    && !block.IsLayout
+                    && block.IsFromOverlayReference
+                )
+                {
+                    overlays.Add(level);
+                }
+
                 if (
                     block.IsFromExternalReference
                     && !block.IsLayout
@@ -758,7 +827,9 @@ namespace OpenCAD2D
                             nestedDb,
                             Path.GetDirectoryName(found),
                             skipUnloaded,
-                            visited
+                            visited,
+                            level + 1,
+                            overlays
                         )
                     )
                     {

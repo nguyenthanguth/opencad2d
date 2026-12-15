@@ -52,7 +52,7 @@ namespace OpenCAD2D.UnitTest
             return path;
         }
 
-        /// <summary>A host that attaches plan, which places column, with the record AutoCAD keeps of column in the host.</summary>
+        /// <summary>A host that attaches plan, which places column, the record AutoCAD keeps of column in the host (its path as plan holds it) written with it.</summary>
         private CadDocument Nested(out CadCommandSession session, out string plan, out string column)
         {
             column = Grid("column");
@@ -68,7 +68,6 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = CadDocument.Open(path);
             session = Session(document);
             Run(session, "-XREF", "A", plan, P(0, 0), Enter, Enter, Enter);
-            document.Database.AttachXref("..\\xref\\column.dxf", "column");
             document.Regen();
             return document;
         }
@@ -97,7 +96,7 @@ namespace OpenCAD2D.UnitTest
                 {
                     "Xref \"plan\": ..\\xref\\plan.dxf",
                     "\"plan\" is unloaded.",
-                    "Xref \"column\": ..\\xref\\column.dxf",
+                    "Xref \"column\": column.dxf",
                     "\"column\" is orphaned.",
                 },
                 Said(session, 4)
@@ -106,10 +105,7 @@ namespace OpenCAD2D.UnitTest
 
             // Orphaned counts as loaded: unloading it says so.
             Run(session, "-XREF", "U", "column");
-            Assert.Equal(
-                new[] { "Xref \"column\": ..\\xref\\column.dxf", "\"column\" is unloaded." },
-                Said(session, 2)
-            );
+            Assert.Equal(new[] { "Xref \"column\": column.dxf", "\"column\" is unloaded." }, Said(session, 2));
         }
 
         [Fact]
@@ -119,10 +115,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(2, GridLines(document));
 
             Run(session, "-XREF", "U", "column");
-            Assert.Equal(
-                new[] { "Xref \"column\": ..\\xref\\column.dxf", "\"column\" is unloaded." },
-                Said(session, 2)
-            );
+            Assert.Equal(new[] { "Xref \"column\": column.dxf", "\"column\" is unloaded." }, Said(session, 2));
             Assert.Equal(new[] { "plan Loaded", "column Unloaded" }, States(document));
             Assert.Equal(1, GridLines(document));
 
@@ -133,7 +126,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(
                 new[]
                 {
-                    "Reload Xref \"column\": ..\\xref\\column.dxf",
+                    "Reload Xref \"column\": column.dxf",
                     Path.GetFullPath(column) + " has not changed.",
                     "\"column\" has been restored.",
                 },
@@ -150,10 +143,7 @@ namespace OpenCAD2D.UnitTest
             Run(session, "-XREF", "U", "plan", "-XREF", "U", "column");
 
             Run(session, "-XREF", "R", "column");
-            Assert.Equal(
-                new[] { "Xref \"column\": ..\\xref\\column.dxf", "\"column\" is orphaned." },
-                Said(session, 2)
-            );
+            Assert.Equal(new[] { "Xref \"column\": column.dxf", "\"column\" is orphaned." }, Said(session, 2));
             Assert.DoesNotContain(session.History, l =>
                 l.StartsWith("Reload Xref \"column\"", StringComparison.Ordinal)
             );
@@ -165,7 +155,7 @@ namespace OpenCAD2D.UnitTest
                     "Reload Xref \"plan\": ..\\xref\\plan.dxf",
                     Path.GetFullPath(plan) + " has not changed.",
                     "\"plan\" has been restored.",
-                    "Xref \"column\": ..\\xref\\column.dxf",
+                    "Xref \"column\": column.dxf",
                     "\"column\" is unloaded.",
                 },
                 Said(session, 5)
@@ -225,7 +215,7 @@ namespace OpenCAD2D.UnitTest
                 {
                     "Xref \"plan\": ..\\xref\\plan.dxf",
                     "\"plan\" is unloaded.",
-                    "Xref \"column\": ..\\xref\\column.dxf",
+                    "Xref \"column\": column.dxf",
                     "\"column\" is unloaded.",
                 },
                 Said(session, 4)
@@ -244,7 +234,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(
                 new[]
                 {
-                    "Reload Xref \"column\": ..\\xref\\column.dxf",
+                    "Reload Xref \"column\": column.dxf",
                     Path.GetFullPath(column) + " has not changed.",
                     "\"column\" has been restored.",
                 },
@@ -255,12 +245,19 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ReloadOfAReferenceLoaded_SaysHasNotChanged_AndOfOneWhoseFileChanged_SaysLoadedWithItsPath()
         {
-            CadDocument document = Nested(out CadCommandSession session, out string plan, out _);
+            CadDocument document = Nested(out CadCommandSession session, out string plan, out string column);
 
+            // AutoCAD 2021's console says each nested reference loaded of its own at every reload, changed or not (measured).
             Run(session, "-XREF", "R", "plan");
             Assert.Equal(
-                new[] { "Reload Xref \"plan\": ..\\xref\\plan.dxf", Path.GetFullPath(plan) + " has not changed." },
-                Said(session, 2)
+                new[]
+                {
+                    "Reload Xref \"plan\": ..\\xref\\plan.dxf",
+                    Path.GetFullPath(plan) + " has not changed.",
+                    "Reload Xref \"column\": column.dxf",
+                    "\"column\" loaded: " + Path.GetFullPath(column),
+                },
+                Said(session, 4)
             );
 
             Grid("plan", d =>
@@ -273,8 +270,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-XREF", "R", "plan");
             Assert.Equal(
-                new[] { "Reload Xref \"plan\": ..\\xref\\plan.dxf", "\"plan\" loaded: " + Path.GetFullPath(plan) },
-                Said(session, 2)
+                new[]
+                {
+                    "Reload Xref \"plan\": ..\\xref\\plan.dxf",
+                    "\"plan\" loaded: " + Path.GetFullPath(plan),
+                    "Reload Xref \"column\": column.dxf",
+                    "\"column\" loaded: " + Path.GetFullPath(column),
+                },
+                Said(session, 4)
             );
         }
     }

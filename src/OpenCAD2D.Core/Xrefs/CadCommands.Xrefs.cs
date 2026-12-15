@@ -1318,11 +1318,18 @@ namespace OpenCAD2D
 
             // The references it places reload with it, those whose files changed read anew; each such file reloads as changed if it
             // is reloaded in its turn (R *), not as a file read already.
+            var rereadNested = new List<(string Name, string SavedPath, string File, bool Changed)>();
+
             if (referenced != null)
             {
-                foreach (string file in xrefs.ForgetChangedNested(referenced, Path.GetDirectoryName(found)))
+                rereadNested = xrefs.ForgetChangedNested(referenced, Path.GetDirectoryName(found));
+
+                foreach ((string _, string _, string file, bool again) in rereadNested)
                 {
-                    previouslyLoaded.Remove(file);
+                    if (again)
+                    {
+                        previouslyLoaded.Remove(file);
+                    }
                 }
             }
 
@@ -1355,12 +1362,22 @@ namespace OpenCAD2D
                 c.Write("\"" + name + "\" has been restored.");
             }
 
+            // Each nested reference that is loaded is said as a reload of its own, changed or not, AutoCAD 2021's console (measured):
+            // Reload Xref "nb": nb.dwg, then "nb" loaded: and the file's full path.
+            foreach ((string nestedName, string nestedPath, string file, bool _) in rereadNested)
+            {
+                c.Write("Reload Xref \"" + nestedName + "\": " + nestedPath);
+                c.Write("\"" + nestedName + "\" loaded: " + file);
+            }
+
             return referenced != null;
         }
 
         /// <summary>
-        /// The undo step of a reload: the layers and linetypes the file brings, and, for a reference that was unloaded, its state
-        /// (loaded again, which U puts back as unloaded, as it does for -XREF Unload). No step where neither changed anything.
+        /// The undo step of a reload: the layers and linetypes the file brings and those it no longer holds go (see
+        /// <see cref="CadXrefLayers.Prune"/>, a layer frozen in a viewport thawed there first, so that U brings the freeze back),
+        /// and, for a reference that was unloaded, its state (loaded again, which U puts back as unloaded, as it does for -XREF
+        /// Unload). No step where nothing changed.
         /// </summary>
         private static bool ReloadStep(
             CadCommandContext c,
@@ -1370,19 +1387,14 @@ namespace OpenCAD2D
             string found
         )
         {
-            bool brings =
-                referenced != null
-                && HasXrefBlock(c.Database, name)
-                && CadXrefLayers.Bring(
-                    c.Database,
-                    name,
-                    referenced,
-                    false,
-                    c.Document.Xrefs,
-                    Path.GetDirectoryName(found)
-                );
+            bool known = referenced != null && HasXrefBlock(c.Database, name);
+            string folder = found == null ? null : Path.GetDirectoryName(found);
+            List<string> stale = new List<string>();
+            bool prunes =
+                known && CadXrefLayers.Prune(c.Database, name, referenced, false, c.Document.Xrefs, folder, out stale);
+            bool brings = known && CadXrefLayers.Bring(c.Database, name, referenced, false, c.Document.Xrefs, folder);
 
-            if (!brings && !wasUnloaded)
+            if (!brings && !prunes && !wasUnloaded)
             {
                 return true;
             }
@@ -1391,6 +1403,12 @@ namespace OpenCAD2D
             {
                 new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reload xref", null, name),
             };
+            List<string> frozenIn = new List<string>();
+
+            if (stale.Count > 0)
+            {
+                records.AddRange(CadViewportLayerEditor.ThawRecords(c.Document, stale, out frozenIn));
+            }
 
             if (wasUnloaded)
             {
@@ -1405,16 +1423,15 @@ namespace OpenCAD2D
             c.OpenUndoStep();
             CadEditResult edit = c.Apply(records, s =>
             {
+                if (prunes)
+                {
+                    CadViewportLayerEditor.ThawIn(s, frozenIn, stale);
+                    CadXrefLayers.Prune(s.Database, name, referenced, true, c.Document.Xrefs, folder, out _);
+                }
+
                 if (brings)
                 {
-                    CadXrefLayers.Bring(
-                        s.Database,
-                        name,
-                        referenced,
-                        true,
-                        c.Document.Xrefs,
-                        Path.GetDirectoryName(found)
-                    );
+                    CadXrefLayers.Bring(s.Database, name, referenced, true, c.Document.Xrefs, folder);
                 }
                 else if (wasUnloaded)
                 {

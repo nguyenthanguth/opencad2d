@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
 {
@@ -94,7 +95,16 @@ namespace OpenCAD2D
         /// </summary>
         /// <param name="path">The folders of the fonts, separated by semicolons, in the order they are looked in.</param>
         /// <returns>The scope; dispose it to put back what the drawing measured in before.</returns>
-        internal IDisposable BorrowFonts(string path)
+        internal IDisposable BorrowFonts(string path) => BorrowFonts(Database, path);
+
+        /// <summary>
+        /// As <see cref="BorrowFonts(string)"/> for another drawing, as one an external reference names, which is measured in the
+        /// fonts of this document.
+        /// </summary>
+        /// <param name="database">The drawing whose words are measured in the fonts.</param>
+        /// <param name="path">The folders of the fonts, separated by semicolons, in the order they are looked in.</param>
+        /// <returns>The scope; dispose it to put back what the drawing measured in before.</returns>
+        internal IDisposable BorrowFonts(DxfDatabase database, string path)
         {
             int reads;
 
@@ -103,7 +113,7 @@ namespace OpenCAD2D
                 reads = _fontReads;
             }
 
-            return Database.BorrowFonts(path.Trim().Length == 0 ? path : path + new string(';', reads));
+            return database.BorrowFonts(path.Trim().Length == 0 ? path : path + new string(';', reads));
         }
 
         /// <summary>The folder of the drawing's file, looked in first for its fonts; null for a drawing of no file.</summary>
