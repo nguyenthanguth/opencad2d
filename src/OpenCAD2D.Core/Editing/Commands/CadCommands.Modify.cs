@@ -1614,12 +1614,18 @@ namespace OpenCAD2D
                 && _minY[one] <= _maxY[other]
                 && _minY[other] <= _maxY[one];
 
-            /// <summary>Whether the box of a side meets the box of the straight stretch between two points.</summary>
-            internal bool Touches(int other, GeoPoint3 begin, GeoPoint3 finish) =>
-                _minX[other] <= Math.Max(begin.X, finish.X)
-                && _maxX[other] >= Math.Min(begin.X, finish.X)
-                && _minY[other] <= Math.Max(begin.Y, finish.Y)
-                && _maxY[other] >= Math.Min(begin.Y, finish.Y);
+            /// <summary>Whether the box of a side meets the box of the straight stretch between two points, both in the frame the boxes are taken in.</summary>
+            internal bool Touches(int other, GeoPoint3 begin, GeoPoint3 finish)
+            {
+                double a = Along(begin);
+                double b = Along(finish);
+                double c = Across(begin);
+                double d = Across(finish);
+                return _minX[other] <= Math.Max(a, b)
+                    && _maxX[other] >= Math.Min(a, b)
+                    && _minY[other] <= Math.Max(c, d)
+                    && _maxY[other] >= Math.Min(c, d);
+            }
 
             /// <summary>Whether two sides are next to each other, the last and the first too where the polyline is closed.</summary>
             internal bool Adjacent(int one, int other) =>

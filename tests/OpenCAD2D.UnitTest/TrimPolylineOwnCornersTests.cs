@@ -402,5 +402,52 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "100,0 100,60 0,60 0,0 25,0" }, LeftHeavy(cut));
             Assert.Equal(new[] { "25,0 50,0", "50,0 100,0 100,60 0,60 0,0" }, LeftHeavy(near));
         }
+
+        [Theory]
+        [InlineData(0.0, "37.5,37.5 50,50 100,100 100,0 0,60")]
+        [InlineData(1000.0, "1037.5,37.5 1050,50 1100,100 1100,0 1000,60")]
+        public void TrimQuick_OverAStraightRunCrossedByALaterSide_StopsAtTheCrossingWhereverTheDrawingLies(
+            double shift,
+            string expected
+        )
+        {
+            // (0, 0) (50, 50) (100, 100) (100, 0) (0, 60): the last side crosses the run from (0, 0) to (100, 100) at (37.5, 37.5);
+            // pick (20, 20) takes the stretch up to it, the same moved 1000 along X.
+            CadDocument document = Drawing(
+                Polyline(false, shift, 0, 0, shift + 50, 50, 0, shift + 100, 100, 0, shift + 100, 0, 0, shift, 60, 0)
+            );
+
+            Start(document, "TRIM", P(shift + 20, 20), Enter);
+
+            Assert.Equal(new[] { expected }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OverAVertexAnotherSidePassesThrough_StopsThereAlsoTurnedAndFarFromTheOrigin()
+        {
+            // The drawing of the vertex that another side passes through, (0, 0) (50, 0) (100, 0) (100, 50) (50, 50) (50, -50),
+            // turned 30 degrees and moved to (100000, 100000): pick (25, 0) there leaves what starts at the vertex (50, 0).
+            double cos = System.Math.Cos(System.Math.PI / 6.0);
+            double sin = System.Math.Sin(System.Math.PI / 6.0);
+            double[] x = { 0, 50, 100, 100, 50, 50 };
+            double[] y = { 0, 0, 0, 50, 50, -50 };
+            var xyBulge = new double[18];
+
+            for (int i = 0; i < 6; i++)
+            {
+                xyBulge[3 * i] = 100000.0 + (x[i] * cos) - (y[i] * sin);
+                xyBulge[(3 * i) + 1] = 100000.0 + (x[i] * sin) + (y[i] * cos);
+            }
+
+            CadDocument document = Drawing(Polyline(false, xyBulge));
+
+            Start(document, "TRIM", P(100000.0 + (25 * cos), 100000.0 + (25 * sin)), Enter);
+
+            string expected = string.Join(
+                " ",
+                Enumerable.Range(1, 5).Select(i => Number(xyBulge[3 * i]) + "," + Number(xyBulge[(3 * i) + 1]))
+            );
+            Assert.Equal(new[] { expected }, Left(document));
+        }
     }
 }
