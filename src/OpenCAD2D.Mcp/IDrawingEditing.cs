@@ -87,6 +87,20 @@ namespace OpenCAD2D.Mcp
             return Word(value.ToString("R", CultureInfo.InvariantCulture));
         }
 
+        /// <summary>
+        /// Answers a prompt for an angle with degrees counted counter-clockwise from east, typed with <c>&lt;&lt;</c> so that
+        /// AUNITS, ANGBASE and ANGDIR of the drawing do not change what it means.
+        /// </summary>
+        public CommandScript PlainAngle(double degrees)
+        {
+            if (!double.IsFinite(degrees))
+            {
+                throw new ArgumentException("An angle of a command must be finite.");
+            }
+
+            return Word("<<" + degrees.ToString("R", CultureInfo.InvariantCulture));
+        }
+
         /// <summary>Answers with a point, typed as <c>x,y</c>: where a prompt asks for objects it picks at that place.</summary>
         public CommandScript Point(double x, double y)
         {

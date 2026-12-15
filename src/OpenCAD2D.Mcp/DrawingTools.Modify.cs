@@ -474,7 +474,7 @@ namespace OpenCAD2D.Mcp
                     .Word("P")
                     .Point(c.X, c.Y)
                     .Word(count.ToString(CultureInfo.InvariantCulture))
-                    .Number(angle)
+                    .PlainAngle(angle)
                     .Word(rotate_items ? "Y" : "N");
             });
 
@@ -797,7 +797,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "stretch", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
         [Description(
-            "Stretches what a crossing window takes, as STRETCH: objects wholly inside the window move, those the window crosses have their ends inside it moved, by the displacement. Gives what changed. One undo step."
+            "Stretches what a crossing window takes, as STRETCH: objects wholly inside the window move, those the window crosses have their ends inside it moved, by the displacement. The window takes what is outside the part of the drawing the app shows too (except a window with no width or no height, typed as a crossing window, which takes only what the view shows). Gives what changed. One undo step."
         )]
         public ModifiedResult Stretch(
             [Description("The crossing window [x1, y1, x2, y2] in millimetres.")] double[] window,
@@ -818,16 +818,32 @@ namespace OpenCAD2D.Mcp
                 IReadOnlyList<string> watch = Q(drawing)
                     .HandlesIn(drawing.CurrentLayout, CadAreaSelection.Crossing, corners, Tol.EqualPoint);
 
+                // A crossing polygon is not held to what the view shows, as a crossing window is; but a polygon with no area
+                // (a window with no width or no height, which still takes what it touches) takes nothing, so that one is typed
+                // as a crossing window.
+                bool flat = box.Width <= Tol.EqualPoint || box.Height <= Tol.EqualPoint;
                 return Script(drawing, watch, true, () =>
-                    new CommandScript()
-                        .Word("STRETCH")
-                        .Word("C")
-                        .Point(box.MinX, box.MinY)
-                        .Point(box.MaxX, box.MaxY)
-                        .Enter()
-                        .Point(0.0, 0.0)
-                        .Point(d.X, d.Y)
-                );
+                {
+                    CommandScript script = new CommandScript().Word("STRETCH");
+
+                    if (flat)
+                    {
+                        script.Word("C").Point(box.MinX, box.MinY).Point(box.MaxX, box.MaxY).Enter();
+                    }
+                    else
+                    {
+                        script
+                            .Word("CP")
+                            .Point(box.MinX, box.MinY)
+                            .Point(box.MaxX, box.MinY)
+                            .Point(box.MaxX, box.MaxY)
+                            .Point(box.MinX, box.MaxY)
+                            .Enter()
+                            .Enter();
+                    }
+
+                    return script.Point(0.0, 0.0).Point(d.X, d.Y);
+                });
             });
 
         [McpServerTool(Name = "lengthen", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
