@@ -168,7 +168,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "The layers of the drawing, by name: colour index, linetype, lineweight and the on, frozen, locked and plot switches. Paged: a page is 500 layers unless page_size says less; total is the number of layers that match, whatever the page."
+            "The layers of the drawing, by name: colour index, linetype, lineweight (lineWeight, in hundredths of a millimetre only: 50 is 0.5 mm, a negative number is a code: -1 BYLAYER, -2 BYBLOCK, -3 default; the tools that set one take millimetres or hundredths) and the on, frozen, locked and plot switches. Paged: a page is 500 layers unless page_size says less; total is the number of layers that match, whatever the page."
         )]
         public LayersResult ListLayers(
             [Description("The page, numbered from 1.")] int page = 1,

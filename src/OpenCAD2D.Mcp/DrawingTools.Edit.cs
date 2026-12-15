@@ -136,7 +136,7 @@ namespace OpenCAD2D.Mcp
 
         /// <summary>How a lineweight is written in the descriptions of the tools that take one.</summary>
         private const string LineWeightText =
-            "A lineweight in millimetres, as AutoCAD shows it (0.5, 0.35, 0.18; the list is 0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.53, 0.6, 0.7, 0.8, 0.9, 1, 1.06, 1.2, 1.4, 1.58, 2 and 2.11), or in hundredths of a millimetre as before (50, 35, 18); no weight is both, so a number is read the one way it fits";
+            "A lineweight in millimetres, as AutoCAD shows it (0.5, 0.35, 0.18; the list is 0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.53, 0.6, 0.7, 0.8, 0.9, 1, 1.06, 1.2, 1.4, 1.58, 2 and 2.11), or in hundredths of a millimetre as before (50, 35, 18); no weight is both, so a number is read the one way it fits. Answers (list_layers, get_entity, the layer a tool gives back) give the lineweight in hundredths of a millimetre only: 0.5 is answered as 50";
 
         /// <summary>
         /// Reads a lineweight given in millimetres (<c>0.5</c>) or in hundredths of a millimetre (<c>50</c>) as hundredths. The two

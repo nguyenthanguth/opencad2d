@@ -43,7 +43,7 @@ namespace OpenCAD2D.Mcp
             ),
             Kind(
                 "LWPOLYLINE",
-                "a polyline of straight sides, closed or open (add_rectangle, add_polygon and add_donut write one too)",
+                "a polyline of straight or arc sides, closed or open (add_rectangle, add_polygon and add_donut write one too)",
                 "add_polyline, add_rectangle, add_polygon, add_donut",
                 new[]
                 {
@@ -67,7 +67,9 @@ namespace OpenCAD2D.Mcp
                 "inscribed",
                 "rotation",
                 "inner_diameter",
-                "outer_diameter"
+                "outer_diameter",
+                "bulges",
+                "widths"
             ),
             Kind(
                 "TEXT",
@@ -101,7 +103,9 @@ namespace OpenCAD2D.Mcp
                 "at",
                 "height",
                 "width",
-                "text_style"
+                "text_style",
+                "rotation",
+                "justify"
             ),
             Kind(
                 "DIMENSION",
@@ -137,7 +141,10 @@ namespace OpenCAD2D.Mcp
                 "name",
                 "at",
                 "scale",
-                "rotation"
+                "rotation",
+                "scale_x",
+                "scale_y",
+                "scale_z"
             ),
             Kind(
                 "HATCH",

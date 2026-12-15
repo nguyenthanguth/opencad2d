@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -35,20 +36,78 @@ namespace OpenCAD2D.Mcp
         }
 
         /// <summary>
-        /// A polyline of straight sides through the points, closed where asked. The z of the first point is its elevation.
+        /// A polyline through the points, closed where asked, as LWPOLYLINE keeps it: the bulge of the side that starts at each
+        /// corner (<c>tan</c> of a quarter of its included angle: 0 is straight, 1 a half circle, positive counter-clockwise) and
+        /// the width it has at its start and at its end. Bulges and widths, where given, have one entry for each point. The z of
+        /// the first point is its elevation.
         /// </summary>
-        public static DxfPolyline Polyline(IReadOnlyList<GeoPoint3> points, bool closed)
+        public static DxfPolyline Polyline(
+            IReadOnlyList<GeoPoint3> points,
+            bool closed,
+            IReadOnlyList<double> bulges = null,
+            IReadOnlyList<double[]> widths = null
+        )
         {
             if (points.Count < 2)
             {
                 throw new ArgumentException("A polyline needs at least two points.");
             }
 
+            if (bulges != null)
+            {
+                if (bulges.Count != points.Count)
+                {
+                    throw new ArgumentException(
+                        "The bulges are one for each corner: "
+                            + points.Count
+                            + " points and "
+                            + bulges.Count
+                            + " bulges."
+                    );
+                }
+
+                Finite("A bulge of a polyline", bulges.ToArray());
+            }
+
+            if (widths != null)
+            {
+                if (widths.Count != points.Count)
+                {
+                    throw new ArgumentException(
+                        "The widths are one [start, end] pair for each corner: "
+                            + points.Count
+                            + " points and "
+                            + widths.Count
+                            + " widths."
+                    );
+                }
+
+                foreach (double[] pair in widths)
+                {
+                    if (
+                        pair == null
+                        || pair.Length != 2
+                        || pair.Any(w => double.IsNaN(w) || double.IsInfinity(w) || w < 0.0)
+                    )
+                    {
+                        throw new ArgumentException(
+                            "Each of the widths is a [start, end] pair of lengths in millimetres, 0 or more."
+                        );
+                    }
+                }
+            }
+
             var polyline = new DxfPolyline();
 
             for (int i = 0; i < points.Count; i++)
             {
-                polyline.AddVertexAt(i, new GeoPoint2(points[i].X, points[i].Y), 0.0, 0.0, 0.0);
+                polyline.AddVertexAt(
+                    i,
+                    new GeoPoint2(points[i].X, points[i].Y),
+                    bulges == null ? 0.0 : bulges[i],
+                    widths == null ? 0.0 : widths[i][0],
+                    widths == null ? 0.0 : widths[i][1]
+                );
             }
 
             polyline.Elevation = points[0].Z;
@@ -430,6 +489,19 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException(
                     what
                         + " is a finite number above nought, not "
+                        + number.ToString(CultureInfo.InvariantCulture)
+                        + "."
+                );
+            }
+        }
+
+        internal static void NotNought(string what, double number)
+        {
+            if (double.IsNaN(number) || double.IsInfinity(number) || number == 0.0)
+            {
+                throw new ArgumentException(
+                    what
+                        + " is a finite number other than nought, not "
                         + number.ToString(CultureInfo.InvariantCulture)
                         + "."
                 );

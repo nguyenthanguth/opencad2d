@@ -379,7 +379,7 @@ namespace OpenCAD2D.Mcp
         )]
         public DiffResult CompareDrawings(
             [Description(
-                "The first state: current, or a file path (a dump: its full path, or its name in the debug folder)."
+                "The first state: current, or a file path (a dump: its full path, or its name in the debug folder, with or without .dxf as dump_drawing took it)."
             )]
                 string a,
             [Description("The second state: current, or a file path.")] string b = "current",
@@ -439,19 +439,25 @@ namespace OpenCAD2D.Mcp
 
             string given = which.Trim();
 
-            // A file name with no folder is a dump of the debug folder where there is one of that name, as dump_drawing takes it.
-            string inDebug =
-                Path.GetFileName(given) != given ? null : Path.GetFullPath(Path.Combine(McpKit.DebugFolder(), given));
-            string full = inDebug != null && File.Exists(inDebug) ? inDebug : McpKit.FullPath(given);
+            // A name with no folder is a dump of the debug folder, and one with no extension is the .dxf that dump_drawing
+            // adds to it, so the name given to dump_drawing finds its file here.
+            string[] names = Path.GetExtension(given).Length == 0 ? new[] { given, given + ".dxf" } : new[] { given };
+            string full = null;
 
-            if (!File.Exists(full))
+            foreach (string candidate in names)
             {
-                throw new ArgumentException(
-                    name + " is current, or the path of a file; there is no file " + full + "."
-                );
+                full =
+                    Path.GetFileName(candidate) == candidate
+                        ? Path.GetFullPath(Path.Combine(McpKit.DebugFolder(), candidate))
+                        : McpKit.FullPath(candidate);
+
+                if (File.Exists(full))
+                {
+                    return McpKit.Prepared(CadDocument.Open(full));
+                }
             }
 
-            return McpKit.Prepared(CadDocument.Open(full));
+            throw new ArgumentException(name + " is current, or the path of a file; there is no file " + full + ".");
         }
 
         /// <summary>Renders the full layout for <c>timings("render")</c> without being narrowed by file-mode zoom views.</summary>
