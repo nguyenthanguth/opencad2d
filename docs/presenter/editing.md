@@ -1,3 +1,5 @@
+
+ A coordinate or a distance of 1E100 or more, typed or picked, is refused as AutoCAD 2021 refuses it (measured in accoreconsole: 9E99 is taken): a point prompt says `Invalid point.` (`Point or option keyword required.` where it has options), a distance prompt `Requires numeric distance or two points.` (or its own words), and the prompt is asked again; a picked point of that size is not taken. What is measured between two points taken is therefore always a number.
 # Editing as AutoCAD does
 
 How a drawing is changed in the presenter: every change is one edit and one undo step, a command asks its prompts on a
@@ -23,7 +25,7 @@ CadEditResult result = document.ApplyEdit("ERASE",
 |---|---|
 | the gate | the document's [`ICadEditGate`](xref:OpenCAD2D.ICadEditGate) is asked about each planned change of an existing entity; one refusal refuses the whole edit, with nothing written |
 | the owners | a change to an entity whose owner takes its own edits is handed to the owner first (see [Owners](owners.md)) |
-| the action | it writes the change through the entity's own members (`TransformBy`, its setters, `Erase`) and adds entities with `scope.Append(space, entity)`; if it throws, the drawing is read back as it stood, and the result says `Failed` |
+| the action | it writes the change through the entity's own members (`TransformBy`, its setters, `Erase`) and adds entities with `scope.Append(space, entity)` (the space must be one of this drawing: another drawing's is an `ArgumentException`); if it throws, the drawing is read back as it stood, and the result says `Failed` |
 | the record | the step is kept for undo, the display lists and pick indexes of the spaces it touched are dropped, and `Changed` is raised |
 
 A [`CadEditResult`](xref:OpenCAD2D.CadEditResult) says `Succeeded`, `Refused` (before anything was written) or
@@ -96,7 +98,7 @@ have done: about ten edits of the drawing above, about eight hundred of one of 1
 of, as UNDO Control One lets go of all but the last: `U` takes back the steps that are left, then says "Everything has been
 undone", and "Nothing to undo" after that, as at the beginning of the list. The step just made is always left to undo, a group
 (UNDO BEgin and End, or steps that join) is let go of whole or not at all, and the steps undone and waiting for a redo are never
-let go of. While the Block Editor or a reference edit is open nothing is let go of. The UNDO Mark and Back marks set below the
+let go of. The Block Editor lets steps go as any, and holds itself the drawing it opened at or last saved at, which `BCLOSE` Discard reads back; a reference edit lets go of nothing from the step before it began (its steps become one at `REFCLOSE`) and of the steps before that as any. The UNDO Mark and Back marks set below the
 place the list now begins are forgotten (UNDO Back then takes back what is left and says "Everything has been undone"), and a
 snapshot whose point was let go of is reset to from its own bytes, the slower reset, with the undo list starting afresh.
 
@@ -181,6 +183,11 @@ session.Enter();
 | answers "Select objects:" | by a click, a window, a crossing, a lasso, or one of AutoCAD 2021's options typed (below); Shift held takes out what a click, a box or a lasso picks |
 | presses Enter, Space or the right button where a command cannot go on without a point or a name | asks again with the words a text it cannot take gets, as AutoCAD 2021 does: ROTATE and SCALE at `Specify base point:` say `Invalid point.`, MIRROR at the points of its line `Invalid 2D point.`, ALIGN at its source and destination points `Invalid input.`, TEXT at the point of a justification `Invalid point.`, MTEXT at its first corner `Invalid point.`, POLYGON at its centre `Point or option keyword required.`, -BLOCK at its base point the same, -ATTDEF at its tag `Tag cannot be null`; only Esc ends the command there (Enter where AutoCAD takes a default, as at the angle of ROTATE, still takes it) |
 | presses Esc | ends the command; what a LINE drew stays, as in AutoCAD, and what a MOVE had not yet done is not done |
+
+A coordinate or a distance of 1E100 or more, typed or picked, is refused as AutoCAD 2021 refuses it (measured in
+accoreconsole: 9E99 is taken): a point prompt says `Invalid point.` (`Point or option keyword required.` where it has options),
+a distance prompt `Requires numeric distance or two points.` (or its own words), and the prompt is asked again; a picked point of
+that size is not taken. What is measured between two points taken is therefore always a number.
 
 A command that fails part way has its edits taken back. Its outcome is `session.LastOutcome`: `Completed`, `Cancelled` or
 `Failed`. A selection of entities on a locked layer is taken without them, and the line says "1 was on a locked layer." right after

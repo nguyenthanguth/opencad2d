@@ -47,7 +47,7 @@ namespace OpenCAD2D
 
         /// <summary>Sets one property of entities.</summary>
         /// <param name="document">The document.</param>
-        /// <param name="handles">The handles of the entities; null or empty for the drawing's current settings.</param>
+        /// <param name="handles">The handles of the entities; null or empty for the drawing's current settings. Handles of which none is an object of the drawing (erased since) are refused, not read as none.</param>
         /// <param name="label">The row's label, as <see cref="CadProperties.Describe(CadDocument, CadSpace, IReadOnlyCollection{string})"/> gives it: "Layer", "Start X", "Radius".</param>
         /// <param name="value">The text typed.</param>
         /// <returns>What came of it; refused with the reason, nothing written, for a value that cannot be taken, a row that cannot
@@ -91,7 +91,11 @@ namespace OpenCAD2D
 
             if (entities.Count == 0)
             {
-                return SetCurrent(document, label, value.Trim());
+                // Handles of objects gone from the drawing (erased since the palette read them) are a selection, not none: the
+                // drawing's current settings are not theirs to change.
+                return sorted.Count > 0
+                    ? CadEditResult.Refuse("None of the selected objects is in the drawing any more.")
+                    : SetCurrent(document, label, value.Trim());
             }
 
             if (label == "Current vertex" && entities.TrueForAll(HasCurrentVertex))

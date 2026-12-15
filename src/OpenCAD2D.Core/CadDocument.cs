@@ -300,6 +300,9 @@ namespace OpenCAD2D
             return drawn.Inflate(Math.Max(drawn.Width, drawn.Height) * 0.02);
         }
 
+        /// <summary>Gets the document whose space this is.</summary>
+        internal CadDocument OwnerDocument => _document;
+
         /// <summary>Gets the name shown on the tab: Model, or the layout's name.</summary>
         public string Name { get; }
 
@@ -551,7 +554,7 @@ namespace OpenCAD2D
             }
 
             ModelSpace = model;
-            CurrentSpace = database.TileMode ? model : DefaultPaperSpace() ?? model;
+            AssignCurrentSpace(database.TileMode ? model : DefaultPaperSpace() ?? model, false);
 
             // The clocks of TIME run from the moment the drawing is opened, so that a save writes the time edited in all.
             _times = new CadDocumentTimes(this);
@@ -853,11 +856,24 @@ namespace OpenCAD2D
                 ? flags
                 : (RememberedLayoutFlags?)null;
 
-        /// <summary>Gets or sets the space the canvas shows; see <see cref="WorkingSpace"/> for the one edits go into.</summary>
+        /// <summary>
+        /// Gets or sets the space the canvas shows; see <see cref="WorkingSpace"/> for the one edits go into. Setting another
+        /// space lets go of the selection, as every way of showing a space does: what was selected in one is not the object an
+        /// ERASE in the next would mean.
+        /// </summary>
         public CadSpace CurrentSpace
         {
             get => _currentSpace;
-            set => AssignCurrentSpace(value, false);
+            set
+            {
+                bool another = value != _currentSpace;
+                AssignCurrentSpace(value, false);
+
+                if (another)
+                {
+                    Selection.Clear();
+                }
+            }
         }
 
         /// <summary>

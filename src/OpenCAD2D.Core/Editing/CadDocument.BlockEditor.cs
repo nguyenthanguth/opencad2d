@@ -386,6 +386,7 @@ namespace OpenCAD2D
             bool savedModified = _modifiedSinceSave;
             List<int> savedMarks = target < _position ? new List<int>(_undoMarks) : null;
 
+            RestoreDiscardState(editor);
             Discard(target);
             editor.Space.IsBlockEditor = false;
             CadEditResult result = ApplyEdit(
@@ -533,6 +534,7 @@ namespace OpenCAD2D
             }
             else
             {
+                RestoreDiscardState(editor);
                 Discard(editor.DiscardTarget);
             }
 
@@ -728,10 +730,30 @@ namespace OpenCAD2D
             }
 
             _position = from + 1;
+            _undoLimit = Math.Min(_undoLimit, _position);
             ForgetUndoMarks();
 
             // The drawing the next undo goes to is now the one before the first step merged: read it ahead, as after a step.
             ReadAround();
+        }
+
+        /// <summary>
+        /// Puts back, where the undo budget let go of it, the drawing the Block Editor reads back on closing without saving
+        /// (<see cref="CadBlockEditor.KeepForDiscard"/> held it), so that <see cref="Discard"/> finds it.
+        /// </summary>
+        private void RestoreDiscardState(CadBlockEditor editor)
+        {
+            int target = editor.DiscardTarget;
+
+            if (target < _states.Count && _states[target] == null)
+            {
+                KeptState held = editor.DiscardState(target);
+
+                if (held != null)
+                {
+                    _states[target] = held;
+                }
+            }
         }
 
         /// <summary>Reads the drawing back as it stood after a step, the steps after it forgotten, as the Block Editor's changes discarded.</summary>
@@ -761,6 +783,7 @@ namespace OpenCAD2D
             _states.RemoveRange(target + 1, _states.Count - target - 1);
 
             _position = target;
+            _undoLimit = Math.Min(_undoLimit, _position);
             _modifiedSinceSave = _modifiedBeforeBlockEditor;
             ForgetUndoMarks();
 
@@ -818,6 +841,24 @@ namespace OpenCAD2D
 
         // The visibility state chosen in the Visibility State box; null for the block's first.
         private string _state;
+
+        // The drawing at DiscardTarget, held here since the undo budget may let go of the list below it: closing without saving reads it back.
+        private CadDocument.KeptState _discardState;
+
+        private int _discardAt = -1;
+
+        /// <summary>Holds the drawing kept at the place closing without saving reads back, where the budget is about to let go of the list below some step; null leaves what is held.</summary>
+        internal void KeepForDiscard(int position, CadDocument.KeptState state)
+        {
+            if (state != null)
+            {
+                _discardState = state;
+                _discardAt = position;
+            }
+        }
+
+        /// <summary>The drawing held for a place of the undo list; null where none is held for it.</summary>
+        internal CadDocument.KeptState DiscardState(int position) => position == _discardAt ? _discardState : null;
 
         internal CadBlockEditor(
             CadDocument document,

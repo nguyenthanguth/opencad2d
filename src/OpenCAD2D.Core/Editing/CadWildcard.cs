@@ -14,13 +14,33 @@ namespace OpenCAD2D
     /// </summary>
     internal static class CadWildcard
     {
-        /// <summary>Gets whether a text matches a pattern as a whole.</summary>
-        internal static bool IsMatch(string text, string pattern, bool ignoreCase) =>
-            ToRegex(pattern, ignoreCase, true).IsMatch(text ?? string.Empty);
+        /// <summary>
+        /// The longest a match may run: a pattern of stars between fixed characters backtracks without end on a text that nearly
+        /// matches, and a search of a drawing's names must not stall on one. No pattern a person means takes a thousandth of it.
+        /// </summary>
+        private static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
+
+        /// <summary>
+        /// Gets whether a text matches a pattern as a whole; a text the pattern cannot be told to match or not within a second
+        /// (see <see cref="ToRegex"/>) does not match.
+        /// </summary>
+        internal static bool IsMatch(string text, string pattern, bool ignoreCase)
+        {
+            try
+            {
+                return ToRegex(pattern, ignoreCase, true).IsMatch(text ?? string.Empty);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+        }
 
         /// <summary>
         /// The regular expression of a pattern: anchored at both ends for a whole text, else matching a run inside a text (a
         /// leading ~ is then taken as a letter).
+        /// A run of stars is one star, and a match that runs past a second throws <see cref="RegexMatchTimeoutException"/> rather than
+        /// hang (<c>*a*a*a*a*a*a*a*b</c> against sixty a's).
         /// </summary>
         internal static Regex ToRegex(string pattern, bool ignoreCase, bool whole)
         {
@@ -30,10 +50,13 @@ namespace OpenCAD2D
             string text = pattern ?? string.Empty;
             bool atStart = true;
             bool negate = false;
+            bool afterStar = false;
 
             for (int i = 0; i < text.Length; i++)
             {
                 char ch = text[i];
+                bool wasStar = afterStar;
+                afterStar = false;
 
                 if (ch == '`' && i + 1 < text.Length)
                 {
@@ -61,7 +84,14 @@ namespace OpenCAD2D
                         atStart = true;
                         break;
                     case '*':
-                        part.Append(".*");
+                        // A run of stars is one: each pair would multiply the paths a failed match walks.
+                        afterStar = true;
+
+                        if (!wasStar)
+                        {
+                            part.Append(".*");
+                        }
+
                         break;
                     case '?':
                         part.Append('.');
@@ -124,7 +154,7 @@ namespace OpenCAD2D
                 RegexOptions.CultureInvariant
                 | RegexOptions.Singleline
                 | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None);
-            return new Regex(all.ToString(), options);
+            return new Regex(all.ToString(), options, MatchTimeout);
         }
 
         /// <summary>

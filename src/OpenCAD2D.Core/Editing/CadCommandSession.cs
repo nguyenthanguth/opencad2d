@@ -2895,8 +2895,25 @@ namespace OpenCAD2D
             );
         }
 
+        /// <summary>Gets whether a vector between two points is one whose components and length are numbers (the difference of two coordinates overflows where the points lie 1.8e308 or more apart, as -1e308 and 1e308 do).</summary>
+        private static bool IsMeasurable(GeoVector2 way) =>
+            Guard.IsFinite(way.X) && Guard.IsFinite(way.Y) && Guard.IsFinite(way.Length);
+
         private bool Answer(CadInput input, string echo, GeoPoint2? point)
         {
+            // A second point so far from the first that the distance between them is no number (-1e308,0 to 1e308,0) gives what
+            // asks nothing to measure: refused as a distance that is none, and the pair restarted.
+            if (
+                _secondFor != null
+                && _secondFrom.HasValue
+                && _modifiers.Count == 0
+                && input.IsPoint
+                && !IsMeasurable(input.Point - _secondFrom.Value)
+            )
+            {
+                return RestartSecondPoint(Refused(_secondFor), echo);
+            }
+
             // A second-point prompt whose outer prompt restricts zero/negative numbers refuses a point whose measured
             // distance or angle breaks those bits and restarts the pair with the first point cleared.
             if (

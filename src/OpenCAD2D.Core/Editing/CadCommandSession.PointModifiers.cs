@@ -526,7 +526,7 @@ namespace OpenCAD2D
                     return second;
                 case ModifierKind.Mid:
                     GeoPoint2 first = modifier.First.Value;
-                    return new GeoPoint2((first.X + second.X) / 2.0, (first.Y + second.Y) / 2.0);
+                    return new GeoPoint2(first.X / 2.0 + second.X / 2.0, first.Y / 2.0 + second.Y / 2.0);
                 default:
                     GeoPoint2 b = Ucs.ToUcs(second);
                     return Ucs.ToWorld(

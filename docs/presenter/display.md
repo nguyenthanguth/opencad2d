@@ -31,7 +31,7 @@ document.Layers;                                                  // 0 (white) a
 
 A [`CadSpace`](xref:OpenCAD2D.CadSpace) is model space or one layout. `Spaces` lists model space first, then
 the layouts in the order of their tabs, a tie going by name; the layout "Model" of the file is not listed twice.
-`CurrentSpace` is the one the canvas shows.
+`CurrentSpace` is the one the canvas shows. Setting it to another space lets go of the selection, as every way of showing a space from the tabs does.
 
 A layout is a sheet of paper, and `PaperBounds` says where the paper lies in the layout's units, as AutoCAD shows it behind
 the layout: the paper size of its plot settings about its plotted area, the lower left corner of the printable area at the
