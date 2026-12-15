@@ -16,9 +16,9 @@ namespace OpenCAD2D
     /// The objects are put back as they were: each erased entity is unerased in the drawing, with its own handle, in the space it
     /// was erased from, one undo step, so that a group it was in, the dimension that follows it, the hatch bound to it and an
     /// extension dictionary it had are tied to it again. Only where the drawing was read anew since the erase (an undo of a later
-    /// command did) are the entities of the erase gone with the old reading; they are then kept as a small drawing of their own
-    /// (<see cref="CopyToClipboard"/>) and put back as copies, with new handles, and no tie to an object that was not erased with
-    /// them. An OOPS in a space that is gone (a Block Editor session ended) does nothing.
+    /// command did) are the entities of the erase gone with the old reading; they are then cloned out of the drawing as
+    /// it stood before the erase, which the undo list holds (<see cref="ErasedCopy"/>), only when OOPS runs, and put back as copies,
+    /// with new handles, and no tie to an object that was not erased with them. An OOPS in a space that is gone (a Block Editor session ended) does nothing.
     /// </remarks>
     internal static partial class CadCommands
     {
@@ -26,7 +26,7 @@ namespace OpenCAD2D
         private sealed class ErasedSet
         {
             public ErasedSet(
-                CadClipboardData data,
+                ErasedCopy copy,
                 IReadOnlyList<string> handles,
                 IReadOnlyList<string> originalHandles,
                 string space,
@@ -35,7 +35,7 @@ namespace OpenCAD2D
                 IReadOnlyList<DxfEntity> originalEntities = null
             )
             {
-                Data = data;
+                Copy = copy;
                 Handles = handles;
                 OriginalHandles = originalHandles;
                 Space = space;
@@ -44,7 +44,8 @@ namespace OpenCAD2D
                 OriginalEntities = originalEntities;
             }
 
-            public CadClipboardData Data { get; }
+            /// <summary>The objects kept to be cloned where the drawing was read anew since the erase; null where they could not be kept.</summary>
+            public ErasedCopy Copy { get; }
 
             public IReadOnlyList<string> Handles { get; }
 
@@ -65,6 +66,46 @@ namespace OpenCAD2D
             public string SpaceHandle { get; set; }
         }
 
+        /// <summary>
+        /// The objects an erase took, kept for OOPS as the drawing stood before the erase, and copied out of it only when OOPS runs
+        /// on a drawing read anew since. What is kept is the state the undo list holds for that moment (packed blocks it holds
+        /// already), where every ERASE copied the objects, and the blocks, dimensions and attributes they bring, into a drawing of
+        /// its own: 21 s for 1 000 objects of a plan of 309 000, 0.7 s now. OOPS on the drawing it was erased in needs none of it.
+        /// </summary>
+        private sealed class ErasedCopy
+        {
+            private readonly CadDocument.KeptState _before;
+            private readonly DxfUnits _insunits;
+
+            public ErasedCopy(CadDocument.KeptState before, DxfUnits insunits)
+            {
+                _before = before;
+                _insunits = insunits;
+            }
+
+            /// <summary>Reads the drawing as it stood before the erase and finds the objects of the handles in it, in the order of the handles.</summary>
+            /// <param name="handles">The handles the objects had.</param>
+            /// <param name="before">The drawing read, which the objects belong to and copy from.</param>
+            public List<DxfEntity> Read(IReadOnlyList<string> handles, out DxfDatabase before)
+            {
+                byte[] bytes = _before.Bytes.Unpack();
+                DxfDatabase opened = DxfDatabase.Open(bytes, bytes.Length);
+                Keep(() => opened.Insunits = _insunits, opened.Insunits != _insunits);
+                before = opened;
+                var entities = new List<DxfEntity>(handles.Count);
+
+                foreach (string handle in handles)
+                {
+                    if (opened.TryGetObject(handle, out DxfDBObject found) && found is DxfEntity entity)
+                    {
+                        entities.Add(entity);
+                    }
+                }
+
+                return entities;
+            }
+        }
+
         private static readonly ConditionalWeakTable<CadDocument, ErasedSet> LastErased =
             new ConditionalWeakTable<CadDocument, ErasedSet>();
 
@@ -77,9 +118,9 @@ namespace OpenCAD2D
             LastErased.Remove(c.Document);
             ErasedSet set = CaptureErased(c, handles);
 
-            if (set != null && set.Data != null)
+            if (set != null && set.Copy != null)
             {
-                LastErased.Add(c.Document, new ErasedSet(set.Data, set.Handles, set.OriginalHandles, set.Space));
+                LastErased.Add(c.Document, new ErasedSet(set.Copy, set.Handles, set.OriginalHandles, set.Space));
             }
         }
 
@@ -125,9 +166,9 @@ namespace OpenCAD2D
 
             try
             {
-                CadClipboardData data = CopyToClipboard(c.Document, capturedHandles, null);
+                var copy = new ErasedCopy(c.Document.KeepAsItStands(), c.Database.Insunits);
                 return new ErasedSet(
-                    data,
+                    copy,
                     capturedHandles,
                     originalHandles,
                     space,
@@ -338,14 +379,13 @@ namespace OpenCAD2D
 
             LastErased.Remove(c.Document);
 
-            if (captured.Data == null && !sameDatabase)
+            if (captured.Copy == null && !sameDatabase)
             {
                 return;
             }
 
             var gone = new List<string>();
             var goneEntities = new List<DxfEntity>();
-            var survivedIndices = new List<int>();
 
             for (int i = 0; i < captured.Handles.Count; i++)
             {
@@ -358,10 +398,6 @@ namespace OpenCAD2D
                     gone.Add(captured.Handles[i]);
                     goneEntities.Add(sameDatabase ? captured.CapturedEntities[i] : null);
                 }
-                else
-                {
-                    survivedIndices.Add(i);
-                }
             }
 
             if (gone.Count == 0)
@@ -369,45 +405,11 @@ namespace OpenCAD2D
                 return;
             }
 
-            CadClipboardData data = captured.Data;
-
-            if (survivedIndices.Count > 0 && data != null)
-            {
-                try
-                {
-                    DxfDatabase fragment = DxfDatabase.Parse(data.Drawing);
-                    List<DxfEntity> held = Held(fragment);
-
-                    if (held.Count == captured.Handles.Count)
-                    {
-                        foreach (int index in survivedIndices)
-                        {
-                            held[index].Erase();
-                        }
-
-                        data = new CadClipboardData(
-                            fragment.ToText(),
-                            data.Text,
-                            data.Source,
-                            data.SourceName,
-                            data.SpaceName,
-                            gone.Count
-                        );
-                    }
-                }
-                catch (Exception exception) when (!(exception is OutOfMemoryException))
-                {
-                    GeometryHelperLog.Warn(
-                        "CadCommands: could not trim surviving objects from the OOPS set.",
-                        exception
-                    );
-                }
-            }
-
+            // What survived the erase is left out of the set; the copy of the drawing before the erase is read for the handles that are gone alone.
             LastErased.Add(
                 c.Document,
                 new ErasedSet(
-                    data,
+                    captured.Copy,
                     gone,
                     gone,
                     captured.Space,
@@ -481,16 +483,17 @@ namespace OpenCAD2D
                 }
             }
 
-            if (set.Data == null)
+            if (set.Copy == null)
             {
                 yield break;
             }
 
-            DxfDatabase fragment;
+            DxfDatabase before;
+            List<DxfEntity> held;
 
             try
             {
-                fragment = DxfDatabase.Parse(set.Data.Drawing);
+                held = set.Copy.Read(set.Handles, out before);
             }
             catch (Exception exception) when (!(exception is OutOfMemoryException))
             {
@@ -499,11 +502,14 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            List<DxfEntity> held = Held(fragment);
+            if (held.Count == 0)
+            {
+                yield break;
+            }
 
             c.Apply(null, s =>
             {
-                foreach (DxfEntity copy in fragment.WblockCloneObjects(held, space.Block))
+                foreach (DxfEntity copy in before.WblockCloneObjects(held, space.Block))
                 {
                     if (!string.IsNullOrEmpty(copy.Handle) && !copy.IsErased)
                     {
