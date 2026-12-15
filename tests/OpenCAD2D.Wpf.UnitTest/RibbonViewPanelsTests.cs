@@ -465,6 +465,44 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void TheLayerPropertiesTileOfPalettes_OpensTheManagerWhenHiddenAndClosesItWhenShown_AndStaysLitWithIt()
+        {
+            OnTab(
+                m => m.ViewTab,
+                Wide,
+                (model, workspace, strip) =>
+                {
+                    List<FrameworkElement> controls = BodyControls(Panel(strip, "Palettes"));
+                    var tile = Assert.IsAssignableFrom<ToggleButton>(
+                        Assert.Single(controls, c => NameOf(c) == "Layer Properties")
+                    );
+
+                    Assert.False(model.IsLayerManagerShown);
+                    Assert.False(tile.IsChecked);
+
+                    Click(tile);
+                    Assert.True(model.IsLayerManagerShown);
+                    Assert.True(tile.IsChecked);
+
+                    // A second click closes it (LAYERCLOSE) and the tile goes out with it.
+                    Click(tile);
+                    Assert.False(model.IsLayerManagerShown);
+                    Assert.False(tile.IsChecked);
+
+                    // Opened by LAYER from the command line, one click closes it.
+                    model.Execute("LAYER");
+                    Pump(tile);
+                    Assert.True(model.IsLayerManagerShown);
+                    Assert.True(tile.IsChecked);
+
+                    Click(tile);
+                    Assert.False(model.IsLayerManagerShown);
+                    Assert.False(tile.IsChecked);
+                }
+            );
+        }
+
+        [Fact]
         public void TheSheetSetManagerTile_TogglesIsSheetSetShownWithNoDrawing_AndWithADrawingAndCommandRunning()
         {
             OnTab(
