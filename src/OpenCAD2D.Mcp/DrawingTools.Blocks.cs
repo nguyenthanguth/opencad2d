@@ -121,7 +121,8 @@ namespace OpenCAD2D.Mcp
             IReadOnlyDictionary<string, string> values,
             string layer = null,
             int? color = null,
-            string layout = null
+            string layout = null,
+            string linetype = null
         )
         {
             List<DxfAttributeDefinition> asked = AskedFor(drawing, block);
@@ -172,7 +173,7 @@ namespace OpenCAD2D.Mcp
                 .ToArray();
             CadMakeArgs args = new CadMakeArgs()
                 .Set("name", block)
-                .Set("at", new[] { at.X, at.Y })
+                .Set("at", new[] { at.X, at.Y, at.Z })
                 .Set("scale", scale)
                 .Set("rotation", rotation)
                 .Set("rows", rows)
@@ -186,6 +187,11 @@ namespace OpenCAD2D.Mcp
             if (color.HasValue)
             {
                 args.Set("color", (double)color.Value);
+            }
+
+            if (linetype != null)
+            {
+                args.Set("linetype", linetype);
             }
 
             string handle = Editing(drawing).Make("insert_block", args).FirstOrDefault()
@@ -217,36 +223,57 @@ namespace OpenCAD2D.Mcp
             [Description(LayerText)] string layer = null,
             [Description(ColorText)] int? color = null,
             [Description(LayoutText)] string layout = null
-        ) => _session.Run("insert_block_with_attributes", true, drawing =>
+        ) =>
+            _session.Run("insert_block_with_attributes", true, drawing =>
+                Place(drawing, name, at, values, scale, rotation, layer, color, null, layout)
+            );
+
+        /// <summary>
+        /// Checks what a tool that inserts a block was given and inserts it with the words of its attributes (the defaults
+        /// where <paramref name="values"/> is empty): the one path of <c>insert_block_with_attributes</c> and <c>add_insert</c>.
+        /// </summary>
+        private static InsertedBlockResult Place(
+            IDrawingBackend drawing,
+            string name,
+            double[] at,
+            Dictionary<string, string> values,
+            double scale,
+            double rotation,
+            string layer,
+            int? color,
+            string linetype,
+            string layout
+        )
+        {
+            GeoPoint3 p = Point("at", at);
+
+            if (!(scale > 0.0) || double.IsInfinity(scale) || double.IsNaN(rotation) || double.IsInfinity(rotation))
             {
-                GeoPoint3 p = Point("at", at);
+                throw new ArgumentException("The scale is above nought and the rotation a number.");
+            }
 
-                if (!(scale > 0.0) || double.IsInfinity(scale) || double.IsNaN(rotation) || double.IsInfinity(rotation))
-                {
-                    throw new ArgumentException("The scale is above nought and the rotation a number.");
-                }
+            string blockName = RecordName(name, "block");
+            string targetLayer = string.IsNullOrWhiteSpace(layer) ? null : RecordName(layer, "layer");
 
-                string blockName = RecordName(name, "block");
-                string targetLayer = string.IsNullOrWhiteSpace(layer) ? null : RecordName(layer, "layer");
+            if (color.HasValue)
+            {
+                ColorRow(color.Value);
+            }
 
-                if (color.HasValue)
-                {
-                    ColorRow(color.Value);
-                }
-
-                string space = Layout(drawing, layout);
-                return InsertBlock(
-                    drawing,
-                    blockName,
-                    p,
-                    scale,
-                    rotation,
-                    values ?? new Dictionary<string, string>(),
-                    targetLayer,
-                    color,
-                    space
-                );
-            });
+            string space = Layout(drawing, layout);
+            return InsertBlock(
+                drawing,
+                blockName,
+                p,
+                scale,
+                rotation,
+                values ?? new Dictionary<string, string>(),
+                targetLayer,
+                color,
+                space,
+                linetype
+            );
+        }
 
         [McpServerTool(
             Name = "set_attribute",

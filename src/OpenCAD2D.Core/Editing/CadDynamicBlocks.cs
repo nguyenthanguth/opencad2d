@@ -742,12 +742,24 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The name a block reference is shown by: its dynamic block's, as AutoCAD's palette names <c>*U3</c> of DOOR_900; else its own.</summary>
+        /// <summary>
+        /// The name a block reference is shown by, as AutoCAD's <c>EffectiveName</c>: its dynamic block's, whatever the INSERT's
+        /// scale (<c>DOOR_900</c> for the <c>*U3</c> it places, also scaled 2 by 3), else its own.
+        /// </summary>
         internal static string NameOf(DxfBlockReference insert)
         {
+            // Only the anonymous copy of a dynamic block (*U1) stands for another block; reading what it stands for takes the
+            // extended data of its record, which a drawing of 100 000 block references of plain blocks need not pay for.
+            string own = insert.Name;
+
+            if (own == null || !own.StartsWith("*U", StringComparison.OrdinalIgnoreCase))
+            {
+                return own;
+            }
+
             try
             {
-                return IsDynamic(insert) ? insert.DynamicBlockTableRecord.Name : insert.Name;
+                return insert.DynamicBlockTableRecord?.Name ?? own;
             }
             catch (Exception exception)
                 when (exception is NotSupportedException || exception is InvalidOperationException)
