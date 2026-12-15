@@ -406,12 +406,38 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        /// <summary>The threads of the pool that are busy now.</summary>
-        private static int BusyPoolThreads()
+        private const System.Reflection.BindingFlags Private =
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+        /// <summary>
+        /// What waits at a semaphore now: the threads blocked in <c>Wait</c> and the callers waiting in <c>WaitAsync</c> without a
+        /// thread. Read from the semaphore itself, so that the work of other tests on the pool, which comes and goes while this
+        /// one measures, is never counted.
+        /// </summary>
+        private static void Waiters(SemaphoreSlim gate, out int blockedThreads, out int asyncWaiters)
         {
-            ThreadPool.GetMaxThreads(out int most, out _);
-            ThreadPool.GetAvailableThreads(out int available, out _);
-            return most - available;
+            Type type = typeof(SemaphoreSlim);
+            object monitor = type.GetField("m_lockObj", Private)?.GetValue(gate);
+            System.Reflection.FieldInfo count = type.GetField("m_waitCount", Private);
+            System.Reflection.FieldInfo head = type.GetField("m_asyncHead", Private);
+            Assert.True(
+                monitor != null && count != null && head != null,
+                "SemaphoreSlim has other private fields here"
+            );
+
+            lock (monitor)
+            {
+                blockedThreads = (int)count.GetValue(gate);
+                asyncWaiters = 0;
+                System.Reflection.FieldInfo next = null;
+
+                for (object node = head.GetValue(gate); node != null; )
+                {
+                    next = next ?? node.GetType().GetField("Next", Private);
+                    node = next.GetValue(node);
+                    asyncWaiters++;
+                }
+            }
         }
 
         [Fact]
@@ -427,38 +453,47 @@ namespace OpenCAD2D.UnitTest
             ThreadPool.GetMinThreads(out int minimum, out _);
             string[] keys = Enumerable.Range(0, minimum * 2 + 8).Select(_ => NewKey()).ToArray();
 
-            // The pool may already be busy with work of other tests still settling: only the rise the metafiles bring counts.
-            int before = BusyPoolThreads();
-
             // Both places to play in are taken, so that none of them can play: twice as many as the pool starts threads, and more.
             CadImageCache.MetafileGate.Wait();
             CadImageCache.MetafileGate.Wait();
 
             try
             {
+                Waiters(CadImageCache.MetafileGate, out int blockedBefore, out int asyncBefore);
+
                 foreach (string key in keys)
                 {
                     Assert.Null(CadImageCache.Get(key, bytes, false, null, 100));
                 }
 
-                // Were each to wait for a place on a thread of the pool, they would sit on it: more than the pool starts with, and the rest
-                // queued, at least as many as the pool starts with. Waiting without a thread, the pool is no busier once they have all
-                // started than it was before (a few threads of other work may come and go).
-                int rise = int.MaxValue;
+                // Were each to wait for a place on a thread of the pool, they would sit on it: the first threads of the pool blocked in
+                // the gate, the rest queued behind them. Waiting without a thread, every one is a waiter of the gate and none a thread
+                // blocked in it. What else keeps the pool busy does not matter: only the gate is asked.
+                int blocked;
+                int waiting;
                 var settle = Stopwatch.StartNew();
 
-                while (rise > 4 && settle.Elapsed < TimeSpan.FromSeconds(5))
+                while (true)
                 {
-                    rise = BusyPoolThreads() - before;
-                    await Task.Delay(20);
+                    Waiters(CadImageCache.MetafileGate, out blocked, out waiting);
+                    blocked -= blockedBefore;
+                    waiting -= asyncBefore;
+
+                    if (blocked > 0 || waiting >= keys.Length || settle.Elapsed > TimeSpan.FromSeconds(30))
+                    {
+                        break;
+                    }
+
+                    await Task.Delay(5);
                 }
 
                 Assert.True(
-                    rise <= 4,
-                    rise
-                        + " more threads of the pool are busy while the metafiles wait to be played ("
-                        + before
-                        + " before)"
+                    blocked == 0,
+                    blocked + " threads of the pool are blocked at the gate while the metafiles wait to be played"
+                );
+                Assert.True(
+                    waiting >= keys.Length,
+                    "only " + waiting + " of " + keys.Length + " metafiles wait at the gate to be played"
                 );
             }
             finally
