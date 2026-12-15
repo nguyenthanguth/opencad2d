@@ -319,8 +319,13 @@ namespace OpenCAD2D.Wpf
         /// </summary>
         /// <param name="row">The row clicked or edited.</param>
         /// <param name="change">What changes one layer, given its name.</param>
+        /// <param name="changeAll">What changes all the layers chosen in one edit, given their names, so that the window is told once; null to change each by <paramref name="change"/>.</param>
         /// <returns>Whether every change was made.</returns>
-        internal bool Each(LayerRowViewModel row, Func<string, CadEditResult> change)
+        internal bool Each(
+            LayerRowViewModel row,
+            Func<string, CadEditResult> change,
+            Func<IReadOnlyList<string>, CadEditResult> changeAll = null
+        )
         {
             List<string> names = row.IsChosen
                 ? Rows.Where(r => r.IsChosen).Select(r => r.Name).ToList()
@@ -341,9 +346,16 @@ namespace OpenCAD2D.Wpf
 
                 try
                 {
-                    foreach (string name in names)
+                    if (changeAll != null)
                     {
-                        all &= Done(change(name));
+                        all = Done(changeAll(names));
+                    }
+                    else
+                    {
+                        foreach (string name in names)
+                        {
+                            all &= Done(change(name));
+                        }
                     }
                 }
                 finally
@@ -357,6 +369,22 @@ namespace OpenCAD2D.Wpf
             }
 
             return all;
+        }
+
+        /// <summary>
+        /// Freezes or thaws layers in one edit, the current layer left out of it and then asked alone to be frozen, so that its
+        /// refusal is said (and the whole edit is not refused) where it is among them.
+        /// </summary>
+        internal CadEditResult FreezeAll(IReadOnlyList<string> names, bool frozen)
+        {
+            List<string> current = frozen
+                ? names
+                    .Where(n => string.Equals(n, Document.Database.Clayer, StringComparison.OrdinalIgnoreCase))
+                    .ToList()
+                : new List<string>();
+            CadEditResult rest = CadLayerEditor.SetFrozen(Document, names.Except(current).ToList(), frozen);
+
+            return current.Count == 0 || !rest.Succeeded ? rest : CadLayerEditor.SetFrozen(Document, current[0], true);
         }
 
         /// <summary>
@@ -895,7 +923,11 @@ namespace OpenCAD2D.Wpf
             set =>
                 Change(
                     _owner.HasChange(this, r => value != r._layer.IsOn)
-                        && _owner.Each(this, name => CadLayerEditor.SetOn(_owner.Document, name, value)),
+                        && _owner.Each(
+                            this,
+                            name => CadLayerEditor.SetOn(_owner.Document, name, value),
+                            names => CadLayerEditor.SetOn(_owner.Document, names, value)
+                        ),
                     nameof(IsOn)
                 );
         }
@@ -907,7 +939,11 @@ namespace OpenCAD2D.Wpf
             set =>
                 Change(
                     _owner.HasChange(this, r => value != r._layer.IsFrozen)
-                        && _owner.Each(this, name => CadLayerEditor.SetFrozen(_owner.Document, name, value)),
+                        && _owner.Each(
+                            this,
+                            name => CadLayerEditor.SetFrozen(_owner.Document, name, value),
+                            names => _owner.FreezeAll(names, value)
+                        ),
                     nameof(IsFrozen)
                 );
         }
@@ -919,7 +955,11 @@ namespace OpenCAD2D.Wpf
             set =>
                 Change(
                     _owner.HasChange(this, r => value != r._layer.IsLocked)
-                        && _owner.Each(this, name => CadLayerEditor.SetLocked(_owner.Document, name, value)),
+                        && _owner.Each(
+                            this,
+                            name => CadLayerEditor.SetLocked(_owner.Document, name, value),
+                            names => CadLayerEditor.SetLocked(_owner.Document, names, value)
+                        ),
                     nameof(IsLocked)
                 );
         }

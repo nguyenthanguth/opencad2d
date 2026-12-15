@@ -157,6 +157,7 @@ namespace OpenCAD2D
         private double _revcloudMinimumArcLength;
         private double _revcloudMaximumArcLength;
         private int _arrayAssociativity = 1;
+        private int _layerIsolate = 1;
         private int _plotTransparencyOverride = 1;
         private SortedDictionary<string, string> _lispEnvironment = new SortedDictionary<string, string>(
             StringComparer.OrdinalIgnoreCase
@@ -1010,6 +1011,19 @@ namespace OpenCAD2D
         {
             get => _arrayAssociativity;
             set => _arrayAssociativity = (int)Range(value, 0, 1, nameof(ArrayAssociativity));
+        }
+
+        /// <summary>
+        /// Gets or sets what LAYISO does to the layers it does not isolate, kept between sessions as AutoCAD keeps it in the
+        /// profile (its <c>ISO_Vpfreeze</c> value): 0 turns them off, and in a paper space viewport turns them off as well; 1
+        /// turns them off, and in a viewport freezes them there (Viewports=Vpfreeze); 2 locks and fades them. 1 by default,
+        /// the setting AutoCAD 2021 shows on a profile that has never changed it. Saved in the settings file.
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown when the value is not 0, 1 or 2.</exception>
+        public int LayerIsolate
+        {
+            get => _layerIsolate;
+            set => _layerIsolate = (int)Range(value, 0, 2, nameof(LayerIsolate));
         }
 
         /// <summary>
@@ -2013,6 +2027,7 @@ namespace OpenCAD2D
             w.Value("revcloudMinArcLength", _revcloudMinimumArcLength);
             w.Value("revcloudMaxArcLength", _revcloudMaximumArcLength);
             w.Value("arrayAssociativity", _arrayAssociativity);
+            w.Value("layerIsolate", _layerIsolate);
             w.Value("plotTransparencyOverride", _plotTransparencyOverride);
             w.Open("lispEnvironment");
 
@@ -2318,6 +2333,7 @@ namespace OpenCAD2D
                 Number("support", "revcloudMinArcLength", v => _s.RevcloudMinimumArcLength = v);
                 Number("support", "revcloudMaxArcLength", v => _s.RevcloudMaximumArcLength = v);
                 Number("support", "arrayAssociativity", v => _s.ArrayAssociativity = Whole(v));
+                Number("support", "layerIsolate", v => _s.LayerIsolate = Whole(v));
                 Number("support", "plotTransparencyOverride", v => _s.PlotTransparencyOverride = Whole(v));
                 Map("support", "lispEnvironment", v => _s.SetLispEnvironment(v));
                 Map("support", "systemVariables", v => _s.SetSavedVariables(v));

@@ -2153,6 +2153,39 @@ namespace OpenCAD2D
                     }
                 }
 
+                // ON, OFF, Freeze, Thaw, LOck and Unlock change the layers in one edit, so that the window is told once and not once
+                // for each layer; the current layer asked to be frozen is left to the loop below, which says why it cannot be.
+                if (
+                    option == "ON"
+                    || option == "OFF"
+                    || option == "Freeze"
+                    || option == "Thaw"
+                    || option == "LOck"
+                    || option == "Unlock"
+                )
+                {
+                    List<string> alone =
+                        option == "Freeze"
+                            ? listed.FindAll(n =>
+                                string.Equals(n, c.Database.Clayer, StringComparison.OrdinalIgnoreCase)
+                            )
+                            : new List<string>();
+                    List<string> together = listed.FindAll(n => !alone.Contains(n));
+                    CadEditResult all =
+                        option == "ON" ? CadLayerEditor.SetOn(c.Document, together, true)
+                        : option == "OFF" ? CadLayerEditor.SetOn(c.Document, together, false)
+                        : option == "Freeze" ? CadLayerEditor.SetFrozen(c.Document, together, true)
+                        : option == "Thaw" ? CadLayerEditor.SetFrozen(c.Document, together, false)
+                        : CadLayerEditor.SetLocked(c.Document, together, option == "LOck");
+
+                    if (!all.Succeeded)
+                    {
+                        c.Write(all.Message);
+                    }
+
+                    listed = alone;
+                }
+
                 foreach (string name in listed)
                 {
                     CadEditResult result;

@@ -195,6 +195,52 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Starts a session with the LAYISO setting the settings keep (0 off, 1 off with Vpfreeze in a viewport, 2 lock and fade,
+        /// which AutoCAD 2021 keeps in the profile as ISO_Vpfreeze between sessions).
+        /// </summary>
+        private void SeedLayerIsolate(CadCommandSession session)
+        {
+            session.Remembered[CadCommands.LayerIsolateModeKey] = _settings.LayerIsolate == 2 ? 1.0 : 0.0;
+            session.Remembered[CadCommands.LayerIsolateViewportsKey] = _settings.LayerIsolate == 0 ? 1.0 : 0.0;
+        }
+
+        /// <summary>
+        /// Keeps the LAYISO setting left in a session in the settings where it differs from the one kept, and gives it to every
+        /// open drawing, as one value for all of them as AutoCAD keeps it in the profile.
+        /// </summary>
+        private void KeepLayerIsolate(CadCommandSession session)
+        {
+            if (
+                session.IsRunning
+                || !session.Remembered.TryGetValue(CadCommands.LayerIsolateModeKey, out double mode)
+                || !session.Remembered.TryGetValue(CadCommands.LayerIsolateViewportsKey, out double viewports)
+            )
+            {
+                return;
+            }
+
+            int value =
+                mode > 0.5 ? 2
+                : viewports > 0.5 ? 0
+                : 1;
+
+            if (value == _settings.LayerIsolate)
+            {
+                return;
+            }
+
+            ChangeSettings(s => s.LayerIsolate = value, "LAYISO");
+
+            foreach (KnownFile file in _files.Values)
+            {
+                if (file.Session != null)
+                {
+                    SeedLayerIsolate(file.Session);
+                }
+            }
+        }
+
+        /// <summary>
         /// Starts a session with the PLOTTRANSPARENCYOVERRIDE value the settings keep (0 never, 1 obey plot setting, 2 always,
         /// which AutoCAD 2021 keeps in the user profile registry between drawings and sessions).
         /// </summary>
@@ -617,6 +663,7 @@ namespace OpenCAD2D.Wpf
             {
                 ApplyTextDefaults(file.Session);
                 SeedArrayAssociativity(file.Session);
+                SeedLayerIsolate(file.Session);
                 SeedPlotTransparencyOverride(file.Session);
                 SeedAppVariables(file.Session);
                 file.Document.Fonts = FontsOf(file.Document);

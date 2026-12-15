@@ -375,16 +375,19 @@ namespace OpenCAD2D
         {
             var looks = new List<CadLayerLook>();
 
+            // The layers are found by one walk of the table: a name looked up in it each time walks it each time, which took
+            // 90 ms for every edit on a drawing of 355 layers.
+            Dictionary<string, DxfLayerTableRecord> byName = CadLayerEditor.LayersByName(database);
+
             foreach (CadLayerLook look in _looks)
             {
-                if (database.LayerTable.Has(look.Name))
+                if (
+                    byName.TryGetValue(look.Name, out DxfLayerTableRecord layer)
+                    && string.Equals(layer.Name, look.Name, StringComparison.Ordinal)
+                    && look.Differs(database, layer)
+                )
                 {
-                    DxfLayerTableRecord layer = database.LayerTable[look.Name];
-
-                    if (string.Equals(layer.Name, look.Name, StringComparison.Ordinal) && look.Differs(database, layer))
-                    {
-                        looks.Add(look);
-                    }
+                    looks.Add(look);
                 }
             }
 

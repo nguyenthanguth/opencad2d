@@ -773,7 +773,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>The layers of a drawing by name, letters of either case the same, the first where two share a name, as the table finds one.</summary>
-        private static Dictionary<string, DxfLayerTableRecord> LayersByName(DxfDatabase database)
+        internal static Dictionary<string, DxfLayerTableRecord> LayersByName(DxfDatabase database)
         {
             var byName = new Dictionary<string, DxfLayerTableRecord>(StringComparer.OrdinalIgnoreCase);
 

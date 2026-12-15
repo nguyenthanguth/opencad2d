@@ -134,5 +134,69 @@ namespace OpenCAD2D.Wpf.UnitTest
                 }
             }
         }
+
+        [Fact]
+        public void TheGlyphsOfAChosenRow_ReachFortyChosenLayersInOneAnnouncement_AndOneUndoStep()
+        {
+            using (var folder = new TestFolder())
+            {
+                DxfDatabase db = TestFiles.Room(out _, out _);
+
+                for (int i = 0; i < 40; i++)
+                {
+                    db.LayerTable.Add(new DxfLayerTableRecord { Name = "B" + i.ToString("D2"), ColorIndex = 7 });
+                }
+
+                var model = new MainViewModel();
+                Assert.True(model.Open(folder.Write("forty.dxf", db)));
+                int changes = 0;
+                model.Document.Changed += (sender, e) => changes++;
+
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    string[] names = Enumerable.Range(0, 40).Select(i => "B" + i.ToString("D2")).ToArray();
+                    Choose(manager, names);
+
+                    Row(manager, "B07").IsOn = false;
+                    Assert.Equal(1, changes);
+                    Assert.Equal(40, names.Count(n => Layer(model, n).IsOff));
+
+                    Row(manager, "B07").IsLocked = true;
+                    Assert.Equal(2, changes);
+                    Assert.Equal(40, names.Count(n => Layer(model, n).IsLocked));
+
+                    Row(manager, "B07").IsFrozen = true;
+                    Assert.Equal(3, changes);
+                    Assert.Equal(40, names.Count(n => Layer(model, n).IsFrozen));
+
+                    model.Undo();
+                    Assert.Equal(0, names.Count(n => Layer(model, n).IsFrozen));
+                    Assert.Equal(40, names.Count(n => Layer(model, n).IsLocked));
+                }
+            }
+        }
+
+        [Fact]
+        public void FreezingChosenLayersWithTheCurrentOneAmongThem_FreezesTheOthers_AndSaysWhyNotTheCurrent()
+        {
+            using (var folder = new TestFolder())
+            {
+                MainViewModel model = Open(folder);
+                model.Document.Database.Clayer = "A2";
+
+                using (LayerManagerViewModel manager = model.CreateLayerManager())
+                {
+                    Choose(manager, "A1", "A2", "A3");
+                    Row(manager, "A1").IsFrozen = true;
+
+                    Assert.True(Layer(model, "A1").IsFrozen);
+                    Assert.False(Layer(model, "A2").IsFrozen);
+                    Assert.True(Layer(model, "A3").IsFrozen);
+                    Assert.Contains(model.History, line =>
+                        line.Contains("Cannot freeze layer \"A2\".  It is the CURRENT layer.")
+                    );
+                }
+            }
+        }
     }
 }

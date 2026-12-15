@@ -22,6 +22,7 @@ namespace OpenCAD2D.Wpf
         private ICommand _toggleLayerFreeze;
         private ICommand _toggleLayerLock;
         private List<CadLayerStateRow> _layerStateRows;
+        private bool _layerStatesRaising;
         private LayerManagerViewModel _layerManager;
         private bool _isLayerManagerShown;
         private IReadOnlyList<string> _carriedLayerFilterPath;
@@ -402,12 +403,31 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The layers or their states changed: the Layer State box reads its list and its selection again.</summary>
+        /// <summary>
+        /// The layers or their states changed: the Layer State box reads its list and its selection again, once the commands and
+        /// the edits that follow one another have run. Reading them compares every saved layer state with the layers, which took
+        /// 180 ms on a drawing of 355 layers with a saved state, so a loop of 100 single-layer edits waited 18 s for it. What is
+        /// read in between is read from the layers as they are then.
+        /// </summary>
         private void RaiseLayerStates()
         {
             _layerStateRows = null;
-            Raise(nameof(LayerStateItems));
-            Raise(nameof(SelectedLayerState));
+
+            if (_layerStatesRaising)
+            {
+                return;
+            }
+
+            _layerStatesRaising = true;
+            (System.Windows.Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher).BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    _layerStatesRaising = false;
+                    Raise(nameof(LayerStateItems));
+                    Raise(nameof(SelectedLayerState));
+                })
+            );
         }
 
         private List<CadLayerStateRow> LayerStateRows() =>
