@@ -44,7 +44,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the text style shown by the text style boxes of Home and Annotate: with TEXT, MTEXT or ATTDEF objects
-        /// selected their shared text style (null when mixed), else the drawing's current text style (<c>$TEXTSTYLE</c>).
+        /// selected their shared text style (null when mixed or when more objects than PROPOBJLIMIT are selected), else the drawing's current text style (<c>$TEXTSTYLE</c>).
         /// Picking a style restyles the selected text objects in one undo step (leaving other selected kinds and
         /// <c>$TEXTSTYLE</c> unchanged), or sets <c>$TEXTSTYLE</c> when none are selected; picking
         /// <see cref="ManageTextStyles"/> asks for the Text Style dialog and keeps the style shown.
@@ -59,7 +59,7 @@ namespace OpenCAD2D.Wpf
                     ManageTextStyles,
                     "STYLE",
                     "Style",
-                    SelectedGeneral()?.TextStyleHandles,
+                    g => g.TextStyleHandles,
                     CadTextStyleEditor.SetCurrent
                 );
         }
@@ -133,7 +133,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the dimension style shown by the dimension style boxes of Home and Annotate: with dimensions, leaders
-        /// or tolerances selected their shared dimension style (null when mixed), else the drawing's current dimension style
+        /// or tolerances selected their shared dimension style (null when mixed or when more objects than PROPOBJLIMIT are selected), else the drawing's current dimension style
         /// (<c>$DIMSTYLE</c>). Picking a style restyles those selected objects in one undo step (leaving other selected kinds
         /// and <c>$DIMSTYLE</c> unchanged), or sets <c>$DIMSTYLE</c> directly and discards active overrides when none are
         /// selected (matching AutoCAD 2021's <c>-DIMSTYLE Restore</c>); picking <see cref="ManageDimensionStyles"/> asks for
@@ -149,7 +149,7 @@ namespace OpenCAD2D.Wpf
                     ManageDimensionStyles,
                     "DIMSTYLE",
                     "Dim style",
-                    SelectedGeneral()?.DimStyleHandles,
+                    g => g.DimStyleHandles,
                     CadDimStyleEditor.SetCurrent
                 );
         }
@@ -217,7 +217,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the table style shown by the table style boxes of Home and Annotate: with tables selected their shared
-        /// table style (null when mixed), else the drawing's current table style (CTABLESTYLE). Picking a style restyles the
+        /// table style (null when mixed or when more objects than PROPOBJLIMIT are selected), else the drawing's current table style (CTABLESTYLE). Picking a style restyles the
         /// selected tables in one undo step (leaving other selected kinds and CTABLESTYLE unchanged), or sets CTABLESTYLE when
         /// none are selected; picking <see cref="ManageTableStyles"/> asks for the Table Style dialog and keeps the style shown.
         /// </summary>
@@ -231,7 +231,7 @@ namespace OpenCAD2D.Wpf
                     ManageTableStyles,
                     "TABLESTYLE",
                     "Table style",
-                    SelectedGeneral()?.TableStyleHandles,
+                    g => g.TableStyleHandles,
                     CadTableStyleEditor.SetCurrent
                 );
         }
@@ -254,7 +254,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Gets or sets the multileader style shown by the multileader style boxes of Home and Annotate: with multileaders
-        /// selected their shared multileader style (null when mixed), else the drawing's current multileader style
+        /// selected their shared multileader style (null when mixed or when more objects than PROPOBJLIMIT are selected), else the drawing's current multileader style
         /// (CMLEADERSTYLE). Picking a style restyles the selected multileaders in one undo step (leaving other selected kinds
         /// and CMLEADERSTYLE unchanged), or sets CMLEADERSTYLE when none are selected; picking
         /// <see cref="ManageMLeaderStyles"/> asks for the Multileader Style Manager.
@@ -270,7 +270,7 @@ namespace OpenCAD2D.Wpf
                     ManageMLeaderStyles,
                     "MLEADERSTYLE",
                     "Multileader style",
-                    SelectedGeneral()?.MLeaderStyleHandles,
+                    g => g.MLeaderStyleHandles,
                     (doc, style) =>
                         MLeaderStyleNames.Contains(style)
                             ? CadMLeaderStyleEditor.SetCurrent(doc, style)
@@ -346,7 +346,24 @@ namespace OpenCAD2D.Wpf
         /// <summary>The least difference of two text sizes the box takes for a change of TEXTSIZE.</summary>
         private const double TextSizeStep = 1E-9;
 
-        /// <summary>The style a ribbon style box shows: the shared style of selected objects of that kind (null when mixed), or the drawing's current style when none are selected.</summary>
+        /// <summary>
+        /// The selected objects of one kind of style box (text, dimension, multileader or table), taken when a style is picked: those
+        /// the selection was read for, or, over PROPOBJLIMIT where the selection is not read as it changes, read now.
+        /// </summary>
+        private IReadOnlyList<string> StyleHandles(Func<CadSharedGeneral, IReadOnlyList<string>> kind)
+        {
+            CadSharedGeneral shared = SelectedGeneral();
+
+            if (ReferenceEquals(shared, OverTheObjectLimit))
+            {
+                List<string> handles = SelectedHandles();
+                shared = handles == null ? null : CadProperties.SharedGeneral(_current.Document, handles);
+            }
+
+            return shared == null ? null : kind(shared);
+        }
+
+        /// <summary>The style a ribbon style box shows: the shared style of selected objects of that kind (null when mixed, or when more objects than PROPOBJLIMIT are selected), or the drawing's current style when none are selected.</summary>
         private string StyleBoxValue(string shared, Func<DxfDatabase, string> current) =>
             _current == null ? null
             : shared != null ? Shown(shared)
@@ -363,7 +380,7 @@ namespace OpenCAD2D.Wpf
             string manageItem,
             string dialogName,
             string propertyLabel,
-            IReadOnlyList<string> handles,
+            Func<CadSharedGeneral, IReadOnlyList<string>> kind,
             Func<CadDocument, string, CadEditResult> setCurrent
         )
         {
@@ -383,7 +400,7 @@ namespace OpenCAD2D.Wpf
             {
                 RequestStyleDialog(dialogName);
             }
-            else if (handles != null && handles.Count > 0)
+            else if (StyleHandles(kind) is IReadOnlyList<string> handles && handles.Count > 0)
             {
                 SayRefused(CadPropertyEditor.Set(_current.Document, handles, propertyLabel, value));
             }

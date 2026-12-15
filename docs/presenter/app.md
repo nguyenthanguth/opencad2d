@@ -263,7 +263,7 @@ nothing draws no lasso; with 1 a box is pressed at one corner and let go at the 
 the next click ends, and a press and drag round objects draws a lasso, as the canvas did while Select by dragging was off. The lasso is
 also off with PICKAUTO's 4 off. **Object limit for Properties palette** (PROPOBJLIMIT, 0 to 32 767, 25 000 by default; 0 sets no
 limit): a selection of more objects shows its count in the selection box ("30 objects selected"), the limit in a line under it and
-no row at all, so that no row sets the defaults of new objects through the palette, and its objects are not looked over.
+no row at all, so that no row sets the defaults of new objects through the palette, and its objects are not looked over. The ribbon's Layer, Color, Linetype, Lineweight and Transparency boxes go blank for such a selection too, and so do its text, dimension, multileader and table style boxes (no style is shown, not the drawing's current one); the objects are not read to fill them, and a style picked in one of the style boxes still restyles the selected objects of its kind, which are read at the pick.
 
 **Grip Colors** is AutoCAD's dialog, four colours in its order: **Unselected grip color** (GRIPCOLOR, 150), **Hover grip color**
 (GRIPHOVER, 11), **Selected grip color** (GRIPHOT, 12) and **Grip contour color** (GRIPCONTOUR, 251), each an index colour from 1 to 255
