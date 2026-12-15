@@ -223,6 +223,49 @@ namespace OpenCAD2D.UnitTest
             DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
             Assert.True(list.BlockZCache == null || !list.BlockZCache.ContainsKey(handle));
         }
+
+        [Fact]
+        public void EditingOneReferenceOfAnAnonymousBlockDropsTheSummaryOfTheOtherReferenceToIt()
+        {
+            var db = new DxfDatabase("AC1027");
+            var anonymous = new DxfBlockTableRecord { Name = "*U" };
+            db.BlockTable.Add(anonymous);
+            anonymous.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            anonymous.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 5), new GeoPoint3(0, 10, 5)));
+            var plain = new DxfBlockTableRecord { Name = "PLAIN" };
+            db.BlockTable.Add(plain);
+            plain.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            plain.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 5), new GeoPoint3(0, 10, 5)));
+            var first = new DxfBlockReference(new GeoPoint3(0, 0, 0), anonymous);
+            var second = new DxfBlockReference(new GeoPoint3(100, 0, 0), anonymous);
+            var other = new DxfBlockReference(new GeoPoint3(200, 0, 0), plain);
+            db.ModelSpace.AppendEntity(first);
+            db.ModelSpace.AppendEntity(second);
+            db.ModelSpace.AppendEntity(other);
+            CadDocument doc = CadDocument.From(db, "pfs1-anonymous.dxf");
+            DisplayList2 list = doc.GetDisplay(doc.ModelSpace);
+
+            // The summaries of all three, as the snap makes them.
+            foreach (DxfBlockReference reference in new[] { first, second, other })
+            {
+                CadCommands.IsBlockUniformZ(list, reference);
+                Assert.NotNull(SummaryOf(doc, reference));
+            }
+
+            object keptBefore = SummaryOf(doc, other);
+
+            CadEditResult moved = doc.ApplyEdit(
+                "MOVE",
+                new[] { new CadEditRecord(CadEditRecordKind.Transformed, first.Handle) },
+                s => first.Position = new GeoPoint3(0, 50, 0)
+            );
+            Assert.True(moved.Succeeded);
+
+            // The edited reference and the one that draws the same anonymous picture are read again; the one of a named block is not.
+            Assert.Null(SummaryOf(doc, first));
+            Assert.Null(SummaryOf(doc, second));
+            Assert.Same(keptBefore, SummaryOf(doc, other));
+        }
     }
 
     /// <summary>
@@ -358,7 +401,10 @@ namespace OpenCAD2D.UnitTest
             times.RemoveAt(0);
             times.Sort();
             _output.WriteLine(
-                "apparent snap of " + count + " lines: " + string.Join(", ", times.Select(t => t.ToString("F1")))
+                "apparent snap of "
+                    + count
+                    + " lines: "
+                    + string.Join(", ", times.Select(t => t.ToString("F1", CultureInfo.InvariantCulture)))
             );
             Assert.Equal(CadSnapKind.ApparentIntersection, result.Kind);
             Assert.True(times[1] < 100.0, $"median {times[1]:F1} ms");

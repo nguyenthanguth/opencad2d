@@ -271,5 +271,36 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadSnapKind.ApparentIntersection, result.Kind);
             Assert.True(result.Point.IsEqualTo(hub, new Tolerance(1e-6, 1e-6)));
         }
+
+        [Fact]
+        public void CrossingsThatTieOnEverythingGiveTheFirstPairInTheOrderTheCurvesWereFound()
+        {
+            // The X axis at height 0, the Y axis at 5 and the diagonal at 10 all run through (0, 0): three pairs cross there at
+            // the same reach, and the two that hold the first line have the same handle too. The first pair stands: the X axis
+            // and the Y axis, so the second handle is the Y axis's and the height is the later drawn of the two, 5.
+            var db = new DxfDatabase("AC1027");
+            var xAxis = new DxfLine(new GeoPoint3(-10, 0, 0), new GeoPoint3(10, 0, 0));
+            var yAxis = new DxfLine(new GeoPoint3(0, -10, 5), new GeoPoint3(0, 10, 5));
+            var diagonal = new DxfLine(new GeoPoint3(-10, -10, 10), new GeoPoint3(10, 10, 10));
+            db.ModelSpace.AppendEntity(xAxis);
+            db.ModelSpace.AppendEntity(yAxis);
+            db.ModelSpace.AppendEntity(diagonal);
+            CadDocument doc = CadDocument.From(db, "pfs1-tie.dxf");
+            var snap = new ObjectSnap(Tol)
+            {
+                IsOn = true,
+                Modes = CadSnapModes.ApparentIntersection,
+                EntityOf = doc.FindEntity,
+                Document = doc,
+            };
+
+            CadSnapResult result = snap.Snap(doc.GetPickIndex(doc.ModelSpace), new GeoPoint2(0.4, 0.3), 3.0);
+
+            Assert.Equal(CadSnapKind.ApparentIntersection, result.Kind);
+            Assert.True(result.Point.IsEqualTo(new GeoPoint2(0, 0), Tol));
+            Assert.Equal(xAxis.Handle, result.Handle);
+            Assert.Equal(yAxis.Handle, result.SecondHandle);
+            Assert.Equal(5.0, result.ExplicitZ.Value, 6);
+        }
     }
 }

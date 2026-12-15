@@ -1149,7 +1149,7 @@ namespace OpenCAD2D
                 if (older != null)
                 {
                     list.EndPatch(older);
-                    CarryBlockZ(list, older, handles, isModel);
+                    CarryBlockZ(list, older, keys, readsKey, isModel);
                 }
 
                 // Every entity of the block was walked, in the order its records stand: the next patch can find the entity of a
@@ -1408,12 +1408,8 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Hands the summaries of block references' heights the older list holds (<see cref="DisplayList2.BlockZCache"/>, which the
-        /// Intersection snap fills, 2.7 s for a block of 22 346 entities) on to the list a patch made of it, for every reference
-        /// the edit did not name and no entity it named drew a picture of. An edit that changes a block's definition is no patch
-        /// of this kind, it draws every entity of the space anew (see <c>CadDocument.Invalidate</c>), and so does an edit of a
-        /// layout. A summary is of the block as the older list saw it and of the reference's own place, which the edit's
-        /// handles name: those it names are dropped and made again by the next snap.
+        /// Hands the summaries of block references' heights the older list holds on to the list an in-place patch made of it, as
+        /// the other overload does for the keys and the runs a patch that walked the space found.
         /// </summary>
         private static void CarryBlockZ(DisplayList2 list, DisplayList2 older, ISet<string> handles, bool isModel)
         {
@@ -1423,7 +1419,29 @@ namespace OpenCAD2D
             }
 
             HashSet<string> keys = KeysOf(older, handles);
-            bool[] reading = RunsReading(older, keys);
+            CarryBlockZ(list, older, keys, RunsReading(older, keys), isModel);
+        }
+
+        /// <summary>
+        /// Hands the summaries of block references' heights the older list holds (<see cref="DisplayList2.BlockZCache"/>, which the
+        /// Intersection snap fills, 2.7 s for a block of 22 346 entities) on to the list a patch made of it, for every reference
+        /// the edit did not name and no entity it named drew a picture of. An edit that changes a block's definition is no patch
+        /// of this kind, it draws every entity of the space anew (see <c>CadDocument.Invalidate</c>), and so does an edit of a
+        /// layout. A summary is of the block as the older list saw it and of the reference's own place, which the edit's
+        /// handles name: those it names are dropped and made again by the next snap.
+        /// </summary>
+        private static void CarryBlockZ(
+            DisplayList2 list,
+            DisplayList2 older,
+            HashSet<string> keys,
+            bool[] reading,
+            bool isModel
+        )
+        {
+            if (!isModel || older.BlockZCache == null || older.BlockZCache.Count == 0)
+            {
+                return;
+            }
             var kept = new Dictionary<string, object>(StringComparer.Ordinal);
 
             foreach (KeyValuePair<string, object> summary in older.BlockZCache)
