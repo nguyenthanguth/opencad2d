@@ -23,7 +23,8 @@ namespace OpenCAD2D
         // The insertion points by handle, for the snap Insertion: looked up only, never enumerated.
         private Dictionary<string, Insertions> _insertions;
 
-        // Lazy per-INSERT block Z summary cache used by 3D object snaps (invalidated automatically when DisplayList2 rebuilds).
+        // Lazy per-INSERT block Z summary cache used by 3D object snaps. A list made whole starts with none; a patch of model
+        // space takes on the summaries of the references the edit did not name (see DisplayBuilder.CarryBlockZ).
         internal Dictionary<string, object> BlockZCache;
 
         // Whether the table above is the older list's, which a patch leaves as it is until it has to change it.
