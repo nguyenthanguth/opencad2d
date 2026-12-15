@@ -1036,11 +1036,7 @@ namespace OpenCAD2D
 
                 factor = over / under;
             }
-            else if (
-                !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out factor)
-                || double.IsNaN(factor)
-                || double.IsInfinity(factor)
-            )
+            else if (!CadUnits.TryReal(text, out factor))
             {
                 return false;
             }

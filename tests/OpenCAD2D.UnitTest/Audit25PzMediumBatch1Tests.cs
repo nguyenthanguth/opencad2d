@@ -88,13 +88,13 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             double originalHeight = vp.ViewHeight;
 
-            Run(session, "ZOOM", "1e-308X");
+            Run(session, "ZOOM", "0." + new string('0', 307) + "1X");
             Assert.False(session.IsRunning);
             double h1 = ((DxfViewport)document.FindEntity(vp.Handle)).ViewHeight;
             Assert.True(h1 > 0.0 && !double.IsInfinity(h1) && !double.IsNaN(h1));
             Assert.Equal(originalHeight, h1, 6);
 
-            Run(session, "ZOOM", "1e308X");
+            Run(session, "ZOOM", "1" + new string('0', 308) + "X");
             Assert.False(session.IsRunning);
             double h2 = ((DxfViewport)document.FindEntity(vp.Handle)).ViewHeight;
             Assert.True(h2 > 0.0 && !double.IsInfinity(h2) && !double.IsNaN(h2));

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using GeometryHelper;
 using OpenCAD2D.Lisp;
 
 namespace OpenCAD2D
@@ -540,7 +541,7 @@ namespace OpenCAD2D
                     return null;
                 }
 
-                parts.Add(LispNumber(item.Car));
+                parts.Add(LispCoordinate(item.Car));
                 cell = item.Cdr;
             }
 
@@ -551,6 +552,15 @@ namespace OpenCAD2D
             number is int whole
                 ? whole.ToString(CultureInfo.InvariantCulture)
                 : ((double)number).ToString("R", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// A coordinate of a point a routine gave, in digits where its exponent is past 99: a point is not typed text in AutoCAD, so
+        /// <c>(command "_.LINE" '(0 0) '(1e100 0))</c> draws, where the text 1E+100 is refused as typed text is.
+        /// </summary>
+        private static string LispCoordinate(object number) =>
+            number is double real && Guard.IsFinite(real) && !CadUnits.TryReal(LispNumber(real), out _)
+                ? CadSystemVariable.RoundTripPlain(real)
+                : LispNumber(number);
 
         /// <summary>Enter with a line of AutoLISP waiting: the new line is part of its text, which a string keeps; the prompt is written again.</summary>
         private void EnterLisp()

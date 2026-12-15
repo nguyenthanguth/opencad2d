@@ -95,11 +95,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfPolyline>(doc.ModelSpace));
 
             // Angle -> Radius with huge radius must not throw ArgumentException from Infinity point.
-            Run(session, "PLINE", "0,0", "A", "A", "90", "R", "1e308", "0", Enter);
+            Run(session, "PLINE", "0,0", "A", "A", "90", "R", "1" + new string('0', 308), "0", Enter);
             Assert.Empty(All<DxfPolyline>(doc.ModelSpace));
 
             // Halfwidth overflow must not store +Infinity into $PLINEWID.
-            Run(session, "PLINE", "0,0", "H", "1e308", Enter, Enter);
+            Run(session, "PLINE", "0,0", "H", "1" + new string('0', 308), Enter, Enter);
             Assert.False(double.IsInfinity(doc.Database.Plinewid));
             Assert.Equal(0.0, doc.Database.Plinewid, 6);
         }
@@ -111,7 +111,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Start(doc);
 
             // CIRCLE 2P overflow must not throw or poison remembered radius with Infinity.
-            Run(session, "CIRCLE", "2P", "-1.7e308,0", "1.7e308,0");
+            Run(session, "CIRCLE", "2P", "-17" + new string('0', 307) + ",0", "17" + new string('0', 307) + ",0");
             Assert.Empty(All<DxfCircle>(doc.ModelSpace));
             Run(session, "CIRCLE", "0,0");
             Assert.DoesNotContain("Infinity", session.Prompt.Default ?? string.Empty);
@@ -122,7 +122,7 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(All<DxfCircle>(doc.ModelSpace));
 
             // ELLIPSE with huge axis and tiny minor axis (ratio underflow to 0) must not throw.
-            Run(session, "ELLIPSE", "-1.7e308,0", "1.7e308,0", "10");
+            Run(session, "ELLIPSE", "-17" + new string('0', 307) + ",0", "17" + new string('0', 307) + ",0", "10");
             Assert.Empty(All<DxfEllipse>(doc.ModelSpace));
         }
 
@@ -220,11 +220,11 @@ namespace OpenCAD2D.UnitTest
             Assert.Single(All<DxfPolyline>(doc.ModelSpace));
 
             // Circumscribed huge radius overflow must not throw ArgumentException.
-            Run(session, "POLYGON", "3", "0,0", "C", "1e308");
+            Run(session, "POLYGON", "3", "0,0", "C", "1" + new string('0', 308));
             Assert.Single(All<DxfPolyline>(doc.ModelSpace));
 
             // DONUT with 1e308 inside & outside must not overflow radius to Infinity.
-            Run(session, "DONUT", "1e308", "1e308", "0,0", Enter);
+            Run(session, "DONUT", "1" + new string('0', 308), "1" + new string('0', 308), "0,0", Enter);
             DxfPolyline donut = All<DxfPolyline>(doc.ModelSpace).Last();
             Assert.False(double.IsInfinity(donut.GetPoint2dAt(0).X));
             Assert.False(double.IsInfinity(donut.GetPoint2dAt(1).X));

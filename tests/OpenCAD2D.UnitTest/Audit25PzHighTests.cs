@@ -18,7 +18,17 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            Run(session, "RECTANG", "F", "1", P(0, 0), "A", "1e-100", "L", "1e100");
+            Run(
+                session,
+                "RECTANG",
+                "F",
+                "1",
+                P(0, 0),
+                "A",
+                "0." + new string('0', 99) + "1",
+                "L",
+                "1" + new string('0', 100)
+            );
 
             Assert.False(session.IsRunning);
             Assert.Equal(CadCommandOutcome.Completed, session.LastOutcome);
@@ -32,7 +42,7 @@ namespace OpenCAD2D.UnitTest
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
 
-            Run(session, "RECTANG", P(1e308, 0), "A", "1e308", "W", "1");
+            Run(session, "RECTANG", P(1e308, 0), "A", "1" + new string('0', 308), "W", "1");
 
             Assert.False(session.IsRunning);
             Assert.Equal(CadCommandOutcome.Completed, session.LastOutcome);

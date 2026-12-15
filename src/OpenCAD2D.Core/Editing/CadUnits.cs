@@ -14,6 +14,14 @@ namespace OpenCAD2D
     /// </summary>
     public static class CadUnits
     {
+        /// <summary>The exponent of a number typed in scientific notation that AutoCAD 2021 reads, from minus this to this.</summary>
+        private const int MaxExponent = 99;
+
+        /// <summary>The largest angle AutoCAD 2021 reads, in radians, either way round (5729577951 degrees).</summary>
+        private const double MaxAngleRadians = 1e8;
+
+        private static readonly char[] ExponentMarks = { 'e', 'E' };
+
         /// <summary>Writes a length in a drawing's units, as AutoCAD's RTOS.</summary>
         /// <param name="value">The length, in drawing units (inches where the units are of feet and inches).</param>
         /// <param name="lunits">LUNITS, 1 to 5; any other as decimal.</param>
@@ -94,7 +102,9 @@ namespace OpenCAD2D
         /// Reads a length typed in a drawing's units, as AutoCAD's DISTOF and command line read one: an optional single
         /// leading <c>+</c>/<c>-</c>, a decimal or scientific number, feet and inches in engineering and architectural
         /// units (<c>1'3"</c>, <c>1'-3-1/2"</c>, <c>+1'2"</c>, <c>3-1/2"</c>), or an integer/mixed fraction in every
-        /// LUNITS (<c>1/2</c>, <c>15-1/2</c>, <c>15 1/2</c>).
+        /// LUNITS (<c>1/2</c>, <c>15-1/2</c>, <c>15 1/2</c>). A number in scientific notation is read only with an exponent
+        /// from -99 to 99, whatever its value: <c>9E99</c> and <c>10E99</c> are read, <c>1E100</c>, <c>1E-100</c> and
+        /// <c>0E100</c> are not; a number written in digits has no such limit (a one and a hundred noughts is read).
         /// </summary>
         /// <param name="text">The text typed.</param>
         /// <param name="lunits">LUNITS.</param>
@@ -110,11 +120,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (
-                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain)
-                && !double.IsNaN(plain)
-                && !double.IsInfinity(plain)
-            )
+            if (TryReal(typed, out double plain))
             {
                 value = plain;
                 return true;
@@ -213,7 +219,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Reads an angle typed in a drawing's units, as AutoCAD reads one: a number in the units of AUNITS (degrees, grads or
-        /// radians), or with its own mark, 45d30'15", 50g, 0.7854r, or a bearing, N 45d E.
+        /// radians), or with its own mark, 45d30'15", 50g, 0.7854r, or a bearing, N 45d E. As AutoCAD reads one, a number in
+        /// scientific notation is read only with an exponent from -99 to 99 (<c>1E99</c> is read, <c>1E100</c> and <c>1E-100</c>
+        /// are not) and an angle only up to 1E8 radians, 5729577951 degrees (<c>1E9</c> is read, <c>1E10</c> is not).
         /// </summary>
         /// <param name="text">The text typed.</param>
         /// <param name="aunits">AUNITS.</param>
@@ -221,14 +229,21 @@ namespace OpenCAD2D
         /// <returns>Whether it read.</returns>
         public static bool TryAngle(string text, int aunits, out double radians)
         {
+            if (ReadAngle(text, aunits, out radians) && Math.Abs(radians) <= MaxAngleRadians)
+            {
+                return true;
+            }
+
+            radians = 0.0;
+            return false;
+        }
+
+        private static bool ReadAngle(string text, int aunits, out double radians)
+        {
             string typed = (text ?? string.Empty).Trim();
             radians = 0.0;
 
-            if (
-                double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out double number)
-                && !double.IsNaN(number)
-                && !double.IsInfinity(number)
-            )
+            if (TryReal(typed, out double number))
             {
                 radians =
                     aunits == 2 ? number * Math.PI / 200.0
@@ -250,14 +265,7 @@ namespace OpenCAD2D
                     typed.EndsWith("g", StringComparison.OrdinalIgnoreCase)
                     || typed.EndsWith("r", StringComparison.OrdinalIgnoreCase)
                 )
-                && double.TryParse(
-                    typed.Substring(0, typed.Length - 1),
-                    NumberStyles.Float,
-                    CultureInfo.InvariantCulture,
-                    out number
-                )
-                && !double.IsNaN(number)
-                && !double.IsInfinity(number)
+                && TryReal(typed.Substring(0, typed.Length - 1), out number)
             )
             {
                 radians = char.ToLowerInvariant(typed[typed.Length - 1]) == 'g' ? number * Math.PI / 200.0 : number;
@@ -405,11 +413,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            if (
-                double.TryParse(inner, NumberStyles.Float, CultureInfo.InvariantCulture, out double plain)
-                && !double.IsNaN(plain)
-                && !double.IsInfinity(plain)
-            )
+            if (TryReal(inner, out double plain))
             {
                 offRadians =
                     aunits == 2 ? plain * (Math.PI / 200.0)
@@ -464,6 +468,45 @@ namespace OpenCAD2D
             if (double.IsInfinity(degrees))
             {
                 degrees = 0.0;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// A decimal or scientific number as AutoCAD reads typed text: finite, and where it is written with an exponent, one from
+        /// -99 to 99 (the value does not matter: 0E100 is refused, 10E99 is read).
+        /// </summary>
+        internal static bool TryReal(string text, out double value)
+        {
+            if (
+                !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+                || double.IsNaN(value)
+                || double.IsInfinity(value)
+            )
+            {
+                value = 0.0;
+                return false;
+            }
+
+            int mark = text.IndexOfAny(ExponentMarks);
+
+            if (
+                mark >= 0
+                && (
+                    !int.TryParse(
+                        text.Substring(mark + 1),
+                        NumberStyles.AllowLeadingSign,
+                        CultureInfo.InvariantCulture,
+                        out int exponent
+                    )
+                    || exponent < -MaxExponent
+                    || exponent > MaxExponent
+                )
+            )
+            {
+                value = 0.0;
                 return false;
             }
 
