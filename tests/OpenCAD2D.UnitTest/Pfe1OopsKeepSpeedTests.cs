@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -76,6 +77,39 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(1, clones);
             Assert.True(document.Database.BlockTable.Has("PFE_MADE"));
+        }
+
+        [Fact]
+        public void Wblock_OfObjectsDeletedFromTheDrawing_ClonesThemOnceForTheFile_NotAgainForOops()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "gh-pfe1-wblock-" + Guid.NewGuid().ToString("N"));
+
+            try
+            {
+                CadDocument document = Pfe1OopsKeepTests.Parts(
+                    out string assembly,
+                    out string nut,
+                    out string dimension,
+                    out string line
+                );
+                CadCommandSession session = Session(document);
+
+                int clones = Clones(() =>
+                    Run(session, "-W", Path.Combine(folder, "out"), Enter, P(0, 0), new[] { assembly, nut }, Enter)
+                );
+
+                Assert.Equal(1, clones);
+                Assert.Empty(All<DxfBlockReference>(document.ModelSpace));
+                Run(session, "OOPS");
+                Assert.Equal(2, All<DxfBlockReference>(document.ModelSpace).Count);
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
         }
     }
 }
