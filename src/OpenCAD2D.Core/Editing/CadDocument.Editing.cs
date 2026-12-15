@@ -3797,10 +3797,27 @@ namespace OpenCAD2D
         internal DxfEntity AddedEntityOf(CadEditRecord record) =>
             _added.TryGetValue(record, out DxfEntity entity) ? entity : null;
 
-        /// <summary>Records a change the planned records did not name, found while writing.</summary>
+        /// <summary>
+        /// Records a change the planned records did not name, found while writing. A record of an entity that names no space takes
+        /// the space the entity is in (<see cref="CadEditRecord.Space"/>), as a planned record does, so that the next drawing of
+        /// that space draws the entity again and no other; an entity erased since is in none, so a record of an erase is made
+        /// before the erase.
+        /// </summary>
         /// <param name="record">The record.</param>
         /// <exception cref="ArgumentNullException">Thrown when the record is null.</exception>
-        public void Record(CadEditRecord record) =>
-            _records.Add(record ?? throw new ArgumentNullException(nameof(record)));
+        public void Record(CadEditRecord record)
+        {
+            if (record == null)
+            {
+                throw new ArgumentNullException(nameof(record));
+            }
+
+            if (record.Space == null && record.Handle != null)
+            {
+                record.Space = Document.FindSpace(record.Handle)?.Name;
+            }
+
+            _records.Add(record);
+        }
     }
 }
