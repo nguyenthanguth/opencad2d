@@ -208,6 +208,114 @@ namespace OpenCAD2D.UnitTest
     [Collection(ViewerSpeedCollection.Name)]
     public class WildcardSpeedTests
     {
+        /// <summary>Twelve stars between a's against 70 a's with no b at the end: more paths than a machine walks in a lifetime.</summary>
+        private static readonly string Endless = string.Concat(Enumerable.Repeat("*a", 12)) + "*b";
+
+        /// <summary>Runs a call on its own thread and fails where it throws or has not ended in 20 seconds.</summary>
+        private static void Ends(Action call)
+        {
+            Exception thrown = null;
+            var worker = new Thread(() =>
+            {
+                try
+                {
+                    call();
+                }
+                catch (Exception e)
+                {
+                    thrown = e;
+                }
+            })
+            {
+                IsBackground = true,
+            };
+            worker.Start();
+
+            Assert.True(worker.Join(TimeSpan.FromSeconds(20)), "the call did not end");
+            Assert.Null(thrown);
+        }
+
+        [Fact]
+        public void QuickSelectWithAWildcardThatBacktracksWithoutEnd_SelectsNothing_AndThrowsNothing()
+        {
+            var database = new DxfDatabase("AC1027");
+            database.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)) { Layer = new string('a', 70) }
+            );
+            CadDocument document = CadDocument.From(database, "qs.dxf");
+            IReadOnlyList<string> found = null;
+
+            Ends(() =>
+                found = new CadQuickSelect(document).Match(
+                    "Line",
+                    "Layer",
+                    CadQuickSelectOperator.Wildcard,
+                    Endless,
+                    true,
+                    Tolerance.Default
+                )
+            );
+
+            Assert.Empty(found);
+        }
+
+        [Fact]
+        public void MTextFindWithAWildcardThatBacktracksWithoutEnd_FindsNothing_AndThrowsNothing()
+        {
+            var editor = new CadMTextEditor(new string('a', 70), 2.5, "Arial");
+            var options = new CadMTextFindOptions { UseWildcards = true };
+            bool found = true;
+            bool replaced = true;
+            int count = -1;
+
+            Ends(() =>
+            {
+                found = editor.FindNext(Endless, options);
+                editor.SelectAll();
+                replaced = editor.Replace(Endless, "x", options);
+                count = editor.ReplaceAll(Endless, "x", options);
+            });
+
+            Assert.False(found);
+            Assert.False(replaced);
+            Assert.Equal(0, count);
+            Assert.Equal(new string('a', 70), editor.Contents);
+        }
+
+        [Fact]
+        public void FindReplaceWithAWildcardThatBacktracksWithoutEnd_ChangesNothing_AndThrowsNothing()
+        {
+            var database = new DxfDatabase("AC1027");
+            var text = new DxfDBText
+            {
+                TextString = new string('a', 70),
+                Height = 2.5,
+                Position = new GeoPoint3(0, 0, 0),
+            };
+            database.ModelSpace.AppendEntity(text);
+            CadDocument document = CadDocument.From(database, "replace.dxf");
+            IReadOnlyList<CadFindResult> found = CadFind.Find(
+                document,
+                "aaa",
+                new CadFindOptions(),
+                CadFindScope.EntireDrawing
+            );
+            Assert.Single(found);
+            var options = new CadFindOptions { UseWildcards = true };
+            CadEditResult one = null;
+            CadEditResult all = null;
+
+            Ends(() =>
+            {
+                one = CadFind.Replace(document, found[0], Endless, "x", options, 0, out _);
+                all = CadFind.ReplaceAll(document, found, Endless, "x", options);
+            });
+
+            Assert.True(one.Succeeded);
+            Assert.True(all.Succeeded);
+            Assert.Equal(new string('a', 70), text.TextString);
+        }
+
         [Fact]
         public void FindWithAWildcardThatBacktracksWithoutEnd_EndsWithTheTextsFoundBefore_NotAHang()
         {

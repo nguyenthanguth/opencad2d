@@ -272,7 +272,7 @@ namespace OpenCAD2D
             {
                 _subjects[LayerName].Add(handle);
 
-                if (!_standard.Allowed.Any(e => e.Match.IsMatch(layer)))
+                if (!_standard.Allowed.Any(e => CadWildcard.IsMatch(e.Match, layer)))
                 {
                     Add(
                         LayerName,
@@ -362,7 +362,7 @@ namespace OpenCAD2D
                 style = string.IsNullOrEmpty(style) ? "Standard" : style;
                 _subjects[TextStyle].Add(handle);
 
-                if (!_standard.TextStyles.Any(e => e.Match.IsMatch(style)))
+                if (!_standard.TextStyles.Any(e => CadWildcard.IsMatch(e.Match, style)))
                 {
                     Add(
                         TextStyle,
@@ -386,7 +386,7 @@ namespace OpenCAD2D
                     : dimension.DimensionStyleName;
                 _subjects[DimStyle].Add(handle);
 
-                if (!_standard.DimStyles.Any(e => e.Match.IsMatch(name)))
+                if (!_standard.DimStyles.Any(e => CadWildcard.IsMatch(e.Match, name)))
                 {
                     Add(
                         DimStyle,
@@ -498,12 +498,14 @@ namespace OpenCAD2D
             out CadStandard.StyleEntry entry
         )
         {
-            entry = entries.FirstOrDefault(e => e.Match.IsMatch(name));
+            entry = entries.FirstOrDefault(e => CadWildcard.IsMatch(e.Match, name));
         }
 
         private void LayerRecord(DxfLayerTableRecord record)
         {
-            CadStandard.LayerEntry entry = _standard.Allowed.FirstOrDefault(e => e.Match.IsMatch(record.Name));
+            CadStandard.LayerEntry entry = _standard.Allowed.FirstOrDefault(e =>
+                CadWildcard.IsMatch(e.Match, record.Name)
+            );
 
             if (entry == null || (entry.Color == null && entry.Linetype == null && entry.Lineweight == null))
             {

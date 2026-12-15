@@ -272,6 +272,7 @@ namespace OpenCAD2D
 
             UpdateAnonymousBlocks(editor);
             var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, editor.Name);
+            RestoreSessionStart(editor);
             Merge(editor.Start, "BEDIT", redrawn);
             editor.Saved();
             Announce(CadChangeKind.Edit, "BSAVE", new[] { redrawn });
@@ -393,6 +394,7 @@ namespace OpenCAD2D
             List<int> savedMarks = target < _position ? new List<int>(_undoMarks) : null;
 
             RestoreDiscardState(editor);
+            RestoreSessionStart(editor);
             Discard(target);
             editor.Space.IsBlockEditor = false;
             CadEditResult result = ApplyEdit(
@@ -507,6 +509,7 @@ namespace OpenCAD2D
             var space = new CadSpace(this, CadBlockEditor.SpacePrefix + name, true, Database.BlockTable[name], null);
             var saved = new CadBlockEditor(this, name, space, false, editor.Start, _position, editor.Previous);
             var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New block", null, name);
+            RestoreSessionStart(editor);
             Merge(editor.Start, "BEDIT", redrawn);
             saved.Saved();
             Show(saved);
@@ -541,6 +544,7 @@ namespace OpenCAD2D
             else
             {
                 RestoreDiscardState(editor);
+                RestoreSessionStart(editor);
                 Discard(editor.DiscardTarget);
             }
 
@@ -763,6 +767,22 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Puts back, where the undo budget let go of it, the drawing before BEDIT (<see cref="CadBlockEditor.KeepForStart"/> held
+        /// it), and the undo limit with it, before the session's steps are merged into one or read back: the merged step is undone to
+        /// that drawing, so the limit stays where the editor began and the whole session can be undone, as it can without a budget.
+        /// </summary>
+        private void RestoreSessionStart(CadBlockEditor editor)
+        {
+            int start = editor.Start;
+
+            if (start < _states.Count && _states[start] == null && editor.StartState != null)
+            {
+                _states[start] = editor.StartState;
+                _undoLimit = Math.Min(_undoLimit, start);
+            }
+        }
+
+        /// <summary>
         /// Keeps the undo limit within the list after steps were merged or discarded: no further than the last step, and after a merge
         /// under UNDO Control One one step short of it, so that the merged session is the one U takes back, as AutoCAD 2021 does. A
         /// discard leaves no step of its own, so under One the limit stays where the editor found it: the drawing before it may have
@@ -889,6 +909,21 @@ namespace OpenCAD2D
 
         /// <summary>The drawing held for a place of the undo list; null where none is held for it.</summary>
         internal CadDocument.KeptState DiscardState(int position) => position == _discardAt ? _discardState : null;
+
+        // The drawing before BEDIT, held here for the same reason: the session's steps are merged into one at a save, which undoes to it.
+        private CadDocument.KeptState _startState;
+
+        /// <summary>Holds the drawing kept before BEDIT, where the budget is about to let go of the list below some step; null leaves what is held.</summary>
+        internal void KeepForStart(CadDocument.KeptState state)
+        {
+            if (state != null)
+            {
+                _startState = state;
+            }
+        }
+
+        /// <summary>The drawing held for the place before BEDIT; null where none is.</summary>
+        internal CadDocument.KeptState StartState => _startState;
 
         internal CadBlockEditor(
             CadDocument document,

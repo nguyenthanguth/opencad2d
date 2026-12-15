@@ -134,6 +134,95 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void UndoAfterBCloseSave_BringsBackTheBlockAsItWasBeforeBEdit_WhereTheBudgetTrimmedTheSession()
+        {
+            CadDocument document = Doors();
+            document.UndoBudget = 1;
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+
+            DrawLines(session, 12);
+            Run(session, "BCLOSE", "S");
+            Assert.Equal(13, Lines(document, "DOOR"));
+
+            Assert.True(document.CanUndo);
+            Run(session, "U");
+            Assert.Equal(1, Lines(document, "DOOR"));
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void UndoAfterBCloseSave_OfTwoLines_BringsBackTheBlock()
+        {
+            CadDocument document = Doors();
+            document.UndoBudget = 1;
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+
+            DrawLines(session, 2);
+            Run(session, "BCLOSE", "S");
+
+            Assert.True(document.CanUndo);
+            Run(session, "U");
+            Assert.Equal(1, Lines(document, "DOOR"));
+        }
+
+        [Fact]
+        public void UndoAfterBSaveThenBCloseDiscard_BringsBackTheBlockAsItWasBeforeBEdit()
+        {
+            CadDocument document = Doors();
+            document.UndoBudget = 1;
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+
+            DrawLines(session, 3);
+            Run(session, "BSAVE");
+            DrawLines(session, 9);
+            Run(session, "BCLOSE", "D");
+            Assert.Equal(4, Lines(document, "DOOR"));
+
+            Assert.True(document.CanUndo);
+            Run(session, "U");
+            Assert.Equal(1, Lines(document, "DOOR"));
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void UndoAfterBSaveThenBCloseSave_BringsBackTheBlockAsItWasBeforeBEdit()
+        {
+            CadDocument document = Doors();
+            document.UndoBudget = 1;
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+
+            DrawLines(session, 3);
+            Run(session, "BSAVE");
+            DrawLines(session, 9);
+            Run(session, "BCLOSE", "S");
+            Assert.Equal(13, Lines(document, "DOOR"));
+
+            Run(session, "U");
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
+        public void UndoAfterBSaveAsThenBClose_BringsBackTheDrawingAsItWasBeforeBEdit()
+        {
+            CadDocument document = Doors();
+            document.UndoBudget = 1;
+            string start = document.Database.ToText();
+            CadCommandSession session = Start(document, "-BEDIT", "DOOR");
+
+            DrawLines(session, 12);
+            Run(session, "BSAVEAS", "DOOR_OPEN");
+            Run(session, "BCLOSE");
+            Assert.Equal(13, Lines(document, "DOOR_OPEN"));
+
+            Assert.True(document.CanUndo);
+            Run(session, "U");
+            Assert.Equal(start, document.Database.ToText());
+        }
+
+        [Fact]
         public void ARefEditUnderABudgetOfOne_IsDiscardedAndUndoneAsBefore()
         {
             CadDocument document = Blank();

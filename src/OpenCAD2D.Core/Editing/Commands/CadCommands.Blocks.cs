@@ -4779,7 +4779,9 @@ namespace OpenCAD2D
 
                         string typed = c.Input.Text.Trim();
                         Regex pattern = Wildcard(typed);
-                        List<string> matched = AttributedBlocks(c.Database).Where(n => pattern.IsMatch(n)).ToList();
+                        List<string> matched = AttributedBlocks(c.Database)
+                            .Where(n => CadWildcard.IsMatch(pattern, n))
+                            .ToList();
 
                         if (matched.Count == 0)
                         {

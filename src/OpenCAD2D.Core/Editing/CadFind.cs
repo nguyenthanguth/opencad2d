@@ -385,7 +385,7 @@ namespace OpenCAD2D
                         targetEntity is DxfDimension dim
                         && (
                             string.IsNullOrEmpty(dim.DimensionText)
-                            || !pattern.IsMatch(Plain(dim.DimensionText, out _, out _))
+                            || !CadWildcard.IsMatch(pattern, Plain(dim.DimensionText, out _, out _))
                         )
                     )
                     {
@@ -720,6 +720,20 @@ namespace OpenCAD2D
         {
             text = text ?? string.Empty;
 
+            try
+            {
+                return ReplacePlainIn(text, pattern, with, spot, out count);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on a text matches nothing in it: the text is left as it is.
+                count = 0;
+                return text;
+            }
+        }
+
+        private static string ReplacePlainIn(string text, Regex pattern, string with, ReplaceSpot spot, out int count)
+        {
             if (spot == null)
             {
                 int replaced = 0;
@@ -767,7 +781,16 @@ namespace OpenCAD2D
         )
         {
             string plain = Plain(contents ?? string.Empty, out List<int> starts, out List<int> ends);
-            var matches = new List<Match>(pattern.Matches(plain).Cast<Match>().Where(m => m.Length > 0));
+            var matches = new List<Match>();
+
+            try
+            {
+                matches.AddRange(pattern.Matches(plain).Cast<Match>().Where(m => m.Length > 0));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on the words matches nothing in them.
+            }
 
             if (spot != null)
             {

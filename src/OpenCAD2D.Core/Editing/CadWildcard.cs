@@ -28,7 +28,23 @@ namespace OpenCAD2D
         {
             try
             {
-                return ToRegex(pattern, ignoreCase, true).IsMatch(text ?? string.Empty);
+                return IsMatch(ToRegex(pattern, ignoreCase, true), text);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Gets whether a regular expression made by <see cref="ToRegex"/> matches a text; a text it cannot be told to match or not
+        /// within a second does not match, as for <see cref="IsMatch(string, string, bool)"/>.
+        /// </summary>
+        internal static bool IsMatch(Regex regex, string text)
+        {
+            try
+            {
+                return regex.IsMatch(text ?? string.Empty);
             }
             catch (RegexMatchTimeoutException)
             {

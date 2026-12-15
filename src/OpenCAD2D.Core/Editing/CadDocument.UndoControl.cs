@@ -276,7 +276,8 @@ namespace OpenCAD2D
         /// and End, or steps that join) is let go of whole or not at all, and the steps undone and put again are never touched.
         /// The steps let go of are as those UNDO Control One drops (<see cref="UndoLimit"/> is raised past them), so that U says
         /// "Everything has been undone" where the list now begins and "Nothing to undo" after. The Block Editor, whose close without
-        /// saving reads back the drawing it opened at or last saved at, holds that one itself (<see cref="CadBlockEditor.KeepForDiscard"/>),
+        /// saving reads back the drawing it opened at or last saved at, and whose save undoes to the one before BEDIT, holds those two itself
+        /// (<see cref="CadBlockEditor.KeepForDiscard"/>, <see cref="CadBlockEditor.KeepForStart"/>),
         /// so its steps are let go of as any; a reference edit lets go of nothing from the step before it began, whose drawing its close
         /// leaves to undo, and of the steps before it as any.
         /// </summary>
@@ -287,12 +288,13 @@ namespace OpenCAD2D
                 return;
             }
 
-            // BCLOSE Discard reads back the drawing the editor opened at or last saved at: it is held by the editor, whatever the cut.
+            // BCLOSE Discard reads back the drawing the editor opened at or last saved at, and a save undoes to the drawing before BEDIT: the editor holds both, whatever the cut.
             CadBlockEditor editor = _blockEditor;
 
             if (editor != null && editor.DiscardTarget < _states.Count)
             {
                 editor.KeepForDiscard(editor.DiscardTarget, _states[editor.DiscardTarget]);
+                editor.KeepForStart(_states[editor.Start]);
             }
 
             // A reference edit's steps become one at REFCLOSE, whose undo reads the drawing before the first: nothing from where it
