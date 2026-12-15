@@ -1,5 +1,3 @@
-
- A coordinate or a distance of 1E100 or more, typed or picked, is refused as AutoCAD 2021 refuses it (measured in accoreconsole: 9E99 is taken): a point prompt says `Invalid point.` (`Point or option keyword required.` where it has options), a distance prompt `Requires numeric distance or two points.` (or its own words), and the prompt is asked again; a picked point of that size is not taken. What is measured between two points taken is therefore always a number.
 # Editing as AutoCAD does
 
 How a drawing is changed in the presenter: every change is one edit and one undo step, a command asks its prompts on a
@@ -183,11 +181,6 @@ session.Enter();
 | answers "Select objects:" | by a click, a window, a crossing, a lasso, or one of AutoCAD 2021's options typed (below); Shift held takes out what a click, a box or a lasso picks |
 | presses Enter, Space or the right button where a command cannot go on without a point or a name | asks again with the words a text it cannot take gets, as AutoCAD 2021 does: ROTATE and SCALE at `Specify base point:` say `Invalid point.`, MIRROR at the points of its line `Invalid 2D point.`, ALIGN at its source and destination points `Invalid input.`, TEXT at the point of a justification `Invalid point.`, MTEXT at its first corner `Invalid point.`, POLYGON at its centre `Point or option keyword required.`, -BLOCK at its base point the same, -ATTDEF at its tag `Tag cannot be null`; only Esc ends the command there (Enter where AutoCAD takes a default, as at the angle of ROTATE, still takes it) |
 | presses Esc | ends the command; what a LINE drew stays, as in AutoCAD, and what a MOVE had not yet done is not done |
-
-A coordinate or a distance of 1E100 or more, typed or picked, is refused as AutoCAD 2021 refuses it (measured in
-accoreconsole: 9E99 is taken): a point prompt says `Invalid point.` (`Point or option keyword required.` where it has options),
-a distance prompt `Requires numeric distance or two points.` (or its own words), and the prompt is asked again; a picked point of
-that size is not taken. What is measured between two points taken is therefore always a number.
 
 A command that fails part way has its edits taken back. Its outcome is `session.LastOutcome`: `Completed`, `Cancelled` or
 `Failed`. A selection of entities on a locked layer is taken without them, and the line says "1 was on a locked layer." right after
