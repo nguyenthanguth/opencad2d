@@ -126,7 +126,11 @@ namespace OpenCAD2D
                 else
                 {
                     document.BackTo(mark);
-                    document.EndGroup();
+
+                    if (document.IsInGroup)
+                    {
+                        document.EndGroup();
+                    }
                 }
 
                 throw;

@@ -168,6 +168,7 @@ namespace OpenCAD2D.Mcp
             else if (drawing is LocalBackend pinnedLocal)
             {
                 pinnedLocal.InPlan = transaction != null;
+                pinnedLocal.StepSavepoints = transaction != null && !stopOnError;
             }
 
             bool finishedPlanState = false;
@@ -253,6 +254,7 @@ namespace OpenCAD2D.Mcp
                     else if (drawing is LocalBackend localDone)
                     {
                         localDone.InPlan = false;
+                        localDone.StepSavepoints = false;
                     }
 
                     if (back)
@@ -349,6 +351,7 @@ namespace OpenCAD2D.Mcp
                 else if (drawing is LocalBackend localEnd)
                 {
                     localEnd.InPlan = false;
+                    localEnd.StepSavepoints = false;
                 }
 
                 if (!finishedPlanState)

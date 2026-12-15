@@ -697,6 +697,13 @@ namespace OpenCAD2D.Mcp
         /// </summary>
         internal bool InPlan { get; set; }
 
+        /// <summary>
+        /// Gets or sets whether the plan goes on after a failed step (<c>stop_on_error</c> false): a step that uses <see cref="Group"/>
+        /// then takes a savepoint, a full save of the drawing, so that a failure takes back that step's edits alone. A plan that
+        /// stops at the first failure takes the whole plan back, and pays for none.
+        /// </summary>
+        internal bool StepSavepoints { get; set; }
+
         public string RunCommand(string text)
         {
             CadCommandSession session = Session;
