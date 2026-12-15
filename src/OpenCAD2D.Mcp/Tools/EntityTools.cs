@@ -123,7 +123,7 @@ namespace OpenCAD2D.Mcp
 
         [McpServerTool(Name = "get_entity", ReadOnly = true, Destructive = false, Idempotent = true, OpenWorld = false)]
         [Description(
-            "One entity in full: its layer, colour, linetype, lineweight, the box it takes as drawn, the values of its kind (the text and height of a TEXT, the vertices and bulges of a polyline, the measurement and text of a dimension, the block and attributes of an INSERT, the pattern of a hatch, the width and columns of an MTEXT) and what the Properties palette shows for it, row by row. Take a handle from query_entities, select or get_texts."
+            "One entity in full: its layer, colour, linetype, lineweight (lineWeight, in hundredths of a millimetre only: 50 is 0.5 mm; -1 BYLAYER, -2 BYBLOCK, -3 default), the box it takes as drawn, the values of its kind (the text and height of a TEXT, the vertices and bulges of a polyline, the measurement and text of a dimension, the block and attributes of an INSERT, the pattern of a hatch, the width and columns of an MTEXT) and what the Properties palette shows for it, row by row. Take a handle from query_entities, select or get_texts."
         )]
         public EntityDetail GetEntity([Description("The handle, such as 2F.")] string handle) =>
             _session.Run("get_entity", false, drawing =>

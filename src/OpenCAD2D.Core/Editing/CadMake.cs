@@ -123,7 +123,7 @@ namespace OpenCAD2D
     /// <item><term>set_mleader_style</term><description><c>name</c> of a multileader style and the settings <c>add_mleader_style</c> takes (not <c>from</c>); only those given are changed, and the multileaders drawn in the style follow; refused when no setting is given, and for a blank <c>text_style</c> or <c>arrow</c>; the name. One undo step.</description></item>
     /// <item><term>add_table_style</term><description><c>name</c> (a name no table style has), <c>from</c> (the style whose settings it takes; AutoCAD's Standard where left out) and any of <c>text_style</c> (for the title, the header and the data), <c>title_height</c>, <c>header_height</c>, <c>data_height</c> (above 0), <c>horizontal_margin</c>, <c>vertical_margin</c> (0 or more) and <c>description</c>; all lengths in millimetres; refused for a blank <c>text_style</c> or <c>from</c>; the name. One undo step.</description></item>
     /// <item><term>set_table_style</term><description><c>name</c> of a table style and the settings <c>add_table_style</c> takes (not <c>from</c>); only those given are changed, and the tables written in the style are drawn again; refused when no setting is given, and for a blank <c>text_style</c>; the name. One undo step.</description></item>
-    /// <item><term>current_style</term><description><c>kind</c> (<c>mleader</c> or <c>table</c>) and <c>name</c>; the name.</description></item>
+    /// <item><term>current_style</term><description><c>kind</c> (<c>mleader</c>, <c>table</c> or <c>dimension</c>) and <c>name</c>; the name. A <c>dimension</c> style becomes the current one as Set Current in the Dimension Style Manager makes it (<c>DIMSTYLE</c>, with the header's dimension variables the style's).</description></item>
     /// <item><term>add_table</term><description><c>at</c> ([x, y]), <c>columns</c> (1 to 100), <c>rows</c> (1 to 500 data rows under the title and header), and any of <c>cells</c>, <c>column_width</c> (above 0; 63.5 where left out), <c>row_lines</c> (1 to 50; 1 where left out), <c>style</c> (a table style; the current one where left out), <c>layer</c>, <c>color</c> (0 to 256) and <c>layout</c> (Model where left out): a TABLE as -TABLE makes it, with its cells filled, without typing on the command line or changing CTABLESTYLE; one undo step; the handle.</description></item>
     /// <item><term>add_mleader</term><description><c>arrow</c> ([x, y]), <c>landing</c> ([x, y]), <c>text</c>, and any of <c>style</c> (a multileader style; the current one where left out), <c>scale</c> (above 0), <c>layer</c>, <c>color</c> (0 to 256) and <c>layout</c> (Model where left out): a MULTILEADER as MLEADER makes it, without typing on the command line or changing CMLEADERSTYLE or MLEADERSCALE; one undo step; the handle.</description></item>
     /// </list>
@@ -1262,8 +1262,10 @@ namespace OpenCAD2D
                         : One(Check(CadMLeaderStyleEditor.SetCurrent(document, name)), name);
                 case "table":
                     return One(Check(CadTableStyleEditor.SetCurrent(document, name)), name);
+                case "dimension":
+                    return One(Check(CadDimStyleEditor.SetCurrent(document, name)), name);
                 default:
-                    throw new ArgumentException("The kind of style is mleader or table.");
+                    throw new ArgumentException("The kind of style is mleader, table or dimension.");
             }
         }
 

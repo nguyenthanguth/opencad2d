@@ -402,6 +402,7 @@ namespace OpenCAD2D.Mcp.UnitTest
 
             string snapshotId = "s1";
             string dumpFile = null;
+            string table = null;
             string dumpName = "nodb-guard-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".dxf";
 
             var arguments = new Dictionary<string, Func<(string Name, object Value)[]>>(StringComparer.Ordinal)
@@ -622,6 +623,8 @@ namespace OpenCAD2D.Mcp.UnitTest
                 ["set_current_multileader_style"] = () => new (string, object)[] { ("name", "GuardMLeader") },
                 ["set_table_style"] = () => new (string, object)[] { ("name", "GuardTable"), ("data_height", 2.5) },
                 ["set_current_table_style"] = () => new (string, object)[] { ("name", "GuardTable") },
+                ["set_current_dimension_style"] = () => new (string, object)[] { ("name", "GuardDim") },
+                ["set_page_setup"] = () => new (string, object)[] { ("layout", "Sheet1"), ("paper", "ISO A4") },
                 ["create_layout"] = () => new (string, object)[] { ("name", "Extra") },
                 ["rename_layout"] = () => new (string, object)[] { ("name", "Extra"), ("new_name", "Extra2") },
                 ["set_current_layout"] = () => new (string, object)[] { ("name", "Model") },
@@ -692,6 +695,8 @@ namespace OpenCAD2D.Mcp.UnitTest
                     },
                 ["edit_dimension"] = () => new (string, object)[] { ("handle", dim), ("text", "<>") },
                 ["edit_text"] = () => new (string, object)[] { ("handle", text), ("contents", "GUARD2") },
+                ["edit_table"] = () =>
+                    new (string, object)[] { ("handle", table), ("cells", new[] { new[] { "GUARD3" } }) },
                 ["erase"] = () => new (string, object)[] { ("handles", new[] { line3 }) },
                 ["explode"] = () => new (string, object)[] { ("handles", new[] { polyline }) },
                 ["extend"] = () =>
@@ -848,6 +853,10 @@ namespace OpenCAD2D.Mcp.UnitTest
                         else if (tool == "dump_drawing" && ParseResult(result) is JsonNode dump && dump["path"] != null)
                         {
                             dumpFile = (string)dump["path"];
+                        }
+                        else if (tool == "add_table" && ParseResult(result) is JsonNode made && made["handle"] != null)
+                        {
+                            table = (string)made["handle"];
                         }
                     }
 

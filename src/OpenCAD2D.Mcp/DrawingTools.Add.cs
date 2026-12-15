@@ -41,7 +41,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Adds a polyline of straight sides through the points, closed where asked (the last point joins the first). One undo step."
+            "Adds a polyline (LWPOLYLINE) through the points, closed where asked (the last point joins the first), with straight sides unless bulges curve some into arcs and with a width unless widths give the sides one. One undo step."
         )]
         public AddedResult AddPolyline(
             [Description("Corners as [[x, y], [x, y], ...], at least two.")] double[][] points,
@@ -49,10 +49,18 @@ namespace OpenCAD2D.Mcp
             [Description(LayerText)] string layer = null,
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
-            [Description(LayoutText)] string layout = null
+            [Description(LayoutText)] string layout = null,
+            [Description(
+                "One bulge for each corner, as [0, 1, 0]: the bulge of the side that starts at that corner, as AutoCAD keeps it (the tangent of a quarter of the arc's angle: 0 is straight, 1 a half circle, 0.4142 a quarter, positive counter-clockwise from the corner to the next, negative clockwise). The last bulge counts only on a closed polyline. Straight sides where left out."
+            )]
+                double[] bulges = null,
+            [Description(
+                "One [start, end] width for each corner, as [[2, 1], [1, 1], [0, 0]]: the width in millimetres the side that starts at that corner has at its start and at its end, 0 or more. The last pair counts only on a closed polyline. No width where left out."
+            )]
+                double[][] widths = null
         ) =>
             Add("add_polyline", layout, layer, color, linetype, _ =>
-                EntityFactory.Polyline(Points("points", points), closed)
+                EntityFactory.Polyline(Points("points", points), closed, bulges, widths)
             );
 
         [McpServerTool(
@@ -142,11 +150,14 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Adds a multi-line text (MTEXT) at an insertion point, wrapped at a width. \\P in the text is a new line. One undo step."
+            "Adds a multi-line text (MTEXT) at an insertion point, wrapped at a width, turned by rotation degrees and attached at the point justify names (measure_mtext takes the same rotation and justify, so the box it gives is the box of the text added). \\P in the text is a new line. One undo step."
         )]
         public AddedResult AddMText(
             [Description("The words; \\P starts a new line.")] string text,
-            [Description("Insertion point [x, y]: the top left corner of the text.")] double[] at,
+            [Description(
+                "Insertion point [x, y]: the attachment point of the text, its top left corner where justify is left out."
+            )]
+                double[] at,
             [Description("Letter height in millimetres, above 0.")] double height,
             [Description("Width the lines wrap at in millimetres; 0 or left out for no wrapping.")] double width = 0.0,
             [Description("A text style of the drawing (list_text_styles); Standard where left out.")]
@@ -154,10 +165,18 @@ namespace OpenCAD2D.Mcp
             [Description(LayerText)] string layer = null,
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
-            [Description(LayoutText)] string layout = null
+            [Description(LayoutText)] string layout = null,
+            [Description(
+                "Rotation in degrees, counter-clockwise from the +x direction, whatever ANGBASE and ANGDIR say, as add_text takes it; 0 where left out."
+            )]
+                double rotation = 0.0,
+            [Description(
+                "The attachment: TL (the default), TC, TR, ML, MC, MR, BL, BC or BR, either case, as measure_mtext takes it."
+            )]
+                string justify = null
         ) =>
             Add("add_mtext", layout, layer, color, linetype, _ =>
-                EntityFactory.MText(Words(text), Point("at", at), height, width, text_style)
+                TurnedMText(text, at, height, width, rotation, text_style, justify)
             );
 
         [McpServerTool(
@@ -560,21 +579,43 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT. One undo step."
+            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT. scale_x, scale_y and scale_z give an axis a scale of its own, and a negative one mirrors the block across that axis: a door mirrored about its own y axis is scale_x -1 with the rest left out. One undo step."
         )]
         public AddedResult AddInsert(
             [Description("The name of a block of the drawing.")] string name,
             [Description("Insertion point [x, y].")] double[] at,
-            [Description("Scale factor, above 0.")] double scale = 1.0,
+            [Description("Scale factor, above 0; the scale of every axis that has none of its own.")]
+                double scale = 1.0,
             [Description("Rotation in degrees, counter-clockwise.")] double rotation = 0.0,
             [Description(LayerText)] string layer = null,
             [Description(ColorText)] int? color = null,
             [Description(LinetypeText)] string linetype = null,
-            [Description(LayoutText)] string layout = null
-        ) =>
-            Add("add_insert", layout, layer, color, linetype, _ =>
-                EntityFactory.Insert(name, Point("at", at), scale, Radians(rotation))
-            );
+            [Description(LayoutText)] string layout = null,
+            [Description(
+                "The scale along the block's x axis, not 0 and negative to mirror it (-1 flips it left to right); scale where left out."
+            )]
+                double? scale_x = null,
+            [Description(
+                "The scale along the block's y axis, not 0 and negative to mirror it (-1 flips it top to bottom); scale where left out."
+            )]
+                double? scale_y = null,
+            [Description(
+                "The scale along the block's z axis, not 0; the size of scale_x (without its sign) where left out, as AutoCAD's -INSERT takes it."
+            )]
+                double? scale_z = null
+        ) => Add("add_insert", layout, layer, color, linetype, _ =>
+            {
+                Positive("The scale of an insert", scale);
+                double x = scale_x ?? scale;
+                return EntityFactory.Insert(
+                    name,
+                    Point("at", at),
+                    x,
+                    scale_y ?? scale,
+                    scale_z ?? Math.Abs(x),
+                    Radians(rotation)
+                );
+            });
 
         /// <summary>
         /// Makes the entity, applies its layer (falling back to the drawing's current layer when left out), colour and
