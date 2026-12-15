@@ -125,5 +125,35 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(layer, Off(document));
         }
+
+        [Fact]
+        public void ALayer0ObjectInABlockOnLayer0InABlockOnFurn_TurnsOffLayer0_AsAutoCADDoes()
+        {
+            // AutoCAD 2021's console (nbM.dwg: BLK1 on BL holding BLK2 on layer 0 holding a line on layer 0, attached): Block turns
+            // off the layer of the innermost reference, layer 0, not that of the reference a layer-0 one is in.
+            DxfDatabase gz = CadTemplate.CreateMetric();
+            gz.LayerTable.Add(new DxfLayerTableRecord { Name = "FURN" });
+            var inner = new DxfBlockTableRecord { Name = "B" };
+            gz.BlockTable.Add(inner);
+            inner.AppendEntity(new DxfCircle(new GeoPoint3(500, 300, 0), GeoVector3.ZAxis, 50));
+            var outer = new DxfBlockTableRecord { Name = "A" };
+            gz.BlockTable.Add(outer);
+            outer.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), inner) { Layer = "0" });
+            gz.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), outer) { Layer = "FURN" });
+            gz.Save(PathOf("gz"));
+            DxfDatabase database = CadTemplate.CreateMetric();
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "HOSTL" });
+            database.LayerTable.Add(new DxfLayerTableRecord { Name = "CUR" });
+            string path = Path.Combine(_folder, "plans", "host.dxf");
+            database.Save(path);
+            CadDocument document = CadDocument.Open(path);
+            Assert.True(CadLayerEditor.SetCurrent(document, "HOSTL").Succeeded);
+            Run(Session(document), "-XREF", "A", PathOf("gz"), P(0, 0), Enter, Enter, Enter);
+            Assert.True(CadLayerEditor.SetCurrent(document, "CUR").Succeeded);
+
+            Run(Session(document), "LAYOFF", P(550, 300));
+
+            Assert.Equal("0", Off(document));
+        }
     }
 }

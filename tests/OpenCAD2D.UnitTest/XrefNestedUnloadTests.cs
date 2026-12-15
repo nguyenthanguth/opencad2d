@@ -245,12 +245,19 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void ReloadOfAReferenceLoaded_SaysHasNotChanged_AndOfOneWhoseFileChanged_SaysLoadedWithItsPath()
         {
-            CadDocument document = Nested(out CadCommandSession session, out string plan, out _);
+            CadDocument document = Nested(out CadCommandSession session, out string plan, out string column);
 
+            // AutoCAD 2021's console says each nested reference loaded of its own at every reload, changed or not (measured).
             Run(session, "-XREF", "R", "plan");
             Assert.Equal(
-                new[] { "Reload Xref \"plan\": ..\\xref\\plan.dxf", Path.GetFullPath(plan) + " has not changed." },
-                Said(session, 2)
+                new[]
+                {
+                    "Reload Xref \"plan\": ..\\xref\\plan.dxf",
+                    Path.GetFullPath(plan) + " has not changed.",
+                    "Reload Xref \"column\": column.dxf",
+                    "\"column\" loaded: " + Path.GetFullPath(column),
+                },
+                Said(session, 4)
             );
 
             Grid("plan", d =>
@@ -263,8 +270,14 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-XREF", "R", "plan");
             Assert.Equal(
-                new[] { "Reload Xref \"plan\": ..\\xref\\plan.dxf", "\"plan\" loaded: " + Path.GetFullPath(plan) },
-                Said(session, 2)
+                new[]
+                {
+                    "Reload Xref \"plan\": ..\\xref\\plan.dxf",
+                    "\"plan\" loaded: " + Path.GetFullPath(plan),
+                    "Reload Xref \"column\": column.dxf",
+                    "\"column\" loaded: " + Path.GetFullPath(column),
+                },
+                Said(session, 4)
             );
         }
     }

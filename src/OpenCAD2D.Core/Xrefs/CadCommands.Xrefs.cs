@@ -1318,15 +1318,18 @@ namespace OpenCAD2D
 
             // The references it places reload with it, those whose files changed read anew; each such file reloads as changed if it
             // is reloaded in its turn (R *), not as a file read already.
-            var rereadNested = new List<(string Name, string SavedPath, string File)>();
+            var rereadNested = new List<(string Name, string SavedPath, string File, bool Changed)>();
 
             if (referenced != null)
             {
                 rereadNested = xrefs.ForgetChangedNested(referenced, Path.GetDirectoryName(found));
 
-                foreach ((string _, string _, string file) in rereadNested)
+                foreach ((string _, string _, string file, bool again) in rereadNested)
                 {
-                    previouslyLoaded.Remove(file);
+                    if (again)
+                    {
+                        previouslyLoaded.Remove(file);
+                    }
                 }
             }
 
@@ -1359,9 +1362,9 @@ namespace OpenCAD2D
                 c.Write("\"" + name + "\" has been restored.");
             }
 
-            // Each nested reference whose file changed is read anew with it and said so as a reload of its own, AutoCAD 2021's
-            // console: Reload Xref "nb": nb.dwg, then "nb" loaded: and the file's full path.
-            foreach ((string nestedName, string nestedPath, string file) in rereadNested)
+            // Each nested reference that is loaded is said as a reload of its own, changed or not, AutoCAD 2021's console (measured):
+            // Reload Xref "nb": nb.dwg, then "nb" loaded: and the file's full path.
+            foreach ((string nestedName, string nestedPath, string file, bool _) in rereadNested)
             {
                 c.Write("Reload Xref \"" + nestedName + "\": " + nestedPath);
                 c.Write("\"" + nestedName + "\" loaded: " + file);

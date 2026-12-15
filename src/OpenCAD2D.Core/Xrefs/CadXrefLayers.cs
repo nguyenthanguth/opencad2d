@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -336,13 +337,42 @@ namespace OpenCAD2D
             layers = new List<string>();
             bool changes = PruneOwn(host, xref, referenced, write, layers);
 
-            foreach ((string name, DxfDatabase nested, string _) in xrefs.NestedDrawings(referenced, folder, xref))
+            foreach ((string name, DxfDatabase nested, string saved) in xrefs.NestedDrawings(referenced, folder, xref))
             {
-                changes |= PruneOwn(host, name, nested, write, layers);
+                if (!HostHoldsOwn(host, name, xrefs.Locate(saved, folder), xrefs))
+                {
+                    changes |= PruneOwn(host, name, nested, write, layers);
+                }
             }
 
             layers.Sort(StringComparer.Ordinal);
             return changes;
+        }
+
+        // Whether the host holds a reference of the name that is its own and not the record of the nested one: one an INSERT of the
+        // host places, or one that names another file than the nested one's. Its layers are not those of the nested drawing.
+        private static bool HostHoldsOwn(DxfDatabase host, string name, string nestedFile, CadXrefManager xrefs)
+        {
+            if (!host.BlockTable.Has(name) || !host.BlockTable[name].IsFromExternalReference)
+            {
+                return false;
+            }
+
+            DxfBlockTableRecord block = host.BlockTable[name];
+
+            if (block.GetBlockReferences(true).Count > 0)
+            {
+                return true;
+            }
+
+            string held = xrefs.Locate(block.PathName);
+            return held != null
+                && nestedFile != null
+                && !string.Equals(
+                    Path.GetFullPath(held),
+                    Path.GetFullPath(nestedFile),
+                    StringComparison.OrdinalIgnoreCase
+                );
         }
 
         // What the drawing a reference names no longer holds, of the records the host has under the reference's name.

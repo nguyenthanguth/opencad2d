@@ -716,34 +716,39 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Forgets the files of the references nested in a drawing that changed on disk since they were read, so that they are
-        /// read anew: AutoCAD 2021's console, reloading na.dwg whose nested nb.dwg had changed, said <c>Reload Xref "nb"</c> and
-        /// <c>"nb" loaded</c> with it. A reference the drawing holds unloaded is left as it is.
+        /// Walks the references nested in a drawing, those it places loaded, and forgets the files that changed on disk since they
+        /// were read, so that they are read anew: AutoCAD 2021's console, reloading na.dwg, said <c>Reload Xref "nb"</c> and
+        /// <c>"nb" loaded</c> for the nested nb.dwg changed or not. A reference the drawing holds unloaded is left as it is, with
+        /// what it places.
         /// </summary>
-        /// <returns>The references whose files were forgotten, each by its name, the path its block holds and the file.</returns>
-        internal List<(string Name, string SavedPath, string File)> ForgetChangedNested(
+        /// <returns>The references found, each by its name, the path its block holds, the file and whether the file changed and
+        /// was forgotten.</returns>
+        internal List<(string Name, string SavedPath, string File, bool Changed)> ForgetChangedNested(
             DxfDatabase database,
             string folder
         )
         {
-            var forgotten = new List<(string Name, string SavedPath, string File)>();
+            var walked = new List<(string Name, string SavedPath, string File, bool Changed)>();
 
             foreach ((DxfBlockTableRecord block, string file) in NestedReferences(database, folder, false, null))
             {
+                if (file == null || IsUnloaded(block.Name))
+                {
+                    continue;
+                }
+
                 // Forgotten as it comes, before the walk reads it to go into it.
-                if (
-                    file != null
-                    && !IsUnloaded(block.Name)
-                    && TryGetLoaded(file, out CadXrefContent content)
-                    && content.HasChanged
-                )
+                bool changed = TryGetLoaded(file, out CadXrefContent content) && content.HasChanged;
+
+                if (changed)
                 {
                     Forget(file);
-                    forgotten.Add((block.Name, block.PathName, file));
                 }
+
+                walked.Add((block.Name, block.PathName, file, changed));
             }
 
-            return forgotten;
+            return walked;
         }
 
         /// <summary>

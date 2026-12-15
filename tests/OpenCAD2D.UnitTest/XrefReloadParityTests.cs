@@ -297,9 +297,9 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheReloadOfAParent_SaysNothingOfANestedReferenceItDoesNotReadAnew()
+        public void TheReloadOfAParent_SaysEachLoadedNestedReference_ChangedOrNot()
         {
-            Nb();
+            string nb = Nb();
             string na = Na();
             CadDocument document = Host();
             Attach(document, "A", na);
@@ -307,9 +307,58 @@ namespace OpenCAD2D.UnitTest
 
             Run(session, "-XREF", "R", "na");
 
+            string[] said = session.History.Skip(session.History.Count - 4).ToArray();
+            Assert.Equal("Reload Xref \"na\": ..\\xref\\na.dxf", said[0]);
+            Assert.Equal("Reload Xref \"nb\": nb.dxf", said[2]);
+            Assert.Equal("\"nb\" loaded: " + Path.GetFullPath(nb), said[3]);
+        }
+
+        [Fact]
+        public void TheReloadOfAParent_LeavesOutANestedReferenceTheDrawingHoldsUnloaded()
+        {
+            Nb();
+            string na = Na();
+            CadDocument document = Host();
+            Attach(document, "A", PathOf("nb"));
+            Attach(document, "A", na);
+            Run(Session(document), "-XREF", "U", "nb");
+            CadCommandSession session = Session(document);
+
+            Run(session, "-XREF", "R", "na");
+
             Assert.DoesNotContain(session.History, line =>
                 line.StartsWith("Reload Xref \"nb\"", StringComparison.Ordinal)
             );
+        }
+
+        [Fact]
+        public void TheReloadOfAParent_LeavesTheLayersOfANestedNameTheHostAttachesFromAnotherFile()
+        {
+            Nb();
+            string other = Path.Combine(_folder, "other");
+            Directory.CreateDirectory(other);
+            DxfDatabase inner = CadTemplate.CreateMetric();
+            inner.LayerTable.Add(new DxfLayerTableRecord { Name = "WALLB", ColorIndex = 3 });
+            inner.ModelSpace.AppendEntity(
+                new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)) { Layer = "WALLB" }
+            );
+            inner.Save(Path.Combine(other, "nb.dxf"));
+            DxfDatabase outer = CadTemplate.CreateMetric();
+            outer.LayerTable.Add(new DxfLayerTableRecord { Name = "WALLA", ColorIndex = 1 });
+            outer.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 1000, 0), outer.AttachXref("nb.dxf", "nb"))
+            );
+            string na = Path.Combine(other, "na.dxf");
+            outer.Save(na);
+            CadDocument document = Host();
+            Attach(document, "A", PathOf("nb"));
+            Attach(document, "A", na);
+            string before = Records(document);
+            Assert.Contains("nb|ROOFB[DR]", before);
+
+            Run(Session(document), "-XREF", "R", "na");
+
+            Assert.Equal(before, Records(document));
         }
 
         private static string[] Blocks(CadDocument document) =>
