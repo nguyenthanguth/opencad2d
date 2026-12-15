@@ -161,4 +161,4 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   (TEXT justification, paste from AutoCAD, Options as AutoCAD 2021, dynamic blocks, updates, the Gemini audit of 300
   findings with all 12 real Highs and the chosen Mediums fixed); the 2026-12-14 batch (events, dashes as AutoCAD 2021,
   offline help, OLE write-back). Releases 2.3.0 (2026-12-02), 2.4.0 (2026-12-03), 2.4.1 (2026-12-04), 3.0.0 to 3.2.0
-  (2026-12-12/13), 3.3.0 and 3.3.1 (2026-12-14) with GeometryHelper 13.17.0 to 13.22.0.
+  (2026-12-12/13), 3.3.0 and 3.3.1 (2026-12-14), 4.0.0 (2026-12-15) with GeometryHelper 13.17.0 to 14.0.0.
