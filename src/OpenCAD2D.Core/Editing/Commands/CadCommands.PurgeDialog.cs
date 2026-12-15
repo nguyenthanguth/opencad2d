@@ -310,6 +310,9 @@ namespace OpenCAD2D
             public SortedSet<string> Layers { get; } = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
 
             public List<string> Objects { get; } = new List<string>();
+
+            /// <summary>The handles in <see cref="Objects"/>, so that one handle is listed once without a scan of the list for each entity.</summary>
+            public HashSet<string> Handled { get; } = new HashSet<string>(StringComparer.Ordinal);
         }
 
         /// <summary>
@@ -454,7 +457,7 @@ namespace OpenCAD2D
                             || string.Equals(owner.Name, shown.Name, StringComparison.OrdinalIgnoreCase)
                         )
                         {
-                            if (entity.Handle != null && !use.Objects.Contains(entity.Handle))
+                            if (entity.Handle != null && use.Handled.Add(entity.Handle))
                             {
                                 use.Objects.Add(entity.Handle);
                             }
