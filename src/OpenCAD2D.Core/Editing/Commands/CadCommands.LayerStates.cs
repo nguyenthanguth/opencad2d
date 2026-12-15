@@ -182,7 +182,13 @@ namespace OpenCAD2D
                 case "Delete":
                     c.OpenUndoStep();
                     c.Apply(
-                        new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, null) },
+                        new[]
+                        {
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", chosen, null)
+                            {
+                                IsLayerLook = true,
+                            },
+                        },
                         s => CadLayerStates.Delete(s.Database, chosen)
                     );
                     request.Selected = null;
@@ -445,7 +451,10 @@ namespace OpenCAD2D
                         c.Apply(
                             new[]
                             {
-                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", state, null),
+                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", state, null)
+                                {
+                                    IsLayerLook = true,
+                                },
                             },
                             s => CadLayerStates.Delete(s.Database, state)
                         );
@@ -556,8 +565,15 @@ namespace OpenCAD2D
         private static void SaveLayerState(CadCommandContext c, string name, string description, int mask)
         {
             c.OpenUndoStep();
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", null, name) }, s =>
-                CadLayerStates.Save(s.Database, name, description, mask)
+            c.Apply(
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Layer state", null, name)
+                    {
+                        IsLayerLook = true,
+                    },
+                },
+                s => CadLayerStates.Save(s.Database, name, description, mask)
             );
         }
 
