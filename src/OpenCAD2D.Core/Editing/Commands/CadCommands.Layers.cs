@@ -306,21 +306,25 @@ namespace OpenCAD2D
         {
             c.OpenUndoStep();
 
-            foreach (string name in LayerNames(c))
-            {
-                DxfLayerTableRecord layer = c.Database.LayerTable[name];
+            // The layers are all changed in one edit, so that the window is told once and not once for each layer.
+            var changing = new List<string>();
 
+            foreach (DxfLayerTableRecord layer in c.Database.LayerTable)
+            {
                 if (thaw ? layer.IsFrozen : layer.IsOff)
                 {
-                    CadEditResult result = thaw
-                        ? CadLayerEditor.SetFrozen(c.Document, name, false)
-                        : CadLayerEditor.SetOn(c.Document, name, true);
-
-                    if (!result.Succeeded)
-                    {
-                        c.Write(result.Message);
-                    }
+                    changing.Add(layer.Name);
                 }
+            }
+
+            changing.Sort(StringComparer.Ordinal);
+            CadEditResult result = thaw
+                ? CadLayerEditor.SetFrozen(c.Document, changing, false)
+                : CadLayerEditor.SetOn(c.Document, changing, true);
+
+            if (!result.Succeeded)
+            {
+                c.Write(result.Message);
             }
 
             c.Write(thaw ? "All layers have been thawed." : "All layers have been turned on.");
@@ -426,37 +430,57 @@ namespace OpenCAD2D
 
             DxfViewport viewport = !lockMode && !vpOff ? c.Document.ActiveViewport : null;
 
-            foreach (string name in LayerNames(c))
+            // The layers not isolated are changed in one edit, so that the window is told once and not once for each layer.
+            var others = new List<string>();
+
+            foreach (DxfLayerTableRecord record in c.Database.LayerTable)
             {
-                if (kept.Contains(name))
-                {
-                    continue;
-                }
-
-                DxfLayerTableRecord record = c.Database.LayerTable[name];
-
-                if (lockMode)
-                {
-                    if (!record.IsLocked && CadLayerEditor.SetLocked(c.Document, name, true).Succeeded)
-                    {
-                        c.Remember(IsolatedLock + name, 1.0);
-                    }
-                }
-                else if (viewport != null)
-                {
-                    if (
-                        !viewport.IsLayerFrozenInViewport(record)
-                        && CadViewportLayerEditor
-                            .SetFrozen(c.Document, new[] { viewport.Handle }, new[] { name }, true, "LAYISO")
-                            .Succeeded
+                if (
+                    !kept.Contains(record.Name)
+                    && (
+                        lockMode ? !record.IsLocked
+                        : viewport != null ? !viewport.IsLayerFrozenInViewport(record)
+                        : !record.IsOff
                     )
-                    {
-                        c.Remember(IsolatedVpFreeze + viewport.Handle + "|" + name, 1.0);
-                    }
-                }
-                else if (!record.IsOff && CadLayerEditor.SetOn(c.Document, name, false).Succeeded)
+                )
                 {
-                    c.Remember(IsolatedOff + name, 1.0);
+                    others.Add(record.Name);
+                }
+            }
+
+            others.Sort(StringComparer.Ordinal);
+            string remembered = lockMode ? IsolatedLock : IsolatedOff;
+            CadEditResult changed;
+
+            if (others.Count == 0)
+            {
+                changed = CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+            else if (lockMode)
+            {
+                changed = CadLayerEditor.SetLocked(c.Document, others, true);
+            }
+            else if (viewport != null)
+            {
+                remembered = IsolatedVpFreeze + viewport.Handle + "|";
+                changed = CadViewportLayerEditor.SetFrozen(
+                    c.Document,
+                    new[] { viewport.Handle },
+                    others,
+                    true,
+                    "LAYISO"
+                );
+            }
+            else
+            {
+                changed = CadLayerEditor.SetOn(c.Document, others, false);
+            }
+
+            if (changed.Succeeded)
+            {
+                foreach (string name in others)
+                {
+                    c.Remember(remembered + name, 1.0);
                 }
             }
 
@@ -619,6 +643,13 @@ namespace OpenCAD2D
             SortedDictionary<string, double> before = IsolationKeys(c);
             string restoreCurrent = null;
 
+            // What is restored is changed in one edit for each kind, so that the window is told three times at most and not once
+            // for each layer: the layers locked, those turned off, and those frozen in a viewport, a viewport at a time.
+            var present = new HashSet<string>(LayerNames(c), StringComparer.OrdinalIgnoreCase);
+            var unlock = new List<string>();
+            var turnOn = new List<string>();
+            var thaw = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+
             foreach (string key in keys)
             {
                 c.Session.Remembered.Remove(key);
@@ -629,12 +660,7 @@ namespace OpenCAD2D
                 }
                 else if (key.StartsWith(IsolatedLock, StringComparison.Ordinal))
                 {
-                    string name = key.Substring(IsolatedLock.Length);
-
-                    if (c.Database.LayerTable.Has(name))
-                    {
-                        CadLayerEditor.SetLocked(c.Document, name, false);
-                    }
+                    AddLayerOf(present, unlock, key.Substring(IsolatedLock.Length));
                 }
                 else if (key.StartsWith(IsolatedVpFreeze, StringComparison.Ordinal))
                 {
@@ -644,39 +670,34 @@ namespace OpenCAD2D
                     if (bar > 0)
                     {
                         string vpHandle = rest.Substring(0, bar);
-                        string name = rest.Substring(bar + 1);
 
-                        if (c.Database.LayerTable.Has(name))
+                        if (!thaw.TryGetValue(vpHandle, out List<string> names))
                         {
-                            CadViewportLayerEditor.SetFrozen(
-                                c.Document,
-                                new[] { vpHandle },
-                                new[] { name },
-                                false,
-                                "LAYUNISO"
-                            );
+                            names = new List<string>();
+                            thaw[vpHandle] = names;
                         }
+
+                        AddLayerOf(present, names, rest.Substring(bar + 1));
                     }
                 }
                 else if (key.StartsWith(IsolatedOff, StringComparison.Ordinal))
                 {
-                    string name = key.Substring(IsolatedOff.Length);
-
-                    if (c.Database.LayerTable.Has(name))
-                    {
-                        CadLayerEditor.SetOn(c.Document, name, true);
-                    }
+                    AddLayerOf(present, turnOn, key.Substring(IsolatedOff.Length));
                 }
                 else
                 {
-                    string name = key.Substring(Isolated.Length);
-
-                    if (c.Database.LayerTable.Has(name))
-                    {
-                        CadLayerEditor.SetOn(c.Document, name, true);
-                    }
+                    AddLayerOf(present, turnOn, key.Substring(Isolated.Length));
                 }
             }
+
+            CadLayerEditor.SetLocked(c.Document, unlock, false);
+
+            foreach (KeyValuePair<string, List<string>> viewport in thaw)
+            {
+                CadViewportLayerEditor.SetFrozen(c.Document, new[] { viewport.Key }, viewport.Value, false, "LAYUNISO");
+            }
+
+            CadLayerEditor.SetOn(c.Document, turnOn, true);
 
             if (restoreCurrent != null && c.Database.LayerTable.Has(restoreCurrent))
             {
@@ -832,6 +853,15 @@ namespace OpenCAD2D
 
             names.Sort(StringComparer.Ordinal);
             return names;
+        }
+
+        /// <summary>Adds the name of a layer to a list where the drawing still has the layer, as the names of its layers say.</summary>
+        private static void AddLayerOf(HashSet<string> present, List<string> names, string name)
+        {
+            if (present.Contains(name))
+            {
+                names.Add(name);
+            }
         }
     }
 }
