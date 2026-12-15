@@ -315,7 +315,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>
         /// Makes a change of a row's layer as AutoCAD's Layer Properties Manager does: of every layer chosen where the row is among
-        /// them, as one undo step, else of the layer of the row alone. Each refusal is said on the command line; the others are made.
+        /// them, as one undo step, else of the layer of the row alone. Changed one by one, each refusal is said on the command
+        /// line and the others are made; changed in one edit (<paramref name="changeAll"/>), a refusal leaves every layer as it
+        /// was, except that freezing the current layer is refused alone and the others are frozen.
         /// </summary>
         /// <param name="row">The row clicked or edited.</param>
         /// <param name="change">What changes one layer, given its name.</param>
