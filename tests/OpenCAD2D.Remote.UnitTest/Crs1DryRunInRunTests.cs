@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using GeometryHelper.Geometry;
 using Xunit;
 
 namespace OpenCAD2D.Remote.UnitTest
@@ -86,6 +87,17 @@ namespace OpenCAD2D.Remote.UnitTest
             public T OnApp<T>(Func<T> function) => Host.Inner.OnAppThread(function);
 
             public void OnApp(Action action) => Host.Inner.OnAppThread(action);
+
+            /// <summary>Waits, up to ten seconds, for the server to finish what it does when a client goes away.</summary>
+            public void WaitUntil(Func<bool> done)
+            {
+                DateTime end = DateTime.UtcNow.AddSeconds(10);
+
+                while (!done() && DateTime.UtcNow < end)
+                {
+                    System.Threading.Thread.Sleep(20);
+                }
+            }
 
             public void Dispose()
             {
@@ -195,6 +207,70 @@ namespace OpenCAD2D.Remote.UnitTest
                 scene.Host.DialogUp = false;
                 shown.Close();
                 Assert.DoesNotContain(other, scene.Host.Documents);
+            }
+        }
+
+        [Fact]
+        public void OpeningMakingShowingAndCommitting_AreRefusedInARunWhileADialogIsUp_AndWorkAgainAfterIt()
+        {
+            using (var scene = new Scene())
+            {
+                CadDocument other = scene.Host.Inner.Add(Drawing("B-102.dxf"));
+                scene.Host.Inner.Activate(scene.Document);
+                CadRemoteDocument shown = scene.Client.Documents.First(d => d.Name == "B-102.dxf");
+                scene.Host.DialogUp = true;
+                int count = scene.Host.Documents.Count;
+                scene.Drawing.Insert(new GeometryHelper.Dxf.DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Client.Open("C-103.dxf")).Message
+                );
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Client.New()).Message
+                );
+                Assert.Contains("a dialog is open", Assert.Throws<CadRemoteException>(() => shown.Activate()).Message);
+                Assert.Contains(
+                    "a dialog is open",
+                    Assert.Throws<CadRemoteException>(() => scene.Drawing.CommitChanges()).Message
+                );
+                Assert.Equal(count, scene.Host.Documents.Count);
+                Assert.False(ReferenceEquals(scene.Host.ActiveDocument, other));
+                Assert.Empty(
+                    scene.OnApp(() => scene.Document.Database.ModelSpace.OfType<GeometryHelper.Dxf.DxfLine>().ToList())
+                );
+
+                // The writes and the end of the run are not refused.
+                scene.Joined.Write("still working");
+
+                scene.Host.DialogUp = false;
+                shown.Activate();
+                scene.Drawing.Insert(new GeometryHelper.Dxf.DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+                Assert.True(ReferenceEquals(scene.Host.ActiveDocument, other));
+                scene.Drawing.CommitChanges();
+                Assert.Single(
+                    scene.OnApp(() => scene.Document.Database.ModelSpace.OfType<GeometryHelper.Dxf.DxfLine>().ToList())
+                );
+            }
+        }
+
+        [Fact]
+        public void AnUndoGroupBegunInsideARunOnAnotherDrawing_IsClosedWhenTheToolsConnectionGoesAway()
+        {
+            using (var scene = new Scene())
+            {
+                CadDocument other = scene.Host.Inner.Add(Drawing("B-102.dxf"));
+                CadRemoteDocument shown = scene.Client.Documents.First(d => d.Name == "B-102.dxf");
+
+                // The run's own drawing is busy with the run's command; another drawing is not.
+                shown.BeginUndoGroup();
+                Assert.True(scene.OnApp(() => other.IsUndoGroupOpen));
+
+                scene.Client.Dispose();
+
+                scene.WaitUntil(() => !scene.OnApp(() => other.IsUndoGroupOpen));
+                Assert.False(scene.OnApp(() => other.IsUndoGroupOpen));
             }
         }
     }

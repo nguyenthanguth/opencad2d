@@ -96,9 +96,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Begins or ends a group of undo steps, as UNDO BEgin and UNDO End do. A begin is refused while a command of the user runs,
-        /// whose step it would join; an end is not, so that a group a program opened is always closed.
+        /// whose step it would join; an end is not, so that a group a program opened is always closed. The group a connection begins
+        /// is noted on it, to be closed when the connection goes away (<see cref="ReleaseConnectionHolds"/>).
         /// </summary>
-        private JsonObject UndoGroupOf(CadDocument document, JsonObject request)
+        private JsonObject UndoGroupOf(Connection connection, CadDocument document, JsonObject request)
         {
             string action = request.GetString("action");
 
@@ -107,10 +108,28 @@ namespace OpenCAD2D
                 RefuseIfBusy(document, _host.SessionOf(document), "Nothing was grouped.");
 
                 document.BeginUndoGroup();
+
+                if (connection != null)
+                {
+                    if (connection.UndoGroups == null)
+                    {
+                        connection.UndoGroups = new List<KeyValuePair<WeakReference<CadDocument>, int>>();
+                    }
+
+                    // A begin closes the group open before it, so a connection holds at most one group of a drawing.
+                    ForgetUndoGroup(connection, document);
+                    connection.UndoGroups.Add(
+                        new KeyValuePair<WeakReference<CadDocument>, int>(
+                            new WeakReference<CadDocument>(document),
+                            document.UndoGroupId
+                        )
+                    );
+                }
             }
             else if (action == "end")
             {
                 document.EndUndoGroup();
+                ForgetUndoGroup(connection, document);
             }
             else
             {
@@ -193,12 +212,31 @@ namespace OpenCAD2D
             return new JsonObject().Set("done", true);
         }
 
-        /// <summary>Ends any dry-run scopes a disconnecting client left open.</summary>
-        private void ReleaseConnectionDryRuns(Connection connection)
+        /// <summary>Takes the group of undo steps <paramref name="connection"/> holds on <paramref name="document"/> off its list, if it holds one.</summary>
+        private static void ForgetUndoGroup(Connection connection, CadDocument document)
+        {
+            List<KeyValuePair<WeakReference<CadDocument>, int>> groups = connection?.UndoGroups;
+
+            for (int i = (groups?.Count ?? 0) - 1; i >= 0; i--)
+            {
+                if (groups[i].Key.TryGetTarget(out CadDocument entry) && ReferenceEquals(entry, document))
+                {
+                    groups.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Ends what a disconnecting client left open: its dry-run scopes, and the groups of undo steps it began, each only where it
+        /// is still the group open (one begun after it by another holder is theirs, and a group the client ended is not ended twice),
+        /// so that the next edit of the drawing is a step of its own.
+        /// </summary>
+        private void ReleaseConnectionHolds(Connection connection)
         {
             List<WeakReference<CadDocument>> held = connection?.DryRuns;
+            List<KeyValuePair<WeakReference<CadDocument>, int>> groups = connection?.UndoGroups;
 
-            if (held == null || held.Count == 0)
+            if ((held == null || held.Count == 0) && (groups == null || groups.Count == 0))
             {
                 return;
             }
@@ -207,15 +245,33 @@ namespace OpenCAD2D
             {
                 Dispatch(() =>
                 {
-                    foreach (WeakReference<CadDocument> entry in held)
+                    // The groups first: a dry run that fails to end must not leave a group open.
+                    if (groups != null)
                     {
-                        if (entry.TryGetTarget(out CadDocument doc))
+                        foreach (KeyValuePair<WeakReference<CadDocument>, int> entry in groups)
                         {
-                            doc.EndDryRun();
+                            if (entry.Key.TryGetTarget(out CadDocument doc) && doc.UndoGroupId == entry.Value)
+                            {
+                                doc.EndUndoGroup();
+                            }
                         }
+
+                        groups.Clear();
                     }
 
-                    held.Clear();
+                    if (held != null)
+                    {
+                        foreach (WeakReference<CadDocument> entry in held)
+                        {
+                            if (entry.TryGetTarget(out CadDocument doc))
+                            {
+                                doc.EndDryRun();
+                            }
+                        }
+
+                        held.Clear();
+                    }
+
                     return 0;
                 });
             }

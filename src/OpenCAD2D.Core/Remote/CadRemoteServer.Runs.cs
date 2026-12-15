@@ -528,18 +528,27 @@ namespace OpenCAD2D
             || op == RemoteOps.Fail;
 
         /// <summary>Answers a request of a run other than a question, in one dispatch, holding up no other client.</summary>
-        private JsonObject RunRequest(string op, JsonObject request, string token)
+        private JsonObject RunRequest(Connection connection, string op, JsonObject request, string token)
         {
             return Dispatch(() =>
             {
                 CadRemoteToolRun run = LiveRun(request, token);
                 bool takenBack = run.Document.IsGroupTakenBack;
 
-                // The feeds, the steps and the end of a run are not refused while a dialog is up, but a close, and the saves of a
-                // run, are: with the question "Save changes?" open they would run in its message loop and close the drawing it
-                // asks about, as a request outside a run is refused at once (RefuseWhileDialogIsUp).
+                // The feeds, the steps and the end of a run are not refused while a dialog is up, but a close, the saves of a run,
+                // and the requests that open, make or show a drawing or put a commit into one, are: with the question "Save changes?"
+                // open they would run in its message loop and close or change the drawing it asks about, as a request outside a run
+                // is refused at once (RefuseWhileDialogIsUp).
                 if (
-                    (op == RemoteOps.Close || op == RemoteOps.Save || op == RemoteOps.SaveAs)
+                    (
+                        op == RemoteOps.Close
+                        || op == RemoteOps.Save
+                        || op == RemoteOps.SaveAs
+                        || op == RemoteOps.Open
+                        || op == RemoteOps.New
+                        || op == RemoteOps.Activate
+                        || op == RemoteOps.Commit
+                    )
                     && _host is ICadRemoteDialogs dialogs
                     && dialogs.IsDialogUp
                 )
@@ -576,7 +585,7 @@ namespace OpenCAD2D
                         case RemoteOps.DryRun:
                             return DryRunOf(null, run, Find(request), request);
                         default:
-                            return Execute(op, request);
+                            return Execute(op, request, connection);
                     }
                 }
                 catch (Refusal refusal) when (!takenBack && run.Document.IsGroupTakenBack)

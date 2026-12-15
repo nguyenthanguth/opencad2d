@@ -40,9 +40,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] vpd1 viewports drawn in SVGOUT/PSOUT/WMFOUT with clips and per-viewport dashes (int53).
     - [x] crs1 save/switch/close robustness E4-02, E4-06, E4-14, E4-10, E4-07 (int53).
     - [x] hi6 F-18 DIM on polyline segments, BUG-03 TRIM self-crossing, BUG-24 FILLET non-coplanar (int54).
-    - [ ] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04).
-    - [ ] cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages, BUG-28 ribbon toggle.
-    - [ ] cmd5 DIM on polyline segments (F-18 High, one AutoCAD GUI check first), F-12 picked included angle.
+    - [x] cmd3 HATCH hover: boundary graph once per view (F-03 High), DIMBREAK culling (F-04): done in hi3 (e0840c290, int52).
+    - [ ] (running cmd45) cmd4 layer picks in xrefs: LAYOFF/LAYFRZ (BUG-11 High), BUG-12 messages done in hi3 (int52); BUG-28 ribbon toggle left (package cmd45).
+    - [ ] (running cmd45) cmd5 DIM on polyline segments (F-18 done in hi6, int54); F-12 picked included angle left (package cmd45).
     - [x] cmd6 (int55; OSMODE 0 with no window) prompts: BUG-26/U-09 re-ask on Enter, BUG-17, BUG-14, F-11, BUG-21.
     - [x] cmd7 (int55) blocks/attributes/tables: F-07, F-08, U-04, F-02, F-01 (U-03 dropped: stays 1 as AutoCAD).
     - [x] cmd8 (int56) hatch/boundary commands: F-06, F-19, F-22, F-24. Parked: 'HPSCALE inside -HATCH Properties sub-prompt; -BOUNDARY outer+island picks duplicate the island loop; BOUNDARY dialog form still makes each pick at once; -BOUNDARY repeat-pick wording (GUI check).
@@ -50,7 +50,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] xrl1 (int56) -XREF/XATTACH writes the layer records of nested xrefs (b|WALL) as AutoCAD, so LAYOFF in a nested xref needs no fallback (from hi3); with the hi3 review lows: N1 fallback to the nested reference's own layer, N2 nested xref with no model box, N3 mirrored xref text prefilter, N4 DIMBREAK Multiple crossing dimensions test.
     - [ ] xrl2 (parked from xrl1): reload removes the xref-dependent layers the new file no longer has (AutoCAD removed nb|ROOFB; we keep it, also top-level); reload of a parent echoes Reload Xref "nb"/"nb" loaded for nested files; LAYOFF fallback three levels deep with layer 0 should take the inherited layer (carrier from LayerInBlock); host block records of nested xrefs (nb 70=36, nested overlay *U1); text in an xref is picked only near its insertion point (needs real text boxes).
     - [x] olet1 (int59) OleMetafileSizeTests.ManyMetafilesAskedForTogether_WaitWithoutHoldingAThreadEach failed in F3INT55A and F3INT56A (12-20 more pool threads busy, other work settling) though it sits in the speed collection; green alone 3x. Make it robust (measure the pool rise of its own work only, or wait for the pool to settle first).
-    - [ ] cmd10 usability (USE-01 + U-01 done in int57 as cmd10a; USE-02 + U-02 done in int58 as cmd10b; only BUG-07 TRIM of hatches open): USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
+    - [x] cmd10 usability (BUG-07 REJECTED by AutoCAD 2021 measurement in cmd10c: AutoCAD refuses TRIM/EXTEND of a hatch too, "Cannot TRIM this object."; parity tests in int60; USE-01 + U-01 done in int57 as cmd10a; USE-02 + U-02 done in int58 as cmd10b; only BUG-07 TRIM of hatches open): USE-01 Layer manager during commands, U-01 in-place MTEXT for MLEADER/DIM, USE-02 TRIM
           freehand/fence, U-02, BUG-07 TRIM of hatches.
     - [x] txt2 F-25 DECIDED by the maintainer 2026-12-14 (changed from (a) to AutoCAD): TEXT and MTEXT always take the text
           style's width factor, as AutoCAD 2021; the global width factor (0.8) no longer overrides it (int51; BREAKING GlobalSettings.WidthFactor removed).
@@ -60,9 +60,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] crs3 (crs23, int54) block cycles hang opening/drawing (E4-15 High).
     - [x] ghm7 (int58, GH a7d4ee7f) GeometryHelper AUDIT reports and fixes self-referencing blocks as AutoCAD 2021 ("Blocks are self referencing", "Block \"A\" references block \"A\"", deletes the reference), then RECOVER/AUDIT in the app (from crs23).
     - [x] crs4 (int55; + E4-09) isolate faults of other code: E4-04 (plugin Changed handler), E4-13, E4-40, E4-11+E4-39, E4-05.
-    - [ ] crs5 Remote/tool-run/OLE state: E4-37, E4-09 (OLE write-back during save), E4-12; from crs1 review: a run's activate/open/new/commit during a close question, the publish question at app exit outside Closing.
-    - [ ] crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.
-    - [ ] crs7 low input and API guards: E4-21..E4-31, U08, U01.
+    - [x] crs5 (int60) Remote/tool-run/OLE state: E4-37 undo groups per connection closed on disconnect (runs too), E4-12 blackboard refuses enames as AutoCAD, run open/new/activate/commit refused while a dialog is up; E4-09 was done in crs4; publish question at exit not reproduced (pin test).
+    - [ ] (running) crs6 undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34, E4-32, E4-33, U06/BUG-17.
+    - [ ] (running) crs7 low input and API guards: E4-21..E4-31, U08, U01.
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
         GH-04 are not yet taken up: sort them with the aud2 findings.

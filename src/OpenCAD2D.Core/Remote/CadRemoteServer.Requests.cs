@@ -89,7 +89,7 @@ namespace OpenCAD2D
                 }
                 else if (IsRunOp(op) || request.Get("run") != null)
                 {
-                    answer = RunRequest(op, request, token);
+                    answer = RunRequest(connection, op, request, token);
                 }
                 else
                 {
@@ -357,7 +357,7 @@ namespace OpenCAD2D
                 case RemoteOps.Redo:
                     return UndoOrRedo(Find(request), request, true);
                 case RemoteOps.UndoGroup:
-                    return UndoGroupOf(Find(request), request);
+                    return UndoGroupOf(connection, Find(request), request);
                 case RemoteOps.DryRun:
                     return DryRunOf(connection, null, Find(request), request);
                 default:

@@ -1765,10 +1765,12 @@ variable: `(boundp 'cutoff)` stays `nil` after the `vl-bb-set`. Values stored on
 from the source drawing so closed drawings are never kept in memory: symbols are interned again by name, lists are copied
 deeply, and safearrays, variants, selection sets, files, reactors and VLA objects (`VLA-OBJECT`) are refused with
 `; error: Visual LISP: Illegal inter-doc import/export object ...` (leaving any previous blackboard value unchanged),
-as in AutoCAD 2021. Known difference (D118): unlike AutoCAD 2021, which refuses functions and entity names on the
-blackboard (`Illegal inter-doc import/export object #<SUBR ...>`), the presenter stores them — a function written in
-AutoLISP is rebuilt from its parameters and body, a built-in is the other drawing's own of that name, and an entity
-name is kept as it is.
+as in AutoCAD 2021. An entity name is refused too, alone or inside a list (`; error: Visual LISP: Illegal
+inter-doc import/export object <Entity name: 2875b6eb8d0>`, measured in accoreconsole), by `vl-bb-set` and `vl-propagate`
+alike: a name is valid in its own drawing only, and one that crossed would stand for the object with the same handle in the
+other drawing, which an `entdel` there would erase. Known difference (D118): unlike AutoCAD 2021, which refuses functions on
+the blackboard (`Illegal inter-doc import/export object #<SUBR ...>`), the presenter stores them — a function written in
+AutoLISP is rebuilt from its parameters and body, and a built-in is the other drawing's own of that name.
 
 **Other drawings.** Each drawing has its own variables (see [below](#each-drawing-its-own-variables)); two functions reach
 across. `(vl-propagate 'ghd)` sets `ghd` in every other open drawing to the value it has here, and in every drawing opened

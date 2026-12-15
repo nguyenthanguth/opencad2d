@@ -542,5 +542,41 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.True(waitIsDefault);
             Assert.True(keepOpenIsCancel);
         }
+
+        [Fact]
+        public void TheQuestionAboutAPublishAtExit_CountsAsAModalDialogToTheRemoteChannel_WhoeverAsksIt()
+        {
+            MainViewModel model = Opened(out string drawingPath);
+            SheetSetManagerViewModel palette = TowerPalette(model, drawingPath);
+            var modalWhileAsked = new List<bool>();
+            bool modalBefore = true;
+            bool modalAfter = true;
+
+            model.AskPublishInProgress = info =>
+            {
+                modalWhileAsked.Add(model.IsModalDialogUp);
+                return CadPublishExitChoice.KeepOpen;
+            };
+            model.RunSheetSetPublish = (list, printers) =>
+            {
+                using (model.TrackPublishJob(() => { }, () => { }))
+                {
+                    modalBefore = model.IsModalDialogUp;
+                    model.ConfirmExit();
+                    model.AskSaveBeforeExit();
+                    model.CanExitForUpdate();
+                    modalAfter = model.IsModalDialogUp;
+                }
+
+                return new CadPublishResult();
+            };
+
+            model.PublishSheetSet(palette.Current, null, CadPublishTo.Pdf, null);
+
+            Assert.False(modalBefore);
+            Assert.NotEmpty(modalWhileAsked);
+            Assert.All(modalWhileAsked, modal => Assert.True(modal));
+            Assert.False(modalAfter);
+        }
     }
 }
