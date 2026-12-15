@@ -71,7 +71,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] (int65) xrl2 + GeometryHelper bulk layer erase (GH 79b03d95); cif1 LispCommandLineTests in LispSerial (CI race).
     - [ ] rem9 F16 follow-up (style/linetype names on a read object, lazy, xref-dependent names); rem10 F15 savepoint cost.
     - [x] (int67) und1 undo kept the whole drawing per command (185 MB save + pack): 100 layer edits 30-35 s -> 11.4 s.
-    - [ ] (coder) pfs1 speed audit: Int snap Z cache lost on every edit (8 s first snap), AddApparent pair loop.
+    - [x] (int68) pfs1 speed audit: Int snap Z cache kept across edits (first snap 8.2-9.3 s -> 84-161 ms), AddApparent nearest pairs first (2.9 s -> 10-23 ms), circle-circle false point.
+    - [ ] (review) pfa1 layer name index (GH ghli1 d163a269): SELECTALL/SELECTSIMILAR 61 s -> 0.2 s, PURGE dialog 295 -> 6.3 s.
+    - [ ] (coder) pfq1: undo kept-layouts leak (OOM), JOIN Space, MEASUREGEOM 60 s, ribbon PROPOBJLIMIT, layer state save rebuild.
+    - [ ] speed feedback .reports/gemini/PERF-FEEDBACK.md packages C-Q, pfs2, und2, pfa2; perf-d (16) to verify.
     - [ ] speed audit perf-a (17 findings, 15 HIGH) verifying on int67; perf-c (10) and perf-d (16) second pass to verify; perf-b rest: PB-04 grip drag, PB-08 Blocks palette, PB-13/12/14 plot, PB-15 DIMSTYLE, PB-11/16 FIND+table, PB-10 MTEXT editor; und2 GH skipped-handle scan per save (~60 ms).
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
