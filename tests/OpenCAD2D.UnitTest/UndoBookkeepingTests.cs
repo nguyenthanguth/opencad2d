@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -142,6 +143,11 @@ namespace OpenCAD2D.UnitTest
             );
             Run(session, "BCLOSE", "S");
             Assert.Null(document.BlockEditor);
+
+            // Under One the last command is the one U takes back, as AutoCAD 2021 does for a CIRCLE (measured): here the session.
+            Assert.True(document.CanUndo);
+            Assert.Equal("BEDIT", document.NextUndo.Name);
+
             Run(session, "CIRCLE", P(50, 50), "5");
 
             Assert.True(document.CanUndo);
@@ -243,6 +249,9 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             double before = CadCommands.ReadDrawingRealVariable(document.Database, "REVCLOUDAPPROXARCLEN", 0.0, 0.0);
             Assert.False(document.IsModified);
+            Run(session, "REVCLOUDMINARCLENGTH");
+            string offered = session.PromptText;
+            Run(session, Esc);
 
             Run(session, "REVCLOUD", "A", "25", Esc);
 
@@ -260,8 +269,9 @@ namespace OpenCAD2D.UnitTest
                 CadCommands.ReadDrawingRealVariable(document.Database, "REVCLOUDAPPROXARCLEN", 0.0, 0.0),
                 9
             );
-            Assert.Equal(0.0, session.Remembered["revcloud.least"], 9);
-            Assert.Equal(0.0, session.Remembered["revcloud.most"], 9);
+            Run(session, "REVCLOUDMINARCLENGTH");
+            Assert.Equal(offered, session.PromptText);
+            Run(session, Esc);
         }
 
         [Fact]
@@ -313,6 +323,122 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Empty(document.ModelSpace.Block.OfType<DxfLine>());
             Assert.Single(document.Database.BlockTable["A"].OfType<DxfLine>());
+        }
+
+        [Fact]
+        public void RedoOfUnisolate_LeavesNothingListedAsHidden_AndASaveWritesTheLineShown()
+        {
+            CadDocument document = OneLine(out DxfLine line);
+            CadCommandSession session = Session(document);
+
+            Run(session, "HIDEOBJECTS", new[] { line.Handle }, Enter, "UNISOLATEOBJECTS", "U");
+            Assert.Contains(line.Handle, document.IsolationHidden);
+            Run(session, "REDO");
+
+            Assert.True(document.FindEntity(line.Handle).Visible);
+            Assert.Empty(document.IsolationHidden);
+            Assert.True(SavedVisible(document, "redone.dxf"));
+        }
+
+        [Fact]
+        public void RevcloudArcLengthAndTheCloudInADrawingWithNoVariableDictionary_AreOneStepOfUndo()
+        {
+            const string minimalR14 =
+                "  0\nSECTION\n  2\nHEADER\n  9\n$ACADVER\n  1\nAC1014\n  0\nENDSEC\n"
+                + "  0\nSECTION\n  2\nENTITIES\n  0\nENDSEC\n  0\nEOF\n";
+            DxfDatabase database;
+
+            using (var stream = new MemoryStream(Encoding.ASCII.GetBytes(minimalR14)))
+            {
+                database = DxfDatabase.Open(stream);
+            }
+
+            CadDocument document = CadDocument.From(database, "r14.dxf");
+            CadCommandSession session = Session(document);
+            Run(session, "REVCLOUDMINARCLENGTH");
+            string offered = session.PromptText;
+            Run(session, Esc);
+
+            Run(session, "REVCLOUD", "A", "25", "R", P(0, 0), P(100, 100));
+
+            Assert.False(session.IsRunning);
+            Assert.NotEmpty(document.ModelSpace.Block);
+            Assert.True(document.CanUndo);
+            Assert.True(document.Undo());
+            Assert.Empty(document.ModelSpace.Block);
+            Assert.False(document.CanUndo);
+            Run(session, "REVCLOUDMINARCLENGTH");
+            Assert.Equal(offered, session.PromptText);
+            Run(session, Esc);
+        }
+
+        [Fact]
+        public void LayIsoTakenBackByU_LeavesNothingForLayUnisoToRestore()
+        {
+            CadDocument document = ThreeLayers(out DxfLine onC);
+            CadCommandSession session = Session(document);
+
+            Run(session, "LAYISO", new[] { onC.Handle }, Enter, "U");
+            Assert.False(document.Database.LayerTable["B"].IsOff);
+            Run(session, "LAYUNISO");
+            Assert.Equal("No layers to restore from LAYISO command.", session.History.Last());
+
+        }
+
+        [Fact]
+        public void RedoOfLayIso_GivesLayUnisoWhatItSavedAgain()
+        {
+            CadDocument document = ThreeLayers(out DxfLine onC);
+            CadCommandSession session = Session(document);
+
+            Run(session, "LAYISO", new[] { onC.Handle }, Enter, "U", "REDO");
+            Assert.True(document.Database.LayerTable["B"].IsOff);
+            Run(session, "LAYUNISO");
+
+            Assert.Equal("Layers isolated by LAYISO command have been restored.", session.History.Last());
+            Assert.False(document.Database.LayerTable["B"].IsOff);
+        }
+
+        [Fact]
+        public void RefcloseAnsweredSaveAfterATransparentZoom_ClosesTheReferenceEdit()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(5, 0), Enter);
+            DxfLine inside = document.ModelSpace.Block.OfType<DxfLine>().Single();
+            Run(session, "-BLOCK", "BLK", P(0, 0), new[] { inside.Handle }, Enter);
+            Run(session, "-INSERT", "BLK", P(0, 50), "1", "1", "0");
+            Run(session, "-REFEDIT", P(2, 50), "O", "A", "N");
+            Assert.NotNull(document.RefEdit);
+
+            Run(session, "REFCLOSE", "'ZOOM", "E");
+            Assert.Contains("Enter option", session.PromptText);
+            Run(session, "S");
+
+            Assert.False(session.IsRunning);
+            Assert.Null(document.RefEdit);
+            Assert.DoesNotContain("A command is running: end it first.", session.History);
+        }
+
+        [Fact]
+        public void ArrayCloseAnsweredYesAfterATransparentZoom_ClosesTheSourceEdit()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            string line = document.ModelSpace.Block.OfType<DxfLine>().Single().Handle;
+            Run(session, "ARRAYRECT", new[] { line }, Enter, "AS", "Y", "COU", "2", "2", "S", "20", "15", "X");
+            string array = document.ModelSpace.Block.OfType<DxfBlockReference>().Single().Handle;
+            Run(session, "ARRAYEDIT", new[] { array }, "S", P(5, 0));
+            Assert.NotNull(document.RefEdit);
+
+            Run(session, "-ARRAYCLOSE", "'ZOOM", "E");
+            Assert.Equal("Save changes to array [Yes/No] <Yes>:", session.PromptText);
+            Run(session, "Y");
+
+            Assert.False(session.IsRunning);
+            Assert.Null(document.RefEdit);
+            Assert.DoesNotContain("A command is running: end it first.", session.History);
         }
     }
 }

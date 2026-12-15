@@ -6,11 +6,11 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 - **FIXED.** A command that puts back what it changed when it ends (`ADDSELECTED` giving the drawing its layer and colour again) now does so inside its own undo step: after `ADDSELECTED` on a red line of layer WALL, Esc, a `LINE` and U, the current layer and colour stay as they were, where U brought WALL and red back.
 - **FIXED.** Esc at the corner of `VIEW`'s Edit Boundaries or New View Define window takes back what the View Manager had changed (a view deleted, renamed or added), as Cancel does, where those changes stayed.
-- **FIXED.** `UNDO Control None` then `-BEDIT` of a new block and `BCLOSE` Discard closes the editor and leaves no block, where it said `Object reference not set to an instance of an object.` and the editor stayed open; and after `UNDO Control One`, a Block Editor session saved with `BCLOSE` no longer leaves the next command with nothing to undo.
+- **FIXED.** `UNDO Control None` then `-BEDIT` of a new block and `BCLOSE` Discard closes the editor and leaves no block, where it said `Object reference not set to an instance of an object.` and the editor stayed open; and after `UNDO Control One`, a Block Editor session saved with `BCLOSE` leaves the last command to undo (the session, or the command after it), where U said `Nothing to undo`.
 - **FIXED.** `HIDEOBJECTS` and `ISOLATEOBJECTS` followed by `UNISOLATEOBJECTS` and U keep the list of what is hidden for the session with the objects: a save after that writes the objects shown, where it wrote them invisible.
-- **FIXED.** U after `LAYUNISO` brings back what `LAYISO` saved, so a second `LAYUNISO` restores the layers again, as in AutoCAD 2021 (measured), where it said `No layers to restore from LAYISO command.` and left the layers off.
+- **FIXED.** U after `LAYUNISO` brings back what `LAYISO` saved, so a second `LAYUNISO` restores the layers again, as in AutoCAD 2021 (measured), where it said `No layers to restore from LAYISO command.` and left the layers off; U of `LAYISO` leaves nothing for `LAYUNISO` to restore, and REDO gives it back.
 - **FIXED.** The arc length of `REVCLOUD` and the tolerance of `SKETCH`, answered and then left by Esc, are one undo step and mark the drawing modified, as in AutoCAD 2021 (measured: the value stays after Esc and U takes it back), where they changed with no step and no mark.
-- **FIXED.** A transparent `'ZOOM` or `'PAN` typed at the question of `BCLOSE` no longer makes the answer Save fail with `A command is running: end it first.`
+- **FIXED.** A transparent `'ZOOM` or `'PAN` typed at the question of `BCLOSE`, `REFCLOSE` or `-ARRAYCLOSE` no longer makes the answer fail with `A command is running: end it first.`
 
 ## 4.0.0 (2026-12-15)
 

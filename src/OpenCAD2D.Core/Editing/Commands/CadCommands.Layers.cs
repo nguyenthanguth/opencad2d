@@ -397,6 +397,7 @@ namespace OpenCAD2D
             lockMode = c.Remembered("layiso.mode", 0.0) > 0.5;
             vpOff = c.Remembered("layiso.viewports", 1.0) > 0.5;
             c.OpenUndoStep();
+            SortedDictionary<string, double> before = IsolationKeys(c);
 
             string previousCurrent = c.Database.Clayer;
 
@@ -459,6 +460,7 @@ namespace OpenCAD2D
                 }
             }
 
+            RecordIsolation(c, "LAYISO", before);
             c.ClearsSelection = true;
             c.Write(
                 keptOrder.Count == 1
@@ -543,38 +545,48 @@ namespace OpenCAD2D
             c.Remember(IsolatedCurrent + previousCurrent, 1.0);
         }
 
+        /// <summary>What LAYISO has saved of the layers it changed, the keys kept in the session, in the order of their names.</summary>
+        private static SortedDictionary<string, double> IsolationKeys(CadCommandContext c) =>
+            new SortedDictionary<string, double>(
+                c.Session.Remembered.Where(pair => pair.Key.StartsWith(Isolated, StringComparison.Ordinal))
+                    .ToDictionary(pair => pair.Key, pair => pair.Value),
+                StringComparer.Ordinal
+            );
+
         /// <summary>
-        /// Lets go of what LAYISO saved of the layers, as part of the undo step of the command running: U brings it back with the layers
-        /// turned off, so that LAYUNISO after it restores them again, as AutoCAD 2021 does.
+        /// Puts what LAYISO and LAYUNISO saved in the undo step of the command running: U takes the saved layers back to what they
+        /// were before it (nothing after a U of LAYISO, all of them after a U of LAYUNISO) and REDO puts them again, as AutoCAD 2021
+        /// does (measured in accoreconsole).
         /// </summary>
-        private static void ForgetIsolation(CadCommandContext c, List<string> keys)
+        private static void RecordIsolation(
+            CadCommandContext c,
+            string command,
+            SortedDictionary<string, double> before
+        )
         {
+            SortedDictionary<string, double> after = IsolationKeys(c);
+
+            if (before.SequenceEqual(after))
+            {
+                return;
+            }
+
             Dictionary<string, double> kept = c.Session.Remembered;
-            KeyValuePair<string, double>[] saved = keys.Select(key => new KeyValuePair<string, double>(key, kept[key]))
-                .ToArray();
             c.Document.RecordSetting(
-                "LAYUNISO",
+                command,
                 "LAYISO",
-                () => string.Join("|", keys),
-                () =>
+                () => string.Join("|", before.Keys),
+                () => { },
+                (document, forward) =>
                 {
-                    foreach (string key in keys)
+                    foreach (string key in IsolationKeys(c).Keys)
                     {
                         kept.Remove(key);
                     }
-                },
-                (document, forward) =>
-                {
-                    foreach (KeyValuePair<string, double> pair in saved)
+
+                    foreach (KeyValuePair<string, double> pair in forward ? after : before)
                     {
-                        if (forward)
-                        {
-                            kept.Remove(pair.Key);
-                        }
-                        else
-                        {
-                            kept[pair.Key] = pair.Value;
-                        }
+                        kept[pair.Key] = pair.Value;
                     }
                 },
                 false,
@@ -604,11 +616,13 @@ namespace OpenCAD2D
 
             keys.Sort(StringComparer.Ordinal);
             c.OpenUndoStep();
-            ForgetIsolation(c, keys);
+            SortedDictionary<string, double> before = IsolationKeys(c);
             string restoreCurrent = null;
 
             foreach (string key in keys)
             {
+                c.Session.Remembered.Remove(key);
+
                 if (key.StartsWith(IsolatedCurrent, StringComparison.Ordinal))
                 {
                     restoreCurrent = key.Substring(IsolatedCurrent.Length);
@@ -669,6 +683,7 @@ namespace OpenCAD2D
                 CadLayerEditor.SetCurrent(c.Document, restoreCurrent);
             }
 
+            RecordIsolation(c, "LAYUNISO", before);
             c.Write("Layers isolated by LAYISO command have been restored.");
         }
 

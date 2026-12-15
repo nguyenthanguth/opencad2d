@@ -645,7 +645,7 @@ namespace OpenCAD2D
                     // What is hidden for the session only goes with the step, so that U and REDO move the list with the objects.
                     if (!saved)
                     {
-                        s.Record(IsolationListRecord(s.Document, hidden));
+                        s.Record(IsolationListRecord(s.Document, s.Document.IsolationHidden.Concat(hidden)));
                     }
                 }))
             {
@@ -840,12 +840,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The record that puts the list of objects hidden for the session back as it was (undo) or on as it is after the step (redo):
-        /// the list as it stands with the handles added, an in-memory record, as the list is kept in the session and not in the drawing.
+        /// the list as it stands and the list the step leaves, an in-memory record, as the list is kept in the session and not in the drawing.
         /// </summary>
-        private static CadEditRecord IsolationListRecord(CadDocument document, IEnumerable<string> added)
+        private static CadEditRecord IsolationListRecord(CadDocument document, IEnumerable<string> after)
         {
             string[] was = document.IsolationHidden.ToArray();
-            string[] now = new SortedSet<string>(was.Concat(added), StringComparer.OrdinalIgnoreCase).ToArray();
+            string[] now = new SortedSet<string>(after, StringComparer.OrdinalIgnoreCase).ToArray();
             return new CadEditRecord(
                 CadEditRecordKind.SettingChanged,
                 null,

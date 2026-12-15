@@ -323,32 +323,69 @@ namespace OpenCAD2D
                 return;
             }
 
+            // The step of the command is open before anything is written, so that the keys kept in memory join it where the drawing
+            // cannot hold REVCLOUDAPPROXARCLEN itself.
+            c.OpenUndoStep();
+            Dictionary<string, double> kept = c.Session.Remembered;
+            bool inDrawing = CanWriteDictionaryVariable(c.Database);
+            string[] keys = inDrawing
+                ? new[] { "revcloud.least", "revcloud.most" }
+                : new[] { "revcloud.approx", "revcloud.least", "revcloud.most" };
+            double[] now = inDrawing ? new[] { least, most } : new[] { length, least, most };
+            var was = new List<double?>();
+
+            foreach (string key in keys)
+            {
+                was.Add(kept.TryGetValue(key, out double held) ? held : (double?)null);
+            }
+
             WriteDrawingRealVariableStep(c, "REVCLOUDAPPROXARCLEN", length, v => c.Remember("revcloud.approx", v));
-            double wasLeast = c.Remembered("revcloud.least", 0.0);
-            double wasMost = c.Remembered("revcloud.most", 0.0);
 
             // The shortest and longest arc go back with the arc length when the step is undone, as AutoCAD 2021 puts them.
             c.Document.RecordSetting(
                 "REVCLOUD",
                 "REVCLOUDMINARCLENGTH",
                 () =>
-                    c.Remembered("revcloud.least", 0.0).ToString("R", CultureInfo.InvariantCulture)
-                    + " "
-                    + c.Remembered("revcloud.most", 0.0).ToString("R", CultureInfo.InvariantCulture),
-                () =>
-                {
-                    c.Remember("revcloud.least", least);
-                    c.Remember("revcloud.most", most);
-                },
-                (document, forward) =>
-                {
-                    c.Remember("revcloud.least", forward ? least : wasLeast);
-                    c.Remember("revcloud.most", forward ? most : wasMost);
-                },
+                    string.Join(
+                        " ",
+                        keys.Select(key =>
+                            kept.TryGetValue(key, out double held)
+                                ? held.ToString("R", CultureInfo.InvariantCulture)
+                                : "-"
+                        )
+                    ),
+                () => Put(kept, keys, was, now, true),
+                (document, forward) => Put(kept, keys, was, now, forward),
                 false,
                 false,
                 true
             );
+        }
+
+        /// <summary>Puts values kept in memory as they are after a step (forward) or as they were before it, a key that was not kept left out again.</summary>
+        private static void Put(
+            Dictionary<string, double> kept,
+            string[] keys,
+            List<double?> was,
+            double[] now,
+            bool forward
+        )
+        {
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (forward)
+                {
+                    kept[keys[i]] = now[i];
+                }
+                else if (was[i].HasValue)
+                {
+                    kept[keys[i]] = was[i].Value;
+                }
+                else
+                {
+                    kept.Remove(keys[i]);
+                }
+            }
         }
 
         /// <summary>

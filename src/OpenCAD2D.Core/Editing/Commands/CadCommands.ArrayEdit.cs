@@ -143,6 +143,8 @@ namespace OpenCAD2D
                 }
             }
 
+            // A transparent ZOOM or PAN at the question opened the command's undo step: it ends here, so that the edit can close.
+            c.Session.CloseGroup();
             CadEditResult result = c.Document.CloseArraySourceEdit(save);
 
             if (!result.Succeeded)
