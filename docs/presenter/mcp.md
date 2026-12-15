@@ -139,11 +139,11 @@ that process alone and says so when it is gone.
   file's identity, and refuse it.
 - No text of the agent's reaches a command line (without `--allow-scripts`): a word of a command may not start with `(`, `!` or `'`, which the command line would run as AutoLISP or as a
   transparent command, and blocks, multileaders and tables are made directly by the engine (`CadMake`) rather than by typing commands, so no AutoLISP runs without
-  `--allow-scripts`. Attached, every writing, pick, snapshot, layout-switching and undo/redo request is refused while a command is running in the app, so that it never answers or joins the
+  `--allow-scripts`. Attached, every writing, pick, snapshot, layout-switching, undo/redo, save and setting request (`save`, `save_as`, the current layer and dimension style, `set_variable`, the view and the named views) is refused while a command is running in the app, so that it never answers, ends or joins the
   user's command. The refusal is one
   sentence for all of them, naming the command and what was not done: `The app is busy with a command of the user: LINE. A command is
   running in the app: end it (answer it or press Esc) and try again. Nothing was undone.` (`Nothing was typed.`, `Nothing was typed or changed: the plan was not run.`, `Nothing was redone.`,
-  `Nothing was changed.`, `No snapshot was taken.`, `Nothing was reset.`, `The layout was not switched.`, `Nothing was picked.`). Where the command is a program's own run it reads `The app is busy with a command: NAME.`, and where a group of edits is open with no command current, `The app is busy: the drawing is in the middle of an edit group.`; the rest is the same. Nothing cancels the user's command, and their selection is left alone.
+  `Nothing was changed.`, `No snapshot was taken.`, `Nothing was reset.`, `The layout was not switched.`, `Nothing was picked.`, `The drawing was not saved.`, `The current layer was not changed.`, `The variable NAME was not set.`). Where the command is a program's own run it reads `The app is busy with a command: NAME.`, and where a group of edits is open with no command current, `The app is busy: the drawing is in the middle of an edit group.`; the rest is the same. Nothing cancels the user's command, and their selection is left alone.
 - In file mode, `open_drawing` and `new_drawing` refuse to replace a drawing that has changes not saved, unless the call says
   `discard: true` (attached to an app, `open_drawing` opens the file in the app — in a new tab, or the tab that already
   has it — and `new_drawing` opens a new tab, so nothing is thrown away and `discard` is not used).
@@ -534,8 +534,8 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   stays undoable one step at a time. The answers of the steps that ran before the failure are still reported; their handles are of
   objects that no longer exist. With `stop_on_error` false the plan goes on, the steps that worked are kept as one undo step and each
   failure is in its step.
-- **A tool that takes its own group back** (a failed `set_properties` on a locked layer does) takes the whole plan back with it, which the
-  answer says.
+- **A step that fails takes back its own edits.** On a drawing file a step that fails (a `set_properties` on a locked layer, a linetype the drawing has not) puts the
+  drawing back to where it stood before that step and no further: with `stop_on_error` false the plan goes on, and keeps what the steps before and after it did.
 - **Dry run.** `dry_run: true` runs the plan, then puts everything back: the answers are what a real run gives, handles included (the
   drawing's handle counter is put back too, so the real run that follows gives the same handles). A plan with steps that only read is
   simply run. A dry run on an app draws the plan in the user's window for a moment (about 30 ms for a drawing of 10 000 entities) and
@@ -573,9 +573,8 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   whitespace-only string at command start, or after a zero-prompt command or alias), or as a `(c:...)` call, and refuses a
   non-literal first command argument in `(command ...)`. Blank lines and `""` inside a running command's prompts
   still accept prompt defaults, so prompt answers, keywords (such as `-LAYER` `New`,
-  `-VIEW` `Save` or `TEXT` after a default-taking blank) and text lines are left alone; because this is a pre-run parse
-  rather than a command-start hook, a script can still reach a refused command in other ways (for example after a command that
-  ends on its own answer, after a blank line that ends a command, or after an AutoLISP line that runs a command). Those commands step through the plan's own history or write
+  `-VIEW` `Save` or `TEXT` after a default-taking blank) and text lines are left alone. The parse is made before the run; on a drawing file the engine also refuses these commands at the moment one starts, whatever line of the text it stands on (`CIRCLE 0,0 5` and then `QSAVE` on the next line, or after
+  a blank line that ended a command), where `U` typed as the Undo option of `LINE` is not the command and is let through; a command an AutoLISP form runs is refused only by the check before the run. Those commands step through the plan's own history or write
   or replace the drawing's file, which the plan's one undo step cannot hold. A plan with **any** step that writes is refused by `--read-only` before
   anything runs, naming those steps; a plan of reading tools runs on a read-only server.
 - At most 200 steps. A picture a step makes (`render_png`) is reported by its type and size, not its data (the step answers metadata

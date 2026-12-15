@@ -55,6 +55,20 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Refuses a request that saves the drawing or sets something in it (a layer, a variable, a view) while a command of the
+        /// user runs in it or a group of edits is open: the save of the window ends the running command as Esc does, and a
+        /// setting joins its undo step. A request of a run in the run's own drawing is let through, since the command running
+        /// there is the run's.
+        /// </summary>
+        private void RefuseIfBusyUnlessRunOwns(CadDocument document, string nothing)
+        {
+            if (_runOfRequest == null || !ReferenceEquals(document, _runOfRequest.Document))
+            {
+                RefuseIfBusy(document, _host.SessionOf(document), nothing);
+            }
+        }
+
+        /// <summary>
         /// Takes back steps of the drawing, or puts the step taken back forward again, as U and REDO do, with nothing written on the
         /// command line. A group of steps closed by UNDO End counts as one step.
         /// </summary>

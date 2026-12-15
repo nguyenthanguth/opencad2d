@@ -102,8 +102,14 @@ namespace OpenCAD2D.Mcp
         private static string Said(CadCommandSession session, int mark) =>
             "The command line said: " + string.Join(" | ", session.History.Skip(mark).Reverse().Take(6).Reverse());
 
+        /// <summary>
+        /// Runs edits as one undo step. Inside a group already open (a plan's) a failure takes back only what this call made, to
+        /// the savepoint taken before it, and the group stays open for the steps after it, as the engine's own edits do.
+        /// </summary>
         public void Group(Action work)
         {
+            bool own = !Document.IsInGroup;
+            CadGroupMark mark = own ? null : Document.MarkGroup();
             Document.BeginGroup("MCP");
 
             try
@@ -112,9 +118,17 @@ namespace OpenCAD2D.Mcp
             }
             catch
             {
-                if (Document.IsInGroup)
+                if (own)
                 {
-                    Document.CancelGroup();
+                    if (Document.IsInGroup)
+                    {
+                        Document.CancelGroup();
+                    }
+                }
+                else
+                {
+                    Document.BackTo(mark);
+                    Document.EndGroup();
                 }
 
                 throw;

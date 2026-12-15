@@ -691,6 +691,12 @@ namespace OpenCAD2D.Mcp
         private static Dictionary<DxfBlockTableRecord, string> SnapshotLayouts(CadDocument document) =>
             document.Spaces.Where(s => !s.IsBlockEditor && s.Block != null).ToDictionary(s => s.Block, s => s.Name);
 
+        /// <summary>
+        /// Gets or sets whether a plan is running its steps on this drawing: a <c>run_command</c> then may not start a command that
+        /// steps through the history or writes or replaces the file, wherever in its text the command stands.
+        /// </summary>
+        internal bool InPlan { get; set; }
+
         public string RunCommand(string text)
         {
             CadCommandSession session = Session;
@@ -765,6 +771,13 @@ namespace OpenCAD2D.Mcp
 
             session.PromptChanged += OnPromptChanged;
             Document.Changed += OnDocumentChanged;
+            Func<string, string> wasRefusing = session.RefuseCommandStart;
+            session.LastStartRefusal = null;
+
+            if (InPlan)
+            {
+                session.RefuseCommandStart = PlanRunner.RefusedStart;
+            }
 
             // As the app takes it: a line a time, the empty one a text ends with dropped, an empty line before it Enter.
             string[] lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
@@ -783,6 +796,16 @@ namespace OpenCAD2D.Mcp
                     // The words one at a time, but a prompt that takes spaces (TEXT, -TEXT, -MTEXT, an attribute value) takes the rest of the line whole.
                     session.FeedLine(line);
                     SyncViews();
+
+                    if (session.LastStartRefusal != null)
+                    {
+                        if (session.IsRunning)
+                        {
+                            session.Escape();
+                        }
+
+                        throw new InvalidOperationException(session.LastStartRefusal);
+                    }
 
                     if (Document.IsDryRun && Document.LastDryRunRefusal != null)
                     {
@@ -812,6 +835,7 @@ namespace OpenCAD2D.Mcp
             {
                 session.PromptChanged -= OnPromptChanged;
                 Document.Changed -= OnDocumentChanged;
+                session.RefuseCommandStart = wasRefusing;
 
                 if (Document.IsInGroup)
                 {

@@ -94,7 +94,7 @@ block that is neither in the drawing nor defined with at least one object is ref
 ## Styles, linetypes and blocks in a commit
 
 An object that names a text style or a linetype the drawing has (`new DxfDBText { TextStyleName = "NOTE" }`, a line with
-`Linetype = "DASHED"`) is inserted with the drawing's own record, which the commit keeps: the client asks the app for the names once for
+`Linetype = "DASHED"`) is inserted with the drawing's own record (the same line can be set, on an object read with `GetObject`, to any linetype the drawing has, whether or not an object read uses it), which the commit keeps: the client asks the app for the names once for
 a commit, and an object that names one nobody has is refused by `Insert` as the library refuses it. `AddRecords(database)` queues the
 text styles, linetypes, blocks (each with its objects) and dimension styles of a `DxfDatabase` of yours whose model space is empty:
 
@@ -579,11 +579,13 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
   takes up to 1 000 steps newest first, and a group closed by `EndUndoGroup` counts as one.
 - **A command of the user is never answered for.** While the user has a command running (the LINE they are drawing), `Undo`,
   `Redo`, `BeginUndoGroup`, `CommitChanges`, `Make` (except the read-only `Make("handles", ...)`), `PickPoint`/`PickObject`/`PickObjects`, `TakeSnapshot`, `Reset`,
-  `CurrentLayout`, `AddLayout`/`SetPageSetup`/`AddViewport` and `Close` are all refused with a `CadRemoteException` in one shared sentence:
+  `CurrentLayout`, `AddLayout`/`SetPageSetup`/`AddViewport`, `Close`, `Save`/`SaveAs` (which end the user's command as Esc does) and the setting of
+  `CurrentLayer`, `CurrentDimensionStyle`, `SetVariable`, `SetCurrentView`, `SaveView`, `RestoreView` and `DeleteView` (which would join its undo step) are all refused with a `CadRemoteException` in one shared sentence:
   `The app is busy with a command of the user: LINE. A command is running in the app: end it (answer it or press Esc) and try again. Nothing was undone.`
   (ending with `Nothing was redone.`, `Nothing was grouped.`, `Nothing was changed.`, `Nothing was picked.`, `No snapshot was taken.`,
   `Nothing was reset.`, `The layout was not switched.`, `The layout was not added.`, `The layout was not set up.`,
-  `The viewport was not added.` or `Nothing was closed.`). Where the command is a program's own run it reads
+  `The viewport was not added.`, `Nothing was closed.`, `The drawing was not saved.`, `The current layer was not changed.`,
+  `The current dimension style was not changed.`, `The variable NAME was not set.`, `The view was not changed.` or `The named view was not changed.`). A run of a tool saves and sets in its own drawing, where the command running is its own. Where the command is a program's own run it reads
   `The app is busy with a command: NAME.`, and where an edit group is open with no command current,
   `The app is busy: the drawing is in the middle of an edit group.`. Nothing is typed, cancelled or changed, and
   the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed. A group a program began is also closed when its connection goes away (the program is killed, or its pipe breaks), so the next edit of the drawing is a step of its own and not one more in the dead program's group; a group begun after it by another program is that program's, and is left open.
@@ -646,7 +648,7 @@ the UI thread of its own. **Another program that asks the app meanwhile is not m
 also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
 2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
-While a modal dialog is up (a DCL dialog in `start_dialog`, any other modal app dialog, or one of the questions of closing
+While a modal dialog is up (a DCL dialog in `start_dialog`, any other modal app dialog or window shown modally (PLOT, OPTIONS, a message box), or one of the questions of closing
 a drawing or the app: "Save changes?", the one for several drawings, the Save As dialog it opens, the question about a sheet set publish still
 running, and the save the close makes), a new request from another program is refused at once, as one is while
 a pick waits: `OpenCAD2D is busy: a dialog is open in the app. Close it and try again.` The dialog is modal to the whole app, and

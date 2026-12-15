@@ -576,6 +576,17 @@ namespace OpenCAD2D
                 return false;
             }
 
+            // A host that runs a plan refuses some commands by name as they start, on whatever line of its text they stand.
+            string refusedAtStart = RefuseCommandStart?.Invoke(command.Name);
+
+            if (refusedAtStart != null)
+            {
+                LastStartRefusal = refusedAtStart;
+                Write(refusedAtStart);
+                Changed();
+                return false;
+            }
+
             string previousLast = LastCommandName;
             string candidateLast = forceBuiltIn ? "." + command.Name : command.Name;
             LastCommandName = candidateLast;
@@ -2403,6 +2414,16 @@ namespace OpenCAD2D
 
             return result;
         }
+
+        /// <summary>
+        /// Gets or sets a function a host gives to refuse a command by its name as it starts: it returns the words of the refusal,
+        /// which are written to the command line and kept in <see cref="LastStartRefusal"/>, or null to let the command start.
+        /// Null (the default) refuses none.
+        /// </summary>
+        internal Func<string, string> RefuseCommandStart { get; set; }
+
+        /// <summary>The words of the last command <see cref="RefuseCommandStart"/> refused, for the host to read after the line it typed; null until one is.</summary>
+        internal string LastStartRefusal { get; set; }
 
         /// <summary>The words of the last edit <see cref="Apply"/> was refused, which <see cref="CadEditor"/> turns into the exception of its call; null until one is.</summary>
         internal string LastRefusal { get; set; }

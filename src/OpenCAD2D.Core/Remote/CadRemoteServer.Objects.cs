@@ -135,6 +135,17 @@ namespace OpenCAD2D
                 }
             }
 
+            // The library refuses a linetype the object's own file has no record of, so a client that sets a linetype the drawing has
+            // (but this object does not use) on an object it read would be refused: every linetype of the drawing is named in the
+            // small drawing, as a record of that name alone, as a client names one for a commit (the app keeps its own record).
+            foreach (DxfLinetypeTableRecord linetype in document.Database.LinetypeTable)
+            {
+                if (!string.IsNullOrEmpty(linetype.Name) && !fragment.LinetypeTable.Has(linetype.Name))
+                {
+                    fragment.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype.Name });
+                }
+            }
+
             for (int i = 0; i < entities.Count; i++)
             {
                 if (copies[i] != null)

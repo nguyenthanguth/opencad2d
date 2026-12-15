@@ -119,6 +119,7 @@ namespace OpenCAD2D
 
             if (request.Get("min") != null || request.Get("max") != null)
             {
+                RefuseIfBusyUnlessRunOwns(document, "The view was not changed.");
                 GeoPoint2 least = PointOf(request, "min");
                 GeoPoint2 greatest = PointOf(request, "max");
                 Edit(() =>
@@ -150,6 +151,7 @@ namespace OpenCAD2D
         private JsonObject NamedView(CadDocument document, string op, string name)
         {
             CadEditor editor = EditorOf(document, op != RemoteOps.DeleteView);
+            RefuseIfBusyUnlessRunOwns(document, "The named view was not changed.");
             Edit(() =>
             {
                 switch (op)
@@ -178,6 +180,7 @@ namespace OpenCAD2D
 
             if (given != null)
             {
+                RefuseIfBusyUnlessRunOwns(document, "The variable " + name + " was not set.");
                 object value =
                     given is string text ? text
                     : given is long whole
