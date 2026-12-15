@@ -70,9 +70,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] (int66) lay9 LAYISO froze the app ~25 s on a 355-layer drawing (maintainer 2026-12-15): one edit for all layers (21.3 s -> 0.54 s); lay10 -LAYER wildcard + Layer Manager multi-select in one edit, LAYISO default Vpfreeze as AutoCAD.
     - [x] (int65) xrl2 + GeometryHelper bulk layer erase (GH 79b03d95); cif1 LispCommandLineTests in LispSerial (CI race).
     - [ ] rem9 F16 follow-up (style/linetype names on a read object, lazy, xref-dependent names); rem10 F15 savepoint cost.
-    - [ ] (review r2) und1 undo kept the whole drawing per command (185 MB save + pack): 100 layer edits 30-35 s -> 11.4 s.
+    - [x] (int67) und1 undo kept the whole drawing per command (185 MB save + pack): 100 layer edits 30-35 s -> 11.4 s.
     - [ ] (coder) pfs1 speed audit: Int snap Z cache lost on every edit (8 s first snap), AddApparent pair loop.
-    - [ ] speed audit perf-a (17 findings, 15 HIGH) to verify on int66+und1; perf-b rest: PB-04 grip drag, PB-08 Blocks palette, PB-13/12/14 plot, PB-15 DIMSTYLE, PB-11/16 FIND+table, PB-10 MTEXT editor; und2 GH skipped-handle scan per save (~60 ms).
+    - [ ] speed audit perf-a (17 findings, 15 HIGH) verifying on int67; perf-c (10) and perf-d (16) second pass to verify; perf-b rest: PB-04 grip drag, PB-08 Blocks palette, PB-13/12/14 plot, PB-15 DIMSTYLE, PB-11/16 FIND+table, PB-10 MTEXT editor; und2 GH skipped-handle scan per save (~60 ms).
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
         GH-04 are not yet taken up: sort them with the aud2 findings.
