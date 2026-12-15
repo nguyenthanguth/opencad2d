@@ -20,13 +20,14 @@ namespace OpenCAD2D.Remote.UnitTest
             private readonly Harness _harness = new Harness();
             public readonly TestHost Host = new TestHost();
             public readonly CadDocument Document;
+            private readonly CadRemoteServer _server;
 
             public Scene()
             {
                 var db = new DxfDatabase("AC1027");
                 db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
                 Document = Host.Add(CadDocument.From(db, "A-101.dxf"));
-                _harness.Serve(Host);
+                _server = _harness.Serve(Host);
             }
 
             /// <summary>A new client of the app, and its view of the drawing.</summary>
@@ -40,6 +41,13 @@ namespace OpenCAD2D.Remote.UnitTest
 
             public int LineCount =>
                 Host.OnAppThread(() => Document.Database.ModelSpace.OfType<DxfLine>().Count(l => !l.IsErased));
+
+            /// <summary>Waits until the server has let go of every client but <paramref name="left"/>: it takes a connection off its list after it has ended what the client held.</summary>
+            public void WaitForClients(int left)
+            {
+                WaitUntil(() => _server.ConnectionCount <= left);
+                Assert.Equal(left, _server.ConnectionCount);
+            }
 
             /// <summary>Waits for the server to see a connection leave: its thread ends the connection some moments after the client lets go.</summary>
             public void WaitUntil(Func<bool> done)
@@ -73,6 +81,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
                 a.App.Dispose();
                 scene.WaitUntil(() => !scene.IsGroupOpen);
+                scene.WaitForClients(0);
                 Assert.False(scene.IsGroupOpen);
 
                 var b = scene.Client();
@@ -99,7 +108,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 b.Remote.BeginUndoGroup();
 
                 a.App.Dispose();
-                Thread.Sleep(300);
+                scene.WaitForClients(1);
 
                 // The group of B is B's: A ended its own and holds nothing.
                 Assert.True(scene.IsGroupOpen);
@@ -117,7 +126,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 b.Remote.BeginUndoGroup();
 
                 a.App.Dispose();
-                Thread.Sleep(300);
+                scene.WaitForClients(1);
 
                 // A begin closes the open group first, as UNDO BEgin does: the group open now is B's.
                 Assert.True(scene.IsGroupOpen);

@@ -89,7 +89,7 @@ namespace OpenCAD2D
                 }
                 else if (IsRunOp(op) || request.Get("run") != null)
                 {
-                    answer = RunRequest(op, request, token);
+                    answer = RunRequest(connection, op, request, token);
                 }
                 else
                 {

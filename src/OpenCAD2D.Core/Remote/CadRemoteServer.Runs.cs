@@ -528,7 +528,7 @@ namespace OpenCAD2D
             || op == RemoteOps.Fail;
 
         /// <summary>Answers a request of a run other than a question, in one dispatch, holding up no other client.</summary>
-        private JsonObject RunRequest(string op, JsonObject request, string token)
+        private JsonObject RunRequest(Connection connection, string op, JsonObject request, string token)
         {
             return Dispatch(() =>
             {
@@ -585,7 +585,7 @@ namespace OpenCAD2D
                         case RemoteOps.DryRun:
                             return DryRunOf(null, run, Find(request), request);
                         default:
-                            return Execute(op, request);
+                            return Execute(op, request, connection);
                     }
                 }
                 catch (Refusal refusal) when (!takenBack && run.Document.IsGroupTakenBack)

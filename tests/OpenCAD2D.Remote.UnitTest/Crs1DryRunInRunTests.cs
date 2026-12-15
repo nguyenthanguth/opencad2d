@@ -88,6 +88,17 @@ namespace OpenCAD2D.Remote.UnitTest
 
             public void OnApp(Action action) => Host.Inner.OnAppThread(action);
 
+            /// <summary>Waits, up to ten seconds, for the server to finish what it does when a client goes away.</summary>
+            public void WaitUntil(Func<bool> done)
+            {
+                DateTime end = DateTime.UtcNow.AddSeconds(10);
+
+                while (!done() && DateTime.UtcNow < end)
+                {
+                    System.Threading.Thread.Sleep(20);
+                }
+            }
+
             public void Dispose()
             {
                 _harness.Dispose();
@@ -241,6 +252,25 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Single(
                     scene.OnApp(() => scene.Document.Database.ModelSpace.OfType<GeometryHelper.Dxf.DxfLine>().ToList())
                 );
+            }
+        }
+
+        [Fact]
+        public void AnUndoGroupBegunInsideARunOnAnotherDrawing_IsClosedWhenTheToolsConnectionGoesAway()
+        {
+            using (var scene = new Scene())
+            {
+                CadDocument other = scene.Host.Inner.Add(Drawing("B-102.dxf"));
+                CadRemoteDocument shown = scene.Client.Documents.First(d => d.Name == "B-102.dxf");
+
+                // The run's own drawing is busy with the run's command; another drawing is not.
+                shown.BeginUndoGroup();
+                Assert.True(scene.OnApp(() => other.IsUndoGroupOpen));
+
+                scene.Client.Dispose();
+
+                scene.WaitUntil(() => !scene.OnApp(() => other.IsUndoGroupOpen));
+                Assert.False(scene.OnApp(() => other.IsUndoGroupOpen));
             }
         }
     }

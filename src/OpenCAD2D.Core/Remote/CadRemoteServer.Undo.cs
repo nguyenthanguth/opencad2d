@@ -245,19 +245,7 @@ namespace OpenCAD2D
             {
                 Dispatch(() =>
                 {
-                    if (held != null)
-                    {
-                        foreach (WeakReference<CadDocument> entry in held)
-                        {
-                            if (entry.TryGetTarget(out CadDocument doc))
-                            {
-                                doc.EndDryRun();
-                            }
-                        }
-
-                        held.Clear();
-                    }
-
+                    // The groups first: a dry run that fails to end must not leave a group open.
                     if (groups != null)
                     {
                         foreach (KeyValuePair<WeakReference<CadDocument>, int> entry in groups)
@@ -269,6 +257,19 @@ namespace OpenCAD2D
                         }
 
                         groups.Clear();
+                    }
+
+                    if (held != null)
+                    {
+                        foreach (WeakReference<CadDocument> entry in held)
+                        {
+                            if (entry.TryGetTarget(out CadDocument doc))
+                            {
+                                doc.EndDryRun();
+                            }
+                        }
+
+                        held.Clear();
                     }
 
                     return 0;

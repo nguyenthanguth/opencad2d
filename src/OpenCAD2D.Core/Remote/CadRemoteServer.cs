@@ -45,6 +45,19 @@ namespace OpenCAD2D
         // How long Stop wakes the listener and waits for it to end, in milliseconds.
         private const int ListenerEndsWithin = 2000;
         private readonly List<Connection> _connections = new List<Connection>();
+
+        /// <summary>Gets how many clients are connected: a client counts until the server has let go of what it held (its dry runs and undo groups).</summary>
+        internal int ConnectionCount
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _connections.Count;
+                }
+            }
+        }
+
         private Thread _listener;
         private RemoteInstance _announced;
         private volatile bool _listening;
