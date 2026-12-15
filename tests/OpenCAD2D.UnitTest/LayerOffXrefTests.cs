@@ -12,9 +12,10 @@ namespace OpenCAD2D.UnitTest
     /// LAYOFF and LAYFRZ on an object of an external reference, as AutoCAD 2021's console took them (2026-12-14, an xref grid
     /// of a line on WALL, a circle on FURN, a circle on layer 0 and a block B on FURN holding a circle on layer 0 and a line
     /// on WALL, attached on the layer HOSTL): the Block nesting level Block (the default) turns off the xref's own layer of the
-    /// object picked, <c>grid|FURN</c>, or for an object inside the block B the layer of B, <c>grid|FURN</c>, where an object
-    /// of the xref on layer 0 is layer 0 itself; Entity the layer of the object itself; None the layer of the reference,
-    /// HOSTL.
+    /// object picked, <c>grid|FURN</c>, or for an object inside the block B the layer of B, <c>grid|FURN</c>, the circle of B
+    /// on layer 0 too (measured again 2026-12-15 on this drawing as the library writes it, AutoCAD reading it in), where an
+    /// object of the xref itself on layer 0 is layer 0; Entity the layer of the object itself; None the layer of the
+    /// reference, HOSTL.
     /// </summary>
     public class LayerOffXrefTests : IDisposable
     {
@@ -99,7 +100,7 @@ namespace OpenCAD2D.UnitTest
         [InlineData("LAYOFF", "", 500, 0, "grid|WALL")]
         [InlineData("LAYOFF", "", 550, 300, "grid|FURN")]
         [InlineData("LAYOFF", "", 850, 300, "0")]
-        [InlineData("LAYOFF", "", 330, 300, "0")]
+        [InlineData("LAYOFF", "", 330, 300, "grid|FURN")]
         [InlineData("LAYOFF", "", 300, 360, "grid|FURN")]
         [InlineData("LAYFRZ", "", 500, 0, "grid|WALL")]
         [InlineData("LAYFRZ", "", 300, 360, "grid|FURN")]

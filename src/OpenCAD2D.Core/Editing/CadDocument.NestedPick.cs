@@ -41,8 +41,9 @@ namespace OpenCAD2D
         /// drawing it names is on that drawing's layer under the reference's name (<c>grid|WALL</c>), layer 0 staying layer 0, and an
         /// external reference inside that drawing is gone into the same way, its layers named after it (<c>column|WALL</c>).
         /// Block nesting level Block takes the layer of the object itself where it stands in the external reference (not in a
-        /// block of it) or is on layer 0, the layer of the innermost block reference it is in otherwise; Entity the layer of
-        /// the object itself; None the layer of the reference picked.
+        /// block of it), the layer of the innermost block reference it is in otherwise whatever layer the object is on (a line on
+        /// layer 0 in a block on FURN of grid: <c>grid|FURN</c>; where that block is itself on layer 0, in a block on FURN, layer
+        /// 0); Entity the layer of the object itself; None the layer of the reference picked.
         /// </summary>
         /// <param name="top">The reference picked, in a space.</param>
         /// <param name="at">The point it was picked at, in the drawing.</param>
@@ -66,7 +67,9 @@ namespace OpenCAD2D
         }
 
         // The descent of FindNestedPick; given the external references of the drawing and its folder it goes into them too, and
-        // says the name of the layer it means in the drawing's table, and the layer of the reference the object is in.
+        // says the name of the layer it means in the drawing's table, and the layer of the reference the object is in. A text is
+        // reached anywhere on its box where the drawing's fonts are known (that is, where the references are given, as for LAYOFF),
+        // at its point alone where they are not (the pick of a snap or of nentselp).
         private static DxfEntity NestedFrom(
             DxfDatabase database,
             CadXrefManager xrefs,
@@ -75,6 +78,25 @@ namespace OpenCAD2D
             GeoPoint2 at,
             double aperture,
             bool entity,
+            out string layer,
+            out string holder
+        )
+        {
+            using (var measures = new TextMeasures(xrefs?.Document))
+            {
+                return NestedFrom(database, xrefs, folder, top, at, aperture, entity, measures, out layer, out holder);
+            }
+        }
+
+        private static DxfEntity NestedFrom(
+            DxfDatabase database,
+            CadXrefManager xrefs,
+            string folder,
+            DxfBlockReference top,
+            GeoPoint2 at,
+            double aperture,
+            bool entity,
+            TextMeasures measures,
             out string layer,
             out string holder
         )
@@ -89,6 +111,9 @@ namespace OpenCAD2D
             // objects of a reference inside grid are "column|", not "grid|column|": AutoCAD 2021 names a nested one so).
             // Where is that of the reference in hand, inside that of the objects of its block or of the drawing it names.
             string where = string.Empty;
+
+            // The drawing the objects in hand are in: the host's, or the one the last external reference gone into names.
+            DxfDatabase owner = database;
 
             // The same eight levels as REFEDIT's list of nested references.
             for (int depth = 0; depth < 8; depth++)
@@ -137,8 +162,11 @@ namespace OpenCAD2D
                 // copies and places only the rest.
                 IEnumerable<(DxfEntity Entity, GeoAabb3? Known)> pool =
                     opened != null
-                        ? opened.BoxedObjects().Select(b => (b.Entity, b.Box))
+                        ? opened
+                            .BoxedObjects()
+                            .Select(b => (b.Entity, measures.CoarseBoxOf(b.Entity, b.Box, opened.Database)))
                         : Candidates(source, false).Select(e => (e, (GeoAabb3?)null));
+                owner = opened != null ? opened.Database : owner;
 
                 foreach ((DxfEntity candidate, GeoAabb3? known) in pool)
                 {
@@ -194,9 +222,9 @@ namespace OpenCAD2D
                         else
                         {
                             box =
-                                candidate is DxfBlockReference reference ? reference.GeometryExtentsBestFit(into)
+                                candidate is DxfBlockReference reference ? measures.ExtentsOf(reference, into, owner)
                                 : candidate is DxfDimension dimension ? into.Transform(dimension.GeometricExtents)
-                                : candidate.GetTransformedCopy(into).GeometricExtents;
+                                : measures.ExtentsOf(candidate, into, owner);
                         }
                     }
                     catch (Exception exception)
@@ -241,8 +269,10 @@ namespace OpenCAD2D
                 if (!(best is DxfBlockReference inner))
                 {
                     // AutoCAD 2021 (accoreconsole, LAYOFF with Block nesting level Block): an object standing in an external
-                    // reference itself, or on layer 0 inside a block of one, gives its own layer, not that of the block.
-                    if (entity || inXref || (inside.Length > 0 && best.Layer == "0"))
+                    // reference itself gives its own layer, layer 0 too; one inside a block of it gives the layer of that block's
+                    // reference, whatever layer the object is on (a line on layer 0 in a block on FURN of grid: grid|FURN), however
+                    // deep the reference is nested.
+                    if (entity || inXref)
                     {
                         layer = NameOf(best.Layer, inside);
                         holder = NameOf(current.Layer, where);
@@ -262,6 +292,232 @@ namespace OpenCAD2D
 
             layer = holder = NameOf(current.Layer, where);
             return current;
+        }
+
+        /// <summary>
+        /// The words of the texts a pick measures, in the fonts of the document that shows the drawing: the drawing of a text (the
+        /// host's, or one an external reference names) is lent them once for the pick, whatever number of texts it meets, and the
+        /// box of what a block holds is worked out once for each block, whatever number of references to it there are.
+        /// </summary>
+        private sealed class TextMeasures : IDisposable
+        {
+            private readonly CadDocument _document;
+            private readonly Dictionary<DxfDatabase, IDisposable> _lent = new Dictionary<DxfDatabase, IDisposable>();
+            private readonly Dictionary<DxfBlockTableRecord, bool> _holds = new Dictionary<DxfBlockTableRecord, bool>();
+            private readonly HashSet<DxfBlockTableRecord> _walking = new HashSet<DxfBlockTableRecord>();
+            private readonly HashSet<DxfBlockTableRecord> _boxing = new HashSet<DxfBlockTableRecord>();
+            private bool _met;
+            private readonly Dictionary<DxfBlockTableRecord, GeoAabb3> _boxes =
+                new Dictionary<DxfBlockTableRecord, GeoAabb3>();
+
+            internal TextMeasures(CadDocument document)
+            {
+                _document = document;
+            }
+
+            /// <summary>
+            /// The box the pool of a drawing's objects is first sifted by: that of a text taken from where it is placed and how many
+            /// letters it has (a box that holds its words however the fonts draw them, as the hatch finder takes it); that of a
+            /// reference to a block that holds a text, the box of what the block holds, measured once for the block, put where the
+            /// reference places it, not the point the drawing's extents give for it before its fonts are known; any other object keeps
+            /// the box it has.
+            /// </summary>
+            internal GeoAabb3? CoarseBoxOf(DxfEntity entity, GeoAabb3? known, DxfDatabase owner)
+            {
+                if (_document == null)
+                {
+                    return known;
+                }
+
+                if (
+                    (entity is DxfDBText || entity is DxfMText)
+                    && CadBoundaryFinder.CoarseTextBox(entity, out DisplayBox coarse)
+                )
+                {
+                    return new GeoAabb3(
+                        new GeoPoint3(coarse.MinX, coarse.MinY, 0.0),
+                        new GeoPoint3(coarse.MaxX, coarse.MaxY, 0.0)
+                    );
+                }
+
+                if (
+                    !(entity is DxfBlockReference reference)
+                    || reference is DxfMInsertBlock
+                    || !Holds(reference.BlockTableRecord, 0)
+                )
+                {
+                    return known;
+                }
+
+                try
+                {
+                    return Placed(HeldBox(reference.BlockTableRecord, owner), reference.BlockTransform);
+                }
+                catch (Exception exception)
+                    when (exception is ArgumentException
+                        || exception is InvalidOperationException
+                        || exception is NotSupportedException
+                    )
+                {
+                    // What cannot be measured is not sifted out: its box is the one it has.
+                    return null;
+                }
+            }
+
+            /// <summary>The extents of an object put where a reference draws it; a text, or a block that holds one, measured in its drawing's fonts where they are known.</summary>
+            internal GeoAabb3 ExtentsOf(DxfEntity entity, GeoTransform3 into, DxfDatabase owner)
+            {
+                if (_document != null && (entity is DxfDBText || entity is DxfMText))
+                {
+                    Lend(owner);
+                }
+
+                if (
+                    _document != null
+                    && entity is DxfBlockReference reference
+                    && !(reference is DxfMInsertBlock)
+                    && Holds(reference.BlockTableRecord, 0)
+                )
+                {
+                    return Placed(HeldBox(reference.BlockTableRecord, owner), into.Multiply(reference.BlockTransform));
+                }
+
+                return entity is DxfBlockReference placed
+                    ? placed.GeometryExtentsBestFit(into)
+                    : entity.GetTransformedCopy(into).GeometricExtents;
+            }
+
+            // The box of what a block holds, in the block's own coordinates, its texts by their words: worked out once.
+            private GeoAabb3 HeldBox(DxfBlockTableRecord block, DxfDatabase owner)
+            {
+                if (_boxes.TryGetValue(block, out GeoAabb3 kept))
+                {
+                    return kept;
+                }
+
+                if (!_boxing.Add(block))
+                {
+                    // A block that inserts itself, through others or not, adds nothing to its own box here.
+                    _met = true;
+                    return GeoAabb3.Empty;
+                }
+
+                Lend(owner);
+                bool metBefore = _met;
+                _met = false;
+                GeoAabb3 whole = GeoAabb3.Empty;
+
+                foreach (DxfEntity inner in block)
+                {
+                    if (inner.IsErased || inner is DxfAttributeDefinition)
+                    {
+                        continue;
+                    }
+
+                    GeoAabb3 box =
+                        inner is DxfBlockReference nested
+                        && !(nested is DxfMInsertBlock)
+                        && Holds(nested.BlockTableRecord, 0)
+                            ? Placed(HeldBox(nested.BlockTableRecord, owner), nested.BlockTransform)
+                        : inner is DxfBlockReference other ? other.GeometryExtentsBestFit(GeoTransform3.Identity)
+                        : inner.GeometricExtents;
+
+                    if (!box.IsEmpty)
+                    {
+                        whole = whole.Union(box);
+                    }
+                }
+
+                _boxing.Remove(block);
+
+                if (!_met)
+                {
+                    _boxes[block] = whole;
+                }
+
+                _met |= metBefore;
+                return whole;
+            }
+
+            // A box moved by a transform; an empty one stays empty.
+            private static GeoAabb3 Placed(GeoAabb3 box, GeoTransform3 transform) =>
+                box.IsEmpty ? box : box.TransformBy(transform);
+
+            // Lends the fonts of a drawing, once for the pick.
+            private void Lend(DxfDatabase owner)
+            {
+                if (!_lent.ContainsKey(owner))
+                {
+                    _lent.Add(owner, new Lisp.LispActiveX.MeasuringScope(_document, owner));
+                }
+            }
+
+            // Whether a block holds a text, or a reference to a block that holds one, down the four levels the pick goes below it.
+            // What is known of a block is kept only where it is the whole answer: a yes always, a no only where the walk was not
+            // cut short by the four levels, or by the block inserting itself, as the same block reached from further up has less
+            // of the four levels left to see its text with.
+            private bool Holds(DxfBlockTableRecord block, int depth) => Holds(block, depth, out _);
+
+            private bool Holds(DxfBlockTableRecord block, int depth, out bool whole)
+            {
+                whole = true;
+
+                if (block == null)
+                {
+                    return false;
+                }
+
+                if (_holds.TryGetValue(block, out bool held))
+                {
+                    return held;
+                }
+
+                if (depth >= 4 || !_walking.Add(block))
+                {
+                    whole = false;
+                    return false;
+                }
+
+                bool complete = true;
+
+                foreach (DxfEntity inner in block)
+                {
+                    if (inner is DxfDBText || inner is DxfMText)
+                    {
+                        held = true;
+                        break;
+                    }
+
+                    if (inner is DxfBlockReference reference)
+                    {
+                        if (Holds(reference.BlockTableRecord, depth + 1, out bool innerWhole))
+                        {
+                            held = true;
+                            break;
+                        }
+
+                        complete &= innerWhole;
+                    }
+                }
+
+                _walking.Remove(block);
+                whole = held || complete;
+
+                if (whole)
+                {
+                    _holds[block] = held;
+                }
+
+                return held;
+            }
+
+            public void Dispose()
+            {
+                foreach (IDisposable scope in _lent.Values)
+                {
+                    scope.Dispose();
+                }
+            }
         }
 
         /// <summary>The name a layer of an object has in the drawing's table: layer 0 is layer 0, any other under the name of the external reference its drawing is read as, <c>grid|WALL</c>; the layer itself for an object of the drawing.</summary>

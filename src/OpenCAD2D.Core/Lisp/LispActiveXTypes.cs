@@ -853,8 +853,12 @@ namespace OpenCAD2D.Lisp
             private readonly IDisposable _borrowed;
 
             internal MeasuringScope(CadDocument document)
+                : this(document, document.Database) { }
+
+            /// <summary>Lends the fonts of a document to another drawing, one an external reference names, for as long as the scope lives.</summary>
+            internal MeasuringScope(CadDocument document, DxfDatabase database)
             {
-                if (!string.IsNullOrEmpty(document.Database.FontSearchPath))
+                if (!string.IsNullOrEmpty(database.FontSearchPath))
                 {
                     return;
                 }
@@ -871,7 +875,7 @@ namespace OpenCAD2D.Lisp
 
                 if (path.Trim().Length > 0)
                 {
-                    _borrowed = document.BorrowFonts(path);
+                    _borrowed = document.BorrowFonts(database, path);
                 }
             }
 

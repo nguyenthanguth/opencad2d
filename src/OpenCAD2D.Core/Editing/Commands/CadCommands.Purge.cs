@@ -227,10 +227,23 @@ namespace OpenCAD2D
 
             bool purged = c.Apply(records, s =>
             {
+                // The layers, in the run they come in, are erased together: the drawing is read once for them all.
+                var layers = new List<DxfLayerTableRecord>();
+                var taken = new HashSet<DxfLayerTableRecord>();
+
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
+                    if (pair.Key[0] == "LAyers" && !IsDefpoints(pair.Value))
+                    {
+                        layers.Add(LayerNamed(s.Database, pair.Value, taken));
+                        continue;
+                    }
+
+                    EraseLayers(s.Database, layers);
                     EraseNamed(s.Database, pair.Key[0], pair.Value);
                 }
+
+                EraseLayers(s.Database, layers);
             }).Succeeded;
 
             // AutoCAD takes what a purge deleted as the last objects erased (measured: ERASE an INSERT, -PURGE its block, OOPS
@@ -532,6 +545,34 @@ namespace OpenCAD2D
                 {
                     break;
                 }
+            }
+        }
+
+        private static bool IsDefpoints(string name) =>
+            string.Equals(name, "Defpoints", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The layer of a name that is not yet taken: two layers of a file may differ only in the case of their names, which the table
+        /// finds by the first of them for both.
+        /// </summary>
+        private static DxfLayerTableRecord LayerNamed(DxfDatabase db, string name, HashSet<DxfLayerTableRecord> taken)
+        {
+            DxfLayerTableRecord found = db.LayerTable.Cast<DxfLayerTableRecord>()
+                .FirstOrDefault(l =>
+                    !taken.Contains(l) && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                )
+                ?? db.LayerTable[name];
+            taken.Add(found);
+            return found;
+        }
+
+        /// <summary>Erases the layers gathered together, and clears the list.</summary>
+        private static void EraseLayers(DxfDatabase db, List<DxfLayerTableRecord> layers)
+        {
+            if (layers.Count > 0)
+            {
+                db.LayerTable.Erase(layers);
+                layers.Clear();
             }
         }
 

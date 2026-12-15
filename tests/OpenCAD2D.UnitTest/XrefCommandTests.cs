@@ -333,8 +333,9 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = Session(document);
             Run(session, "-XREF", "A", plan, P(0, 0), Enter, Enter, Enter);
 
-            // AutoCAD keeps a record of the nested reference in the drawing, which no INSERT of the drawing places.
-            document.Database.AttachXref("..\\xref\\column.dxf", "column");
+            // AutoCAD keeps a record of the nested reference in the drawing, which no INSERT of the drawing places: written
+            // with the attach.
+            Assert.True(document.Database.BlockTable.Has("column"));
 
             IReadOnlyList<CadExternalReference> rows = document.Xrefs.GetReferences();
             Assert.Equal(new[] { "plan Loaded", "column Loaded" }, rows.Select(r => r.ToString()).ToArray());
