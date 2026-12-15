@@ -157,9 +157,7 @@ namespace OpenCAD2D
                     if (c.Input.Kind == CadInputKind.Number)
                     {
                         double typed = c.Input.Number;
-                        WriteDrawingRealVariable(c.Database, "SKTOLERANCE", typed, n =>
-                            c.Remember(SketchToleranceKey, n)
-                        );
+                        WriteDrawingRealVariableStep(c, "SKTOLERANCE", typed, n => c.Remember(SketchToleranceKey, n));
                     }
 
                     continue;

@@ -127,6 +127,10 @@ namespace OpenCAD2D
             bool modifiedBeforeBlockEditor = _modifiedSinceSave;
             int start = _position;
 
+            // The drawing before BEDIT, which closing a new block without saving reads back: UNDO Control None lets go of the drawings below
+            // the step that makes the block, so it is kept here.
+            KeptState startState = _states[start];
+
             if (!whole && !exists)
             {
                 string made = name;
@@ -146,6 +150,8 @@ namespace OpenCAD2D
                 {
                     return result;
                 }
+
+                _states[start] = startState;
             }
 
             CadSpace space = whole
@@ -728,6 +734,7 @@ namespace OpenCAD2D
             }
 
             _position = from + 1;
+            _undoLimit = Math.Min(_undoLimit, _position);
             ForgetUndoMarks();
 
             // The drawing the next undo goes to is now the one before the first step merged: read it ahead, as after a step.
@@ -745,6 +752,18 @@ namespace OpenCAD2D
             }
 
             KeptState state = _states[target];
+
+            // A drawing let go of by UNDO Control cannot be read back: the block is left as it is rather than the list cut to nothing.
+            if (state == null)
+            {
+                GeometryHelperLog.Warn(
+                    "CadDocument: the drawing at undo position "
+                        + target
+                        + " was let go of; the Block Editor's changes stay."
+                );
+                return;
+            }
+
             var discarded = new List<CadUndoStep>(_steps.Count - target);
 
             for (int i = _steps.Count - 1; i >= target; i--)
@@ -761,6 +780,7 @@ namespace OpenCAD2D
             _states.RemoveRange(target + 1, _states.Count - target - 1);
 
             _position = target;
+            _undoLimit = Math.Min(_undoLimit, _position);
             _modifiedSinceSave = _modifiedBeforeBlockEditor;
             ForgetUndoMarks();
 

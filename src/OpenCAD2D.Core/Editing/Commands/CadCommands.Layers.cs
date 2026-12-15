@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GeometryHelper.Dxf;
 
 namespace OpenCAD2D
@@ -542,6 +543,46 @@ namespace OpenCAD2D
             c.Remember(IsolatedCurrent + previousCurrent, 1.0);
         }
 
+        /// <summary>
+        /// Lets go of what LAYISO saved of the layers, as part of the undo step of the command running: U brings it back with the layers
+        /// turned off, so that LAYUNISO after it restores them again, as AutoCAD 2021 does.
+        /// </summary>
+        private static void ForgetIsolation(CadCommandContext c, List<string> keys)
+        {
+            Dictionary<string, double> kept = c.Session.Remembered;
+            KeyValuePair<string, double>[] saved = keys.Select(key => new KeyValuePair<string, double>(key, kept[key]))
+                .ToArray();
+            c.Document.RecordSetting(
+                "LAYUNISO",
+                "LAYISO",
+                () => string.Join("|", keys),
+                () =>
+                {
+                    foreach (string key in keys)
+                    {
+                        kept.Remove(key);
+                    }
+                },
+                (document, forward) =>
+                {
+                    foreach (KeyValuePair<string, double> pair in saved)
+                    {
+                        if (forward)
+                        {
+                            kept.Remove(pair.Key);
+                        }
+                        else
+                        {
+                            kept[pair.Key] = pair.Value;
+                        }
+                    }
+                },
+                false,
+                true,
+                true
+            );
+        }
+
         /// <summary>LAYUNISO: restores layers turned off, locked or VP-frozen by LAYISO, and restores the previous CLAYER.</summary>
         private static IEnumerable<CadPrompt> LayerUnisolate(CadCommandContext c)
         {
@@ -563,12 +604,11 @@ namespace OpenCAD2D
 
             keys.Sort(StringComparer.Ordinal);
             c.OpenUndoStep();
+            ForgetIsolation(c, keys);
             string restoreCurrent = null;
 
             foreach (string key in keys)
             {
-                c.Session.Remembered.Remove(key);
-
                 if (key.StartsWith(IsolatedCurrent, StringComparison.Ordinal))
                 {
                     restoreCurrent = key.Substring(IsolatedCurrent.Length);
