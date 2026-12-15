@@ -308,9 +308,9 @@ namespace OpenCAD2D.UnitTest
 
             saved.Complete();
             PackedDrawing packed = PackedDrawing.Pack(saved, false);
-            int before = PackedDrawing.BlocksInflated;
+            int before = packed.BlocksInflated;
             byte[] unpacked = packed.Unpack();
-            int inflated = PackedDrawing.BlocksInflated - before;
+            int inflated = packed.BlocksInflated - before;
 
             Assert.True(expected.SequenceEqual(unpacked));
 

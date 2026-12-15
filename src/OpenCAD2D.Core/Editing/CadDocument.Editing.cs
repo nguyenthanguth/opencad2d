@@ -3614,10 +3614,10 @@ namespace OpenCAD2D
             public int GetHashCode(byte[] block) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(block);
         }
 
-        private static int _inflated;
+        private int _inflated;
 
-        /// <summary>Gets how many blocks <see cref="Unpack"/> has inflated in this process, so that a test can see a block is inflated once however many parts refer to it.</summary>
-        internal static int BlocksInflated => Volatile.Read(ref _inflated);
+        /// <summary>Gets how many blocks <see cref="Unpack"/> has inflated for this drawing, so that a test can see a block is inflated once however many parts refer to it.</summary>
+        internal int BlocksInflated => Volatile.Read(ref _inflated);
 
         /// <summary>
         /// The bytes packed, in an array of their length, which the drawing read from them holds as its own; on a few threads of low
