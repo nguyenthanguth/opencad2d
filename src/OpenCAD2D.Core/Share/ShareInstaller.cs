@@ -400,7 +400,8 @@ namespace OpenCAD2D.Share
 
         /// <summary>
         /// Cleans a staging folder of what an install that was cut off left: each work folder in it is deleted, except that one
-        /// that holds the old version of a tool whose folder is gone (a swap cut off between its two renames) gives it back first.
+        /// that holds the old version of a tool whose folder is gone (a swap cut off between its two renames) gives it back first,
+        /// and one whose tool folder an install owns at that moment is left whole for the next clean.
         /// </summary>
         /// <param name="stagingRoot">The staging folder; one that does not exist is passed over.</param>
         public static void CleanLeftovers(string stagingRoot)
@@ -674,7 +675,8 @@ namespace OpenCAD2D.Share
 
         /// <summary>
         /// Ends a work folder of the staging: where it holds the old version of a tool and the tool's folder is gone it is renamed
-        /// back first, then the work folder is deleted. A work folder that cannot be deleted is left for the next clean.
+        /// back first, under the tool folder's lock and without waiting for it, then the work folder is deleted. Where an install
+        /// holds that lock, or a work folder cannot be deleted, the work folder is left whole for the next clean.
         /// </summary>
         private static void Settle(string work)
         {
