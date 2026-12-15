@@ -55,7 +55,7 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Refuses a request that saves the drawing or sets something in it (a layer, a variable, a view) while a command of the
+        /// Refuses a request that saves the drawing or sets something in it (a layer, a variable, a named view) while a command of the
         /// user runs in it or a group of edits is open: the save of the window ends the running command as Esc does, and a
         /// setting joins its undo step. A request of a run in the run's own drawing is let through, since the command running
         /// there is the run's.

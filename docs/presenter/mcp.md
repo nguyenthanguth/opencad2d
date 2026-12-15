@@ -534,8 +534,9 @@ read, with what the answer has: `has no member handel (it has handle, kind)`.
   stays undoable one step at a time. The answers of the steps that ran before the failure are still reported; their handles are of
   objects that no longer exist. With `stop_on_error` false the plan goes on, the steps that worked are kept as one undo step and each
   failure is in its step.
-- **A step that fails takes back its own edits.** On a drawing file a step that fails (a `set_properties` on a locked layer, a linetype the drawing has not) puts the
-  drawing back to where it stood before that step and no further: with `stop_on_error` false the plan goes on, and keeps what the steps before and after it did.
+- **A tool step that fails takes back its own edits.** On a drawing file a tool step that fails (a `set_properties` on a locked layer, a linetype the drawing has not) puts the
+  drawing back to where it stood before that step and no further: with `stop_on_error` false the plan goes on, and keeps what the steps before and after it did. A `run_command` that fails keeps what its earlier lines made
+  (`CIRCLE 0,0 5` then a refused `QSAVE` leaves the circle; a stopping plan takes it back with the rest), and where the engine itself closes the plan's group of edits (a command that fails inside it) the whole plan is taken back, which the answer says (`took the whole plan back with it`).
 - **Dry run.** `dry_run: true` runs the plan, then puts everything back: the answers are what a real run gives, handles included (the
   drawing's handle counter is put back too, so the real run that follows gives the same handles). A plan with steps that only read is
   simply run. A dry run on an app draws the plan in the user's window for a moment (about 30 ms for a drawing of 10 000 entities) and

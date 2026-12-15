@@ -210,7 +210,10 @@ namespace OpenCAD2D.Mcp
                         results[step.Id] = answer.Result ?? new JsonObject();
                     }
 
-                    // A tool that cancelled its own group of edits took the whole plan back with it.
+                    // A tool that cancelled its own group of edits took the whole plan back with it. Tool steps through
+                    // LocalBackend.Group no longer do (they take back to a savepoint); the engine's own take-back (a command that
+                    // failed inside the plan's group cancels it) still can, and is kept here as the answer to it. No tool reaches it
+                    // in the tests: a command that throws needs a defect, so this branch is defensive.
                     if (transaction != null && !transaction.IsOpen)
                     {
                         takenBy = answer;

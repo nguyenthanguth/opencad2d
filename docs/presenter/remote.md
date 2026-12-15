@@ -94,7 +94,7 @@ block that is neither in the drawing nor defined with at least one object is ref
 ## Styles, linetypes and blocks in a commit
 
 An object that names a text style or a linetype the drawing has (`new DxfDBText { TextStyleName = "NOTE" }`, a line with
-`Linetype = "DASHED"`) is inserted with the drawing's own record (the same line can be set, on an object read with `GetObject`, to any linetype, text style (`TextStyleName`) or dimension style (`DimensionStyleName`) the drawing has, whether or not an object read uses it; the answer names each of them, which costs about 140 bytes a record), which the commit keeps: the client asks the app for the names once for
+`Linetype = "DASHED"`) is inserted with the drawing's own record, which the commit keeps: the client asks the app for the names once for
 a commit, and an object that names one nobody has is refused by `Insert` as the library refuses it. `AddRecords(database)` queues the
 text styles, linetypes, blocks (each with its objects) and dimension styles of a `DxfDatabase` of yours whose model space is empty:
 
@@ -648,7 +648,7 @@ the UI thread of its own. **Another program that asks the app meanwhile is not m
 also listed with no drawings when its window is busy with a long command (a regeneration, a big hatch) and does not answer within
 2 seconds: `GetRunning()` waits that long for each app, not for as long as the command takes.
 
-While a modal dialog is up (a DCL dialog in `start_dialog`, any other modal app dialog or window shown modally (PLOT, OPTIONS, a message box), or one of the questions of closing
+While a modal dialog is up (a DCL dialog in `start_dialog`, any other modal app dialog or window shown modally (PLOT, OPTIONS), or one of the questions of closing
 a drawing or the app: "Save changes?", the one for several drawings, the Save As dialog it opens, the question about a sheet set publish still
 running, and the save the close makes), a new request from another program is refused at once, as one is while
 a pick waits: `OpenCAD2D is busy: a dialog is open in the app. Close it and try again.` The dialog is modal to the whole app, and

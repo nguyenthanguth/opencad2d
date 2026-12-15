@@ -135,33 +135,6 @@ namespace OpenCAD2D
                 }
             }
 
-            // The library refuses a linetype, text style or dimension style the object's own file has no record of, so a client that
-            // sets one the drawing has (but this object does not use) on an object it read would be refused: every one of the drawing
-            // is named in the small drawing, as a record of that name alone, as a client names one for a commit (the app keeps its own).
-            foreach (DxfLinetypeTableRecord linetype in document.Database.LinetypeTable)
-            {
-                if (!string.IsNullOrEmpty(linetype.Name) && !fragment.LinetypeTable.Has(linetype.Name))
-                {
-                    fragment.LinetypeTable.Add(new DxfLinetypeTableRecord { Name = linetype.Name });
-                }
-            }
-
-            foreach (DxfTextStyleTableRecord style in document.Database.TextStyleTable)
-            {
-                if (!string.IsNullOrEmpty(style.Name) && !fragment.TextStyleTable.Has(style.Name))
-                {
-                    fragment.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = style.Name });
-                }
-            }
-
-            foreach (DxfDimStyleTableRecord style in document.Database.DimStyleTable)
-            {
-                if (!string.IsNullOrEmpty(style.Name) && !fragment.DimStyleTable.Has(style.Name))
-                {
-                    fragment.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = style.Name });
-                }
-            }
-
             for (int i = 0; i < entities.Count; i++)
             {
                 if (copies[i] != null)

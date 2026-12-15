@@ -127,8 +127,13 @@ namespace OpenCAD2D.Mcp
                 }
                 else
                 {
+                    // The work may have closed every group already (a command that failed takes its group back).
                     Document.BackTo(mark);
-                    Document.EndGroup();
+
+                    if (Document.IsInGroup)
+                    {
+                        Document.EndGroup();
+                    }
                 }
 
                 throw;

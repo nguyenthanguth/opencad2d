@@ -11,7 +11,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// Work sent from another thread (Remote, MCP, a Python tool) while any window is shown modally on the window's thread (PLOT,
-    /// OPTIONS, a message box: <c>ShowDialog</c> pushes a modal state and a message loop of its own) is refused, "busy", as it is
+    /// OPTIONS: <c>ShowDialog</c> pushes a modal state and a message loop of its own) is refused, "busy", as it is
     /// while a DCL dialog is up: it would run in that loop and could close or change the drawing the dialog is about (F01). The
     /// modal state is set with <c>ComponentDispatcher.PushModal</c>, as <c>ShowDialog</c> does, with no window shown.
     /// </summary>
