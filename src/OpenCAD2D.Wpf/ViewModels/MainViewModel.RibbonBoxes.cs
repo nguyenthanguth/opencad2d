@@ -79,6 +79,23 @@ namespace OpenCAD2D.Wpf
             .Concat(Enumerable.Range(0, 10).Select(i => (i * 10).ToString(CultureInfo.InvariantCulture)))
             .ToList();
 
+        /// <summary>What the combos show for a selection of more objects than PROPOBJLIMIT: nothing shared, as the Properties palette shows none.</summary>
+        private static readonly CadSharedGeneral OverTheObjectLimit = new CadSharedGeneral(
+            CadPropertyRow.VariesText,
+            CadPropertyRow.VariesText,
+            CadPropertyRow.VariesText,
+            CadPropertyRow.VariesText,
+            CadPropertyRow.VariesText,
+            null,
+            Array.Empty<string>(),
+            null,
+            Array.Empty<string>(),
+            null,
+            Array.Empty<string>(),
+            null,
+            Array.Empty<string>()
+        );
+
         private CadSharedGeneral _selectedGeneral;
         private bool _selectedGeneralKnown;
         private DelegateCommand _findTextCommand;
@@ -324,14 +341,26 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// What the selected objects share of layer, colour, linetype, lineweight, transparency and the four annotation styles,
         /// which the combos of Home and Annotate show in place of the drawing's current settings; null with none selected. It is
-        /// read once and kept until the selection or the drawing changes, as the combos and swatch read it in turn.
+        /// read once and kept until the selection or the drawing changes, as the combos and swatch read it in turn. A selection
+        /// of more objects than PROPOBJLIMIT shares nothing the combos show (they are blank, as the Properties palette shows no
+        /// row) and its objects are not looked over: reading 309,000 of them froze the window for 3.7 s.
         /// </summary>
         private CadSharedGeneral SelectedGeneral()
         {
             if (!_selectedGeneralKnown)
             {
-                List<string> handles = SelectedHandles();
-                _selectedGeneral = handles == null ? null : CadProperties.SharedGeneral(_current.Document, handles);
+                int limit = _settings.SavedWhole("PROPOBJLIMIT", 25000);
+
+                if (_current != null && limit > 0 && _current.Document.Selection.Count > limit)
+                {
+                    _selectedGeneral = OverTheObjectLimit;
+                }
+                else
+                {
+                    List<string> handles = SelectedHandles();
+                    _selectedGeneral = handles == null ? null : CadProperties.SharedGeneral(_current.Document, handles);
+                }
+
                 _selectedGeneralKnown = true;
             }
 
