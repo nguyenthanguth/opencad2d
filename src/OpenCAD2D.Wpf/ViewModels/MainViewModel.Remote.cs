@@ -54,15 +54,31 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        /// <summary>Whether a program's request to open a file is in hand: no dialog may wait for a person then.</summary>
+        private bool _openingForRemote;
+
         /// <summary>
-        /// Opens a file and shows it, read at once on this thread, or shows it where it is open already.
+        /// Opens a file and shows it, read at once on this thread, or shows it where it is open already. The Missing SHX files
+        /// dialog is not shown for a file a program opens, as the Template Options dialog is not for a program's save: the
+        /// fonts not found are drawn in the FONTALT replacement, and the command line says so as the text is drawn.
         /// </summary>
         /// <exception cref="InvalidOperationException">Thrown when the file cannot be opened; the message is what the command line said.</exception>
         internal CadDocument OpenForRemote(string path)
         {
             long said = HistoryAdded;
+            bool opened;
+            _openingForRemote = true;
 
-            if (!Open(path, false, out _) || _current == null)
+            try
+            {
+                opened = Open(path, false, out _);
+            }
+            finally
+            {
+                _openingForRemote = false;
+            }
+
+            if (!opened || _current == null)
             {
                 throw new InvalidOperationException(SaidSince(said, "Cannot open " + path + "."));
             }

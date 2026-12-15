@@ -111,8 +111,13 @@ namespace OpenCAD2D.Wpf
 
         public bool IsOwnerThread() => _dispatcher.CheckAccess();
 
-        /// <summary>Gets whether a dialog modal to the whole app is up: a DCL dialog (a routine waits in <c>start_dialog</c>), or a style dialog, BATTMAN or FIND, whose undo step the work would join.</summary>
-        public bool IsDialogUp => _model.IsDclDialogUp || _model.IsModalDialogUp;
+        /// <summary>
+        /// Gets whether a dialog modal to the whole app is up: a DCL dialog (a routine waits in <c>start_dialog</c>), a style dialog,
+        /// BATTMAN or FIND, whose undo step the work would join, the question "Save changes?", or any other window shown modally
+        /// on the window's thread (PLOT, OPTIONS), whose message loop the work would run in. Read on the window's thread.
+        /// </summary>
+        public bool IsDialogUp =>
+            _model.IsDclDialogUp || _model.IsModalDialogUp || System.Windows.Interop.ComponentDispatcher.IsThreadModal;
 
         public string CrashLogPath => _crashLog;
 

@@ -150,6 +150,12 @@ namespace OpenCAD2D
         private JsonObject NamedView(CadDocument document, string op, string name)
         {
             CadEditor editor = EditorOf(document, op != RemoteOps.DeleteView);
+            // Restoring a view is transparent ('VIEW) and runs during a command, as a zoom does; saving and deleting one change the drawing.
+            if (op != RemoteOps.RestoreView)
+            {
+                RefuseIfBusyUnlessRunOwns(document, "The named view was not changed.");
+            }
+
             Edit(() =>
             {
                 switch (op)
@@ -178,6 +184,7 @@ namespace OpenCAD2D
 
             if (given != null)
             {
+                RefuseIfBusyUnlessRunOwns(document, "The variable " + name + " was not set.");
                 object value =
                     given is string text ? text
                     : given is long whole

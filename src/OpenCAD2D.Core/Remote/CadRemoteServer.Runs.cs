@@ -45,6 +45,9 @@ namespace OpenCAD2D
         private readonly Dictionary<int, RunEntry> _runs = new Dictionary<int, RunEntry>();
         private int _lastRun;
 
+        /// <summary>The run whose request is being answered, or null for a request of no run: the run owns the command running in its drawing.</summary>
+        private CadRemoteToolRun _runOfRequest;
+
         /// <summary>
         /// Makes the server of the tools of an app: the pipe <c>OpenCAD2D.&lt;process id&gt;.tools</c>, never announced in the
         /// instance folder, open whether or not the app allows other programs to connect, and taking a client only with a token
@@ -558,6 +561,8 @@ namespace OpenCAD2D
 
                 // An edit of the run that fails takes back everything the run's command did so far (CadDocument.ApplyEdit): a
                 // tool that catches the error and goes on is told on the command line what became of its work.
+                _runOfRequest = run;
+
                 try
                 {
                     switch (op)
@@ -596,6 +601,10 @@ namespace OpenCAD2D
                             + refusal.Message
                     );
                     throw;
+                }
+                finally
+                {
+                    _runOfRequest = null;
                 }
             });
         }

@@ -25,11 +25,12 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Shows the Missing SHX files dialog for a drawing just opened, where Global settings show it and its text styles name
         /// SHX fonts not found, or TrueType fonts the machine has not (listed, with what they are drawn in, and not chosen): OK draws the files in the replacements chosen and keeps them for the drawing; Do not show again
-        /// with OK turns the dialog off in Global settings and saves them; Cancel keeps the FONTALT replacement.
+        /// with OK turns the dialog off in Global settings and saves them; Cancel keeps the FONTALT replacement. Not shown for a file
+        /// a program opens (Remote, the MCP server): that call may not wait for a person.
         /// </summary>
         private void OfferMissingFonts(CadDocument document)
         {
-            if (ShowMissingShx == null || !_settings.ShowMissingShxDialog)
+            if (ShowMissingShx == null || !_settings.ShowMissingShxDialog || _openingForRemote)
             {
                 return;
             }

@@ -492,6 +492,8 @@ namespace OpenCAD2D
                 throw new Refusal(dryRun);
             }
 
+            RefuseIfBusyUnlessRunOwns(document, "The drawing was not saved.");
+
             if (!document.HasFile)
             {
                 throw new Refusal("The drawing " + document.Title + " has no file yet: use SaveAs.");
@@ -517,6 +519,7 @@ namespace OpenCAD2D
                 throw new Refusal(dryRun);
             }
 
+            RefuseIfBusyUnlessRunOwns(document, "The drawing was not saved.");
             string path = request.GetString("path");
             string full = ValidateFullPath(path, ".dxf", "SaveAs needs the path of a file.");
             CheckNotOtherOpenDrawing(document, full);
