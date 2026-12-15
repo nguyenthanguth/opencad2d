@@ -721,22 +721,47 @@ namespace OpenCAD2D.UnitTest
             System.IO.File.WriteAllText(Path.Combine(finished, "target.txt"), tool);
 
             // The folder lock is held as a swap holds it, with the tool's folder renamed aside and not yet renamed back.
-            Task clean;
-
             using (await ShareInstaller.AcquireFolderLockAsync(tool, CancellationToken.None))
             {
-                clean = Task.Run(() => ShareInstaller.CleanLeftovers(staging));
-                await Task.Delay(400);
+                ShareInstaller.CleanLeftovers(staging);
 
                 Assert.False(Directory.Exists(tool));
+                Assert.Equal(
+                    "the old version",
+                    System.IO.File.ReadAllText(Path.Combine(finished, "old", "stairs.lsp"))
+                );
 
                 Directory.CreateDirectory(tool);
                 System.IO.File.WriteAllText(Path.Combine(tool, "stairs.lsp"), "the new version");
             }
 
-            await clean;
+            ShareInstaller.CleanLeftovers(staging);
 
             Assert.Equal("the new version", System.IO.File.ReadAllText(Path.Combine(tool, "stairs.lsp")));
+            Assert.Empty(Directory.GetDirectories(staging));
+        }
+
+        [Fact]
+        public async Task ACleanOfLeftovers_KeepsTheOldVersionWhileTheFolderIsBusy_AndGivesItBackOnALaterClean()
+        {
+            string staging = Folder("program\\Share\\.share-tmp");
+            string tool = Folder("program\\Lisps\\stairs-busy");
+            string cut = Path.Combine(staging, "aaaa");
+            Directory.CreateDirectory(Path.Combine(cut, "old"));
+            System.IO.File.WriteAllText(Path.Combine(cut, "old", "stairs.lsp"), "the old version");
+            System.IO.File.WriteAllText(Path.Combine(cut, "target.txt"), tool);
+
+            using (await ShareInstaller.AcquireFolderLockAsync(tool, CancellationToken.None))
+            {
+                ShareInstaller.CleanLeftovers(staging);
+
+                Assert.False(Directory.Exists(tool));
+                Assert.Equal("the old version", System.IO.File.ReadAllText(Path.Combine(cut, "old", "stairs.lsp")));
+            }
+
+            ShareInstaller.CleanLeftovers(staging);
+
+            Assert.Equal("the old version", System.IO.File.ReadAllText(Path.Combine(tool, "stairs.lsp")));
             Assert.Empty(Directory.GetDirectories(staging));
         }
 

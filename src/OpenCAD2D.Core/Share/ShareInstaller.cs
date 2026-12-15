@@ -707,10 +707,13 @@ namespace OpenCAD2D.Share
                         if (!Directory.Exists(target))
                         {
                             // The folder is also missing for a moment while an install of it swaps, so look again under
-                            // the folder lock: giving the old version back then would make that swap fail.
+                            // the folder lock, taken without waiting: giving the old version back then would make that swap
+                            // fail, and a clean must not hold up the caller.
                             try
                             {
-                                using (AcquireFolderLockAsync(target, CancellationToken.None).GetAwaiter().GetResult())
+                                using (
+                                    AcquireFolderLockAsync(target, CancellationToken.None, 0).GetAwaiter().GetResult()
+                                )
                                 {
                                     if (!Directory.Exists(target))
                                     {
@@ -727,7 +730,7 @@ namespace OpenCAD2D.Share
                             }
                             catch (ShareException)
                             {
-                                // The folder is busy: keep the old version for the next clean.
+                                // An install owns the folder right now: keep the old version for the next clean.
                                 return;
                             }
                         }
