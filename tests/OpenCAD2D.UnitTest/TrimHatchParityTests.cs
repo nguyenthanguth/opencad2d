@@ -11,9 +11,11 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// TRIM and EXTEND with a HATCH, as AutoCAD 2021's accoreconsole does them (package cmd10c, BUG-07): a hatch picked
     /// to trim or to extend is refused ("Cannot TRIM this object." / "Cannot EXTEND this object.", Quick and Standard,
-    /// solid and ANSI31, associative or not), is no cutting edge (a line picked against a hatch alone says "Does not intersect
-    /// with the cutting edge." in Standard and is erased in Quick), and a fence over its boundary picks nothing; trimming the
-    /// boundary polyline of an associative hatch leaves the hatch as it was, loses its association and says so.
+    /// solid and ANSI31; measured on hatches whose box was erased, the associative cases follow the same rule, since in
+    /// AutoCAD the box takes a pick on the shared edge), is no cutting edge (a line picked against a hatch alone says
+    /// "Does not intersect with the cutting edge." in Standard and is erased in Quick), and a fence over its boundary picks
+    /// nothing; trimming the boundary polyline of an associative hatch leaves the hatch as it was, loses its association
+    /// and says so.
     /// </summary>
     public sealed class TrimHatchParityTests
     {
