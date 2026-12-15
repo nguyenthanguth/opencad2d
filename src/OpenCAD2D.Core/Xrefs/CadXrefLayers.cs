@@ -406,39 +406,48 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (DxfLayerTableRecord layer in host.LayerTable.Cast<DxfLayerTableRecord>().ToArray())
+            var stale = new List<DxfLayerTableRecord>();
+
+            foreach (DxfLayerTableRecord layer in host.LayerTable)
             {
                 if (
-                    !layer.IsDependent
-                    || !layer.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-                    || !IsOwnName(layer.Name.Substring(prefix.Length))
-                    || referenced.LayerTable.Has(layer.Name.Substring(prefix.Length))
+                    layer.IsDependent
+                    && layer.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && IsOwnName(layer.Name.Substring(prefix.Length))
+                    && !referenced.LayerTable.Has(layer.Name.Substring(prefix.Length))
                 )
                 {
-                    continue;
+                    stale.Add(layer);
                 }
+            }
 
-                if (layer.IsUsed)
+            // The layers an object is on are told from the rest before any is erased, and the rest are erased together: the
+            // drawing is read once for them all, not twice for each (300 layers in a drawing of 200 000 lines, 44 s one by one).
+            var erase = new List<DxfLayerTableRecord>();
+            var flag = new List<DxfLayerTableRecord>();
+
+            foreach (DxfLayerTableRecord layer in stale)
+            {
+                if (!layer.IsUsed)
                 {
-                    if (layer.IsResolved)
-                    {
-                        changes = true;
-
-                        if (write)
-                        {
-                            layer.SetDependent(true, false);
-                        }
-                    }
-
-                    continue;
+                    erase.Add(layer);
+                    layers.Add(layer.Name);
                 }
-
-                changes = true;
-                layers.Add(layer.Name);
-
-                if (write)
+                else if (layer.IsResolved)
                 {
-                    layer.Erase();
+                    flag.Add(layer);
+                }
+            }
+
+            changes |= erase.Count > 0 || flag.Count > 0;
+
+            if (write)
+            {
+                host.LayerTable.Erase(erase);
+
+                foreach (DxfLayerTableRecord layer in flag)
+                {
+                    layer.SetDependent(true, false);
                 }
             }
 

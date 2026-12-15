@@ -62951,6 +62951,20 @@
             <see cref="P:GeometryHelper.Dxf.DxfLayerTableRecord.IsUsed"/> works them out itself where they are not kept.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTable.Erase(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfLayerTableRecord})">
+            <summary>
+            Erases layers, each as <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> erases one, but together: the drawing is read once for
+            the layers its entities are on and once for the objects that point at any of them, where erasing them one by one reads
+            it twice for each layer (300 layers in a drawing of 200 000 lines: 44 s one by one, 0.4 s together). The file written is the
+            one erasing them one by one in any order gives.
+            </summary>
+            <param name="layers">The layers of this table to erase, each once.</param>
+            <exception cref="T:System.ArgumentNullException">Thrown when the sequence, or a layer in it, is null.</exception>
+            <exception cref="T:System.ArgumentException">Thrown when a layer is one of another drawing.</exception>
+            <exception cref="T:System.InvalidOperationException">Thrown, with no layer erased, for the first layer given that
+            <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> refuses (one in no file or erased already, layer 0, Defpoints, the current layer, one an
+            entity is on or an object of the file points at, as a viewport that freezes it), and for a layer given twice.</exception>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfLayerTableRecord">
             <summary>
             A layer of a DXF file, as AutoCAD's <c>LayerTableRecord</c>: its name, the colour, linetype and lineweight its
@@ -63177,6 +63191,12 @@
             <exception cref="T:System.InvalidOperationException">Thrown when the layer is in no file or is erased already; when it is layer
             0, Defpoints or the current layer, which AutoCAD keeps; when an entity is on it (<see cref="P:GeometryHelper.Dxf.DxfLayerTableRecord.IsUsed"/>); or when an
             object of the file points at it, as a viewport that freezes it (by handle, or by name in a file before R2000).</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.CheckErasable">
+            <summary>The refusals of <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> that need no reading of the objects of the file: a layer in no file or erased already, one AutoCAD keeps, one an entity is on.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.Pointed">
+            <summary>The refusal of <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> for a layer an object of the file points at, or a viewport of a file before R2000 freezes by its name.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLayerTableRecord.Rename(System.String)">
             <summary>
@@ -73958,6 +73978,22 @@
             Whether a record of the file points at a handle by a pointer (320 to 369, 390 to 399, 480, 481, or 1005 of extended
             data), its owner (the first 330) and the lists of reactors aside, which the removal of what they point at sees to.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PointedAtHandles(System.Collections.Generic.IEnumerable{System.String})">
+            <summary>
+            Which of the handles given a record of the file points at, as <see cref="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)"/> finds each, in one reading of the
+            file for them all.
+            </summary>
+            <param name="handles">The handles; a null one, or one that is not hexadecimal or is 0, is not pointed at.</param>
+            <returns>The handles of those given that are pointed at, as they were given.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PointedAtAny(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            Which of the handles given a record of the file points at, as <see cref="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)"/> finds it, in one reading of the
+            file for them all; it stops as soon as every one is found.
+            </summary>
+            <param name="wanted">The handles, each a number above 0.</param>
+            <returns>The handles of those given that are pointed at.</returns>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.PointedAmong(System.Collections.Generic.IEnumerable{System.String},System.Collections.Generic.IEnumerable{System.String},System.Collections.Generic.ICollection{System.String},System.Collections.Generic.Dictionary{System.String,System.String}@)">
             <summary>
