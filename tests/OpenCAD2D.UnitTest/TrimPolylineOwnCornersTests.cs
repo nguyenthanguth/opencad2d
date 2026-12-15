@@ -345,5 +345,62 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { "100,60 0,60 0,0 100,0" }, Left(picked));
             Assert.Equal(new[] { "100,60 0,60 0,0 100,0" }, Left(all));
         }
+
+        [Fact]
+        public void TrimQuick_OverAVertexAnotherSideOfThePolylinePassesThrough_StopsThere()
+        {
+            // AutoCAD 2021 (p12 X1): (0, 0) (50, 0) (100, 0) (100, 50) (50, 50) (50, -50): the last side crosses the polyline at
+            // the vertex (50, 0), which is a cut. Pick (25, 0) takes the stretch up to it, pick (75, 0) the stretch from it to the
+            // corner (100, 0).
+            CadDocument first = Drawing(
+                Polyline(false, 0, 0, 0, 50, 0, 0, 100, 0, 0, 100, 50, 0, 50, 50, 0, 50, -50, 0)
+            );
+            CadDocument second = Drawing(
+                Polyline(false, 0, 0, 0, 50, 0, 0, 100, 0, 0, 100, 50, 0, 50, 50, 0, 50, -50, 0)
+            );
+
+            Start(first, "TRIM", P(25, 0), Enter);
+            Start(second, "TRIM", P(75, 0), Enter);
+
+            Assert.Equal(new[] { "50,0 100,0 100,50 50,50 50,-50" }, Left(first));
+            Assert.Equal(new[] { "0,0 50,0", "100,0 100,50 50,50 50,-50" }, Left(second));
+        }
+
+        [Theory]
+        [InlineData(60, "75,0 100,0")]
+        [InlineData(90, "0,0 50,0 50,0 75,0")]
+        public void TrimQuick_OverAVertexGivenTwiceInAStraightRun_GoesOnToTheLine(double pickX, string expected)
+        {
+            // AutoCAD 2021 (p12 X3): (0, 0) (50, 0) (50, 0) (100, 0) and a line (75, -10)-(75, 10): the side of no length does not
+            // end the run, and the vertex given twice stays twice where the piece is kept.
+            CadDocument document = Drawing(
+                Polyline(false, 0, 0, 0, 50, 0, 0, 50, 0, 0, 100, 0, 0),
+                Line(75, -10, 75, 10)
+            );
+
+            Start(document, "TRIM", P(pickX, 0), Enter);
+
+            Assert.Equal(new[] { expected }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAClosedHeavyPolylineWhoseFirstVertexIsInAStraightRun_TakesTheRunOverTheVertex()
+        {
+            // AutoCAD 2021 (p12 X4d, X4e, X4f): a closed POLYLINE (50, 0) (100, 0) (100, 60) (0, 60) (0, 0), whose first vertex lies
+            // on the straight run from (0, 0) to (100, 0). Pick (75, 0) takes the whole run, over the vertex, leaving one polyline;
+            // with a line at X 25 it takes the stretch from the line to the corner (100, 0); pick (15, 0) with that line takes the
+            // stretch from (0, 0) to the line and leaves the rest in the two pieces the first vertex divides.
+            CadDocument alone = Drawing(Heavy(true, 50, 0, 100, 0, 100, 60, 0, 60, 0, 0));
+            CadDocument cut = Drawing(Heavy(true, 50, 0, 100, 0, 100, 60, 0, 60, 0, 0), Line(25, -10, 25, 10));
+            CadDocument near = Drawing(Heavy(true, 50, 0, 100, 0, 100, 60, 0, 60, 0, 0), Line(25, -10, 25, 10));
+
+            Start(alone, "TRIM", P(75, 0), Enter);
+            Start(cut, "TRIM", P(75, 0), Enter);
+            Start(near, "TRIM", P(15, 0), Enter);
+
+            Assert.Equal(new[] { "100,0 100,60 0,60 0,0" }, LeftHeavy(alone));
+            Assert.Equal(new[] { "100,0 100,60 0,60 0,0 25,0" }, LeftHeavy(cut));
+            Assert.Equal(new[] { "25,0 50,0", "50,0 100,0 100,60 0,60 0,0" }, LeftHeavy(near));
+        }
     }
 }

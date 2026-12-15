@@ -1044,10 +1044,12 @@ namespace OpenCAD2D
         /// meets the sides next to it only where they cross it away from their shared vertex (an arc and the straight side
         /// after it). The picked side is tested against the others in one pass, so a hover over a polyline of thousands of sides
         /// stays quick (the boxes of its sides are kept in <paramref name="cache"/>). A vertex in the middle of a straight run is no
-        /// corner: for (0, 0), (50, 0), (100, 0) and a line at X 75, a pick at (60, 0) takes the stretch from (0, 0) to the line.
-        /// A heavy polyline that is not fitted is trimmed the same way, and a closed one is left in the pieces its first vertex
-        /// divides. Null where the polyline has fewer than two sides, is fitted or is not its own edge, so the ordinary trim goes
-        /// on. The piece taken out is given apart.
+        /// corner (and a vertex given twice there does not end the run): for (0, 0), (50, 0), (100, 0) and a line at X 75, a pick
+        /// at (60, 0) takes the stretch from (0, 0) to the line, unless another side of the polyline passes through the vertex,
+        /// which cuts there. The run is found in one walk and tested against the other sides in one pass. A heavy polyline that
+        /// is not fitted is trimmed the same way; a closed one is left in the pieces its first vertex divides, unless the piece
+        /// taken out runs over that vertex. Null where the polyline has fewer than two sides, is fitted or is not its own edge,
+        /// so the ordinary trim goes on. The piece taken out is given apart.
         /// </summary>
         private static List<DxfCurve> TrimmedAtSelf(
             CadCommandContext c,
@@ -1095,36 +1097,179 @@ namespace OpenCAD2D
 
             List<GeoPoint3> foreign = foreignCuts.ToList();
 
-            // The cuts on a side, as distances along it: its crossings with the polyline (one pass over the boxes of the others; the
-            // sides next to it meet it at their shared vertex, which is no cut) and where the other edges meet it.
-            List<double> CutsOn(int index, DxfCurve run)
+            double SideLength(int index) =>
+                polyline.GetPoint3dAt(index).DistanceTo(polyline.GetPoint3dAt((index + 1) % count));
+
+            // The side after (or before) a side that has a length, past sides of no length; -1 where there is none.
+            int Neighbour(int index, int step)
+            {
+                int found = index;
+
+                for (int tried = 0; tried < segments; tried++)
+                {
+                    found += step;
+
+                    if (found < 0 || found >= segments)
+                    {
+                        if (!polyline.Closed)
+                        {
+                            return -1;
+                        }
+
+                        found = (found + segments) % segments;
+                    }
+
+                    if (found == index)
+                    {
+                        return -1;
+                    }
+
+                    if (SideLength(found) > eps)
+                    {
+                        return found;
+                    }
+                }
+
+                return -1;
+            }
+
+            // Whether the side after another goes on straight along it, as a vertex given in the middle of a straight run does.
+            bool Continues(int before, int after)
+            {
+                if (polyline.GetBulgeAt(before) != 0.0 || polyline.GetBulgeAt(after) != 0.0)
+                {
+                    return false;
+                }
+
+                GeoPoint3 join = polyline.GetPoint3dAt(after);
+                GeoVector3 first = join - polyline.GetPoint3dAt(before);
+                GeoVector3 second = polyline.GetPoint3dAt((after + 1) % count) - join;
+                double shorter = Math.Min(first.Length, second.Length);
+
+                return shorter > eps
+                    && first.DotProduct(second) > 0.0
+                    && first.CrossProduct(second).Length <= eps * shorter;
+            }
+
+            // The side picked and the straight sides that go on from it in line, in the order of the polyline: a vertex in the
+            // middle of a straight run is no corner, and a side of no length does not end the run.
+            var inRun = new HashSet<int> { side };
+            var behind = new List<int>();
+            var ahead = new List<int>();
+
+            if (polyline.GetBulgeAt(side) == 0.0)
+            {
+                for (int last = side; inRun.Count < segments; )
+                {
+                    int next = Neighbour(last, 1);
+
+                    if (next < 0 || inRun.Contains(next) || !Continues(last, next))
+                    {
+                        break;
+                    }
+
+                    ahead.Add(next);
+                    inRun.Add(next);
+                    last = next;
+                }
+
+                for (int first = side; inRun.Count < segments; )
+                {
+                    int previous = Neighbour(first, -1);
+
+                    if (previous < 0 || inRun.Contains(previous) || !Continues(previous, first))
+                    {
+                        break;
+                    }
+
+                    behind.Add(previous);
+                    inRun.Add(previous);
+                    first = previous;
+                }
+            }
+
+            behind.Reverse();
+            var members = new List<int>(behind);
+            members.Add(side);
+            members.AddRange(ahead);
+
+            DxfCurve run = piece;
+
+            if (members.Count > 1)
+            {
+                run = new DxfLine(
+                    polyline.GetPoint3dAt(members[0]),
+                    polyline.GetPoint3dAt((members[members.Count - 1] + 1) % count)
+                );
+            }
+
+            // The cuts on the side picked or on the run, as distances along it: its crossings with the polyline (one pass over the
+            // boxes of the other sides; the sides next to it meet it at their shared vertex, which is no cut, and a side that
+            // passes through a vertex in the middle of the run cuts it there) and where the other edges meet it.
+            List<double> CutsOn()
             {
                 var found = new List<GeoPoint3>();
 
-                for (int other = 0; other < segments; other++)
+                if (members.Count == 1)
                 {
-                    if (other == index || !sides.Overlap(index, other) || !sides.MayMeet(index, other))
+                    for (int other = 0; other < segments; other++)
                     {
-                        continue;
-                    }
-
-                    DxfCurve across = sides.Side(other);
-
-                    if (across == null)
-                    {
-                        continue;
-                    }
-
-                    bool next = sides.Adjacent(index, other);
-                    GeoPoint3 shared = next
-                        ? polyline.GetPoint3dAt(other == (index + 1) % segments ? other : index)
-                        : default;
-
-                    foreach (GeoPoint3 point in Meet(run, across, false))
-                    {
-                        if (!next || point.DistanceTo(shared) > eps)
+                        if (other == side || !sides.Overlap(side, other) || !sides.MayMeet(side, other))
                         {
-                            found.Add(point);
+                            continue;
+                        }
+
+                        DxfCurve across = sides.Side(other);
+
+                        if (across == null)
+                        {
+                            continue;
+                        }
+
+                        bool next = sides.Adjacent(side, other);
+                        GeoPoint3 shared = next
+                            ? polyline.GetPoint3dAt(other == (side + 1) % segments ? other : side)
+                            : default;
+
+                        foreach (GeoPoint3 point in Meet(run, across, false))
+                        {
+                            if (!next || point.DistanceTo(shared) > eps)
+                            {
+                                found.Add(point);
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    GeoPoint3 begin = run.StartPoint;
+                    GeoPoint3 finish = run.EndPoint;
+                    int before = Neighbour(members[0], -1);
+                    int after = Neighbour(members[members.Count - 1], 1);
+
+                    for (int other = 0; other < segments; other++)
+                    {
+                        if (inRun.Contains(other) || !sides.Touches(other, begin, finish))
+                        {
+                            continue;
+                        }
+
+                        DxfCurve across = sides.Side(other);
+
+                        if (across == null)
+                        {
+                            continue;
+                        }
+
+                        foreach (GeoPoint3 point in Meet(run, across, false))
+                        {
+                            if (
+                                !(other == before && point.DistanceTo(begin) <= eps)
+                                && !(other == after && point.DistanceTo(finish) <= eps)
+                            )
+                            {
+                                found.Add(point);
+                            }
                         }
                     }
                 }
@@ -1145,127 +1290,51 @@ namespace OpenCAD2D
                 return distances;
             }
 
-            // Whether the side after another goes on straight along it, as a vertex given in the middle of a straight run does.
-            bool Continues(int before, int after)
-            {
-                if (polyline.GetBulgeAt(before) != 0.0 || polyline.GetBulgeAt(after) != 0.0)
-                {
-                    return false;
-                }
-
-                GeoPoint3 start = polyline.GetPoint3dAt(before);
-                GeoPoint3 join = polyline.GetPoint3dAt(after);
-                GeoPoint3 end = polyline.GetPoint3dAt((after + 1) % count);
-                GeoVector3 first = join - start;
-                GeoVector3 second = end - join;
-                double shorter = Math.Min(first.Length, second.Length);
-
-                return shorter > eps
-                    && first.DotProduct(second) > 0.0
-                    && first.CrossProduct(second).Length <= eps * shorter;
-            }
-
-            Span(piece, out _, out double length);
-            double at = DistanceOf(piece, piece.GetClosestPointTo(pick, false)) ?? double.NaN;
+            Span(run, out _, out double length);
+            double at = DistanceOf(run, run.GetClosestPointTo(pick, false)) ?? double.NaN;
 
             if (double.IsNaN(at))
             {
                 return null;
             }
 
-            List<double> cuts = CutsOn(side, piece);
+            List<double> cuts = CutsOn();
             double from = cuts.Where(d => d < at - eps && d > eps).DefaultIfEmpty(0.0).Max();
             double to = cuts.Where(d => d > at + eps && d < length - eps).DefaultIfEmpty(length).Min();
-            int lowSide = side;
-            int highSide = side;
             bool fromStart = from <= eps;
             bool toEnd = to >= length - eps;
 
-            // A vertex in the middle of a straight run is no corner: the piece goes on over it to the next cut or the corner.
-            // A heavy polyline that is closed keeps its first vertex as an end.
-            bool seam = polyline.Closed && !(curve is DxfPolyline);
-
-            for (int steps = 0; toEnd && steps < segments - 1; steps++)
+            // The parameter of the polyline a distance along the run is at.
+            double ParameterAt(double distance)
             {
-                int next = highSide + 1;
+                double begun = 0.0;
 
-                if (next >= segments)
+                for (int i = 0; i < members.Count; i++)
                 {
-                    if (!polyline.Closed || seam)
+                    double along = SideLength(members[i]);
+
+                    if (distance <= begun + along || i == members.Count - 1)
                     {
-                        break;
+                        return polyline.GetParameterAtDistance(
+                            polyline.GetDistanceAtParameter(members[i]) + (distance - begun)
+                        );
                     }
 
-                    next = 0;
+                    begun += along;
                 }
 
-                if (!Continues(highSide, next) || foreign.Any(f => f.DistanceTo(polyline.GetPoint3dAt(next)) <= eps))
-                {
-                    break;
-                }
-
-                DxfCurve run = sides.Side(next);
-
-                if (run == null)
-                {
-                    break;
-                }
-
-                Span(run, out _, out double ahead);
-                List<double> beyond = CutsOn(next, run).Where(d => d > eps && d < ahead - eps).ToList();
-                highSide = next;
-                to = beyond.Count > 0 ? beyond.Min() : ahead;
-                toEnd = beyond.Count == 0;
+                return members[0];
             }
 
-            for (int steps = 0; fromStart && steps < segments - 1; steps++)
-            {
-                int previous = lowSide - 1;
-
-                if (previous < 0)
-                {
-                    if (!polyline.Closed || seam)
-                    {
-                        break;
-                    }
-
-                    previous = segments - 1;
-                }
-
-                if (
-                    !Continues(previous, lowSide)
-                    || foreign.Any(f => f.DistanceTo(polyline.GetPoint3dAt(lowSide)) <= eps)
-                )
-                {
-                    break;
-                }
-
-                DxfCurve run = sides.Side(previous);
-
-                if (run == null)
-                {
-                    break;
-                }
-
-                Span(run, out _, out double behind);
-                List<double> before = CutsOn(previous, run).Where(d => d > eps && d < behind - eps).ToList();
-                lowSide = previous;
-                from = before.Count > 0 ? before.Max() : 0.0;
-                fromStart = before.Count == 0;
-            }
-
-            double lowParameter = fromStart
-                ? lowSide
-                : polyline.GetParameterAtDistance(polyline.GetDistanceAtParameter(lowSide) + from);
-            double highParameter = toEnd
-                ? highSide + 1
-                : polyline.GetParameterAtDistance(polyline.GetDistanceAtParameter(highSide) + to);
+            double lowParameter = fromStart ? members[0] : ParameterAt(from);
+            double highParameter = toEnd ? members[members.Count - 1] + 1 : ParameterAt(to);
 
             if (polyline.Closed)
             {
-                if (seam)
+                if (!(curve is DxfPolyline) && lowParameter <= highParameter)
                 {
-                    // AutoCAD leaves a closed heavy polyline in the pieces its first vertex divides.
+                    // AutoCAD leaves a closed heavy polyline in the pieces its first vertex divides, where the piece that goes does
+                    // not run over that vertex.
                     var cutList = new List<double> { 0.0 };
 
                     if (lowParameter > eps)
@@ -1336,8 +1405,8 @@ namespace OpenCAD2D
                 return new List<DxfCurve> { halves[1 - gonePiece] };
             }
 
-            bool atStart = fromStart && lowSide == 0;
-            bool atEnd = toEnd && highSide == segments - 1;
+            bool atStart = fromStart && members[0] == 0;
+            bool atEnd = toEnd && members[members.Count - 1] == segments - 1;
             var parameters = new List<double>();
 
             if (!atStart)
@@ -1544,6 +1613,13 @@ namespace OpenCAD2D
                 && _minX[other] <= _maxX[one]
                 && _minY[one] <= _maxY[other]
                 && _minY[other] <= _maxY[one];
+
+            /// <summary>Whether the box of a side meets the box of the straight stretch between two points.</summary>
+            internal bool Touches(int other, GeoPoint3 begin, GeoPoint3 finish) =>
+                _minX[other] <= Math.Max(begin.X, finish.X)
+                && _maxX[other] >= Math.Min(begin.X, finish.X)
+                && _minY[other] <= Math.Max(begin.Y, finish.Y)
+                && _maxY[other] >= Math.Min(begin.Y, finish.Y);
 
             /// <summary>Whether two sides are next to each other, the last and the first too where the polyline is closed.</summary>
             internal bool Adjacent(int one, int other) =>
