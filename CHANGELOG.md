@@ -4,6 +4,9 @@ Older versions, from 2.4.1 back, are in [CHANGELOG-ARCHIVE.md](CHANGELOG-ARCHIVE
 
 ## Unreleased
 
+- **FIXED.** `ARC` and `PLINE` take a point picked at the "Specify included angle" prompt as an angle from 0 up to 360 degrees, as AutoCAD 2021 does (measured in accoreconsole): `ARC` `100,0` `C` `0,0` `A` with the point `0,-100` picked makes the arc from 0 to 270 degrees, where it made the one of 90 degrees the other way round (270 to 0); a `PLINE` arc segment picked the same way gets the bulge of 270 degrees, 2.41421, not -0.414214. A negative angle typed (`-90`) stays clockwise as before.
+- **FIXED.** `TRIM` of a polyline that is one of its own cutting edges takes the piece between its corners and the lines that cut it, as AutoCAD 2021 does (measured in accoreconsole, a rectangle (0, 0)-(100, 60) and a line at X 50): a pick at (100, 40) on the right side, which the line does not meet, takes that side from corner to corner and leaves (100, 60), (0, 60), (0, 0), (100, 0), where it cut through the corners to (50, 60), (0, 60), (0, 0), (50, 0); a pick at (80, 0) takes the stretch from the line to the corner (100, 0). A polyline of two sides or more with nothing cutting it is trimmed the same way instead of erased in Quick mode: a rectangle alone, or (0, 0), (100, 0), (100, 50), picked on a side, loses that side; one of a single side is still erased. In Standard mode the rectangle cuts so only where it was picked among the edges (or all objects were); with the line alone as the edge it is still cut at the line.
+
 ## 4.0.0 (2026-12-15)
 
 A major version: three changes below are marked **BREAKING.** (the global text width factor removed from the settings,

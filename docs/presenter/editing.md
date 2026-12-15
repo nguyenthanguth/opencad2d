@@ -376,14 +376,14 @@ command is typed; the console does not clear it between lines as long as the lin
   extending its boundary loops even when `EDGEMODE` is 1), honour `PROJMODE` (`0` None checks true 3D intersections;
   `1` UCS and `2` View shift the edge along world Z when each object lies at one constant world Z), and TRIM reports
   `Cannot TRIM this object.` for non-trimmable entities and `Does not intersect with the cutting edge.` in Standard mode
-  when no cutting edge meets the curve or multiline. A lightweight polyline that crosses or touches itself (an open one ending on its start, a vertex given twice; one so dense that checking it would take too long is taken as meeting itself) is its own cutting edge
+  when no cutting edge meets the curve or multiline. A lightweight polyline of two sides or more is its own cutting edge
   (in Quick mode, and in Standard mode when it was selected among the edges) and is trimmed on the side picked, as AutoCAD
   2021 trims it: for (0, 0), (100, 100), (100, 0), (0, 100), which cross at (50, 50), a pick at (10, 10) leaves (50, 50),
   (100, 100), (100, 0), (0, 100); a pick at (70, 70) takes only the stretch to the vertex (100, 100) and leaves two
   polylines, (0, 0), (50, 50) and (100, 100), (100, 0), (0, 100); a pick at (100, 50), on a side nothing cuts, takes that
   whole side; a closed one is opened where the piece went, so that the square (0, 0), (100, 0), (100, 100), (0, 100), (0, 0)
   closed, picked at (100, 50), leaves (100, 100), (0, 100), (0, 0), (100, 0), its first vertex once. A side meets the sides next to it
-  only away from their shared vertex: an arc side that the straight side after it crosses is cut there. Quick mode no longer erases such a polyline. A command started in Standard mode asks the edges as AutoCAD
+  only away from their shared vertex: an arc side that the straight side after it crosses is cut there. Its corners bound the piece as the edges that cut it do: a rectangle (0, 0) to (100, 60) cut by a line at X 50, picked at (100, 40) on the right side, loses that side from corner to corner and leaves (100, 60), (0, 60), (0, 0), (100, 0), and picked at (80, 0) it loses the stretch from the line to the corner (100, 0); a rectangle with nothing cutting it loses the side picked. Quick mode erases a polyline only where it has a single side and nothing cuts it. A command started in Standard mode asks the edges as AutoCAD
   2021's console does, `Select objects or [mOde] <select all>:`; mOde asks `Enter a trim mode option [Quick/Standard]
   <Standard>:` (`Enter an extend mode option` for EXTEND), Quick going on in Quick mode and Standard asking the edges
   again. Switching `mOde` from Quick to Standard inside the trim/extend loop keeps the loop open (offering
@@ -2972,7 +2972,7 @@ angle, a hatch pattern's, the new angle of ROTATE's Reference, DIMEDIT's Rotate 
 ANGDIR 1, clockwise: with ANGBASE 90 and ANGDIR 1, `@100<30` ends at 50, 86.6, and DIMEDIT Oblique 30 slants the
 extension lines of a level dimension 60 degrees from the X axis. A turn (ROTATE's angle, an arc's included angle, a
 block's rotation, CHAMFER's and LENGTHEN's angles, the angles of a polar array, UCS Z) follows ANGDIR only, so 30 at ROTATE
-turns 30 degrees clockwise; a point picked there turns by its direction less ANGBASE. The obliquing angle of a text style
+turns 30 degrees clockwise; a point picked there turns by its direction less ANGBASE. A point picked for an included angle (ARC, PLINE) is read from 0 up to 360 degrees, so ARC 100,0 C 0,0 A with 0,-100 makes the arc from 0 to 270 degrees, while a negative angle typed (-90) stays clockwise. The obliquing angle of a text style
 (-STYLE) follows neither. `<<` before the angle reads it in degrees from the X axis counter-clockwise whatever the
 settings (`@100<<30` ends at 86.6, 50), and `<<<` the same in the drawing's angle units. The angles DIST, LIST, the
 Properties palette (with the text rotation of a dimension and the start and end angles of an ellipse, from its major

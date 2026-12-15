@@ -868,7 +868,7 @@ namespace OpenCAD2D
                     yield break;
                 }
 
-                double sweep = Included(c, c.Input.Number, c.Input.Control);
+                double sweep = Included(c, c.Input, c.Input.Control);
 
                 if (double.IsNaN(sweep))
                 {
@@ -1024,8 +1024,8 @@ namespace OpenCAD2D
                             .Turning()
                             .Previewing(
                                 Shown(
-                                    input => Rotated(from, center, Included(c, input.Number, false)),
-                                    input => Included(c, input.Number, false),
+                                    input => Rotated(from, center, Included(c, input, false)),
+                                    input => Included(c, input, false),
                                     true
                                 )
                             );

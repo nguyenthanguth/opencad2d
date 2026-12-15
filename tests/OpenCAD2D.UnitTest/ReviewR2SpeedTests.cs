@@ -49,7 +49,9 @@ namespace OpenCAD2D.UnitTest
             _output.WriteLine(vertices + " vertices: " + watch.Elapsed.TotalSeconds.ToString("0.000") + " s");
 
             DxfPolyline tail = Entity<DxfPolyline>(document, handle);
-            Assert.Equal(vertices - 2, tail.NumberOfVertices);
+
+            // AutoCAD 2021: the zigzag is its own edge, so the first side, which the wall does not meet, goes between its vertices.
+            Assert.Equal(vertices - 1, tail.NumberOfVertices);
             Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3), "TRIM took " + watch.Elapsed.TotalSeconds + " s");
         }
     }

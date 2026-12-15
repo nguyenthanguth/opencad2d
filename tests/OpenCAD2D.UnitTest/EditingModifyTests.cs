@@ -165,11 +165,14 @@ namespace OpenCAD2D.UnitTest
             Start(document, "TR", P(0, 25), Enter);
             DxfPolyline kept = Assert.Single(All<DxfPolyline>(document.ModelSpace));
             Assert.False(kept.Closed);
-            Assert.Equal(190.0, kept.Length, 9);
+
+            // AutoCAD 2021: the rectangle is its own edge, so the corners bound the piece taken out as the line does; the line at
+            // X 30 meets the top and the bottom, not the side picked, and the side goes between its corners.
+            Assert.Equal(250.0, kept.Length, 9);
             Near(P(100, 0), kept.GetPoint2dAt(1));
             Near(P(100, 50), kept.GetPoint2dAt(2));
-            Assert.Equal(30.0, kept.GetPoint2dAt(0).X, 9);
-            Assert.Equal(30.0, kept.GetPoint2dAt(kept.NumberOfVertices - 1).X, 9);
+            Near(P(0, 0), kept.GetPoint2dAt(0));
+            Near(P(0, 50), kept.GetPoint2dAt(kept.NumberOfVertices - 1));
         }
 
         [Fact]
