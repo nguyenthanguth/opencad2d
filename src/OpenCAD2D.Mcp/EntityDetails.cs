@@ -116,7 +116,7 @@ namespace OpenCAD2D.Mcp
                     Dimension(dimension, d);
                     break;
                 case DxfBlockReference insert:
-                    d["block"] = insert.Name;
+                    d["block"] = CadDynamicBlocks.NameOf(insert);
                     d["at"] = P(insert.Position);
                     d["scale"] = new[] { R(insert.ScaleFactors.X), R(insert.ScaleFactors.Y), R(insert.ScaleFactors.Z) };
                     d["rotation"] = EntityDescriber.WrapDegrees(insert.Rotation);

@@ -239,6 +239,7 @@ namespace OpenCAD2D
                             : request.Match.Distinct().ToList()
                     );
             IReadOnlyDictionary<string, int> palette = null;
+            string likeBlock = like is DxfBlockReference likeInsert ? CadDynamicBlocks.NameOf(likeInsert) : null;
 
             if (colors != null || request.GroupBy == "color" || (match != null && match.Contains("color")))
             {
@@ -257,7 +258,7 @@ namespace OpenCAD2D
 
                 if (
                     (kinds != null && !kinds.Contains(entity.DxfName))
-                    || (layers != null && !layers.Contains(entity.Layer))
+                    || (rows != "texts" && layers != null && !layers.Contains(entity.Layer))
                     || (linetypes != null && !linetypes.Contains(entity.Linetype ?? "ByLayer"))
                     || (colors != null && !(EffectiveColor(entity, palette) is int index && colors.Contains(index)))
                     || (handles != null && !handles.Contains(item.Handle))
@@ -267,7 +268,7 @@ namespace OpenCAD2D
                         && entity is DxfViewport viewport
                         && (viewport.Number == 1 || (viewport.Number <= 0 && viewport.Id == 1))
                     )
-                    || (like != null && !match.All(k => Same(k, like, entity, palette)))
+                    || (like != null && !match.All(k => Same(k, like, entity, palette, likeBlock)))
                 )
                 {
                     continue;
@@ -286,7 +287,14 @@ namespace OpenCAD2D
                 {
                     int number = part++;
 
-                    if (rows == "texts" && !Wanted(words, styles, request.Contains))
+                    // The layer of a word is its own: an attribute of a block reference on Walls may be on Notes.
+                    if (
+                        rows == "texts"
+                        && (
+                            !Wanted(words, styles, request.Contains)
+                            || (layers != null && !layers.Contains(words.Layer ?? string.Empty))
+                        )
+                    )
                     {
                         continue;
                     }
@@ -540,7 +548,7 @@ namespace OpenCAD2D
                 case "layer":
                     return entity.Layer;
                 case "block":
-                    return entity is DxfBlockReference insert ? insert.Name : null;
+                    return entity is DxfBlockReference insert ? CadDynamicBlocks.NameOf(insert) : null;
                 case "color":
                     return ColorKey(entity, layerColors);
                 default:
@@ -569,8 +577,18 @@ namespace OpenCAD2D
             return byCase != 0 ? byCase : string.CompareOrdinal(a, b);
         }
 
-        /// <summary>Whether two entities are the same in one property of <see cref="SimilarKeys"/>.</summary>
-        public static bool Same(string key, DxfEntity x, DxfEntity y, IReadOnlyDictionary<string, int> layerColors)
+        /// <summary>
+        /// Whether two entities are the same in one property of <see cref="SimilarKeys"/>; <c>xBlock</c> is the name
+        /// <see cref="CadDynamicBlocks.NameOf"/> gives <c>x</c> where it is a block reference, worked out once for the many
+        /// entities it is compared with, and null for any other.
+        /// </summary>
+        public static bool Same(
+            string key,
+            DxfEntity x,
+            DxfEntity y,
+            IReadOnlyDictionary<string, int> layerColors,
+            string xBlock
+        )
         {
             switch (key)
             {
@@ -590,9 +608,9 @@ namespace OpenCAD2D
                     return TextStyleOf(x) != null
                         && string.Equals(TextStyleOf(x), TextStyleOf(y), StringComparison.OrdinalIgnoreCase);
                 default:
-                    return x is DxfBlockReference p
+                    return xBlock != null
                         && y is DxfBlockReference q
-                        && string.Equals(p.Name, q.Name, StringComparison.OrdinalIgnoreCase);
+                        && string.Equals(xBlock, CadDynamicBlocks.NameOf(q), StringComparison.OrdinalIgnoreCase);
             }
         }
 
@@ -689,7 +707,11 @@ namespace OpenCAD2D
                         yield return new CadTextPart
                         {
                             Kind = "ATTRIB",
-                            Layer = attribute.Layer,
+
+                            // An attribute on layer 0 is drawn on the layer of its block reference, as the objects of a block are.
+                            Layer = string.Equals(attribute.Layer, "0", StringComparison.Ordinal)
+                                ? entity.Layer
+                                : attribute.Layer,
                             Text = attribute.TextString,
                             X = attribute.Position.X,
                             Y = attribute.Position.Y,

@@ -106,7 +106,9 @@ namespace OpenCAD2D.Mcp
                         Height = EntityDescriber.R(a.Height),
                     })
                     .ToList();
-                IReadOnlyList<DxfAttributeDefinition> definitions = drawing.BlockPage(insert.Name, 0, 0)?.Definitions;
+                IReadOnlyList<DxfAttributeDefinition> definitions = drawing
+                    .BlockPage(CadDynamicBlocks.NameOf(insert), 0, 0)
+                    ?.Definitions;
                 List<string> missing =
                     definitions == null
                         ? new List<string>()
@@ -129,7 +131,7 @@ namespace OpenCAD2D.Mcp
                 return new AttributesResult
                 {
                     Handle = item.Handle,
-                    Block = insert.Name,
+                    Block = CadDynamicBlocks.NameOf(insert),
                     Attributes = rows,
                     Missing = missing,
                 };

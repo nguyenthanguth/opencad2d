@@ -741,7 +741,7 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Shows entities with a margin of 1/180 on each side, as ZOOM Object. Attached to an app it moves the app's view (refused with --read-only, and when the drawing is not the one shown); on a drawing file it sets the view render_png and export_svg use when no box is given. Gives the part of the drawing now shown."
+            "Shows entities with a margin of 1/180 of the view on each side, as ZOOM Object. Attached to an app it moves the app's view (refused with --read-only, and when the drawing is not the one shown); on a drawing file it sets the view render_png and export_svg use when no box is given, the entities' box grown by 1/178 of its longer side each way (a box 1 780 long is shown as 1 800 long), 1 mm for an entity with no size. Gives the part of the drawing now shown."
         )]
         public ZoomResult ZoomObject(
             [Description(HandlesText)] string[] handles,
@@ -791,7 +791,11 @@ namespace OpenCAD2D.Mcp
 
                 double spanX = box[2] - box[0];
                 double spanY = box[3] - box[1];
-                double margin = Math.Max(Math.Max(spanX, spanY) * 0.05, 1.0);
+
+                // As ZOOM Object leaves 1/180 of the view on each side: the longer side takes 89/90 of it, so 1/178 of that side
+                // each way; an object with no size is given 1 mm.
+                double longer = Math.Max(spanX, spanY);
+                double margin = longer > 0.0 ? longer / 178.0 : 1.0;
                 var view = new[] { box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin };
                 EntityFactory.Finite("The view box", view);
                 McpViews.Set(McpKit.Snapshot(drawing), space, view);

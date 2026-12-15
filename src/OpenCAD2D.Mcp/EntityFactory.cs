@@ -372,35 +372,6 @@ namespace OpenCAD2D.Mcp
         ) => CadHatchOutlines.Hatch(loops, pattern, scale, angle, measurement);
 
         /// <summary>
-        /// An INSERT of a block by name, turned (radians) and scaled along each axis. A scale along an axis may be negative, which
-        /// mirrors the block across that axis (-1 along x with 1 along y is a block mirrored about its own y axis); none may be
-        /// nought. The block is the drawing's; the backend refuses a name it has not.
-        /// </summary>
-        public static DxfBlockReference Insert(
-            string name,
-            GeoPoint3 insert,
-            double scaleX,
-            double scaleY,
-            double scaleZ,
-            double rotation
-        )
-        {
-            string clean = DrawingTools.RecordName(name, "block");
-            NotNought("scale_x", scaleX);
-            NotNought("scale_y", scaleY);
-            NotNought("scale_z", scaleZ);
-            Finite("The rotation of an insert", rotation);
-            var carrier = new DxfDatabase("AC1027");
-            var record = new DxfBlockTableRecord { Name = clean };
-            carrier.BlockTable.Add(record);
-            return new DxfBlockReference(insert, record)
-            {
-                ScaleFactors = new GeoVector3(scaleX, scaleY, scaleZ),
-                Rotation = rotation,
-            };
-        }
-
-        /// <summary>
         /// Sets the layer, the colour index and the linetype an object is made with, where given: a layer left out falls back
         /// to <paramref name="currentLayer"/> (layer 0 where none is given), and a colour or linetype left out stays BYLAYER.
         /// </summary>

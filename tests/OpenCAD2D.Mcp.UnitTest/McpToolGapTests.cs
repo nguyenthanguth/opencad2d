@@ -601,6 +601,41 @@ namespace OpenCAD2D.Mcp.UnitTest
             Assert.Equal(1, (int)different["changed"]);
         }
 
+        [Theory]
+        [MemberData(nameof(Modes))]
+        public async Task Insert_block_with_attributes_takes_the_scale_of_each_axis_as_add_insert_does(string mode)
+        {
+            await using Bench bench = await Bench.Start(mode);
+            string leg = await bench.Add("add_line", ("start", new[] { 0.0, 0.0 }), ("end", new[] { 10.0, 0.0 }));
+            await bench.Call(
+                "define_block",
+                ("name", "LEG"),
+                ("handles", new[] { leg }),
+                ("base_point", new[] { 0.0, 0.0 }),
+                ("source", "delete")
+            );
+
+            string mirrored = await bench.Add(
+                "insert_block_with_attributes",
+                ("name", "LEG"),
+                ("at", new[] { 100.0, 0.0 }),
+                ("scale", 2.0),
+                ("scale_x", -1.0)
+            );
+
+            JsonNode scale = (await Details(bench, mirrored))["scale"];
+            Assert.Equal(new[] { -1.0, 2.0, 1.0 }, new[] { (double)scale[0], (double)scale[1], (double)scale[2] });
+            Assert.Contains(
+                "scale_y",
+                await bench.Fail(
+                    "insert_block_with_attributes",
+                    ("name", "LEG"),
+                    ("at", new[] { 0.0, 0.0 }),
+                    ("scale_y", 0.0)
+                )
+            );
+        }
+
         // ---- U04: lineweight units in words ----
 
         [Theory]

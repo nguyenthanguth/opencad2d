@@ -97,7 +97,7 @@ namespace OpenCAD2D.Mcp
                     g["textOverride"] = dimension.DimensionText;
                     break;
                 case DxfBlockReference insert:
-                    g["block"] = insert.Name;
+                    g["block"] = CadDynamicBlocks.NameOf(insert);
                     g["at"] = Point(insert.Position.X, insert.Position.Y);
                     g["scale"] = R(insert.ScaleFactors.X);
 

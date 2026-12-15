@@ -96,7 +96,7 @@ namespace OpenCAD2D
     /// <list type="table">
     /// <listheader><term>what</term><description>arguments, and what comes back</description></listheader>
     /// <item><term>set_rows</term><description><c>handles</c>, <c>rows</c> (pairs of a row's label and the text typed into it); the handles.</description></item>
-    /// <item><term>edit_text</term><description><c>handle</c> of a TEXT or an MTEXT and any of <c>contents</c>, <c>height</c>, <c>rotation</c> (degrees), <c>style</c>, <c>justify</c> (as <c>MiddleCenter</c>); the handle.</description></item>
+    /// <item><term>edit_text</term><description><c>handle</c> of a TEXT or an MTEXT and any of <c>contents</c> (the spaces at its ends are kept, as TEXT keeps them; words of spaces alone are refused), <c>height</c>, <c>rotation</c> (degrees counter-clockwise from east, whatever ANGBASE and ANGDIR are), <c>style</c>, <c>justify</c> (as <c>MiddleCenter</c>); the handle.</description></item>
     /// <item><term>table_cells</term><description><c>handle</c> of a table, <c>cells</c> (rows of texts from the top left cell; an empty text leaves its cell); the handle.</description></item>
     /// <item><term>page_setup</term><description><c>layout</c>, <c>paper</c> (a sheet of <see cref="CadPaper.Standard"/> as <c>ISO A3</c>, or <c>420x297</c> in millimetres), <c>landscape</c>; the layout's name.</description></item>
     /// <item><term>rename_layout</term><description><c>name</c> of a layout, <c>new_name</c>, as LAYOUT Rename does; not Model, not a name the drawing has; the new name.</description></item>
@@ -113,7 +113,7 @@ namespace OpenCAD2D
     /// <item><term>set_dynamic_property</term><description><c>handles</c> of block references, <c>name</c> of a property of the Custom group of Properties (Width, Angle1, Visibility1) and <c>value</c> as typed there (a distance as a number, an angle in degrees, a visibility state or a lookup's label by its name, a flip as its state's name or 0 or 1; a number is taken to the parameter's value set); as <see cref="CadDynamicBlocks.SetProperty"/>, refused with its words; the handles of the block references changed. One undo step.</description></item>
     /// <item><term>reset_block</term><description><c>handles</c> of block references; each dynamic one places its block's own values again, as RESETBLOCK, and those that are not dynamic are passed over (as <see cref="CadDynamicBlocks.ResetBlock"/>); the handles of the block references reset, none where none was. One undo step.</description></item>
     /// <item><term>make_dynamic</term><description><c>block</c> (a block of the drawing), <c>spec</c> (JSON, below) and <c>replace</c> (a flag): the block made dynamic from its parameters and actions in one call, as the Block Editor makes it by hand (BPARAMETER, BACTION, BVSTATE), written into the block itself, so that every INSERT of it already placed becomes dynamic; the labels of the properties the INSERTs show, in the order of the parameters. Nothing is changed where the spec or the block is refused: a block that is not in the drawing, a layout, an anonymous block, an external reference or a block of one, a drawing older than R2010 (AC1024), the Block Editor or REFEDIT open, a key an object of the spec does not take (keys are case-sensitive) or a member of the wrong kind of value, a label used twice (a point parameter also gives its label with " X" and " Y"), a lookup that reads a visibility, flip or lookup parameter, a block dynamic already unless <c>replace</c> (then its parameters and actions are taken out and the spec's put in their place, the anonymous blocks of its INSERTs worked out anew), and the limits of the library written in a sentence that names the parameter or action (a flip parameter alone in its block and its flip action alone, a stretch frame that is a rectangle, an entity a stretch holds that has no point in its frame). One undo step, "BEDIT"; the Block Editor is not opened, so it works inside a group a command or a plan has open. The spec is <c>{"parameters": [...], "actions": [...]}</c>; a point is <c>[x, y]</c> in the block's own coordinates in millimetres, an angle is in degrees, and a value set is <c>{"values": [600, 700, 800]}</c> or <c>{"minimum": 600, "maximum": 1200, "increment": 100}</c>. A parameter is <c>{"kind", "label", ...}</c>, <c>label</c> being the name of the property an INSERT shows: <c>linear</c> (<c>from</c>, <c>to</c>, a <c>valueSet</c>); <c>polar</c> (<c>from</c>, <c>to</c>, <c>angleLabel</c>, a <c>valueSet</c> of the distance and an <c>angleValueSet</c>); <c>xy</c> (<c>from</c>, <c>to</c>, <c>yLabel</c>, a <c>valueSet</c> along x and a <c>yValueSet</c>); <c>point</c> (<c>at</c>; its properties are the label with " X" and " Y" after it); <c>rotation</c> (<c>at</c>, <c>radius</c>, <c>angle</c> the block's own, a <c>valueSet</c>); <c>flip</c> (<c>from</c>, <c>to</c>, the reflection line); <c>alignment</c> (<c>at</c>, <c>to</c>, no label) and <c>basePoint</c> (<c>at</c>, no label); <c>visibility</c> (<c>at</c> and <c>states</c>, each <c>{"name", "entities"}</c>); <c>lookup</c> (<c>at</c>, <c>inputs</c>, the labels of the properties its table reads, and <c>rows</c>, each <c>{"label", "values"}</c> with a value for each input, an angle in degrees; its lookup action is part of it). An action is <c>{"kind", "parameter", "entities", ...}</c>, <c>parameter</c> the label of the parameter it follows: <c>move</c> (of a linear, xy, polar or point parameter), <c>scale</c> (linear), <c>stretch</c> (linear, xy or polar, with a <c>frame</c> <c>[x1, y1, x2, y2]</c>), <c>polarStretch</c> (polar, with a <c>frame</c>), <c>array</c> (linear, with a <c>spacing</c>; xy, with a <c>spacing</c> along x and a <c>rowSpacing</c>), <c>rotate</c> (rotation) and <c>flip</c> (flip). The <c>entities</c> of an action or of a state are indexes into the entities of the block, from 0, in the order <c>get_block</c> lists them (an attribute definition is not counted and is held by no action), or <c>"all"</c>. Parameters are written in the order given but for the lookups, which follow the actions. A door 900 by 50 whose Width takes 600 to 1 200 in steps of 100: <c>{"parameters": [{"kind": "linear", "label": "Width", "from": [0, 0], "to": [900, 0], "valueSet": {"minimum": 600, "maximum": 1200, "increment": 100}}], "actions": [{"kind": "stretch", "parameter": "Width", "entities": [0, 1, 2], "frame": [850, -10, 950, 60]}]}</c>.</description></item>
-    /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y]), <c>scale</c> (above 0; 1 where left out), <c>rotation</c> (degrees, counter-clockwise; 0 where left out), <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out keeps its default, a non-preset attribute given <c>""</c> is left empty, and a preset attribute keeps its default even when a value is given for it, as AutoCAD's -INSERT does) and any of <c>layer</c> (created in the same step where missing), <c>color</c> (0 to 256) and <c>layout</c> (the working space where left out): an INSERT as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
+    /// <item><term>insert_block</term><description><c>name</c> of a block, <c>at</c> ([x, y], or [x, y, z] to keep the height of the insertion point), <c>scale</c> (above 0; 1 where left out), <c>scale_x</c>, <c>scale_y</c> and <c>scale_z</c> (a scale of an axis of its own, not 0 and negative to mirror the block across that axis; <c>scale</c> stands for x and y left out and z left out is the size of x, as -INSERT gives it), <c>rotation</c> (degrees, counter-clockwise; 0 where left out), <c>rows</c> (pairs of an attribute's tag and its words; an attribute left out keeps its default, a non-preset attribute given <c>""</c> is left empty, and a preset attribute keeps its default even when a value is given for it, as AutoCAD's -INSERT does) and any of <c>layer</c> (created in the same step where missing), <c>color</c> (0 to 256), <c>linetype</c> (a linetype of the drawing, or ByLayer, ByBlock or Continuous) and <c>layout</c> (the working space where left out): an INSERT as the command makes it, with no prompt and no dialog; the handle of the INSERT.</description></item>
     /// <item><term>current_layer</term><description><c>name</c>; the name.</description></item>
     /// <item><term>add_mleader_style</term><description><c>name</c> (a name no multileader style has), <c>from</c> (the style whose settings it takes; the presenter's metric Standard where left out) and any of <c>text_style</c>, <c>text_height</c> (above 0), <c>arrow</c> (an arrowhead of <see cref="CadArrowheads.Names"/>), <c>arrow_size</c>, <c>landing_gap</c>, <c>landing_length</c> (0 or more), <c>landing</c> (whether a landing is made), <c>scale</c> (above 0) or <c>annotative</c> (true; not with <c>scale</c>); all lengths in millimetres; refused for a blank <c>text_style</c>, <c>arrow</c> or <c>from</c>; the name. One undo step.</description></item>
     /// <item><term>add_dim_style</term><description><c>name</c> (a name no dimension style has, no <c>$</c>), optional <c>text_style</c>, <c>scale</c>, <c>text_height</c>, <c>arrow_size</c> and <c>variables</c> (pairs of a variable name and its number); starts from ISO-25 defaults even when the drawing lacks ISO-25; the name. One undo step.</description></item>
@@ -340,6 +340,27 @@ namespace OpenCAD2D
 
         private static string Degrees(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// The angle, in degrees, that the Properties writer must be given for an object to stand at <paramref name="degrees"/>
+        /// counter-clockwise from east: the writer counts an angle from ANGBASE and clockwise under ANGDIR, as the palette does,
+        /// so a drawing with either set is given the angle it counts that direction as. The same number where neither is set.
+        /// </summary>
+        private static double CountedAngle(DxfDatabase database, double degrees)
+        {
+            if (
+                double.IsNaN(degrees)
+                || double.IsInfinity(degrees)
+                || (Math.Abs(database.Angbase) < Tolerance.Default.EqualAngleRad && !database.Angdir)
+            )
+            {
+                return degrees;
+            }
+
+            return CadUnits.FromDirection(degrees * Math.PI / 180.0, database.Angbase, database.Angdir)
+                * 180.0
+                / Math.PI;
+        }
+
         private static IReadOnlyList<string> EditText(CadDocument document, CadMakeArgs args)
         {
             string handle = Required(args, "handle");
@@ -367,7 +388,7 @@ namespace OpenCAD2D
 
             if (args.Number("rotation").HasValue)
             {
-                rows.Add(new[] { "Rotation", Degrees(args.Number("rotation").Value) });
+                rows.Add(new[] { "Rotation", Degrees(CountedAngle(document.Database, args.Number("rotation").Value)) });
             }
 
             string style = args.Text("style");
@@ -1160,13 +1181,38 @@ namespace OpenCAD2D
         private static IReadOnlyList<string> InsertBlock(CadDocument document, CadMakeArgs args)
         {
             string name = Required(args, "name");
-            GeoPoint3 point = Point2D(args, "at");
+            IReadOnlyList<double> at = args.Numbers("at");
+
+            if ((at.Count != 2 && at.Count != 3) || at.Any(v => double.IsNaN(v) || double.IsInfinity(v)))
+            {
+                throw new ArgumentException("The edit needs at as [x, y] or [x, y, z].");
+            }
+
+            var point = new GeoPoint3(at[0], at[1], at.Count == 3 ? at[2] : 0.0);
             double scale = args.Number("scale") ?? 1.0;
             double rotation = args.Number("rotation") ?? 0.0;
 
             if (!(scale > 0.0) || double.IsInfinity(scale) || double.IsNaN(rotation) || double.IsInfinity(rotation))
             {
                 throw new ArgumentException("The scale is above nought and the rotation a number.");
+            }
+
+            // A scale along an axis may be negative (it mirrors the block across that axis) but not nought; z left out is the size of x,
+            // as AutoCAD's -INSERT gives it.
+            double scaleX = args.Number("scale_x") ?? scale;
+            double scaleY = args.Number("scale_y") ?? scale;
+            double scaleZ = args.Number("scale_z") ?? Math.Abs(scaleX);
+
+            if (
+                !(Math.Abs(scaleX) > 0.0)
+                || !(Math.Abs(scaleY) > 0.0)
+                || !(Math.Abs(scaleZ) > 0.0)
+                || double.IsInfinity(scaleX)
+                || double.IsInfinity(scaleY)
+                || double.IsInfinity(scaleZ)
+            )
+            {
+                throw new ArgumentException("scale_x, scale_y and scale_z are numbers other than nought.");
             }
 
             DxfBlockTableRecord block =
@@ -1204,6 +1250,26 @@ namespace OpenCAD2D
                 ColorLabel(color.Value);
             }
 
+            string linetype = args.Text("linetype")?.Trim();
+
+            if (linetype != null)
+            {
+                if (linetype.Length == 0)
+                {
+                    throw new ArgumentException("A linetype needs a name.");
+                }
+
+                if (
+                    !string.Equals(linetype, "BYLAYER", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(linetype, "BYBLOCK", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(linetype, "CONTINUOUS", StringComparison.OrdinalIgnoreCase)
+                    && !document.Database.LinetypeTable.Has(linetype)
+                )
+                {
+                    throw new ArgumentException("The drawing has no linetype " + linetype + ".");
+                }
+            }
+
             string layout = args.Text("layout");
             CadSpace space = string.IsNullOrWhiteSpace(layout) ? document.WorkingSpace : TargetSpace(document, layout);
 
@@ -1231,9 +1297,14 @@ namespace OpenCAD2D
                         insert.ColorIndex = (int)color.Value;
                     }
 
+                    if (linetype != null)
+                    {
+                        insert.Linetype = linetype;
+                    }
+
                     scope.Append(space, insert);
                     double factor = CadCommands.UnitFactor(scope.Document.Database, live);
-                    insert.ScaleFactors = new GeoVector3(scale * factor, scale * factor, scale * factor);
+                    insert.ScaleFactors = new GeoVector3(scaleX * factor, scaleY * factor, scaleZ * factor);
                     insert.Rotation = rotation * Math.PI / 180.0;
                     CadCommands.FillInsert(scope, space, insert, live, values);
                 });

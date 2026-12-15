@@ -579,42 +579,43 @@ namespace OpenCAD2D.Mcp
             OpenWorld = false
         )]
         [Description(
-            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT. scale_x, scale_y and scale_z give an axis a scale of its own, and a negative one mirrors the block across that axis: a door mirrored about its own y axis is scale_x -1 with the rest left out. scale stands for x and y where they are left out; z left out takes the size of x, as AutoCAD's -INSERT gives it (scale 2 with scale_x -1 is -1, 2, 1). One undo step."
+            "Places a block of the drawing (list_blocks) at a point, scaled and turned, as INSERT: a block with attributes gets each of them with its default (use insert_block_with_attributes to give the words, or set_attribute afterwards). scale_x, scale_y and scale_z give an axis a scale of its own, and a negative one mirrors the block across that axis: a door mirrored about its own y axis is scale_x -1 with the rest left out. scale stands for x and y where they are left out; z left out takes the size of x, as AutoCAD's -INSERT gives it (scale 2 with scale_x -1 is -1, 2, 1). As INSERT makes an object, a colour, linetype, linetype scale, lineweight or transparency left out is the drawing's current one (CECOLOR, CELTYPE, CELTSCALE, CELWEIGHT, CETRANSPARENCY), not BYLAYER unless that is what is current. Unit conversion uses the block's and drawing's explicit INSUNITS only (INSUNITSDEFSOURCE and INSUNITSDEFTARGET are not applied, as with AutoCAD's API). One undo step."
         )]
         public AddedResult AddInsert(
             [Description("The name of a block of the drawing.")] string name,
-            [Description("Insertion point [x, y].")] double[] at,
-            [Description("Scale factor, above 0; the scale of x and y where they have none of their own (z left out takes the size of x).")]
+            [Description("Insertion point [x, y], or [x, y, z] to keep its height.")] double[] at,
+            [Description(
+                "Scale factor, above 0; the scale of x and y where they have none of their own (z left out takes the size of x)."
+            )]
                 double scale = 1.0,
             [Description("Rotation in degrees, counter-clockwise.")] double rotation = 0.0,
             [Description(LayerText)] string layer = null,
-            [Description(ColorText)] int? color = null,
-            [Description(LinetypeText)] string linetype = null,
+            [Description("AutoCAD colour index 0 to 256; the current colour (CECOLOR) where left out.")]
+                int? color = null,
+            [Description("A linetype of the drawing; the current linetype (CELTYPE) where left out.")]
+                string linetype = null,
             [Description(LayoutText)] string layout = null,
-            [Description(
-                "The scale along the block's x axis, not 0 and negative to mirror it (-1 flips it left to right); scale where left out."
-            )]
-                double? scale_x = null,
-            [Description(
-                "The scale along the block's y axis, not 0 and negative to mirror it (-1 flips it top to bottom); scale where left out."
-            )]
-                double? scale_y = null,
-            [Description(
-                "The scale along the block's z axis, not 0; the size of scale_x (without its sign) where left out, as AutoCAD's -INSERT takes it."
-            )]
-                double? scale_z = null
-        ) => Add("add_insert", layout, layer, color, linetype, _ =>
+            [Description(ScaleXText)] double? scale_x = null,
+            [Description(ScaleYText)] double? scale_y = null,
+            [Description(ScaleZText)] double? scale_z = null
+        ) => _session.Run("add_insert", true, drawing =>
             {
-                Positive("The scale of an insert", scale);
-                double x = scale_x ?? scale;
-                return EntityFactory.Insert(
+                InsertedBlockResult placed = Place(
+                    drawing,
                     name,
-                    Point("at", at),
-                    x,
-                    scale_y ?? scale,
-                    scale_z ?? Math.Abs(x),
-                    Radians(rotation)
+                    at,
+                    null,
+                    scale,
+                    rotation,
+                    layer,
+                    color,
+                    linetype,
+                    layout,
+                    scale_x,
+                    scale_y,
+                    scale_z
                 );
+                return new AddedResult { Handle = placed.Handle, Kind = placed.Kind };
             });
 
         /// <summary>

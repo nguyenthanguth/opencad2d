@@ -290,10 +290,12 @@ namespace OpenCAD2D
             write = null;
 
             // AutoCAD reads a text override of one space as no text at all, so that one is kept as it is typed; so is a
-            // dimension's prefix or suffix, whose spaces stand between it and the measurement.
+            // dimension's prefix or suffix, whose spaces stand between it and the measurement, and so are the words of a
+            // TEXT or an MTEXT, whose leading and trailing spaces are part of it (words of spaces alone are still no words).
             normal =
                 (label == "Text override" && value == " ")
                 || (entity is DxfDimension && (label == "Dim prefix" || label == "Dim suffix"))
+                || (label == "Contents" && (entity is DxfDBText || entity is DxfMText) && value.Trim().Length > 0)
                     ? value
                     : value.Trim();
             string text = normal;

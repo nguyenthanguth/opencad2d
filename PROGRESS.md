@@ -64,8 +64,12 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] crs6 (int62) undo bookkeeping: E4-17, E4-19, E4-03, E4-16, E4-20, E4-35, E4-34 (+SKETCH), E4-32 (+REFCLOSE, -ARRAYCLOSE) fixed; E4-33 fixed by cmd9; U06/BUG-17 done in cmd6; LAYISO undo as AutoCAD.
     - [x] (int63) crs7 low input and API guards: E4-21 wildcard star collapse + 1 s timeout (no match), E4-24..27 non-finite input guards, E4-23 refusal, E4-28..31 API guards, E4-U01 trim in BEDIT; E4-22 and E4-U08 not faults (AutoCAD measured). Follow-up crs8: AutoCAD 1E100 input limit.
     - [ ] crs8 AutoCAD 1E100 input limit (rewrite 9 old tests).
-    - [ ] (int64) mcp7 ui-mcp package 7: F08, F09, F10, F11, F12, F13, F27, F33 (F07 done hi4).
-    - [ ] (running) rem8 ui-mcp package 8: F06, F02, F15, F01, F03, F16 (F05 done crs5).
+    - [x] (int64) mcp7 ui-mcp package 7: F08 add_insert attributes, F09 effective block name, F10 edit_text rotation and end spaces, F11, F12, F13 stretch window (C when flat), F27 attribute layer 0, F33 (F07 done hi4).
+    - [ ] (review r4) rem8 ui-mcp package 8: F06, F02, F15, F01, F03, F16 (F05 done crs5).
+    - [ ] (review) mcp9 ui-mcp package 9: U01 subset (set_current_dimension_style, edit_table, set_page_setup), U06, U02, U03, U04, U12.
+    - [ ] (review) lay9 LAYISO froze the app ~25 s on a 355-layer drawing (maintainer 2026-12-15): one edit for all layers.
+    - [ ] (int65) xrl2 + GeometryHelper bulk layer erase (GH 79b03d95); cif1 LispCommandLineTests in LispSerial (CI race).
+    - [ ] rem9 F16 follow-up (style/linetype names on a read object, lazy, xref-dependent names); rem10 F15 savepoint cost.
   - [ ] feedback-2026-12-13 leftovers: the 12 Highs and the Mediums of FEEDBACK.md sections 3-4 are done; the other
         downgraded rows of verify/claude-gh.md and verify/claude-opencad2d.md (about 46 Medium, 42 Low) and DWG-04,
         GH-04 are not yet taken up: sort them with the aud2 findings.
