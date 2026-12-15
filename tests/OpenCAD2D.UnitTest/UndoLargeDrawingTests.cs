@@ -241,6 +241,60 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(CadDocument.LargeDrawingBytes, Plan().LargeDrawingLimit);
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference EditLargeDocumentAndLetGo()
+        {
+            CadDocument document = Large();
+            AddCircleAndPack(document, 10);
+            AddCircleAndPack(document, 20);
+            AddCircleAndPack(document, 30);
+            Assert.True(document.Undo());
+            WaitForReadAhead(document);
+
+            return new WeakReference(document);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference PackAnArrayAndLetGo()
+        {
+            var array = new byte[SavedSlices.Share * 3];
+            new Random(3).NextBytes(array);
+            var saved = new SavedSlices();
+            saved.Write(array, 0, array.Length);
+            saved.Complete();
+            Assert.Equal(array.Length, PackedDrawing.Pack(saved, false).Unpack().Length);
+
+            return new WeakReference(array);
+        }
+
+        private static void CollectUntilDead(params WeakReference[] references)
+        {
+            for (int i = 0; i < 5 && references.Any(r => r.IsAlive); i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+        }
+
+        [Fact]
+        public void AClosedLargeDocument_IsCollectable_WhereTheTableOfPackedBlocksHoldsTheBlocksOfItsArrays()
+        {
+            WeakReference document = EditLargeDocumentAndLetGo();
+            CollectUntilDead(document);
+
+            Assert.False(document.IsAlive, "a closed document is still reachable after its states were packed");
+        }
+
+        [Fact]
+        public void AnArrayPackedForUndo_IsCollectable_WhereTheTableOfPackedBlocksHoldsItsBlocks()
+        {
+            WeakReference array = PackAnArrayAndLetGo();
+            CollectUntilDead(array);
+
+            Assert.False(array.IsAlive, "the packed blocks keep the array they were packed from alive");
+        }
+
         [Fact]
         public async Task WhereTheListIsCut_DoesNotDependOnWhichPacksAreFinished()
         {

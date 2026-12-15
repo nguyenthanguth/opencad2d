@@ -3313,8 +3313,10 @@ namespace OpenCAD2D
     /// a million entities is not packed and read back through one stream; a drawing smaller than a part is one part. The bytes
     /// unpacked are the bytes packed. A run of bytes the drawing holds in an array of its own (<see cref="SavedSlices"/>) is
     /// packed once, in blocks of 4 MB by the place in the array, and every state that has the run refers to the same blocks: the
-    /// 185 MB of the maintainer's DWG are packed at the first step and not again at the 99 steps after it (1.1 CPU-seconds
-    /// at each, and 23 MB held by each, before). Only the records an edit wrote are packed anew.
+    /// 185 MB of the maintainer's DWG are packed at the first step and not again at the steps after it while the drawing stays in
+    /// the array it was read into (1.1 CPU-seconds at each, and 23 MB held by each, before). An undo or a redo reads the drawing
+    /// into a new array, and the first step after it packs that array whole again; so does a drawing read from its file.
+    /// Only the records an edit wrote are packed anew.
     /// </summary>
     internal sealed class PackedDrawing
     {
@@ -3604,20 +3606,54 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>The bytes packed, in an array of their length, which the drawing read from them holds as its own; on a few threads of low priority where <paramref name="background"/>.</summary>
+        /// <summary>The same packed block, told by the array it is in, not by what is in it.</summary>
+        private sealed class SameBlock : IEqualityComparer<byte[]>
+        {
+            public bool Equals(byte[] x, byte[] y) => ReferenceEquals(x, y);
+
+            public int GetHashCode(byte[] block) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(block);
+        }
+
+        private static int _inflated;
+
+        /// <summary>Gets how many blocks <see cref="Unpack"/> has inflated in this process, so that a test can see a block is inflated once however many parts refer to it.</summary>
+        internal static int BlocksInflated => Volatile.Read(ref _inflated);
+
+        /// <summary>
+        /// The bytes packed, in an array of their length, which the drawing read from them holds as its own; on a few threads of low
+        /// priority where <paramref name="background"/>. A block that several parts refer to (a save writes a run of an array between
+        /// each pair of records edited since it was read) is inflated once, and each part copied from it.
+        /// </summary>
         internal byte[] Unpack(bool background = false)
         {
             var raw = new byte[_length];
 
-            ForEachPiece(_parts.Length, background, i =>
-            {
-                Part part = _parts[i];
-                bool whole = part.From == 0 && part.Count == part.RawLength;
-                byte[] into = whole ? raw : new byte[part.RawLength];
-                int at = whole ? part.At : 0;
-                int end = at + part.RawLength;
+            // The parts of each block, the blocks in the order their first part comes.
+            var groups = new List<List<int>>();
+            var byBlock = new Dictionary<byte[], List<int>>(new SameBlock());
 
-                using (var inflate = new DeflateStream(new MemoryStream(part.Data), CompressionMode.Decompress))
+            for (int i = 0; i < _parts.Length; i++)
+            {
+                if (!byBlock.TryGetValue(_parts[i].Data, out List<int> group))
+                {
+                    byBlock[_parts[i].Data] = group = new List<int>();
+                    groups.Add(group);
+                }
+
+                group.Add(i);
+            }
+
+            ForEachPiece(groups.Count, background, g =>
+            {
+                List<int> group = groups[g];
+                Part first = _parts[group[0]];
+                bool whole = group.Count == 1 && first.From == 0 && first.Count == first.RawLength;
+                byte[] into = whole ? raw : new byte[first.RawLength];
+                int at = whole ? first.At : 0;
+                int end = at + first.RawLength;
+                Interlocked.Increment(ref _inflated);
+
+                using (var inflate = new DeflateStream(new MemoryStream(first.Data), CompressionMode.Decompress))
                 {
                     while (at < end)
                     {
@@ -3634,7 +3670,11 @@ namespace OpenCAD2D
 
                 if (!whole)
                 {
-                    Buffer.BlockCopy(into, part.From, raw, part.At, part.Count);
+                    foreach (int i in group)
+                    {
+                        Part part = _parts[i];
+                        Buffer.BlockCopy(into, part.From, raw, part.At, part.Count);
+                    }
                 }
             });
 

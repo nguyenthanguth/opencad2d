@@ -272,5 +272,110 @@ namespace OpenCAD2D.UnitTest
                 "the second state waited " + SpeedGuard.Describe(second) + ", the first " + SpeedGuard.Describe(first)
             );
         }
+
+        /// <summary>
+        /// A save writes one run of the array between each pair of records edited since the array was read, so that after scattered
+        /// edits one packed block has many parts: it is inflated once for all of them, not once for each (a reviewer's probe: 64 MB
+        /// with a record of 200 bytes at every 65 KB inflated 4 156 MB and took 752 ms where the one run took 17 ms).
+        /// </summary>
+        [Fact]
+        public void AStateWithManyRunsOfOneBlock_InflatesTheBlockOnce_AndUnpacksToTheBytesSaved()
+        {
+            var array = new byte[9 * 1024 * 1024 + 321];
+            var random = new Random(11);
+
+            for (int i = 0; i < array.Length; i++)
+            {
+                array[i] = (byte)(random.Next(3) + (i >> 10));
+            }
+
+            const int runs = 64;
+            int step = array.Length / runs;
+            var saved = new SavedSlices();
+            var expected = new List<byte>();
+
+            for (int r = 0; r < runs; r++)
+            {
+                int from = r * step;
+                int count = r == runs - 1 ? array.Length - from : step;
+                saved.Write(array, from, count);
+                expected.AddRange(array.Skip(from).Take(count));
+                var record = new byte[200];
+                random.NextBytes(record);
+                saved.Write(record, 0, record.Length);
+                expected.AddRange(record);
+            }
+
+            saved.Complete();
+            PackedDrawing packed = PackedDrawing.Pack(saved, false);
+            int before = PackedDrawing.BlocksInflated;
+            byte[] unpacked = packed.Unpack();
+            int inflated = PackedDrawing.BlocksInflated - before;
+
+            Assert.True(expected.SequenceEqual(unpacked));
+
+            // The three blocks of the array, and the 64 records each packed for itself.
+            Assert.Equal(3 + runs, inflated);
+        }
+
+        /// <summary>
+        /// 160 entities moved at once, one in 1 200 of a drawing of 200 000 (15 MB as text, 90 KB between two of them), leave a
+        /// state with 160 runs of the array between the records written anew, some 40 in each block of 4 MB: unpacking it takes
+        /// about as long as unpacking the state before the move (every block inflated once), where each run inflated its block
+        /// again (0.7 GB of it). The limit is three times the time of the state before and 30 ms, best of three runs.
+        /// </summary>
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void AStateAfter160ScatteredMoves_IsUnpackedInAboutTheTimeOfOneBeforeThem()
+        {
+            var before = new List<double>();
+            var after = new List<double>();
+
+            for (int run = 0; run < 3; run++)
+            {
+                CadDocument document = Open(200000);
+                Assert.True(Move(document, HandleOf(1), 1).Succeeded);
+                CadDocument.KeptState plain = document.NewestKept;
+                Assert.NotNull(plain.Bytes);
+                var records = Enumerable
+                    .Range(0, 160)
+                    .Select(i => new CadEditRecord(CadEditRecordKind.Transformed, HandleOf(2 + i * 1200), "Move"))
+                    .ToArray();
+                Assert.True(
+                    document
+                        .ApplyEdit("MOVE", records, s =>
+                        {
+                            foreach (CadEditRecord record in records)
+                            {
+                                s.Document.FindEntity(record.Handle)
+                                    .TransformBy(GeoTransform3.Translation(new GeoVector3(1, 0, 0)));
+                            }
+                        })
+                        .Succeeded
+                );
+                CadDocument.KeptState scattered = document.NewestKept;
+                Assert.NotNull(scattered.Bytes);
+                GC.Collect();
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                byte[] one = plain.Bytes.Unpack();
+                before.Add(watch.Elapsed.TotalMilliseconds);
+                watch.Restart();
+                byte[] two = scattered.Bytes.Unpack();
+                after.Add(watch.Elapsed.TotalMilliseconds);
+                Assert.True(one.Length > 0 && two.Length > 0);
+            }
+
+            _output.WriteLine(
+                "unpacking the state before "
+                    + before.Min().ToString("0.0")
+                    + " ms, after 160 scattered moves "
+                    + after.Min().ToString("0.0")
+                    + " ms"
+            );
+            Assert.True(
+                after.Min() < before.Min() * 3 + 30,
+                "after the moves " + SpeedGuard.Describe(after) + ", before them " + SpeedGuard.Describe(before)
+            );
+        }
     }
 }

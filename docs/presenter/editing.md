@@ -58,7 +58,9 @@ objects (185 MB as text), 100 in a row: where the drawing was written at every s
 each, and 430 to 550 ms where a collection of the whole heap fell in the step, which it did at 6 in 10), 457 MB allocated and
 1.2 CPU-seconds of packing and 25 MB held for each step; now they take 11.4 s (88 ms at the median, 200 to 330 ms at the 1 in 5
 that has a collection), 215 MB allocated (211 MB of it by the reading ahead below, 4 MB without it) and 0.4 CPU-seconds
-for each step, a few kilobytes held for it, and the drawing packed at the first step only. Undoing every step gives the
+for each step, a few kilobytes held for it, and the drawing packed at the first step only. The drawing is packed whole
+again at the first step after an undo or a redo, which read it into a new array (about a CPU-second in that DWG, on the
+worker threads), and the steps after that share its blocks. Undoing every step gives the
 drawing back byte for byte: the plate, saved after six edits and every one undone, is the 5 127 bytes it was opened as.
 
 On a large drawing most of an undo was reading those bytes back and meeting every entity of the drawing read for the first

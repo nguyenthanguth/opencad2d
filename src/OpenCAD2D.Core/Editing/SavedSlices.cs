@@ -11,6 +11,15 @@ namespace OpenCAD2D
     /// (185 MB as text, 3 changed records) costs a few hundred bytes where a copy of the whole drawing, 185 MB allocated and
     /// written at every command, cost 90 to 190 ms and two collections in five. The bytes are the bytes the drawing saves as.
     /// </summary>
+    /// <remarks>
+    /// This rests on one thing the library does: the save never changes, pools or reuses an array it wrote from, and it writes a
+    /// run of 64 KB or more only from an array it keeps as it is (checked in GeometryHelper 79b03d95: the bytes of a
+    /// <c>DxfFile</c> are read-only, the bytes of a record are made new for each record, no <c>ArrayPool</c>, no buffer written
+    /// to a stream and filled again). A write of <see cref="Share"/> bytes or more from a buffer that is filled again after
+    /// would be kept as it lay and then changed under the undo list and the packed blocks, and undo would give back a drawing
+    /// that never was. <c>UndoStepCostTests</c> keep every state across later edits of each kind, which is the check a library
+    /// that begins to do so would fail.
+    /// </remarks>
     internal sealed class SavedSlices : Stream
     {
         /// <summary>The length of a write from which it is kept where it lies: the arrays of an edited record are shorter, and a write that long is the drawing's bytes as they were read.</summary>
