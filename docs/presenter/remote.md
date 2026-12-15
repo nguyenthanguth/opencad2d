@@ -94,7 +94,7 @@ block that is neither in the drawing nor defined with at least one object is ref
 ## Styles, linetypes and blocks in a commit
 
 An object that names a text style or a linetype the drawing has (`new DxfDBText { TextStyleName = "NOTE" }`, a line with
-`Linetype = "DASHED"`) is inserted with the drawing's own record (the same line can be set, on an object read with `GetObject`, to any linetype the drawing has, whether or not an object read uses it), which the commit keeps: the client asks the app for the names once for
+`Linetype = "DASHED"`) is inserted with the drawing's own record (the same line can be set, on an object read with `GetObject`, to any linetype, text style (`TextStyleName`) or dimension style (`DimensionStyleName`) the drawing has, whether or not an object read uses it; the answer names each of them, which costs about 140 bytes a record), which the commit keeps: the client asks the app for the names once for
 a commit, and an object that names one nobody has is refused by `Insert` as the library refuses it. `AddRecords(database)` queues the
 text styles, linetypes, blocks (each with its objects) and dimension styles of a `DxfDatabase` of yours whose model space is empty:
 
@@ -580,12 +580,12 @@ CadRemoteUndoResult none = drawing.Redo();      // Done is false: there was noth
 - **A command of the user is never answered for.** While the user has a command running (the LINE they are drawing), `Undo`,
   `Redo`, `BeginUndoGroup`, `CommitChanges`, `Make` (except the read-only `Make("handles", ...)`), `PickPoint`/`PickObject`/`PickObjects`, `TakeSnapshot`, `Reset`,
   `CurrentLayout`, `AddLayout`/`SetPageSetup`/`AddViewport`, `Close`, `Save`/`SaveAs` (which end the user's command as Esc does) and the setting of
-  `CurrentLayer`, `CurrentDimensionStyle`, `SetVariable`, `SetCurrentView`, `SaveView`, `RestoreView` and `DeleteView` (which would join its undo step) are all refused with a `CadRemoteException` in one shared sentence:
+  `CurrentLayer`, `CurrentDimensionStyle`, `SetVariable`, `SaveView` and `DeleteView` (which would join its undo step; the zoom and pan calls, `SetCurrentView` and `RestoreView` are transparent, as in AutoCAD, and are not refused) are all refused with a `CadRemoteException` in one shared sentence:
   `The app is busy with a command of the user: LINE. A command is running in the app: end it (answer it or press Esc) and try again. Nothing was undone.`
   (ending with `Nothing was redone.`, `Nothing was grouped.`, `Nothing was changed.`, `Nothing was picked.`, `No snapshot was taken.`,
   `Nothing was reset.`, `The layout was not switched.`, `The layout was not added.`, `The layout was not set up.`,
   `The viewport was not added.`, `Nothing was closed.`, `The drawing was not saved.`, `The current layer was not changed.`,
-  `The current dimension style was not changed.`, `The variable NAME was not set.`, `The view was not changed.` or `The named view was not changed.`). A run of a tool saves and sets in its own drawing, where the command running is its own. Where the command is a program's own run it reads
+  `The current dimension style was not changed.`, `The variable NAME was not set.` or `The named view was not changed.`). A run of a tool saves and sets in its own drawing, where the command running is its own. Where the command is a program's own run it reads
   `The app is busy with a command: NAME.`, and where an edit group is open with no command current,
   `The app is busy: the drawing is in the middle of an edit group.`. Nothing is typed, cancelled or changed, and
   the user's command and selection go on as they were. `EndUndoGroup` is never refused, so that a group a program began is always closed. A group a program began is also closed when its connection goes away (the program is killed, or its pipe breaks), so the next edit of the drawing is a step of its own and not one more in the dead program's group; a group begun after it by another program is that program's, and is left open.

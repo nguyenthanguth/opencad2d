@@ -139,7 +139,7 @@ that process alone and says so when it is gone.
   file's identity, and refuse it.
 - No text of the agent's reaches a command line (without `--allow-scripts`): a word of a command may not start with `(`, `!` or `'`, which the command line would run as AutoLISP or as a
   transparent command, and blocks, multileaders and tables are made directly by the engine (`CadMake`) rather than by typing commands, so no AutoLISP runs without
-  `--allow-scripts`. Attached, every writing, pick, snapshot, layout-switching, undo/redo, save and setting request (`save`, `save_as`, the current layer and dimension style, `set_variable`, the view and the named views) is refused while a command is running in the app, so that it never answers, ends or joins the
+  `--allow-scripts`. Attached, every writing, pick, snapshot, layout-switching, undo/redo, save and setting request (`save`, `save_as`, the current layer and dimension style, `set_variable`, and saving or deleting a named view; a zoom, a pan and restoring a view are transparent and are not refused) is refused while a command is running in the app, so that it never answers, ends or joins the
   user's command. The refusal is one
   sentence for all of them, naming the command and what was not done: `The app is busy with a command of the user: LINE. A command is
   running in the app: end it (answer it or press Esc) and try again. Nothing was undone.` (`Nothing was typed.`, `Nothing was typed or changed: the plan was not run.`, `Nothing was redone.`,

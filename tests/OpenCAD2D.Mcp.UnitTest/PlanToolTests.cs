@@ -186,7 +186,7 @@ namespace OpenCAD2D.Mcp.UnitTest
         }
 
         [Fact]
-        public async Task A_tool_that_cancels_its_own_group_takes_the_whole_plan_back_with_it()
+        public async Task A_step_that_fails_inside_the_plans_group_takes_back_only_its_own_edits()
         {
             await using McpHarness harness = await Plate("plancancel");
             await harness.CallAsync("add_layer", ("name", "Lk"), ("locked", true));
@@ -212,11 +212,11 @@ namespace OpenCAD2D.Mcp.UnitTest
             );
 
             Assert.False((bool)result["ok"]);
-            Assert.True((bool)result["rolledBack"]);
-            Assert.False((bool)result["changed"]);
-            Assert.Contains("took the whole plan back", (string)result["message"]);
-            Assert.True((bool)result["steps"][2]["skipped"]);
-            Assert.Equal(5, await Count(harness));
+            Assert.False((bool)result["rolledBack"]);
+            Assert.True((bool)result["changed"]);
+            Assert.Equal(new[] { true, false, true }, result["steps"].AsArray().Select(s => (bool)s["ok"]).ToArray());
+            Assert.Equal(0, (int)result["totals"]["skipped"]);
+            Assert.Equal(7, await Count(harness));
         }
 
         [Fact]

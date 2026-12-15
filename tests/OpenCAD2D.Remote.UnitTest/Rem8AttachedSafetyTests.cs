@@ -59,11 +59,7 @@ namespace OpenCAD2D.Remote.UnitTest
                         scene.Remote.CurrentDimensionStyle = "Standard"
                     ),
                     ("The variable LTSCALE was not set.", () => scene.Remote.SetVariable("LTSCALE", 7.5)),
-                    ("The view was not changed.", () =>
-                        scene.Remote.SetCurrentView(new GeoPoint2(0, 0), new GeoPoint2(9, 9))
-                    ),
                     ("The named view was not changed.", () => scene.Remote.SaveView("V1")),
-                    ("The named view was not changed.", () => scene.Remote.RestoreView("V1")),
                     ("The named view was not changed.", () => scene.Remote.DeleteView("V1")),
                 };
 
@@ -81,6 +77,24 @@ namespace OpenCAD2D.Remote.UnitTest
                 Assert.Equal(ltscale, scene.Remote.GetVariable("LTSCALE"));
 
                 scene.Host.OnAppThread(() => session.Escape());
+            }
+        }
+
+        [Fact]
+        public void WhileACommandOfTheUserRuns_TheViewIsSetAndRestoredAsAZoomIs_NotRefusedAsBusy()
+        {
+            using (var scene = new Scene())
+            {
+                Assert.False(scene.Remote.SendCommand("LINE 0,0", TimeSpan.Zero).Completed);
+
+                scene.Remote.SetCurrentView(new GeoPoint2(0, 0), new GeoPoint2(9, 9));
+                CadRemoteException restore = Assert.Throws<CadRemoteException>(() => scene.Remote.RestoreView("V1"));
+
+                Assert.DoesNotContain("busy", restore.Message);
+                Assert.Contains("V1", restore.Message);
+                Assert.True(scene.Host.OnAppThread(() => scene.Host.SessionOf(scene.Document).IsRunning));
+
+                scene.Host.OnAppThread(() => scene.Host.SessionOf(scene.Document).Escape());
             }
         }
 
@@ -147,6 +161,101 @@ namespace OpenCAD2D.Remote.UnitTest
                 remote.CommitChanges();
 
                 Assert.Equal("DASHED", host.Documents.Single().Database.ModelSpace.OfType<DxfLine>().Single().Linetype);
+            }
+        }
+
+        private static (TestHost Host, CadRemoteDocument Remote, Harness Harness) WithStyles(
+            params DxfEntity[] entities
+        )
+        {
+            var harness = new Harness();
+            var db = new DxfDatabase("AC1027");
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "Steel" });
+            db.TextStyleTable.Add(new DxfTextStyleTableRecord { Name = "NOTE", FileName = "arial.ttf" });
+            db.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "Plan", Dimtxt = 3.5 });
+
+            foreach (DxfEntity entity in entities)
+            {
+                db.ModelSpace.AppendEntity(entity);
+            }
+
+            var host = new TestHost();
+            host.Add(CadDocument.From(db, "A-101.dxf"));
+            harness.Serve(host);
+            return (host, harness.Connect().Documents.Single(), harness);
+        }
+
+        [Fact]
+        public void ALayerTheDrawingHolds_CanBeSetOnAnObjectReadFromIt()
+        {
+            var (host, remote, harness) = WithStyles(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
+            using (harness)
+            {
+                DxfLine line = remote.GetObjects().OfType<DxfLine>().Single();
+
+                line.Layer = "Steel";
+                remote.Modify(line);
+                remote.CommitChanges();
+
+                Assert.Equal("Steel", host.Documents.Single().Database.ModelSpace.OfType<DxfLine>().Single().Layer);
+            }
+        }
+
+        [Fact]
+        public void ATextStyleTheDrawingHolds_CanBeSetOnATextReadFromIt()
+        {
+            var (host, remote, harness) = WithStyles(
+                new DxfDBText
+                {
+                    TextString = "A",
+                    Position = new GeoPoint3(0, 0, 0),
+                    Height = 5,
+                }
+            );
+            using (harness)
+            {
+                DxfDBText text = remote.GetObjects().OfType<DxfDBText>().Single();
+
+                text.TextStyleName = "NOTE";
+                remote.Modify(text);
+                remote.CommitChanges();
+
+                Assert.Equal(
+                    "NOTE",
+                    host.Documents.Single().Database.ModelSpace.OfType<DxfDBText>().Single().TextStyleName
+                );
+                Assert.Equal("arial.ttf", host.Documents.Single().Database.TextStyleTable["NOTE"].FileName);
+            }
+        }
+
+        [Fact]
+        public void ADimensionStyleTheDrawingHolds_CanBeSetOnADimensionReadFromIt()
+        {
+            var (host, remote, harness) = WithStyles();
+            using (harness)
+            {
+                remote.Insert(
+                    new DxfRotatedDimension(
+                        0.0,
+                        new GeoPoint3(0, 0, 0),
+                        new GeoPoint3(100, 0, 0),
+                        new GeoPoint3(100, 20, 0),
+                        string.Empty,
+                        null
+                    )
+                );
+                remote.CommitChanges();
+                DxfDimension dimension = remote.GetObjects().OfType<DxfDimension>().Single();
+
+                dimension.DimensionStyleName = "Plan";
+                remote.Modify(dimension);
+                remote.CommitChanges();
+
+                Assert.Equal(
+                    "Plan",
+                    host.Documents.Single().Database.ModelSpace.OfType<DxfDimension>().Single().DimensionStyleName
+                );
+                Assert.Equal(3.5, host.Documents.Single().Database.DimStyleTable["Plan"].Dimtxt, 6);
             }
         }
     }
