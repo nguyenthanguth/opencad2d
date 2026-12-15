@@ -26,14 +26,7 @@ namespace OpenCAD2D
         /// </summary>
         internal static bool IsMatch(string text, string pattern, bool ignoreCase)
         {
-            try
-            {
-                return IsMatch(ToRegex(pattern, ignoreCase, true), text);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                return false;
-            }
+            return IsMatch(ToRegex(pattern, ignoreCase, true), text);
         }
 
         /// <summary>
