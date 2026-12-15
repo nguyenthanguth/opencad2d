@@ -5105,7 +5105,8 @@ of the external reference is used.`): in an xref `grid` holding a line on WALL, 
 on FURN and a block B on FURN with a line on WALL, a line on layer 0 inside a block of an xref (B on FURN) takes the layer of that block, `grid|FURN`, at Block, as one inside a block of the
 drawing does, and "0" at Entity; where that block is itself on layer 0, inside one on FURN, a pick on its circle turns off layer 0, as
 AutoCAD 2021's console does (the layer of the innermost reference); a text of an xref is picked anywhere on its box (a TEXT 400 mm long picked at its middle or its far end, an
-MTEXT, a text inside a block), not only by its insertion point. LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
+MTEXT, a text inside a block), not only by its insertion point. A block that holds a text is reached by the box of what it holds, the text by its words, moved to where the reference places it: for a
+block turned at an angle that is the box of the turned box, a little larger than the text itself, and a pick in the corner it adds still takes the block. LAYOFF at Block turns off `grid|WALL` for a pick on the line of the xref,
 `grid|FURN` for one on its circle, and for one on the line inside B the layer of B, `grid|FURN`; Entity gives `grid|WALL` for
 that last pick; None gives the layer the xref's INSERT is on, as AutoCAD 2021's console does. Viewports decides what a pick in a viewport worked through
 does: at Vpfreeze the layer is frozen in that viewport alone (`Layer "WALLS" has been frozen in this viewport.`, the layer

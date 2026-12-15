@@ -304,6 +304,9 @@ namespace OpenCAD2D
             private readonly CadDocument _document;
             private readonly Dictionary<DxfDatabase, IDisposable> _lent = new Dictionary<DxfDatabase, IDisposable>();
             private readonly Dictionary<DxfBlockTableRecord, bool> _holds = new Dictionary<DxfBlockTableRecord, bool>();
+            private readonly HashSet<DxfBlockTableRecord> _walking = new HashSet<DxfBlockTableRecord>();
+            private readonly HashSet<DxfBlockTableRecord> _boxing = new HashSet<DxfBlockTableRecord>();
+            private bool _met;
             private readonly Dictionary<DxfBlockTableRecord, GeoAabb3> _boxes =
                 new Dictionary<DxfBlockTableRecord, GeoAabb3>();
 
@@ -392,8 +395,16 @@ namespace OpenCAD2D
                     return kept;
                 }
 
+                if (!_boxing.Add(block))
+                {
+                    // A block that inserts itself, through others or not, adds nothing to its own box here.
+                    _met = true;
+                    return GeoAabb3.Empty;
+                }
+
                 Lend(owner);
-                _boxes[block] = GeoAabb3.Empty;
+                bool metBefore = _met;
+                _met = false;
                 GeoAabb3 whole = GeoAabb3.Empty;
 
                 foreach (DxfEntity inner in block)
@@ -406,7 +417,7 @@ namespace OpenCAD2D
                     GeoAabb3 box =
                         inner is DxfBlockReference nested
                         && !(nested is DxfMInsertBlock)
-                        && Holds(nested.BlockTableRecord, 1)
+                        && Holds(nested.BlockTableRecord, 0)
                             ? Placed(HeldBox(nested.BlockTableRecord, owner), nested.BlockTransform)
                         : inner is DxfBlockReference other ? other.GeometryExtentsBestFit(GeoTransform3.Identity)
                         : inner.GeometricExtents;
@@ -417,7 +428,14 @@ namespace OpenCAD2D
                     }
                 }
 
-                _boxes[block] = whole;
+                _boxing.Remove(block);
+
+                if (!_met)
+                {
+                    _boxes[block] = whole;
+                }
+
+                _met |= metBefore;
                 return whole;
             }
 
@@ -434,11 +452,17 @@ namespace OpenCAD2D
                 }
             }
 
-            // Whether a block holds a text, or a reference to a block that holds one, down the four levels the pick goes: known
-            // once for each block.
-            private bool Holds(DxfBlockTableRecord block, int depth)
+            // Whether a block holds a text, or a reference to a block that holds one, down the four levels the pick goes below it.
+            // What is known of a block is kept only where it is the whole answer: a yes always, a no only where the walk was not
+            // cut short by the four levels, or by the block inserting itself, as the same block reached from further up has less
+            // of the four levels left to see its text with.
+            private bool Holds(DxfBlockTableRecord block, int depth) => Holds(block, depth, out _);
+
+            private bool Holds(DxfBlockTableRecord block, int depth, out bool whole)
             {
-                if (block == null || depth >= 4)
+                whole = true;
+
+                if (block == null)
                 {
                     return false;
                 }
@@ -448,23 +472,42 @@ namespace OpenCAD2D
                     return held;
                 }
 
-                // A block that inserts itself holds what is in it besides.
-                _holds[block] = false;
+                if (depth >= 4 || !_walking.Add(block))
+                {
+                    whole = false;
+                    return false;
+                }
+
+                bool complete = true;
 
                 foreach (DxfEntity inner in block)
                 {
-                    if (
-                        inner is DxfDBText
-                        || inner is DxfMText
-                        || (inner is DxfBlockReference reference && Holds(reference.BlockTableRecord, depth + 1))
-                    )
+                    if (inner is DxfDBText || inner is DxfMText)
                     {
                         held = true;
                         break;
                     }
+
+                    if (inner is DxfBlockReference reference)
+                    {
+                        if (Holds(reference.BlockTableRecord, depth + 1, out bool innerWhole))
+                        {
+                            held = true;
+                            break;
+                        }
+
+                        complete &= innerWhole;
+                    }
                 }
 
-                _holds[block] = held;
+                _walking.Remove(block);
+                whole = held || complete;
+
+                if (whole)
+                {
+                    _holds[block] = held;
+                }
+
                 return held;
             }
 

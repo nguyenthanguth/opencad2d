@@ -361,6 +361,44 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(before, Records(document));
         }
 
+        [Fact]
+        public void TheReloadOfAParentInASubfolder_PrunesTheLayersOfItsNestedFile_WhateverFileOfThatNameLiesBesideTheHost()
+        {
+            // The host is in plans; na is in xref\\sub and attaches nb.dxf, which is xref\\sub\\nb.dxf; plans\\nb.dxf is another drawing.
+            string sub = Path.Combine(_folder, "xref", "sub");
+            Directory.CreateDirectory(sub);
+            DxfDatabase beside = CadTemplate.CreateMetric();
+            beside.LayerTable.Add(new DxfLayerTableRecord { Name = "OTHER" });
+            beside.Save(Path.Combine(_folder, "plans", "nb.dxf"));
+
+            void WriteNb(string roof, int minutes)
+            {
+                DxfDatabase nb = CadTemplate.CreateMetric();
+                nb.LayerTable.Add(new DxfLayerTableRecord { Name = "WALLB", ColorIndex = 3 });
+                nb.LayerTable.Add(new DxfLayerTableRecord { Name = roof, ColorIndex = 5 });
+                nb.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(1000, 0, 0)) { Layer = "WALLB" }
+                );
+                string path = Path.Combine(sub, "nb.dxf");
+                nb.Save(path);
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(minutes));
+            }
+
+            WriteNb("ROOFB", 1);
+            DxfDatabase na = CadTemplate.CreateMetric();
+            na.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 1000, 0), na.AttachXref("nb.dxf", "nb")));
+            string naPath = Path.Combine(sub, "na.dxf");
+            na.Save(naPath);
+            CadDocument document = Host();
+            Attach(document, "A", naPath);
+            Assert.Contains("nb|ROOFB[DR]", Records(document));
+
+            WriteNb("ROOFNEW", 2);
+            Run(Session(document), "-XREF", "R", "na");
+
+            Assert.Equal("nb|ROOFNEW[DR] nb|WALLB[DR] / ", Records(document));
+        }
+
         private static string[] Blocks(CadDocument document) =>
             document
                 .Database.BlockTable.Cast<DxfBlockTableRecord>()

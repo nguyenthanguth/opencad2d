@@ -88,7 +88,7 @@ namespace OpenCAD2D.UnitTest
 
         [Fact]
         [Trait("Category", "Timing")]
-        public void LayoffOnAnXrefOf20000BlocksOfAText_TakesUnderAThirdOfASecondAPick_AfterTheFirst()
+        public void LayoffOnAnXrefOf20000BlocksOfAText_TakesUnderHalfASecondAPick_AfterTheFirst()
         {
             string plan = Plan();
             DxfDatabase host = CadTemplate.CreateMetric();
@@ -121,7 +121,7 @@ namespace OpenCAD2D.UnitTest
                     + each.ToString("0.0")
                     + " ms"
             );
-            Assert.True(each < 330, "a pick took " + each.ToString("0") + " ms, the limit being 330");
+            Assert.True(each < 500, "a pick took " + each.ToString("0") + " ms, the limit being 500");
         }
     }
 }

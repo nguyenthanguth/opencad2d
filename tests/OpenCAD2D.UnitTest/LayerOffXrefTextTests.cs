@@ -161,5 +161,55 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal("", Off(document));
         }
+
+        [Fact]
+        public void ATextFiveBlocksDown_IsFoundThroughTheBlockOfFourWhateverReferenceWasMetFirst()
+        {
+            // A holds B holds C holds D holds E holds the text; D holds it three blocks down, which the pick finds, but A holds it five
+            // down, past the four levels the pick keeps in mind. A is placed first: what is known of D from walking A must
+            // not be taken for what D holds from its own.
+            DxfDatabase grid = CadTemplate.CreateMetric();
+
+            foreach (string name in new[] { "AL", "DL", "EL" })
+            {
+                grid.LayerTable.Add(new DxfLayerTableRecord { Name = name });
+            }
+
+            var e = new DxfBlockTableRecord { Name = "E" };
+            grid.BlockTable.Add(e);
+            e.AppendEntity(
+                new DxfDBText
+                {
+                    TextString = "ABCDEF",
+                    Position = new GeoPoint3(500, 300, 0),
+                    Height = 50,
+                }
+            );
+            DxfBlockTableRecord inner = e;
+
+            foreach (string name in new[] { "D", "C", "B", "A" })
+            {
+                var block = new DxfBlockTableRecord { Name = name };
+                grid.BlockTable.Add(block);
+                block.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 0, 0), inner) { Layer = name == "D" ? "EL" : "0" }
+                );
+                inner = block;
+            }
+
+            grid.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 5000, 0), grid.BlockTable["A"]) { Layer = "AL" }
+            );
+            grid.ModelSpace.AppendEntity(
+                new DxfBlockReference(new GeoPoint3(0, 0, 0), grid.BlockTable["D"]) { Layer = "DL" }
+            );
+            string file = PathOf("grid");
+            grid.Save(file);
+            CadDocument document = Host(file);
+
+            Run(Session(document), "LAYOFF", P(640, 310));
+
+            Assert.Equal("grid|EL", Off(document));
+        }
     }
 }

@@ -229,12 +229,13 @@ namespace OpenCAD2D
             {
                 // The layers, in the run they come in, are erased together: the drawing is read once for them all.
                 var layers = new List<DxfLayerTableRecord>();
+                var taken = new HashSet<DxfLayerTableRecord>();
 
                 foreach (KeyValuePair<string[], string> pair in chosen)
                 {
                     if (pair.Key[0] == "LAyers" && !IsDefpoints(pair.Value))
                     {
-                        layers.Add(s.Database.LayerTable[pair.Value]);
+                        layers.Add(LayerNamed(s.Database, pair.Value, taken));
                         continue;
                     }
 
@@ -549,6 +550,21 @@ namespace OpenCAD2D
 
         private static bool IsDefpoints(string name) =>
             string.Equals(name, "Defpoints", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The layer of a name that is not yet taken: two layers of a file may differ only in the case of their names, which the table
+        /// finds by the first of them for both.
+        /// </summary>
+        private static DxfLayerTableRecord LayerNamed(DxfDatabase db, string name, HashSet<DxfLayerTableRecord> taken)
+        {
+            DxfLayerTableRecord found = db.LayerTable.Cast<DxfLayerTableRecord>()
+                .FirstOrDefault(l =>
+                    !taken.Contains(l) && string.Equals(l.Name, name, StringComparison.OrdinalIgnoreCase)
+                )
+                ?? db.LayerTable[name];
+            taken.Add(found);
+            return found;
+        }
 
         /// <summary>Erases the layers gathered together, and clears the list.</summary>
         private static void EraseLayers(DxfDatabase db, List<DxfLayerTableRecord> layers)

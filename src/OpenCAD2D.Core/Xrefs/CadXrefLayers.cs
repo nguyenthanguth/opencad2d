@@ -339,7 +339,7 @@ namespace OpenCAD2D
 
             foreach ((string name, DxfDatabase nested, string saved) in xrefs.NestedDrawings(referenced, folder, xref))
             {
-                if (!HostHoldsOwn(host, name, xrefs.Locate(saved, folder), xrefs))
+                if (!HostHoldsOwn(host, name, xrefs.Locate(saved, folder), folder, xrefs))
                 {
                     changes |= PruneOwn(host, name, nested, write, layers);
                 }
@@ -350,8 +350,15 @@ namespace OpenCAD2D
         }
 
         // Whether the host holds a reference of the name that is its own and not the record of the nested one: one an INSERT of the
-        // host places, or one that names another file than the nested one's. Its layers are not those of the nested drawing.
-        private static bool HostHoldsOwn(DxfDatabase host, string name, string nestedFile, CadXrefManager xrefs)
+        // host places, or one that names another file than the nested one's (the record of a nested reference holds the path its parent
+        // holds, looked for from the parent's folder). Its layers are not those of the nested drawing.
+        private static bool HostHoldsOwn(
+            DxfDatabase host,
+            string name,
+            string nestedFile,
+            string parentFolder,
+            CadXrefManager xrefs
+        )
         {
             if (!host.BlockTable.Has(name) || !host.BlockTable[name].IsFromExternalReference)
             {
@@ -365,7 +372,7 @@ namespace OpenCAD2D
                 return true;
             }
 
-            string held = xrefs.Locate(block.PathName);
+            string held = xrefs.Locate(block.PathName, parentFolder);
             return held != null
                 && nestedFile != null
                 && !string.Equals(
