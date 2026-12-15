@@ -191,7 +191,8 @@ answered by the words of its prompt (a point prompt: `Point or option keyword re
 options; a radius: `Requires numeric radius, point on circumference, or "D".`; an angle: `Requires valid numeric angle, second point,
 or option keyword.`; `SETVAR` of a real variable: `Requires numeric distance or two points.`, of an angle `Requires valid numeric
 angle or two points.`; `LTSCALE`: `Requires numeric value.`) and the prompt is asked again. The same limit holds for `distof` and
-`angtof` (nil), for the text a routine gives to `command` (a real of `1e200` is refused at the prompt) and for `getreal`; a point
+`angtof` (nil), for the text a routine gives to `command` (a real of `1e200` is refused at the prompt) and for `getreal`, and the Properties palette Length and Angle rows, the polar angle box of Drafting Settings and the angle box of
+Drawing Units read numbers by the same limits. A result of `'CAL` is given to the prompt in digits, so that `1e60*1e60` is taken. A point
 given to `command` as a list, and a value given to `setvar`, `atof` or `read`, are not typed text and have no limit.
 
 A command that fails part way has its edits taken back. Its outcome is `session.LastOutcome`: `Completed`, `Cancelled` or

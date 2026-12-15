@@ -497,7 +497,7 @@ namespace OpenCAD2D
                 && (
                     !int.TryParse(
                         text.Substring(mark + 1),
-                        NumberStyles.AllowLeadingSign,
+                        NumberStyles.AllowLeadingSign | NumberStyles.AllowTrailingWhite,
                         CultureInfo.InvariantCulture,
                         out int exponent
                     )

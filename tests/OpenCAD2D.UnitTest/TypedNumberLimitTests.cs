@@ -429,5 +429,35 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(1.0, OnlyLine(document).EndPoint.X / 1E100, 9);
         }
+
+        [Fact]
+        public void WhiteSpaceAfterTheExponent_IsKeptAsItIsAfterAnyNumber()
+        {
+            // The number is read as it was before the limit: trailing white is allowed ("5 " and "1E5 " are numbers, "2 X" and "1E2 X" too).
+            Assert.True(CadUnits.TryLength(" 5 ", 2, out double plain));
+            Assert.Equal(5.0, plain, 9);
+            Assert.True(CadUnits.TryLength("1E5 ", 2, out double scientific));
+            Assert.Equal(1E5, scientific, 9);
+            Assert.True(CadUnits.TryAngle("1e2 r", 3, out double angle));
+            Assert.Equal(100.0, angle, 9);
+            Assert.True(CadUnits.TryAngle("5 r", 3, out _));
+
+            CadCommandSession session = Start(Blank(), "ZOOM", "S", "1E2 X");
+            Assert.False(session.IsRunning);
+            Assert.DoesNotContain("Requires a distance (or numberX).", session.History);
+
+            Assert.False(CadUnits.TryLength("1E100 ", 2, out _));
+        }
+
+        [Fact]
+        public void TransparentCal_AnAnswerWithAnExponentPast99_IsTakenAtADistancePrompt()
+        {
+            // 1e60*1e60 is 1E+120: typed it would be refused, so the calculator writes it in digits as a point of a list is written.
+            CadCommandSession session = Start(Blank(), "CIRCLE", P(0, 0), "'CAL");
+            Run(session, "1e60*1e60");
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(1.0, Assert.Single(All<DxfCircle>(session.Document.ModelSpace)).Radius / 1E120, 9);
+        }
     }
 }
