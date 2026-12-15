@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 using static OpenCAD2D.UnitTest.TrimSelfCrossingAndFilletCoplanarTests;
@@ -38,6 +39,25 @@ namespace OpenCAD2D.UnitTest
                 )
                 .OrderBy(s => s, System.StringComparer.Ordinal)
                 .ToList();
+
+        /// <summary>The heavy polylines left, each as its vertices written "x,y x,y ...", in text order.</summary>
+        private static List<string> LeftHeavy(CadDocument document) =>
+            All<DxfPolyline2d>(document.ModelSpace)
+                .Select(p => string.Join(" ", p.Select(v => Number(v.Position.X) + "," + Number(v.Position.Y))))
+                .OrderBy(s => s, System.StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>A heavy polyline of the points given as x, y in turn.</summary>
+        private static DxfPolyline2d Heavy(bool closed, params double[] xy) =>
+            new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                Enumerable.Range(0, xy.Length / 2).Select(i => new GeoPoint3(xy[2 * i], xy[2 * i + 1], 0.0)),
+                0.0,
+                closed,
+                0.0,
+                0.0,
+                null
+            );
 
         private static CadDocument RectangleAndLine() =>
             Drawing(Polyline(true, 0, 0, 0, 100, 0, 0, 100, 60, 0, 0, 60, 0), Line(50, -10, 50, 70));
@@ -115,8 +135,8 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void TrimQuick_OnTheSideOfAnOpenPolylineThatALineCutsOnOtherSides_TakesOnlyThatSide()
         {
-            // AutoCAD 2021 (w1): (0, 0) (100, 0) (100, 60) (0, 60) and the line at X 50, pick (100, 40): the second side goes,
-            // two polylines are left.
+            // AutoCAD 2021 (p11, a lightweight polyline; w1 was a heavy one, see below): (0, 0) (100, 0) (100, 60) (0, 60) and the line
+            // at X 50, pick (100, 40): the second side goes, two polylines are left.
             CadDocument document = Drawing(
                 Polyline(false, 0, 0, 0, 100, 0, 0, 100, 60, 0, 0, 60, 0),
                 Line(50, -10, 50, 70)
@@ -170,6 +190,160 @@ namespace OpenCAD2D.UnitTest
             Start(document, "TRIM", P(50, 0), Enter);
 
             Assert.Equal(new[] { "100,0 50,50 0,0" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnTheSideOfAnOpenHeavyPolylineThatALineCutsOnOtherSides_TakesOnlyThatSide()
+        {
+            // AutoCAD 2021 (w1, a POLYLINE with VERTEX records): (0, 0) (100, 0) (100, 60) (0, 60) and the line at X 50, pick
+            // (100, 40): the second side goes, two heavy polylines are left.
+            CadDocument document = Drawing(Heavy(false, 0, 0, 100, 0, 100, 60, 0, 60), Line(50, -10, 50, 70));
+
+            Start(document, "TRIM", P(100, 40), Enter);
+
+            Assert.Equal(new[] { "0,0 100,0", "100,60 0,60" }, LeftHeavy(document));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void TrimQuick_OnTheRightSideOfAClosedHeavyRectangle_TakesThatSideAndLeavesTheTwoPiecesAtItsFirstVertex(
+            bool withLine
+        )
+        {
+            // AutoCAD 2021 (H1, H2): a closed POLYLINE (0, 0) (100, 0) (100, 60) (0, 60), with the line at X 50 or alone, pick
+            // (100, 40): the right side goes between its corners, and the two heavy polylines left meet at the first vertex.
+            CadDocument document = withLine
+                ? Drawing(Heavy(true, 0, 0, 100, 0, 100, 60, 0, 60), Line(50, -10, 50, 70))
+                : Drawing(Heavy(true, 0, 0, 100, 0, 100, 60, 0, 60));
+
+            Start(document, "TRIM", P(100, 40), Enter);
+
+            Assert.Equal(new[] { "0,0 100,0", "100,60 0,60 0,0" }, LeftHeavy(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnTheBottomOfAClosedHeavyRectangleBesideTheLine_StopsAtTheLineAndTheCorner()
+        {
+            // AutoCAD 2021 (H5): pick (80, 0): the stretch from the line to the corner (100, 0) goes.
+            CadDocument document = Drawing(Heavy(true, 0, 0, 100, 0, 100, 60, 0, 60), Line(50, -10, 50, 70));
+
+            Start(document, "TRIM", P(80, 0), Enter);
+
+            Assert.Equal(new[] { "0,0 50,0", "100,0 100,60 0,60 0,0" }, LeftHeavy(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAnOpenHeavyPolylineOfTwoSides_StopsAtTheCornerAndTheLine()
+        {
+            // AutoCAD 2021 (H3, H4): (0, 0) (100, 0) (100, 50): alone, pick (50, 0) takes the first side; with the line (50, -10)-
+            // (50, 10), pick (80, 0) takes the stretch from the line to the corner.
+            CadDocument alone = Drawing(Heavy(false, 0, 0, 100, 0, 100, 50));
+            CadDocument cut = Drawing(Heavy(false, 0, 0, 100, 0, 100, 50), Line(50, -10, 50, 10));
+
+            Start(alone, "TRIM", P(50, 0), Enter);
+            Start(cut, "TRIM", P(80, 0), Enter);
+
+            Assert.Equal(new[] { "100,0 100,50" }, LeftHeavy(alone));
+            Assert.Equal(new[] { "0,0 50,0", "100,0 100,50" }, LeftHeavy(cut));
+        }
+
+        [Theory]
+        [InlineData(40, "75,0 100,0")]
+        [InlineData(60, "75,0 100,0")]
+        [InlineData(90, "0,0 50,0 75,0")]
+        public void TrimQuick_OverAVertexInTheMiddleOfAStraightRun_GoesOnToTheLine(double pickX, string expected)
+        {
+            // AutoCAD 2021 (p7, p8): (0, 0) (50, 0) (100, 0) and a line (75, -10)-(75, 10): the vertex (50, 0) is no corner. Pick
+            // (60, 0) takes the stretch from the start to the line, and (90, 0) the stretch from the line to the end.
+            CadDocument document = Drawing(Polyline(false, 0, 0, 0, 50, 0, 0, 100, 0, 0), Line(75, -10, 75, 10));
+
+            Start(document, "TRIM", P(pickX, 0), Enter);
+
+            Assert.Equal(new[] { expected }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnAStraightRunWhoseLineCutsTheFirstSide_TakesEverythingFromTheLineToTheEnd()
+        {
+            // AutoCAD 2021 (p10): (0, 0) (100, 0) (200, 0) and a line (50, -10)-(50, 10), pick (190, 0): the stretch from the line
+            // to the end goes, over the vertex (100, 0).
+            CadDocument document = Drawing(Polyline(false, 0, 0, 0, 100, 0, 0, 200, 0, 0), Line(50, -10, 50, 10));
+
+            Start(document, "TRIM", P(190, 0), Enter);
+
+            Assert.Equal(new[] { "0,0 50,0" }, Left(document));
+        }
+
+        private static DxfPolyline FilletedRectangle()
+        {
+            double arc = System.Math.Tan(System.Math.PI / 8.0);
+            return Polyline(
+                true,
+                10,
+                0,
+                0,
+                90,
+                0,
+                arc,
+                100,
+                10,
+                0,
+                100,
+                50,
+                arc,
+                90,
+                60,
+                0,
+                10,
+                60,
+                arc,
+                0,
+                50,
+                0,
+                0,
+                10,
+                arc
+            );
+        }
+
+        [Fact]
+        public void TrimQuick_OnAStraightSideOfARectangleFilletedAtItsCorners_StopsWhereTheArcsBegin()
+        {
+            // AutoCAD 2021 (F1): a rectangle (0, 0)-(100, 60) with its corners rounded by 10 and a line at X 50, pick (100, 30)
+            // on the right side: it goes from the arc to the arc and the rest stays one polyline.
+            CadDocument document = Drawing(FilletedRectangle(), Line(50, -10, 50, 70));
+
+            Start(document, "TRIM", P(100, 30), Enter);
+
+            Assert.Equal(new[] { "100,50 90,60 10,60 0,50 0,10 10,0 90,0 100,10" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimQuick_OnTheBottomOfARectangleFilletedAtItsCornersBesideTheLine_StopsAtTheLineAndTheArc()
+        {
+            // AutoCAD 2021 (F2): pick (80, 0): the stretch from the line to where the arc begins, (90, 0), goes.
+            CadDocument document = Drawing(FilletedRectangle(), Line(50, -10, 50, 70));
+
+            Start(document, "TRIM", P(80, 0), Enter);
+
+            Assert.Equal(new[] { "90,0 100,10 100,50 90,60 10,60 0,50 0,10 10,0 50,0" }, Left(document));
+        }
+
+        [Fact]
+        public void TrimStandard_WithTheRectangleAloneAsTheEdge_TakesTheSidePicked()
+        {
+            // AutoCAD 2021 (S1, S2): a rectangle alone in the drawing, picked as the edge or taken with select all, pick (100, 30):
+            // the right side goes, (100, 60) (0, 60) (0, 0) (100, 0) is left.
+            CadDocument picked = Drawing(Polyline(true, 0, 0, 0, 100, 0, 0, 100, 60, 0, 0, 60, 0));
+            CadDocument all = Drawing(Polyline(true, 0, 0, 0, 100, 0, 0, 100, 60, 0, 0, 60, 0));
+            string handle = All<DxfPolyline>(picked.ModelSpace).Single().Handle;
+
+            Start(picked, "SETVAR", "TRIMEXTENDMODE", "0", "TRIM", new[] { handle }, Enter, P(100, 30), Enter);
+            Start(all, "SETVAR", "TRIMEXTENDMODE", "0", "TRIM", Enter, P(100, 30), Enter);
+
+            Assert.Equal(new[] { "100,60 0,60 0,0 100,0" }, Left(picked));
+            Assert.Equal(new[] { "100,60 0,60 0,0 100,0" }, Left(all));
         }
     }
 }
