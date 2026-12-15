@@ -100,6 +100,13 @@ namespace OpenCAD2D
                 GeoPoint2 vertex2 = P2(vertex);
                 yield return CadPrompt.ForPoint("Specify angle start point", vertex2).FromZ(vertex.Z);
 
+                // A start point so far from the vertex that the distance is no number (-1e308,0 from 1e308,0) is asked for again.
+                while (c.Input.IsPoint && !Guard.IsFinite((c.Input.Point - vertex2).Length))
+                {
+                    c.Write("Invalid point.");
+                    yield return CadPrompt.ForPoint("Specify angle start point", vertex2).FromZ(vertex.Z);
+                }
+
                 if (!c.Input.IsPoint || (c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint)
                 {
                     yield break;
@@ -124,7 +131,8 @@ namespace OpenCAD2D
                         .FromZ(vertex.Z)
                         .Previewing(
                             CadPreview.MakingOne(c, input =>
-                                (input.Point - vertex2).Length > c.Session.Tolerance.EqualPoint
+                                Guard.IsFinite((input.Point - vertex2).Length)
+                                && (input.Point - vertex2).Length > c.Session.Tolerance.EqualPoint
                                     ? Current(c, Aimed(new DxfXline(), vertex, Bisecting(input.Point)))
                                     : null
                             )
@@ -135,7 +143,10 @@ namespace OpenCAD2D
                         yield break;
                     }
 
-                    if ((c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint)
+                    if (
+                        !Guard.IsFinite((c.Input.Point - vertex2).Length)
+                        || (c.Input.Point - vertex2).Length <= c.Session.Tolerance.EqualPoint
+                    )
                     {
                         c.Write("*Invalid*");
                         continue;

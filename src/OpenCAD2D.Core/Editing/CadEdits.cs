@@ -286,21 +286,32 @@ namespace OpenCAD2D
         private static IDisposable Mirroring(CadCommands.ReadableMirror kept) =>
             kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null;
 
-        /// <summary>Plans erasing entities.</summary>
+        /// <summary>Plans erasing entities; a handle given twice is erased once, in the place of its first.</summary>
         /// <param name="handles">The handles of the entities.</param>
         /// <returns>The plan.</returns>
         public static CadEditPlan Erase(IReadOnlyList<string> handles)
         {
-            var planned = new List<CadEditRecord>();
+            var once = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             foreach (string handle in handles)
+            {
+                if (handle == null || seen.Add(handle))
+                {
+                    once.Add(handle);
+                }
+            }
+
+            var planned = new List<CadEditRecord>();
+
+            foreach (string handle in once)
             {
                 planned.Add(new CadEditRecord(CadEditRecordKind.Erased, handle));
             }
 
             return new CadEditPlan(planned, s =>
             {
-                foreach (string handle in handles)
+                foreach (string handle in once)
                 {
                     if (!s.IsHandled(handle))
                     {

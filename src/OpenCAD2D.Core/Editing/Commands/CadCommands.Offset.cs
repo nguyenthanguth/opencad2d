@@ -103,6 +103,13 @@ namespace OpenCAD2D
                     }
 
                     typed = (c.Input.Point - first).Length;
+
+                    // Two points so far apart that the distance is no number (-1e308,0 and 1e308,0) are no distance, as typed text is not.
+                    if (double.IsNaN(typed) || double.IsInfinity(typed))
+                    {
+                        c.Write("Requires numeric distance, two points, or option keyword.");
+                        continue;
+                    }
                 }
                 else if (
                     c.Input.Kind != CadInputKind.Text

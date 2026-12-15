@@ -128,7 +128,7 @@ namespace OpenCAD2D
         /// <param name="options">The options; null for the defaults.</param>
         /// <param name="scope">Where to look.</param>
         /// <param name="selected">The objects of <see cref="CadFindScope.SelectedObjects"/>; null for none.</param>
-        /// <returns>The texts found, each object once.</returns>
+        /// <returns>The texts found, each object once; a wild-card pattern that cannot be matched against some text within a second ends the search with the texts found before it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static IReadOnlyList<CadFindResult> Find(
             CadDocument document,
@@ -174,22 +174,29 @@ namespace OpenCAD2D
 
             var search = new Search(document, pattern, options, hidden, results);
 
-            foreach (CadSpace space in document.Spaces)
+            try
             {
-                if (scope == CadFindScope.CurrentSpace && space != document.CurrentSpace)
+                foreach (CadSpace space in document.Spaces)
                 {
-                    continue;
-                }
-
-                string location = space.IsModel ? "Model" : space.Name;
-
-                foreach (DxfEntity entity in space.Block)
-                {
-                    if (entity.Handle != null && (wanted == null || wanted.Contains(entity.Handle)))
+                    if (scope == CadFindScope.CurrentSpace && space != document.CurrentSpace)
                     {
-                        search.Entity(entity, entity.Handle, location, 0);
+                        continue;
+                    }
+
+                    string location = space.IsModel ? "Model" : space.Name;
+
+                    foreach (DxfEntity entity in space.Block)
+                    {
+                        if (entity.Handle != null && (wanted == null || wanted.Contains(entity.Handle)))
+                        {
+                            search.Entity(entity, entity.Handle, location, 0);
+                        }
                     }
                 }
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on some text ends the search with what it found so far.
             }
 
             return results;
@@ -378,7 +385,7 @@ namespace OpenCAD2D
                         targetEntity is DxfDimension dim
                         && (
                             string.IsNullOrEmpty(dim.DimensionText)
-                            || !pattern.IsMatch(Plain(dim.DimensionText, out _, out _))
+                            || !CadWildcard.IsMatch(pattern, Plain(dim.DimensionText, out _, out _))
                         )
                     )
                     {
@@ -518,7 +525,7 @@ namespace OpenCAD2D
                 RegexOptions.CultureInvariant
                 | RegexOptions.Singleline
                 | (options.MatchCase ? RegexOptions.None : RegexOptions.IgnoreCase);
-            return new Regex(body, flags);
+            return new Regex(body, flags, options.UseWildcards ? CadWildcard.MatchTimeout : Regex.InfiniteMatchTimeout);
         }
 
         private static int ReplaceIn(
@@ -713,6 +720,20 @@ namespace OpenCAD2D
         {
             text = text ?? string.Empty;
 
+            try
+            {
+                return ReplacePlainIn(text, pattern, with, spot, out count);
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on a text matches nothing in it: the text is left as it is.
+                count = 0;
+                return text;
+            }
+        }
+
+        private static string ReplacePlainIn(string text, Regex pattern, string with, ReplaceSpot spot, out int count)
+        {
             if (spot == null)
             {
                 int replaced = 0;
@@ -760,7 +781,16 @@ namespace OpenCAD2D
         )
         {
             string plain = Plain(contents ?? string.Empty, out List<int> starts, out List<int> ends);
-            var matches = new List<Match>(pattern.Matches(plain).Cast<Match>().Where(m => m.Length > 0));
+            var matches = new List<Match>();
+
+            try
+            {
+                matches.AddRange(pattern.Matches(plain).Cast<Match>().Where(m => m.Length > 0));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // A wild-card pattern that backtracks past a second on the words matches nothing in them.
+            }
 
             if (spot != null)
             {

@@ -3062,7 +3062,7 @@ namespace OpenCAD2D
 
                     if (CurrentSpace == space)
                     {
-                        CurrentSpace = _spaces[i];
+                        AssignCurrentSpace(_spaces[i], false);
                     }
                 }
             }
@@ -3127,8 +3127,11 @@ namespace OpenCAD2D
             {
                 // A layout of the name still there was moved into the place of the one that held *Paper_Space (-LAYOUT Delete): the
                 // same sheet, shown still.
-                CurrentSpace = _spaces.Find(s => string.Equals(s.Name, shownName, StringComparison.OrdinalIgnoreCase))
-                    ?? _spaces[Math.Min(shownWas, _spaces.Count - 1)];
+                AssignCurrentSpace(
+                    _spaces.Find(s => string.Equals(s.Name, shownName, StringComparison.OrdinalIgnoreCase))
+                        ?? _spaces[Math.Min(shownWas, _spaces.Count - 1)],
+                    false
+                );
                 return true;
             }
 
@@ -3617,6 +3620,7 @@ namespace OpenCAD2D
         /// <param name="entity">The entity, in no drawing yet.</param>
         /// <returns>The entity, now in the space with a handle.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the space or the entity is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the space is one of another drawing: an edit of one drawing writes into no other.</exception>
         public T Append<T>(CadSpace space, T entity)
             where T : DxfEntity
         {
@@ -3628,6 +3632,11 @@ namespace OpenCAD2D
             if (entity == null)
             {
                 throw new ArgumentNullException(nameof(entity));
+            }
+
+            if (space.OwnerDocument != Document)
+            {
+                throw new ArgumentException("The space is one of another drawing.", nameof(space));
             }
 
             space.Block.AppendEntity(entity);
