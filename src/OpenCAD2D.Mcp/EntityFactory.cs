@@ -312,22 +312,6 @@ namespace OpenCAD2D.Mcp
             DxfMeasurementValue measurement
         ) => CadHatchOutlines.Hatch(loops, pattern, scale, angle, measurement);
 
-        /// <summary>An INSERT of a block by name, scaled and turned (radians). The block is the drawing's; the backend refuses a name it has not.</summary>
-        public static DxfBlockReference Insert(string name, GeoPoint3 insert, double scale, double rotation)
-        {
-            string clean = DrawingTools.RecordName(name, "block");
-            Positive("The scale of an insert", scale);
-            Finite("The rotation of an insert", rotation);
-            var carrier = new DxfDatabase("AC1027");
-            var record = new DxfBlockTableRecord { Name = clean };
-            carrier.BlockTable.Add(record);
-            return new DxfBlockReference(insert, record)
-            {
-                ScaleFactors = new GeoVector3(scale, scale, scale),
-                Rotation = rotation,
-            };
-        }
-
         /// <summary>
         /// Sets the layer, the colour index and the linetype an object is made with, where given: a layer left out falls back
         /// to <paramref name="currentLayer"/> (layer 0 where none is given), and a colour or linetype left out stays BYLAYER.
