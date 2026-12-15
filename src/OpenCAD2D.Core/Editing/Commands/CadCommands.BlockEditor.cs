@@ -244,6 +244,8 @@ namespace OpenCAD2D
                 save = answer == "Save";
             }
 
+            // A transparent ZOOM or PAN at the question opened the command's undo step: it ends here, so that the editor can close.
+            c.Session.CloseGroup();
             CadEditResult result = c.Document.CloseBlockEditor(save);
 
             if (!result.Succeeded)

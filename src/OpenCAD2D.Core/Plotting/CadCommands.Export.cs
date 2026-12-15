@@ -715,6 +715,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Writes a real drawing variable as <see cref="WriteDrawingRealVariable"/> does, but as part of the undo step of the command
+        /// running (which the drawing is marked modified by, and U takes back), as AutoCAD 2021 keeps REVCLOUD's arc length after Esc.
+        /// </summary>
+        internal static void WriteDrawingRealVariableStep(
+            CadCommandContext c,
+            string name,
+            double value,
+            Action<double> setMemory
+        )
+        {
+            if (!CanWriteDictionaryVariable(c.Database))
+            {
+                setMemory?.Invoke(value);
+                return;
+            }
+
+            WriteDictionaryVariableStep(
+                c,
+                name,
+                c.Database.Variable(name) ?? ".",
+                (value + 0.0).ToString("R", CultureInfo.InvariantCulture)
+            );
+        }
+
+        /// <summary>
         /// Writes a drawing variable into <c>AcDbVariableDictionary</c> inside the command's undo step when its text changes,
         /// matching AutoCAD 2021 (DBMOD bit 4 and U reverting). Skips quietly when unchanged or when the drawing cannot hold a
         /// <c>DICTIONARYVAR</c>.

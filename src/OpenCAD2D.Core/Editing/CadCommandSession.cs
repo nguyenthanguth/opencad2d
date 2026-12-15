@@ -3282,6 +3282,20 @@ namespace OpenCAD2D
                 return;
             }
 
+            // The body ends first: what its finally blocks put back (ADDSELECTED's layer and colour) is part of the command's
+            // step, not a change of its own after it, which a later U would undo.
+            try
+            {
+                _body?.Dispose();
+            }
+            catch (Exception exception)
+            {
+                GeometryHelperLog.Warn(
+                    "CadCommandSession: the command " + Current?.Name + " failed to end.",
+                    exception
+                );
+            }
+
             if (_grouped)
             {
                 Document.EndGroup();
@@ -3304,18 +3318,6 @@ namespace OpenCAD2D
             )
             {
                 Document.ForgetRedo();
-            }
-
-            try
-            {
-                _body?.Dispose();
-            }
-            catch (Exception exception)
-            {
-                GeometryHelperLog.Warn(
-                    "CadCommandSession: the command " + Current?.Name + " failed to end.",
-                    exception
-                );
             }
 
             // The command a routine ran ends: the next text of the routine starts after the Command prompt; where the command
