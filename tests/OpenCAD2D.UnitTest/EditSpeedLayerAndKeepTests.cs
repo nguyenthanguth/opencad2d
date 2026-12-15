@@ -14,7 +14,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// What an edit of a large drawing costs beyond its own change (Plan L + E, P10): a layer added that nothing uses draws
-    /// nothing again, and the drawing kept for undo is saved into a buffer made as long as the last one was.
+    /// nothing again, and the buffer a snapshot of the drawing is saved into is made as long as the last save was.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     public class EditSpeedLayerAndKeepTests
@@ -290,27 +290,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Same(first.Picture, again.Picture);
             Assert.Equal(first.PictureKey, again.PictureKey);
             Assert.NotNull(frame);
-        }
-
-        [Fact]
-        public void TheStateKeptForUndo_IsSavedIntoABufferAsLongAsTheLastOnePlusAThirtySecond()
-        {
-            CadDocument document = Open(BigDrawing.Text(20000));
-
-            Assert.True(AddLine(document, -100).Succeeded);
-            int first = document.NewestKept.Length;
-            Assert.True(AddLine(document, -200).Succeeded);
-            CadDocument.KeptState second = document.NewestKept;
-            _output.WriteLine(
-                "buffer " + second.Capacity + " for " + second.Length + " bytes, the one before " + first
-            );
-
-            // Within a thirty-second and 64 KB of the bytes the save before wrote; a buffer grown by doubling is up to twice them.
-            Assert.True(second.Capacity >= second.Length, second.Capacity + " < " + second.Length);
-            Assert.True(
-                second.Capacity <= first + (first >> 5) + 65536,
-                "buffer " + second.Capacity + " for " + second.Length + " bytes, the one before " + first
-            );
         }
 
         [Theory]

@@ -2197,123 +2197,26 @@ namespace OpenCAD2D
             return PackedDrawing.Pack(raw.GetBuffer(), _savedLength);
         }
 
-        /// <summary>The drawing as it stands, saved now and compressed on a worker thread, for a step of the undo list.</summary>
+        /// <summary>
+        /// The drawing as it stands, saved now and compressed on a worker thread, for a step of the undo list. The save is kept as
+        /// the runs of bytes the drawing holds already and the records the edits wrote (<see cref="SavedSlices"/>), not copied:
+        /// 185 MB written and allocated at every command of the maintainer's DWG was 90 to 190 ms, and the collections that
+        /// allocation brought, 400 to 600 ms at one command in three.
+        /// </summary>
         private KeptState Keep()
         {
-            // A large drawing is saved into the buffer an earlier state was packed from, once that is done with it, where the last
-            // save and a sixty-fourth fit: 801 MB allocated, and collected, at every edit of the maintainer's DWG is 0.8 GB of the
-            // 1.0 GB an edit allocates with nothing read ahead (0.22 GB with this).
-            byte[] spare = _savedLength > LargeDrawingLimit ? TakeSpare() : null;
-            MemoryStream raw = null;
-
-            if (
-                spare != null
-                && spare.Length >= _savedLength + (long)(_savedLength >> 6)
-                && spare.Length <= 2L * _savedLength + 65536
-            )
-            {
-                raw = new MemoryStream(spare, 0, spare.Length, true, true);
-                raw.SetLength(0);
-
-                try
-                {
-                    Database.Save(raw);
-                }
-                catch (NotSupportedException)
-                {
-                    // The drawing grew past the buffer, which cannot grow: saved again into one that can.
-                    raw = null;
-                }
-            }
-
-            if (raw == null)
-            {
-                raw = SaveBuffer();
-                Database.Save(raw);
-            }
-
-            _savedLength = (int)raw.Length;
-            bool large = _savedLength > LargeDrawingLimit;
-
-            if (!large)
-            {
-                TakeSpare();
-            }
-
-            return new KeptState(raw.GetBuffer(), _savedLength, raw.Capacity, large, large ? Reuse : null);
+            var saved = new SavedSlices();
+            Database.Save(saved);
+            saved.Complete();
+            _savedLength = (int)saved.Length;
+            return new KeptState(saved, _savedLength > LargeDrawingLimit);
         }
 
-        // The array the last state of a large drawing was saved into, packed now, for the next save; null for none.
-        private byte[] _spare;
-        private readonly object _spareLock = new object();
-        private long _spareStamp;
-
-        private byte[] TakeSpare()
-        {
-            lock (_spareLock)
-            {
-                byte[] spare = _spare;
-                _spare = null;
-                _spareStamp++;
-                return spare;
-            }
-        }
-
-        /// <summary>
-        /// Keeps the array of a state that is packed, for the next state to be saved into, and lets go of it once
-        /// <see cref="SpareLife"/> has passed without another state taking it, so that an idle document does not hold 801 MB for
-        /// nothing. The delayed release holds a weak reference and a stamp rather than the document or array, so a closed document
-        /// and its spare are collectable at once.
-        /// </summary>
-        private void Reuse(byte[] array)
-        {
-            long stamp;
-
-            lock (_spareLock)
-            {
-                _spare = array;
-                stamp = ++_spareStamp;
-            }
-
-            ScheduleSpareRelease(new WeakReference<CadDocument>(this), stamp, SpareLife);
-        }
-
-        private static void ScheduleSpareRelease(WeakReference<CadDocument> owner, long stamp, TimeSpan life)
-        {
-            Task.Delay(life)
-                .ContinueWith(
-                    _ =>
-                    {
-                        if (owner.TryGetTarget(out CadDocument document))
-                        {
-                            document.ReleaseSpare(stamp);
-                        }
-                    },
-                    CancellationToken.None,
-                    TaskContinuationOptions.None,
-                    TaskScheduler.Default
-                );
-        }
-
-        private void ReleaseSpare(long stamp)
-        {
-            lock (_spareLock)
-            {
-                if (_spareStamp == stamp)
-                {
-                    _spare = null;
-                }
-            }
-        }
-
-        /// <summary>Gets or sets how long the array of a state packed waits for the next state to be saved into it: 30 s, longer than the pause between two edits of a person; a test shortens it.</summary>
-        internal TimeSpan SpareLife { get; set; } = TimeSpan.FromSeconds(30);
-
-        // The bytes of the drawing the last save for undo wrote: the next is about as long.
+        // The bytes of the drawing the last save for undo wrote: a savepoint or a snapshot is about as long.
         private int _savedLength;
 
         /// <summary>
-        /// The stream a drawing is saved into for undo, with room for what the last save wrote and a thirty-second more: a stream
+        /// The stream a drawing is saved into for a savepoint or a snapshot, with room for what the last save wrote and a thirty-second more: a stream
         /// grown by doubling copies the drawing (800 MB as text for a DWG of 10 000 entities and 50 000 blocks) at each doubling,
         /// and the copies were 80 to 95 percent of the 0.46 s an edit took to keep it. A drawing that grew past the room is
         /// grown as before.
@@ -2336,7 +2239,7 @@ namespace OpenCAD2D
         /// <summary>
         /// The bytes of a drawing saved as text above which an edit costs less of the machine: no redo is read ahead, what is
         /// packed or read ahead is done at low priority, the packing one state at a time on a few threads (see
-        /// <see cref="PackedDrawing"/>), and the buffer a state was saved into is used again for the next. 256 MB is some three
+        /// <see cref="PackedDrawing"/>). 256 MB is some three
         /// million plain entities (a drawing of 1 000 000 is 77 MB, and does as it always did); the maintainer's DWG of 10 699
         /// model entities and 50 951 blocks is 801 MB as text.
         /// </summary>
@@ -2365,29 +2268,17 @@ namespace OpenCAD2D
         {
             private readonly Task<PackedDrawing> _packing;
 
-            /// <param name="raw">The drawing saved.</param>
-            /// <param name="length">How many bytes of it are the drawing.</param>
-            /// <param name="capacity">How long the array is.</param>
+            /// <param name="saved">The drawing saved.</param>
             /// <param name="background">Whether it is packed on a few threads of low priority, as a large drawing is.</param>
-            /// <param name="packed">Told the array once the drawing is packed from it, for another to be saved into it; null for none.</param>
-            public KeptState(byte[] raw, int length, int capacity, bool background, Action<byte[]> packed)
+            public KeptState(SavedSlices saved, bool background)
             {
-                Length = length;
-                Capacity = capacity;
-                Func<PackedDrawing> pack = () =>
-                {
-                    PackedDrawing drawing = PackedDrawing.Pack(raw, length, background);
-                    packed?.Invoke(raw);
-                    return drawing;
-                };
+                Length = (int)saved.Length;
+                Func<PackedDrawing> pack = () => PackedDrawing.Pack(saved, background);
                 _packing = background ? PackedDrawing.InTurn(pack) : Task.Run(pack);
             }
 
             /// <summary>Gets how many bytes the drawing saved was.</summary>
             public int Length { get; }
-
-            /// <summary>Gets how long the array the drawing was saved into was, before it was packed.</summary>
-            public int Capacity { get; }
 
             public PackedDrawing Bytes => _packing.GetAwaiter().GetResult();
 
@@ -3418,30 +3309,106 @@ namespace OpenCAD2D
     }
 
     /// <summary>
-    /// A drawing saved and compressed for undo, in pieces of 4 MB packed and unpacked side by side on worker threads, so that
-    /// a drawing of a million entities is not packed and read back through one stream; a drawing smaller than a piece is one
-    /// piece. The bytes unpacked are the bytes packed.
+    /// A drawing saved and compressed for undo, in parts packed and unpacked side by side on worker threads, so that a drawing of
+    /// a million entities is not packed and read back through one stream; a drawing smaller than a part is one part. The bytes
+    /// unpacked are the bytes packed. A run of bytes the drawing holds in an array of its own (<see cref="SavedSlices"/>) is
+    /// packed once, in blocks of 4 MB by the place in the array, and every state that has the run refers to the same blocks: the
+    /// 185 MB of the maintainer's DWG are packed at the first step and not again at the 99 steps after it (1.1 CPU-seconds
+    /// at each, and 23 MB held by each, before). Only the records an edit wrote are packed anew.
     /// </summary>
     internal sealed class PackedDrawing
     {
         private const int Piece = 4 << 20;
 
-        private readonly byte[][] _pieces;
+        /// <summary>A stretch of the drawing: bytes <see cref="From"/> to <see cref="From"/> + <see cref="Count"/> of a packed block of <see cref="RawLength"/> bytes, which are the bytes of the drawing from <see cref="At"/>.</summary>
+        private struct Part
+        {
+            public byte[] Data;
+            public int RawLength;
+            public int From;
+            public int Count;
+            public int At;
+        }
+
+        private readonly Part[] _parts;
         private readonly int _length;
 
-        private PackedDrawing(byte[][] pieces, int length)
+        private PackedDrawing(Part[] parts, int length)
         {
-            _pieces = pieces;
+            _parts = parts;
             _length = length;
 
-            foreach (byte[] piece in pieces)
+            foreach (Part part in parts)
             {
-                PackedLength += piece.Length;
+                PackedLength += part.Data.Length;
             }
         }
 
-        /// <summary>Gets how many bytes the drawing takes packed.</summary>
+        /// <summary>Gets how many bytes of packed blocks the drawing refers to, a block that two of its parts refer to counted for each.</summary>
         internal long PackedLength { get; }
+
+        /// <summary>Gets how many of the packed blocks the drawing refers to the other refers to as well, the very same bytes packed once.</summary>
+        /// <param name="other">The other drawing.</param>
+        /// <returns>How many parts of this drawing refer to a block a part of the other refers to.</returns>
+        internal int BlocksSharedWith(PackedDrawing other) =>
+            _parts.Count(p => other._parts.Any(q => ReferenceEquals(p.Data, q.Data)));
+
+        /// <summary>
+        /// The array of a drawing's bytes, packed in blocks of 4 MB each the first time a state asks for it, for as long as the array
+        /// lives: the arrays a drawing holds are written once and never changed, so what is packed of one is what every later state
+        /// of the drawing has of it.
+        /// </summary>
+        private sealed class PackedArray
+        {
+            private readonly byte[] _array;
+            private readonly byte[][] _blocks;
+            private readonly object[] _locks;
+
+            public PackedArray(byte[] array)
+            {
+                _array = array;
+                int count = (array.Length + Piece - 1) / Piece;
+                _blocks = new byte[count][];
+                _locks = new object[count];
+
+                for (int i = 0; i < count; i++)
+                {
+                    _locks[i] = new object();
+                }
+            }
+
+            public int RawLength(int block) => Math.Min(Piece, _array.Length - block * Piece);
+
+            public byte[] Block(int block)
+            {
+                byte[] packed = Volatile.Read(ref _blocks[block]);
+
+                if (packed != null)
+                {
+                    return packed;
+                }
+
+                lock (_locks[block])
+                {
+                    if (_blocks[block] == null)
+                    {
+                        var stream = new MemoryStream();
+
+                        using (var deflate = new DeflateStream(stream, CompressionLevel.Fastest, true))
+                        {
+                            deflate.Write(_array, block * Piece, RawLength(block));
+                        }
+
+                        Volatile.Write(ref _blocks[block], stream.ToArray());
+                    }
+
+                    return _blocks[block];
+                }
+            }
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], PackedArray> Packed =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<byte[], PackedArray>();
 
         private static readonly object TurnLock = new object();
         private static Task _turn = Task.FromResult(0);
@@ -3529,24 +3496,112 @@ namespace OpenCAD2D
         }
 
         /// <summary>Packs the first <paramref name="length"/> bytes of a buffer, on a few threads of low priority where <paramref name="background"/>.</summary>
-        internal static PackedDrawing Pack(byte[] raw, int length, bool background = false)
-        {
-            var pieces = new byte[(length + Piece - 1) / Piece][];
+        internal static PackedDrawing Pack(byte[] raw, int length, bool background = false) =>
+            Pack(new SavedSlices(raw, length), background);
 
-            ForEachPiece(pieces.Length, background, i =>
+        /// <summary>
+        /// Packs a drawing saved in slices on a few threads of low priority where <paramref name="background"/>: a slice kept where
+        /// it was written is packed by blocks of its array, the blocks another state packed taken as they are; the bytes copied
+        /// are packed in parts of up to 4 MB.
+        /// </summary>
+        internal static PackedDrawing Pack(SavedSlices saved, bool background = false)
+        {
+            var wanted = new List<Want>();
+            long at = 0;
+            long literalFrom = -1;
+
+            for (int i = 0; i < saved.SliceCount; i++)
             {
-                int start = i * Piece;
+                bool shared = saved.Get(i, out byte[] array, out int start, out int count);
+
+                if (!shared)
+                {
+                    literalFrom = literalFrom < 0 ? at : literalFrom;
+                    at += count;
+                    continue;
+                }
+
+                AddLiteral(wanted, literalFrom, at);
+                literalFrom = -1;
+                PackedArray packedArray = Packed.GetValue(array, a => new PackedArray(a));
+
+                for (int pos = start; pos < start + count; )
+                {
+                    int block = pos / Piece;
+                    int from = pos - block * Piece;
+                    int take = Math.Min(start + count - pos, packedArray.RawLength(block) - from);
+                    wanted.Add(
+                        new Want
+                        {
+                            Array = packedArray,
+                            Block = block,
+                            From = from,
+                            Count = take,
+                            At = (int)at,
+                        }
+                    );
+                    pos += take;
+                    at += take;
+                }
+            }
+
+            AddLiteral(wanted, literalFrom, at);
+            var parts = new Part[wanted.Count];
+
+            ForEachPiece(parts.Length, background, i =>
+            {
+                Want want = wanted[i];
+
+                if (want.Array != null)
+                {
+                    parts[i] = new Part
+                    {
+                        Data = want.Array.Block(want.Block),
+                        RawLength = want.Array.RawLength(want.Block),
+                        From = want.From,
+                        Count = want.Count,
+                        At = want.At,
+                    };
+                    return;
+                }
+
                 var packed = new MemoryStream();
 
                 using (var deflate = new DeflateStream(packed, CompressionLevel.Fastest, true))
                 {
-                    deflate.Write(raw, start, Math.Min(Piece, length - start));
+                    saved.WriteTo(deflate, want.At, want.Count);
                 }
 
-                pieces[i] = packed.ToArray();
+                parts[i] = new Part
+                {
+                    Data = packed.ToArray(),
+                    RawLength = want.Count,
+                    From = 0,
+                    Count = want.Count,
+                    At = want.At,
+                };
             });
 
-            return new PackedDrawing(pieces, length);
+            return new PackedDrawing(parts, (int)saved.Length);
+        }
+
+        /// <summary>A stretch of a drawing to pack: bytes of a block of an array, or, where <see cref="Array"/> is null, the bytes copied from <see cref="At"/> to <see cref="At"/> + <see cref="Count"/>.</summary>
+        private struct Want
+        {
+            public PackedArray Array;
+            public int Block;
+            public int From;
+            public int Count;
+            public int At;
+        }
+
+        /// <summary>Adds the bytes copied from one place to another, if there are any, as stretches of up to 4 MB.</summary>
+        private static void AddLiteral(List<Want> wanted, long from, long to)
+        {
+            for (long at = from; from >= 0 && at < to; at += Piece)
+            {
+                wanted.Add(new Want { At = (int)at, Count = (int)Math.Min(Piece, to - at) });
+            }
         }
 
         /// <summary>The bytes packed, in an array of their length, which the drawing read from them holds as its own; on a few threads of low priority where <paramref name="background"/>.</summary>
@@ -3554,16 +3609,19 @@ namespace OpenCAD2D
         {
             var raw = new byte[_length];
 
-            ForEachPiece(_pieces.Length, background, i =>
+            ForEachPiece(_parts.Length, background, i =>
             {
-                int at = i * Piece;
-                int end = Math.Min(at + Piece, _length);
+                Part part = _parts[i];
+                bool whole = part.From == 0 && part.Count == part.RawLength;
+                byte[] into = whole ? raw : new byte[part.RawLength];
+                int at = whole ? part.At : 0;
+                int end = at + part.RawLength;
 
-                using (var inflate = new DeflateStream(new MemoryStream(_pieces[i]), CompressionMode.Decompress))
+                using (var inflate = new DeflateStream(new MemoryStream(part.Data), CompressionMode.Decompress))
                 {
                     while (at < end)
                     {
-                        int read = inflate.Read(raw, at, end - at);
+                        int read = inflate.Read(into, at, end - at);
 
                         if (read <= 0)
                         {
@@ -3572,6 +3630,11 @@ namespace OpenCAD2D
 
                         at += read;
                     }
+                }
+
+                if (!whole)
+                {
+                    Buffer.BlockCopy(into, part.From, raw, part.At, part.Count);
                 }
             });
 
