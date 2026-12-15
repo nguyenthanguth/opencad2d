@@ -2742,6 +2742,7 @@ namespace OpenCAD2D
                 database.Filename = Database?.Filename;
                 Database = database;
                 _builder = new DisplayBuilder(database, this);
+                ForgetKeptLayouts();
                 ShowDatabase(database);
                 bool useRead =
                     read != null && _blockEditor == null && read.ByHandle != null && read.BlockByHandle != null;
