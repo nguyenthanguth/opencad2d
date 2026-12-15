@@ -706,14 +706,30 @@ namespace OpenCAD2D.Share
 
                         if (!Directory.Exists(target))
                         {
-                            string parent = Path.GetDirectoryName(target);
-
-                            if (!string.IsNullOrEmpty(parent))
+                            // The folder is also missing for a moment while an install of it swaps, so look again under
+                            // the folder lock: giving the old version back then would make that swap fail.
+                            try
                             {
-                                Directory.CreateDirectory(parent);
-                            }
+                                using (AcquireFolderLockAsync(target, CancellationToken.None).GetAwaiter().GetResult())
+                                {
+                                    if (!Directory.Exists(target))
+                                    {
+                                        string parent = Path.GetDirectoryName(target);
 
-                            Directory.Move(old, target);
+                                        if (!string.IsNullOrEmpty(parent))
+                                        {
+                                            Directory.CreateDirectory(parent);
+                                        }
+
+                                        Directory.Move(old, target);
+                                    }
+                                }
+                            }
+                            catch (ShareException)
+                            {
+                                // The folder is busy: keep the old version for the next clean.
+                                return;
+                            }
                         }
                     }
 
