@@ -107,6 +107,27 @@ namespace OpenCAD2D
         private static OlePicture PictureOf(DxfOle2Frame frame) => Pictures.GetValue(frame, PictureFor);
 
         /// <summary>
+        /// Gives a copy of a frame the picture its original is drawn as, where the original has found it, so that the copy is
+        /// not read out of its binary again: a copy made by a transformation has the binary of the original but for its head,
+        /// where the corners are, which the picture does not come from. The binary of 910 sheets of Excel holds 800 MB of text, and
+        /// reading the copies of them all took 3.7 s. A copy that has a picture of its own is left with it.
+        /// </summary>
+        /// <param name="original">The frame the copy was made of.</param>
+        /// <param name="copy">The copy.</param>
+        internal static void ShareOlePicture(DxfOle2Frame original, DxfOle2Frame copy)
+        {
+            if (Pictures.TryGetValue(original, out OlePicture kept))
+            {
+                Pictures.GetValue(copy, _ => kept);
+            }
+        }
+
+        /// <summary>Whether a picture was found for a frame already, and is kept for it.</summary>
+        /// <param name="frame">The frame.</param>
+        /// <returns>True when the frame is drawn without reading its binary again.</returns>
+        internal static bool KeepsOlePicture(DxfOle2Frame frame) => Pictures.TryGetValue(frame, out _);
+
+        /// <summary>
         /// The picture a frame is drawn as: the bytes of the bitmap file a static picture holds, or the bytes of a metafile (a
         /// static one, or the presentation an object embedded or linked keeps, which is what AutoCAD 2021 shows of a sheet of
         /// Excel) with a key that tells the renderer's cache to play it into a bitmap when the picture is drawn

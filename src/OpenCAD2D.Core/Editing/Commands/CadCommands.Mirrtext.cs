@@ -572,6 +572,12 @@ namespace OpenCAD2D
             /// <summary>The transformation the object is moved by.</summary>
             public GeoTransform3 Transform { get; }
 
+            /// <summary>Whether <see cref="Finish"/> draws a dimension's picture anew, so that the picture of its copy need not be a copy of the original's.</summary>
+            public bool RedrawsDimension => _upright;
+
+            /// <summary>Whether <see cref="Finish"/> drew the picture of the dimension it finished; false before it, and for a dimension it could not draw.</summary>
+            public bool Redrawn { get; private set; }
+
             /// <summary>
             /// Finishes the object once moved: an MTEXT's attachment set, an INSERT's attributes turned over in turn, a
             /// dimension's plane put back to the drawing's and its picture drawn anew, then whatever else is put right.
@@ -594,7 +600,7 @@ namespace OpenCAD2D
                         }
                     }
 
-                    Redraw(dimension);
+                    Redrawn = Redraw(dimension);
                 }
 
                 if (_attachment.HasValue && moved is DxfMText text)

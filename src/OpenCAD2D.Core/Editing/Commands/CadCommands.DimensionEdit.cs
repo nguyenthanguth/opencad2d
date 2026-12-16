@@ -745,6 +745,25 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Gives a dimension a picture block of its own, empty, where another dimension draws with the same one, for a change that
+        /// draws the picture anew at once: <see cref="OwnPicture"/> copies the entities of the old one only to have them erased
+        /// again.
+        /// </summary>
+        private static void OwnEmptyPicture(
+            DxfDatabase database,
+            DxfDimension dimension,
+            HashSet<string> sharedPictures
+        )
+        {
+            DxfBlockTableRecord picture = dimension.DimBlock;
+
+            if (picture != null && picture.IsAnonymous && IsSharedPicture(database, dimension, picture, sharedPictures))
+            {
+                GiveNewPicture(database, dimension);
+            }
+        }
+
         private static bool IsSharedPicture(
             DxfDatabase database,
             DxfDimension dimension,
@@ -796,12 +815,26 @@ namespace OpenCAD2D
         {
             DxfEntity copied;
 
+            // A dimension MIRROR draws anew is given a block with nothing in it, which its redraw fills.
+            bool redraws = WillRedrawCopy(kept, entity);
+            GeoVector3 turned = GeoVector3.ZAxis;
+
             using (kept != null && kept.MirrorsPattern ? new DxfHatch.PatternMirroring() : null)
             {
-                copied = AppendCopy(s, entity, space, block, transform);
+                copied = AppendCopy(s, entity, space, block, transform, redraws);
+
+                if (redraws)
+                {
+                    turned = ((DxfDimension)copied).Normal;
+                }
             }
 
             kept?.Finish(copied);
+
+            if (redraws && !kept.Redrawn)
+            {
+                CopyPictureAfter((DxfDimension)entity, (DxfDimension)copied, turned, transform);
+            }
 
             if (kept == null)
             {
@@ -823,6 +856,28 @@ namespace OpenCAD2D
             CadSpace space,
             DxfBlockTableRecord block,
             GeoTransform3 transform
+        ) => AppendCopy(s, entity, space, block, transform, false);
+
+        /// <summary>
+        /// Whether the copy MIRROR makes of an entity is a dimension whose picture <paramref name="kept"/> draws anew once it is
+        /// finished, so that there is no use in copying the picture of the original into it: a dimension drawn by a block of its
+        /// own, not annotative (its other scales' pictures are copied).
+        /// </summary>
+        private static bool WillRedrawCopy(ReadableMirror kept, DxfEntity entity) =>
+            kept != null
+            && kept.RedrawsDimension
+            && entity is DxfDimension dimension
+            && dimension.Annotative != DxfAnnotativeStates.True
+            && dimension.DimBlock != null
+            && dimension.DimBlock.IsAnonymous;
+
+        private static DxfEntity AppendCopy(
+            CadEditScope s,
+            DxfEntity entity,
+            CadSpace space,
+            DxfBlockTableRecord block,
+            GeoTransform3 transform,
+            bool redraws
         )
         {
             DxfBlockTableRecord picture = (entity as DxfDimension)?.DimBlock;
@@ -860,10 +915,71 @@ namespace OpenCAD2D
             CadOwnerTag.Remove(copy);
             AppendToOwner(s, space, block, copy);
             copy.KeepExtensionOf(entity);
-            CopyPicture(s.Database, copy, picture);
+
+            if (redraws)
+            {
+                GiveNewPicture(s.Database, copy);
+            }
+            else
+            {
+                CopyPicture(s.Database, copy, picture);
+            }
+
             copy.TransformBy(transform);
             CopyBreaks(s.Document, entity, copy, transform);
             return copy;
+        }
+
+        /// <summary>
+        /// Puts into the empty picture of a dimension's copy what its original draws, moved as the copy was, for a dimension whose
+        /// redraw drew nothing (one the commands do not draw): the entities of the original's picture, each moved from the
+        /// system of the original's normal into that of the copy's <paramref name="turned"/> normal by the transformation, as the
+        /// dimension's own move takes a picture along, and left where they are for a dimension whose picture is placed by group 12.
+        /// </summary>
+        private static void CopyPictureAfter(
+            DxfDimension original,
+            DxfDimension copy,
+            GeoVector3 turned,
+            GeoTransform3 transform
+        )
+        {
+            DxfBlockTableRecord own = copy.DimBlock;
+
+            // The copy's breaks drew it anew already.
+            if (own.Any(e => !e.IsErased))
+            {
+                return;
+            }
+
+            foreach (DxfEntity part in original.DimBlock)
+            {
+                if (!part.IsErased)
+                {
+                    own.AppendEntity(part.Clone());
+                }
+            }
+
+            if (DxfOcsTransform.IsIdentity(transform) || copy.Item.File.ValueOf(copy.Item, 12) != null)
+            {
+                return;
+            }
+
+            GeoTransform3 move =
+                DxfDimension.Frame(turned, true) * transform * DxfDimension.Frame(original.Normal, false);
+
+            foreach (DxfEntity part in own)
+            {
+                try
+                {
+                    part.TransformBy(move);
+                }
+                catch (Exception e) when (e is NotSupportedException || e is ArgumentException)
+                {
+                    GeometryHelperLog.Debug(
+                        "COPY: an entity of the picture " + own.Name + " could not be moved with its dimension."
+                    );
+                }
+            }
         }
 
         private static DxfEntity AppendToOwner(

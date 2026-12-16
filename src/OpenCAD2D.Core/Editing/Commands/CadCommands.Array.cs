@@ -410,7 +410,7 @@ namespace OpenCAD2D
 
             if (associative.Value && CadCommands.MakeAssociative(c, () =>
                 {
-                    GeoPoint3 at = baseAt.HasValue ? P3(baseAt.Value) : CentreOf(c);
+                    GeoPoint3 at = baseAt.HasValue ? P3(baseAt.Value) : CentreOfBox(box);
                     GeoVector2 along = c.Session.Ucs.ToWorld(new GeoVector2(1.0, 0.0));
                     return new CadAssocArray
                     {

@@ -50,7 +50,7 @@ namespace OpenCAD2D
 
             if (database != null)
             {
-                OwnPicture(database, dimension, sharedPictures);
+                OwnEmptyPicture(database, dimension, sharedPictures);
                 block = dimension.DimBlock;
             }
 

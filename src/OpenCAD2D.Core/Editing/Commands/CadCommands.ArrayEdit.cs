@@ -60,9 +60,6 @@ namespace OpenCAD2D
             "eXit",
         };
 
-        /// <summary>The centre of the box of the objects selected, the base point an array takes where none is given.</summary>
-        private static GeoPoint3 CentreOf(CadCommandContext c) => CentreOfHandles(c, c.Selected);
-
         /// <summary>
         /// Makes the array the objects selected become, one undo step, as one associative array in the space of the first of
         /// them: its INSERT of an anonymous block, the objects taken into it. True where it was made; false where the
@@ -1216,9 +1213,12 @@ namespace OpenCAD2D
             });
         }
 
-        private static GeoPoint3 CentreOfHandles(CadCommandContext c, IReadOnlyList<string> handles)
+        private static GeoPoint3 CentreOfHandles(CadCommandContext c, IReadOnlyList<string> handles) =>
+            CentreOfBox(Extents(c, handles));
+
+        /// <summary>The centre of the box of the objects an array is made of, the base point it takes where none is given; the origin for no box.</summary>
+        private static GeoPoint3 CentreOfBox(GeoAabb3 box)
         {
-            GeoAabb3 box = Extents(c, handles);
             return box.IsEmpty
                 ? GeoPoint3.Origin
                 : new GeoPoint3(
