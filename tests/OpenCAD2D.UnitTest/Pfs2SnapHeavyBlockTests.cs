@@ -966,6 +966,95 @@ namespace OpenCAD2D.UnitTest
             AssertEveryCellGivesItsPocket(reference, array, pocket, 6, 5, 40.0, 30.0, reference.BlockTransform);
         }
 
+        private static DxfBlockReference MirroredReferenceOfArray(
+            DxfDatabase db,
+            short columns,
+            short rows,
+            double columnSpacing,
+            double rowSpacing,
+            out DxfMInsertBlock array,
+            out DxfPolyline pocket
+        )
+        {
+            var inner = new DxfBlockTableRecord { Name = "INNER" };
+            var outer = new DxfBlockTableRecord { Name = "OUTER" };
+            db.BlockTable.Add(inner);
+            db.BlockTable.Add(outer);
+            pocket = Pocket(0, 0, true);
+            inner.AppendEntity(pocket);
+            array = new DxfMInsertBlock(new GeoPoint3(10, -5, 0), inner, columns, rows, columnSpacing, rowSpacing)
+            {
+                Rotation = 0.3,
+            };
+            outer.AppendEntity(array);
+            var reference = new DxfBlockReference(new GeoPoint3(500, 80, 0), outer)
+            {
+                Rotation = 0.6,
+                ScaleFactors = new GeoVector3(-1.0, 1.0, 1.0),
+            };
+            db.ModelSpace.AppendEntity(reference);
+            CadDocument.From(db, "pfs2-gce.dxf");
+            return reference;
+        }
+
+        [Fact]
+        public void EveryCellOfAnArrayWithNegativeColumnSpacingInAMirroredReferenceGivesTheCentroidOfThePocketInThatCell()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfBlockReference reference = MirroredReferenceOfArray(
+                db,
+                5,
+                3,
+                -40.0,
+                35.0,
+                out DxfMInsertBlock array,
+                out DxfPolyline pocket
+            );
+
+            AssertEveryCellGivesItsPocket(reference, array, pocket, 5, 3, -40.0, 35.0, reference.BlockTransform);
+        }
+
+        [Fact]
+        public void EveryCellOfAOneRowArrayInAMirroredReferenceGivesTheCentroidOfThePocketInThatCell()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfBlockReference reference = MirroredReferenceOfArray(
+                db,
+                6,
+                1,
+                -30.0,
+                0.0,
+                out DxfMInsertBlock array,
+                out DxfPolyline pocket
+            );
+
+            AssertEveryCellGivesItsPocket(reference, array, pocket, 6, 1, -30.0, 0.0, reference.BlockTransform);
+        }
+
+        [Fact]
+        public void AnApertureOfInfinityOrOfDoubleMaxValueGivesTheSameCentroidAsOneOfAMillion()
+        {
+            var db = new DxfDatabase("AC1027");
+            var inner = new DxfBlockTableRecord { Name = "INNER" };
+            db.BlockTable.Add(inner);
+            inner.AppendEntity(Pocket(0, 0, true));
+            var array = new DxfMInsertBlock(new GeoPoint3(100, 200, 0), inner, 20, 20, 35.0, 45.0) { Rotation = 0.4 };
+            db.ModelSpace.AppendEntity(array);
+            CadDocument.From(db, "pfs2-gce.dxf");
+            var cursor = new GeoPoint2(100 + 35.0 * 7 + 1, 200 + 45.0 * 11 + 6);
+
+            Assert.True(CadCommands.TryBlockBulgeCentroid(array, cursor, 1E6, out GeoPoint2 expected));
+
+            foreach (double aperture in new[] { double.PositiveInfinity, double.MaxValue, 1E306 })
+            {
+                Assert.True(
+                    CadCommands.TryBlockBulgeCentroid(array, cursor, aperture, out GeoPoint2 found),
+                    "aperture " + aperture
+                );
+                Assert.True(found.IsEqualTo(expected, Tol), "aperture " + aperture + ": " + found);
+            }
+        }
+
         // The Insertion snap over a reference that draws many items and has many points.
 
         [Fact]

@@ -1316,23 +1316,28 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The cells an array draws its block in, as a lattice: for an array of columns by rows, the placing of its first cell
-        /// in <paramref name="own"/> and the moves, in the plan of the drawing the block stands in, from a cell to the next one
-        /// along its columns and along its rows, each cell moved from the first by its column and row (a block in an array of
-        /// 2 rows by 3 columns stands in six cells). False for a plain INSERT, or an array of one cell, which stands in
+        /// in <paramref name="own"/>, the steps (of length 1) along its columns and along its rows, and the spacing of each,
+        /// each cell moved from the first by its column times the column spacing along the column step plus its row times the
+        /// row spacing along the row step, in the order the drawing works it out (a block in an array of 2 rows by 3 columns
+        /// stands in six cells). False for a plain INSERT, or an array of one cell, which stands in
         /// <paramref name="own"/> alone.
         /// </summary>
         private static bool TryCellLattice(
             DxfBlockReference reference,
             out GeoTransform3 own,
-            out GeoVector3 columnMove,
-            out GeoVector3 rowMove,
+            out GeoVector3 columnStep,
+            out GeoVector3 rowStep,
+            out double columnSpacing,
+            out double rowSpacing,
             out int columns,
             out int rows
         )
         {
             own = reference.BlockTransform;
-            columnMove = default;
-            rowMove = default;
+            columnStep = default;
+            rowStep = default;
+            columnSpacing = 0.0;
+            rowSpacing = 0.0;
             columns = 1;
             rows = 1;
 
@@ -1344,34 +1349,40 @@ namespace OpenCAD2D
             columns = Math.Max(1, (int)array.Columns);
             rows = Math.Max(1, (int)array.Rows);
 
-            if (DisplayBuilder.TryTiltedSteps(reference, out GeoVector3 columnStep, out GeoVector3 rowStep))
-            {
-                columnMove = columnStep * array.ColumnSpacing;
-                rowMove = rowStep * array.RowSpacing;
-            }
-            else
+            columnSpacing = array.ColumnSpacing;
+            rowSpacing = array.RowSpacing;
+
+            if (!DisplayBuilder.TryTiltedSteps(reference, out columnStep, out rowStep))
             {
                 double cos = Math.Cos(array.Rotation);
                 double sin = Math.Sin(array.Rotation);
-                columnMove = new GeoVector3(cos, sin, 0.0) * array.ColumnSpacing;
-                rowMove = new GeoVector3(-sin, cos, 0.0) * array.RowSpacing;
+                columnStep = new GeoVector3(cos, sin, 0.0);
+                rowStep = new GeoVector3(-sin, cos, 0.0);
             }
 
             return true;
         }
 
+        /// <summary>
+        /// The placing of the block in one cell of an array, the cell moved from the first as the drawing moves it (the column
+        /// times its spacing, then along the step), so that it is the placing the drawing gives that cell, bit for bit.
+        /// </summary>
         private static GeoTransform3 CellPlacing(
             GeoTransform3 own,
-            GeoVector3 columnMove,
-            GeoVector3 rowMove,
+            GeoVector3 columnStep,
+            GeoVector3 rowStep,
+            double columnSpacing,
+            double rowSpacing,
             int column,
             int row
         )
         {
+            double dx = column * columnSpacing;
+            double dy = row * rowSpacing;
             var shift = new GeoVector3(
-                column * columnMove.X + row * rowMove.X,
-                column * columnMove.Y + row * rowMove.Y,
-                column * columnMove.Z + row * rowMove.Z
+                dx * columnStep.X + dy * rowStep.X,
+                dx * columnStep.Y + dy * rowStep.Y,
+                dx * columnStep.Z + dy * rowStep.Z
             );
             return shift.X == 0.0 && shift.Y == 0.0 && shift.Z == 0.0
                 ? own
@@ -1389,8 +1400,10 @@ namespace OpenCAD2D
                 !TryCellLattice(
                     reference,
                     out GeoTransform3 own,
-                    out GeoVector3 columnMove,
-                    out GeoVector3 rowMove,
+                    out GeoVector3 columnStep,
+                    out GeoVector3 rowStep,
+                    out double columnSpacing,
+                    out double rowSpacing,
                     out int columns,
                     out int rows
                 )
@@ -1405,7 +1418,9 @@ namespace OpenCAD2D
             {
                 foreach (int column in new[] { 0, columns - 1 })
                 {
-                    box = box.Union(CellPlacing(own, columnMove, rowMove, column, row).Transform(held));
+                    box = box.Union(
+                        CellPlacing(own, columnStep, rowStep, columnSpacing, rowSpacing, column, row).Transform(held)
+                    );
                 }
             }
 
@@ -1434,8 +1449,10 @@ namespace OpenCAD2D
                 !TryCellLattice(
                     reference,
                     out GeoTransform3 own,
-                    out GeoVector3 columnMove,
-                    out GeoVector3 rowMove,
+                    out GeoVector3 columnStep,
+                    out GeoVector3 rowStep,
+                    out double columnSpacing,
+                    out double rowSpacing,
                     out int columns,
                     out int rows
                 )
@@ -1454,8 +1471,12 @@ namespace OpenCAD2D
             }
 
             GeoPoint3 origin = outer.Transform(GeoPoint3.Origin);
-            GeoPoint3 alongColumn = outer.Transform(new GeoPoint3(columnMove.X, columnMove.Y, columnMove.Z));
-            GeoPoint3 alongRow = outer.Transform(new GeoPoint3(rowMove.X, rowMove.Y, rowMove.Z));
+            GeoPoint3 alongColumn = outer.Transform(
+                new GeoPoint3(columnStep.X * columnSpacing, columnStep.Y * columnSpacing, columnStep.Z * columnSpacing)
+            );
+            GeoPoint3 alongRow = outer.Transform(
+                new GeoPoint3(rowStep.X * rowSpacing, rowStep.Y * rowSpacing, rowStep.Z * rowSpacing)
+            );
             double ax = alongColumn.X - origin.X;
             double ay = alongColumn.Y - origin.Y;
             double bx = alongRow.X - origin.X;
@@ -1473,7 +1494,15 @@ namespace OpenCAD2D
             double det = ax * by - bx * ay;
             double scale = Math.Sqrt(ax * ax + ay * ay) * Math.Sqrt(bx * bx + by * by);
 
-            if (scale > 0.0 && Math.Abs(det) > 1E-9 * scale)
+            // A reach that is not a finite number, or any bound that is not one, leaves the whole array to the box test.
+            if (
+                scale > 0.0
+                && Math.Abs(det) > 1E-9 * scale
+                && Guard.IsFinite(minX)
+                && Guard.IsFinite(maxX)
+                && Guard.IsFinite(minY)
+                && Guard.IsFinite(maxY)
+            )
             {
                 double lowColumn = double.MaxValue;
                 double highColumn = double.MinValue;
@@ -1493,11 +1522,19 @@ namespace OpenCAD2D
                     }
                 }
 
-                // A cell either side is looked at as well, against rounding.
-                firstColumn = (int)Math.Max(0.0, Math.Min(columns, Math.Floor(lowColumn) - 1.0));
-                lastColumn = (int)Math.Min(columns - 1, Math.Max(-1.0, Math.Ceiling(highColumn) + 1.0));
-                firstRow = (int)Math.Max(0.0, Math.Min(rows, Math.Floor(lowRow) - 1.0));
-                lastRow = (int)Math.Min(rows - 1, Math.Max(-1.0, Math.Ceiling(highRow) + 1.0));
+                if (
+                    Guard.IsFinite(lowColumn)
+                    && Guard.IsFinite(highColumn)
+                    && Guard.IsFinite(lowRow)
+                    && Guard.IsFinite(highRow)
+                )
+                {
+                    // A cell either side is looked at as well, against rounding.
+                    firstColumn = (int)Math.Max(0.0, Math.Min(columns, Math.Floor(lowColumn) - 1.0));
+                    lastColumn = (int)Math.Min(columns - 1, Math.Max(-1.0, Math.Ceiling(highColumn) + 1.0));
+                    firstRow = (int)Math.Max(0.0, Math.Min(rows, Math.Floor(lowRow) - 1.0));
+                    lastRow = (int)Math.Min(rows - 1, Math.Max(-1.0, Math.Ceiling(highRow) + 1.0));
+                }
             }
 
             for (int row = firstRow; row <= lastRow; row++)
@@ -1509,7 +1546,7 @@ namespace OpenCAD2D
 
                     if (moveX >= minX && moveX <= maxX && moveY >= minY && moveY <= maxY)
                     {
-                        cells.Add(CellPlacing(own, columnMove, rowMove, column, row));
+                        cells.Add(CellPlacing(own, columnStep, rowStep, columnSpacing, rowSpacing, column, row));
                     }
                 }
             }
