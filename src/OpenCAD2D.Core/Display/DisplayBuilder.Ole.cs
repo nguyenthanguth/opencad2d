@@ -90,21 +90,60 @@ namespace OpenCAD2D
         /// <summary>The picture of each OLE frame, found once while the frame is: reading it out of the frame's binary (1.8 s for the frames of a drawing of 10 000 entities) and naming it by a hash took 2.9 of the 11 s a whole drawing took to draw again, once for each INSERT of a block that holds a frame, and again by each builder a table change made.</summary>
         /// <remarks>
         /// The picture is kept for the frame object and not looked for again: an entmod that rewrites the 310 groups of an OLE2FRAME
-        /// in place keeps the old picture on the screen until the drawing is opened again (undo and redo read the drawing again, and
-        /// so make new frames). The app has no edit that does so, and a corner, a layer or a colour changed is not a change of the
-        /// picture. Reading the binary to see whether it changed would cost what the cache saves.
+        /// in place keeps the old picture on the screen until the drawing is opened again. The app has no edit that does so, and a
+        /// corner, a layer or a colour changed is not a change of the picture. Undo and redo read the drawing again, and so make
+        /// new frames, which find their picture by the content of their binary instead (<see cref="BinaryKeyOf"/>) in the store
+        /// the drawing keeps (<see cref="OlePictureStore"/>): a frame whose binary is the same is not decoded again, one whose
+        /// binary changed is.
         /// </remarks>
         private static readonly ConditionalWeakTable<DxfOle2Frame, OlePicture> Pictures =
             new ConditionalWeakTable<DxfOle2Frame, OlePicture>();
 
+        /// <summary>The pictures found by the binary of a frame, for each drawing, weakly, so that a closed drawing lets its pictures go.</summary>
+        private static readonly ConditionalWeakTable<CadDocument, OlePictureStore> Stores =
+            new ConditionalWeakTable<CadDocument, OlePictureStore>();
+
+        /// <summary>How many bytes of pictures a drawing's store holds: the 910 sheets of Excel of a drawing of 188 MB are 45 MB of metafiles.</summary>
+        private const long StoreLimit = 128L * 1024 * 1024;
+
         /// <summary>The bitmap a frame holds and its name; the bytes are null where it holds none.</summary>
-        private sealed class OlePicture
+        internal sealed class OlePicture
         {
             public byte[] Bytes;
             public string Key;
         }
 
-        private static OlePicture PictureOf(DxfOle2Frame frame) => Pictures.GetValue(frame, PictureFor);
+        /// <summary>The picture of a frame: the one kept for the frame object, else the one the drawing's store keeps for its binary, else read out of the binary and kept in both.</summary>
+        private OlePicture PictureOf(DxfOle2Frame frame)
+        {
+            if (Pictures.TryGetValue(frame, out OlePicture kept))
+            {
+                return kept;
+            }
+
+            OlePictureStore store =
+                _document == null ? null : Stores.GetValue(_document, _ => new OlePictureStore(StoreLimit));
+            return Pictures.GetValue(frame, f => PictureFound(f, store));
+        }
+
+        private static OlePicture PictureFound(DxfOle2Frame frame, OlePictureStore store)
+        {
+            string key = store == null ? null : BinaryKeyOf(frame);
+
+            if (key != null && store.TryGet(key, out OlePicture found))
+            {
+                return found;
+            }
+
+            OlePicture read = PictureFor(frame);
+
+            if (key != null)
+            {
+                store.Add(key, read);
+            }
+
+            return read;
+        }
 
         /// <summary>
         /// Gives a copy of a frame the picture its original is drawn as, where the original has found it, so that the copy is
@@ -188,6 +227,209 @@ namespace OpenCAD2D
                 + bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture)
                 + ":"
                 + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>How many hexadecimal digits the first 124 bytes of a binary are: its head up to the length of its compound file, where the corners and the scales are. The key leaves them out.</summary>
+        private const int HeadDigits = 2 * 124;
+
+        /// <summary>The value of each byte as a hexadecimal digit, as the binary of an OLE2FRAME is read (0 to 9, A to F, a to f); -1 for any other.</summary>
+        private static readonly sbyte[] HexValue = MakeHexValue();
+
+        private static sbyte[] MakeHexValue()
+        {
+            var values = new sbyte[256];
+
+            for (int i = 0; i < values.Length; i++)
+            {
+                char c = (char)i;
+                values[i] = (sbyte)(
+                    c >= '0' && c <= '9' ? c - '0'
+                    : c >= 'A' && c <= 'F' ? c - 'A' + 10
+                    : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                    : -1
+                );
+            }
+
+            return values;
+        }
+
+        /// <summary>
+        /// A name for the binary of a frame, worked out from the bytes of its record with no group read and no string made: the
+        /// groups 310 of the part of the record that is the type's own, as they are written, from the digit after the 124 bytes
+        /// of the head's own (corners, scales, signature) on, which hold the length of the compound file and the compound file
+        /// and so all a picture is made from, in a 64-bit hash with their number. A frame moved, turned or scaled keeps its name;
+        /// one whose compound file differs by a byte has another; two that write the same binary in other letters or lines have
+        /// two, and the picture is read for each. Naming the 910 frames of a drawing of 188 MB (556 MB of text) takes 0.27 s,
+        /// where reading their pictures takes 4.4 s.
+        /// </summary>
+        /// <param name="frame">The frame.</param>
+        /// <returns>The name; null where the record cannot be read this way (a group code of an unusual shape, no subclass of its
+        /// own, as in a file of R12), so that its picture is read out of it as it is without being looked for by name.</returns>
+        internal static string BinaryKeyOf(DxfOle2Frame frame)
+        {
+            try
+            {
+                DxfItem item = frame.Item;
+
+                if (item == null)
+                {
+                    return null;
+                }
+
+                DxfFile.Rec record = item.File.RecordAt(item, 0);
+                byte[] bytes = record.Bytes;
+
+                if (bytes == null || !DxfFile.TryPlainCode(bytes, record.Start, record.End, out _, out int at))
+                {
+                    return null;
+                }
+
+                // The group 0 that names the record: its value line is the first thing skipped.
+                at = LineAfter(bytes, at, record.End, out _);
+                ulong hash = 14695981039346656037UL;
+                int skipped = 0;
+                long hashed = 0;
+                bool started = false;
+                bool braced = false;
+
+                while (at < record.End)
+                {
+                    if (!DxfFile.TryPlainCode(bytes, at, record.End, out int code, out int valueStart))
+                    {
+                        return null;
+                    }
+
+                    if (code == 310 && started && !braced)
+                    {
+                        int i = valueStart;
+
+                        // The digits of the head are told one by one; what follows them is taken as it is written, eight bytes at a
+                        // time up to the word that holds the end of the line.
+                        for (; i < record.End && skipped < HeadDigits && bytes[i] != (byte)'\n'; i++)
+                        {
+                            if (HexValue[bytes[i]] >= 0)
+                            {
+                                skipped++;
+                            }
+                        }
+
+                        int from = i;
+
+                        for (; i + 8 <= record.End; i += 8)
+                        {
+                            ulong word = BitConverter.ToUInt64(bytes, i);
+                            ulong marked = word ^ 0x0A0A0A0A0A0A0A0AUL;
+
+                            if (((marked - 0x0101010101010101UL) & ~marked & 0x8080808080808080UL) != 0)
+                            {
+                                break;
+                            }
+
+                            hash = (hash ^ word) * 1099511628211UL;
+                            hash ^= hash >> 29;
+                        }
+
+                        for (; i < record.End && bytes[i] != (byte)'\n'; i++)
+                        {
+                            hash = (hash ^ bytes[i]) * 1099511628211UL;
+                        }
+
+                        hashed += i - from;
+                        at = i < record.End ? i + 1 : record.End;
+                        continue;
+                    }
+
+                    at = LineAfter(bytes, valueStart, record.End, out int valueEnd);
+
+                    if (code == 1001)
+                    {
+                        break;
+                    }
+
+                    if (code == 102)
+                    {
+                        braced = StartsWithBrace(bytes, valueStart, valueEnd);
+                    }
+                    else if (code == 100 && !braced)
+                    {
+                        started |= !IsAcDbEntity(bytes, valueStart, valueEnd);
+                    }
+                }
+
+                if (!started)
+                {
+                    return null;
+                }
+
+                hash = (hash ^ (ulong)hashed) * 1099511628211UL;
+                return "ole2:"
+                    + hashed.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    + ":"
+                    + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>Where the line that begins at a point ends (a carriage return before its line feed left out) and where the next begins.</summary>
+        private static int LineAfter(byte[] bytes, int at, int length, out int lineEnd)
+        {
+            int feed = at < length ? Array.IndexOf(bytes, (byte)'\n', at, length - at) : -1;
+            lineEnd = feed < 0 ? length : feed;
+
+            if (lineEnd > at && bytes[lineEnd - 1] == (byte)'\r')
+            {
+                lineEnd--;
+            }
+
+            return feed < 0 ? length : feed + 1;
+        }
+
+        /// <summary>Whether the value of a group, ignoring white space at its start, opens with a brace: the group 102 that begins a block of an application's groups.</summary>
+        private static bool StartsWithBrace(byte[] bytes, int start, int end)
+        {
+            for (int i = start; i < end; i++)
+            {
+                if (bytes[i] != (byte)' ' && (bytes[i] < 9 || bytes[i] > 13))
+                {
+                    return bytes[i] == (byte)'{';
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether the value of a group is the name of the first subclass of an entity, AcDbEntity, white space at either end ignored.</summary>
+        private static bool IsAcDbEntity(byte[] bytes, int start, int end)
+        {
+            while (start < end && (bytes[start] == (byte)' ' || bytes[start] == (byte)'\t'))
+            {
+                start++;
+            }
+
+            while (end > start && (bytes[end - 1] == (byte)' ' || bytes[end - 1] == (byte)'\t'))
+            {
+                end--;
+            }
+
+            const string name = "AcDbEntity";
+
+            if (end - start != name.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (bytes[start + i] != (byte)name[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The kind of an object that cannot be drawn, written in the corner of its frame a tenth of its shorter side high, as the name of a picture not found is.</summary>
