@@ -162,7 +162,7 @@ namespace OpenCAD2D
         /// array stands in, as unit vectors: the axes of the array's plane turned by its angle, the scale of the placing taken
         /// off. False where the plane of the array is the plan's, whose steps are those of its angle alone.
         /// </summary>
-        private static bool TryTiltedSteps(DxfBlockReference reference, out GeoVector3 column, out GeoVector3 row)
+        internal static bool TryTiltedSteps(DxfBlockReference reference, out GeoVector3 column, out GeoVector3 row)
         {
             column = default;
             row = default;

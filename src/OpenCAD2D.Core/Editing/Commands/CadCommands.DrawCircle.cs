@@ -718,13 +718,6 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Returns whether all entities inside <paramref name="block"/> share one transformed world Z (O(1) cached on
-        /// <paramref name="list"/>), allowing same-INSERT crossings to skip per-crossing block walks.
-        /// </summary>
-        internal static bool IsBlockUniformZ(DisplayList2 list, DxfBlockReference block) =>
-            GetOrBuildBlockZInfo(list, block).IsUniform;
-
-        /// <summary>
         /// Collects all world Z elevations of <paramref name="entity"/> passing within <paramref name="tolerance"/> of
         /// <paramref name="at"/> in 2D XY, using the cached <see cref="BlockZInfo"/> on <paramref name="list"/> for
         /// <see cref="DxfBlockReference"/>s.
@@ -1125,6 +1118,171 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// What a block holds of closed polylines, and the edit count of its file when that was worked out: the closed polylines
+        /// in it and the references in it to blocks that hold some, each with its box in the space of the block, in the order
+        /// they stand in it, and the box of them all (empty where there are none).
+        /// </summary>
+        private sealed class ClosedPolylines
+        {
+            public ClosedPolylines(int edits, List<ClosedPolylineChild> children)
+            {
+                Edits = edits;
+                Children = children.ToArray();
+                Box = GeoAabb3.Empty;
+
+                foreach (ClosedPolylineChild child in Children)
+                {
+                    Box = Box.Union(child.Box);
+                }
+            }
+
+            public int Edits { get; }
+
+            public ClosedPolylineChild[] Children { get; }
+
+            public GeoAabb3 Box { get; }
+        }
+
+        private readonly struct ClosedPolylineChild
+        {
+            public ClosedPolylineChild(DxfEntity entity, GeoAabb3 box)
+            {
+                Entity = entity;
+                Box = box;
+            }
+
+            public DxfEntity Entity { get; }
+
+            public GeoAabb3 Box { get; }
+        }
+
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+            DxfBlockTableRecord,
+            ClosedPolylines
+        > ClosedPolylinesKept = new System.Runtime.CompilerServices.ConditionalWeakTable<
+            DxfBlockTableRecord,
+            ClosedPolylines
+        >();
+
+        /// <summary>
+        /// The closed <see cref="DxfPolyline"/>s and <see cref="DxfPolyline2d"/>s in <paramref name="record"/> or in a block
+        /// nested in it as <see cref="FindBlockBulgeCentroid"/> reaches them. The search then goes only where the cursor is
+        /// near one, and not at all into a block with none, where it re-placed each nested reference to find that out and
+        /// took the extents of each polyline again. In a block of 169,570 objects, 34,072 of them references to other
+        /// blocks and 5,784 of those to blocks that hold a closed polyline, that took 1.6 ms for each of the 5,784 (9.3 s) of
+        /// the 5.0 to 10.6 s a move took. The list of a block is kept until the next edit of the file, any edit of it, and is
+        /// then worked out again by the next call (0.7 s for that block): the cost comes back once after each edit.
+        /// </summary>
+        private static ClosedPolylines ClosedPolylinesIn(DxfBlockTableRecord record)
+        {
+            if (record == null)
+            {
+                return new ClosedPolylines(-1, new List<ClosedPolylineChild>());
+            }
+
+            bool cut = false;
+            return ClosedPolylinesIn(record, 0, null, record.IsResident ? record.File.EditCount : -1, ref cut);
+        }
+
+        // Taken from the keeping if it is there, else by a walk, which is kept where no block was left unvisited (for being
+        // nested too deep or in itself) so that it is what a walk from the block gives.
+        private static ClosedPolylines ClosedPolylinesIn(
+            DxfBlockTableRecord record,
+            int depth,
+            CadBlockPath path,
+            int edits,
+            ref bool cut
+        )
+        {
+            if (edits >= 0 && ClosedPolylinesKept.TryGetValue(record, out ClosedPolylines kept) && kept.Edits == edits)
+            {
+                return kept;
+            }
+
+            var children = new List<ClosedPolylineChild>();
+
+            if (depth > 16 || !CadBlockPath.TryEnter(path, record, out CadBlockPath within))
+            {
+                cut = true;
+                return new ClosedPolylines(edits, children);
+            }
+
+            bool cutBelow = false;
+
+            foreach (DxfEntity inside in record)
+            {
+                if (inside == null || inside.IsErased || !inside.Visible)
+                {
+                    continue;
+                }
+
+                if (inside is DxfBlockReference nested)
+                {
+                    if (nested.BlockTableRecord != null)
+                    {
+                        GeoAabb3 held = ClosedPolylinesIn(
+                            nested.BlockTableRecord,
+                            depth + 1,
+                            within,
+                            edits,
+                            ref cutBelow
+                        ).Box;
+
+                        if (!held.IsEmpty)
+                        {
+                            // The box of every cell of an array, as for one INSERT the box of its block placed.
+                            GeoAabb3 placed = GeoAabb3.Empty;
+
+                            foreach (GeoTransform3 cell in CellPlacings(nested))
+                            {
+                                placed = placed.Union(cell.Transform(held));
+                            }
+
+                            children.Add(new ClosedPolylineChild(nested, placed));
+                        }
+                    }
+                }
+                else if ((inside is DxfPolyline lw && lw.Closed) || (inside is DxfPolyline2d heavy && heavy.Closed))
+                {
+                    try
+                    {
+                        GeoAabb3 own = inside.GeometricExtents;
+
+                        if (!own.IsEmpty)
+                        {
+                            children.Add(new ClosedPolylineChild(inside, own));
+                        }
+                    }
+                    catch (Exception exception)
+                        when (exception is ArgumentException
+                            || exception is InvalidOperationException
+                            || exception is NotSupportedException
+                        )
+                    {
+                        // A polyline without finite extents is not near anything.
+                    }
+                }
+            }
+
+            var made = new ClosedPolylines(edits, children);
+
+            if (cutBelow)
+            {
+                cut = true;
+            }
+            else if (edits >= 0)
+            {
+                lock (ClosedPolylinesKept)
+                {
+                    ClosedPolylinesKept.Remove(record);
+                    ClosedPolylinesKept.Add(record, made);
+                }
+            }
+
+            return made;
+        }
+
+        /// <summary>
         /// Finds the analytical area centroid of a single closed <see cref="DxfPolyline"/> or
         /// <see cref="DxfPolyline2d"/> inside <paramref name="block"/> whose transformed boundary passes within
         /// <paramref name="aperture"/> of <paramref name="cursor"/>. Separate lines in a block never pair up.
@@ -1137,12 +1295,66 @@ namespace OpenCAD2D
         )
         {
             centroid = default;
+
+            if (block.BlockTableRecord == null || ClosedPolylinesIn(block.BlockTableRecord).Box.IsEmpty)
+            {
+                return false;
+            }
+
             double bestDist = aperture + 1E-6;
             GeoPoint2 bestGce = default;
             bool found = false;
-            FindBlockBulgeCentroid(block, block.BlockTransform, cursor, 0, null, ref bestDist, ref bestGce, ref found);
+
+            foreach (GeoTransform3 cell in CellPlacings(block))
+            {
+                FindBlockBulgeCentroid(block, cell, cursor, 0, null, ref bestDist, ref bestGce, ref found);
+            }
+
             centroid = bestGce;
             return found;
+        }
+
+        /// <summary>
+        /// Where the block of <paramref name="reference"/> stands in each cell it draws, in the order they are drawn: one for
+        /// an INSERT, and for an array its rows by its columns, row by row, each cell moved from the first by the spacing of
+        /// its column and row along the axes of the array (a block in an array of 2 rows by 3 columns stands in six cells).
+        /// </summary>
+        private static IEnumerable<GeoTransform3> CellPlacings(DxfBlockReference reference)
+        {
+            GeoTransform3 own = reference.BlockTransform;
+
+            if (!(reference is DxfMInsertBlock array) || (array.Columns <= 1 && array.Rows <= 1))
+            {
+                yield return own;
+                yield break;
+            }
+
+            int columns = Math.Max(1, (int)array.Columns);
+            int rows = Math.Max(1, (int)array.Rows);
+            double cos = Math.Cos(array.Rotation);
+            double sin = Math.Sin(array.Rotation);
+            GeoVector3 columnStep = default;
+            GeoVector3 rowStep = default;
+            bool leaning = DisplayBuilder.TryTiltedSteps(reference, out columnStep, out rowStep);
+
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < columns; c++)
+                {
+                    double dx = c * array.ColumnSpacing;
+                    double dy = r * array.RowSpacing;
+                    GeoVector3 shift = leaning
+                        ? new GeoVector3(
+                            dx * columnStep.X + dy * rowStep.X,
+                            dx * columnStep.Y + dy * rowStep.Y,
+                            dx * columnStep.Z + dy * rowStep.Z
+                        )
+                        : new GeoVector3(dx * cos - dy * sin, dx * sin + dy * cos, 0.0);
+                    yield return shift.X == 0.0 && shift.Y == 0.0 && shift.Z == 0.0
+                        ? own
+                        : GeoTransform3.Translation(shift).Multiply(own);
+                }
+            }
         }
 
         private static void FindBlockBulgeCentroid(
@@ -1174,20 +1386,39 @@ namespace OpenCAD2D
                 return;
             }
 
-            foreach (DxfEntity inside in record)
+            foreach (ClosedPolylineChild child in ClosedPolylinesIn(record).Children)
             {
-                if (inside == null || inside.IsErased || !inside.Visible)
+                DxfEntity inside = child.Entity;
+
+                if (inside.IsErased || !inside.Visible || !BoxNear(placing.Transform(child.Box), cursor, bestDist))
                 {
                     continue;
                 }
 
                 if (inside is DxfBlockReference nested)
                 {
-                    if (BlockChildNear(nested, placing, cursor, bestDist))
+                    bool array = nested is DxfMInsertBlock;
+
+                    foreach (GeoTransform3 cell in CellPlacings(nested))
                     {
+                        GeoTransform3 cellPlacing = placing.Multiply(cell);
+
+                        // The box of the child holds every cell: a cell of an array is looked at on its own.
+                        if (
+                            array
+                            && !BoxNear(
+                                cellPlacing.Transform(ClosedPolylinesIn(nested.BlockTableRecord).Box),
+                                cursor,
+                                bestDist
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
                         FindBlockBulgeCentroid(
                             nested,
-                            placing.Multiply(nested.BlockTransform),
+                            cellPlacing,
                             cursor,
                             depth + 1,
                             within,
@@ -1200,10 +1431,7 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                bool isClosedPolyline =
-                    (inside is DxfPolyline lw && lw.Closed) || (inside is DxfPolyline2d heavy && heavy.Closed);
-
-                if (!isClosedPolyline || !BlockChildNear(inside, placing, cursor, bestDist))
+                if (!((inside is DxfPolyline lw && lw.Closed) || (inside is DxfPolyline2d heavy && heavy.Closed)))
                 {
                     continue;
                 }
@@ -1226,28 +1454,12 @@ namespace OpenCAD2D
             }
         }
 
-        private static bool BlockChildNear(DxfEntity inside, GeoTransform3 placing, GeoPoint2 at, double margin)
-        {
-            try
-            {
-                GeoAabb3 box = inside is DxfBlockReference nested
-                    ? nested.GeometryExtentsBestFit(placing)
-                    : placing.Transform(inside.GeometricExtents);
-                return !box.IsEmpty
-                    && at.X >= box.Min.X - margin
-                    && at.X <= box.Max.X + margin
-                    && at.Y >= box.Min.Y - margin
-                    && at.Y <= box.Max.Y + margin;
-            }
-            catch (Exception exception)
-                when (exception is ArgumentException
-                    || exception is InvalidOperationException
-                    || exception is NotSupportedException
-                )
-            {
-                return false;
-            }
-        }
+        private static bool BoxNear(GeoAabb3 box, GeoPoint2 at, double margin) =>
+            !box.IsEmpty
+            && at.X >= box.Min.X - margin
+            && at.X <= box.Max.X + margin
+            && at.Y >= box.Min.Y - margin
+            && at.Y <= box.Max.Y + margin;
 
         private static DxfEntity TryTransformedCopy(DxfEntity entity, GeoTransform3 placing)
         {

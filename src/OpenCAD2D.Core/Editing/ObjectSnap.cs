@@ -1523,7 +1523,7 @@ namespace OpenCAD2D
 
                 if (Has(CadSnapModes.Insertion))
                 {
-                    AddInsertion(index.List, item, cursor, aperture, near, onObject);
+                    AddInsertion(index.List, item, cursor, aperture, near, onObject, found.Offered);
                 }
             }
 
@@ -1548,7 +1548,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    AddInsertion(list, frame, cursor, aperture, near, onObject);
+                    AddInsertion(list, frame, cursor, aperture, near, onObject, found.Offered);
                 }
             }
 
@@ -1560,7 +1560,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The insertion points of the block or text an item is drawn for: near the cursor, or wherever they lie with the cursor
-        /// on the item, as AutoCAD takes a block's base point from any of its lines.
+        /// on the item, as AutoCAD takes a block's base point from any of its lines. A reference of 47 839 items and 176 points
+        /// offers each point once, and again only for an item nearer the cursor than those before it, not 8.4 million times:
+        /// the choice is made on the nearest, then the kind, handle and point, which a repeat of a point can never change.
         /// </summary>
         private void AddInsertion(
             DisplayList2 list,
@@ -1568,10 +1570,19 @@ namespace OpenCAD2D
             GeoPoint2 cursor,
             double aperture,
             List<Candidate> near,
-            List<Candidate> onObject
+            List<Candidate> onObject,
+            Dictionary<string, InsertionOffer> offered
         )
         {
-            IReadOnlyList<GeoPoint2> points = list.InsertionPointsOf(item.Handle);
+            string handle = item.Handle;
+
+            if (handle == null)
+            {
+                return;
+            }
+
+            offered.TryGetValue(handle, out InsertionOffer before);
+            IReadOnlyList<GeoPoint2> points = before != null ? before.Points : list.InsertionPointsOf(handle);
 
             if (points.Count == 0)
             {
@@ -1580,28 +1591,64 @@ namespace OpenCAD2D
 
             double reach = item.DistanceTo(cursor.X, cursor.Y);
             bool hit = SnapOnHit ? ItemMeetsBox(item, cursor, aperture) : reach <= aperture;
+
+            // The points near the cursor do not depend on the item unless the snap is on the hit (then on the item's hit and clip).
+            bool offerNear = before == null || SnapOnHit;
+            bool offerOnObject = hit && (before == null || !(reach >= before.Reach));
+
+            if (before == null)
+            {
+                offered.Add(handle, new InsertionOffer(points, hit ? reach : double.PositiveInfinity));
+            }
+            else if (offerOnObject)
+            {
+                before.Reach = reach;
+            }
+
+            if (!offerNear && !offerOnObject)
+            {
+                return;
+            }
+
             DisplayClipRegion clip = item.BlockClip;
 
             foreach (GeoPoint2 point in points)
             {
                 if (
-                    !SnapOnHit
-                    || hit
-                    || (
-                        Math.Abs(point.X - cursor.X) <= aperture
-                        && Math.Abs(point.Y - cursor.Y) <= aperture
-                        && (clip == null || InClip(clip, point.X, point.Y))
+                    offerNear
+                    && (
+                        !SnapOnHit
+                        || hit
+                        || (
+                            Math.Abs(point.X - cursor.X) <= aperture
+                            && Math.Abs(point.Y - cursor.Y) <= aperture
+                            && (clip == null || InClip(clip, point.X, point.Y))
+                        )
                     )
                 )
                 {
-                    Near(near, CadSnapKind.Insertion, point, item.Handle, cursor, aperture);
+                    Near(near, CadSnapKind.Insertion, point, handle, cursor, aperture);
                 }
 
-                if (hit)
+                if (offerOnObject)
                 {
-                    onObject.Add(new Candidate(CadSnapKind.Insertion, point, item.Handle, reach));
+                    onObject.Add(new Candidate(CadSnapKind.Insertion, point, handle, reach));
                 }
             }
+        }
+
+        /// <summary>The insertion points of one handle and the least reach of its items on the cursor, for <see cref="AddInsertion"/>.</summary>
+        private sealed class InsertionOffer
+        {
+            public InsertionOffer(IReadOnlyList<GeoPoint2> points, double reach)
+            {
+                Points = points;
+                Reach = reach;
+            }
+
+            public IReadOnlyList<GeoPoint2> Points { get; }
+
+            public double Reach { get; set; }
         }
 
         private bool Has(CadSnapModes mode) => (_active & mode) != 0;
@@ -3091,12 +3138,11 @@ namespace OpenCAD2D
                 return true;
             }
 
-            // O(1) fast path when both curves come from the same INSERT whose block content is flat at one uniform Z.
-            if (
-                ReferenceEquals(entityA, entityB)
-                && entityA is DxfBlockReference sameBlock
-                && CadCommands.IsBlockUniformZ(_gatherList, sameBlock)
-            )
+            // Two curves of one INSERT: the heights of the block at the point are one list for both, so some height of the one is
+            // a height of the other, flat block or not. The block is not read: reading the block of a reference of 169,570
+            // objects (34,072 of them references to other blocks) took 32 to 36 s at the first crossing, for the same answer
+            // (bar a height that is not a number).
+            if (ReferenceEquals(entityA, entityB) && entityA is DxfBlockReference)
             {
                 return true;
             }
@@ -4101,6 +4147,10 @@ namespace OpenCAD2D
             public List<Candidate> Nearest { get; } = new List<Candidate>();
 
             public List<Curve> Curves { get; } = new List<Curve>();
+
+            /// <summary>The insertion points offered so far for each handle, so that the items of one reference offer them once.</summary>
+            public Dictionary<string, InsertionOffer> Offered { get; } =
+                new Dictionary<string, InsertionOffer>(StringComparer.Ordinal);
 
             /// <summary>The ends of lines and arcs near the cursor, gathered only while a point is acquired; null otherwise.</summary>
             public List<End> Ends { get; set; }
