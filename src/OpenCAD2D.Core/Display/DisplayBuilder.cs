@@ -670,7 +670,7 @@ namespace OpenCAD2D
 
             bool hasCopied = entity.Item.CopiedContexts != null;
             bool hasContexts = hasCopied || entity.Item.File.ExtensionDictionaryOf(entity.Item) != null;
-            _sawAnnotative |= hasContexts;
+            _sawAnnotative |= hasContexts && entity.Annotative == DxfAnnotativeStates.True;
 
             if (hasContexts && IsPaperOriented(entity))
             {
@@ -697,8 +697,9 @@ namespace OpenCAD2D
                 return true;
             }
 
-            _sawAnnotative = true;
-            return _allVisible || entity.Annotative != DxfAnnotativeStates.True || entity.HasContext(_annotationScale);
+            bool annotative = entity.Annotative == DxfAnnotativeStates.True;
+            _sawAnnotative |= annotative;
+            return _allVisible || !annotative || entity.HasContext(_annotationScale);
         }
 
         private bool _sawAnnotative;
@@ -3458,7 +3459,9 @@ namespace OpenCAD2D
 
                     if (_annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
                     {
-                        _sawAnnotative |= dimension.Item.File.ExtensionDictionaryOf(dimension.Item) != null;
+                        _sawAnnotative |=
+                            dimension.Item.File.ExtensionDictionaryOf(dimension.Item) != null
+                            && dimension.Annotative == DxfAnnotativeStates.True;
 
                         if (!dimension.TryPictureAt(_annotationScale, _allVisible, out picture))
                         {
@@ -3669,7 +3672,9 @@ namespace OpenCAD2D
 
                     if (_annotationScale != null && frame.Depth == 0 && frame.RootHandle == null)
                     {
-                        _sawAnnotative |= mleader.Item.File.ExtensionDictionaryOf(mleader.Item) != null;
+                        _sawAnnotative |=
+                            mleader.Item.File.ExtensionDictionaryOf(mleader.Item) != null
+                            && mleader.Annotative == DxfAnnotativeStates.True;
 
                         if (
                             !mleader.TryContextDataAt(
@@ -4053,9 +4058,11 @@ namespace OpenCAD2D
                     block.Annotative == DxfAnnotativeStates.True
                     && block.PaperOrientation == DxfPaperOrientationStates.True;
                 _sawAnnotative |=
-                    hasCopied
-                    || reference.Item.File.ExtensionDictionaryOf(reference.Item) != null
-                    || blockPaperOriented;
+                    blockPaperOriented
+                    || (
+                        (hasCopied || reference.Item.File.ExtensionDictionaryOf(reference.Item) != null)
+                        && reference.Annotative == DxfAnnotativeStates.True
+                    );
                 _sawPaperOrientation |= blockPaperOriented;
                 DxfAnnotationScale insertScale = ScaleForEntity(reference);
 
