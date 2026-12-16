@@ -94,7 +94,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] (parked) pcm2 associative ARRAY of a radius/diameter at the default text place with a leader puts its words far away (base too); pcm3 annotative radial words past a leader drift 31 mm along the line at each redraw (AutoCAD parity unchecked).
     - [x] int83 (main): und2 per-edit undo save on DWG-opened drawings: one edit on S51 81.8 -> 0.99 ms, MCP add_line x 200 18.0 s -> 0.31 s (GeometryHelper 90a0cbef).
     - [x] int84 (main): pxr1 -XREF Unload 78.8 -> 2.45 s, Bind 36.6 -> 7.07 s (one-pass renames and erases, GeometryHelper 963f8fed).
-    - [ ] (full check int85) pcg1 P-E5 GeometryHelper part: *D names from the last given, placed-block caches kept, OLE frames written once (COPY 1 000 dimensions 3-4 -> 1.5 s).
+    - [x] int85 (main): pcg1 P-E5 GeometryHelper part: *D names from the last given, placed-block caches kept, OLE frames written once (COPY 1 000 dimensions 3-4 -> 1.5 s).
     - [ ] (reviewed, waits an int) pxr2 -XREF Bind/INSERT/WblockCloneObjects keep extension dictionaries (XCLIP), GeometryHelper 7b31d206; ppr1 Properties/QSELECT one-row reader (Color 10 000 1.4 -> 0.5 s).
     - [ ] (coding) pbp1 Blocks palette / INSERT gallery thumbnails; pfd1 FIND per-block memo.
     - [ ] (parked) pxr3 undo/redo of -XREF Unload/Detach on real drawings not text-exact (~11 KB, base too); pxr4 -XREF Bind drops ACAD_DIMASSOC (AutoCAD keeps associative dimensions tied).
