@@ -3140,7 +3140,7 @@ namespace OpenCAD2D
 
             // Two curves of one INSERT: the heights of the block at the point are one list for both, so some height of the one is
             // a height of the other, flat block or not. The block is not read: reading the block of a reference of 169,570
-            // objects (34,072 of them references to other blocks) took 32 to 36 s at the first crossing, for the same answer
+            // objects (34,072 of them references to other blocks) took 30.6 s at the first crossing, for the same answer
             // (bar a height that is not a number).
             if (ReferenceEquals(entityA, entityB) && entityA is DxfBlockReference)
             {

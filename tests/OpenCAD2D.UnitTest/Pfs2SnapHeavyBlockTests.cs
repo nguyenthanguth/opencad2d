@@ -875,6 +875,97 @@ namespace OpenCAD2D.UnitTest
             Assert.True(found.IsEqualTo(expected, Tol));
         }
 
+        // An array placed straight in the drawing, or in a block, turned, in a reference turned and scaled: every cell's pocket.
+
+        private static void AssertEveryCellGivesItsPocket(
+            DxfBlockReference reference,
+            DxfMInsertBlock array,
+            DxfPolyline pocket,
+            int columns,
+            int rows,
+            double columnSpacing,
+            double rowSpacing,
+            GeoTransform3 outside
+        )
+        {
+            GeoPoint2 firstCell = CentroidOfPlaced(pocket, array.BlockTransform);
+            double cos = Math.Cos(array.Rotation);
+            double sin = Math.Sin(array.Rotation);
+            GeoPoint3 edge = array.BlockTransform.Transform(new GeoPoint3(0, 5, 0));
+
+            for (int row = 0; row < rows; row++)
+            {
+                for (int column = 0; column < columns; column++)
+                {
+                    double dx = column * columnSpacing;
+                    double dy = row * rowSpacing;
+                    double moveX = dx * cos - dy * sin;
+                    double moveY = dx * sin + dy * cos;
+                    GeoPoint3 cursor = outside.Transform(new GeoPoint3(edge.X + moveX, edge.Y + moveY, 0));
+                    GeoPoint3 centre = outside.Transform(new GeoPoint3(firstCell.X + moveX, firstCell.Y + moveY, 0));
+
+                    Assert.True(
+                        CadCommands.TryBlockBulgeCentroid(
+                            reference,
+                            new GeoPoint2(cursor.X, cursor.Y),
+                            0.5,
+                            out GeoPoint2 found
+                        ),
+                        "cell " + column + ", " + row
+                    );
+                    Assert.True(
+                        found.IsEqualTo(new GeoPoint2(centre.X, centre.Y), Tol),
+                        "cell " + column + ", " + row + ": " + found
+                    );
+                }
+            }
+
+            // Between the cells, and well off the array, there is none.
+            GeoPoint3 between = outside.Transform(
+                new GeoPoint3(edge.X + columnSpacing / 2, edge.Y + rowSpacing / 2, 0)
+            );
+            Assert.False(CadCommands.TryBlockBulgeCentroid(reference, new GeoPoint2(between.X, between.Y), 0.5, out _));
+            Assert.False(CadCommands.TryBlockBulgeCentroid(reference, new GeoPoint2(1e6, -1e6), 0.5, out _));
+        }
+
+        [Fact]
+        public void EveryCellOfAnArrayPlacedInTheDrawingGivesTheCentroidOfThePocketInThatCell()
+        {
+            var db = new DxfDatabase("AC1027");
+            var inner = new DxfBlockTableRecord { Name = "INNER" };
+            db.BlockTable.Add(inner);
+            DxfPolyline pocket = Pocket(0, 0, true);
+            inner.AppendEntity(pocket);
+            var array = new DxfMInsertBlock(new GeoPoint3(100, 200, 0), inner, 7, 4, 35.0, 45.0) { Rotation = 0.7 };
+            db.ModelSpace.AppendEntity(array);
+            CadDocument.From(db, "pfs2-gce.dxf");
+
+            AssertEveryCellGivesItsPocket(array, array, pocket, 7, 4, 35.0, 45.0, GeoTransform3.Identity);
+        }
+
+        [Fact]
+        public void EveryCellOfATurnedArrayInATurnedAndScaledReferenceGivesTheCentroidOfThePocketInThatCell()
+        {
+            var db = new DxfDatabase("AC1027");
+            var inner = new DxfBlockTableRecord { Name = "INNER" };
+            var outer = new DxfBlockTableRecord { Name = "OUTER" };
+            db.BlockTable.Add(inner);
+            db.BlockTable.Add(outer);
+            DxfPolyline pocket = Pocket(0, 0, true);
+            inner.AppendEntity(pocket);
+            var array = new DxfMInsertBlock(new GeoPoint3(10, -5, 0), inner, 6, 5, 40.0, 30.0) { Rotation = -0.5 };
+            outer.AppendEntity(array);
+            var reference = new DxfBlockReference(new GeoPoint3(-300, 80, 0), outer)
+            {
+                Rotation = 0.9,
+                ScaleFactors = new GeoVector3(1.5, 1.5, 1.5),
+            };
+            db.ModelSpace.AppendEntity(reference);
+            CadDocument.From(db, "pfs2-gce.dxf");
+
+            AssertEveryCellGivesItsPocket(reference, array, pocket, 6, 5, 40.0, 30.0, reference.BlockTransform);
+        }
+
         // The Insertion snap over a reference that draws many items and has many points.
 
         [Fact]
@@ -1085,6 +1176,163 @@ namespace OpenCAD2D.UnitTest
                 second < 50.0,
                 "the second call took " + second.ToString("F1", CultureInfo.InvariantCulture) + " ms"
             );
+        }
+
+        // A block of 50 closed pockets, to be drawn by an array of columns by rows cells 200 apart (pockets 10 across).
+        private static DxfBlockTableRecord FiftyPockets(DxfDatabase db)
+        {
+            var inner = new DxfBlockTableRecord { Name = "PADS" };
+            db.BlockTable.Add(inner);
+
+            for (int i = 0; i < 50; i++)
+            {
+                double x = (i % 10) * 15.0;
+                double y = (i / 10) * 15.0;
+                var pocket = new DxfPolyline();
+                pocket.AddVertexAt(0, new GeoPoint2(x, y), 0.0, 0.0, 0.0);
+                pocket.AddVertexAt(1, new GeoPoint2(x + 10, y), 1.0, 0.0, 0.0);
+                pocket.AddVertexAt(2, new GeoPoint2(x + 10, y + 10), 0.0, 0.0, 0.0);
+                pocket.AddVertexAt(3, new GeoPoint2(x, y + 10), 0.0, 0.0, 0.0);
+                pocket.Closed = true;
+                inner.AppendEntity(pocket);
+            }
+
+            return inner;
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void TheGeometricCenterCallOverALargeArrayInTheDrawingTakesUnder50Milliseconds()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfBlockTableRecord inner = FiftyPockets(db);
+            var array = new DxfMInsertBlock(new GeoPoint3(0, 0, 0), inner, 300, 300, 200.0, 200.0);
+            db.ModelSpace.AppendEntity(array);
+            CadDocument.From(db, "pfs2-array.dxf");
+
+            // Far from every cell, then on the left side of a pocket far along the array, then in the gap between cells.
+            var watch = Stopwatch.StartNew();
+            bool far = CadCommands.TryBlockBulgeCentroid(array, new GeoPoint2(-5000, -5000), 1.0, out _);
+            double farMs = watch.Elapsed.TotalMilliseconds;
+            watch.Restart();
+            bool on = CadCommands.TryBlockBulgeCentroid(
+                array,
+                new GeoPoint2(200.0 * 123, 200.0 * 211 + 5),
+                1.0,
+                out GeoPoint2 found
+            );
+            double onMs = watch.Elapsed.TotalMilliseconds;
+            watch.Restart();
+            bool gap = CadCommands.TryBlockBulgeCentroid(
+                array,
+                new GeoPoint2(200.0 * 50 + 100, 200.0 * 50 + 100),
+                1.0,
+                out _
+            );
+            double gapMs = watch.Elapsed.TotalMilliseconds;
+            _output.WriteLine(
+                "array in the drawing: far "
+                    + farMs.ToString("F1", CultureInfo.InvariantCulture)
+                    + " ms, on "
+                    + onMs.ToString("F1", CultureInfo.InvariantCulture)
+                    + " ms, gap "
+                    + gapMs.ToString("F1", CultureInfo.InvariantCulture)
+                    + " ms"
+            );
+
+            Assert.False(far);
+            Assert.True(on);
+            Assert.False(gap);
+            Assert.True(
+                found.X > 200.0 * 123
+                    && found.X < 200.0 * 123 + 10
+                    && found.Y > 200.0 * 211
+                    && found.Y < 200.0 * 211 + 10
+            );
+            Assert.True(
+                farMs < 50.0 && onMs < 50.0 && gapMs < 50.0,
+                "far " + farMs + ", on " + onMs + ", gap " + gapMs + " ms"
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void TheGeometricCenterCallOverALargeArrayInABlockTakesUnder50Milliseconds()
+        {
+            var db = new DxfDatabase("AC1027");
+            DxfBlockTableRecord inner = FiftyPockets(db);
+            var outer = new DxfBlockTableRecord { Name = "OUTER" };
+            db.BlockTable.Add(outer);
+            outer.AppendEntity(new DxfMInsertBlock(new GeoPoint3(0, 0, 0), inner, 300, 300, 200.0, 200.0));
+            var reference = new DxfBlockReference(new GeoPoint3(1000, 2000, 0), outer);
+            db.ModelSpace.AppendEntity(reference);
+            CadDocument.From(db, "pfs2-array.dxf");
+
+            var watch = Stopwatch.StartNew();
+            bool far = CadCommands.TryBlockBulgeCentroid(reference, new GeoPoint2(-5000, -5000), 1.0, out _);
+            double farMs = watch.Elapsed.TotalMilliseconds;
+            watch.Restart();
+            bool on = CadCommands.TryBlockBulgeCentroid(
+                reference,
+                new GeoPoint2(1000 + 200.0 * 123, 2000 + 200.0 * 211 + 5),
+                1.0,
+                out GeoPoint2 found
+            );
+            double onMs = watch.Elapsed.TotalMilliseconds;
+            _output.WriteLine(
+                "array in a block: far "
+                    + farMs.ToString("F1", CultureInfo.InvariantCulture)
+                    + " ms, on "
+                    + onMs.ToString("F1", CultureInfo.InvariantCulture)
+                    + " ms"
+            );
+
+            Assert.False(far);
+            Assert.True(on);
+            Assert.True(found.X > 1000 + 200.0 * 123 && found.X < 1000 + 200.0 * 123 + 10);
+            Assert.True(farMs < 50.0 && onMs < 50.0, "far " + farMs + ", on " + onMs + " ms");
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void TheGeometricCenterSnapOverALargeArrayInTheDrawingTakesUnder50Milliseconds()
+        {
+            var db = new DxfDatabase("AC1027");
+            var inner = new DxfBlockTableRecord { Name = "PADS" };
+            db.BlockTable.Add(inner);
+
+            for (int i = 0; i < 5; i++)
+            {
+                var pocket = new DxfPolyline();
+                pocket.AddVertexAt(0, new GeoPoint2(i * 15, 0), 0.0, 0.0, 0.0);
+                pocket.AddVertexAt(1, new GeoPoint2(i * 15 + 10, 0), 1.0, 0.0, 0.0);
+                pocket.AddVertexAt(2, new GeoPoint2(i * 15 + 10, 10), 0.0, 0.0, 0.0);
+                pocket.AddVertexAt(3, new GeoPoint2(i * 15, 10), 0.0, 0.0, 0.0);
+                pocket.Closed = true;
+                inner.AppendEntity(pocket);
+            }
+
+            db.ModelSpace.AppendEntity(new DxfMInsertBlock(new GeoPoint3(0, 0, 0), inner, 100, 100, 30.0, 30.0));
+            CadDocument doc = CadDocument.From(db, "pfs2-array.dxf");
+
+            double ms = Ms(
+                "Geometric Center over an array of 100 by 100",
+                doc,
+                CadSnapModes.GeometricCenter,
+                new GeoPoint2(1500, 1500),
+                1.0,
+                out _
+            );
+            double again = Ms(
+                "Geometric Center over an array of 100 by 100, again",
+                doc,
+                CadSnapModes.GeometricCenter,
+                new GeoPoint2(1503, 1502),
+                1.0,
+                out _
+            );
+
+            Assert.True(ms < 50.0 && again < 50.0, "the snap took " + ms + " and then " + again + " ms");
         }
 
         [Fact]

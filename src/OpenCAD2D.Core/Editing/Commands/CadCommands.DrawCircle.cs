@@ -1170,8 +1170,8 @@ namespace OpenCAD2D
         /// near one, and not at all into a block with none, where it re-placed each nested reference to find that out and
         /// took the extents of each polyline again. In a block of 169,570 objects, 34,072 of them references to other
         /// blocks and 5,784 of those to blocks that hold a closed polyline, that took 1.6 ms for each of the 5,784 (9.3 s) of
-        /// the 5.0 to 10.6 s a move took. The list of a block is kept until the next edit of the file, any edit of it, and is
-        /// then worked out again by the next call (0.7 s for that block): the cost comes back once after each edit.
+        /// the 5.1 to 10.2 s a move took. The list of a block is kept until the next edit of the file, any edit of it, and is
+        /// then worked out again by the next call (0.6 s for that block): the cost comes back once after each edit.
         /// </summary>
         private static ClosedPolylines ClosedPolylinesIn(DxfBlockTableRecord record)
         {
@@ -1231,14 +1231,7 @@ namespace OpenCAD2D
                         if (!held.IsEmpty)
                         {
                             // The box of every cell of an array, as for one INSERT the box of its block placed.
-                            GeoAabb3 placed = GeoAabb3.Empty;
-
-                            foreach (GeoTransform3 cell in CellPlacings(nested))
-                            {
-                                placed = placed.Union(cell.Transform(held));
-                            }
-
-                            children.Add(new ClosedPolylineChild(nested, placed));
+                            children.Add(new ClosedPolylineChild(nested, BoxOfCells(nested, held)));
                         }
                     }
                 }
@@ -1305,8 +1298,15 @@ namespace OpenCAD2D
             GeoPoint2 bestGce = default;
             bool found = false;
 
-            foreach (GeoTransform3 cell in CellPlacings(block))
+            GeoAabb3 held = ClosedPolylinesIn(block.BlockTableRecord).Box;
+
+            foreach (GeoTransform3 cell in CellPlacingsNear(block, GeoTransform3.Identity, held, cursor, bestDist))
             {
+                if (block is DxfMInsertBlock && !BoxNear(cell.Transform(held), cursor, bestDist))
+                {
+                    continue;
+                }
+
                 FindBlockBulgeCentroid(block, cell, cursor, 0, null, ref bestDist, ref bestGce, ref found);
             }
 
@@ -1315,46 +1315,206 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Where the block of <paramref name="reference"/> stands in each cell it draws, in the order they are drawn: one for
-        /// an INSERT, and for an array its rows by its columns, row by row, each cell moved from the first by the spacing of
-        /// its column and row along the axes of the array (a block in an array of 2 rows by 3 columns stands in six cells).
+        /// The cells an array draws its block in, as a lattice: for an array of columns by rows, the placing of its first cell
+        /// in <paramref name="own"/> and the moves, in the plan of the drawing the block stands in, from a cell to the next one
+        /// along its columns and along its rows, each cell moved from the first by its column and row (a block in an array of
+        /// 2 rows by 3 columns stands in six cells). False for a plain INSERT, or an array of one cell, which stands in
+        /// <paramref name="own"/> alone.
         /// </summary>
-        private static IEnumerable<GeoTransform3> CellPlacings(DxfBlockReference reference)
+        private static bool TryCellLattice(
+            DxfBlockReference reference,
+            out GeoTransform3 own,
+            out GeoVector3 columnMove,
+            out GeoVector3 rowMove,
+            out int columns,
+            out int rows
+        )
         {
-            GeoTransform3 own = reference.BlockTransform;
+            own = reference.BlockTransform;
+            columnMove = default;
+            rowMove = default;
+            columns = 1;
+            rows = 1;
 
             if (!(reference is DxfMInsertBlock array) || (array.Columns <= 1 && array.Rows <= 1))
             {
-                yield return own;
-                yield break;
+                return false;
             }
 
-            int columns = Math.Max(1, (int)array.Columns);
-            int rows = Math.Max(1, (int)array.Rows);
-            double cos = Math.Cos(array.Rotation);
-            double sin = Math.Sin(array.Rotation);
-            GeoVector3 columnStep = default;
-            GeoVector3 rowStep = default;
-            bool leaning = DisplayBuilder.TryTiltedSteps(reference, out columnStep, out rowStep);
+            columns = Math.Max(1, (int)array.Columns);
+            rows = Math.Max(1, (int)array.Rows);
 
-            for (int r = 0; r < rows; r++)
+            if (DisplayBuilder.TryTiltedSteps(reference, out GeoVector3 columnStep, out GeoVector3 rowStep))
             {
-                for (int c = 0; c < columns; c++)
+                columnMove = columnStep * array.ColumnSpacing;
+                rowMove = rowStep * array.RowSpacing;
+            }
+            else
+            {
+                double cos = Math.Cos(array.Rotation);
+                double sin = Math.Sin(array.Rotation);
+                columnMove = new GeoVector3(cos, sin, 0.0) * array.ColumnSpacing;
+                rowMove = new GeoVector3(-sin, cos, 0.0) * array.RowSpacing;
+            }
+
+            return true;
+        }
+
+        private static GeoTransform3 CellPlacing(
+            GeoTransform3 own,
+            GeoVector3 columnMove,
+            GeoVector3 rowMove,
+            int column,
+            int row
+        )
+        {
+            var shift = new GeoVector3(
+                column * columnMove.X + row * rowMove.X,
+                column * columnMove.Y + row * rowMove.Y,
+                column * columnMove.Z + row * rowMove.Z
+            );
+            return shift.X == 0.0 && shift.Y == 0.0 && shift.Z == 0.0
+                ? own
+                : GeoTransform3.Translation(shift).Multiply(own);
+        }
+
+        /// <summary>
+        /// The box, in the space of the block that holds <paramref name="reference"/>, of what <paramref name="held"/> (a box in
+        /// the space of the referenced block) comes to in every cell the reference draws: the cells are translations of one
+        /// another, so the four corner cells hold the box of them all.
+        /// </summary>
+        private static GeoAabb3 BoxOfCells(DxfBlockReference reference, GeoAabb3 held)
+        {
+            if (
+                !TryCellLattice(
+                    reference,
+                    out GeoTransform3 own,
+                    out GeoVector3 columnMove,
+                    out GeoVector3 rowMove,
+                    out int columns,
+                    out int rows
+                )
+            )
+            {
+                return own.Transform(held);
+            }
+
+            GeoAabb3 box = GeoAabb3.Empty;
+
+            foreach (int row in new[] { 0, rows - 1 })
+            {
+                foreach (int column in new[] { 0, columns - 1 })
                 {
-                    double dx = c * array.ColumnSpacing;
-                    double dy = r * array.RowSpacing;
-                    GeoVector3 shift = leaning
-                        ? new GeoVector3(
-                            dx * columnStep.X + dy * rowStep.X,
-                            dx * columnStep.Y + dy * rowStep.Y,
-                            dx * columnStep.Z + dy * rowStep.Z
-                        )
-                        : new GeoVector3(dx * cos - dy * sin, dx * sin + dy * cos, 0.0);
-                    yield return shift.X == 0.0 && shift.Y == 0.0 && shift.Z == 0.0
-                        ? own
-                        : GeoTransform3.Translation(shift).Multiply(own);
+                    box = box.Union(CellPlacing(own, columnMove, rowMove, column, row).Transform(held));
                 }
             }
+
+            return box;
+        }
+
+        /// <summary>
+        /// Where the block of <paramref name="reference"/> stands in each cell it draws, in the order they are drawn (rows, and
+        /// in each row its columns), but only in the cells where <paramref name="held"/>, a box in the space of that block,
+        /// placed by <paramref name="outer"/> and the cell comes within <paramref name="margin"/> of
+        /// <paramref name="cursor"/>. A plain INSERT is its one cell. The cells are translations of one another, so the cell
+        /// moves are inverted, with the plan of <paramref name="outer"/> taken in, to the range of columns and rows whose box
+        /// can reach the cursor, and only those are looked at: an array of 90,000 cells is no slower to ask than one of 4.
+        /// </summary>
+        private static List<GeoTransform3> CellPlacingsNear(
+            DxfBlockReference reference,
+            GeoTransform3 outer,
+            GeoAabb3 held,
+            GeoPoint2 cursor,
+            double margin
+        )
+        {
+            var cells = new List<GeoTransform3>();
+
+            if (
+                !TryCellLattice(
+                    reference,
+                    out GeoTransform3 own,
+                    out GeoVector3 columnMove,
+                    out GeoVector3 rowMove,
+                    out int columns,
+                    out int rows
+                )
+            )
+            {
+                cells.Add(own);
+                return cells;
+            }
+
+            // The first cell's box as it stands in the plan, and where one column and one row move it there.
+            GeoAabb3 first = outer.Multiply(own).Transform(held);
+
+            if (first.IsEmpty)
+            {
+                return cells;
+            }
+
+            GeoPoint3 origin = outer.Transform(GeoPoint3.Origin);
+            GeoPoint3 alongColumn = outer.Transform(new GeoPoint3(columnMove.X, columnMove.Y, columnMove.Z));
+            GeoPoint3 alongRow = outer.Transform(new GeoPoint3(rowMove.X, rowMove.Y, rowMove.Z));
+            double ax = alongColumn.X - origin.X;
+            double ay = alongColumn.Y - origin.Y;
+            double bx = alongRow.X - origin.X;
+            double by = alongRow.Y - origin.Y;
+
+            // A cell (c, r) is near where (c * a + r * b) lies in the rectangle of moves that bring the first box to the cursor.
+            double minX = cursor.X - first.Max.X - margin;
+            double maxX = cursor.X - first.Min.X + margin;
+            double minY = cursor.Y - first.Max.Y - margin;
+            double maxY = cursor.Y - first.Min.Y + margin;
+            int firstColumn = 0;
+            int lastColumn = columns - 1;
+            int firstRow = 0;
+            int lastRow = rows - 1;
+            double det = ax * by - bx * ay;
+            double scale = Math.Sqrt(ax * ax + ay * ay) * Math.Sqrt(bx * bx + by * by);
+
+            if (scale > 0.0 && Math.Abs(det) > 1E-9 * scale)
+            {
+                double lowColumn = double.MaxValue;
+                double highColumn = double.MinValue;
+                double lowRow = double.MaxValue;
+                double highRow = double.MinValue;
+
+                foreach (double x in new[] { minX, maxX })
+                {
+                    foreach (double y in new[] { minY, maxY })
+                    {
+                        double c = (x * by - bx * y) / det;
+                        double r = (ax * y - x * ay) / det;
+                        lowColumn = Math.Min(lowColumn, c);
+                        highColumn = Math.Max(highColumn, c);
+                        lowRow = Math.Min(lowRow, r);
+                        highRow = Math.Max(highRow, r);
+                    }
+                }
+
+                // A cell either side is looked at as well, against rounding.
+                firstColumn = (int)Math.Max(0.0, Math.Min(columns, Math.Floor(lowColumn) - 1.0));
+                lastColumn = (int)Math.Min(columns - 1, Math.Max(-1.0, Math.Ceiling(highColumn) + 1.0));
+                firstRow = (int)Math.Max(0.0, Math.Min(rows, Math.Floor(lowRow) - 1.0));
+                lastRow = (int)Math.Min(rows - 1, Math.Max(-1.0, Math.Ceiling(highRow) + 1.0));
+            }
+
+            for (int row = firstRow; row <= lastRow; row++)
+            {
+                for (int column = firstColumn; column <= lastColumn; column++)
+                {
+                    double moveX = column * ax + row * bx;
+                    double moveY = column * ay + row * by;
+
+                    if (moveX >= minX && moveX <= maxX && moveY >= minY && moveY <= maxY)
+                    {
+                        cells.Add(CellPlacing(own, columnMove, rowMove, column, row));
+                    }
+                }
+            }
+
+            return cells;
         }
 
         private static void FindBlockBulgeCentroid(
@@ -1397,21 +1557,15 @@ namespace OpenCAD2D
 
                 if (inside is DxfBlockReference nested)
                 {
+                    GeoAabb3 held = ClosedPolylinesIn(nested.BlockTableRecord).Box;
                     bool array = nested is DxfMInsertBlock;
 
-                    foreach (GeoTransform3 cell in CellPlacings(nested))
+                    foreach (GeoTransform3 cell in CellPlacingsNear(nested, placing, held, cursor, bestDist))
                     {
                         GeoTransform3 cellPlacing = placing.Multiply(cell);
 
                         // The box of the child holds every cell: a cell of an array is looked at on its own.
-                        if (
-                            array
-                            && !BoxNear(
-                                cellPlacing.Transform(ClosedPolylinesIn(nested.BlockTableRecord).Box),
-                                cursor,
-                                bestDist
-                            )
-                        )
+                        if (array && !BoxNear(cellPlacing.Transform(held), cursor, bestDist))
                         {
                             continue;
                         }
