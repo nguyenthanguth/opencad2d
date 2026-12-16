@@ -207,7 +207,8 @@ namespace OpenCAD2D
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var handles = new List<string>();
 
-            DisplayBox ringBounds = Bounds(ring);
+            var polygon = new PolygonRing(ring);
+            DisplayBox ringBounds = polygon.Box;
 
             foreach (DisplayItem2 item in ItemsNear(ringBounds))
             {
@@ -250,7 +251,7 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    bool inside = Inside(item, ring, crossing, out bool touches);
+                    bool inside = Inside(item, polygon, crossing, out bool touches);
                     any |= touches;
                     all &= inside;
 
@@ -271,7 +272,7 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        bool inside = Inside(frame, ring, crossing, out bool touches);
+                        bool inside = Inside(frame, polygon, crossing, out bool touches);
                         any |= touches;
                         all &= inside;
 
@@ -292,13 +293,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>Whether an item lies wholly inside a ring: every visible vertex strictly inside and no visible edge meeting the ring; and whether its visible part touches the ring at all.</summary>
-        private static bool Inside(DisplayItem2 item, IReadOnlyList<GeoPoint2> ring, bool crossing, out bool touches) =>
+        private static bool Inside(DisplayItem2 item, PolygonRing ring, bool crossing, out bool touches) =>
             Inside(item, item.BlockClip, ring, crossing, out touches);
 
         private static bool Inside(
             DisplayItem2 item,
             DisplayClipRegion clip,
-            IReadOnlyList<GeoPoint2> ring,
+            PolygonRing ring,
             bool crossing,
             out bool touches
         )
@@ -333,12 +334,39 @@ namespace OpenCAD2D
             {
                 // A line without end is never wholly inside; it touches the ring where its part across the ring's box,
                 // grown so that its ends lie outside the ring, meets an edge.
-                DisplayBox around = Bounds(ring);
+                DisplayBox around = ring.Box;
                 around = around.Inflate(Math.Max(1.0, Math.Max(around.Width, around.Height)));
                 touches =
                     ray.TryClip(around, out double x0, out double y0, out double x1, out double y1)
-                    && MeetsRingEdge(ring, x0, y0, x1, y1);
+                    && ring.MeetsEdge(x0, y0, x1, y1);
                 return false;
+            }
+
+            // An item no edge of the ring comes near lies wholly inside it or wholly outside it, with no segment to test; whether
+            // anything of it shows through its clip still decides whether it counts.
+            if (
+                item is DisplayPolyline2
+                || item is DisplaySegments2
+                || item is DisplayArc2
+                || (IsSolidArea(item) && !(item is DisplayImage2))
+            )
+            {
+                DisplayBox shown =
+                    clip == null ? item.Bounds : BoundsForClip(item, clip).Inflate(ClipBoundaryTolerance(clip));
+                RingZone zone = ring.Zone(shown);
+
+                if (zone != RingZone.Mixed)
+                {
+                    if (zone == RingZone.Outside && crossing)
+                    {
+                        touches = false;
+                        return true;
+                    }
+
+                    bool visible = clip == null || HasVisibleGeometry(item, clip);
+                    touches = visible && zone == RingZone.Inside;
+                    return zone == RingZone.Inside || crossing || !visible;
+                }
             }
 
             bool inside = true;
@@ -346,10 +374,10 @@ namespace OpenCAD2D
 
             if (IsSolidArea(item))
             {
-                for (int r = 0; r < ring.Count; r++)
+                for (int r = 0; r < ring.Points.Count; r++)
                 {
-                    double rx = ring[r].X;
-                    double ry = ring[r].Y;
+                    double rx = ring.Points[r].X;
+                    double ry = ring.Points[r].Y;
 
                     if (AreaContains(item, rx, ry) && (clip == null || PointInClip(clip, rx, ry)))
                     {
@@ -373,8 +401,8 @@ namespace OpenCAD2D
                 },
                 (px, py) =>
                 {
-                    bool onEdge = MeetsRingEdge(ring, px, py, px, py);
-                    bool inRing = DisplayItem2.PointInRing(ring, px, py);
+                    bool onEdge = ring.MeetsEdge(px, py, px, py);
+                    bool inRing = ring.Contains(px, py);
                     segTouches |= inRing || onEdge;
                     segInside &= inRing && !onEdge;
                     return crossing ? !segTouches : segInside;
@@ -386,7 +414,7 @@ namespace OpenCAD2D
         }
 
         private static void TestSegmentAgainstRing(
-            IReadOnlyList<GeoPoint2> ring,
+            PolygonRing ring,
             double ax,
             double ay,
             double bx,
@@ -396,11 +424,11 @@ namespace OpenCAD2D
             ref bool touches
         )
         {
-            bool aIn = DisplayItem2.PointInRing(ring, ax, ay);
+            bool aIn = ring.Contains(ax, ay);
 
             if (crossing)
             {
-                if (aIn || DisplayItem2.PointInRing(ring, bx, by) || MeetsRingEdge(ring, ax, ay, bx, by))
+                if (aIn || ring.Contains(bx, by) || ring.MeetsEdge(ax, ay, bx, by))
                 {
                     touches = true;
                 }
@@ -408,13 +436,13 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (!aIn || !DisplayItem2.PointInRing(ring, bx, by))
+            if (!aIn || !ring.Contains(bx, by))
             {
                 inside = false;
                 return;
             }
 
-            if (MeetsRingEdge(ring, ax, ay, bx, by))
+            if (ring.MeetsEdge(ax, ay, bx, by))
             {
                 inside = false;
                 touches = true;
@@ -1711,20 +1739,6 @@ namespace OpenCAD2D
 
                     break;
             }
-        }
-
-        /// <summary>Whether a segment meets any edge of a ring, touching a vertex or overlapping an edge counted.</summary>
-        private static bool MeetsRingEdge(IReadOnlyList<GeoPoint2> ring, double ax, double ay, double bx, double by)
-        {
-            for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
-            {
-                if (MeetsSegment(ring[j], ring[i], ax, ay, bx, by))
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         private static double Side(double ax, double ay, double bx, double by, double px, double py) =>
