@@ -706,17 +706,21 @@ namespace OpenCAD2D
         {
             var own = new DxfBlockTableRecord { Name = "*D" };
             database.BlockTable.Add(own);
+            CloneParts(picture, own);
+            copy.DimBlock = own;
+            CopyContextPictures(database, copy, own);
+        }
 
-            foreach (DxfEntity part in picture)
+        /// <summary>Appends a clone of each entity of a picture that is not erased to another block.</summary>
+        private static void CloneParts(DxfBlockTableRecord from, DxfBlockTableRecord to)
+        {
+            foreach (DxfEntity part in from)
             {
                 if (!part.IsErased)
                 {
-                    own.AppendEntity(part.Clone());
+                    to.AppendEntity(part.Clone());
                 }
             }
-
-            copy.DimBlock = own;
-            CopyContextPictures(database, copy, own);
         }
 
         /// <summary>
@@ -748,7 +752,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Gives a dimension a picture block of its own, empty, where another dimension draws with the same one, for a change that
         /// draws the picture anew at once: <see cref="OwnPicture"/> copies the entities of the old one only to have them erased
-        /// again.
+        /// again. The caller has laid the new picture out already, so that what it reads of the old one (the words of a radius or
+        /// a diameter with a leader) is read.
         /// </summary>
         private static void OwnEmptyPicture(
             DxfDatabase database,
@@ -861,7 +866,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether the copy MIRROR makes of an entity is a dimension whose picture <paramref name="kept"/> draws anew once it is
         /// finished, so that there is no use in copying the picture of the original into it: a dimension drawn by a block of its
-        /// own, not annotative (its other scales' pictures are copied).
+        /// own, not annotative (its other scales' pictures are copied), and not a radius or a diameter laid out by the words of
+        /// the picture it has (<see cref="ReadsWordsOfPicture"/>), whose copy is given them, moved as the dimension is.
         /// </summary>
         private static bool WillRedrawCopy(ReadableMirror kept, DxfEntity entity) =>
             kept != null
@@ -869,7 +875,8 @@ namespace OpenCAD2D
             && entity is DxfDimension dimension
             && dimension.Annotative != DxfAnnotativeStates.True
             && dimension.DimBlock != null
-            && dimension.DimBlock.IsAnonymous;
+            && dimension.DimBlock.IsAnonymous
+            && !ReadsWordsOfPicture(dimension);
 
         private static DxfEntity AppendCopy(
             CadEditScope s,
@@ -951,13 +958,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            foreach (DxfEntity part in original.DimBlock)
-            {
-                if (!part.IsErased)
-                {
-                    own.AppendEntity(part.Clone());
-                }
-            }
+            CloneParts(original.DimBlock, own);
 
             if (DxfOcsTransform.IsIdentity(transform) || copy.Item.File.ValueOf(copy.Item, 12) != null)
             {
@@ -976,7 +977,7 @@ namespace OpenCAD2D
                 catch (Exception e) when (e is NotSupportedException || e is ArgumentException)
                 {
                     GeometryHelperLog.Debug(
-                        "COPY: an entity of the picture " + own.Name + " could not be moved with its dimension."
+                        "MIRROR: an entity of the picture " + own.Name + " could not be moved with its dimension."
                     );
                 }
             }

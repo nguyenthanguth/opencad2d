@@ -6,6 +6,7 @@ using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Enums;
 using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 
@@ -17,8 +18,10 @@ namespace OpenCAD2D.UnitTest
     /// base point (11.4 s the command took with it, 8.2 s without): now the box found when the command starts is the one the
     /// base point is taken from. Here the array comes out as it did, bit for bit, the base point and the spacings those of
     /// the boxes <c>GeometricExtents</c> gives, over INSERTs of text, arcs, attributes and nested blocks, turned and scaled
-    /// unevenly.
+    /// unevenly. Two tests read the process's log through its writer, so the class runs alone in the serial collection,
+    /// never beside another test that swaps the log's writer.
     /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
     public class ArrayKeepsBoxTests
     {
         private const double Degree = Math.PI / 180.0;

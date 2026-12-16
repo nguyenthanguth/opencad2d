@@ -12,7 +12,7 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// An associative array of dimensions draws the picture of each dimension it takes into its block once. The copy of a
     /// dimension drawn anew while it shares its picture with its original was given a copy of that picture first, which the
-    /// redraw erased: now it is given a block with nothing in it. The pictures come out as they did.
+    /// redraw erased: now it is given a block with nothing in it, and its picture is compared with the one made by copying the old picture first.
     /// </summary>
     public class ArrayDimensionPictureTests
     {

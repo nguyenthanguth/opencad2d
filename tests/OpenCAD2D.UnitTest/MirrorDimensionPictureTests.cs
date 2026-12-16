@@ -14,9 +14,10 @@ namespace OpenCAD2D.UnitTest
     /// MIRROR (Erase No) of dimensions draws each copy's picture once. It copied the picture of the original into a block
     /// of the copy's own and moved it, and then drew the picture anew, which erased every entity it had copied: 1 000
     /// dimensions of a drawing of 309 000 objects took 3.9 s to mirror, 0.5 s of it to save the undo step the erased entities made
-    /// slow, and take 2.9 s and 0.08 s now. The copy is given a block with nothing in it, which the drawing fills: here the pictures
-    /// come out as they did, kind by kind, from the copy and the redraw the old way made, and each entity of the original's
-    /// picture is not copied for nothing.
+    /// slow, and take 2.9 s and 0.08 s now. The copy is given a block with nothing in it, which the drawing fills. Here the
+    /// pictures are compared, kind by kind, with the ones the copy and the redraw made the old way, where the redraw reads
+    /// nothing of the picture it replaces; a radius or a diameter laid out by its words is <see cref="MirrorRadialDimensionTests"/>'s,
+    /// as the old way drew those words in the wrong place. Each entity of the original's picture is not copied for nothing.
     /// </summary>
     public class MirrorDimensionPictureTests
     {
@@ -85,15 +86,27 @@ namespace OpenCAD2D.UnitTest
             return document;
         }
 
-        private static GeoTransform3 Across(CadCommandSession session) =>
-            CadEdits.MirrorAcross(P(-300, -100), P(-300, 100), session.Tolerance);
+        private static GeoTransform3 Across(
+            CadCommandSession session,
+            double x1 = -300,
+            double y1 = -100,
+            double x2 = -300,
+            double y2 = 100
+        ) => CadEdits.MirrorAcross(P(x1, y1), P(x2, y2), session.Tolerance);
 
         /// <summary>MIRROR as it was: the picture of the original copied into the copy's block and moved with it, then the copy put right and its picture drawn anew.</summary>
-        private static void MirrorAsItWas(CadDocument document, IReadOnlyList<string> handles)
+        private static void MirrorAsItWas(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            double x1 = -300,
+            double y1 = -100,
+            double x2 = -300,
+            double y2 = 100
+        )
         {
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            GeoTransform3 mirror = Across(session);
+            GeoTransform3 mirror = Across(session, x1, y1, x2, y2);
             Func<DxfEntity, CadCommands.ReadableMirror> readable = CadCommands.MirrorReadable(session, mirror);
 
             document.ApplyEdit("mirror as it was", null, s =>
@@ -113,11 +126,18 @@ namespace OpenCAD2D.UnitTest
             });
         }
 
-        private static List<string> MirrorNow(CadDocument document, IReadOnlyList<string> handles)
+        private static List<string> MirrorNow(
+            CadDocument document,
+            IReadOnlyList<string> handles,
+            double x1 = -300,
+            double y1 = -100,
+            double x2 = -300,
+            double y2 = 100
+        )
         {
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            Run(session, Mirror, handles.ToArray(), Enter, P(-300, -100), P(-300, 100), "N");
+            Run(session, Mirror, handles.ToArray(), Enter, P(x1, y1), P(x2, y2), "N");
             Assert.False(session.IsRunning);
             return handles.ToList();
         }
@@ -243,14 +263,30 @@ namespace OpenCAD2D.UnitTest
                 .Select(b => b.Name + ":" + string.Join(";", PictureOf(b)))
                 .ToList();
 
-        [Fact]
-        public void MirrorOfADimensionNoCommandDraws_LeavesTheCopyWithTheMovedPictureOfItsOriginal()
+        /// <summary>
+        /// The picture a copy of a dimension no command draws is left with is what the copy and the move by the dimension's own
+        /// <c>TransformBy</c> gave it, across an upright line and a slanted one, with MIRRTEXT 0 and 1.
+        /// </summary>
+        [Theory]
+        [InlineData(false, -300, -100, -300, 100)]
+        [InlineData(true, -300, -100, -300, 100)]
+        [InlineData(false, -300, 200, 100, 340)]
+        [InlineData(true, -300, 200, 100, 340)]
+        public void MirrorOfADimensionNoCommandDraws_LeavesTheCopyWithTheMovedPictureOfItsOriginal(
+            bool mirrtext,
+            double x1,
+            double y1,
+            double x2,
+            double y2
+        )
         {
             CadDocument now = Drawing(out List<string> handles);
             CadDocument was = Drawing(out _);
+            now.Database.Mirrtext = mirrtext;
+            was.Database.Mirrtext = mirrtext;
 
-            MirrorNow(now, handles);
-            MirrorAsItWas(was, handles);
+            MirrorNow(now, handles, x1, y1, x2, y2);
+            MirrorAsItWas(was, handles, x1, y1, x2, y2);
 
             DxfDimension drawnByLibrary = All<DxfDimension>(now.ModelSpace).Skip(handles.Count).First();
             Assert.IsType<DxfLineAngularDimension2>(drawnByLibrary);
@@ -259,6 +295,9 @@ namespace OpenCAD2D.UnitTest
                 Picture(All<DxfDimension>(was.ModelSpace).Skip(handles.Count).First()),
                 Picture(drawnByLibrary)
             );
+
+            // Moved with the copy: not where the original's is.
+            Assert.NotEqual(Picture((DxfDimension)now.FindEntity(handles[0])), Picture(drawnByLibrary));
         }
 
         [Fact]
