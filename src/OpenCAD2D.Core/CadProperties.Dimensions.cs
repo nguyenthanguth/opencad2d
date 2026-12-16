@@ -261,7 +261,8 @@ namespace OpenCAD2D
 
                 title = row.Group;
                 IReadOnlyList<string> choices =
-                    row.Label == "Dim style" ? CadDimStyleEditor.Styles(f.Database).Select(s => s.Name).ToList()
+                    _only != null && _only != row.Label ? row.Choices
+                    : row.Label == "Dim style" ? CadDimStyleEditor.Styles(f.Database).Select(s => s.Name).ToList()
                     : row.Label == "Text style" ? TextStyles(f.Database)
                     : row.Choices;
                 rows.Add(
@@ -269,13 +270,8 @@ namespace OpenCAD2D
                         row.Label,
                         // The words' rotation is a direction, counted from ANGBASE as DIMEDIT Rotate takes it; the angle
                         // an angular dimension measures is not.
-                        Read(
-                            () =>
-                                row.Read(
-                                    dimension,
-                                    row.Label == "Text rotation" ? f.Angle : (Func<double, string>)f.Plain
-                                ),
-                            string.Empty
+                        RowText(row.Label, () =>
+                            row.Read(dimension, row.Label == "Text rotation" ? f.Angle : (Func<double, string>)f.Plain)
                         ),
                         row.Parse == null,
                         choices
@@ -285,7 +281,11 @@ namespace OpenCAD2D
                 if (row.Label == "Measurement")
                 {
                     rows.Add(
-                        new CadPropertyRow("Text override", Read(() => dimension.DimensionText, string.Empty), false)
+                        new CadPropertyRow(
+                            "Text override",
+                            RowText("Text override", () => dimension.DimensionText),
+                            false
+                        )
                     );
                 }
             }

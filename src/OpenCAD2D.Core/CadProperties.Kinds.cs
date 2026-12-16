@@ -18,14 +18,14 @@ namespace OpenCAD2D
         private static readonly string[] LeaderPathChoices = { "Straight", "Spline" };
 
         private static CadPropertyRow Shown(string label, Func<string> value, bool isReadOnly = false) =>
-            new CadPropertyRow(label, Read(value, string.Empty), isReadOnly);
+            new CadPropertyRow(label, RowText(label, value), isReadOnly);
 
         private static CadPropertyRow Chosen(
             string label,
             Func<string> value,
             IReadOnlyList<string> choices,
             bool isReadOnly = false
-        ) => new CadPropertyRow(label, Read(value, string.Empty), isReadOnly, choices);
+        ) => new CadPropertyRow(label, RowText(label, value), isReadOnly, choices);
 
         /// <summary>Three rows of a point's coordinates: "Position X", "Position Y" and "Position Z".</summary>
         private static IEnumerable<CadPropertyRow> Coordinates(string name, Func<GeoPoint3> point, bool isReadOnly)
