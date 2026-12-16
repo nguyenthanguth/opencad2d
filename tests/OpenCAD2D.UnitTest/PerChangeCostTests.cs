@@ -491,7 +491,20 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(Describe(oneByOne), Describe(together));
 
             // The two free lines moved, the owned one did not.
-            Assert.NotEqual(Describe(Make(out _)), Describe(together));
+            CadDocument fresh = Make(out List<string> c);
+            DxfLine owned = Entity<DxfLine>(together, a[1]);
+            DxfLine ownedBefore = Entity<DxfLine>(fresh, c[1]);
+            Assert.True(owned.StartPoint.IsEqualTo(ownedBefore.StartPoint, Tolerance.Default));
+            Assert.True(owned.EndPoint.IsEqualTo(ownedBefore.EndPoint, Tolerance.Default));
+            foreach (int i in new[] { 0, 2 })
+            {
+                DxfLine moved = Entity<DxfLine>(together, a[i]);
+                DxfLine before = Entity<DxfLine>(fresh, c[i]);
+                Assert.False(
+                    moved.StartPoint.IsEqualTo(before.StartPoint, Tolerance.Default)
+                        && moved.EndPoint.IsEqualTo(before.EndPoint, Tolerance.Default)
+                );
+            }
             Assert.Equal(
                 other.History.Skip(otherMark).Count(h => h.Contains("owner")),
                 session.History.Skip(mark).Count(h => h.Contains("owner"))
