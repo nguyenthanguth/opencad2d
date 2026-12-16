@@ -10,10 +10,10 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// A group or a data link written draws nothing again: GROUP, UNGROUP, GROUPEDIT and the data link edits leave the display
-    /// list and the pick index of model space as they are (on a 309 000 entity plan they threw 990 000 display items away and
-    /// drew them again, 3.4 s each), while the group's members, the pick that takes the group whole, undo and redo and the
-    /// file say what they said before.
+    /// A group or a data link written draws nothing again: GROUP, UNGROUP, GROUPEDIT, the Group Manager and the data link
+    /// edits leave the display list and the pick index of model space as they are (on a plan of 309 134 objects they threw
+    /// 990 091 display items away and the next screen drew them again, 4.1 to 4.9 s each), while the group's members, the pick
+    /// that takes the group whole, undo and redo and the file say what they said before.
     /// </summary>
     public sealed class Pte1GroupKeepsDisplayTests : IDisposable
     {
@@ -56,6 +56,12 @@ namespace OpenCAD2D.UnitTest
         /// <summary>Reads the display list and the pick index of model space, so that both are made and can be told apart from new ones.</summary>
         private static (DisplayList2 List, PickIndex Index) Drawn(CadDocument document) =>
             (document.GetDisplay(document.ModelSpace), document.GetPickIndex(document.ModelSpace));
+
+        private static string[] Ordered(CadDocument document, string group) =>
+            ((DxfGroup)document.Database.GroupDictionary.GetAt(group))
+                .GetAllEntityIds()
+                .Select(e => e.Handle)
+                .ToArray();
 
         private static void AssertKept(CadDocument document, (DisplayList2 List, PickIndex Index) before)
         {
@@ -237,6 +243,129 @@ namespace OpenCAD2D.UnitTest
             Assert.True(document.Undo());
             AssertKept(document, before);
             Assert.NotNull(CadDataLinks.Find(document, "Parts3"));
+        }
+
+        /// <summary>Opens the Group Manager on a plan with the group WALLS (A1, A2, A3, A4), lets <paramref name="act"/> change it, presses OK, and says whether model space's lists were kept.</summary>
+        private static void ManagerKeeps(Action<CadGroupManagerRequest> act, Action<CadDocument> check = null)
+        {
+            CadDocument document = Plan();
+            document.EnsureNamedObjectsDictionary();
+            CadCommandSession session = Session(document);
+            Run(session, "-GROUP", "Create", "WALLS", "Four", new[] { "A1", "A2", "A3", "A4" }, Enter);
+            (DisplayList2 List, PickIndex Index) before = Drawn(document);
+            session.UiRequested += (sender, e) =>
+            {
+                if (e.Name == "CLASSICGROUP")
+                {
+                    var request = (CadGroupManagerRequest)e.Payload;
+                    request.Selected = "WALLS";
+                    act(request);
+                    request.Action = CadDialogAction.Ok;
+                    e.Handled = true;
+                }
+            };
+
+            Run(session, "CLASSICGROUP");
+
+            Assert.False(session.IsRunning);
+            AssertKept(document, before);
+            check?.Invoke(document);
+        }
+
+        [Fact]
+        public void TheGroupManagerRenaming_KeepsTheDisplayListAndThePickIndex()
+        {
+            ManagerKeeps(
+                request =>
+                {
+                    request.GroupName = "STEEL";
+                    Assert.True(request.Rename());
+                },
+                document => Assert.True(document.Database.GroupDictionary.Contains("STEEL"))
+            );
+        }
+
+        [Fact]
+        public void TheGroupManagerDescribing_KeepsTheDisplayListAndThePickIndex()
+        {
+            ManagerKeeps(
+                request =>
+                {
+                    request.Description = "Outer walls";
+                    Assert.True(request.ChangeDescription());
+                },
+                document =>
+                    Assert.Equal(
+                        "Outer walls",
+                        ((DxfGroup)document.Database.GroupDictionary.GetAt("WALLS")).Description
+                    )
+            );
+        }
+
+        [Fact]
+        public void TheGroupManagerSwitchingSelectable_KeepsTheDisplayListAndThePickIndex()
+        {
+            ManagerKeeps(
+                request => Assert.True(request.ToggleSelectable()),
+                document => Assert.False(((DxfGroup)document.Database.GroupDictionary.GetAt("WALLS")).Selectable)
+            );
+        }
+
+        [Fact]
+        public void TheGroupManagerReversingTheOrder_KeepsTheDisplayListAndThePickIndex()
+        {
+            ManagerKeeps(
+                request => Assert.True(request.Reverse()),
+                document => Assert.Equal(new[] { "A4", "A3", "A2", "A1" }, Ordered(document, "WALLS"))
+            );
+        }
+
+        [Fact]
+        public void TheGroupManagerReOrdering_KeepsTheDisplayListAndThePickIndex()
+        {
+            ManagerKeeps(
+                request => Assert.True(request.Reorder(1, 3, 1)),
+                document => Assert.Equal(new[] { "A1", "A3", "A4", "A2" }, Ordered(document, "WALLS"))
+            );
+        }
+
+        [Fact]
+        public void TheGroupManagerExploding_KeepsTheDisplayListAndThePickIndex()
+        {
+            ManagerKeeps(
+                request => Assert.True(request.Explode()),
+                document => Assert.False(document.Database.GroupDictionary.Contains("WALLS"))
+            );
+        }
+
+        [Fact]
+        public void ADataLinkWrittenBack_KeepsTheDisplayListAndThePickIndex()
+        {
+            var database = new DxfDatabase("AC1032");
+            database.NamedObjectsDictionary.SetAt("ACAD_TABLESTYLE", new DxfDBDictionary());
+            database.TableStyleDictionary.SetAt("Standard", new DxfTableStyle());
+            var table = new DxfTable(new GeoPoint3(0, 0, 0), 3, 2, 9.0, 30.0);
+            database.ModelSpace.AppendEntity(table);
+            string drawing = Path.Combine(_folder, "plan.dxf");
+            database.Save(drawing);
+            string csv = Path.Combine(_folder, "parts.csv");
+            File.WriteAllText(csv, "Mark,Qty\r\nB-12,2\r\nB-13,3\r\n");
+            CadDocument document = CadDocument.Open(drawing);
+            string handle = document.Database.ModelSpace.OfType<DxfTable>().Single().Handle;
+            var settings = new CadDataLinkSettings
+            {
+                Name = "Parts",
+                File = csv,
+                AllowWritingToSource = true,
+            };
+            Assert.True(CadDataLinks.Create(document, settings).Succeeded);
+            Assert.True(CadDataLinks.LinkCells(document, handle, 0, 0, "Parts").Succeeded);
+            (DisplayList2 List, PickIndex Index) before = Drawn(document);
+
+            CadDataLinkRun run = CadDataLinks.Write(document, new[] { CadDataLinks.Find(document, "Parts") });
+
+            Assert.Equal((1, 0), (run.Succeeded, run.Failed));
+            AssertKept(document, before);
         }
 
         [Fact]

@@ -11,9 +11,9 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// The frame drawn after GROUP, UNGROUP or a data link made, on a plan of 300 000 lines: a group or a data link draws
-    /// nothing again, so the frame (the display list and the pick index of model space, as the canvas asks them) takes the
-    /// ones kept in no time, where it drew the 300 000 lines again, 0.2 s here and 3.3 s on a real plan of 990 000 items
-    /// (AutoCAD's -GROUP of 10 000 objects takes 31 ms). The command itself is made before the clock starts.
+    /// nothing again, so the frame (the display list and the pick index of model space, as the canvas asks them) is the ones
+    /// kept, 0 ms, where it drew the 300 000 lines again, 0.2 s here and 4.1 to 4.9 s on a plan of 309 134 objects (990 091
+    /// display items); AutoCAD's -GROUP of 10 000 objects takes 31 ms. The command itself is made before the clock starts.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     [Trait("Category", "Timing")]
@@ -24,7 +24,7 @@ namespace OpenCAD2D.UnitTest
 
         public void Dispose() => WaitingRoutines.EndAll();
 
-        private static DxfDatabase Plan200k()
+        private static DxfDatabase Plan300k()
         {
             var db = new DxfDatabase("AC1027");
 
@@ -43,7 +43,7 @@ namespace OpenCAD2D.UnitTest
 
         private static (CadCommandSession Session, string[] Handles) Drawn()
         {
-            CadDocument document = CadDocument.From(Plan200k(), "pte1-group.dxf");
+            CadDocument document = CadDocument.From(Plan300k(), "pte1-group.dxf");
             string[] handles = document
                 .ModelSpace.Block.OfType<DxfLine>()
                 .Take(Members)
