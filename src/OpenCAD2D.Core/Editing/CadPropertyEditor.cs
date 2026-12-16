@@ -107,11 +107,11 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in entities)
             {
-                if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
+                string locked = LockedWords(document, entity);
+
+                if (locked != null)
                 {
-                    return CadEditResult.Refuse(
-                        "The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer."
-                    );
+                    return CadEditResult.Refuse(locked);
                 }
             }
 
@@ -139,15 +139,7 @@ namespace OpenCAD2D
                     return CadEditResult.Refuse("The selected objects do not all have the property " + label + ".");
                 }
 
-                planned.Add(
-                    new CadEditRecord(
-                        CadEditRecordKind.PropertyChanged,
-                        entities[i].Handle,
-                        label,
-                        Read(document, entities[i], label),
-                        normal
-                    )
-                );
+                planned.Add(PlannedChange(document, entities[i], label, normal));
             }
 
             return document.ApplyEdit("Properties", planned, s =>
@@ -156,31 +148,118 @@ namespace OpenCAD2D
 
                 foreach (CadEditRecord record in planned)
                 {
-                    if (s.IsHandled(record.Handle))
-                    {
-                        continue;
-                    }
-
-                    DxfEntity entity = s.Document.FindEntity(record.Handle);
-                    Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _, shares);
-
-                    // A justified text, or an attribute a row of its tag changes, starts its baseline again where what drives that changed.
-                    var held = new List<DxfEntity> { entity };
-
-                    if (entity is DxfBlockReference reference)
-                    {
-                        held.AddRange(reference.AttributeCollection.Where(a => !a.IsErased && a.Tag == label));
-                    }
-
-                    List<string> keys = held.Select(CadCommands.StartKey).ToList();
-                    each(entity);
-
-                    for (int i = 0; i < held.Count; i++)
-                    {
-                        CadCommands.RealignIfDriven(s.Document, held[i], keys[i]);
-                    }
+                    WriteOne(s, record, label, value, vertex, shares);
                 }
             });
+        }
+
+        /// <summary>The value of one row typed into each of several entities as one edit and one undo step, as <see cref="Set"/> types one value into all: the contents of a hundred texts, each its own, one change of the drawing and not a hundred.</summary>
+        /// <param name="document">The document.</param>
+        /// <param name="label">The row's label.</param>
+        /// <param name="values">The handle of each entity and the text typed into its row.</param>
+        /// <returns>What came of it; refused with the reason, nothing written, where any entity is gone, is on a locked layer, or cannot take its text.</returns>
+        internal static CadEditResult SetEach(
+            CadDocument document,
+            string label,
+            IReadOnlyList<KeyValuePair<string, string>> values
+        )
+        {
+            var sorted = new List<KeyValuePair<string, string>>(values);
+            sorted.Sort(
+                (a, b) =>
+                {
+                    int byHandle = StringComparer.OrdinalIgnoreCase.Compare(a.Key, b.Key);
+                    return byHandle != 0 ? byHandle : StringComparer.Ordinal.Compare(a.Key, b.Key);
+                }
+            );
+            int vertex = document.Selection.CurrentVertex;
+            var planned = new List<CadEditRecord>();
+
+            foreach (KeyValuePair<string, string> pair in sorted)
+            {
+                DxfEntity entity = document.FindEntity(pair.Key);
+
+                if (entity == null)
+                {
+                    return CadEditResult.Refuse("None of the selected objects is in the drawing any more.");
+                }
+
+                string refused = LockedWords(document, entity);
+
+                string normal = null;
+                refused = refused ?? Writer(document.Database, label, pair.Value, vertex, entity, out _, out normal);
+
+                if (refused != null)
+                {
+                    return CadEditResult.Refuse(refused);
+                }
+
+                planned.Add(PlannedChange(document, entity, label, normal));
+            }
+
+            return document.ApplyEdit("Properties", planned, s =>
+            {
+                for (int i = 0; i < planned.Count; i++)
+                {
+                    WriteOne(s, planned[i], label, sorted[i].Value, vertex);
+                }
+            });
+        }
+
+        /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
+        private static string LockedWords(CadDocument document, DxfEntity entity) =>
+            CadLayerEditor.IsLocked(document.Database, entity.Layer)
+                ? "The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer."
+                : null;
+
+        /// <summary>The planned change of a row of an entity: what the row reads now, and the value it is given, as the Writer normalised it.</summary>
+        private static CadEditRecord PlannedChange(
+            CadDocument document,
+            DxfEntity entity,
+            string label,
+            string normal
+        ) =>
+            new CadEditRecord(
+                CadEditRecordKind.PropertyChanged,
+                entity.Handle,
+                label,
+                Read(document, entity, label),
+                normal
+            );
+
+        /// <summary>Writes the value of a row into the entity of one planned change, unless its owner has made the change.</summary>
+        private static void WriteOne(
+            CadEditScope s,
+            CadEditRecord record,
+            string label,
+            string value,
+            int vertex,
+            CadPictureShares shares = null
+        )
+        {
+            if (s.IsHandled(record.Handle))
+            {
+                return;
+            }
+
+            DxfEntity entity = s.Document.FindEntity(record.Handle);
+            Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _, shares);
+
+            // A justified text, or an attribute a row of its tag changes, starts its baseline again where what drives that changed.
+            var held = new List<DxfEntity> { entity };
+
+            if (entity is DxfBlockReference reference)
+            {
+                held.AddRange(reference.AttributeCollection.Where(a => !a.IsErased && a.Tag == label));
+            }
+
+            List<string> keys = held.Select(CadCommands.StartKey).ToList();
+            each(entity);
+
+            for (int i = 0; i < held.Count; i++)
+            {
+                CadCommands.RealignIfDriven(s.Document, held[i], keys[i]);
+            }
         }
 
         /// <summary>

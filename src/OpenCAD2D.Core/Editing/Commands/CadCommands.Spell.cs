@@ -15,14 +15,14 @@ namespace OpenCAD2D
     /// to a line; each word not in the built-in English list (<see cref="CadSpelling"/>) or the custom one is written with the
     /// words nearest it, and "Enter replacement or [Ignore/ignore aLl/Add/Change/Stop] &lt;Ignore&gt;:" takes a replacement
     /// typed, Change (the first suggestion), Add (to the custom dictionary, and its file), Ignore, ignore all, or Stop. The
-    /// changes of a text are written as one edit of the command's one undo step.
+    /// texts changed are written as one edit, the command's one undo step.
     /// </summary>
     internal static partial class CadCommands
     {
         /// <summary>
         /// SPELL: the window's Check Spelling dialog over a <see cref="CadSpellCheck"/>, shown again after its Select objects
-        /// button has had the objects picked; once it closes, the words it changed are written, each text one edit of the
-        /// command's one undo step, and the words added appended to the custom dictionary file. With no window, the command
+        /// button has had the objects picked; once it closes, the words it changed are written, the texts that follow one another as one edit
+        /// of the command's one undo step, and the words added appended to the custom dictionary file. With no window, the command
         /// line's form.
         /// </summary>
         private static IEnumerable<CadPrompt> Spell(CadCommandContext c)
@@ -65,10 +65,23 @@ namespace OpenCAD2D
                 }
             }
 
+            // The texts in a row are written together, as one change of the drawing; an attribute is written where it comes.
+            var texts = new List<KeyValuePair<SpellItem, List<KeyValuePair<CadSpelling.Word, string>>>>();
+
             foreach (KeyValuePair<SpellItem, List<KeyValuePair<CadSpelling.Word, string>>> changed in check.Changes)
             {
+                if (changed.Key.Attribute == null)
+                {
+                    texts.Add(changed);
+                    continue;
+                }
+
+                WriteSpellings(c, texts);
+                texts.Clear();
                 WriteSpelling(c, changed.Key, changed.Value);
             }
+
+            WriteSpellings(c, texts);
 
             if (check.CustomDictionary != null)
             {
@@ -356,6 +369,54 @@ namespace OpenCAD2D
             internal bool IsMText { get; }
         }
 
+        /// <summary>The text of an item with the replacements put in place of the words they were.</summary>
+        private static string Spelt(SpellItem item, List<KeyValuePair<CadSpelling.Word, string>> changes)
+        {
+            var made = new StringBuilder(item.Raw);
+
+            // From the end, so that each start is still where the words were found.
+            foreach (KeyValuePair<CadSpelling.Word, string> change in changes.OrderByDescending(p => p.Key.Start))
+            {
+                made.Remove(change.Key.Start, change.Key.Text.Length).Insert(change.Key.Start, change.Value);
+            }
+
+            return made.ToString();
+        }
+
+        /// <summary>
+        /// Writes the words changed into several texts as one edit: a hundred texts changed by Change All are one change of the
+        /// drawing, not a hundred (each took 30 ms to announce on a drawing of 309 000 entities). Where the edit is refused, each
+        /// text is written on its own as it was, so that one that cannot be written leaves the others written.
+        /// </summary>
+        private static void WriteSpellings(
+            CadCommandContext c,
+            List<KeyValuePair<SpellItem, List<KeyValuePair<CadSpelling.Word, string>>>> texts
+        )
+        {
+            var changed = texts.FindAll(t => t.Value.Count > 0);
+
+            if (changed.Count > 1)
+            {
+                c.OpenUndoStep();
+                var values = new List<KeyValuePair<string, string>>(changed.Count);
+
+                foreach (KeyValuePair<SpellItem, List<KeyValuePair<CadSpelling.Word, string>>> text in changed)
+                {
+                    values.Add(new KeyValuePair<string, string>(text.Key.Handle, Spelt(text.Key, text.Value)));
+                }
+
+                if (CadPropertyEditor.SetEach(c.Document, "Contents", values).Succeeded)
+                {
+                    return;
+                }
+            }
+
+            foreach (KeyValuePair<SpellItem, List<KeyValuePair<CadSpelling.Word, string>>> text in changed)
+            {
+                WriteSpelling(c, text.Key, text.Value);
+            }
+        }
+
         /// <summary>Writes the words changed into a text, those the replacements put in place of the words they were, one edit of the command's step.</summary>
         private static void WriteSpelling(
             CadCommandContext c,
@@ -368,15 +429,7 @@ namespace OpenCAD2D
                 return;
             }
 
-            var made = new StringBuilder(item.Raw);
-
-            // From the end, so that each start is still where the words were found.
-            foreach (KeyValuePair<CadSpelling.Word, string> change in changes.OrderByDescending(p => p.Key.Start))
-            {
-                made.Remove(change.Key.Start, change.Key.Text.Length).Insert(change.Key.Start, change.Value);
-            }
-
-            string value = made.ToString();
+            string value = Spelt(item, changes);
             c.OpenUndoStep();
 
             if (item.Attribute == null)

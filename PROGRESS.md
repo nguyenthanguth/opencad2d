@@ -81,7 +81,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] (parked after 3 rounds) pfr1: TRIM/EXTEND with big blocks; branches fix3/pfr1 + GH fix/ghpg1 kept (ps EXTEND hover 2.4 -> 5.8 s, memo thrash).
     - [x] int74 pse1 (main): Properties 1 000 dims 107.7 -> 4.5 s, DIMEDIT 100 12 -> 1.9 s.
     - [x] int75 pfw1 (main): LAYWALK Purge 20 layers 19.5 -> 1.17 s, one undo step as AutoCAD.
-    - [ ] (reviewed, int76) pse2 per-change listeners: CHANGE 250 4.3 s -> 0.2 s, QDIM 500 20 s -> 4-6 s; (reviewed, int76) pfm1 render worker frees the closed drawing (672 -> 8 MB).
+    - [x] int76 (main): pse2 per-change listeners, CHANGE 250 4.3 s -> 0.2 s, QDIM 500 20 s -> 4-6 s, SPELL 100 2.3 -> 1.0 s; pfm1 render worker frees the closed drawing (672 -> 8 MB).
     - [ ] (review nits r2) pfz1 HATCH noise heights (GH fix/ghz1); (coder) pfl1 lasso preview; (queued) pfz2 boundary objects at any elevation as AutoCAD.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
     - [ ] speed feedback .reports/gemini/PERF-FEEDBACK.md packages D, F, H-K, M, O-Q, S, U-Z, pfs2, und2, pfa2.

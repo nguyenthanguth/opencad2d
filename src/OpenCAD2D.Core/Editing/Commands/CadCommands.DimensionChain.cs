@@ -1095,7 +1095,15 @@ namespace OpenCAD2D
                 }
             }
 
-            int madeCount = Dimensioned(c.Input.Point, null);
+            // All the dimensions are one change of the drawing, as AutoCAD makes them in one go: the 500 of a QDIM took 15 s made
+            // as 1,000 changes on a drawing of 309 000 entities, each announced to every part of the window.
+            int madeCount = 0;
+            CadEditResult together = c.ApplyTogether(() => madeCount = Dimensioned(c.Input.Point, null));
+
+            if (!together.Succeeded)
+            {
+                yield break;
+            }
 
             if (madeCount == 0)
             {

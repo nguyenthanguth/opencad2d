@@ -66,6 +66,7 @@ namespace OpenCAD2D
         private bool _hasPath;
         private int? _entityCount;
         private int _ownerDepth;
+        private bool _quietIfEmpty;
         private int _groupDepth;
         private string _groupName;
         private List<CadEditRecord> _groupRecords;
@@ -231,14 +232,7 @@ namespace OpenCAD2D
             {
                 if (_entityCount == null)
                 {
-                    int count = 0;
-
-                    foreach (DxfEntity entity in Database.ModelSpace)
-                    {
-                        count++;
-                    }
-
-                    _entityCount = count;
+                    _entityCount = Database.ModelSpace.Count;
                 }
 
                 return _entityCount.Value;
@@ -508,6 +502,29 @@ namespace OpenCAD2D
             return null;
         }
 
+        /// <summary>
+        /// Applies an edit as <see cref="ApplyEdit"/> does, but one that came to no change at all (no record, as a command whose
+        /// work made nothing) is not announced: no <see cref="Changed"/>, no step, as if it had not been asked.
+        /// </summary>
+        internal CadEditResult ApplyEditUnlessEmpty(
+            string name,
+            IReadOnlyList<CadEditRecord> planned,
+            Action<CadEditScope> apply
+        )
+        {
+            bool before = _quietIfEmpty;
+            _quietIfEmpty = true;
+
+            try
+            {
+                return ApplyEdit(name, planned, apply);
+            }
+            finally
+            {
+                _quietIfEmpty = before;
+            }
+        }
+
         /// <summary>Marks the start of an owner applying an edit through <see cref="CadOwnerRegistry.TryApply"/>: the edits it makes are its own.</summary>
         internal void EnterOwner() => _ownerDepth++;
 
@@ -604,6 +621,11 @@ namespace OpenCAD2D
                 return CadEditResult.Fail(failed);
             }
 
+            if (_quietIfEmpty && records.Count == 0)
+            {
+                return CadEditResult.Done(records, notices);
+            }
+
             if (clearSelection)
             {
                 Selection.Clear();
@@ -675,6 +697,15 @@ namespace OpenCAD2D
                 _byHandle = null;
                 _blockByHandle = null;
                 return;
+            }
+        }
+
+        /// <summary>Brings the index of handles up to date with what an edit just wrote, as it is after the edit is made: for the next write of an edit that is still being made (<see cref="CadCommandContext.ApplyTogether"/>), which looks up what the last one added.</summary>
+        internal void KeepHandles(IReadOnlyList<CadEditRecord> records, CadEditScope scope)
+        {
+            lock (_handleLock)
+            {
+                KeepHandlesLocked(records, scope);
             }
         }
 
