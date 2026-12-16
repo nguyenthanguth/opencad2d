@@ -53341,7 +53341,10 @@
             <summary>
             The first name of a letter of AutoCAD's anonymous blocks and a number, from 1 up, the table has no block of and no
             INSERT of the drawing gives: <c>*U1</c>, <c>*U2</c> and on. An INSERT of *U1, a block the drawing has not, would place
-            a new *U1, which may insert that INSERT's block.
+            a new *U1, which may insert that INSERT's block. It is sought from the number last found while no block has been
+            erased or renamed since: a table with *D1 to *D16 000 and 1 000 blocks added is not read 16 million times, and a
+            number a block erased gives back is the first again. A smaller number only an INSERT or a dimension named is looked
+            at each time, as erasing that INSERT gives it back too.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTable.Read">
@@ -54792,6 +54795,21 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(System.String)">
             <summary>Renames the block of a file with every reference to it, as <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Name"/> says.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfBlockTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>
+            Renames the blocks given together, each as <see cref="P:GeometryHelper.Dxf.DxfBlockTableRecord.Name"/> renames one, but the file is walked once for them all,
+            not once for each (182 blocks in a drawing of 43 MB: 14.7 s one by one, 0.4 s together). The file written is the one
+            renaming them one by one gives.
+            </summary>
+            <param name="file">The file of the blocks.</param>
+            <param name="blocks">The blocks to rename: each one of the file, not of a layout, not named by AutoCAD, not from an
+            external reference, and in <paramref name="renamed"/> by its name.</param>
+            <param name="renamed">The new name of each block by its old name, letters of either case the same, no new name that
+            of a block of the file now.</param>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.RenameReferences(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IDictionary{System.String,System.String})">
+            <summary>Writes the new names into every record of the file that names a block by its old, and into the header's arrows.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockTableRecord.NamedAsArrow(System.String,GeometryHelper.Dxf.DxfFile.Usage)">
             <summary>
@@ -61237,6 +61255,19 @@
             space, paper space and the blocks drawn in any of them; and <c>$DIMSTYLE</c>.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.Rename(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfDimStyleTableRecord},System.Collections.Generic.IReadOnlyDictionary{System.String,System.String})">
+            <summary>
+            Renames the styles given together, each as <see cref="P:GeometryHelper.Dxf.DxfSymbolTableRecord.Name"/> renames one, in the order given, but
+            the dimensions are walked once for them all, not once for each (14 styles in a drawing of 43 MB: 1.3 s one by one,
+            0.1 s together). The file written is the one renaming them one by one gives. Where a new name is one a style of the
+            table has, or two styles are given the same, nothing is worked out together: they are renamed one by one, and the
+            refusal of that is raised.
+            </summary>
+            <param name="file">The file of the styles.</param>
+            <param name="styles">The styles to rename: each one of the file, not from an external reference.</param>
+            <param name="renamed">The new name of each style by its old name, letters of either case the same; a style whose name is
+            not in it is left as it is.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfDimStyleTableRecord.IsChild(System.String,System.String)">
             <summary>Whether a style's name is that of a style AutoCAD keeps for one kind of dimension of another: GH$0 of GH.</summary>
         </member>
@@ -62978,6 +63009,16 @@
             already, layer 0, Defpoints, the current layer, one an entity is on) or that is given twice; then, those all passing,
             for the first layer in that order that an object of the file points at, as a viewport that freezes it.</exception>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfLayerTable.EraseUnreferenced(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfLayerTableRecord})">
+            <summary>
+            Erases those of the layers given that <see cref="M:GeometryHelper.Dxf.DxfLayerTableRecord.Erase"/> does not refuse, and leaves the rest,
+            together, as <see cref="M:GeometryHelper.Dxf.DxfLayerTable.Erase(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfLayerTableRecord})"/> erases them but without refusing all for one: the
+            drawing is read once for the layers its entities are on and once for the objects that point at any of them. The file
+            written is the one erasing them one by one in any order gives.
+            </summary>
+            <param name="layers">The layers of this table to erase, those it keeps, erased already or given twice left alone.</param>
+            <returns>How many were erased.</returns>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfLayerTableRecord">
             <summary>
             A layer of a DXF file, as AutoCAD's <c>LayerTableRecord</c>: its name, the colour, linetype and lineweight its
@@ -63587,6 +63628,17 @@
             <summary>Gets an enumerator over the linetypes, in the order of the file, those added after them.</summary>
             <returns>The enumerator.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTable.EraseUnreferenced(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfLinetypeTableRecord})">
+            <summary>
+            Erases those of the linetypes given that <see cref="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Erase"/> does not refuse, and leaves the
+            rest, together: the drawing is read once for the names its entities, layers and styles of multilines draw with and
+            once for the objects that point at any of them, not twice for each linetype (28 linetypes in a drawing of 608 000
+            records: 14.7 s one by one). The file written is the one erasing them one by one in any order gives.
+            </summary>
+            <param name="linetypes">The linetypes of this table to erase, those it keeps, erased already or given twice
+            left alone.</param>
+            <returns>How many were erased.</returns>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfLinetypeTableRecord">
             <summary>
             A linetype of a DXF file, as AutoCAD's <c>LinetypeTableRecord</c>: its name, its description, the length of its
@@ -63825,6 +63877,21 @@
             ByLayer, ByBlock or Continuous, which AutoCAD keeps; when an entity, a layer or a style of multilines draws with it,
             or the header names it (<c>$CELTYPE</c>, <c>$DIMLTYPE</c>, <c>$DIMLTEX1</c>, <c>$DIMLTEX2</c>); or when an object of
             the file points at it, as a dimension style.</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.CheckErasable">
+            <summary>The refusals of <see cref="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Erase"/> that need no reading of the records of the file: a linetype in no file or erased already, one AutoCAD keeps.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.IsKept(System.String)">
+            <summary>Whether a name is that of a linetype AutoCAD keeps: ByLayer, ByBlock or Continuous.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.NamedByHeader(GeometryHelper.Dxf.DxfFile,System.String)">
+            <summary>Whether the header names a linetype: <c>$CELTYPE</c>, <c>$DIMLTYPE</c>, <c>$DIMLTEX1</c> or <c>$DIMLTEX2</c>.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Drawn">
+            <summary>The refusal of <see cref="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Erase"/> for a linetype drawn with, by an entity, a layer, a style of multilines or the header.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Pointed">
+            <summary>The refusal of <see cref="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Erase"/> for a linetype an object of the file points at.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLinetypeTableRecord.Rename(System.String)">
             <summary>
@@ -71246,6 +71313,12 @@
         <member name="T:GeometryHelper.Dxf.DxfFile.GroupWalk">
             <summary>The groups of a record after its group 0, one at a time, comments left out, as <see cref="M:GeometryHelper.Dxf.DxfFile.EachGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Action{System.Int32,System.Int32,System.Int32})"/> gives them.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.GroupWalk.GroupStart">
+            <summary>Where the group last read begins, its code line, in the bytes of the record; the next begins where <see cref="M:GeometryHelper.Dxf.DxfFile.GroupWalk.Next(System.Int32@,System.Int32@,System.Int32@)"/> left off.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.GroupWalk.GroupEnd">
+            <summary>Where the group last read ends, the next one begins.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.SharedNames">
             <summary>The names a thread read last, which the next record is likely to repeat: the style of a text, the block of an INSERT.</summary>
         </member>
@@ -72374,6 +72447,25 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.SetValuesAt(GeometryHelper.Dxf.DxfItem,System.Int32,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.IReadOnlyList{System.Int32},System.Boolean)">
             <summary>Sets groups of the own part of one record of an entity, the head (0) or one that follows it, as <see cref="M:GeometryHelper.Dxf.DxfFile.SetValues(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.IReadOnlyList{System.Int32},System.Boolean)"/> sets the head's.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SetValuesOnce(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.IReadOnlyList{System.Int32},System.Boolean)">
+            <summary>
+            Sets groups of the type's own part as <see cref="M:GeometryHelper.Dxf.DxfFile.SetValues(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},System.Collections.Generic.IReadOnlyList{System.Int32},System.Boolean)"/> sets them, and the record of an entity that has a group
+            of each of them already is written once from one reading of its groups, not once for each: the six numbers of an
+            OLE2FRAME's corners take one reading and one writing of a record of 900 000 bytes, where they took five of each.
+            Where a group is not in the record, is taken out (null), or a code is given twice, they are set one at a time.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WithOwnGroupsInPlace(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.IList{System.Collections.Generic.KeyValuePair{System.Int32,System.String}},GeometryHelper.Dxf.DxfFile.Rec@,System.Boolean@)">
+            <summary>
+            A record with the first group of each code given a value in its place, as <see cref="M:GeometryHelper.Dxf.DxfFile.WithOwnGroup(GeometryHelper.Dxf.DxfFile.Rec,System.Int32,System.String,System.Collections.Generic.IReadOnlyList{System.Int32},GeometryHelper.Dxf.DxfFile.Rec@)"/> gives one each,
+            the bytes between them copied as they are in one writing; false where a code has no group in the own part, is given
+            null or twice.
+            </summary>
+            <param name="record">The record.</param>
+            <param name="values">The codes and values.</param>
+            <param name="changed">The record written, the one given where no value changes.</param>
+            <param name="written">Whether a value changes.</param>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Rewritten(GeometryHelper.Dxf.DxfItem,System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Rec},System.Boolean,System.Boolean)">
             <summary>
             An entity's records written anew: its look and shapes read again, the extents grown where asked, the names its first
@@ -72398,6 +72490,12 @@
             The first groups of the own part of an entity's record, as <see cref="M:GeometryHelper.Dxf.DxfFile.OwnGroupsOf(GeometryHelper.Dxf.DxfItem,System.Int32)"/> gives them, read up to
             and with the group <paramref name="last"/> says is the last wanted: the head of an OLE2FRAME's binary from its first
             lines of 310, the thousands of lines after them not read.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.OwnGroupsUpTo(GeometryHelper.Dxf.DxfItem,System.Func{GeometryHelper.Dxf.DxfTypedValue,System.Boolean},System.Collections.Generic.List{System.Int32})">
+            <summary>
+            The first groups of the own part of an entity's record as <see cref="M:GeometryHelper.Dxf.DxfFile.OwnGroupsUpTo(GeometryHelper.Dxf.DxfItem,System.Func{GeometryHelper.Dxf.DxfTypedValue,System.Boolean})"/>
+            reads them, and where each stands in the record where asked, as <see cref="M:GeometryHelper.Dxf.DxfFile.OwnGroupsOf(GeometryHelper.Dxf.DxfItem,System.Int32,System.Collections.Generic.List{System.Int32})"/> places them.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.OwnGroupsOf(GeometryHelper.Dxf.DxfItem,System.Int32,System.Collections.Generic.List{System.Int32})">
@@ -73169,8 +73267,10 @@
             <summary>
             What the change of an entity leaves to be read again, as <see cref="M:GeometryHelper.Dxf.DxfFile.Edited"/>, but for the blocks of the placing,
             which an entity of model or paper space does not write to: they are kept, and only the layers are read again. An
-            entity of a block, or one that is in no space (a table's record, an object, the BLOCK of a block), leaves the whole
-            placing to be read again.
+            entity of a block, or one that is in no space (a table's record, the BLOCK of a block), leaves the whole placing to
+            be read again, but for an entity of a block no INSERT names (a dimension's picture), which leaves it as it is
+            (<see cref="M:GeometryHelper.Dxf.DxfFile.KeepPlacing(System.String)"/>), and an object of the OBJECTS section: the placing reads the layers, the blocks and the
+            INSERTs, none of which an object holds.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.SetGroup(GeometryHelper.Dxf.DxfItem,System.Int32,System.String,System.Boolean)">
@@ -73377,6 +73477,9 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.TableRecords(System.String)">
             <summary>The records of a type in the TABLES sections, as they stand.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.BlocksFreed">
+            <summary>How many times a block name was given back or an INSERT's name forgotten, for the block table's memory of the next name AutoCAD gives a block.</summary>
+        </member>
         <member name="T:GeometryHelper.Dxf.DxfFile.TableNames">
             <summary>The records of a type of the TABLES sections by name: the first of each, in their order, letters of either case the same.</summary>
         </member>
@@ -73431,6 +73534,29 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.TableWritten(GeometryHelper.Dxf.DxfFile.Rec,System.Nullable{GeometryHelper.Dxf.DxfFile.Rec})">
             <summary>Takes the type of a record of the TABLES sections rewritten or taken out, and of what it became, out of the records by name.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.KeepPlacing(System.String)">
+            <summary>
+            Leaves the caches of the placing as they are for a write into a block no INSERT of the file names, where the names
+            the INSERTs give are kept: the placing places the blocks INSERTs name, so that a block they do not name is read by
+            none of it, a dimension's picture and a block just added among them. It is written down, so that the INSERT that
+            names it later makes them be read again (<see cref="M:GeometryHelper.Dxf.DxfFile.InsertNamed(System.String)"/>).
+            </summary>
+            <returns>Whether the caches are left; false where an INSERT names the block or the names are not kept.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.PlacingCurrent(System.String)">
+            <summary>
+            Reads the placing again where a block is placed that was written to while no INSERT of the file named it, as
+            <see cref="M:GeometryHelper.Dxf.DxfFile.KeepPlacing(System.String)"/> left it: an INSERT that names it now is one that is not a record of the file (a copy
+            in no file, given the block by name), or one the names the INSERTs give missed. The blocks the placing kept are
+            those it read before the write.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.InsertNamed(System.String)">
+            <summary>An INSERT came to name a block: where the block was written to without one naming it, the caches of the placing are read again.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ForgetInserted">
+            <summary>The names the INSERTs give are not kept any more: the blocks left out of the placing are read again with it.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.InsertsNone(System.String)">
             <summary>
@@ -73651,6 +73777,20 @@
             The handle of an object as its first record writes it, read from the groups at its start: what <see cref="P:GeometryHelper.Dxf.DxfItem.Handle"/>
             gives, without the reading of every group of the record that the entity's look takes, which a TABLECONTENT of 10 000
             cells has a million of.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsObject(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Whether an item is an object of the OBJECTS section, the very item the objects by handle hold for its handle: false
+            where they are not made yet (a record of a table is then asked of no reading of the section), and for a record of a
+            table, an entity, or a record the file holds twice.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.ObjectEdited">
+            <summary>
+            What an object written into the OBJECTS section leaves to be read again: nothing of the placing, which reads the
+            layers, the blocks and the INSERTs of the file and no object, so that the blocks it has read, the sizes of them and
+            the extents of each INSERT are kept (<see cref="M:GeometryHelper.Dxf.DxfFile.Edited"/> forgets them).
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.RemoveRecord(GeometryHelper.Dxf.DxfItem)">
@@ -74033,6 +74173,16 @@
             Whether a group of the records of the sections given names something by a name, letters of either case the same, as
             <see cref="M:GeometryHelper.Dxf.DxfFile.Rename(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.Int32,System.String,System.String,System.Boolean)"/> finds one.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.NamesAmong(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.Collections.Generic.HashSet{System.String})">
+            <summary>
+            Which of the names given a group of the records of the sections given names, as <see cref="M:GeometryHelper.Dxf.DxfFile.Names(System.Collections.Generic.ICollection{System.String},System.Func{System.String,System.Int32,System.Boolean},System.String)"/> finds one, in one
+            walk of the file for them all; it stops as soon as every one is found.
+            </summary>
+            <param name="sections">The sections whose records are read.</param>
+            <param name="names">Whether a group of a record of a type names something by its name.</param>
+            <param name="wanted">The names, letters of either case the same.</param>
+            <returns>The names found, letters of either case the same, as the file spells them.</returns>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.PointedAt(System.String)">
             <summary>
