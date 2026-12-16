@@ -29,6 +29,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             ImageSource[] pictures = first.Tiles.Select(t => t.Picture).ToArray();
             BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
             Assert.Equal(1, cache.Copies);
+            Assert.Equal(8, cache.PictureCount);
             Assert.Equal(pictures.Length, cache.PictureCount);
 
             BlocksPaletteViewModel second = Open(document);
@@ -69,8 +70,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             BlockPictureCache after = BlockPictureCache.Of(document.Database, document.Fonts);
             Assert.NotSame(before, after);
-            Assert.False(before.HoldsCopy);
-            Assert.Equal(0, before.PictureCount);
+            Assert.True(before.IsRetired);
             Assert.Equal(0, after.Copies);
         }
 
@@ -236,6 +236,172 @@ namespace OpenCAD2D.Wpf.UnitTest
                     )
                 );
             }
+        }
+
+        [Fact]
+        public void AnEraseBeforeTheFirstPicture_DoesNotMakeTheNextPaletteCopyTheDrawingAgain()
+        {
+            CadDocument document = CadDocument.From(BlockPictureTests.Sample(), "blocks.dxf");
+            var stray = new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(5, 5, 0));
+            document.Database.ModelSpace.AppendEntity(stray);
+            _ = document.Database.ToText();
+            stray.Erase();
+
+            foreach (BlockTileViewModel tile in Open(document).Tiles)
+            {
+                Assert.NotNull(tile.Picture);
+            }
+
+            BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
+            Assert.Equal(1, cache.Copies);
+
+            foreach (BlockTileViewModel tile in Open(document).Tiles)
+            {
+                Assert.NotNull(tile.Picture);
+            }
+
+            Assert.Same(cache, BlockPictureCache.Of(document.Database, document.Fonts));
+            Assert.Equal(1, cache.Copies);
+        }
+
+        [Fact]
+        public void TheDrawingIsReadOnTheWindowsThreadOnly_WhateverIsEditedWhileTheQueueDraws()
+        {
+            DxfDatabase db = BlockPictureTests.Sample();
+
+            for (int i = 0; i < 40; i++)
+            {
+                var block = new DxfBlockTableRecord { Name = "EXTRA" + i, Origin = GeoPoint3.Origin };
+                db.BlockTable.Add(block);
+
+                for (int k = 0; k < 60; k++)
+                {
+                    block.AppendEntity(new DxfLine(new GeoPoint3(k, 0, 0), new GeoPoint3(k, 10 + i, 0)));
+                }
+            }
+
+            CadDocument document = CadDocument.From(db, "blocks.dxf");
+            var expected = new Dictionary<string, byte[]>();
+
+            foreach (DxfBlockTableRecord block in CadBlocks.Named(document.Database))
+            {
+                expected[block.Name] = Pixels(BlockPictureTests.Before(document, block.Name, 72, 56));
+            }
+
+            BlocksPaletteViewModel palette = Open(document);
+            var finished = new CountdownEvent(palette.Tiles.Count);
+            var hold = new ManualResetEventSlim();
+            BlockPictureQueue.Run(() => hold.Wait(TimeSpan.FromSeconds(60)));
+
+            foreach (BlockTileViewModel tile in palette.Tiles)
+            {
+                tile.PropertyChanged += (s, e) => finished.Signal();
+                Assert.Null(tile.LoadedPicture);
+            }
+
+            BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
+            Assert.Equal(Thread.CurrentThread.ManagedThreadId, cache.TextThread);
+
+            // Edits on the window's thread, first with the queue held, then while it draws.
+            for (int edits = 0; edits < 40; edits++)
+            {
+                DxfEntity stray = new DxfLine(new GeoPoint3(edits, 0, 0), new GeoPoint3(edits, 5, 0));
+                document.Database.ModelSpace.AppendEntity(stray);
+                document
+                    .Database.BlockTable["EXTRA" + edits]
+                    .AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 5));
+
+                if (edits % 2 == 0)
+                {
+                    stray.Erase();
+                }
+            }
+
+            hold.Set();
+
+            for (int edits = 0; edits < 200 && !finished.IsSet; edits++)
+            {
+                DxfEntity stray = new DxfLine(new GeoPoint3(edits, 0, 0), new GeoPoint3(edits, 5, 0));
+                document.Database.ModelSpace.AppendEntity(stray);
+                stray.Erase();
+                Thread.Sleep(1);
+            }
+
+            Assert.True(finished.Wait(TimeSpan.FromSeconds(60)));
+            Assert.Equal(1, cache.Copies);
+            Assert.Equal(Thread.CurrentThread.ManagedThreadId, cache.TextThread);
+
+            foreach (BlockTileViewModel tile in palette.Tiles)
+            {
+                Assert.NotNull(tile.LoadedPicture);
+                Assert.Equal(expected[tile.Name], Pixels(tile.LoadedPicture));
+            }
+        }
+
+        [Fact]
+        public void ClosingThePalette_StopsThePicturesNotYetBegun()
+        {
+            CadDocument document = CadDocument.From(BlockPictureTests.Sample(), "blocks.dxf");
+            BlocksPaletteViewModel palette = Open(document);
+            var hold = new ManualResetEventSlim();
+            BlockPictureQueue.Run(() => hold.Wait(TimeSpan.FromSeconds(60)));
+
+            foreach (BlockTileViewModel tile in palette.Tiles)
+            {
+                Assert.Null(tile.LoadedPicture);
+            }
+
+            palette.StopDrawing();
+            hold.Set();
+            var drained = new ManualResetEventSlim();
+            BlockPictureQueue.Run(drained.Set);
+            Assert.True(drained.Wait(TimeSpan.FromSeconds(60)));
+
+            BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
+            Assert.Equal(0, cache.PictureCount);
+            Assert.Equal(0, cache.Copies);
+            Assert.All(palette.Tiles, t => Assert.NotNull(t.Picture));
+        }
+
+        [Fact]
+        public void APictureThatFailsToDraw_IsAskedForOnceMore_ButNotForever()
+        {
+            var picture = new System.Windows.Media.Imaging.WriteableBitmap(
+                2,
+                2,
+                96,
+                96,
+                System.Windows.Media.PixelFormats.Pbgra32,
+                null
+            );
+            picture.Freeze();
+            int once = 0;
+            int always = 0;
+            var flaky = new BlockTileViewModel("F", null, name =>
+                Interlocked.Increment(ref once) == 1 ? throw new System.IO.IOException("busy") : picture
+            );
+            var broken = new BlockTileViewModel("B", null, name =>
+            {
+                Interlocked.Increment(ref always);
+                throw new System.IO.IOException("broken");
+            });
+
+            foreach (BlockTileViewModel tile in new[] { flaky, broken })
+            {
+                BlockTileViewModel shown = tile;
+                shown.PropertyChanged += (s, e) => _ = shown.LoadedPicture;
+                Assert.Null(shown.LoadedPicture);
+            }
+
+            Assert.Same(picture, WaitFor(flaky));
+            Assert.Equal(2, Volatile.Read(ref once));
+
+            var drained = new ManualResetEventSlim();
+            BlockPictureQueue.Run(drained.Set);
+            Assert.True(drained.Wait(TimeSpan.FromSeconds(60)));
+            Thread.Sleep(100);
+            Assert.Null(broken.LoadedPicture);
+            Assert.Equal(2, Volatile.Read(ref always));
         }
 
         [Fact]

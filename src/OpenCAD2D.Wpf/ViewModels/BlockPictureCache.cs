@@ -12,15 +12,17 @@ namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// What the pictures of the blocks of one drawing are made from, kept for one state of it: the copy of the drawing the blocks
-    /// are cloned out of, parsed once for every palette, gallery and dialog that draws the drawing, and the pictures drawn, kept
-    /// up to 64 MB (a 72 by 56 picture takes 16 KB, so 4 000 of them), the oldest let go first. A drawing edited since has a cache
-    /// of its own; the copy, which takes about as much memory as the drawing's text (a 46 MB DWG of a parking plan: 1 GB), is let
-    /// go 20 seconds after the last picture was drawn from it and read again if one more is asked for, and the cache with its
-    /// drawing.
+    /// are cloned out of, made once for every palette, gallery and dialog that draws the drawing, and the pictures drawn, kept
+    /// up to 64 MB (a 72 by 56 picture takes 16 KB, so 4 000 of them), the oldest first let go. The drawing itself is read only
+    /// by <see cref="Prepare"/>, on the thread that edits it (its text is taken there, as a save takes it); the copy is parsed
+    /// from that text and the pictures are drawn from the copy, on whatever thread asks, so that an edit made while they are
+    /// drawn is never met by a read of the drawing. A drawing edited since has a cache of its own. The copy, which takes about as
+    /// much memory as the drawing's text (a 46 MB DWG of a parking plan: 1 GB), is let go 20 seconds after the last use of it,
+    /// and the cache with its drawing.
     /// </summary>
     internal sealed class BlockPictureCache
     {
-        /// <summary>How long the copy of the drawing is kept after the last picture drawn from it; a test sets it short.</summary>
+        /// <summary>How long the copy of the drawing is kept after the last use of it; a test sets it short.</summary>
         internal static TimeSpan ReleaseAfter = TimeSpan.FromSeconds(20);
 
         private const long Budget = 64L * 1024L * 1024L;
@@ -28,37 +30,35 @@ namespace OpenCAD2D.Wpf
         private static readonly ConditionalWeakTable<DxfDatabase, BlockPictureCache> Caches =
             new ConditionalWeakTable<DxfDatabase, BlockPictureCache>();
 
+        // _gate lets one picture be drawn at a time (the INSERT of each is added to the copy); _state guards what a thread
+        // that prepares and a thread that draws share, and is never held while a picture is drawn.
         private readonly object _gate = new object();
-        private readonly int _edits;
+        private readonly object _state = new object();
         private readonly CadFonts _fonts;
         private readonly Dictionary<string, ImageSource> _pictures = new Dictionary<string, ImageSource>(
             StringComparer.OrdinalIgnoreCase
         );
         private readonly Queue<KeyValuePair<string, long>> _order = new Queue<KeyValuePair<string, long>>();
         private long _bytes;
+        private int _edits = -1;
         private int _copies;
+        private int _textThread;
+        private string _text;
         private DxfDatabase _copy;
         private Timer _release;
         private long _lastUse;
-        private bool _retired;
+        private volatile bool _retired;
 
-        private BlockPictureCache(int edits, CadFonts fonts)
-        {
-            _edits = edits;
-            _fonts = fonts;
-        }
+        private BlockPictureCache(CadFonts fonts) => _fonts = fonts;
 
         /// <summary>Gets how many times the drawing was copied for this cache, so that a test can tell a copy kept from one made again.</summary>
-        internal int Copies
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return _copies;
-                }
-            }
-        }
+        internal int Copies => Volatile.Read(ref _copies);
+
+        /// <summary>Gets the managed id of the thread that last took the drawing's text.</summary>
+        internal int TextThread => Volatile.Read(ref _textThread);
+
+        /// <summary>Gets whether the drawing has been edited, or its fonts changed, since this cache was made, so that the next one is made afresh.</summary>
+        internal bool IsRetired => _retired;
 
         /// <summary>Gets how many pictures the cache keeps.</summary>
         internal int PictureCount
@@ -77,7 +77,7 @@ namespace OpenCAD2D.Wpf
         {
             get
             {
-                lock (_gate)
+                lock (_state)
                 {
                     return _copy != null;
                 }
@@ -96,28 +96,56 @@ namespace OpenCAD2D.Wpf
             {
                 if (Caches.TryGetValue(source, out BlockPictureCache known))
                 {
-                    if (known._edits == edits && ReferenceEquals(known._fonts, fonts))
+                    if (
+                        !known._retired
+                        && ReferenceEquals(known._fonts, fonts)
+                        && (known._edits < 0 || known._edits == edits)
+                    )
                     {
                         return known;
                     }
 
-                    known.Retire();
+                    known._retired = true;
                     Caches.Remove(source);
                 }
 
-                var made = new BlockPictureCache(edits, fonts);
+                var made = new BlockPictureCache(fonts);
                 Caches.Add(source, made);
                 return made;
             }
         }
 
-        /// <summary>The picture of a block, as <see cref="CadStylePreview.Block"/> draws it from a copy of the drawing; the one drawn before where there is one.</summary>
+        /// <summary>
+        /// Takes the drawing's text where the cache holds neither it nor the copy made of it, and notes the state of the drawing
+        /// it is the text of. This is the one place the drawing is read, so it is called on the thread that edits the drawing.
+        /// The state is noted after the text is taken, which writes out what an edit left to be written and so counts as one.
+        /// </summary>
         /// <param name="source">The drawing, which the cache was made for.</param>
+        internal void Prepare(DxfDatabase source)
+        {
+            lock (_state)
+            {
+                if (_copy == null && _text == null)
+                {
+                    _text = source.ToText();
+                    _textThread = Thread.CurrentThread.ManagedThreadId;
+                    _edits = CadDocument.EditCountOf(source);
+                }
+
+                Hold();
+            }
+        }
+
+        /// <summary>
+        /// The picture of a block, as <see cref="CadStylePreview.Block"/> draws it from the copy of the drawing; the one drawn
+        /// before where there is one. The drawing is not read: the copy is parsed from the text <see cref="Prepare"/> took.
+        /// </summary>
         /// <param name="name">The name of the block.</param>
         /// <param name="width">The width of the picture, in pixels.</param>
         /// <param name="height">The height of the picture, in pixels.</param>
         /// <returns>The picture.</returns>
-        internal ImageSource Draw(DxfDatabase source, string name, int width, int height)
+        /// <exception cref="BlockPictureNotReadyException">Thrown when neither the copy nor the text is held: <see cref="Prepare"/> was not called, or the copy was let go since.</exception>
+        internal ImageSource Draw(string name, int width, int height)
         {
             string key =
                 name
@@ -133,30 +161,45 @@ namespace OpenCAD2D.Wpf
                     return kept;
                 }
 
+                DxfDatabase copy;
+                string text;
+
+                lock (_state)
+                {
+                    copy = _copy;
+                    text = _text;
+                }
+
+                if (copy == null)
+                {
+                    if (text == null)
+                    {
+                        throw new BlockPictureNotReadyException();
+                    }
+
+                    copy = DxfDatabase.Parse(text);
+
+                    lock (_state)
+                    {
+                        _copy = copy;
+                        _text = null;
+                    }
+
+                    Interlocked.Increment(ref _copies);
+                }
+
                 try
                 {
-                    if (_copy == null)
-                    {
-                        _copy = DxfDatabase.Parse(source.ToText());
-                        _copies++;
-                    }
-
-                    ImageSource picture = CadStylePreview.Block(_copy, name, _fonts, width, height);
-
-                    // A drawing edited while its picture was drawn is drawn again for the state it is in: this picture, and the copy,
-                    // are of a state no one asks for.
-                    if (_retired || CadDocument.EditCountOf(source) != _edits)
-                    {
-                        _copy = null;
-                        return picture;
-                    }
-
+                    ImageSource picture = CadStylePreview.Block(copy, name, _fonts, width, height);
                     Keep(key, picture, (long)width * height * 4L);
                     return picture;
                 }
                 finally
                 {
-                    Hold();
+                    lock (_state)
+                    {
+                        Hold();
+                    }
                 }
             }
         }
@@ -175,14 +218,9 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Notes a use of the copy and sets the time it is let go at; with no copy, nothing to hold.</summary>
+        /// <summary>Notes a use of the copy or the text and sets the time they are let go at; called with <c>_state</c> held.</summary>
         private void Hold()
         {
-            if (_copy == null)
-            {
-                return;
-            }
-
             _lastUse = Stopwatch.GetTimestamp();
 
             if (_release == null)
@@ -195,40 +233,27 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>Lets the copy go where no picture has been drawn from it for <see cref="ReleaseAfter"/>.</summary>
+        /// <summary>Lets the copy and the text go where neither has been used for <see cref="ReleaseAfter"/>.</summary>
         private void Release()
         {
-            lock (_gate)
+            lock (_state)
             {
                 double idle = (Stopwatch.GetTimestamp() - _lastUse) / (double)Stopwatch.Frequency;
 
                 if (idle >= ReleaseAfter.TotalSeconds * 0.9)
                 {
                     _copy = null;
+                    _text = null;
                 }
             }
         }
+    }
 
-        /// <summary>Ends the cache of a state the drawing has left: its copy and pictures are let go, at once where no picture is being drawn, else as that one ends.</summary>
-        private void Retire()
-        {
-            _retired = true;
-
-            if (Monitor.TryEnter(_gate))
-            {
-                try
-                {
-                    _copy = null;
-                    _pictures.Clear();
-                    _order.Clear();
-                    _bytes = 0;
-                }
-                finally
-                {
-                    Monitor.Exit(_gate);
-                }
-            }
-        }
+    /// <summary>A picture was asked for from a cache that holds no text of the drawing to copy: the window's thread did not prepare it, or it was let go since.</summary>
+    internal sealed class BlockPictureNotReadyException : Exception
+    {
+        internal BlockPictureNotReadyException()
+            : base("The drawing was not prepared for its blocks' pictures.") { }
     }
 
     /// <summary>The pictures of the blocks drawn one after another off the window's thread, in the order they were asked for, which is the order the tiles are shown in.</summary>

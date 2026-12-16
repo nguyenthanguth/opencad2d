@@ -44,6 +44,14 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        /// <summary>Stops the pictures of the tiles not yet drawn.</summary>
+        /// <param name="e">The event data.</param>
+        protected override void OnClosed(EventArgs e)
+        {
+            Model.StopDrawing();
+            base.OnClosed(e);
+        }
+
         private void OnHeaderDown(object sender, MouseButtonEventArgs e)
         {
             if (e.ButtonState == MouseButtonState.Pressed && IsLoaded)

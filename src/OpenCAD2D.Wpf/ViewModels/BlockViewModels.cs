@@ -19,17 +19,25 @@ namespace OpenCAD2D.Wpf
     public sealed class BlockTileViewModel : ObservableObject
     {
         private readonly Func<string, ImageSource> _draw;
+        private readonly BlockPictures _pictures;
         private readonly object _drawing = new object();
         private ImageSource _picture;
         private volatile bool _drawn;
         private int _queued;
+        private int _attempts;
         private bool _isSelected;
 
-        internal BlockTileViewModel(string name, string description, Func<string, ImageSource> draw)
+        internal BlockTileViewModel(
+            string name,
+            string description,
+            Func<string, ImageSource> draw,
+            BlockPictures pictures = null
+        )
         {
             Name = name;
             Description = description ?? string.Empty;
             _draw = draw;
+            _pictures = pictures;
         }
 
         /// <summary>Gets the name of the block.</summary>
@@ -52,10 +60,12 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Gets the picture of the block as the palette shows it: the picture where it is drawn, else null at once and the picture
-        /// drawn off the window's thread, one after another in the order the tiles asked, <see cref="ObservableObject.PropertyChanged"/>
-        /// raised for this property as each is drawn. A palette over a drawing of 214 blocks opens in a millisecond and its tiles
-        /// fill in as they are drawn, where <see cref="Picture"/> holds the window's thread for all of them.
+        /// Gets the picture of the block as the palette shows it, asked on the window's thread: the picture where it is drawn,
+        /// else null at once and the picture drawn off the window's thread, one after another in the order the tiles asked,
+        /// <see cref="ObservableObject.PropertyChanged"/> raised for this property as each is drawn. The drawing's text is taken
+        /// on the window's thread when the first tile asks, the only time the drawing is read; the rest is done from a copy of
+        /// it. A palette over a drawing of 214 blocks opens as soon as its text is taken and its tiles fill in as they are drawn,
+        /// where <see cref="Picture"/> holds the window's thread for all of them. A picture that fails to draw is tried once more.
         /// </summary>
         public ImageSource LoadedPicture
         {
@@ -68,11 +78,8 @@ namespace OpenCAD2D.Wpf
 
                 if (Interlocked.Exchange(ref _queued, 1) == 0)
                 {
-                    BlockPictureQueue.Run(() =>
-                    {
-                        Draw();
-                        Raise(nameof(LoadedPicture));
-                    });
+                    _pictures?.Prepare();
+                    BlockPictureQueue.Run(Load);
                 }
 
                 return null;
@@ -106,12 +113,60 @@ namespace OpenCAD2D.Wpf
                 }
             }
         }
+
+        /// <summary>
+        /// Draws the picture on the queue's thread from the copy of the drawing, and says so; nothing where the pictures were
+        /// stopped. A picture that fails is asked for again once, by the window's thread, as it is said to have changed.
+        /// </summary>
+        private void Load()
+        {
+            if (_pictures != null && _pictures.IsStopped)
+            {
+                return;
+            }
+
+            try
+            {
+                lock (_drawing)
+                {
+                    if (!_drawn)
+                    {
+                        try
+                        {
+                            _picture = _pictures != null ? _pictures.DrawPrepared(Name) : _draw?.Invoke(Name);
+                            _drawn = true;
+                        }
+                        catch (Exception exception)
+                            when (Interlocked.Increment(ref _attempts) < 2 && !(exception is OutOfMemoryException))
+                        {
+                            GeometryHelperLog.Debug(
+                                "BlockTileViewModel: the block "
+                                    + Name
+                                    + " was not drawn, once more: "
+                                    + exception.Message
+                            );
+                            Interlocked.Exchange(ref _queued, 0);
+                        }
+                    }
+                }
+            }
+            catch (Exception exception) when (!(exception is OutOfMemoryException))
+            {
+                GeometryHelperLog.Debug(
+                    "BlockTileViewModel: the block " + Name + " was not drawn: " + exception.Message
+                );
+                _drawn = true;
+            }
+
+            Raise(nameof(LoadedPicture));
+        }
     }
 
     /// <summary>
     /// The pictures of the blocks of a drawing, each drawn from a copy of the drawing so that the drawing itself is not touched;
     /// the copy and the pictures are kept by <see cref="BlockPictureCache"/> for as long as the drawing is not edited, so that
-    /// the next palette, gallery or dialog over it draws no copy and no picture again.
+    /// the next palette, gallery or dialog over it draws no copy and no picture again. The drawing is read only by
+    /// <see cref="Prepare"/>, which is called on the thread that edits it.
     /// </summary>
     internal sealed class BlockPictures
     {
@@ -119,6 +174,9 @@ namespace OpenCAD2D.Wpf
         private readonly CadFonts _fonts;
         private readonly int _width;
         private readonly int _height;
+        private readonly object _preparing = new object();
+        private BlockPictureCache _cache;
+        private volatile bool _stopped;
 
         internal BlockPictures(DxfDatabase source, CadFonts fonts, int width, int height)
         {
@@ -128,11 +186,42 @@ namespace OpenCAD2D.Wpf
             _height = height;
         }
 
+        /// <summary>Gets whether <see cref="Stop"/> was called, which the tiles that draw off the window's thread look at.</summary>
+        internal bool IsStopped => _stopped;
+
+        /// <summary>
+        /// Takes the drawing's text for the pictures where no cache holds it for the state the drawing is in: the one place the
+        /// drawing is read. The pictures drawn afterwards are of that state, whatever is edited meanwhile.
+        /// </summary>
+        internal void Prepare()
+        {
+            lock (_preparing)
+            {
+                if (_cache == null || _cache.IsRetired)
+                {
+                    _cache = BlockPictureCache.Of(_source, _fonts);
+                }
+
+                _cache.Prepare(_source);
+            }
+        }
+
+        /// <summary>Stops the pictures a palette or gallery has asked to be drawn off the window's thread and not yet begun, as it closes or is made again.</summary>
+        internal void Stop() => _stopped = true;
+
+        /// <summary>The picture of a block, the drawing's text taken first, on the calling thread, where it is not held.</summary>
         internal ImageSource Draw(string name)
+        {
+            Prepare();
+            return DrawPrepared(name);
+        }
+
+        /// <summary>The picture of a block from the copy of the drawing, as <see cref="Prepare"/> left it; the drawing is not read.</summary>
+        internal ImageSource DrawPrepared(string name)
         {
             try
             {
-                return BlockPictureCache.Of(_source, _fonts).Draw(_source, name, _width, _height);
+                return _cache.Draw(name, _width, _height);
             }
             catch (Exception exception)
                 when (exception is ArgumentException
@@ -584,6 +673,8 @@ namespace OpenCAD2D.Wpf
         private readonly IReadOnlyList<string> _recent;
         private readonly List<BlockTileViewModel> _current;
         private List<BlockTileViewModel> _other = new List<BlockTileViewModel>();
+        private BlockPictures _currentPictures;
+        private BlockPictures _otherPictures;
         private string _tab = "Current drawing";
         private string _filter = string.Empty;
         private string _otherFile;
@@ -599,10 +690,15 @@ namespace OpenCAD2D.Wpf
         {
             Request = request ?? throw new ArgumentNullException(nameof(request));
             _recent = recent ?? Array.Empty<string>();
-            var pictures = new BlockPictures(request.Document.Database, request.Document.Fonts, 72, 56);
+            BlockPictures pictures = _currentPictures = new BlockPictures(
+                request.Document.Database,
+                request.Document.Fonts,
+                72,
+                56
+            );
             _current = CadBlocks
                 .Named(request.Document.Database)
-                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw))
+                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
                 .ToList();
             Tiles = new ObservableCollection<BlockTileViewModel>();
             Refill();
@@ -716,13 +812,14 @@ namespace OpenCAD2D.Wpf
 
             _otherFile = path;
             _otherSource = null;
-            var pictures = new BlockPictures(other, Request.Document.Fonts, 72, 56);
+            _otherPictures?.Stop();
+            BlockPictures pictures = _otherPictures = new BlockPictures(other, Request.Document.Fonts, 72, 56);
             _other = new List<BlockTileViewModel>
             {
                 new BlockTileViewModel(string.Empty, "The whole drawing, as one block of its name", n => null),
             };
             _other.AddRange(
-                CadBlocks.Named(other).Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw))
+                CadBlocks.Named(other).Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
             );
             Tab = "Other drawing";
             Refill();
@@ -737,13 +834,26 @@ namespace OpenCAD2D.Wpf
         {
             _otherFile = null;
             _otherSource = source;
-            var pictures = new BlockPictures(source.Database, Request.Document.Fonts, 72, 56);
+            _otherPictures?.Stop();
+            BlockPictures pictures = _otherPictures = new BlockPictures(
+                source.Database,
+                Request.Document.Fonts,
+                72,
+                56
+            );
             _other = CadBlocks
                 .Named(source.Database)
-                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw))
+                .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
                 .ToList();
             Tab = "Other drawing";
             Refill();
+        }
+
+        /// <summary>Stops the pictures of the tiles that are asked for and not yet drawn, as the palette closes: the queue's thread draws no more of them.</summary>
+        internal void StopDrawing()
+        {
+            _currentPictures?.Stop();
+            _otherPictures?.Stop();
         }
 
         /// <summary>Gets or sets whether the insertion point is asked on the canvas.</summary>
