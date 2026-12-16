@@ -139,6 +139,61 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(redone.Values, i => ReferenceEquals(i.Picture, shown.Picture));
         }
 
+        /// <summary>The frame of a drawing written as text and read again, after the text is changed by the function given.</summary>
+        private static DxfOle2Frame FromText(Func<string, string> change)
+        {
+            string text = change(Drawing(10).Database.ToText());
+            return DxfDatabase.Parse(text).ModelSpace.OfType<DxfOle2Frame>().Single();
+        }
+
+        /// <summary>Changes the first line of the binary of the only frame of a drawing's text: its digits are the first 64 of the head.</summary>
+        private static string WithFirstLine(string text, Func<string, string> change)
+        {
+            var line = new System.Text.RegularExpressions.Regex("(310\n)([0-9A-Fa-f]+)(\n)");
+            return line.Replace(text, m => m.Groups[1].Value + change(m.Groups[2].Value) + m.Groups[3].Value, 1);
+        }
+
+        [Fact]
+        public void AHeadLineWithAnOddNumberOfDigits_GivesNoKey_ForTheReaderDropsItsLastDigit()
+        {
+            DxfOle2Frame whole = FromText(t => t);
+            DxfOle2Frame odd = FromText(t => WithFirstLine(t, d => d.Substring(0, 63) + "x"));
+            DxfOle2Frame longer = FromText(t => WithFirstLine(t, d => d + "0"));
+
+            Assert.NotNull(DisplayBuilder.BinaryKeyOf(whole));
+            Assert.Null(DisplayBuilder.BinaryKeyOf(odd));
+            Assert.Null(DisplayBuilder.BinaryKeyOf(longer));
+        }
+
+        [Fact]
+        public void TheSameBinaryWithLettersAndLinesAsTheyAre_AndWithCarriageReturns_GivesTheKeyItHad()
+        {
+            DxfOle2Frame lf = FromText(t => t);
+            string key = DisplayBuilder.BinaryKeyOf(lf);
+            DxfOle2Frame crlf = FromText(t => t.Replace("\n", "\r\n"));
+
+            Assert.Equal(key, DisplayBuilder.BinaryKeyOf(crlf));
+
+            // A frame of a file with carriage returns moved: its head is written again, and its key is the one it had.
+            crlf.TransformBy(GeoTransform3.Translation(new GeoVector3(500, 70, 0)));
+            Assert.Equal(key, DisplayBuilder.BinaryKeyOf(crlf));
+            DxfOle2Frame lines = FromText(t => t);
+            lines.TransformBy(GeoTransform3.Translation(new GeoVector3(500, 70, 0)));
+            Assert.Equal(key, DisplayBuilder.BinaryKeyOf(lines));
+        }
+
+        [Fact]
+        public void TheStore_DoesNotKeepAPictureWhoseReadingFailed()
+        {
+            var store = new OlePictureStore(10000);
+            store.Add("failed", new DisplayBuilder.OlePicture { Failed = true });
+            store.Add("none", new DisplayBuilder.OlePicture());
+
+            Assert.Equal(1, store.Count);
+            Assert.False(store.TryGet("failed", out _));
+            Assert.True(store.TryGet("none", out _));
+        }
+
         [Fact]
         public void TheKeyOfAFrame_FollowsItsPicture_NotItsCorners()
         {

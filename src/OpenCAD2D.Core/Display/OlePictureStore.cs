@@ -80,7 +80,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Keeps a picture under a key, as the one used last, and lets go the ones used longest ago while the store holds more
-        /// than its limit. A picture that alone weighs more than the limit is not kept; one kept under the key already stays.
+        /// than its limit. A picture that alone weighs more than the limit is not kept, nor one whose reading failed
+        /// (<see cref="DisplayBuilder.OlePicture.Failed"/>), which the next frame of the binary reads again; one kept under the
+        /// key already stays.
         /// </summary>
         /// <param name="key">What the binary of a frame is named by.</param>
         /// <param name="picture">The picture it gives.</param>
@@ -88,7 +90,7 @@ namespace OpenCAD2D
         {
             long weight = EntryWeight + (picture.Bytes?.Length ?? 0);
 
-            if (weight > _limit)
+            if (picture.Failed || weight > _limit)
             {
                 return;
             }

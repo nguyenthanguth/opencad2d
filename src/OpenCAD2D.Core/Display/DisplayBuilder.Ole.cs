@@ -111,6 +111,9 @@ namespace OpenCAD2D
         {
             public byte[] Bytes;
             public string Key;
+
+            /// <summary>Whether reading the picture threw (a machine short of memory, a damaged file): the frame is drawn bare for now, and a new frame of the same binary reads it again.</summary>
+            public bool Failed;
         }
 
         /// <summary>The picture of a frame: the one kept for the frame object, else the one the drawing's store keeps for its binary, else read out of the binary and kept in both.</summary>
@@ -209,7 +212,7 @@ namespace OpenCAD2D
             }
             catch (Exception)
             {
-                return new OlePicture();
+                return new OlePicture { Failed = true };
             }
         }
 
@@ -229,7 +232,7 @@ namespace OpenCAD2D
                 + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        /// <summary>How many hexadecimal digits the first 124 bytes of a binary are: its head up to the length of its compound file, where the corners and the scales are. The key leaves them out.</summary>
+        /// <summary>How many hexadecimal digits the first 124 bytes of a binary are: the head the picture is not read from (the corners, the sizes and scales, the signature, the fields MFC keeps), in front of the length of its compound file. The key leaves them out.</summary>
         private const int HeadDigits = 2 * 124;
 
         /// <summary>The value of each byte as a hexadecimal digit, as the binary of an OLE2FRAME is read (0 to 9, A to F, a to f); -1 for any other.</summary>
@@ -256,15 +259,16 @@ namespace OpenCAD2D
         /// <summary>
         /// A name for the binary of a frame, worked out from the bytes of its record with no group read and no string made: the
         /// groups 310 of the part of the record that is the type's own, as they are written, from the digit after the 124 bytes
-        /// of the head's own (corners, scales, signature) on, which hold the length of the compound file and the compound file
-        /// and so all a picture is made from, in a 64-bit hash with their number. A frame moved, turned or scaled keeps its name;
+        /// of the head the picture is not read from on, which hold the length of the compound file and the compound file and so
+        /// all a picture is made from, in a 64-bit hash with their number. A frame moved, turned or scaled keeps its name;
         /// one whose compound file differs by a byte has another; two that write the same binary in other letters or lines have
-        /// two, and the picture is read for each. Naming the 910 frames of a drawing of 188 MB (556 MB of text) takes 0.27 s,
-        /// where reading their pictures takes 4.4 s.
+        /// two, and the picture is read for each. A file with carriage returns and one without name the same binary alike.
+        /// Naming the 910 frames of a drawing of 188 MB (556 MB of text) takes 0.27 s, where reading their pictures takes 4.4 s.
         /// </summary>
         /// <param name="frame">The frame.</param>
         /// <returns>The name; null where the record cannot be read this way (a group code of an unusual shape, no subclass of its
-        /// own, as in a file of R12), so that its picture is read out of it as it is without being looked for by name.</returns>
+        /// own, as in a file of R12, a line of the head with an odd number of digits, as a file damaged by hand has, where the
+        /// reader's pairs of digits and the count of the head differ), so that its picture is read out of it as it is without being looked for by name.</returns>
         internal static string BinaryKeyOf(DxfOle2Frame frame)
         {
             try
@@ -302,6 +306,7 @@ namespace OpenCAD2D
                     if (code == 310 && started && !braced)
                     {
                         int i = valueStart;
+                        int lineDigits = 0;
 
                         // The digits of the head are told one by one; what follows them is taken as it is written, eight bytes at a
                         // time up to the word that holds the end of the line.
@@ -310,7 +315,15 @@ namespace OpenCAD2D
                             if (HexValue[bytes[i]] >= 0)
                             {
                                 skipped++;
+                                lineDigits++;
                             }
+                        }
+
+                        // The reader pairs the digits of each line and drops the last of an odd line, so a line of the head with an odd
+                        // number of them puts the 124th byte one digit off where it is counted here.
+                        if (skipped < HeadDigits && (lineDigits & 1) != 0)
+                        {
+                            return null;
                         }
 
                         int from = i;
@@ -318,9 +331,17 @@ namespace OpenCAD2D
                         for (; i + 8 <= record.End; i += 8)
                         {
                             ulong word = BitConverter.ToUInt64(bytes, i);
-                            ulong marked = word ^ 0x0A0A0A0A0A0A0A0AUL;
+                            ulong lineFeed = word ^ 0x0A0A0A0A0A0A0A0AUL;
+                            ulong carriage = word ^ 0x0D0D0D0D0D0D0D0DUL;
 
-                            if (((marked - 0x0101010101010101UL) & ~marked & 0x8080808080808080UL) != 0)
+                            if (
+                                (
+                                    (
+                                        ((lineFeed - 0x0101010101010101UL) & ~lineFeed)
+                                        | ((carriage - 0x0101010101010101UL) & ~carriage)
+                                    ) & 0x8080808080808080UL
+                                ) != 0
+                            )
                             {
                                 break;
                             }
@@ -329,12 +350,25 @@ namespace OpenCAD2D
                             hash ^= hash >> 29;
                         }
 
+                        long length = i - from;
+
+                        // A carriage return before the line feed is no part of the line, as a file written with LF and one with CRLF
+                        // hold the same binary.
                         for (; i < record.End && bytes[i] != (byte)'\n'; i++)
                         {
+                            if (bytes[i] == (byte)'\r' && i + 1 < record.End && bytes[i + 1] == (byte)'\n')
+                            {
+                                continue;
+                            }
+
                             hash = (hash ^ bytes[i]) * 1099511628211UL;
+                            length++;
                         }
 
-                        hashed += i - from;
+                        // The length of each line is part of the name: the reader drops the last digit of a line of an odd length, so
+                        // the same digits cut in other lines can be another binary.
+                        hash = (hash ^ (ulong)length) * 1099511628211UL;
+                        hashed += length;
                         at = i < record.End ? i + 1 : record.End;
                         continue;
                     }
