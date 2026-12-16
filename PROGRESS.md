@@ -90,7 +90,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] (parked) pdo2 drawings with duplicate handles differ from a REGEN more often since DRAWORDER keeps its list (OOPS of a duplicated handle draws it twice); damaged drawings only.
     - [x] int80 (main): pst1 STRETCH preview moves whole objects as a ghost (ps big INSERT 563 ms -> 0.00 ms per move).
     - [ ] (parked) pst2 STRETCH of a clipped viewport alone does not move it with its boundary (AutoCAD moves both).
-    - [ ] (review r2) pcm1 P-E5 Core part: MIRROR/ARRAY dimensions without throw-away copies, OLE copies keep the decoded picture (S42 3.9 s -> 0.12 s), ARRAY box once.
+    - [x] int82 (main): pcm1 P-E5 Core part: MIRROR/ARRAY dimensions without throw-away copies, OLE copies keep the decoded picture (S42 3.9 s -> 0.12 s), ARRAY box once.
+    - [ ] (parked) pcm2 associative ARRAY of a radius/diameter at the default text place with a leader puts its words far away (base too); pcm3 annotative radial words past a leader drift 31 mm along the line at each redraw (AutoCAD parity unchecked).
     - [ ] (coding) und2 per-edit undo save on DWG-opened drawings (S51 67-83 ms per edit; GeometryHelper fix/ghsk1).
     - [ ] (next) P-E5 GeometryHelper part (*D names from 1, placer cache, OLE rewrites), U XREF Bind/Unload: Gemini analyses .reports/gemini/pre1, pre2.
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
