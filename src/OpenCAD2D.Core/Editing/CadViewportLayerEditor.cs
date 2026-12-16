@@ -774,7 +774,7 @@ namespace OpenCAD2D
         /// viewport freezes is pointed at by it and the library refuses to erase it. One record for each such viewport, in the
         /// order of the layout tabs and of each layout's block, its list of frozen layers before and after; none where no
         /// viewport freezes any of them. The edit that erases the layers puts the thaw in its own step with
-        /// <see cref="ThawIn"/>, so that one undo brings the freeze back.
+        /// <see cref="ThawIn(CadEditScope, IEnumerable{string}, IEnumerable{string})"/>, so that one undo brings the freeze back.
         /// </summary>
         /// <param name="document">The document.</param>
         /// <param name="layers">The names of the layers, as the table has them.</param>
@@ -786,7 +786,37 @@ namespace OpenCAD2D
             out List<string> handles
         )
         {
-            var names = new List<string>(layers);
+            var found = new List<DxfLayerTableRecord>();
+
+            foreach (string layer in layers)
+            {
+                found.Add(document.Database.LayerTable[layer]);
+            }
+
+            return ThawRecords(document, found, out handles);
+        }
+
+        /// <summary>
+        /// The same for the layer records themselves, for layers that differ in the case of their names only, where a name finds
+        /// the first of them for both.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="layers">The layers, of the document's table.</param>
+        /// <param name="handles">The handles of the viewports that freeze any of them, in the order of the records.</param>
+        /// <returns>The records, a new list.</returns>
+        internal static List<CadEditRecord> ThawRecords(
+            CadDocument document,
+            IReadOnlyCollection<DxfLayerTableRecord> layers,
+            out List<string> handles
+        )
+        {
+            var names = new List<string>();
+
+            foreach (DxfLayerTableRecord layer in layers)
+            {
+                names.Add(layer.Name);
+            }
+
             var records = new List<CadEditRecord>();
             handles = new List<string>();
 
@@ -806,9 +836,9 @@ namespace OpenCAD2D
 
                     bool frozen = false;
 
-                    foreach (string layer in names)
+                    foreach (DxfLayerTableRecord layer in layers)
                     {
-                        frozen |= viewport.IsLayerFrozenInViewport(document.Database.LayerTable[layer]);
+                        frozen |= viewport.IsLayerFrozenInViewport(layer);
                     }
 
                     if (frozen)
@@ -830,7 +860,7 @@ namespace OpenCAD2D
             return records;
         }
 
-        /// <summary>Thaws layers in the viewports <see cref="ThawRecords"/> found, inside the edit that erases the layers.</summary>
+        /// <summary>Thaws layers in the viewports <see cref="ThawRecords(CadDocument, IReadOnlyCollection{string}, out List{string})"/> found, inside the edit that erases the layers.</summary>
         /// <param name="scope">The edit's scope.</param>
         /// <param name="handles">The handles of the viewports.</param>
         /// <param name="layers">The names of the layers.</param>
@@ -843,6 +873,19 @@ namespace OpenCAD2D
                 picked.Add(scope.Database.LayerTable[layer]);
             }
 
+            ThawIn(scope, handles, picked);
+        }
+
+        /// <summary>The same for the layer records themselves, for layers that differ in the case of their names only.</summary>
+        /// <param name="scope">The edit's scope.</param>
+        /// <param name="handles">The handles of the viewports.</param>
+        /// <param name="picked">The layers, of the scope's drawing.</param>
+        internal static void ThawIn(
+            CadEditScope scope,
+            IEnumerable<string> handles,
+            IReadOnlyCollection<DxfLayerTableRecord> picked
+        )
+        {
             foreach (string handle in handles)
             {
                 if (!scope.IsHandled(handle))

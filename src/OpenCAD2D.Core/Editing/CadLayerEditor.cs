@@ -398,6 +398,7 @@ namespace OpenCAD2D
         {
             deleted = new List<string>();
             var chosen = new HashSet<DxfLayerTableRecord>();
+            var found = new List<DxfLayerTableRecord>();
 
             foreach (string name in names)
             {
@@ -411,6 +412,7 @@ namespace OpenCAD2D
                 if (layer != null && DeleteRefusal(document.Database, layer) == null)
                 {
                     chosen.Add(layer);
+                    found.Add(layer);
                     deleted.Add(layer.Name);
                 }
             }
@@ -423,7 +425,7 @@ namespace OpenCAD2D
             List<string> picked = deleted;
             List<CadEditRecord> planned = CadViewportLayerEditor.ThawRecords(
                 document,
-                picked,
+                found,
                 out List<string> frozenIn
             );
 
@@ -434,7 +436,6 @@ namespace OpenCAD2D
 
             CadEditResult result = document.ApplyEdit("LAYER", planned, s =>
             {
-                CadViewportLayerEditor.ThawIn(s, frozenIn, picked);
                 var taken = new HashSet<DxfLayerTableRecord>();
                 var layers = new List<DxfLayerTableRecord>();
 
@@ -443,6 +444,7 @@ namespace OpenCAD2D
                     layers.Add(CadCommands.LayerNamed(s.Database, layerName, taken));
                 }
 
+                CadViewportLayerEditor.ThawIn(s, frozenIn, layers);
                 s.Database.LayerTable.Erase(layers);
             });
 

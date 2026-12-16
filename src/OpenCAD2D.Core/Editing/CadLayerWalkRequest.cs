@@ -120,14 +120,15 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Purge Layers: deletes the layers named that nothing uses, as the dialog's menu does; a layer in use, the current
-        /// layer, 0 and Defpoints are kept; a layer a viewport freezes is thawed there and deleted. The layers are deleted in
-        /// one edit and one undo step, so that one that is refused leaves the others deleted. A layer deleted leaves the list.
+        /// Purge Layers: deletes the layers named that nothing uses, as the dialog's menu does. A layer in use, the current
+        /// layer, 0 and Defpoints are left out first, and the others are deleted together in one edit and one undo step, a layer
+        /// a viewport freezes thawed there; if that edit fails, none is deleted and <see cref="Message"/> says why. A layer
+        /// deleted leaves the list.
         /// </summary>
         /// <param name="names">The layers selected in the list.</param>
         /// <returns>
-        /// The names of the layers deleted, in the order given; none, with <see cref="Message"/> saying why, where the delete
-        /// failed and took back the command's group, the layers deleted before it among them.
+        /// The names of the layers deleted, in the order given; none, with <see cref="Message"/> saying why, where the edit
+        /// failed (and, in the command's group, took the group back).
         /// </returns>
         public IReadOnlyList<string> Purge(IEnumerable<string> names)
         {

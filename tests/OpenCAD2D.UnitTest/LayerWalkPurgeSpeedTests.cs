@@ -117,6 +117,7 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void PurgingInTheCommandsGroup_IsOneUndoStep_ForTheWholeCommand()
         {
+            // A guard, not a proof of the fix: the command's open group made the purge one undo step before it as well.
             CadDocument document = Big(2000);
             string before = document.Database.ToText();
             CadCommandSession session = Session(document);
@@ -231,6 +232,52 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Equal(before, document.Database.ToText());
             Assert.Equal(2, Entity<DxfViewport>(document, handle).GetFrozenLayers().Count());
+        }
+
+        [Fact]
+        public void TwoLayersNamedAlikeButForCase_OneFrozenInAViewport_AreBothDeleted_AndTheViewportThawed()
+        {
+            // The text of a drawing holds two layers whose names differ in case only; a name finds the first of them for both.
+            var made = new DxfDatabase("AC1027");
+            made.LayerTable.Add(new DxfLayerTableRecord { Name = "aa", ColorIndex = 1 });
+            made.LayerTable.Add(new DxfLayerTableRecord { Name = "AB", ColorIndex = 2 });
+            made.LayerTable.Add(new DxfLayerTableRecord { Name = "bb", ColorIndex = 3 });
+            string text = made.ToText().Replace("  2\nAB\n", "  2\nAA\n");
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(text), "twins.dxf");
+            Assert.Equal(
+                2,
+                document.Database.LayerTable.Count(l => string.Equals(l.Name, "aa", StringComparison.OrdinalIgnoreCase))
+            );
+            CadSpace layout = document.Spaces.First(s => !s.IsModel);
+            string handle = null;
+            document.ApplyEdit("VPORTS", null, s =>
+            {
+                var viewport = new DxfViewport
+                {
+                    CenterPoint = new GeoPoint3(50, 50, 0),
+                    Width = 100,
+                    Height = 100,
+                    ViewCenter = new GeoPoint2(5, 2.5),
+                    ViewHeight = 20,
+                    On = true,
+                };
+                s.Append(layout, viewport);
+                viewport.FreezeLayersInViewport(new[] { s.Database.LayerTable.First(l => l.Name == "AA") });
+                handle = viewport.Handle;
+            });
+            string before = document.Database.ToText();
+            var request = new CadLayerWalkRequest(document);
+
+            IReadOnlyList<string> purged = request.Purge(new[] { "aa", "AA", "bb" });
+
+            Assert.Null(request.Message);
+            Assert.Equal(3, purged.Count);
+            Assert.Equal(new[] { "0" }, document.Database.LayerTable.Select(l => l.Name));
+            Assert.Empty(Entity<DxfViewport>(document, handle).GetFrozenLayers());
+
+            Assert.True(document.Undo());
+
+            Assert.Equal(before, document.Database.ToText());
         }
 
         [Fact]
