@@ -641,6 +641,107 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(480000.0, room.Area, 4);
         }
 
+        public static IEnumerable<object[]> NestedPlacings()
+        {
+            // The outer INSERT as it is, turned 30 degrees, and mirrored.
+            foreach (var (rotation, scaleX) in new[] { (0.0, 1.0), (30.0, 1.0), (0.0, -1.0) })
+            {
+                foreach (bool viewed in new[] { false, true })
+                {
+                    yield return new object[] { rotation, scaleX, viewed };
+                }
+            }
+        }
+
+        public static IEnumerable<object[]> NestedRefusedKinds()
+        {
+            foreach (
+                object[] kind in RefusedKinds()
+                    .Select(row => new[] { row[0] })
+                    .GroupBy(row => (string)row[0])
+                    .Select(g => g.First())
+            )
+            {
+                foreach (object[] placing in NestedPlacings())
+                {
+                    yield return new object[] { kind[0], placing[0], placing[1], placing[2] };
+                }
+            }
+        }
+
+        public static IEnumerable<object[]> NestedSoundKinds()
+        {
+            foreach (
+                object[] kind in SoundKinds()
+                    .Select(row => new[] { row[0] })
+                    .GroupBy(row => (string)row[0])
+                    .Select(g => g.First())
+            )
+            {
+                foreach (object[] placing in NestedPlacings())
+                {
+                    yield return new object[] { kind[0], placing[0], placing[1], placing[2] };
+                }
+            }
+        }
+
+        /// <summary>A room 800 by 600 and a block of a square 50 by 50 and an INSERT of a second block that holds one far entity, the block placed at (300, 200).</summary>
+        private static CadDocument SquareAndNestedFar(string kind, double rotation, double scaleX)
+        {
+            var db = new DxfDatabase("AC1027");
+            Room(db);
+            var inner = new DxfBlockTableRecord { Name = "IN" };
+            db.BlockTable.Add(inner);
+            inner.AppendEntity(FarEntity(kind));
+            var block = new DxfBlockTableRecord { Name = "FAR" };
+            db.BlockTable.Add(block);
+            Square(block, 0, 0, 50);
+            block.AppendEntity(new DxfBlockReference(P3(0, 0), inner));
+            db.ModelSpace.AppendEntity(
+                new DxfBlockReference(P3(300, 200), block)
+                {
+                    ScaleFactors = new GeoVector3(scaleX, 1.0, 1.0),
+                    Rotation = rotation * (Math.PI / 180.0),
+                }
+            );
+            return CadDocument.From(db, "nested.dxf");
+        }
+
+        [Theory]
+        [MemberData(nameof(NestedRefusedKinds))]
+        public void AnEntityFarFromTheRoomInABlockNestedInTheBlock_TakesTheWholeInsertOutOfTheSearchAsBefore(
+            string kind,
+            double rotation,
+            double scaleX,
+            bool viewed
+        )
+        {
+            CadDocument document = SquareAndNestedFar(kind, rotation, scaleX);
+
+            IReadOnlyList<CadBoundaryLoop> found = PickAt(document, 100, 100, viewed ? View : (DisplayBox?)null);
+
+            // The finder refuses the entity when it opens the nested block, and leaves the INSERT out whole: only the room is found.
+            CadBoundaryLoop room = Assert.Single(found);
+            Assert.Equal(480000.0, room.Area, 4);
+        }
+
+        [Theory]
+        [MemberData(nameof(NestedSoundKinds))]
+        public void AnEntityFarFromTheRoomThatTheFinderReadsInABlockNestedInTheBlock_LeavesTheSquareFound(
+            string kind,
+            double rotation,
+            double scaleX,
+            bool viewed
+        )
+        {
+            CadDocument document = SquareAndNestedFar(kind, rotation, scaleX);
+
+            IReadOnlyList<CadBoundaryLoop> found = PickAt(document, 100, 100, viewed ? View : (DisplayBox?)null);
+
+            Assert.Equal(2, found.Count);
+            Assert.Contains(found, loop => Math.Abs(loop.Area - 2500.0) < 1E-4);
+        }
+
         [Theory]
         [InlineData(760.0, 1.0, 1.0, 0.0, 2)]
         [InlineData(800.0, 1.0, 1.0, 180.0, 2)]

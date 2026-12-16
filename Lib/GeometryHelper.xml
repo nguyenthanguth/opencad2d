@@ -81027,6 +81027,8 @@
             that the others are neither copied nor moved. The test is given each entity as the block holds it, in the block's
             coordinates, and the transformation that places the block (the first cell's, where a MINSERT has many: the other
             cells are not placed). What is kept is placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> places it, and comes in the order it has there.
+            The count that refuses a nest of more than <see cref="P:GeometryHelper.Dxf.DxfReadOptions.MaxPlacedEntities"/> entities counts the entities
+            of the block, the ones the test leaves out too, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> counts them.
             A block of 20 000 lines of which the test keeps 12 gives those 12 lines, each as
             <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives it among the 20 000.
             </summary>

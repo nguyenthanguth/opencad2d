@@ -3013,8 +3013,9 @@ namespace OpenCAD2D
             /// one that lies on the floor once placed (none of its points above or below it, a circle or an arc or a polyline
             /// in the plane of the drawing), and is not so small that the reader reads no shape of it. A size is taken at the
             /// least the placing leaves it (<paramref name="least"/>, the smaller of the two scales of the placing), against ten
-            /// times the tolerance, where the reader refuses what is not above the tolerance. Another kind is sound as it is: it
-            /// is not one the finder refuses.
+            /// times the tolerance, where the reader refuses what is not above the tolerance. A nested INSERT is not
+            /// taken as sound: it is kept and opened, for what its block holds. Another kind is sound as it is: it is not one the
+            /// finder refuses.
             /// </summary>
             private bool Sound(DxfEntity entity, GeoTransform3 placing, double least)
             {
@@ -3053,6 +3054,10 @@ namespace OpenCAD2D
                             && SoundChain(Polyline2dPoints(old), old.Closed, zScale, zShift, least, size);
                     case DxfSpline spline:
                         return SoundChain(SplinePoints(spline), false, zScale, zShift, least, size);
+                    case DxfBlockReference:
+                        // A nested INSERT is opened, out of reach too: a shape inside it the finder would refuse takes the whole
+                        // INSERT out of the search, as it always has, and its block is only known sound once it is opened.
+                        return false;
                     default:
                         return true;
                 }
