@@ -403,7 +403,9 @@ namespace OpenCAD2D
         /// <summary>
         /// A preview of one or more entities stretched by hot grips, running <see cref="CadGrips.DragMany"/> directly on
         /// clones inside a scratch <see cref="CadDocument"/> so preview and committed result share one code path. Returns
-        /// nothing at zero displacement so an unmoved click leaves the hot grip square unblended.
+        /// nothing at zero displacement so an unmoved click leaves the hot grip square unblended. The copy of a
+        /// block reference that the first cursor point makes is kept for the drag, and put back as it was cloned at each point
+        /// after it, so that a reference of 5 013 objects is cloned once and not at every point.
         /// </summary>
         internal static CadPreview Stretching(
             CadCommandContext c,
@@ -416,9 +418,21 @@ namespace OpenCAD2D
             GeoPoint2? last = null;
             IReadOnlyList<DisplayItem2> drawn = NoItems;
 
+            // The copy of the entities made for the first cursor point, kept for the rest of the drag where each can be put
+            // back as it was cloned (<see cref="IsReusable"/>): the copy, its drawing, the entity of it that stands now and the
+            // untouched clone it is put back from.
+            CadDocument kept = null;
+            DxfDatabase keptCopy = null;
+            DxfEntity[] keptEntities = null;
+            DxfEntity[] pristine = null;
+
             return new CadPreview(c.Session, null, null, null, true)
             {
-                _forget = () => last = null,
+                _forget = () =>
+                {
+                    last = null;
+                    kept = null;
+                },
                 _drawn = input =>
                 {
                     if (last.HasValue && last.Value.IsEqualTo(input.Point, Exactly))
@@ -473,34 +487,80 @@ namespace OpenCAD2D
 
                     if (others != null)
                     {
-                        var copy = new DxfDatabase(document.Database.Version);
-                        var sourceEntities = new DxfEntity[others.Count];
+                        bool reused = kept != null && keptEntities.Length == others.Count;
+                        CadDocument scratch = reused ? kept : null;
+                        DxfDatabase copy = reused ? keptCopy : null;
+                        var cloneHandles = new string[others.Count];
 
-                        for (int i = 0; i < others.Count; i++)
+                        if (reused)
                         {
-                            sourceEntities[i] = others[i].Value;
+                            // The copy the first cursor point made is kept for the drag: each entity of it is put back as it
+                            // was cloned, so that a block reference of 22 000 objects is cloned once, not at every point.
+                            for (int i = 0; i < others.Count; i++)
+                            {
+                                keptEntities[i].Erase();
+                                DxfEntity fresh = (DxfEntity)pristine[i].Clone();
+                                copy.ModelSpace.AppendEntity(fresh);
+                                keptEntities[i] = fresh;
+                                cloneHandles[i] = fresh.Handle;
+                            }
+
+                            scratch.InvalidateHandles();
+                        }
+                        else
+                        {
+                            copy = new DxfDatabase(document.Database.Version);
+                            var sourceEntities = new DxfEntity[others.Count];
+
+                            for (int i = 0; i < others.Count; i++)
+                            {
+                                sourceEntities[i] = others[i].Value;
+                            }
+
+                            // Use the returned clone list in input order so entities that pull in annotations (such as LEADER
+                            // with MTEXT) do not mismatch ModelSpace's total count and empty the preview.
+                            IReadOnlyList<DxfEntity> cloned = document.Database.WblockCloneObjects(
+                                sourceEntities,
+                                copy.ModelSpace
+                            );
+
+                            if (cloned.Count == others.Count)
+                            {
+                                scratch = CadDocument.From(copy, document.FileName);
+                                scratch.IsPreviewScratch = true;
+                                scratch.RevCloudGrips = document.RevCloudGrips;
+                                scratch.Grips = document.Grips;
+                                scratch.GripBlock = document.GripBlock;
+
+                                for (int i = 0; i < others.Count; i++)
+                                {
+                                    cloneHandles[i] = cloned[i].Handle;
+                                }
+
+                                if (others.TrueForAll(o => IsReusable(document, o.Value)))
+                                {
+                                    kept = scratch;
+                                    keptCopy = copy;
+                                    keptEntities = new DxfEntity[others.Count];
+                                    pristine = new DxfEntity[others.Count];
+
+                                    for (int i = 0; i < others.Count; i++)
+                                    {
+                                        keptEntities[i] = cloned[i];
+                                        pristine[i] = (DxfEntity)cloned[i].Clone();
+                                    }
+                                }
+                            }
                         }
 
-                        // Use the returned clone list in input order so entities that pull in annotations (such as LEADER
-                        // with MTEXT) do not mismatch ModelSpace's total count and empty the preview.
-                        IReadOnlyList<DxfEntity> cloned = document.Database.WblockCloneObjects(
-                            sourceEntities,
-                            copy.ModelSpace
-                        );
-
-                        if (cloned.Count == others.Count)
+                        if (scratch != null)
                         {
-                            CadDocument scratch = CadDocument.From(copy, document.FileName);
-                            scratch.IsPreviewScratch = true;
-                            scratch.RevCloudGrips = document.RevCloudGrips;
-                            scratch.Grips = document.Grips;
-                            scratch.GripBlock = document.GripBlock;
                             var builder = new DisplayBuilder(copy, document);
                             var mutated = new List<DxfEntity>(others.Count);
 
                             for (int i = 0; i < others.Count; i++)
                             {
-                                string cloneHandle = cloned[i].Handle;
+                                string cloneHandle = cloneHandles[i];
                                 CadEditResult res = CadGrips.DragMany(
                                     scratch,
                                     cloneHandle,
@@ -630,6 +690,18 @@ namespace OpenCAD2D
                 },
             };
         }
+
+        /// <summary>
+        /// Whether a copy of an entity put back from its first clone is stretched as a copy of the drawing's own is: a block
+        /// reference whose stretch writes only to itself, so not a dynamic block, whose grips write to the block it draws, nor
+        /// an associative array, whose items the drawing holds apart from it, nor a reference with a clip (XCLIP), whose
+        /// spatial filter lives in its extension dictionary, which a clone of the entity alone does not keep.
+        /// </summary>
+        private static bool IsReusable(CadDocument document, DxfEntity entity) =>
+            entity is DxfBlockReference insert
+            && insert.SpatialFilter == null
+            && CadDynamicBlocks.GripsOf(insert).Count == 0
+            && CadArrays.Find(document.Database, insert, collectModifyActions: false) == null;
 
         /// <summary>
         /// Drops the drawing a <see cref="Reshaping"/> preview kept for the last cursor point, for the next to be made anew: the

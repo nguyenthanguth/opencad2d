@@ -5702,7 +5702,10 @@ invoked on the command line they do nothing — measured in AutoCAD 2021 only wi
 hot grips of each entity in one step (a circle's centre and quadrant keep its radius regardless of Shift+click order,
 a polyline's vertex and segment midpoint move each affected vertex once, and an arc with both ends hot computes its
 3-point arc once from its original grips) and previews the deformed shapes live at the cursor through the same drag
-code; the other modes take the objects selected, drawn as a ghost as MOVE draws them. Base point gives another base,
+code, except that the insertion grip of a block reference, and a grip of an object inside it with GRIPBLOCK 1, preview the
+reference moved whole as MOVE previews it, its objects drawn where the cursor puts them, so that a reference of 22 000 objects
+follows the cursor at once; in that preview the fills in it (hatches, solids, wipeouts) show as outlines, and past the budget of
+letters the canvas outlines, texts show as boxes. The other modes take the objects selected, drawn as a ghost as MOVE draws them. Base point gives another base,
 Copy leaves the originals and asks again until eXit, Enter or Esc (`** MOVE (multiple) **`), Undo reverses Base point,
 Copy and placed copies cleanly via group rollback without leaving an empty undo step or dirtying `DBMOD`, and a first
 point picked with Ctrl held turns Copy on. Shift+click makes several grips hot, and they stretch together: a line's two
