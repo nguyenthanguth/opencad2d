@@ -143,56 +143,23 @@ dotnet csharpier check .
 - Reply in Vietnamese. Code, comments, docs and commit messages stay in English.
 - When several agents share a task, only one builds in the repository at a time, since they share `bin` and `obj`.
 
-## MCP Tools: code-review-graph
+## graphify
 
-**This project has a knowledge graph. Start with the code-review-graph
-MCP tools to narrow scope, then read the source.** The graph is cheaper than scanning files and
-gives you structural context (callers, dependents, test coverage) that file search cannot.
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
 
-### When to use graph tools FIRST
-
-- **Exploring code**: `semantic_search_nodes_tool` or `query_graph_tool` instead of Grep
-- **Understanding impact**: `get_impact_radius_tool` instead of manually tracing imports
-- **Code review**: `detect_changes_tool` + `get_review_context_tool` instead of reading entire files
-- **Finding relationships**: `query_graph_tool` with callers_of/callees_of/imports_of/tests_for
-- **Architecture questions**: `get_architecture_overview_tool` + `list_communities_tool`
-
-### Verify in the source
-
-- Narrow scope with the graph, then read the source. Do not change code from graph output alone.
-- For any non-trivial change, read the implementation and the relevant tests before concluding.
-- Verify the exact source when touching behavior, database logic, migrations, retries, fallbacks,
-  recovery, or compatibility code.
-- When the graph and the source disagree, the source wins. The graph may be stale or may not
-  model that relationship.
-- An empty graph result can mean "not indexed" or "not statically visible", not "does not exist".
-
-### Key Tools
-
-| Tool | Use when |
-| ------ | ---------- |
-| `detect_changes_tool` | Reviewing code changes — gives risk-scored analysis |
-| `get_review_context_tool` | Need source snippets for review — token-efficient |
-| `get_impact_radius_tool` | Understanding blast radius of a change |
-| `get_affected_flows_tool` | Finding which execution paths are impacted |
-| `query_graph_tool` | Tracing callers, callees, imports, tests, dependencies |
-| `semantic_search_nodes_tool` | Finding functions/classes by name or keyword |
-| `get_architecture_overview_tool` | Understanding high-level codebase structure |
-| `refactor_tool` | Planning renames, finding dead code |
-
-### Workflow
-
-1. The graph auto-updates on file changes (via hooks).
-2. Use `detect_changes_tool` for code review.
-3. Use `get_affected_flows_tool` to understand impact.
-4. Use `query_graph_tool` pattern="tests_for" to check coverage.
-<!-- /code-review-graph MCP tools -->
-
+Rules:
+- When graphify-out/graph.json exists, use the graph before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. For a precise structural lookup, run a terse `file:line` command — `graphify def NAME`, `graphify callers NAME` / `graphify callees NAME` (add `--depth 3` for callers of callers), `graphify chain FROM TO`, `graphify importers FILE`, `graphify tests NAME`, or `graphify outline FILE`; `callers` already cross-checks with rg, so do not grep again to confirm. Use `graphify query "<question>"` for a broad question about how a feature spans files. Read raw files only for the lines these commands point to. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
 
 ### The graph in this repository
 
-- It indexes this repository only. GeometryHelper's types (`GeometryHelper.Dxf`, `.Geometry`) come from
-  `Lib\GeometryHelper.dll` and are not in it: read them in `D:\GitHub\GeometryHelper` or its own graph.
-- Callers are a floor, not a count: confirm with `Grep` before saying a public member is unused.
-- Worktrees under `.claude/worktrees/` are not indexed; an agent in one reads the graph of `main`.
-- Search is by name; no embeddings are built.
+- It is built from the main checkout (`D:\GitHub\opencad2d\graphify-out\graph.json`, not committed): about 81 800
+  nodes, tests included. Worktrees under `.claude/worktrees/` are not in it; an agent in one passes
+  `--graph D:/GitHub/opencad2d/graphify-out/graph.json` and reads the graph of `main`, not of its own edits.
+- Only the lead runs `graphify update .`, in the main checkout after a merge. Agents in worktrees never do.
+- GeometryHelper's types come from `Lib\GeometryHelper.dll` and are not in it: use the graph in
+  `D:\GitHub\GeometryHelper\graphify-out` or read the source there.
+- Callers are a floor: confirm with `rg` before saying a public member is unused. Decide only from the source.
