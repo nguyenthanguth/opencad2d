@@ -15,6 +15,9 @@ namespace OpenCAD2D
         private readonly IReadOnlyList<string> _preSelected;
         private bool _preSelectionTaken;
 
+        // The scope of the edit the calls of Apply join while ApplyTogether runs; null otherwise.
+        private CadEditScope _together;
+
         internal CadCommandContext(CadCommandSession session, CadCommand command, IReadOnlyList<string> preSelected)
         {
             Session = session;
@@ -396,7 +399,35 @@ namespace OpenCAD2D
         /// <param name="apply">Writes the change.</param>
         /// <returns>What came of it.</returns>
         public CadEditResult Apply(IReadOnlyList<CadEditRecord> planned, Action<CadEditScope> apply) =>
-            Session.Apply(Command.Name, planned, apply);
+            _together != null ? Session.Join(_together, planned, apply) : Session.Apply(Command.Name, planned, apply);
+
+        /// <summary>
+        /// Runs work whose calls of <see cref="Apply"/> are made as one edit of the document, one change announced and one set of
+        /// follow-ups for them all: QDIM's 500 dimensions are one change, not 1,000. Each call writes at once and gives what it
+        /// made, so that the next can use it; a call refused by the gate is written into the history and gives its refusal, and
+        /// the others go on. Where the work makes nothing, nothing is announced and no step is made. Where the work throws, all it wrote is taken back.
+        /// </summary>
+        /// <param name="work">What makes the edits.</param>
+        /// <returns>What came of the one edit.</returns>
+        internal CadEditResult ApplyTogether(Action work) =>
+            Session.Apply(
+                Command.Name,
+                null,
+                s =>
+                {
+                    _together = s;
+
+                    try
+                    {
+                        work();
+                    }
+                    finally
+                    {
+                        _together = null;
+                    }
+                },
+                quietIfEmpty: true
+            );
 
         /// <summary>
         /// Opens the command's undo step now, so that edits made through the document's own methods (<see cref="CadLayerEditor"/>,

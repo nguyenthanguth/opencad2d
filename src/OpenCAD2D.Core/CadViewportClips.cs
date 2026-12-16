@@ -486,14 +486,53 @@ namespace OpenCAD2D
             return kept;
         }
 
-        /// <summary>The clipped viewports of the drawing and their boundaries: each handle mapped to all handles partnered with it.</summary>
+        // The pairs of each drawing, with the count of edits of its file they were read at: every edit asks for them (an edit of a
+        // boundary or a viewport finds its partner through them) and so does every pick, and walking the viewports of the layouts took
+        // 10 ms on a drawing of 309 000 entities, 850 times in one QDIM.
+        private static readonly ConditionalWeakTable<DxfDatabase, PartnersRead> PartnersReads =
+            new ConditionalWeakTable<DxfDatabase, PartnersRead>();
+
+        /// <summary>The clipped viewports of the drawing and their boundaries: each handle mapped to all handles partnered with it, read again once the drawing's file has been edited. What it gives is read, never changed.</summary>
         private static Dictionary<string, List<string>> Partners(CadDocument document)
+        {
+            DxfFile file = document.Database.ModelSpace?.Item?.File;
+
+            if (file == null)
+            {
+                return ReadPartners(document);
+            }
+
+            int edits = file.EditCount;
+            PartnersRead kept = PartnersReads.GetOrCreateValue(document.Database);
+
+            lock (kept)
+            {
+                if (kept.Pairs == null || kept.Edits != edits)
+                {
+                    kept.Pairs = ReadPartners(document);
+                    kept.Edits = edits;
+                }
+
+                return kept.Pairs;
+            }
+        }
+
+        /// <summary>The pairs of a drawing and the count of edits of its file they were read at.</summary>
+        private sealed class PartnersRead
+        {
+            internal int Edits;
+            internal Dictionary<string, List<string>> Pairs;
+        }
+
+        private static Dictionary<string, List<string>> ReadPartners(CadDocument document)
         {
             var pairs = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfLayout layout in document.Database.Layouts)
             {
-                if (layout.BlockTableRecord == null || layout.BlockTableRecord.IsErased)
+                // The Model tab holds no viewports (AutoCAD's GetViewports gives none for it), and finding that out walked its block,
+                // every entity of the drawing: 8 ms for 309 000.
+                if (layout.ModelType || layout.BlockTableRecord == null || layout.BlockTableRecord.IsErased)
                 {
                     continue;
                 }

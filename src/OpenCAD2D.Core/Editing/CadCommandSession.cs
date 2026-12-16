@@ -2373,11 +2373,51 @@ namespace OpenCAD2D
             return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
+        /// <summary>
+        /// Makes an edit inside the one <see cref="CadCommandContext.ApplyTogether"/> is making: the changes planned asked through
+        /// the gate and recorded, the action run at once on the scope of that edit, and what it recorded given back.
+        /// </summary>
+        internal CadEditResult Join(
+            CadEditScope scope,
+            IReadOnlyList<CadEditRecord> planned,
+            Action<CadEditScope> apply
+        )
+        {
+            planned = planned ?? Array.Empty<CadEditRecord>();
+            string refused = Document.CheckEdit(planned);
+
+            if (refused != null)
+            {
+                LastRefusal = refused;
+                Write(refused);
+                return CadEditResult.Refuse(refused);
+            }
+
+            int first = scope.Records.Count;
+
+            foreach (CadEditRecord record in planned)
+            {
+                scope.Record(record);
+            }
+
+            apply(scope);
+            var made = new List<CadEditRecord>(scope.Records.Count - first);
+
+            for (int i = first; i < scope.Records.Count; i++)
+            {
+                made.Add(scope.Records[i]);
+            }
+
+            Document.KeepHandles(made, scope);
+            return CadEditResult.Done(made);
+        }
+
         internal CadEditResult Apply(
             string name,
             IReadOnlyList<CadEditRecord> planned,
             Action<CadEditScope> apply,
-            bool deferNotices = false
+            bool deferNotices = false,
+            bool quietIfEmpty = false
         )
         {
             EnsureGroup(name);
@@ -2391,7 +2431,9 @@ namespace OpenCAD2D
 
             try
             {
-                result = Document.ApplyEdit(name, planned, apply);
+                result = quietIfEmpty
+                    ? Document.ApplyEditUnlessEmpty(name, planned, apply)
+                    : Document.ApplyEdit(name, planned, apply);
             }
             finally
             {
