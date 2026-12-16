@@ -2376,7 +2376,8 @@ namespace OpenCAD2D
         /// reads, and makes their index of handles, so that an undo or a redo of a drawing of a million entities finds its
         /// drawing read, every entity of it met once, and only draws again what the step changed. The two are read one after
         /// the other, the undo's first; one no longer wanted when its turn comes is not read, and one read and no longer
-        /// wanted is let go, so that at most three drawings are held besides the one shown.
+        /// wanted is let go, so that at most three drawings are held besides the one shown. A reading that an edit asked for waits for
+        /// a quiet spell first (<see cref="QuietBeforeReading"/>), so that edits one after the other read nothing between them.
         /// </summary>
         /// <remarks>
         /// The drawing an undo or a redo leaves (<paramref name="left"/>) is the one the next redo or undo goes back to. Where it
@@ -2426,9 +2427,9 @@ namespace OpenCAD2D
 
             ReadAhead[] older = { _readUndo, _readRedo };
             _readUndo = Matching(older, undo)
-                ?? (undo == null ? null : StartReading(undo, undo == leftState ? left : null));
+                ?? (undo == null ? null : StartReading(undo, undo == leftState ? left : null, left == null));
             _readRedo = Matching(older, redo)
-                ?? (redo == null ? null : StartReading(redo, redo == leftState ? left : null));
+                ?? (redo == null ? null : StartReading(redo, redo == leftState ? left : null, left == null));
 
             foreach (ReadAhead read in older)
             {
@@ -2479,7 +2480,7 @@ namespace OpenCAD2D
             return null;
         }
 
-        private ReadAhead StartReading(KeptState state, DxfDatabase left)
+        private ReadAhead StartReading(KeptState state, DxfDatabase left, bool afterEdit)
         {
             int size;
 
@@ -2488,7 +2489,7 @@ namespace OpenCAD2D
                 size = _byHandle?.Count ?? 0;
             }
 
-            var read = new ReadAhead(state, size, left, state.Length > LargeDrawingLimit);
+            var read = new ReadAhead(state, size, left, state.Length > LargeDrawingLimit, afterEdit);
             _reading = _reading.ContinueWith(
                 _ => read.Run(),
                 CancellationToken.None,
@@ -2497,6 +2498,15 @@ namespace OpenCAD2D
             );
             return read;
         }
+
+        /// <summary>
+        /// The milliseconds a reading ahead that an edit asked for waits before it begins, and does not begin at all if another edit
+        /// comes or an undo takes it: 200 edits one after the other, each 1 ms after the one before, began 200 readings of the
+        /// 185 MB of the maintainer's DWG, each an array of 185 MB made and thrown away (14.7 GB, 20 collections of every
+        /// generation); they begin one reading now, after the last. An undo within the wait reads the drawing itself at once, as
+        /// it does where the reading has not begun.
+        /// </summary>
+        private const int QuietBeforeReading = 75;
 
         /// <summary>A drawing of the undo list read ahead on a worker thread, with its index of handles; see <see cref="ReadAround"/>.</summary>
         private sealed class ReadAhead
@@ -2515,12 +2525,16 @@ namespace OpenCAD2D
             // Whether the drawing is large: read on a thread of low priority, its bytes unpacked on a few threads of low priority.
             private readonly bool _background;
 
-            public ReadAhead(KeptState state, int size, DxfDatabase left, bool background)
+            // Whether the reading was asked by an edit, and so waits for a quiet spell before it begins (see QuietBeforeReading).
+            private readonly bool _afterEdit;
+
+            public ReadAhead(KeptState state, int size, DxfDatabase left, bool background, bool afterEdit)
             {
                 State = state;
                 _size = size;
                 _left = left;
                 _background = background;
+                _afterEdit = afterEdit;
             }
 
             public KeptState State { get; }
@@ -2555,7 +2569,7 @@ namespace OpenCAD2D
                         worker.Priority = ThreadPriority.BelowNormal;
                     }
 
-                    if (_dropped)
+                    if (_dropped || (_afterEdit && _stop.Token.WaitHandle.WaitOne(QuietBeforeReading)))
                     {
                         return;
                     }
@@ -2563,7 +2577,7 @@ namespace OpenCAD2D
                     _begun = true;
                     DxfDatabase left = _left;
                     _left = null;
-                    byte[] bytes = State.Bytes.Unpack(_background);
+                    byte[] bytes = State.Bytes.Unpack(_background, _stop.Token);
 
                     if (_dropped)
                     {
@@ -3683,10 +3697,13 @@ namespace OpenCAD2D
         /// <summary>
         /// The bytes packed, in an array of their length, which the drawing read from them holds as its own; on a few threads of low
         /// priority where <paramref name="background"/>. A block that several parts refer to (a save writes a run of an array between
-        /// each pair of records edited since it was read) is inflated once, and each part copied from it.
+        /// each pair of records edited since it was read) is inflated once, and each part copied from it. Where <paramref name="stop"/>
+        /// is cancelled, an <see cref="OperationCanceledException"/> is thrown: before the array of the drawing is made where it was
+        /// cancelled already (185 MB less made for nothing), else once the pieces being inflated are done, the rest left.
         /// </summary>
-        internal byte[] Unpack(bool background = false)
+        internal byte[] Unpack(bool background = false, CancellationToken stop = default)
         {
+            stop.ThrowIfCancellationRequested();
             var raw = new byte[_length];
 
             // The parts of each block, the blocks in the order their first part comes.
@@ -3706,6 +3723,11 @@ namespace OpenCAD2D
 
             ForEachPiece(groups.Count, background, g =>
             {
+                if (stop.IsCancellationRequested)
+                {
+                    return;
+                }
+
                 List<int> group = groups[g];
                 Part first = _parts[group[0]];
                 bool whole = group.Count == 1 && first.From == 0 && first.Count == first.RawLength;
@@ -3739,6 +3761,7 @@ namespace OpenCAD2D
                 }
             });
 
+            stop.ThrowIfCancellationRequested();
             return raw;
         }
     }
