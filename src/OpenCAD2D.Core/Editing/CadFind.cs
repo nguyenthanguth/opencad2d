@@ -110,6 +110,10 @@ namespace OpenCAD2D
         /// <summary>Whether Replace may edit this match; false for find-only results such as measured dimension values and constant MLEADER block attributes.</summary>
         internal bool CanReplace { get; }
 
+        /// <summary>The same result found through another INSERT: only the object of a space it is in differs.</summary>
+        internal CadFindResult Through(string handle) =>
+            new CadFindResult(handle, Location, ObjectType, Text, Target, Row, Column, Count, Part, CanReplace);
+
         /// <inheritdoc/>
         public override string ToString() => Location + " " + ObjectType + " " + Text;
     }
@@ -492,6 +496,9 @@ namespace OpenCAD2D
                 // The drawing's fonts are lent once for every text a justified one is worked out again for.
                 using (new Lisp.LispActiveX.MeasuringScope(s.Document))
                 {
+                    // A table whose cells were replaced is worked out and drawn once, after its last cell, not after each.
+                    var tables = new List<DxfTable>();
+
                     foreach (CadFindResult result in results)
                     {
                         if (
@@ -501,7 +508,14 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        totalReplaced += ReplaceIn(s.Document, value, result, pattern, replacement, spot);
+                        totalReplaced += ReplaceIn(s.Document, value, result, pattern, replacement, spot, tables);
+                    }
+
+                    foreach (DxfTable table in tables)
+                    {
+                        // Formulas and the table's picture updated with the new words, as AutoCAD draws it after a replace.
+                        CadTableEditor.UpdateFields(s.Document, table);
+                        CadTableEditor.Redraw(table, s.Document);
                     }
                 }
             });
@@ -534,7 +548,8 @@ namespace OpenCAD2D
             CadFindResult result,
             Regex pattern,
             string with,
-            ReplaceSpot spot
+            ReplaceSpot spot,
+            List<DxfTable> tables
         )
         {
             int count = 0;
@@ -560,10 +575,12 @@ namespace OpenCAD2D
 
                     if (replaced != cell)
                     {
-                        // Formulas and the table's picture updated with the new words, as AutoCAD draws it after a replace.
                         table.SetTextString(result.Row, result.Column, replaced);
-                        CadTableEditor.UpdateFields(document, table);
-                        CadTableEditor.Redraw(table, document);
+
+                        if (!tables.Contains(table))
+                        {
+                            tables.Add(table);
+                        }
                     }
 
                     break;
@@ -976,7 +993,11 @@ namespace OpenCAD2D
             return Plain(dimension.FormatMeasurement(measurement, own) ?? string.Empty, out _, out _);
         }
 
-        /// <summary>One run of a search: the pattern, the options, the layers hidden, and the results it adds to.</summary>
+        /// <summary>
+        /// One run of a search: the pattern, the options, the layers hidden, and the results it adds to. The texts of a block are
+        /// read once, not once for each INSERT of it: a block 10 000 INSERTs place is searched one time and its matches are
+        /// handed to each INSERT in the order the walk of the block gives them.
+        /// </summary>
         private sealed class Search
         {
             private const int MaxDepth = 12;
@@ -984,7 +1005,15 @@ namespace OpenCAD2D
             private readonly Regex _pattern;
             private readonly CadFindOptions _options;
             private readonly HashSet<string> _hidden;
-            private readonly List<CadFindResult> _results;
+            private readonly Dictionary<DxfBlockTableRecord, BlockWalk> _blocks =
+                new Dictionary<DxfBlockTableRecord, BlockWalk>();
+
+            // Where the matches go: the results, or the matches of the block being read.
+            private List<CadFindResult> _sink;
+
+            // How many times the walk stopped at a loop of blocks or at the depth limit, which a block read in one place may meet
+            // where it is read in another.
+            private int _stops;
 
             internal Search(
                 CadDocument document,
@@ -998,7 +1027,87 @@ namespace OpenCAD2D
                 _pattern = pattern;
                 _options = options;
                 _hidden = hidden;
-                _results = results;
+                _sink = results;
+            }
+
+            /// <summary>What a search knows of a block: whether it may be gone into, and the matches of its texts.</summary>
+            private sealed class BlockWalk
+            {
+                /// <summary>Whether the walk may go into the block: not a layout, not an external reference.</summary>
+                internal bool Open;
+
+                /// <summary>
+                /// The matches of the block read at a depth, none of them of an INSERT of a space (no handle); null where it was
+                /// not read at that depth yet, or where its walk stopped at a loop or the depth limit, which another way in may
+                /// not meet.
+                /// </summary>
+                internal readonly List<CadFindResult>[] Found = new List<CadFindResult>[MaxDepth + 1];
+            }
+
+            private BlockWalk Walk(DxfBlockTableRecord block)
+            {
+                if (!_blocks.TryGetValue(block, out BlockWalk walk))
+                {
+                    walk = new BlockWalk
+                    {
+                        Open = !block.IsLayout && !block.IsFromExternalReference && !block.IsFromOverlayReference,
+                    };
+                    _blocks.Add(block, walk);
+                }
+
+                return walk;
+            }
+
+            /// <summary>
+            /// Adds the matches of the texts of a block to the INSERT it is placed by, reading the block if no INSERT of it has
+            /// had it read at this depth. A loop of blocks cannot be reused: the INSERT that closes it is refused at a place
+            /// that depends on the way in, so a block that meets one is read again for each INSERT.
+            /// </summary>
+            private void AddBlock(DxfBlockTableRecord block, BlockWalk walk, string top, int depth, CadBlockPath inside)
+            {
+                List<CadFindResult> found = walk.Found[depth];
+
+                if (found == null)
+                {
+                    int stops = _stops;
+                    found = new List<CadFindResult>();
+                    List<CadFindResult> outer = _sink;
+                    _sink = found;
+
+                    try
+                    {
+                        string name = block.Name;
+
+                        foreach (DxfEntity inner in block)
+                        {
+                            Entity(inner, null, name, depth, inside);
+                        }
+                    }
+                    catch (RegexMatchTimeoutException)
+                    {
+                        // What was found before the pattern gave up stays, as it does where the block is walked in place.
+                        _sink = outer;
+                        Append(found, top);
+                        throw;
+                    }
+
+                    _sink = outer;
+
+                    if (_stops == stops)
+                    {
+                        walk.Found[depth] = found;
+                    }
+                }
+
+                Append(found, top);
+            }
+
+            private void Append(List<CadFindResult> found, string top)
+            {
+                foreach (CadFindResult result in found)
+                {
+                    _sink.Add(top == null ? result : result.Through(top));
+                }
             }
 
             internal void Entity(DxfEntity entity, string top, string location, int depth, CadBlockPath path = null)
@@ -1099,12 +1208,7 @@ namespace OpenCAD2D
                         {
                             DxfBlockTableRecord mlBlock = leader.BlockContent;
 
-                            if (
-                                mlBlock != null
-                                && !mlBlock.IsLayout
-                                && !mlBlock.IsFromExternalReference
-                                && !mlBlock.IsFromOverlayReference
-                            )
+                            if (mlBlock != null && Walk(mlBlock).Open)
                             {
                                 foreach (DxfEntity inner in mlBlock)
                                 {
@@ -1188,21 +1292,24 @@ namespace OpenCAD2D
                         if (_options.SearchBlocks && depth < MaxDepth)
                         {
                             DxfBlockTableRecord block = reference.BlockTableRecord;
+                            BlockWalk walk = block == null ? null : Walk(block);
 
-                            // A block that holds an INSERT of itself, as a damaged file can, is searched once.
-                            if (
-                                block != null
-                                && !block.IsLayout
-                                && !block.IsFromExternalReference
-                                && !block.IsFromOverlayReference
-                                && CadBlockPath.TryEnter(path, block, out CadBlockPath inside)
-                            )
+                            if (walk != null && walk.Open)
                             {
-                                foreach (DxfEntity inner in block)
+                                // A block that holds an INSERT of itself, as a damaged file can, is searched once.
+                                if (CadBlockPath.TryEnter(path, block, out CadBlockPath inside))
                                 {
-                                    Entity(inner, top, block.Name, depth + 1, inside);
+                                    AddBlock(block, walk, top, depth + 1, inside);
+                                }
+                                else
+                                {
+                                    _stops++;
                                 }
                             }
+                        }
+                        else if (_options.SearchBlocks)
+                        {
+                            _stops++;
                         }
 
                         break;
@@ -1230,7 +1337,7 @@ namespace OpenCAD2D
 
                 if (count > 0)
                 {
-                    _results.Add(
+                    _sink.Add(
                         new CadFindResult(top, location, type, text, target, row, column, count, part, canReplace)
                     );
                 }
