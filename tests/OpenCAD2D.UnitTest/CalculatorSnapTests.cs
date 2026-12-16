@@ -197,6 +197,29 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal("30", session.History.Last());
         }
 
+        [Theory]
+        [InlineData(0.0, "50")]
+        [InlineData(2E-15, "50")]
+        [InlineData(-2E-15, "50")]
+        [InlineData(5E-4, "50")]
+        [InlineData(0.01, "Improper type of object picked.")]
+        [InlineData(5.0, "Improper type of object picked.")]
+        public void Cal_Rad_OfAPolylineArcAtAnElevation_IsTheRadiusWithinThePointTolerance_AndRefusedAbove(
+            double elevation,
+            string expected
+        )
+        {
+            // A half circle from (100, 0) to (100, 100) drawn by a bulge of 1, as a drawing moved and turned leaves it at 2E-15.
+            var db = new DxfDatabase("AC1027");
+            var polyline = new DxfPolyline { Elevation = elevation };
+            polyline.AddVertexAt(0, new GeoPoint2(100, 0), 1.0, 0.0, 0.0);
+            polyline.AddVertexAt(1, new GeoPoint2(100, 100), 0.0, 0.0, 0.0);
+            db.ModelSpace.AppendEntity(polyline);
+            CadCommandSession session = Run(Session(CadDocument.From(db, "arc.dxf")), "CAL", "rad", P(150, 50));
+
+            Assert.Equal(expected, session.History.Last());
+        }
+
         [Fact]
         public void Cal_DistOfTwoEnds_AsksTwiceInTheOrderOfTheExpression()
         {
