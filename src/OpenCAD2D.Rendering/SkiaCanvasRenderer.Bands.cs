@@ -553,23 +553,34 @@ namespace OpenCAD2D.Wpf
                     while (true)
                     {
                         _wake.WaitOne();
+                        RunBody();
+                    }
+                }
 
-                        try
-                        {
-                            _body(_index);
-                        }
-                        catch (Exception ex)
-                        {
-                            Interlocked.CompareExchange(ref _unhandled, ex, null);
-                        }
-                        finally
-                        {
-                            TrimChainPath();
+                /// <summary>
+                /// Runs the slice of this slot. It is a method of its own, never inlined, so that the delegate of the frame, which holds
+                /// the drawing it draws, sits in a frame that is gone when the slice is done: <see cref="Loop"/> lives as long as the
+                /// thread, and a frame of unoptimised code (the first one a long-lived loop runs in) keeps the last delegate it loaded
+                /// until the next frame replaces it, which for a slot the next frame does not use is never.
+                /// </summary>
+                [MethodImpl(MethodImplOptions.NoInlining)]
+                private void RunBody()
+                {
+                    try
+                    {
+                        _body(_index);
+                    }
+                    catch (Exception ex)
+                    {
+                        Interlocked.CompareExchange(ref _unhandled, ex, null);
+                    }
+                    finally
+                    {
+                        TrimChainPath();
 
-                            if (Interlocked.Decrement(ref _remaining) == 0)
-                            {
-                                _done.Set();
-                            }
+                        if (Interlocked.Decrement(ref _remaining) == 0)
+                        {
+                            _done.Set();
                         }
                     }
                 }
