@@ -6117,7 +6117,7 @@ layers WALL, DOOR and TRIM, walked on DOOR, shows the objects on DOOR alone; wit
 The filter box takes wild cards as the layer filters do (`W*,T?IM` lists WALL and TRIM), **Select Objects** hides the dialog
 for `Select objects on the layers to walk:` on the canvas and shows it again with the layers of the objects selected,
 and **Purge Layers** (a button and an item of the list's menu) deletes the unused layers among those selected, saying `2
-layers purged.`; a layer in use, the current layer, 0 and Defpoints are kept, and a layer nothing is on is written in italics.
+layers purged.`; the layers are deleted in one edit, which one Undo takes back whole as one U takes back `-PURGE` Layers in AutoCAD 2021; a layer in use, the current layer, 0 and Defpoints are kept, and a layer nothing is on is written in italics.
 **Restore on exit**, ticked at first, puts every layer back as it was when the dialog closes; cleared, the walk stays in the
 drawing. The walk is edits of LAYWALK's one undo step, so Undo after a walk that stayed takes it back whole. AutoCAD has no
 command line form of LAYWALK, and with no window the command says so. The same is done from code with

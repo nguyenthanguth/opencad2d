@@ -555,7 +555,7 @@ namespace OpenCAD2D
         /// The layer of a name that is not yet taken: two layers of a file may differ only in the case of their names, which the table
         /// finds by the first of them for both.
         /// </summary>
-        private static DxfLayerTableRecord LayerNamed(DxfDatabase db, string name, HashSet<DxfLayerTableRecord> taken)
+        internal static DxfLayerTableRecord LayerNamed(DxfDatabase db, string name, HashSet<DxfLayerTableRecord> taken)
         {
             DxfLayerTableRecord found = db.LayerTable.Cast<DxfLayerTableRecord>()
                 .FirstOrDefault(l =>
