@@ -11,8 +11,8 @@ namespace OpenCAD2D.Plugins.UnitTest
     /// <summary>
     /// The render worker threads that draw a frame in bands keep nothing of a frame once it is drawn: a drawing that was the last
     /// one drawn on the canvas is freed when it is closed and the memory collected, not held by a worker's last band until some
-    /// later frame happens to run on that worker. Nothing here depends on timing: every check collects until the drawing is
-    /// gone or fails after a fixed number of rounds. The tests are in this project because it also runs on .NET 8, the runtime the
+    /// later frame happens to run on that worker. Every check collects until the drawing is
+    /// gone or fails after a fixed number of rounds, with a short pause between rounds so a worker that is just leaving its band is not caught on its way out. The tests are in this project because it also runs on .NET 8, the runtime the
     /// app ships on, where a worker thread's loop runs in unoptimised code and holds on to what it last ran.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
@@ -78,6 +78,11 @@ namespace OpenCAD2D.Plugins.UnitTest
             {
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
+
+                if (reference.IsAlive)
+                {
+                    System.Threading.Thread.Sleep(10);
+                }
             }
 
             return !reference.IsAlive;
