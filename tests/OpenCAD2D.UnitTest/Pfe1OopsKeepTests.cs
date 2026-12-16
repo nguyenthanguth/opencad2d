@@ -10,10 +10,9 @@ using static OpenCAD2D.UnitTest.EditingDrawings;
 namespace OpenCAD2D.UnitTest
 {
     /// <summary>
-    /// ERASE, BLOCK and -WBLOCK keep what they take out of the drawing for OOPS without cloning it: an ERASE of 1 000 lines and
-    /// 50 INSERTs of five blocks of 4 000 lines each in a drawing of 200 000 lines takes a second where it took 12 s (the
-    /// erased objects were cloned into a drawing of their own, blocks and all, at every ERASE); OOPS brings back the same
-    /// objects as before, whether the drawing was read again since the erase (an undo of a later command) or not.
+    /// ERASE, BLOCK and -WBLOCK keep what they take out of the drawing for OOPS without cloning it into a drawing of its own,
+    /// blocks and all, at every erase; OOPS brings back the same objects as before, whether the drawing was read again since
+    /// the erase (an undo of a later command) or not, and inside a group that had already written.
     /// </summary>
     public sealed class Pfe1OopsKeepTests : IDisposable
     {
@@ -198,6 +197,42 @@ namespace OpenCAD2D.UnitTest
                     .AttributeCollection.Single()
                     .TextString
             );
+        }
+
+        private sealed class KeepAliveOwner : ICadEntityOwner
+        {
+            public string Name => "Test.Pfe1KeepAlive";
+
+            public CadEditRule GetEditRule(DxfEntity entity) => CadEditRule.Edit;
+
+            public bool TryApply(CadDocument document, CadEdit edit) => true;
+        }
+
+        [Fact]
+        public void Oops_AfterABlockInAGroupThatWrote_ThenTheDrawingWasReadAgain_PutsBackOnlyWhatWasTakenOut()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            Run(session, "LINE", P(0, 0), P(10, 0), Enter);
+            Run(session, "LINE", P(0, 20), P(10, 20), Enter);
+            DxfLine[] lines = All<DxfLine>(document.ModelSpace).ToArray();
+            new CadOwnerTag("Test.Pfe1KeepAlive", "L2").WriteTo(lines[1]);
+            document.Owners.Register(new KeepAliveOwner());
+            document.BeginGroup("Several");
+            Run(session, "LINE", P(0, 40), P(10, 40), Enter);
+            Run(session, "-BLOCK", "PFE_PART", P(0, 0), new[] { lines[0].Handle, lines[1].Handle }, Enter);
+            Assert.True(document.EndGroup(false));
+            Assert.Null(document.FindEntity(lines[0].Handle));
+            Assert.NotNull(document.FindEntity(lines[1].Handle));
+            Run(session, "LINE", P(0, 60), P(10, 60), Enter);
+            Assert.True(document.Undo());
+
+            Run(session, "OOPS");
+
+            Assert.Equal(3, All<DxfLine>(document.ModelSpace).Count);
+            Assert.Single(All<DxfLine>(document.ModelSpace), l => Math.Abs(l.StartPoint.Y - 0.0) < 1e-6);
+            Assert.Single(All<DxfLine>(document.ModelSpace), l => Math.Abs(l.StartPoint.Y - 20.0) < 1e-6);
+            Assert.Single(All<DxfLine>(document.ModelSpace), l => Math.Abs(l.StartPoint.Y - 40.0) < 1e-6);
         }
     }
 }

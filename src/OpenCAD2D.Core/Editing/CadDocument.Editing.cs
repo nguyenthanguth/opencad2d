@@ -2261,14 +2261,14 @@ namespace OpenCAD2D
         internal KeptState NewestKept => _states.Count == 0 ? null : _states[_states.Count - 1];
 
         /// <summary>
-        /// The drawing as it stands, kept to be read again later (by OOPS, for the objects an erase took, after the drawing was read anew).
-        /// Where the open group has made nothing yet, the drawing is the one the undo list holds for the step shown, and that state
-        /// is given at no cost; else the drawing is saved now, as a step saves it.
+        /// The drawing as it stands, as the undo list holds it, for OOPS to read again later (the objects an erase took, once the
+        /// drawing was read anew): given at no cost where the open group has written nothing yet, else null, the drawing having
+        /// moved on from the state the list holds. A fresh save would cost what a step's does, at every ERASE of a run in a group.
         /// </summary>
-        internal KeptState KeepAsItStands()
+        internal KeptState KeptIfNothingWritten()
         {
             EnsureStart();
-            return _groupRecords == null || _groupRecords.Count == 0 ? _states[_position] : Keep();
+            return _groupRecords == null || _groupRecords.Count == 0 ? _states[_position] : null;
         }
 
         /// <summary>

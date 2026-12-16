@@ -67,27 +67,69 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The objects an erase took, kept for OOPS as the drawing stood before the erase, and copied out of it only when OOPS runs
-        /// on a drawing read anew since. What is kept is the state the undo list holds for that moment (packed blocks it holds
-        /// already), where every ERASE copied the objects, and the blocks, dimensions and attributes they bring, into a drawing of
-        /// its own: 21 s for 1 000 objects of a plan of 309 000, 0.7 s now. OOPS on the drawing it was erased in needs none of it.
+        /// The objects an erase took, kept for OOPS to bring back as copies where the drawing was read anew since (or an object
+        /// cannot be unerased in place). Kept as the drawing stood before the erase, which the undo list holds already, and copied
+        /// out of it only when OOPS runs: every ERASE used to copy the objects, and the blocks, dimensions and attributes they
+        /// bring, into a drawing of its own, 23.5 s for 1 000 objects of a plan of 309 000, 0.7 s now. Inside an open group that has
+        /// written, the state the list holds is no longer the drawing, and a saving of the drawing at each erase would cost more
+        /// than the small drawing of the objects did: they are copied into one then, as before.
         /// </summary>
         private sealed class ErasedCopy
         {
             private readonly CadDocument.KeptState _before;
             private readonly DxfUnits _insunits;
+            private readonly CadClipboardData _data;
+            private readonly IReadOnlyList<string> _handles;
 
+            /// <summary>Keeps the drawing as the undo list holds it before the erase.</summary>
             public ErasedCopy(CadDocument.KeptState before, DxfUnits insunits)
             {
                 _before = before;
                 _insunits = insunits;
             }
 
-            /// <summary>Reads the drawing as it stood before the erase and finds the objects of the handles in it, in the order of the handles.</summary>
-            /// <param name="handles">The handles the objects had.</param>
+            /// <summary>Keeps the objects as a drawing of their own, in the order of <paramref name="handles"/>.</summary>
+            public ErasedCopy(CadClipboardData data, IReadOnlyList<string> handles)
+            {
+                _data = data;
+                _handles = handles;
+            }
+
+            /// <summary>Finds the objects of the handles in the drawing kept, in the order of the handles.</summary>
+            /// <param name="handles">The handles the objects had; those of the set, or fewer where some survived the erase.</param>
             /// <param name="before">The drawing read, which the objects belong to and copy from.</param>
             public List<DxfEntity> Read(IReadOnlyList<string> handles, out DxfDatabase before)
             {
+                if (_data != null)
+                {
+                    before = DxfDatabase.Parse(_data.Drawing);
+                    List<DxfEntity> held = Held(before);
+
+                    if (held.Count != _handles.Count)
+                    {
+                        return held;
+                    }
+
+                    var index = new Dictionary<string, int>(_handles.Count, StringComparer.OrdinalIgnoreCase);
+
+                    for (int i = 0; i < _handles.Count; i++)
+                    {
+                        index[_handles[i]] = i;
+                    }
+
+                    var picked = new List<DxfEntity>(handles.Count);
+
+                    foreach (string handle in handles)
+                    {
+                        if (index.TryGetValue(handle, out int at))
+                        {
+                            picked.Add(held[at]);
+                        }
+                    }
+
+                    return picked;
+                }
+
                 byte[] bytes = _before.Bytes.Unpack();
                 DxfDatabase opened = DxfDatabase.Open(bytes, bytes.Length);
                 Keep(() => opened.Insunits = _insunits, opened.Insunits != _insunits);
@@ -166,7 +208,12 @@ namespace OpenCAD2D
 
             try
             {
-                var copy = new ErasedCopy(c.Document.KeepAsItStands(), c.Database.Insunits);
+                CadDocument.KeptState kept = c.Document.KeptIfNothingWritten();
+                CadClipboardData data = kept == null ? CopyToClipboard(c.Document, capturedHandles, null) : null;
+                ErasedCopy copy =
+                    kept != null ? new ErasedCopy(kept, c.Database.Insunits)
+                    : data != null ? new ErasedCopy(data, capturedHandles)
+                    : null;
                 return new ErasedSet(
                     copy,
                     capturedHandles,

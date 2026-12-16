@@ -120,5 +120,14 @@ namespace OpenCAD2D.UnitTest
 
             Assert.True(Seen(document));
         }
+
+        [Fact]
+        public void AnAnnotativeDimension_HoldingContexts_MakesTheDrawingAnnotative()
+        {
+            CadDocument document = AnnotativeDimensionTests.Scaled();
+            AnnotativeDimensionTests.Linear(document);
+
+            Assert.True(Seen(document));
+        }
     }
 }
