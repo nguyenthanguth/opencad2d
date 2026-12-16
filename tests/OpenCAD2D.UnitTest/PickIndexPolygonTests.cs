@@ -400,6 +400,28 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void WindowPolygon_OfAClippedLineWhoseOnlyVisiblePartIsASliver_TakesItAsTheRectangleWindowDoes()
+        {
+            // The line runs from (-100, 5) to (1E-10, 5); the clip shows only the 1E-10 of it from x = 0, which is a hair of its
+            // length. A rectangle window counts that part as shown (a vertex of the line lies in the clip), so the
+            // polygon window does the same.
+            var list = new DisplayList2();
+            list.Add(
+                new DisplayPolyline2(new[] { -100.0, 5, 1E-10, 5 }, false, Style, "S", "0")
+                {
+                    BlockClip = ClipTo(0, 0, 10, 10),
+                }
+            );
+            list.Add(new DisplayPolyline2(new[] { -0.5, 5, 0.5, 5 }, false, Style, "T", "0"));
+            var index = new PickIndex(list);
+            GeoPoint2[] ring = { new GeoPoint2(-1, 4), new GeoPoint2(1, 4), new GeoPoint2(1, 6), new GeoPoint2(-1, 6) };
+            var box = new DisplayBox(-1, 4, 1, 6);
+
+            Assert.Contains("S", index.Window(box));
+            Assert.Equal(index.Window(box), index.WindowPolygon(ring));
+        }
+
+        [Fact]
         public void WindowPolygonAndCrossingPolygon_OfALongLineAcrossAThinPolygon_AreWhatAnExactTestGives()
         {
             var pieces = new List<Piece>();
