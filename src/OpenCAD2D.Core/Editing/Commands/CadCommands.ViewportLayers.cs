@@ -96,14 +96,30 @@ namespace OpenCAD2D
                 {
                     yield return CadPrompt.ForString("Enter name(s) of new layers frozen in all viewports");
 
+                    var newNames = new List<string>();
+
                     foreach (string name in (c.Input.Text ?? string.Empty).Split(','))
                     {
                         if (name.Trim().Length > 0)
                         {
-                            Said(c, CadViewportLayerEditor.AddFrozenInAllViewports(c.Document, name, c.Command.Name));
+                            newNames.Add(name);
                         }
                     }
 
+                    var refusals = new List<string>();
+                    CadEditResult added = CadViewportLayerEditor.AddFrozenInAllViewports(
+                        c.Document,
+                        newNames,
+                        c.Command.Name,
+                        refusals
+                    );
+
+                    foreach (string refusal in refusals)
+                    {
+                        c.Write(refusal);
+                    }
+
+                    Said(c, added);
                     continue;
                 }
 
@@ -124,8 +140,8 @@ namespace OpenCAD2D
                     DxfColor chosen = color.Value;
 
                     foreach (
-                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
-                            CadViewportLayerEditor.SetColor(c.Document, vp, layer, chosen)
+                        CadPrompt prompt in ApplyViewportOverride(c, (vps, layers) =>
+                            CadViewportLayerEditor.SetColor(c.Document, vps, layers, chosen)
                         )
                     )
                     {
@@ -152,8 +168,8 @@ namespace OpenCAD2D
                     string chosen = linetype.Value;
 
                     foreach (
-                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
-                            CadViewportLayerEditor.SetLinetype(c.Document, vp, layer, chosen)
+                        CadPrompt prompt in ApplyViewportOverride(c, (vps, layers) =>
+                            CadViewportLayerEditor.SetLinetype(c.Document, vps, layers, chosen)
                         )
                     )
                     {
@@ -180,8 +196,8 @@ namespace OpenCAD2D
                     DxfLineWeight chosen = weight.Value.Value;
 
                     foreach (
-                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
-                            CadViewportLayerEditor.SetLineWeight(c.Document, vp, layer, chosen)
+                        CadPrompt prompt in ApplyViewportOverride(c, (vps, layers) =>
+                            CadViewportLayerEditor.SetLineWeight(c.Document, vps, layers, chosen)
                         )
                     )
                     {
@@ -208,8 +224,8 @@ namespace OpenCAD2D
                     DxfTransparency chosen = transparency.Value.Value;
 
                     foreach (
-                        CadPrompt prompt in ApplyViewportOverride(c, (vp, layer) =>
-                            CadViewportLayerEditor.SetTransparency(c.Document, vp, layer, chosen)
+                        CadPrompt prompt in ApplyViewportOverride(c, (vps, layers) =>
+                            CadViewportLayerEditor.SetTransparency(c.Document, vps, layers, chosen)
                         )
                     )
                     {
@@ -262,20 +278,16 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    foreach (string viewport in targetsToRemove.Value)
-                    {
-                        Said(
-                            c,
-                            CadViewportLayerEditor.RemovePropertyOverride(
-                                c.Document,
-                                layersToRemove.Value,
-                                viewport,
-                                property,
-                                c.Command.Name
-                            )
-                        );
-                    }
-
+                    Said(
+                        c,
+                        CadViewportLayerEditor.RemovePropertyOverride(
+                            c.Document,
+                            layersToRemove.Value,
+                            targetsToRemove.Value,
+                            property,
+                            c.Command.Name
+                        )
+                    );
                     continue;
                 }
 
@@ -328,14 +340,7 @@ namespace OpenCAD2D
                     );
                     bool frozen = c.Input.Is("Frozen");
 
-                    foreach (string layer in layers)
-                    {
-                        Said(
-                            c,
-                            CadViewportLayerEditor.SetFrozenInNewViewports(c.Document, layer, frozen, c.Command.Name)
-                        );
-                    }
-
+                    Said(c, CadViewportLayerEditor.SetFrozenInNewViewports(c.Document, layers, frozen, c.Command.Name));
                     continue;
                 }
 
@@ -355,21 +360,25 @@ namespace OpenCAD2D
 
                 if (reset)
                 {
+                    var toFreeze = new List<string>();
+                    var toThaw = new List<string>();
+
                     foreach (string layer in layers)
                     {
-                        bool frozen = c.Database.LayerTable[layer].ViewportVisibilityDefault;
-                        Said(
-                            c,
-                            CadViewportLayerEditor.SetFrozen(
-                                c.Document,
-                                viewports,
-                                new[] { layer },
-                                frozen,
-                                c.Command.Name,
-                                allowPaperViewport: true
-                            )
-                        );
+                        (c.Database.LayerTable[layer].ViewportVisibilityDefault ? toFreeze : toThaw).Add(layer);
                     }
+
+                    Said(
+                        c,
+                        CadViewportLayerEditor.SetFrozen(
+                            c.Document,
+                            viewports,
+                            toFreeze,
+                            toThaw,
+                            c.Command.Name,
+                            allowPaperViewport: true
+                        )
+                    );
                 }
                 else
                 {
@@ -388,10 +397,10 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>Asks layers and viewports for a VPLAYER property override and applies <paramref name="apply"/> to each pair.</summary>
+        /// <summary>Asks layers and viewports for a VPLAYER property override and applies <paramref name="apply"/> to all the pairs in one edit.</summary>
         private static IEnumerable<CadPrompt> ApplyViewportOverride(
             CadCommandContext c,
-            Func<string, string, CadEditResult> apply
+            Func<IReadOnlyList<string>, IReadOnlyList<string>, CadEditResult> apply
         )
         {
             var layersRef = new Ref<List<string>>();
@@ -418,13 +427,7 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            foreach (string viewport in viewportsRef.Value)
-            {
-                foreach (string layer in layersRef.Value)
-                {
-                    Said(c, apply(viewport, layer));
-                }
-            }
+            Said(c, apply(viewportsRef.Value, layersRef.Value));
         }
 
         /// <summary>
