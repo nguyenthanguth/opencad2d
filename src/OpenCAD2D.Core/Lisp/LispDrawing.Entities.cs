@@ -1545,6 +1545,13 @@ namespace OpenCAD2D.Lisp
                 held.Add(entity);
             }
 
+            // The copy of the drawing the entity was kept in holds the dictionary it had, and the clone brings a dictionary of its
+            // own from it: the dictionary it was erased with is given back below, so the one of the fragment is let go of first.
+            if (held.Count > 0 && state.Extensions.ContainsKey(handle) && fragment.File.HoldsObjects)
+            {
+                fragment.File.SetExtensionDictionary(held[0].Item, null);
+            }
+
             string made = null;
             session.OpenLispStep();
             session.HoldLispStep();

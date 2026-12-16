@@ -1058,29 +1058,69 @@ namespace OpenCAD2D
             };
         }
 
+        /// <summary>
+        /// The reader of one row of an entity as the palette shows it, for Quick Select: the value of the first row of the label
+        /// among its General rows, or with <c>own</c> among those and the rows of its kind, null for a row it has not; only that
+        /// row written out, where <see cref="RowReader"/> writes them all. The drawing's formats read once.
+        /// </summary>
+        internal static Func<DxfEntity, string, bool, string> ValueReader(DxfDatabase database)
+        {
+            var format = new Formats(database);
+            return (entity, label, own) => ReadRow(entity, database, () => format, label, own);
+        }
+
+        /// <summary>
+        /// The value a row shows for one entity, as <see cref="Describe(CadDocument, CadSpace, IReadOnlyCollection{string})"/> of the
+        /// entity alone writes it, null for a row it has not; only that row written out, as <see cref="ValueReader"/> does.
+        /// </summary>
+        internal static string RowValue(CadDocument document, DxfEntity entity, string label) =>
+            ReadRow(
+                entity,
+                document.Database,
+                () => new Formats(document.Database) { Vertex = document.Selection.CurrentVertex },
+                label,
+                true
+            );
+
         /// <summary>The General group of one entity, in AutoCAD 2021's order (Thickness only for kinds with group 39).</summary>
         private static CadPropertyGroup General(DxfEntity entity, DxfDatabase database)
         {
             bool colorDependent = Read(() => database.PlotStyleMode, true);
             var rows = new List<CadPropertyRow>
             {
-                new CadPropertyRow("Color", Read(() => ColorText(entity.Color), "ByLayer"), false),
+                new CadPropertyRow("Color", RowText("Color", () => ColorText(entity.Color), "ByLayer"), false),
                 new CadPropertyRow("Layer", entity.Layer ?? "0", false),
-                new CadPropertyRow("Linetype", Read(() => LinetypeText(entity.Linetype), "ByLayer"), false),
-                new CadPropertyRow("Linetype scale", Read(() => Length(entity.LinetypeScale), Length(1.0)), false),
+                new CadPropertyRow(
+                    "Linetype",
+                    RowText("Linetype", () => LinetypeText(entity.Linetype), "ByLayer"),
+                    false
+                ),
+                new CadPropertyRow(
+                    "Linetype scale",
+                    RowText("Linetype scale", () => Length(entity.LinetypeScale), Length(1.0)),
+                    false
+                ),
                 colorDependent
                     ? new CadPropertyRow("Plot style", "ByColor", true)
                     : new CadPropertyRow(
                         "Plot style",
-                        Read(() => EntityPlotStyleText(database, entity), "ByLayer"),
+                        RowText("Plot style", () => EntityPlotStyleText(database, entity), "ByLayer"),
                         false,
                         PlotStyleChoices(database)
                     ),
-                new CadPropertyRow("Lineweight", Read(() => LineWeightText(entity.LineWeight), "ByLayer"), false),
-                new CadPropertyRow("Transparency", Read(() => TransparencyText(entity.Transparency), "ByLayer"), false),
+                new CadPropertyRow(
+                    "Lineweight",
+                    RowText("Lineweight", () => LineWeightText(entity.LineWeight), "ByLayer"),
+                    false
+                ),
+                new CadPropertyRow(
+                    "Transparency",
+                    RowText("Transparency", () => TransparencyText(entity.Transparency), "ByLayer"),
+                    false
+                ),
                 new CadPropertyRow(
                     "Hyperlink",
-                    Read(() => CadHyperlinks.First(entity)?.DisplayString ?? string.Empty, string.Empty),
+                    RowText("Hyperlink", () => CadHyperlinks.First(entity)?.DisplayString ?? string.Empty),
                     false
                 ),
             };
@@ -1372,14 +1412,14 @@ namespace OpenCAD2D
             void Group(string title, params CadPropertyRow[] rows) => groups.Add(new CadPropertyGroup(title, rows));
 
             CadPropertyRow Row(string label, Func<string> value, bool isReadOnly = false) =>
-                new CadPropertyRow(label, Read(value, string.Empty), isReadOnly);
+                new CadPropertyRow(label, RowText(label, value), isReadOnly);
 
             CadPropertyRow Pick(
                 string label,
                 Func<string> value,
                 IReadOnlyList<string> choices,
                 bool isReadOnly = false
-            ) => new CadPropertyRow(label, Read(value, string.Empty), isReadOnly, choices);
+            ) => new CadPropertyRow(label, RowText(label, value), isReadOnly, choices);
 
             switch (entity)
             {
@@ -2756,6 +2796,68 @@ namespace OpenCAD2D
             catch (Exception)
             {
                 return fallback;
+            }
+        }
+
+        /// <summary>
+        /// The one row whose value is being asked for while <see cref="ReadRow"/> runs, on this thread; null otherwise, when every
+        /// row is read in full.
+        /// </summary>
+        [ThreadStatic]
+        private static string _only;
+
+        /// <summary>
+        /// The text of a row: read in full for the row <see cref="ReadRow"/> asks for, or for any row when it asks for none, and
+        /// left empty for the others, whose formatting (a coordinate, an area, a style's name) nobody reads.
+        /// </summary>
+        private static string RowText(string label, Func<string> value, string fallback = "") =>
+            _only == null || _only == label ? Read(value, fallback) : string.Empty;
+
+        /// <summary>
+        /// The value of one row of an entity, as the row of that label reads in <see cref="Describe(CadDocument, CadSpace, IReadOnlyCollection{string})"/>
+        /// of the entity alone: the first row of the label among the General rows and then, with <paramref name="own"/>, those of its
+        /// kind. Only that row is written out, so a line's Length costs one number and not the eleven of its group.
+        /// </summary>
+        private static string ReadRow(
+            DxfEntity entity,
+            DxfDatabase database,
+            Func<Formats> formats,
+            string label,
+            bool own
+        )
+        {
+            string outer = _only;
+            _only = label;
+
+            try
+            {
+                foreach (CadPropertyRow row in General(entity, database).Rows)
+                {
+                    if (row.Label == label)
+                    {
+                        return row.Value;
+                    }
+                }
+
+                if (own)
+                {
+                    foreach (CadPropertyGroup group in Own(entity, formats()))
+                    {
+                        foreach (CadPropertyRow row in group.Rows)
+                        {
+                            if (row.Label == label)
+                            {
+                                return row.Value;
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+            finally
+            {
+                _only = outer;
             }
         }
 

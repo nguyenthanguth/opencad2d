@@ -341,20 +341,7 @@ namespace OpenCAD2D
                 return CadProperties.TransparencyText(entity.Transparency);
             }
 
-            CadSelectionInfo info = CadProperties.Describe(document, null, new[] { entity.Handle });
-
-            foreach (CadPropertyGroup group in info.Groups)
-            {
-                foreach (CadPropertyRow row in group.Rows)
-                {
-                    if (row.Label == label)
-                    {
-                        return row.Value;
-                    }
-                }
-            }
-
-            return null;
+            return CadProperties.RowValue(document, entity, label);
         }
 
         /// <summary>Works out how a value is written to an entity: null and the writer, or the reason it cannot be.</summary>

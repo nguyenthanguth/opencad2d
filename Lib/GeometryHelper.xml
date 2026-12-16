@@ -55552,6 +55552,14 @@
             A rectangle of four LINEs with a HATCH that follows them, copied together into another drawing, comes out as four
             LINEs and a HATCH that follows those four, each LINE listing the HATCH among its reactors.
             </para>
+            <para>
+            The extension dictionary of an entity is copied with it, as AutoCAD's deep clone copies the objects an entity owns: an
+            INSERT clipped by <see cref="M:GeometryHelper.Dxf.DxfBlockReference.ClipTo(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},GeometryHelper.Geometry.GeoTransform3)"/> (a SPATIAL filter under ACAD_FILTER) comes out clipped, with a
+            filter of its own, and a record of an application (an XRECORD) comes with it; so too for the INSERTs of a drawing
+            <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> inserts or <see cref="M:GeometryHelper.Dxf.DxfDatabase.BindXref(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> binds. The
+            entries copied by other means (fields, annotation contexts, what stands for a dynamic block) are copied once, and the
+            association of a dimension (ACAD_DIMASSOC) is not copied: a copied dimension is tied to nothing.
+            </para>
             </remarks>
             <param name="source">The entities, of this drawing and not erased, each once.</param>
             <param name="owner">The block of model space, paper space or a block of a drawing the copies are added to.</param>
@@ -72931,6 +72939,12 @@
             at any other time.
             </summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.BroughtEntities">
+            <summary>
+            While <c>DxfDatabase.WblockCloneObjects</c> copies entities into this drawing from another, the entities of the blocks the
+            copies bring (each of the other drawing, with its copy), for <see cref="M:GeometryHelper.Dxf.DxfFile.CopyExtensionEntries(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},GeometryHelper.Dxf.DxfFile.InsertCopies)"/>; null at any other time.
+            </summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfFile.KeepsDynamicBlocks">
             <summary>Whether this drawing keeps a dynamic block copied into it dynamic: one of R2010 (AC1024) or later, with objects and handles.</summary>
         </member>
@@ -72973,6 +72987,29 @@
             says, given its blocks, the records here its block records are taken to, and those of its dynamic blocks.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.WriteUnits(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.InsertCopies,System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Unit},System.Int32@)">
+            <summary>
+            Writes the objects planned for the owners here (<see cref="M:GeometryHelper.Dxf.DxfFile.Plan(GeometryHelper.Dxf.DxfFile,System.String,GeometryHelper.Dxf.DxfItem,System.String[],System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Unit})"/>) and joins each root to its owner, as
+            <see cref="M:GeometryHelper.Dxf.DxfFile.CopyDynamicBlocks(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.InsertCopies)"/> and <see cref="M:GeometryHelper.Dxf.DxfFile.CopyExtensionEntries(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},GeometryHelper.Dxf.DxfFile.InsertCopies)"/> copy them; the
+            applications of their extended data are registered and their classes listed. Gives how many objects were written,
+            and in <paramref name="nulled"/> how many handles among them named nothing copied nor of a name here.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.CopyExtensionEntries(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfItem},GeometryHelper.Dxf.DxfFile.InsertCopies)">
+            <summary>
+            Copies the extension dictionary of each entity of <paramref name="origin"/> that <c>DxfDatabase.WblockCloneObjects</c>
+            copied (<paramref name="from"/>, whose copies are <paramref name="to"/>), as AutoCAD's deep clone copies the objects an
+            entity owns: each entry with every object it owns, given a handle of its own here, every handle among them naming
+            the copy of what it named (see <see cref="M:GeometryHelper.Dxf.DxfFile.Mapped(System.String,System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.Dictionary{System.UInt64,System.String},GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.InsertCopies)"/>), or its own where the copy is in the same drawing. The entries
+            that another copy makes (fields, annotation contexts, the representation of a dynamic block) are left to it, and so is
+            the association of a dimension (<see cref="F:GeometryHelper.Dxf.DxfDimAssoc.Key"/>), and the round trip of a table (ACAD_XREC_ROUNDTRIP, its
+            content and geometry), which a table without an extension dictionary is given anew when it is saved: a clipped INSERT
+            (ACAD_FILTER, a SPATIAL filter) comes out clipped. An object is copied only with the one that owns it:
+            a pointer of 350 to 369 at an object owned by another (a GROUP, an object of the named object dictionary) is a pointer as
+            340 is: it names the copy where that was copied, else it is left as it is in the same drawing and null in another. Nothing in a
+            drawing that holds no objects.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Plan(GeometryHelper.Dxf.DxfFile,System.String,GeometryHelper.Dxf.DxfItem,System.String[],System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.Unit})">
             <summary>
             Plans the copy of an extension dictionary of the other drawing (its handle, null for none) for an owner here: the
@@ -72983,9 +73020,14 @@
         <member name="M:GeometryHelper.Dxf.DxfFile.Collect(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,System.String[],GeometryHelper.Dxf.DxfFile.Unit)">
             <summary>
             Adds an object of the other drawing to those to copy for an owner here, given a handle here, and then each object it
-            owns (350, 360, its extension dictionary among them), depth first in the order of its groups; of a dictionary whose
-            entries are chosen (<paramref name="kept"/>), only those. An object met again is copied once.
+            owns (a pointer of 350 to 369, as AutoCAD's deep clone follows them, its extension dictionary among them, at an object whose
+            owner, its 330, is the object that points at it; a pointer at any other object is taken as 340 is, see <see cref="M:GeometryHelper.Dxf.DxfFile.Mapped(System.String,System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.Dictionary{System.UInt64,System.String},GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfFile.InsertCopies)"/>),
+            depth first in the order of its groups; of a dictionary whose entries are chosen (<paramref name="kept"/>), only those. An
+            object met again is copied once.
             </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.IsOwnedBy(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,System.UInt64)">
+            <summary>Whether the owner of an object of the other drawing (its 330) is the object of the handle given.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CopiedObject(GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfItem,System.String[],System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.Dictionary{System.UInt64,System.String},System.Collections.Generic.Dictionary{System.UInt64,System.String},GeometryHelper.Dxf.DxfFile.InsertCopies,System.Collections.Generic.List{System.String},System.Int32@)">
             <summary>
