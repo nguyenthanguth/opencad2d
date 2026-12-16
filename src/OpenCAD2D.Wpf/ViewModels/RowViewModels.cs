@@ -12,6 +12,7 @@ namespace OpenCAD2D.Wpf
     {
         private bool _isCurrent;
         private string _detail;
+        private Func<string> _detailSource;
         private bool _hasUnsavedChanges;
 
         /// <summary>Makes a row.</summary>
@@ -36,12 +37,25 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the full path of the file; null for a header.</summary>
         public string Path { get; }
 
-        /// <summary>Gets the line under the name, such as "DXF · 412 entities"; null for none.</summary>
+        /// <summary>Gets the line under the name, such as "DXF · 412 entities"; null for none. A line left to be worked out (<see cref="DetailFrom"/>) is worked out when it is first read.</summary>
         public string Detail
         {
-            get => _detail;
+            get
+            {
+                Func<string> source = _detailSource;
+
+                if (source != null)
+                {
+                    _detailSource = null;
+                    _detail = source();
+                }
+
+                return _detail;
+            }
             internal set
             {
+                _detailSource = null;
+
                 if (Set(ref _detail, value))
                 {
                     Raise(nameof(HasDetail));
@@ -50,7 +64,22 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Gets whether there is a line under the name.</summary>
-        public bool HasDetail => !string.IsNullOrEmpty(_detail);
+        public bool HasDetail => !string.IsNullOrEmpty(Detail);
+
+        /// <summary>
+        /// Leaves the line under the name to be worked out when it is next read, so that a drawing edited a hundred times in a row is
+        /// counted once for its row and not a hundred times (counting the 309 000 entities of a big drawing took 7 ms an edit).
+        /// What reads it later reads the line as the drawing then stands, which is the line one set at each edit would have given by then.
+        /// </summary>
+        /// <param name="source">Gives the line.</param>
+        internal void DetailFrom(Func<string> source) => _detailSource = source;
+
+        /// <summary>Tells what is bound to the line that it may have changed, once the edits that follow one another have run.</summary>
+        internal void RaiseDetail()
+        {
+            Raise(nameof(Detail));
+            Raise(nameof(HasDetail));
+        }
 
         /// <summary>Gets whether the file is the one the canvas shows.</summary>
         public bool IsCurrent

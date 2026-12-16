@@ -2373,11 +2373,84 @@ namespace OpenCAD2D
             return Document.RecordSpaceView(space, view, before, name, realTime, taken);
         }
 
+        /// <summary>
+        /// Makes an edit inside the one <see cref="CadCommandContext.ApplyTogether"/> is making: the changes planned asked through
+        /// the gate and recorded, the action run at once on the scope of that edit, and what it recorded given back. It is for
+        /// edits that add entities and then change what they added (a dimension made, then tied to its objects): a change planned
+        /// to an entity the drawing already held needs what <see cref="CadDocument.ApplyEdit"/> does around it (the owner, the
+        /// hatch and layer bookkeeping) before the action, which a joined edit does not do, so one is refused with an exception.
+        /// A planned record with no handle (a table or a setting) is let through and gets none of that bookkeeping either: it is not
+        /// for work that changes layers or settings.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when a change is planned to an entity this edit did not add.</exception>
+        internal CadEditResult Join(
+            CadEditScope scope,
+            IReadOnlyList<CadEditRecord> planned,
+            Action<CadEditScope> apply
+        )
+        {
+            planned = planned ?? Array.Empty<CadEditRecord>();
+
+            foreach (CadEditRecord record in planned)
+            {
+                if (record.Handle != null && !AddedBy(scope, record.Handle))
+                {
+                    throw new InvalidOperationException(
+                        "An edit joined to another only changes the entities it added."
+                    );
+                }
+            }
+
+            string refused = Document.CheckEdit(planned);
+
+            if (refused != null)
+            {
+                LastRefusal = refused;
+                Write(refused);
+                return CadEditResult.Refuse(refused);
+            }
+
+            int first = scope.Records.Count;
+
+            foreach (CadEditRecord record in planned)
+            {
+                scope.Record(record);
+            }
+
+            apply(scope);
+            var made = new List<CadEditRecord>(scope.Records.Count - first);
+
+            for (int i = first; i < scope.Records.Count; i++)
+            {
+                made.Add(scope.Records[i]);
+            }
+
+            Document.KeepHandles(made, scope);
+            return CadEditResult.Done(made);
+        }
+
+        private static bool AddedBy(CadEditScope scope, string handle)
+        {
+            foreach (CadEditRecord made in scope.Records)
+            {
+                if (
+                    made.Kind == CadEditRecordKind.Added
+                    && string.Equals(made.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal CadEditResult Apply(
             string name,
             IReadOnlyList<CadEditRecord> planned,
             Action<CadEditScope> apply,
-            bool deferNotices = false
+            bool deferNotices = false,
+            bool quietIfEmpty = false
         )
         {
             EnsureGroup(name);
@@ -2391,7 +2464,9 @@ namespace OpenCAD2D
 
             try
             {
-                result = Document.ApplyEdit(name, planned, apply);
+                result = quietIfEmpty
+                    ? Document.ApplyEditUnlessEmpty(name, planned, apply)
+                    : Document.ApplyEdit(name, planned, apply);
             }
             finally
             {

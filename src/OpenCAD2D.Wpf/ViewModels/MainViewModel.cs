@@ -3195,6 +3195,55 @@ namespace OpenCAD2D.Wpf
             }
         }
 
+        // The rows whose line under the name was left to be worked out since the edits that follow one another began, so that each is
+        // told once when they have run: counting the entities of a drawing of 309 000 took 7 ms, at each of 850 edits of one QDIM.
+        private readonly List<FileRowViewModel> _detailRows = new List<FileRowViewModel>();
+        private bool _detailRaising;
+
+        /// <summary>
+        /// Leaves the line under a file's name to be worked out when it is next read, and tells what shows it once the edits that
+        /// follow one another have run: the line reads the drawing as it then stands, so what is shown is what it was at each edit.
+        /// Where no application is running a message loop to run that later (a view model made with no window), or it is shutting
+        /// down, the row is told at once: nothing would ever run it.
+        /// </summary>
+        private void LeaveDetail(FileRowViewModel row, KnownFile file)
+        {
+            row.DetailFrom(file.Detail);
+            System.Windows.Application application = System.Windows.Application.Current;
+
+            if (application == null || application.Dispatcher.HasShutdownStarted)
+            {
+                row.RaiseDetail();
+                return;
+            }
+
+            if (!_detailRows.Contains(row))
+            {
+                _detailRows.Add(row);
+            }
+
+            if (_detailRaising)
+            {
+                return;
+            }
+
+            _detailRaising = true;
+            application.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    _detailRaising = false;
+                    FileRowViewModel[] rows = _detailRows.ToArray();
+                    _detailRows.Clear();
+
+                    foreach (FileRowViewModel each in rows)
+                    {
+                        each.RaiseDetail();
+                    }
+                })
+            );
+        }
+
         private void OnDocumentChanged(object sender, CadDocumentChangedEventArgs e)
         {
             KnownFile file = _files.Values.FirstOrDefault(f => f.Document == sender);
@@ -3212,7 +3261,16 @@ namespace OpenCAD2D.Wpf
             {
                 CadFileInfo info = file.Info(_extensions);
                 row.HasUnsavedChanges = file.Document.IsModified;
-                row.Detail = info?.Detail ?? file.Detail();
+
+                if (info?.Detail != null)
+                {
+                    row.Detail = info.Detail;
+                }
+                else
+                {
+                    LeaveDetail(row, file);
+                }
+
                 row.State = StateOf(file, info);
             }
 

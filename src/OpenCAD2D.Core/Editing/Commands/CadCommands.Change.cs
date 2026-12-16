@@ -87,14 +87,22 @@ namespace OpenCAD2D
             // A change point serves a lone circle, text or block; with several objects it is for the lines only.
             bool lone = c.Selected.Count == 1;
 
+            // The lines in a row are changed together, as one change of the drawing; what comes between them waits for them.
+            var lines = new List<PendingChange>();
+
             foreach (DxfEntity entity in objects)
             {
+                if (!(entity is DxfLine))
+                {
+                    ChangeApplyAll(c, lines);
+                }
+
                 switch (entity)
                 {
                     case DxfLine line:
                         if (at3.HasValue)
                         {
-                            ChangeLine(c, line, at3.Value);
+                            ChangeLine(c, line, at3.Value, lines);
                         }
 
                         break;
@@ -150,7 +158,35 @@ namespace OpenCAD2D
                         break;
                 }
             }
+
+            ChangeApplyAll(c, lines);
         }
+
+        /// <summary>A change of an entity CHANGE has worked out and not yet made: the record of it, and what writes it.</summary>
+        private sealed class PendingChange
+        {
+            internal PendingChange(CadEditRecord record, Action<DxfEntity> write)
+            {
+                Record = record;
+                Write = write;
+            }
+
+            internal CadEditRecord Record { get; }
+
+            internal Action<DxfEntity> Write { get; }
+        }
+
+        private static PendingChange PendingOf(
+            DxfEntity entity,
+            string label,
+            string old,
+            string now,
+            Action<DxfEntity> write
+        ) =>
+            new PendingChange(
+                new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, label, old, now),
+                write
+            );
 
         /// <summary>Applies one change to one entity, a record of it kept for the canvas, joining the command's undo step.</summary>
         private static void ChangeApply(
@@ -160,16 +196,55 @@ namespace OpenCAD2D
             string old,
             string now,
             Action<DxfEntity> write
-        )
+        ) => ChangeApplyAll(c, new List<PendingChange> { PendingOf(entity, label, old, now, write) });
+
+        /// <summary>
+        /// Applies the changes worked out as one edit, joining the command's undo step: a hundred lines moved are one change of the
+        /// drawing, not a hundred (each took 16 ms to announce on a drawing of 309 000 entities). Where the edit would be refused
+        /// (a line the gate does not let through), each change is applied on its own, so that the others are made and the refusal
+        /// is written for that line alone. Leaves the list empty.
+        /// </summary>
+        private static void ChangeApplyAll(CadCommandContext c, List<PendingChange> pending)
         {
-            string handle = entity.Handle;
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.PropertyChanged, handle, label, old, now) }, s =>
+            if (pending.Count == 0)
             {
-                if (!s.IsHandled(handle))
+                return;
+            }
+
+            var changes = new List<PendingChange>(pending);
+            pending.Clear();
+            var planned = changes.ConvertAll(p => p.Record);
+
+            if (changes.Count > 1 && c.Document.CheckEdit(planned) == null)
+            {
+                CadEditResult together = c.Apply(planned, s =>
                 {
-                    write(s.Document.FindEntity(handle));
+                    foreach (PendingChange change in changes)
+                    {
+                        if (!s.IsHandled(change.Record.Handle))
+                        {
+                            change.Write(s.Document.FindEntity(change.Record.Handle));
+                        }
+                    }
+                });
+
+                // An edit refused for any reason changes nothing: each line is then tried on its own, as it always was.
+                if (together.Succeeded)
+                {
+                    return;
                 }
-            });
+            }
+
+            foreach (PendingChange change in changes)
+            {
+                c.Apply(new[] { change.Record }, s =>
+                {
+                    if (!s.IsHandled(change.Record.Handle))
+                    {
+                        change.Write(s.Document.FindEntity(change.Record.Handle));
+                    }
+                });
+            }
         }
 
         /// <summary>
@@ -179,7 +254,7 @@ namespace OpenCAD2D
         /// point (9, -4) for the line (0, 0) to (10, 0) moves the end to (6.6616, 2.4246). With an isometric snap (SNAPSTYL 1) the
         /// line is held along the nearer axis of the isoplane (SNAPISOPAIR), <see cref="IsometricOrtho"/>.
         /// </summary>
-        private static void ChangeLine(CadCommandContext c, DxfLine line, GeoPoint3 at)
+        private static void ChangeLine(CadCommandContext c, DxfLine line, GeoPoint3 at, List<PendingChange> pending)
         {
             GeoPoint3 start = line.StartPoint;
             GeoPoint3 end = line.EndPoint;
@@ -234,8 +309,7 @@ namespace OpenCAD2D
             }
 
             var now = new GeoPoint3(place.X, place.Y, z);
-            ChangeApply(
-                c,
+            PendingChange change = PendingOf(
                 line,
                 moveEnd ? "End" : "Start",
                 Values(moved.X, moved.Y, moved.Z),
@@ -252,7 +326,31 @@ namespace OpenCAD2D
                     }
                 }
             );
+
+            // What follows a line (a hatch, a dimension, a constraint, a viewport clip) follows each change in turn, so that a
+            // line it follows is changed on its own, after the lines before it, as it always was.
+            if (HasFollowers(c.Document, line))
+            {
+                ChangeApplyAll(c, pending);
+                pending.Add(change);
+                ChangeApplyAll(c, pending);
+                return;
+            }
+
+            pending.Add(change);
         }
+
+        /// <summary>
+        /// Whether something follows the line when it changes: it holds a persistent reactor (an associative hatch, a dimension, a
+        /// constraint, a centre mark, an array, a break), its owner takes its edits itself (a rule other than Free), or a viewport
+        /// is clipped by it. Such a line is not changed
+        /// together with others: the followers run after each change, and a hatch whose boundary is two lines that move one after
+        /// the other loses its associativity where the two moved together keep it.
+        /// </summary>
+        private static bool HasFollowers(CadDocument document, DxfLine line) =>
+            line.GetPersistentReactorIds().Count > 0
+            || document.Owners.GetEditRule(line) != CadEditRule.Free
+            || CadViewportClips.WithPartners(document, new[] { line.Handle }).Count > 1;
 
         /// <summary>
         /// Where ortho holds a point of an isometric snap, as AutoCAD 2021's CHANGE does: on one of the two axes of the isoplane
