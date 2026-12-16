@@ -17,7 +17,7 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class AnnotativeDimensionTests
     {
-        private static CadDocument Scaled(bool styleAnnotative = true)
+        internal static CadDocument Scaled(bool styleAnnotative = true)
         {
             CadDocument document = Blank();
             DxfObjectContextCollection scales = document.Database.ObjectContextManager.GetContextCollection(
@@ -62,7 +62,7 @@ namespace OpenCAD2D.UnitTest
 
         private static string[] Names(DxfEntity entity) => entity.GetContexts().Select(c => c.Name).ToArray();
 
-        private static DxfDimension Linear(CadDocument document)
+        internal static DxfDimension Linear(CadDocument document)
         {
             Run(Session(document), "DIMLINEAR", P(0, 0), P(100, 0), P(50, 30));
             return Assert.Single(All<DxfDimension>(document.ModelSpace));
