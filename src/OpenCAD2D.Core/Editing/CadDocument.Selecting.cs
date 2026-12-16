@@ -101,7 +101,15 @@ namespace OpenCAD2D
         internal bool FallbackModelAnnoAllVisible { get; set; } = true;
 
         /// <summary>Gets the underlying DXF edit counter for render-cache invalidation.</summary>
-        internal int DisplayEditCount => Database?.ModelSpace?.Item?.File?.EditCount ?? 0;
+        internal int DisplayEditCount => EditCountOf(Database);
+
+        /// <summary>
+        /// Gets how many changes a drawing's records have had, which only grows: what is worked out of a drawing (a render, the
+        /// pictures of its blocks) is still right while this is what it was.
+        /// </summary>
+        /// <param name="database">The drawing; null for none.</param>
+        /// <returns>The count; 0 for no drawing.</returns>
+        internal static int EditCountOf(DxfDatabase database) => database?.ModelSpace?.Item?.File?.EditCount ?? 0;
 
         /// <summary>
         /// Gets the objects a pick takes with PICKSTYLE: those given, then (when bit 1 is set) the other eligible members of

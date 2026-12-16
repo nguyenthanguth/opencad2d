@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows.Media;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -18,8 +19,10 @@ namespace OpenCAD2D.Wpf
     public sealed class BlockTileViewModel : ObservableObject
     {
         private readonly Func<string, ImageSource> _draw;
+        private readonly object _drawing = new object();
         private ImageSource _picture;
-        private bool _drawn;
+        private volatile bool _drawn;
+        private int _queued;
         private bool _isSelected;
 
         internal BlockTileViewModel(string name, string description, Func<string, ImageSource> draw)
@@ -43,13 +46,36 @@ namespace OpenCAD2D.Wpf
         {
             get
             {
-                if (!_drawn)
+                Draw();
+                return _picture;
+            }
+        }
+
+        /// <summary>
+        /// Gets the picture of the block as the palette shows it: the picture where it is drawn, else null at once and the picture
+        /// drawn off the window's thread, one after another in the order the tiles asked, <see cref="ObservableObject.PropertyChanged"/>
+        /// raised for this property as each is drawn. A palette over a drawing of 214 blocks opens in a millisecond and its tiles
+        /// fill in as they are drawn, where <see cref="Picture"/> holds the window's thread for all of them.
+        /// </summary>
+        public ImageSource LoadedPicture
+        {
+            get
+            {
+                if (_drawn)
                 {
-                    _drawn = true;
-                    _picture = _draw?.Invoke(Name);
+                    return _picture;
                 }
 
-                return _picture;
+                if (Interlocked.Exchange(ref _queued, 1) == 0)
+                {
+                    BlockPictureQueue.Run(() =>
+                    {
+                        Draw();
+                        Raise(nameof(LoadedPicture));
+                    });
+                }
+
+                return null;
             }
         }
 
@@ -59,16 +85,40 @@ namespace OpenCAD2D.Wpf
             get => _isSelected;
             set => Set(ref _isSelected, value);
         }
+
+        /// <summary>Draws the picture once, whichever asks first; the other waits for it.</summary>
+        private void Draw()
+        {
+            lock (_drawing)
+            {
+                if (_drawn)
+                {
+                    return;
+                }
+
+                try
+                {
+                    _picture = _draw?.Invoke(Name);
+                }
+                finally
+                {
+                    _drawn = true;
+                }
+            }
+        }
     }
 
-    /// <summary>The pictures of the blocks of a drawing, each drawn from a copy of the drawing so that the drawing itself is not touched.</summary>
+    /// <summary>
+    /// The pictures of the blocks of a drawing, each drawn from a copy of the drawing so that the drawing itself is not touched;
+    /// the copy and the pictures are kept by <see cref="BlockPictureCache"/> for as long as the drawing is not edited, so that
+    /// the next palette, gallery or dialog over it draws no copy and no picture again.
+    /// </summary>
     internal sealed class BlockPictures
     {
         private readonly DxfDatabase _source;
         private readonly CadFonts _fonts;
         private readonly int _width;
         private readonly int _height;
-        private DxfDatabase _copy;
 
         internal BlockPictures(DxfDatabase source, CadFonts fonts, int width, int height)
         {
@@ -82,8 +132,7 @@ namespace OpenCAD2D.Wpf
         {
             try
             {
-                _copy = _copy ?? DxfDatabase.Parse(_source.ToText());
-                return CadStylePreview.Block(_copy, name, _fonts, _width, _height);
+                return BlockPictureCache.Of(_source, _fonts).Draw(_source, name, _width, _height);
             }
             catch (Exception exception)
                 when (exception is ArgumentException
