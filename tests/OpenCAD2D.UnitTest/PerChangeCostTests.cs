@@ -451,6 +451,55 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains(session.History, h => h.Contains("Hatch boundary associativity removed."));
         }
 
+        /// <summary>An owner that takes the edits of what it owns and declines every one.</summary>
+        private sealed class DecliningOwner : ICadEntityOwner
+        {
+            public string Name => "TEKLA";
+
+            public CadEditRule GetEditRule(DxfEntity entity) => CadEditRule.Edit;
+
+            public bool TryApply(CadDocument document, CadEdit edit) => false;
+        }
+
+        [Fact]
+        public void Change_WhereTheOwnerOfOneLineDeclines_ChangesTheOtherLinesAndRefusesThatOne()
+        {
+            CadDocument Make(out List<string> lines)
+            {
+                CadDocument document = LinesDocument(3, out lines);
+                new CadOwnerTag("TEKLA", "B1").WriteTo(Entity<DxfLine>(document, lines[1]));
+                document.Owners.Register(new DecliningOwner());
+                return document;
+            }
+
+            CadDocument together = Make(out List<string> a);
+            CadCommandSession session = Session(together);
+            session.Tolerance = Tolerance.Default;
+            int mark = session.History.Count;
+            Run(session, "CHANGE", a.ToArray(), Enter, P(100, 20));
+
+            CadDocument oneByOne = Make(out List<string> b);
+            CadCommandSession other = Session(oneByOne);
+            other.Tolerance = Tolerance.Default;
+            int otherMark = other.History.Count;
+
+            foreach (string handle in b)
+            {
+                Run(other, "CHANGE", new[] { handle }, Enter, P(100, 20));
+            }
+
+            Assert.Equal(Describe(oneByOne), Describe(together));
+
+            // The two free lines moved, the owned one did not.
+            Assert.NotEqual(Describe(Make(out _)), Describe(together));
+            Assert.Equal(
+                other.History.Skip(otherMark).Count(h => h.Contains("owner")),
+                session.History.Skip(mark).Count(h => h.Contains("owner"))
+            );
+        }
+
+        // A guard, not a red test: two lines tied by a constraint change as they do one command after the other, and the batch
+        // never held them (a constrained line holds a persistent reactor, so it is changed on its own).
         [Fact]
         public void Change_TwoLinesHeldByAConstraint_GiveWhatChangingThemOneAfterTheOtherGives()
         {

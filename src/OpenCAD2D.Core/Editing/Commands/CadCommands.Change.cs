@@ -217,7 +217,7 @@ namespace OpenCAD2D
 
             if (changes.Count > 1 && c.Document.CheckEdit(planned) == null)
             {
-                c.Apply(planned, s =>
+                CadEditResult together = c.Apply(planned, s =>
                 {
                     foreach (PendingChange change in changes)
                     {
@@ -227,7 +227,12 @@ namespace OpenCAD2D
                         }
                     }
                 });
-                return;
+
+                // An edit refused for any reason changes nothing: each line is then tried on its own, as it always was.
+                if (together.Succeeded)
+                {
+                    return;
+                }
             }
 
             foreach (PendingChange change in changes)
@@ -337,12 +342,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Whether something follows the line when it changes: it holds a persistent reactor (an associative hatch, a dimension, a
-        /// constraint, a centre mark, an array, a break), or a viewport is clipped by it. Such a line is not changed
+        /// constraint, a centre mark, an array, a break), its owner takes its edits itself (a rule other than Free), or a viewport
+        /// is clipped by it. Such a line is not changed
         /// together with others: the followers run after each change, and a hatch whose boundary is two lines that move one after
         /// the other loses its associativity where the two moved together keep it.
         /// </summary>
         private static bool HasFollowers(CadDocument document, DxfLine line) =>
             line.GetPersistentReactorIds().Count > 0
+            || document.Owners.GetEditRule(line) != CadEditRule.Free
             || CadViewportClips.WithPartners(document, new[] { line.Handle }).Count > 1;
 
         /// <summary>
