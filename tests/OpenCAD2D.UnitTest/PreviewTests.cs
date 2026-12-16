@@ -533,12 +533,29 @@ namespace OpenCAD2D.UnitTest
             );
             Run(session, "STRETCH", "C", P(90, -10), P(230, 60), Enter, P(100, 0));
             CadPreview preview = session.Prompt.Preview;
-            List<string> previewed = Shapes(preview.Items(P(130, 10)));
+
+            // The polyline, stretched by its one end in the window, is made anew; the line wholly inside is drawn moved, as MOVE does.
+            Assert.Single(preview.Items(P(130, 10)));
+            string moved = Assert.Single(preview.Handles);
+            Affine2 move = Assert.Single(preview.Moves(P(130, 10)));
+            Assert.Equal(30.0, move.E, 9);
+            Assert.Equal(10.0, move.F, 9);
+            DisplayItem2 whole = Assert.Single(session.Document.GetDisplay(session.Document.ModelSpace).Items, i =>
+                string.Equals(i.Handle, moved, StringComparison.OrdinalIgnoreCase)
+            );
+            List<string> previewed = Shapes(preview.Items(P(130, 10)).Concat(new[] { whole.Moved(move.E, move.F) }))
+                .OrderBy(s => s, StringComparer.Ordinal)
+                .ToList();
             Assert.Equal(2, previewed.Count);
 
             Run(session, P(130, 10));
 
-            Assert.Equal(Shapes(session.Document.GetDisplay(session.Document.ModelSpace).Items), previewed);
+            Assert.Equal(
+                Shapes(session.Document.GetDisplay(session.Document.ModelSpace).Items)
+                    .OrderBy(s => s, StringComparer.Ordinal)
+                    .ToList(),
+                previewed
+            );
         }
 
         [Fact]
