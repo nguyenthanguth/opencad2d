@@ -162,7 +162,13 @@ namespace OpenCAD2D
 
                     string refused = Refused(
                         c.Apply(
-                            new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", name, typed) },
+                            new[]
+                            {
+                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", name, typed)
+                                {
+                                    DrawsNothing = true,
+                                },
+                            },
                             s => FindGroup(c, name).Name = typed
                         )
                     );
@@ -185,7 +191,10 @@ namespace OpenCAD2D
                                     "Group description",
                                     name,
                                     description
-                                ),
+                                )
+                                {
+                                    DrawsNothing = true,
+                                },
                             },
                             s => FindGroup(c, name).Description = description
                         )
@@ -206,7 +215,10 @@ namespace OpenCAD2D
                                     "Group selectable",
                                     name,
                                     YesNoText(selectable)
-                                ),
+                                )
+                                {
+                                    DrawsNothing = true,
+                                },
                             },
                             s => FindGroup(c, name).Selectable = selectable
                         )
@@ -216,7 +228,10 @@ namespace OpenCAD2D
                         c.Apply(
                             new[]
                             {
-                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "reverse"),
+                                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "reverse")
+                                {
+                                    DrawsNothing = true,
+                                },
                             },
                             s => FindGroup(c, name).Reverse()
                         )
@@ -244,7 +259,10 @@ namespace OpenCAD2D
                                     "Group order",
                                     name,
                                     Values(from, to, many)
-                                ),
+                                )
+                                {
+                                    DrawsNothing = true,
+                                },
                             },
                             s => FindGroup(c, name).Transfer(from, to, many)
                         )

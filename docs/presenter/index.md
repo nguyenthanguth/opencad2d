@@ -92,7 +92,7 @@ The display list is made once and kept until an edit touches the space, so panni
 drawing of what is on the screen. An edit, an undo or a redo then draws again only what it changed: the entities its
 records name, those that read a layer it switched off, froze or recoloured, and those that share a dimension's picture
 or a leader's words with them; every other entity keeps its items, and the list is the one a REGEN would make, item for
-item. A change of a table, a block or LTSCALE draws every entity of the spaces it touched, as before.
+item. A change of a table, a block or LTSCALE draws every entity of the spaces it touched, as before. GROUP, UNGROUP, GROUPEDIT, the Group Manager and data link edits change a table (`TablesChanged` is true) but drop no list (`Spaces` is empty), since nothing drawn reads a group or a data link.
 
 The selection grid indexes each drawn item by its visible extent when clipped, so clipped block references and XREFs
 occupy only the cells of what is actually shown and window or crossing selections near them no longer inspect their

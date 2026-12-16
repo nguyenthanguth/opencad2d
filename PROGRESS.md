@@ -85,7 +85,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int77 (main): pfz1 HATCH/BOUNDARY read heights within the tolerance of nought as the floor (GeometryHelper f2a23bba); pfl1 lasso preview fast on heavy drawings.
     - [ ] (queued) pfz2 boundary objects at any elevation as AutoCAD.
     - [x] int78 (main): phd1 -HATCH separate hatches draw order 13.0 -> 0.20 s; pfs2 snap on heavy blocks (Int 30.6 s -> 0.2 ms, GCE 5-10 s -> 0.6 s cold, Insertion 0.6-1.4 s -> 40-147 ms, every MINSERT cell); pan1 CANNOSCALE autoscale per block (465 -> 72 ms synthetic).
-    - [ ] (review, after restart) pte1 GROUP/UNGROUP/data links keep the display (S51 frame 4-6 s -> 0 ms); (nits r2) pvl1 VPLAYER one edit (160 changes 0.87 s -> 1 change 0.155 s); next P-E3 part 2 DRAWORDER with K.
+    - [x] int79 (main): pte1 GROUP/UNGROUP/data links keep the display (S51 frame 4-6 s -> 0 ms); pvl1 VPLAYER one edit (160 changes 0.87 s -> 1 change 0.155 s).
+    - [ ] (coding) pdo1 P-E3 part 2: DRAWORDER/TEXTTOFRONT/-BLOCK keep the display + K draw order in-place patch (S51 3.5-4.6 s, AutoCAD 0.1 s).
+    - [ ] (review r2) pst1 STRETCH preview moves whole objects as a ghost (ps big INSERT 563 ms -> 0.00 ms per move).
+    - [ ] (next) P-E5 COPY/MIRROR, U XREF Bind/Unload, und2 per-edit cost: Gemini pre-fix analyses .reports/gemini/pre1, pre2.
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
     - [ ] speed feedback .reports/gemini/PERF-FEEDBACK.md packages D, F, H-K, M, O-Q, S, U-Z, pfs2, und2, pfa2.

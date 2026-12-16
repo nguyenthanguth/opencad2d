@@ -793,7 +793,7 @@ draws it (PNGOUT).
 
 A display list and its index are kept until an edit touches the space, when its own are dropped and made again the next time
 they are asked for; `Changed` says which spaces and which handles. `Regen()` drops every list, as REGEN does. A change
-to the layer table, a layer switched off or given a colour, makes the builder read the table again.
+to the layer table, a layer switched off or given a colour, makes the builder read the table again. GROUP, UNGROUP, GROUPEDIT, the Group Manager and data link edits change a table (`TablesChanged` is true) but drop no list and no index (`Spaces` is empty), and leave the builder as it is: nothing drawn reads a group or a data link.
 
 ## Where things are drawn
 

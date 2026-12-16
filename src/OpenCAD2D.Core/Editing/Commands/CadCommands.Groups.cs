@@ -477,7 +477,10 @@ namespace OpenCAD2D
             }
 
             CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", old, name) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", old, name) { DrawsNothing = true },
+                },
                 s => FindGroup(c, old).Name = name
             );
 
@@ -532,7 +535,10 @@ namespace OpenCAD2D
                                 "Group selectable",
                                 name,
                                 YesNoText(!selectable)
-                            ),
+                            )
+                            {
+                                DrawsNothing = true,
+                            },
                         },
                         s => FindGroup(c, name).Selectable = !selectable
                     );
@@ -641,7 +647,10 @@ namespace OpenCAD2D
                         "Group " + (add ? "add" : "remove"),
                         name,
                         string.Join(",", handles)
-                    ),
+                    )
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {
@@ -698,7 +707,10 @@ namespace OpenCAD2D
                     CadEditResult reversed = c.Apply(
                         new[]
                         {
-                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "Reverse"),
+                            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, "Reverse")
+                            {
+                                DrawsNothing = true,
+                            },
                         },
                         s => FindGroup(c, name).Reverse()
                     );
@@ -773,13 +785,10 @@ namespace OpenCAD2D
             c.Apply(
                 new[]
                 {
-                    new CadEditRecord(
-                        CadEditRecordKind.TableChanged,
-                        null,
-                        "Group order",
-                        name,
-                        Values(from, to, many)
-                    ),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group order", name, Values(from, to, many))
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s => FindGroup(c, name).Transfer(from, to, many)
             );
@@ -840,7 +849,13 @@ namespace OpenCAD2D
             string made = null;
             c.Document.EnsureNamedObjectsDictionary();
             CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", null, name ?? "*") },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Group", null, name ?? "*")
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     DxfDBDictionary dictionary = s.Database.GroupDictionary;
@@ -1068,7 +1083,10 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Ungroup", string.Join(",", names), null),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Ungroup", string.Join(",", names), null)
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {
