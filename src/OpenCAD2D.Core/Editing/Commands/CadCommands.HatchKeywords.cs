@@ -1074,52 +1074,150 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Puts a hatch just made in the draw order <paramref name="order"/> names (an index of <see cref="HatchOrders"/>): to the
-        /// back or the front, or behind or in front of the lowest or topmost object of its boundary; nowhere for do Not assign,
-        /// and where its loops are made of no object (a boundary drawn) it stays on top.
+        /// Puts the hatches of one run in the draw order <see cref="Order"/> names (an index of <see cref="HatchOrders"/>): to
+        /// the back or the front, or behind or in front of the lowest or topmost object of the boundary of each; nowhere for do
+        /// Not assign, and where its loops are made of no object (a boundary drawn) a hatch stays on top. Each hatch is put as if
+        /// the ones before it were in their places and the entities made since were on top, as AutoCAD's table would do it one
+        /// by one, but the order is kept here as a list and given to the table once, by <see cref="Finish"/>: the table is read
+        /// and written whole by each move, which for 200 hatches in a plan of 30 000 objects was twelve seconds.
         /// </summary>
-        private static void PlaceHatch(
-            CadCommandContext c,
-            CadEditScope s,
-            DxfHatch hatch,
-            IEnumerable<CadBoundaryLoop> loops,
-            int order
-        )
+        private sealed class HatchPlacement
         {
-            if (order == 0)
+            private readonly CadCommandContext _c;
+            private readonly CadEditScope _s;
+            private DxfDrawOrderTable _table;
+            private List<DxfEntity> _drawn;
+            private int _seen;
+            private bool _moved;
+
+            /// <summary>Starts the placing of the hatches of one run.</summary>
+            /// <param name="c">The command.</param>
+            /// <param name="s">The edit that makes the hatches.</param>
+            /// <param name="order">The index of the order; 0 changes nothing.</param>
+            public HatchPlacement(CadCommandContext c, CadEditScope s, int order)
             {
-                return;
+                _c = c;
+                _s = s;
+                Order = order;
             }
 
-            DxfDrawOrderTable table = c.Space.Block.CreateDrawOrderTable();
-            var moving = new List<DxfEntity> { hatch };
+            /// <summary>Gets the index of the draw order, an index of <see cref="HatchOrders"/>.</summary>
+            public int Order { get; }
 
-            if (order == 1)
+            /// <summary>Puts a hatch just made in its place.</summary>
+            /// <param name="hatch">The hatch, the last entity made.</param>
+            /// <param name="loops">The loops it was made of.</param>
+            public void Place(DxfHatch hatch, IEnumerable<CadBoundaryLoop> loops)
             {
-                table.MoveToBottom(moving);
-            }
-            else if (order == 2)
-            {
-                table.MoveToTop(moving);
-            }
-            else
-            {
-                List<DxfEntity> boundary = loops
-                    .SelectMany(l => l.Sources)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .Select(h => s.Document.FindEntity(h))
-                    .Where(e => e != null)
-                    .ToList();
-                DxfEntity target = Extreme(c.Space.Block, boundary, order == 4);
-
-                if (target != null && order == 3)
+                if (Order == 0)
                 {
-                    table.MoveBelow(moving, target);
+                    return;
                 }
-                else if (target != null)
+
+                if (_drawn == null)
                 {
-                    table.MoveAbove(moving, target);
+                    _table = _c.Space.Block.CreateDrawOrderTable();
+                    _drawn = _table.GetFullDrawOrder().ToList();
+                    _seen = _s.Records.Count;
                 }
+                else
+                {
+                    for (; _seen < _s.Records.Count; _seen++)
+                    {
+                        CadEditRecord record = _s.Records[_seen];
+                        DxfEntity made =
+                            record.Kind == CadEditRecordKind.Added
+                            && !record.Unerases
+                            && string.Equals(record.Space, _c.Space.Name, StringComparison.Ordinal)
+                                ? _s.AddedEntityOf(record)
+                                : null;
+
+                        if (made != null)
+                        {
+                            _drawn.Add(made);
+                        }
+                    }
+                }
+
+                _drawn.RemoveAt(IndexOf(hatch.Handle));
+
+                if (Order == 1)
+                {
+                    _drawn.Insert(0, hatch);
+                    _moved = true;
+                }
+                else if (Order == 2)
+                {
+                    _drawn.Add(hatch);
+                    _moved = true;
+                }
+                else
+                {
+                    var boundary = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    foreach (
+                        string source in loops.SelectMany(l => l.Sources).Distinct(StringComparer.OrdinalIgnoreCase)
+                    )
+                    {
+                        DxfEntity entity = _s.Document.FindEntity(source);
+
+                        if (entity != null)
+                        {
+                            boundary.Add(entity.Handle);
+                        }
+                    }
+
+                    int target = -1;
+
+                    if (boundary.Count > 0)
+                    {
+                        for (
+                            int i = Order == 4 ? _drawn.Count - 1 : 0;
+                            i >= 0 && i < _drawn.Count;
+                            i += Order == 4 ? -1 : 1
+                        )
+                        {
+                            if (boundary.Contains(_drawn[i].Handle))
+                            {
+                                target = i;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (target < 0)
+                    {
+                        _drawn.Add(hatch);
+                    }
+                    else
+                    {
+                        _drawn.Insert(Order == 3 ? target : target + 1, hatch);
+                        _moved = true;
+                    }
+                }
+            }
+
+            /// <summary>Gives the table the order the hatches were put in, where any was moved; what was made after them is left on top.</summary>
+            public void Finish()
+            {
+                if (_moved)
+                {
+                    _table.SetFullDrawOrder(_drawn);
+                }
+            }
+
+            /// <summary>The place of the entity of a handle, searched from the top: the hatch just made is there.</summary>
+            private int IndexOf(string handle)
+            {
+                for (int i = _drawn.Count - 1; i >= 0; i--)
+                {
+                    if (string.Equals(_drawn[i].Handle, handle, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return i;
+                    }
+                }
+
+                throw new InvalidOperationException("The hatch " + handle + " is not in the draw order of its space.");
             }
         }
     }
