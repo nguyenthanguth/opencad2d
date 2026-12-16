@@ -13,8 +13,8 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// A change to a great many dimensions at once asks, for each of them, whether another dimension draws with the same
     /// picture block (a copy that was not given a block of its own does). The answer came from a walk of every entity of the
-    /// drawing for each dimension, so that 100 dimensions in a drawing of 540 000 objects took 14 s to give a new arrow size
-    /// and 1 000 took 105 s. The answer is now counted once for the whole change, and kept right as dimensions are given
+    /// drawing for each dimension, so that 100 dimensions in a drawing of 309 000 objects took 12.8 s to give a new arrow size
+    /// and 1 000 took 107.7 s (1.8 to 2.3 s and 4.5 s now). The answer is now counted once for the whole change, and kept right as dimensions are given
     /// pictures of their own, so that the pictures come out as they did: here the same, picture by picture, with the time
     /// of 300 dimensions in a drawing of 300 000 lines.
     /// </summary>
@@ -224,6 +224,43 @@ namespace OpenCAD2D.UnitTest
             // Four are left on it, the two of the plan, the one on the sheet and the one in the block, so the next takes a copy too.
             Run(Session(document), "DIMEDIT", "R", "30", new[] { handles[2] }, Enter);
             Assert.NotEqual(shared, Block(document, handles[2]), StringComparer.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void DimeditRotate_OfADimensionWhoseOnlyOtherUserOfThePictureIsOneOnASheet_GivesItACopy()
+        {
+            CadDocument document = Plan(4, 0, out List<string> handles);
+            DxfRotatedDimension alone = Dimension(document, handles[0]);
+            string picture = alone.DimBlock.Name;
+            CadSpace sheet = document.Spaces.First(s => !s.IsModel);
+            var onSheet = (DxfRotatedDimension)alone.Clone();
+            onSheet.DimBlock = alone.DimBlock;
+            sheet.Block.AppendEntity(onSheet);
+
+            // No other dimension of model space draws with it: the one on the sheet is the only one that does.
+            Run(Session(document), "DIMEDIT", "R", "30", new[] { handles[0] }, Enter);
+
+            Assert.NotEqual(picture, Block(document, handles[0]), StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(picture, onSheet.DimBlock.Name, StringComparer.OrdinalIgnoreCase);
+        }
+
+        [Fact]
+        public void DimeditRotate_OfADimensionWhoseOnlyOtherUserOfThePictureIsOneInABlockDefinition_GivesItACopy()
+        {
+            CadDocument document = Plan(4, 0, out List<string> handles);
+            DxfRotatedDimension alone = Dimension(document, handles[0]);
+            string picture = alone.DimBlock.Name;
+            var holder = new DxfBlockTableRecord { Name = "HOLDER" };
+            document.Database.BlockTable.Add(holder);
+            var inBlock = (DxfRotatedDimension)alone.Clone();
+            inBlock.DimBlock = alone.DimBlock;
+            holder.AppendEntity(inBlock);
+
+            // The one in HOLDER is the only other dimension that draws with it.
+            Run(Session(document), "DIMEDIT", "R", "30", new[] { handles[0] }, Enter);
+
+            Assert.NotEqual(picture, Block(document, handles[0]), StringComparer.OrdinalIgnoreCase);
+            Assert.Equal(picture, inBlock.DimBlock.Name, StringComparer.OrdinalIgnoreCase);
         }
 
         [Fact]

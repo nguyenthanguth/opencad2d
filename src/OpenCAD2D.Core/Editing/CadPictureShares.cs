@@ -7,8 +7,8 @@ namespace OpenCAD2D
     /// <summary>
     /// Which dimensions of a drawing draw with the same picture block, counted in one walk of the drawing for a change that
     /// asks it of many dimensions, and kept right as the change gives a dimension a picture of its own. A change of the arrow
-    /// size of 100 dimensions in a drawing of 540 000 objects asked it by a walk for each dimension and took 14 s; asked of
-    /// one count made on the first question, it takes the time of that one walk, 0.2 s. The answer is the one
+    /// size of 100 dimensions in a drawing of 309 000 objects asked it by a walk for each dimension and took 12.8 s; asked of
+    /// one count made on the first question, it takes 1.8 to 2.3 s, one walk of the drawing (0.2 s) and the edit itself. The answer is the one
     /// <see cref="CadPropertyEditor.SharesPicture"/> gives at that moment, and holds only while the change gives pictures to
     /// dimensions through <see cref="CadCommands.OwnPicture"/> alone: one that adds, erases or draws dimensions with other
     /// blocks by itself makes its own walk or a new count.
