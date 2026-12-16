@@ -1079,6 +1079,7 @@ namespace OpenCAD2D
                 DxfSpace entities = space.Block.EntitySpace;
                 bool indexedByRun =
                     entities != null
+                    && list.DrawOrder == null
                     && ReferenceEquals(list.SourceSpace, entities)
                     && entities.Version == list.SourceVersion
                     && entities.Count == runs.Count;

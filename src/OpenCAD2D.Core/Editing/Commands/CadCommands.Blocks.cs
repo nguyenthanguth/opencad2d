@@ -757,7 +757,10 @@ namespace OpenCAD2D
                     exists ? "Redefine block" : "New block",
                     null,
                     name
-                ),
+                )
+                {
+                    AddsBlock = !exists,
+                },
             };
 
             if (request.ObjectAction != CadBlockObjectAction.Retain)
