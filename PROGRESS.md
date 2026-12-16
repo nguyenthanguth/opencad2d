@@ -79,7 +79,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] (int72) pfn1: big block grip drag 5.6 s -> under 1 ms per step; attribute grip 160-270 -> 28-32 ms.
     - [x] (int73) pff1: HATCH/BOUNDARY pick on a large plan 23-27 s -> 0.6-1.5 s, shop drawing 22-27 s -> 1.2-1.8 s (GeometryHelper 2dedf538).
     - [ ] (parked after 3 rounds) pfr1: TRIM/EXTEND with big blocks; branches fix3/pfr1 + GH fix/ghpg1 kept (ps EXTEND hover 2.4 -> 5.8 s, memo thrash).
-    - [ ] (review nits done) pse1: Properties 1 000 dims 107.7 -> 4.5 s, DIMEDIT 100 12 -> 1.9 s; (coder) pse2 per-change listeners; (coder) pfw1 LAYWALK purge.
+    - [x] int74 pse1 (main): Properties 1 000 dims 107.7 -> 4.5 s, DIMEDIT 100 12 -> 1.9 s.
+    - [ ] (review r2) pse2 per-change listeners: CHANGE 250 4.3 s -> 163 ms, QDIM 500 20 s -> 4-6 s; (review r2) pfw1 LAYWALK purge 19.5 -> 1.17 s.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
     - [ ] speed feedback .reports/gemini/PERF-FEEDBACK.md packages D, F, H-K, M, O-Q, S, U-Z, pfs2, und2, pfa2.
     - [ ] speed audit perf-a (17 findings, 15 HIGH) verifying on int67; perf-c (10) and perf-d (16) second pass to verify; perf-b rest: PB-04 grip drag, PB-08 Blocks palette, PB-13/12/14 plot, PB-15 DIMSTYLE, PB-11/16 FIND+table, PB-10 MTEXT editor; und2 GH skipped-handle scan per save (~60 ms).

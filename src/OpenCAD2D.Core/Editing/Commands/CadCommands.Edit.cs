@@ -1806,6 +1806,7 @@ namespace OpenCAD2D
             c.Apply(planned, s =>
             {
                 DxfEntity from = s.Document.FindEntity(source);
+                var shares = new CadPictureShares(s.Database);
 
                 foreach (string handle in targets)
                 {
@@ -1816,7 +1817,7 @@ namespace OpenCAD2D
 
                     DxfEntity target = s.Document.FindEntity(handle);
                     string before = StartKey(target);
-                    CadPropertyMatcher.Apply(s.Database, from, target, which);
+                    CadPropertyMatcher.Apply(s.Database, from, target, which, shares);
                     RealignIfDriven(s.Document, target, before);
                 }
             });
