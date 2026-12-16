@@ -1060,7 +1060,7 @@ namespace OpenCAD2D
                 AnnounceRollback(name, records);
             }
 
-            ReadAround();
+            ReadAround(afterEdit: false);
         }
 
         /// <summary>
@@ -1265,7 +1265,7 @@ namespace OpenCAD2D
 
             if (shared)
             {
-                ReadAround();
+                ReadAround(afterEdit: false);
             }
             else
             {
@@ -2215,7 +2215,7 @@ namespace OpenCAD2D
             }
             else
             {
-                ReadAround();
+                ReadAround(afterEdit: false);
             }
 
             AnnounceRollback(_groupName, dropped);
@@ -2368,7 +2368,7 @@ namespace OpenCAD2D
             }
 
             _shownState = state;
-            ReadAround(left, leftState);
+            ReadAround(left, leftState, false);
         }
 
         /// <summary>
@@ -2376,8 +2376,9 @@ namespace OpenCAD2D
         /// reads, and makes their index of handles, so that an undo or a redo of a drawing of a million entities finds its
         /// drawing read, every entity of it met once, and only draws again what the step changed. The two are read one after
         /// the other, the undo's first; one no longer wanted when its turn comes is not read, and one read and no longer
-        /// wanted is let go, so that at most three drawings are held besides the one shown. A reading that an edit asked for waits for
-        /// a quiet spell first (<see cref="QuietBeforeReading"/>), so that edits one after the other read nothing between them.
+        /// wanted is let go, so that at most three drawings are held besides the one shown. A reading that an edit asked for
+        /// (<paramref name="afterEdit"/>; false for an undo, a redo, a group cancelled or an edit taken back, which asked for none)
+        /// waits for a quiet spell first (<see cref="QuietBeforeReading"/>), so that edits one after the other read nothing between them.
         /// </summary>
         /// <remarks>
         /// The drawing an undo or a redo leaves (<paramref name="left"/>) is the one the next redo or undo goes back to. Where it
@@ -2387,7 +2388,7 @@ namespace OpenCAD2D
         /// one drawing fewer: at 1 000 000 entities a drawing read and indexed holds about 520 MB, and a run of undos and redos
         /// allocates about 35 GB where it allocated 47.
         /// </remarks>
-        private void ReadAround(DxfDatabase left = null, KeptState leftState = null)
+        private void ReadAround(DxfDatabase left = null, KeptState leftState = null, bool afterEdit = true)
         {
             // A step of a view alone shares the state before it: the drawings wanted are those the nearest steps of the drawing go to.
             KeptState shown = _position < _states.Count ? _states[_position] : null;
@@ -2427,9 +2428,9 @@ namespace OpenCAD2D
 
             ReadAhead[] older = { _readUndo, _readRedo };
             _readUndo = Matching(older, undo)
-                ?? (undo == null ? null : StartReading(undo, undo == leftState ? left : null, left == null));
+                ?? (undo == null ? null : StartReading(undo, undo == leftState ? left : null, afterEdit));
             _readRedo = Matching(older, redo)
-                ?? (redo == null ? null : StartReading(redo, redo == leftState ? left : null, left == null));
+                ?? (redo == null ? null : StartReading(redo, redo == leftState ? left : null, afterEdit));
 
             foreach (ReadAhead read in older)
             {
@@ -2501,10 +2502,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The milliseconds a reading ahead that an edit asked for waits before it begins, and does not begin at all if another edit
-        /// comes or an undo takes it: 200 edits one after the other, each 1 ms after the one before, began 200 readings of the
-        /// 185 MB of the maintainer's DWG, each an array of 185 MB made and thrown away (14.7 GB, 20 collections of every
-        /// generation); they begin one reading now, after the last. An undo within the wait reads the drawing itself at once, as
-        /// it does where the reading has not begun.
+        /// comes or an undo takes it. Before, in the DWG of 46 MB (185 MB as text) with an edit 80 to 90 ms long, 200 lines added one
+        /// after the other began 200 readings, each an array of 185 MB made and thrown away: 36.8 GB allocated and 49 collections
+        /// of every generation through the MCP server's `add_line`, 14.7 GB and 20 with plain Append edits; now one reading begins,
+        /// after the last. An undo asked within the wait reads the drawing itself at once, as it does where the reading has not
+        /// begun; one asked after the wait finds the reading begun and waits for it. Either ends up to 75 ms later than the undo of
+        /// a reading that began at once, which an undo asked soon after an edit waited for.
         /// </summary>
         private const int QuietBeforeReading = 75;
 
@@ -2638,6 +2641,7 @@ namespace OpenCAD2D
                     }
 
                     _done.SetResult(true);
+                    _stop.Dispose();
                 }
             }
 
@@ -2646,7 +2650,15 @@ namespace OpenCAD2D
             {
                 _dropped = true;
                 _left = null;
-                _stop.Cancel();
+
+                try
+                {
+                    _stop.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The reading is over, and with it the token: there is nothing left to stop.
+                }
             }
 
             /// <summary>Whether a drawing saves to the very bytes given, length and every byte; false for none.</summary>

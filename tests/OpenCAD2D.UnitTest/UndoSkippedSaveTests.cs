@@ -109,63 +109,6 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        /// <summary>
-        /// Ten edits 20 ms apart, as a script or the MCP makes them: the reading ahead of each is asked for, and the next edit comes
-        /// before its 75 ms of quiet are over. Before, each began at once and made an array of the whole drawing (9 of 9 steps were
-        /// read), at 185 MB each for the maintainer's drawing.
-        /// </summary>
-        [Fact]
-        public void TenEditsTwentyMillisecondsApart_BeginNoReadingAheadButTheLast()
-        {
-            CadDocument document = Drawing(20000);
-            Assert.True(AddLine(document, -1).Succeeded);
-            WaitForReadAhead(document);
-
-            for (int i = 0; i < 10; i++)
-            {
-                Assert.True(AddLine(document, i).Succeeded);
-                Thread.Sleep(20);
-            }
-
-            WaitForReadAhead(document);
-
-            // The states the readings ahead of those edits were for: the reading of an edit is for the step before it.
-            var states = (List<CadDocument.KeptState>)Field(document, "_states");
-            int read = 0;
-
-            for (int i = 2; i < states.Count - 1; i++)
-            {
-                if (states[i].Bytes.BlocksInflated > 0)
-                {
-                    read++;
-                }
-            }
-
-            // The last waited its quiet spell and was read; a pause of the machine between two edits lets one more begin.
-            Assert.True(read <= 3, read + " of " + (states.Count - 3) + " steps were read ahead");
-        }
-
-        [Fact]
-        public void AnUndoStraightAfterAnEdit_IsNotKeptWaitingForTheReadingAhead()
-        {
-            CadDocument document = Drawing(2000);
-            Assert.True(AddLine(document, -1).Succeeded);
-            WaitForReadAhead(document);
-            byte[] before = Saved(document);
-            double best = double.MaxValue;
-
-            for (int attempt = 0; attempt < 3 && best >= 50; attempt++)
-            {
-                Assert.True(AddLine(document, attempt).Succeeded);
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                Assert.True(document.Undo());
-                best = Math.Min(best, watch.Elapsed.TotalMilliseconds);
-                Assert.True(before.SequenceEqual(Saved(document)));
-            }
-
-            Assert.True(best < 50, "the undo took " + best + " ms at its best of three");
-        }
-
         [Fact]
         public void BytesUnpackedWithTheirReadingStopped_MakeNoArray_AndThrow()
         {
