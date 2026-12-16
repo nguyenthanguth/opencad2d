@@ -61,28 +61,36 @@ namespace OpenCAD2D.UnitTest
                 .ToList();
 
         [Fact]
-        public void CopyOfDimensions_GivesTheirPicturesTheNextNumbersInOrder()
+        public void CopyOfDimensions_GivesTheirPicturesTheFirstFreeNumbers_InTheOrderOfTheCopies()
         {
             CadDocument document = Plan(6, 40, out List<string> handles);
-            int before = Pictures(document).Count;
 
+            // Two numbers given back: the scan from 1 gives them to the first two copies, then the numbers after the last.
+            document.Database.BlockTable["*D5"].Erase();
+            document.Database.BlockTable["*D9"].Erase();
+            var taken = new HashSet<int>(Pictures(document).Select(n => int.Parse(n.Substring(2))));
+            var expected = new List<string>();
+
+            for (int n = 1; expected.Count < handles.Count; n++)
+            {
+                if (!taken.Contains(n))
+                {
+                    expected.Add("*D" + n);
+                }
+            }
+
+            Assert.Equal(new[] { "*D5", "*D9", "*D48" }, expected.Take(3));
             Run(Session(document), "COPY", handles.ToArray(), Enter, P(0, 0), P(500, 0), Enter);
 
-            List<string> after = Pictures(document);
-            Assert.Equal(before + handles.Count, after.Count);
-            Assert.Equal(
-                Enumerable.Range(1, after.Count).Select(n => "*D" + n).OrderBy(n => n, StringComparer.Ordinal),
-                after.OrderBy(n => n, StringComparer.Ordinal)
-            );
-
-            // Each copy draws with the picture after the last of the pictures there were.
-            var copies = All<DxfRotatedDimension>(document.ModelSpace)
-                .Where(d => int.Parse(d.DimBlock.Name.Substring(2)) > before)
+            // The copies are appended to model space in the order of the selection, and each draws with the next number.
+            List<string> copies = All<DxfRotatedDimension>(document.ModelSpace)
+                .Where(d => !handles.Contains(d.Handle) && d.DimBlock.Name != "*D1")
+                .Select(d => d.DimBlock.Name)
                 .ToList();
-            Assert.Equal(
-                Enumerable.Range(before + 1, handles.Count).Select(n => "*D" + n),
-                copies.Select(d => d.DimBlock.Name).OrderBy(n => int.Parse(n.Substring(2)))
-            );
+            Assert.Equal(expected, copies);
+
+            // The pictures of the table are the old ones, then the new ones in the same order.
+            Assert.Equal(expected, Pictures(document).Skip(taken.Count).ToList());
         }
 
         [Fact]
