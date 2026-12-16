@@ -88,12 +88,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
                 Assert.True(cache.HoldsCopy);
 
-                var wait = System.Diagnostics.Stopwatch.StartNew();
-
-                while (cache.HoldsCopy && wait.Elapsed.TotalSeconds < 20.0)
-                {
-                    Thread.Sleep(20);
-                }
+                WaitUntil(() => !cache.HoldsCopy);
 
                 Assert.False(cache.HoldsCopy);
                 Assert.Same(lines, pictures.Draw("LINES"));
@@ -134,12 +129,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                         new DxfCircle(new GeoPoint3(20, 10, 0), new GeoVector3(0, 0, 1), 9.0) { ColorIndex = 2 }
                     );
 
-                var wait = System.Diagnostics.Stopwatch.StartNew();
-
-                while (held.HoldsCopy && wait.Elapsed.TotalSeconds < 20.0)
-                {
-                    Thread.Sleep(20);
-                }
+                WaitUntil(() => !held.HoldsCopy);
 
                 Assert.False(held.HoldsCopy);
                 Assert.NotNull(holder.Draw("ARCS"));
@@ -171,12 +161,7 @@ namespace OpenCAD2D.Wpf.UnitTest
                 BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
                 Assert.Equal(1, cache.Texts);
 
-                var wait = System.Diagnostics.Stopwatch.StartNew();
-
-                while (cache.HoldsCopy && wait.Elapsed.TotalSeconds < 20.0)
-                {
-                    Thread.Sleep(20);
-                }
+                WaitUntil(() => !cache.HoldsCopy);
 
                 Assert.False(cache.HoldsCopy);
 
@@ -255,15 +240,21 @@ namespace OpenCAD2D.Wpf.UnitTest
             Assert.All(seen, s => Assert.Same(picture, s));
         }
 
-        private static ImageSource WaitFor(BlockTileViewModel tile)
+        // Waits at most 20 s for a condition that the background queue makes true; it bounds the wait, it times nothing.
+        private static void WaitUntil(Func<bool> done)
         {
             var wait = System.Diagnostics.Stopwatch.StartNew();
-            ImageSource got;
 
-            while ((got = tile.LoadedPicture) == null && wait.Elapsed.TotalSeconds < 20.0)
+            while (!done() && wait.Elapsed.TotalSeconds < 20.0)
             {
                 Thread.Sleep(10);
             }
+        }
+
+        private static ImageSource WaitFor(BlockTileViewModel tile)
+        {
+            ImageSource got = null;
+            WaitUntil(() => (got = tile.LoadedPicture) != null);
 
             return got;
         }
