@@ -13,8 +13,8 @@ namespace OpenCAD2D.Wpf.UnitTest
     /// <summary>
     /// What the window does for every change of the drawing it shows (audit pse2): on a drawing of 309 000 entities each change
     /// counted the entities again for the line under the file's name, so 250 edits of one command took 4 s and a QDIM of 500
-    /// dimensions 15 s. The line is now worked out when it is read, and what shows it is told once for the edits that follow one
-    /// another.
+    /// dimensions 15 s. The line is now worked out when it is read (and, in a running application, told once for the edits that
+    /// follow one another; the tests run with no application, where it is told at each edit).
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
     [Trait("Category", "Timing")]
@@ -104,8 +104,11 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
-        public void TheLineUnderTheFilesName_IsToldOnceForEditsThatFollowOneAnother()
+        public void TheLineUnderTheFilesName_WithNoApplicationRunning_IsToldAtEachEditAndNeverLeftWaiting()
         {
+            // The tests run with no Application, so there is no message loop to tell it later: it is told at once.
+            Assert.Null(System.Windows.Application.Current);
+
             using (var folder = new TestFolder())
             {
                 MainViewModel model = Big(folder, 2000);
@@ -115,16 +118,14 @@ namespace OpenCAD2D.Wpf.UnitTest
                 row.PropertyChanged += (sender, e) => told.Add(e.PropertyName);
 
                 AddLines(model.Document, 100, 20000);
-                Pump();
 
-                Assert.Equal(1, told.Count(n => n == nameof(FileRowViewModel.Detail)));
-                Assert.Equal(1, told.Count(n => n == nameof(FileRowViewModel.HasDetail)));
+                Assert.Equal(100, told.Count(n => n == nameof(FileRowViewModel.Detail)));
+                Assert.Equal(100, told.Count(n => n == nameof(FileRowViewModel.HasDetail)));
                 Assert.Contains(MainViewModel.Count(model.Document.EntityCount) + " entities", row.Detail);
 
-                // An edit made after is told again.
+                // An edit made after is told again, with nothing pumped in between.
                 told.Clear();
                 AddLines(model.Document, 1, 21000);
-                Pump();
                 Assert.Equal(1, told.Count(n => n == nameof(FileRowViewModel.Detail)));
             }
         }

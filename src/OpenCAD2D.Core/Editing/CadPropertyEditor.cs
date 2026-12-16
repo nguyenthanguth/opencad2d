@@ -107,11 +107,11 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in entities)
             {
-                if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
+                string locked = LockedWords(document, entity);
+
+                if (locked != null)
                 {
-                    return CadEditResult.Refuse(
-                        "The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer."
-                    );
+                    return CadEditResult.Refuse(locked);
                 }
             }
 
@@ -139,15 +139,7 @@ namespace OpenCAD2D
                     return CadEditResult.Refuse("The selected objects do not all have the property " + label + ".");
                 }
 
-                planned.Add(
-                    new CadEditRecord(
-                        CadEditRecordKind.PropertyChanged,
-                        entities[i].Handle,
-                        label,
-                        Read(document, entities[i], label),
-                        normal
-                    )
-                );
+                planned.Add(PlannedChange(document, entities[i], label, normal));
             }
 
             return document.ApplyEdit("Properties", planned, s =>
@@ -190,29 +182,17 @@ namespace OpenCAD2D
                     return CadEditResult.Refuse("None of the selected objects is in the drawing any more.");
                 }
 
-                if (CadLayerEditor.IsLocked(document.Database, entity.Layer))
+                string refused = LockedWords(document, entity);
+
+                string normal = null;
+                refused = refused ?? Writer(document.Database, label, pair.Value, vertex, entity, out _, out normal);
+
+                if (refused != null)
                 {
-                    return CadEditResult.Refuse(
-                        "The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer."
-                    );
+                    return CadEditResult.Refuse(refused);
                 }
 
-                string error = Writer(document.Database, label, pair.Value, vertex, entity, out _, out string normal);
-
-                if (error != null)
-                {
-                    return CadEditResult.Refuse(error);
-                }
-
-                planned.Add(
-                    new CadEditRecord(
-                        CadEditRecordKind.PropertyChanged,
-                        entity.Handle,
-                        label,
-                        Read(document, entity, label),
-                        normal
-                    )
-                );
+                planned.Add(PlannedChange(document, entity, label, normal));
             }
 
             return document.ApplyEdit("Properties", planned, s =>
@@ -223,6 +203,27 @@ namespace OpenCAD2D
                 }
             });
         }
+
+        /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
+        private static string LockedWords(CadDocument document, DxfEntity entity) =>
+            CadLayerEditor.IsLocked(document.Database, entity.Layer)
+                ? "The " + CadDocument.KindName(entity) + " " + entity.Handle + " is on a locked layer."
+                : null;
+
+        /// <summary>The planned change of a row of an entity: what the row reads now, and the value it is given, as the Writer normalised it.</summary>
+        private static CadEditRecord PlannedChange(
+            CadDocument document,
+            DxfEntity entity,
+            string label,
+            string normal
+        ) =>
+            new CadEditRecord(
+                CadEditRecordKind.PropertyChanged,
+                entity.Handle,
+                label,
+                Read(document, entity, label),
+                normal
+            );
 
         /// <summary>Writes the value of a row into the entity of one planned change, unless its owner has made the change.</summary>
         private static void WriteOne(CadEditScope s, CadEditRecord record, string label, string value, int vertex)

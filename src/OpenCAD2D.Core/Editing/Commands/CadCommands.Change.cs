@@ -304,26 +304,46 @@ namespace OpenCAD2D
             }
 
             var now = new GeoPoint3(place.X, place.Y, z);
-            pending.Add(
-                PendingOf(
-                    line,
-                    moveEnd ? "End" : "Start",
-                    Values(moved.X, moved.Y, moved.Z),
-                    Values(now.X, now.Y, now.Z),
-                    e =>
+            PendingChange change = PendingOf(
+                line,
+                moveEnd ? "End" : "Start",
+                Values(moved.X, moved.Y, moved.Z),
+                Values(now.X, now.Y, now.Z),
+                e =>
+                {
+                    if (moveEnd)
                     {
-                        if (moveEnd)
-                        {
-                            ((DxfLine)e).EndPoint = now;
-                        }
-                        else
-                        {
-                            ((DxfLine)e).StartPoint = now;
-                        }
+                        ((DxfLine)e).EndPoint = now;
                     }
-                )
+                    else
+                    {
+                        ((DxfLine)e).StartPoint = now;
+                    }
+                }
             );
+
+            // What follows a line (a hatch, a dimension, a constraint, a viewport clip) follows each change in turn, so that a
+            // line it follows is changed on its own, after the lines before it, as it always was.
+            if (HasFollowers(c.Document, line))
+            {
+                ChangeApplyAll(c, pending);
+                pending.Add(change);
+                ChangeApplyAll(c, pending);
+                return;
+            }
+
+            pending.Add(change);
         }
+
+        /// <summary>
+        /// Whether something follows the line when it changes: it holds a persistent reactor (an associative hatch, a dimension, a
+        /// constraint, a centre mark, an array, a break), or a viewport is clipped by it. Such a line is not changed
+        /// together with others: the followers run after each change, and a hatch whose boundary is two lines that move one after
+        /// the other loses its associativity where the two moved together keep it.
+        /// </summary>
+        private static bool HasFollowers(CadDocument document, DxfLine line) =>
+            line.GetPersistentReactorIds().Count > 0
+            || CadViewportClips.WithPartners(document, new[] { line.Handle }).Count > 1;
 
         /// <summary>
         /// Where ortho holds a point of an isometric snap, as AutoCAD 2021's CHANGE does: on one of the two axes of the isoplane

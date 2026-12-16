@@ -3203,10 +3203,19 @@ namespace OpenCAD2D.Wpf
         /// <summary>
         /// Leaves the line under a file's name to be worked out when it is next read, and tells what shows it once the edits that
         /// follow one another have run: the line reads the drawing as it then stands, so what is shown is what it was at each edit.
+        /// Where no application is running a message loop to run that later (a view model made with no window), or it is shutting
+        /// down, the row is told at once: nothing would ever run it.
         /// </summary>
         private void LeaveDetail(FileRowViewModel row, KnownFile file)
         {
             row.DetailFrom(file.Detail);
+            System.Windows.Application application = System.Windows.Application.Current;
+
+            if (application == null || application.Dispatcher.HasShutdownStarted)
+            {
+                row.RaiseDetail();
+                return;
+            }
 
             if (!_detailRows.Contains(row))
             {
@@ -3219,9 +3228,7 @@ namespace OpenCAD2D.Wpf
             }
 
             _detailRaising = true;
-            (
-                System.Windows.Application.Current?.Dispatcher ?? System.Windows.Threading.Dispatcher.CurrentDispatcher
-            ).BeginInvoke(
+            application.Dispatcher.BeginInvoke(
                 System.Windows.Threading.DispatcherPriority.Background,
                 new Action(() =>
                 {

@@ -2375,8 +2375,12 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Makes an edit inside the one <see cref="CadCommandContext.ApplyTogether"/> is making: the changes planned asked through
-        /// the gate and recorded, the action run at once on the scope of that edit, and what it recorded given back.
+        /// the gate and recorded, the action run at once on the scope of that edit, and what it recorded given back. It is for
+        /// edits that add entities and then change what they added (a dimension made, then tied to its objects): a change planned
+        /// to an entity the drawing already held needs what <see cref="CadDocument.ApplyEdit"/> does around it (the owner, the
+        /// hatch and layer bookkeeping) before the action, which a joined edit does not do, so one is refused with an exception.
         /// </summary>
+        /// <exception cref="InvalidOperationException">Thrown when a change is planned to an entity this edit did not add.</exception>
         internal CadEditResult Join(
             CadEditScope scope,
             IReadOnlyList<CadEditRecord> planned,
@@ -2384,6 +2388,17 @@ namespace OpenCAD2D
         )
         {
             planned = planned ?? Array.Empty<CadEditRecord>();
+
+            foreach (CadEditRecord record in planned)
+            {
+                if (record.Handle != null && !AddedBy(scope, record.Handle))
+                {
+                    throw new InvalidOperationException(
+                        "An edit joined to another only changes the entities it added."
+                    );
+                }
+            }
+
             string refused = Document.CheckEdit(planned);
 
             if (refused != null)
@@ -2410,6 +2425,22 @@ namespace OpenCAD2D
 
             Document.KeepHandles(made, scope);
             return CadEditResult.Done(made);
+        }
+
+        private static bool AddedBy(CadEditScope scope, string handle)
+        {
+            foreach (CadEditRecord made in scope.Records)
+            {
+                if (
+                    made.Kind == CadEditRecordKind.Added
+                    && string.Equals(made.Handle, handle, StringComparison.OrdinalIgnoreCase)
+                )
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         internal CadEditResult Apply(

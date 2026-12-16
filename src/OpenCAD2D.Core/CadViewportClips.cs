@@ -488,7 +488,7 @@ namespace OpenCAD2D
 
         // The pairs of each drawing, with the count of edits of its file they were read at: every edit asks for them (an edit of a
         // boundary or a viewport finds its partner through them) and so does every pick, and walking the viewports of the layouts took
-        // 10 ms on a drawing of 309 000 entities, 850 times in one QDIM.
+        // about 10 ms on a drawing of 309 000 entities, 850 times in one QDIM.
         private static readonly ConditionalWeakTable<DxfDatabase, PartnersRead> PartnersReads =
             new ConditionalWeakTable<DxfDatabase, PartnersRead>();
 
@@ -530,9 +530,7 @@ namespace OpenCAD2D
 
             foreach (DxfLayout layout in document.Database.Layouts)
             {
-                // The Model tab holds no viewports (AutoCAD's GetViewports gives none for it), and finding that out walked its block,
-                // every entity of the drawing: 8 ms for 309 000.
-                if (layout.ModelType || layout.BlockTableRecord == null || layout.BlockTableRecord.IsErased)
+                if (layout.BlockTableRecord == null || layout.BlockTableRecord.IsErased)
                 {
                     continue;
                 }

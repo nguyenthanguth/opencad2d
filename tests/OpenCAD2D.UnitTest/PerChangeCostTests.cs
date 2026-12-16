@@ -291,24 +291,44 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Change_LinesAroundACircle_KeepTheOrderOfTheSelection()
+        public void Change_LinesAroundACircle_AreChangedInTheOrderOfTheDrawing()
         {
-            CadDocument document = LinesDocument(6, out List<string> handles);
+            // Three lines, a circle, three lines: CHANGE takes the objects in the order of the drawing.
+            var database = new DxfDatabase("AC1027");
+            var handles = new List<string>();
             var circle = new DxfCircle(new GeoPoint3(30, 40, 0), new GeoVector3(0, 0, 1), 10);
-            document.ApplyEdit("circle", null, s => s.Append(document.ModelSpace, circle));
-            var selection = new List<string>(handles.Take(3)) { circle.Handle };
-            selection.AddRange(handles.Skip(3));
+
+            for (int i = 0; i < 6; i++)
+            {
+                if (i == 3)
+                {
+                    database.ModelSpace.AppendEntity(circle);
+                }
+
+                var line = new DxfLine(new GeoPoint3(i * 10.0, 0, 0), new GeoPoint3(i * 10.0 + 8.0, 5, 0));
+                database.ModelSpace.AppendEntity(line);
+                handles.Add(line.Handle);
+            }
+
+            CadDocument document = CadDocument.From(database, "around.dxf");
+            var selection = new List<string>(handles) { circle.Handle };
             CadCommandSession session = Session(document);
             session.Tolerance = Tolerance.Default;
-            Func<int> changes = CountChanges(document);
+            var announced = new List<string[]>();
+            document.Changed += (sender, e) => announced.Add(e.Handles.ToArray());
 
-            // The circle asks for its new radius, as it does alone; the lines before and after are changed in their own run.
+            // The circle asks for its radius, as it does alone.
             Run(session, "CHANGE", selection.ToArray(), Enter, P(300, 20));
+            Assert.True(session.IsRunning);
+            Assert.Single(announced);
             Run(session, P(30, 55));
 
+            // The lines before the circle are one change, then the circle, then the lines after it: the order selected.
             Assert.False(session.IsRunning);
-            Assert.True(changes() >= 2);
-            Assert.True(Entity<DxfCircle>(document, circle.Handle).Radius > 0);
+            Assert.Equal(3, announced.Count);
+            Assert.Equal(handles.Take(3), announced[0].Distinct().OrderBy(h => handles.IndexOf(h)));
+            Assert.Equal(new[] { circle.Handle }, announced[1].Distinct());
+            Assert.Equal(handles.Skip(3), announced[2].Distinct().OrderBy(h => handles.IndexOf(h)));
 
             foreach (string handle in handles)
             {
@@ -330,6 +350,7 @@ namespace OpenCAD2D.UnitTest
             CadCommandSession session = ChangeLines(document, handles, P(300, 20), out _);
 
             Assert.False(session.IsRunning);
+            Assert.Single(session.History, h => h.Contains("Refused by the test."));
             DxfLine after = Entity<DxfLine>(document, refused);
             Assert.Equal(keptStart, after.StartPoint.X, 9);
             Assert.Equal(keptEnd, after.EndPoint.X, 9);
@@ -339,6 +360,123 @@ namespace OpenCAD2D.UnitTest
                 DxfLine line = Entity<DxfLine>(document, handle);
                 Assert.True(Math.Abs(line.StartPoint.X - 300) < 1E-9 || Math.Abs(line.EndPoint.X - 300) < 1E-9);
             }
+        }
+
+        /// <summary>A rectangle of four lines 100 by 60 with a solid hatch picked inside it, and a line apart from it.</summary>
+        private static CadDocument Hatched(out List<string> sides, out string apart)
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            session.Tolerance = Tolerance.Default;
+            Run(
+                session,
+                "LINE",
+                P(0, 0),
+                P(100, 0),
+                Enter,
+                "LINE",
+                P(100, 0),
+                P(100, 60),
+                Enter,
+                "LINE",
+                P(100, 60),
+                P(0, 60),
+                Enter,
+                "LINE",
+                P(0, 60),
+                P(0, 0),
+                Enter
+            );
+            sides = All<DxfLine>(document.ModelSpace).Select(l => l.Handle).ToList();
+            Run(session, "-HATCH", "P", "SOLID", P(50, 30), Enter);
+            var other = new DxfLine(new GeoPoint3(300, 0, 0), new GeoPoint3(340, 0, 0));
+            document.ApplyEdit("apart", null, s => s.Append(document.ModelSpace, other));
+            apart = other.Handle;
+            Assert.True(Assert.Single(All<DxfHatch>(document.ModelSpace)).Associative);
+            return document;
+        }
+
+        private static string Describe(CadDocument document) =>
+            string.Join(
+                " ",
+                All<DxfLine>(document.ModelSpace)
+                    .Select(l =>
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "({0:F4},{1:F4})-({2:F4},{3:F4})",
+                            l.StartPoint.X,
+                            l.StartPoint.Y,
+                            l.EndPoint.X,
+                            l.EndPoint.Y
+                        )
+                    )
+                    .Concat(
+                        All<DxfHatch>(document.ModelSpace)
+                            .Select(h =>
+                                (h.Associative ? "assoc " : "loose ")
+                                + h.Area.ToString("F3", CultureInfo.InvariantCulture)
+                            )
+                    )
+            );
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Change_TwoLinesOfAnAssociativeHatchBoundary_GiveWhatChangingThemOneAfterTheOtherGives(
+            bool withUnrelatedLine
+        )
+        {
+            CadDocument together = Hatched(out List<string> sides, out string apart);
+            CadCommandSession session = Session(together);
+            session.Tolerance = Tolerance.Default;
+            string[] picked = withUnrelatedLine ? new[] { sides[0], apart, sides[1] } : new[] { sides[0], sides[1] };
+            Run(session, "CHANGE", picked, Enter, P(110, -5));
+
+            CadDocument oneByOne = Hatched(out List<string> sidesToo, out string apartToo);
+            CadCommandSession other = Session(oneByOne);
+            other.Tolerance = Tolerance.Default;
+
+            foreach (
+                string handle in withUnrelatedLine
+                    ? new[] { sidesToo[0], apartToo, sidesToo[1] }
+                    : new[] { sidesToo[0], sidesToo[1] }
+            )
+            {
+                Run(other, "CHANGE", new[] { handle }, Enter, P(110, -5));
+            }
+
+            Assert.False(session.IsRunning);
+            Assert.Equal(Describe(oneByOne), Describe(together));
+            Assert.False(Assert.Single(All<DxfHatch>(together.ModelSpace)).Associative);
+            Assert.Contains(session.History, h => h.Contains("Hatch boundary associativity removed."));
+        }
+
+        [Fact]
+        public void Change_TwoLinesHeldByAConstraint_GiveWhatChangingThemOneAfterTheOtherGives()
+        {
+            CadDocument Make(out List<string> lines)
+            {
+                CadDocument document = Blank();
+                CadCommandSession made = Session(document);
+                made.Tolerance = Tolerance.Default;
+                Run(made, "LINE", P(0, 0), P(10, 0), Enter, "LINE", P(12, 3), P(20, 3), Enter);
+                Run(made, "GCCOINCIDENT", P(10, 0), P(12, 3));
+                lines = All<DxfLine>(document.ModelSpace).Select(l => l.Handle).ToList();
+                return document;
+            }
+
+            CadDocument together = Make(out List<string> a);
+            CadCommandSession session = Session(together);
+            session.Tolerance = Tolerance.Default;
+            Run(session, "CHANGE", a.ToArray(), Enter, P(18, 2));
+
+            CadDocument oneByOne = Make(out List<string> b);
+            CadCommandSession other = Session(oneByOne);
+            other.Tolerance = Tolerance.Default;
+            Run(other, "CHANGE", new[] { b[0] }, Enter, P(18, 2));
+            Run(other, "CHANGE", new[] { b[1] }, Enter, P(18, 2));
+
+            Assert.Equal(Describe(oneByOne), Describe(together));
         }
 
         #endregion
@@ -442,7 +580,9 @@ namespace OpenCAD2D.UnitTest
             string refused = handles[3];
             document.EditGate = new RefuseHandles(new[] { refused });
 
-            SpellChangeAll(document, "strucutral", "structural", out _);
+            CadCommandSession session = SpellChangeAll(document, "strucutral", "structural", out _);
+
+            Assert.Single(session.History, h => h.Contains("Refused by the test."));
 
             foreach (string handle in handles)
             {
@@ -510,28 +650,47 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void Qdim_ContinuousOfManyLines_MakesTheDimensionsOneByOneMakes()
+        public void Qdim_ContinuousOfManyLines_MakesTheDimensionsQdimOfEachPairMakes()
         {
-            // The drawing the command makes is the same through its saved text however the edits are grouped.
-            CadDocument document = VerticalLines(12, out List<string> handles);
-            QdimContinuous(document, handles, out _);
-            List<DxfRotatedDimension> dimensions = All<DxfRotatedDimension>(document.ModelSpace);
+            CadDocument together = VerticalLines(12, out List<string> handles);
+            QdimContinuous(together, handles, out _);
 
+            // The same lines dimensioned two at a time, a command for each pair, make the same dimensions.
+            CadDocument byPairs = VerticalLines(12, out List<string> sameHandles);
+
+            for (int i = 0; i + 1 < sameHandles.Count; i++)
+            {
+                QdimContinuous(byPairs, new[] { sameHandles[i], sameHandles[i + 1] }, out _);
+            }
+
+            List<DxfRotatedDimension> dimensions = All<DxfRotatedDimension>(together.ModelSpace);
+            List<DxfRotatedDimension> expected = All<DxfRotatedDimension>(byPairs.ModelSpace);
             Assert.Equal(11, dimensions.Count);
+            Assert.Equal(expected.Count, dimensions.Count);
+
+            for (int i = 0; i < dimensions.Count; i++)
+            {
+                DxfRotatedDimension a = dimensions[i];
+                DxfRotatedDimension b = expected[i];
+                Assert.Equal(100.0, a.Measurement, 6);
+                Assert.Equal(b.Measurement, a.Measurement, 9);
+                Assert.Equal(b.XLine1Point.X, a.XLine1Point.X, 9);
+                Assert.Equal(b.XLine2Point.X, a.XLine2Point.X, 9);
+                Assert.Equal(b.DimLinePoint.Y, a.DimLinePoint.Y, 9);
+                Assert.Equal(
+                    b.DimAssoc.PointReferences.Select(r => r.ObjectHandle + "/" + r.GsMarker + "/" + r.OsnapType),
+                    a.DimAssoc.PointReferences.Select(r => r.ObjectHandle + "/" + r.GsMarker + "/" + r.OsnapType)
+                );
+            }
+
             Assert.Equal(
                 dimensions.Count,
                 dimensions.Select(d => d.Handle).Distinct(StringComparer.OrdinalIgnoreCase).Count()
             );
 
-            for (int i = 0; i < dimensions.Count; i++)
-            {
-                Assert.Equal(100.0, dimensions[i].Measurement, 6);
-                Assert.Equal(i * 100.0, Math.Min(dimensions[i].XLine1Point.X, dimensions[i].XLine2Point.X), 6);
-            }
-
             // A line moved after the command moves the dimensions tied to it.
-            document.Selection.Set(new[] { handles[0] });
-            CadCommandSession session = Session(document);
+            together.Selection.Set(new[] { handles[0] });
+            CadCommandSession session = Session(together);
             Run(session, "MOVE", P(0, 0), P(-20, 0));
             Assert.Equal(120.0, dimensions[0].Measurement, 6);
         }

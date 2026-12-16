@@ -404,8 +404,11 @@ namespace OpenCAD2D
         /// <summary>
         /// Runs work whose calls of <see cref="Apply"/> are made as one edit of the document, one change announced and one set of
         /// follow-ups for them all: QDIM's 500 dimensions are one change, not 1,000. Each call writes at once and gives what it
-        /// made, so that the next can use it; a call refused by the gate is written into the history and gives its refusal, and
-        /// the others go on. Where the work makes nothing, nothing is announced and no step is made. Where the work throws, all it wrote is taken back.
+        /// made, so that the next can use it. It is for work that adds entities and changes only what it added (a dimension made,
+        /// then tied to its objects): a call that plans a change to an entity the drawing held before throws
+        /// <see cref="InvalidOperationException"/>, since what <see cref="CadDocument.ApplyEdit"/> does around such a change (the
+        /// owner, the hatch and layer bookkeeping) is done once for the whole and not for each call. Where the work makes nothing, nothing is announced and no step is
+        /// made. Where the work throws, all it wrote is taken back. Calls may nest: each gives back the edit it found.
         /// </summary>
         /// <param name="work">What makes the edits.</param>
         /// <returns>What came of the one edit.</returns>
@@ -415,6 +418,7 @@ namespace OpenCAD2D
                 null,
                 s =>
                 {
+                    CadEditScope outer = _together;
                     _together = s;
 
                     try
@@ -423,7 +427,7 @@ namespace OpenCAD2D
                     }
                     finally
                     {
-                        _together = null;
+                        _together = outer;
                     }
                 },
                 quietIfEmpty: true
