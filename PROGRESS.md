@@ -92,7 +92,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] (parked) pst2 STRETCH of a clipped viewport alone does not move it with its boundary (AutoCAD moves both).
     - [x] int82 (main): pcm1 P-E5 Core part: MIRROR/ARRAY dimensions without throw-away copies, OLE copies keep the decoded picture (S42 3.9 s -> 0.12 s), ARRAY box once.
     - [ ] (parked) pcm2 associative ARRAY of a radius/diameter at the default text place with a leader puts its words far away (base too); pcm3 annotative radial words past a leader drift 31 mm along the line at each redraw (AutoCAD parity unchecked).
-    - [ ] (coding) und2 per-edit undo save on DWG-opened drawings (S51 67-83 ms per edit; GeometryHelper fix/ghsk1).
+    - [x] int83 (main): und2 per-edit undo save on DWG-opened drawings: one edit on S51 81.8 -> 0.99 ms, MCP add_line x 200 18.0 s -> 0.31 s (GeometryHelper 90a0cbef).
     - [ ] (next) P-E5 GeometryHelper part (*D names from 1, placer cache, OLE rewrites), U XREF Bind/Unload: Gemini analyses .reports/gemini/pre1, pre2.
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).

@@ -69,7 +69,7 @@ undo and the next redo go to, from the same bytes, and makes their index of hand
 and draws again only the entities its step touched. On a drawing of 1 000 000 entities the undo of a one-line MOVE and its
 display take about 0.4 s where they took about 2.2 s, once the drawing has been read ahead (about 2 s after the step). An
 undo asked sooner waits for a reading already begun, or reads the bytes itself as before, and takes about 1.5 s where it
-took 2.6 s. The drawing it gives is the one read from the bytes before, byte for byte. Up to three such drawings are held
+took 2.6 s. After an edit the reading waits 75 ms for quiet before it begins, and does not begin if another edit comes first, so a script or the MCP server adding 200 lines one after the other reads nothing between them (a 185 MB drawing was made and thrown away 200 times); an undo asked within those 75 ms reads the drawing itself at once. The drawing it gives is the one read from the bytes before, byte for byte. Up to three such drawings are held
 besides the one shown, each about 520 MB at that size once read and indexed.
 
 The drawing an undo leaves is the one a redo goes back to, and the drawing a redo leaves the one the next undo goes back to.
