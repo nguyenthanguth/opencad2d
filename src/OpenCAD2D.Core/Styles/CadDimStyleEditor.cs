@@ -424,7 +424,7 @@ namespace OpenCAD2D
         /// MATCHPROP's Dimension does: the style's name, old overrides cleared, then every variable differing from the style
         /// written as an override; a dimension target is redrawn unless another dimension shares its picture.
         /// </summary>
-        internal static void Match(DxfDatabase database, DxfEntity from, DxfEntity to)
+        internal static void Match(DxfDatabase database, DxfEntity from, DxfEntity to, CadPictureShares shares = null)
         {
             string styleName;
             DxfDimStyleTableRecord data;
@@ -465,7 +465,7 @@ namespace OpenCAD2D
 
                     if (
                         targetDim.DimBlock != null
-                        && !CadPropertyEditor.SharesPicture(database, targetDim, targetDim.DimBlock)
+                        && !CadPropertyEditor.SharesPicture(database, targetDim, targetDim.DimBlock, shares)
                     )
                     {
                         CadCommands.Redraw(targetDim);

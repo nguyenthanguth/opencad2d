@@ -199,8 +199,17 @@ namespace OpenCAD2D
         /// <summary>Formats AutoCAD 2021's "Current active settings:  ..." line with two spaces after the colon.</summary>
         internal static string ActiveSettingsLine(int mode) => "Current active settings:  " + Describe(mode);
 
-        /// <summary>Copies the properties chosen from one object of a drawing onto another.</summary>
-        internal static void Apply(DxfDatabase db, DxfEntity from, DxfEntity to, CadMatchProperties which)
+        /// <summary>
+        /// Copies the properties chosen from one object of a drawing onto another. A match of one object onto many passes
+        /// <paramref name="shares"/>, made once for them, so that a dimension's picture is not looked for in the whole drawing for each.
+        /// </summary>
+        internal static void Apply(
+            DxfDatabase db,
+            DxfEntity from,
+            DxfEntity to,
+            CadMatchProperties which,
+            CadPictureShares shares = null
+        )
         {
             if ((which & CadMatchProperties.Layer) != 0)
             {
@@ -251,7 +260,7 @@ namespace OpenCAD2D
 
             if ((which & CadMatchProperties.Dimension) != 0 && IsDimensionStyled(from) && IsDimensionStyled(to))
             {
-                CadDimStyleEditor.Match(db, from, to);
+                CadDimStyleEditor.Match(db, from, to, shares);
             }
 
             if ((which & CadMatchProperties.Text) != 0)

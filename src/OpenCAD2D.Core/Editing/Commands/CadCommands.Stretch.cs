@@ -172,6 +172,8 @@ namespace OpenCAD2D
 
             c.Apply(planned, s =>
             {
+                var shares = new CadPictureShares(s.Database);
+
                 foreach (KeyValuePair<string, bool[]> one in stretched)
                 {
                     if (s.IsHandled(one.Key))
@@ -189,7 +191,7 @@ namespace OpenCAD2D
                     {
                         if (entity is DxfDimension dimension)
                         {
-                            OwnPicture(s.Database, dimension);
+                            OwnPicture(s.Database, dimension, shares: shares);
                             StretchPoints(entity, one.Value, by);
                             Redraw(dimension);
                             continue;

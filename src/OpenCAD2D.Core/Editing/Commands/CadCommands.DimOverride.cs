@@ -596,6 +596,8 @@ namespace OpenCAD2D
             string refused = null;
             CadEditResult result = c.Apply(planned, s =>
             {
+                var shares = new CadPictureShares(s.Database);
+
                 foreach (CadEditRecord record in planned)
                 {
                     if (s.IsHandled(record.Handle))
@@ -607,7 +609,7 @@ namespace OpenCAD2D
 
                     if (entity is DxfDimension dimension)
                     {
-                        OwnPicture(s.Database, dimension);
+                        OwnPicture(s.Database, dimension, shares: shares);
                     }
 
                     try

@@ -72,7 +72,8 @@ namespace OpenCAD2D
             int vertex,
             DxfEntity entity,
             out Action<DxfEntity> write,
-            out string error
+            out string error,
+            CadPictureShares shares = null
         )
         {
             write = null;
@@ -277,7 +278,7 @@ namespace OpenCAD2D
                 case DxfHatch hatch:
                     return Hatch(db, label, text, hatch, number, v, out write, out error);
                 case DxfDimension dimension:
-                    return Dimension(db, label, text, dimension, out write, out error);
+                    return Dimension(db, label, text, dimension, out write, out error, shares);
                 case DxfTolerance _:
                     return FrameRow(db, label, text, number, v, out write, out error);
                 case DxfDBText dbText:
@@ -507,7 +508,8 @@ namespace OpenCAD2D
             string text,
             DxfDimension dimension,
             out Action<DxfEntity> write,
-            out string error
+            out string error,
+            CadPictureShares shares = null
         )
         {
             write = null;
@@ -535,7 +537,7 @@ namespace OpenCAD2D
 
                     set(d);
 
-                    if (d.DimBlock != null && !SharesPicture(db, d, d.DimBlock))
+                    if (d.DimBlock != null && !SharesPicture(db, d, d.DimBlock, shares))
                     {
                         CadCommands.Redraw(d);
                     }
