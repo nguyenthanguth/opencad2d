@@ -152,6 +152,8 @@ namespace OpenCAD2D
 
             return document.ApplyEdit("Properties", planned, s =>
             {
+                var shares = new CadPictureShares(s.Database);
+
                 foreach (CadEditRecord record in planned)
                 {
                     if (s.IsHandled(record.Handle))
@@ -160,7 +162,7 @@ namespace OpenCAD2D
                     }
 
                     DxfEntity entity = s.Document.FindEntity(record.Handle);
-                    Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _);
+                    Writer(s.Database, label, value, vertex, entity, out Action<DxfEntity> each, out _, shares);
 
                     // A justified text, or an attribute a row of its tag changes, starts its baseline again where what drives that changed.
                     var held = new List<DxfEntity> { entity };
@@ -284,7 +286,8 @@ namespace OpenCAD2D
             int vertex,
             DxfEntity entity,
             out Action<DxfEntity> write,
-            out string normal
+            out string normal,
+            CadPictureShares shares = null
         )
         {
             write = null;
@@ -442,7 +445,7 @@ namespace OpenCAD2D
                 }
 
                 case "Text override" when entity is DxfDimension:
-                    write = e => Override(db, (DxfDimension)e, text);
+                    write = e => Override(db, (DxfDimension)e, text, shares);
                     return null;
                 case "Arrowhead" when entity is DxfMLeader:
                 {
@@ -460,7 +463,7 @@ namespace OpenCAD2D
                 }
             }
 
-            return Own(db, label, text, vertex, entity, ref write);
+            return Own(db, label, text, vertex, entity, ref write, shares);
         }
 
         /// <summary>The rows of an entity's own kind.</summary>
@@ -470,7 +473,8 @@ namespace OpenCAD2D
             string text,
             int vertex,
             DxfEntity entity,
-            ref Action<DxfEntity> write
+            ref Action<DxfEntity> write,
+            CadPictureShares shares = null
         )
         {
             bool number = Number(text, out double v);
@@ -700,7 +704,7 @@ namespace OpenCAD2D
                     return ViewportRow(db, label, text, viewport, ref write);
             }
 
-            if (More(db, label, text, vertex, entity, out write, out string error))
+            if (More(db, label, text, vertex, entity, out write, out string error, shares))
             {
                 return error;
             }
@@ -946,7 +950,12 @@ namespace OpenCAD2D
         /// once: the measurement where the text is empty, in the place of a &lt;&gt; of it. A picture another dimension draws with
         /// too, as a copy's, is left for AutoCAD to draw anew.
         /// </summary>
-        private static void Override(DxfDatabase db, DxfDimension dimension, string text)
+        private static void Override(
+            DxfDatabase db,
+            DxfDimension dimension,
+            string text,
+            CadPictureShares shares = null
+        )
         {
             dimension.DimensionText = text;
             DxfBlockTableRecord picture = dimension.DimBlock;
@@ -955,7 +964,7 @@ namespace OpenCAD2D
                 picture == null
                 || double.IsNaN(dimension.Measurement)
                 || double.IsInfinity(dimension.Measurement)
-                || SharesPicture(db, dimension, picture)
+                || SharesPicture(db, dimension, picture, shares)
             )
             {
                 return;
@@ -987,10 +996,21 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether another dimension of model space, a layout or a block definition draws with the same picture.
+        /// Whether another dimension of model space, a layout or a block definition draws with the same picture. A change that
+        /// asks it of many dimensions passes <paramref name="shares"/>, which answers from one count of the drawing.
         /// </summary>
-        internal static bool SharesPicture(DxfDatabase db, DxfDimension dimension, DxfBlockTableRecord picture)
+        internal static bool SharesPicture(
+            DxfDatabase db,
+            DxfDimension dimension,
+            DxfBlockTableRecord picture,
+            CadPictureShares shares = null
+        )
         {
+            if (shares != null)
+            {
+                return shares.Shares(dimension, picture);
+            }
+
             foreach (DxfDimension other in ActiveDimensions(db))
             {
                 if (
@@ -1028,7 +1048,7 @@ namespace OpenCAD2D
             return shared;
         }
 
-        private static IEnumerable<DxfDimension> ActiveDimensions(DxfDatabase db)
+        internal static IEnumerable<DxfDimension> ActiveDimensions(DxfDatabase db)
         {
             foreach (DxfBlockTableRecord owner in db.BlockTable)
             {

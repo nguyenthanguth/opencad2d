@@ -676,6 +676,8 @@ namespace OpenCAD2D
 
             return c.Apply(planned, s =>
             {
+                var shares = new CadPictureShares(s.Database);
+
                 foreach (CadEditRecord record in planned)
                 {
                     if (s.IsHandled(record.Handle))
@@ -684,7 +686,7 @@ namespace OpenCAD2D
                     }
 
                     var dimension = (DxfDimension)s.Document.FindEntity(record.Handle);
-                    OwnPicture(s.Database, dimension);
+                    OwnPicture(s.Database, dimension, shares: shares);
                     change(dimension);
 
                     if (redraw)
@@ -717,18 +719,29 @@ namespace OpenCAD2D
             CopyContextPictures(database, copy, own);
         }
 
-        /// <summary>Gives a dimension a picture block of its own where another dimension draws with the same one, as a copy does.</summary>
+        /// <summary>
+        /// Gives a dimension a picture block of its own where another dimension draws with the same one, as a copy does. A change
+        /// that does this for many dimensions in turn passes <paramref name="shares"/>, made once for the change and kept by this
+        /// method, so that the drawing is not walked for each dimension; <paramref name="sharedPictures"/>, the pictures shared when
+        /// it was made, is for a change that draws every one of them anew.
+        /// </summary>
         internal static void OwnPicture(
             DxfDatabase database,
             DxfDimension dimension,
-            HashSet<string> sharedPictures = null
+            HashSet<string> sharedPictures = null,
+            CadPictureShares shares = null
         )
         {
             DxfBlockTableRecord picture = dimension.DimBlock;
 
-            if (picture != null && picture.IsAnonymous && IsSharedPicture(database, dimension, picture, sharedPictures))
+            if (
+                picture != null
+                && picture.IsAnonymous
+                && IsSharedPicture(database, dimension, picture, sharedPictures, shares)
+            )
             {
                 CopyPicture(database, dimension, picture);
+                shares?.Moved(dimension);
             }
         }
 
@@ -736,11 +749,12 @@ namespace OpenCAD2D
             DxfDatabase database,
             DxfDimension dimension,
             DxfBlockTableRecord picture,
-            HashSet<string> sharedPictures
+            HashSet<string> sharedPictures,
+            CadPictureShares shares = null
         ) =>
             sharedPictures != null
                 ? sharedPictures.Contains(picture.Name)
-                : CadPropertyEditor.SharesPicture(database, dimension, picture);
+                : CadPropertyEditor.SharesPicture(database, dimension, picture, shares);
 
         private static void GiveNewPicture(DxfDatabase database, DxfDimension dimension)
         {

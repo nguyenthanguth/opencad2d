@@ -1851,6 +1851,8 @@ namespace OpenCAD2D
                 }
             }
 
+            var shares = new CadPictureShares(document.Database);
+
             foreach (string handle in dimensions)
             {
                 if (!(document.FindEntity(handle) is DxfDimension dimension) || dimension.DimAssoc == null)
@@ -1859,7 +1861,7 @@ namespace OpenCAD2D
                 }
 
                 string space = document.FindSpace(handle)?.Name;
-                string said = FollowOne(document, dimension, edited, notices, mirrored);
+                string said = FollowOne(document, dimension, edited, notices, mirrored, shares: shares);
 
                 if (said != null)
                 {
@@ -2272,7 +2274,8 @@ namespace OpenCAD2D
             ISet<string> edited,
             List<string> notices = null,
             ISet<string> mirrored = null,
-            double? previousDimlfac = null
+            double? previousDimlfac = null,
+            CadPictureShares shares = null
         )
         {
             IReadOnlyList<DxfOsnapPointRef> references = dimension.DimAssoc.PointReferences;
@@ -2450,7 +2453,7 @@ namespace OpenCAD2D
             // A dimension tied through a viewport shows the size of the model at the scale the viewport has now.
             double oldDimlfac = previousDimlfac ?? dimension.Dimlfac;
             bool scaled = through != null && ScaleThrough(dimension, through);
-            bool placed = Place(document, dimension, points, objects, through, oldDimlfac);
+            bool placed = Place(document, dimension, points, objects, through, oldDimlfac, shares);
 
             if (scaled && !placed)
             {
@@ -2798,7 +2801,8 @@ namespace OpenCAD2D
             Dictionary<int, GeoPoint3> points,
             Dictionary<int, DxfEntity> objects,
             DxfViewport through = null,
-            double? previousDimlfac = null
+            double? previousDimlfac = null,
+            CadPictureShares shares = null
         )
         {
             double least = Tolerance.Default.EqualPoint;
@@ -2857,7 +2861,7 @@ namespace OpenCAD2D
                 return false;
             }
 
-            CadCommands.OwnPicture(document.Database, dimension);
+            CadCommands.OwnPicture(document.Database, dimension, shares: shares);
 
             if (MovedWhole(dimension, moves, radius, oldRadius, least, out GeoVector3 shift))
             {
