@@ -347,6 +347,7 @@ namespace OpenCAD2D
             List<KeyValuePair<string, List<int>>> grouped = GroupHotGrips(hot);
             var handles = new List<string>(grouped.Count);
             var hotIndices = new Dictionary<string, List<int>>(StringComparer.OrdinalIgnoreCase);
+            bool movesWhole = true;
 
             for (int i = 0; i < grouped.Count; i++)
             {
@@ -368,6 +369,7 @@ namespace OpenCAD2D
 
                 handles.Add(handle);
                 hotIndices[handle] = entityIndices;
+                movesWhole = movesWhole && MovesWholeReference(entity, entityGrips, entityIndices);
             }
 
             if (handles.Count == 0)
@@ -375,7 +377,51 @@ namespace OpenCAD2D
                 return null;
             }
 
+            // A grip that only moves a block reference as it stands needs no copy of it stretched at each cursor point: its
+            // objects are drawn under the move, as MOVE draws them, so that a reference of 22 000 objects follows the cursor
+            // at once. The cursor on the base point previews nothing, as the stretched copy does.
+            if (movesWhole)
+            {
+                return CadPreview.MovingOne(
+                    c,
+                    handles,
+                    input =>
+                    {
+                        GeoVector2 offset = input.Point - basePoint();
+                        return Math.Abs(offset.X) <= 1E-12 && Math.Abs(offset.Y) <= 1E-12
+                            ? (Affine2?)null
+                            : Affine2.Translation(offset.X, offset.Y);
+                    },
+                    true
+                );
+            }
+
             return CadPreview.Stretching(c, handles, hotIndices, basePoint, unitsPerPixel);
+        }
+
+        /// <summary>
+        /// Whether the one hot grip of a block reference only moves it whole, as its insertion point does and, with GRIPBLOCK 1, a
+        /// grip of an object inside it (<see cref="CadGrips.DragAt"/> moves the reference by the way it is dragged): not an
+        /// attribute's grip, a custom grip of a dynamic block, a clip boundary's or an array's.
+        /// </summary>
+        private static bool MovesWholeReference(
+            DxfEntity entity,
+            IReadOnlyList<CadGrip> grips,
+            IReadOnlyList<int> indices
+        )
+        {
+            if (!(entity is DxfBlockReference) || indices.Count != 1)
+            {
+                return false;
+            }
+
+            CadGrip grip = CadGrips.FindByIndex(grips, indices[0]);
+            return grip != null
+                && grip.Custom == null
+                && (
+                    grip.Role == CadGripRole.BlockSubEntity
+                    || (grip.Kind == CadGripKind.Insertion && grip.Role == CadGripRole.None)
+                );
         }
 
         /// <summary>
