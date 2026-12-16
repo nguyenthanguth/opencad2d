@@ -248,7 +248,7 @@ namespace OpenCAD2D.UnitTest
             // The summaries of all three, as the snap makes them.
             foreach (DxfBlockReference reference in new[] { first, second, other })
             {
-                CadCommands.IsBlockUniformZ(list, reference);
+                CadCommands.TryEntityZsAt(list, reference, new GeoPoint2(5, 0), 1E-6, new List<double>());
                 Assert.NotNull(SummaryOf(doc, reference));
             }
 
