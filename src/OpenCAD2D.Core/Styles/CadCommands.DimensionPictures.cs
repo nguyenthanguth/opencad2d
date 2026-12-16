@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -85,6 +86,28 @@ namespace OpenCAD2D
         /// </summary>
         private static bool ReadsWordsOfPicture(DxfDimension dimension) =>
             dimension.UsingDefaultTextPosition && LeaderOf(dimension) > 1E-9;
+
+        /// <summary>
+        /// Whether moving a dimension in a drawing moves the entities of its picture block with it, as GeometryHelper's
+        /// <c>TransformBy</c> does: for a dimension drawn by a block of its own (flag 32 of group 70) whose block is not placed
+        /// by group 12. A dimension read with no flag 32, or with a group 12, is moved and its picture left where it was.
+        /// </summary>
+        private static bool LibraryMovesPicture(DxfDimension dimension)
+        {
+            if (!dimension.IsResident)
+            {
+                return false;
+            }
+
+            return int.TryParse(
+                    dimension.Item.File.ValueOf(dimension.Item, 70)?.Trim(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int kind
+                )
+                && (kind & 32) != 0
+                && dimension.Item.File.ValueOf(dimension.Item, 12) == null;
+        }
 
         /// <summary>
         /// Puts the picture of a dimension whose normal was turned over to <paramref name="was"/> and then put back up the Z

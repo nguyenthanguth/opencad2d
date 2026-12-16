@@ -960,7 +960,7 @@ namespace OpenCAD2D
 
             CloneParts(original.DimBlock, own);
 
-            if (DxfOcsTransform.IsIdentity(transform) || copy.Item.File.ValueOf(copy.Item, 12) != null)
+            if (DxfOcsTransform.IsIdentity(transform) || !LibraryMovesPicture(copy))
             {
                 return;
             }

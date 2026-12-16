@@ -589,13 +589,14 @@ namespace OpenCAD2D
                     GeoVector3 turnedOver = dimension.Normal;
                     UprightMirroredDimension(dimension);
 
-                    // The words a radius or a diameter is laid out by stand in the system the normal had, now put right.
+                    // The words a radius or a diameter is laid out by stand in the system the normal had, now put right: where
+                    // TransformBy moved the picture with the dimension, as it moves no other.
                     if (
                         turnedOver.Z < 0.0
-                        && dimension.Annotative != DxfAnnotativeStates.True
                         && dimension.DimBlock != null
                         && dimension.DimBlock.IsAnonymous
                         && ReadsWordsOfPicture(dimension)
+                        && LibraryMovesPicture(dimension)
                     )
                     {
                         TakePictureOutOfOcs(dimension, turnedOver);
