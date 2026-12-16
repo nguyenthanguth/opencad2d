@@ -393,7 +393,10 @@ namespace OpenCAD2D
                 "DATALINK",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, settings.Name.Trim()),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, settings.Name.Trim())
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s => Make(s.Database, settings.Name.Trim(), ExcelValues(settings, connection, folder))
             );
@@ -441,7 +444,10 @@ namespace OpenCAD2D
                 "DATALINK",
                 new[]
                 {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, settings.Name.Trim()),
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, settings.Name.Trim())
+                    {
+                        DrawsNothing = true,
+                    },
                 },
                 s =>
                 {
@@ -491,7 +497,13 @@ namespace OpenCAD2D
             string handle = link.Handle;
             return document.ApplyEdit(
                 "DATALINK",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, target) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, target)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s => Linked(s.Database, handle).Name = target
             );
         }
@@ -521,7 +533,13 @@ namespace OpenCAD2D
             string handle = link.Handle;
             return document.ApplyEdit(
                 "DATALINK",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, null) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", name, null)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s => s.Database.DataLinkDictionary.Remove(Linked(s.Database, handle).Name)
             );
         }
@@ -891,7 +909,13 @@ namespace OpenCAD2D
 
             CadEditResult edit = document.ApplyEdit(
                 "DATALINKUPDATE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, "written") },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Data link", null, "written")
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     foreach (KeyValuePair<string, string> done in outcome)

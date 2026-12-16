@@ -601,7 +601,7 @@ namespace OpenCAD2D
                     EndLayerCapture(layersBefore);
                     _entityCount = null;
 
-                    if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged))
+                    if (records.Exists(r => r.Kind == CadEditRecordKind.TableChanged && !r.DrawsNothing))
                     {
                         clearSelection = AddNewSpaces(records);
                     }
@@ -667,7 +667,8 @@ namespace OpenCAD2D
                     case CadEditRecordKind.Erased:
                     case CadEditRecordKind.SettingChanged:
                         continue;
-                    case CadEditRecordKind.TableChanged when record.IsLayerLook || record.AddsLayer:
+                    case CadEditRecordKind.TableChanged
+                        when record.IsLayerLook || record.AddsLayer || record.DrawsNothing:
                         continue;
                     case CadEditRecordKind.Added:
                         DxfEntity entity = scope.AddedEntityOf(record);
@@ -3081,6 +3082,13 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in records)
             {
+                // A group or a data link written is a change of a table, but nothing drawn reads it: no space is drawn again.
+                if (record.Kind == CadEditRecordKind.TableChanged && record.DrawsNothing)
+                {
+                    tables = true;
+                    continue;
+                }
+
                 // A layer added is a change of a table, but no space is drawn again for it, unless a list was drawn from an entity
                 // that named it before there was a layer of the name (see Invalidate).
                 if (record.Kind == CadEditRecordKind.TableChanged && record.AddsLayer)
@@ -3144,6 +3152,11 @@ namespace OpenCAD2D
 
             foreach (CadEditRecord record in records)
             {
+                if (record.Kind == CadEditRecordKind.TableChanged && record.DrawsNothing)
+                {
+                    continue;
+                }
+
                 if (record.Kind == CadEditRecordKind.TableChanged && record.AddsLayer)
                 {
                     // A layer added draws nothing, where no list was drawn from an entity that named it before: such an entity was
@@ -3288,11 +3301,16 @@ namespace OpenCAD2D
             HashSet<CadSpace> touched = Touched(records, out bool tables);
             DisplayBuilder older = _builder;
 
-            if (tables && kind == CadChangeKind.Edit)
+            // A group or a data link written leaves the builder as it is: it has read nothing of them.
+            if (
+                tables
+                && kind == CadChangeKind.Edit
+                && records.Any(r => !(r.Kind == CadEditRecordKind.TableChanged && r.DrawsNothing))
+            )
             {
                 if (
                     records.Any(r =>
-                        (r.Kind == CadEditRecordKind.TableChanged && !r.AddsLayer)
+                        (r.Kind == CadEditRecordKind.TableChanged && !r.AddsLayer && !r.DrawsNothing)
                         || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
                     )
                 )
