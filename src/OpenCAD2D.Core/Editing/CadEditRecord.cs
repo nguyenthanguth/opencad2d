@@ -120,6 +120,22 @@ namespace OpenCAD2D
         internal bool DrawsNothing { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of the draw order of the space named by
+        /// <see cref="Space"/> and nothing else (DRAWORDER, TEXTTOFRONT): the same entities are drawn, in another order. Only
+        /// that space's display list is put in the order the drawing now has, by one walk of its runs, with no entity drawn
+        /// again, and no other space, builder or handle index is dropped; the tables are still told changed.
+        /// </summary>
+        internal bool ReordersSpace { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a block added under a name no block
+        /// had, with the name as its new value (BLOCK, -BLOCK): no entity can draw a block that was not there, so nothing drawn
+        /// changes and no display list is dropped, unless an INSERT of the drawing already named it (see
+        /// <see cref="CadDocument.Changed"/>).
+        /// </summary>
+        internal bool AddsBlock { get; set; }
+
+        /// <summary>
         /// Gets or sets how a setting kept in the drawing is put back or forward without reading the drawing again (see
         /// <see cref="CadDocument.ApplySetting"/>): called with true to make the setting as it is after the edit, with false as
         /// it was before; null for every other record.

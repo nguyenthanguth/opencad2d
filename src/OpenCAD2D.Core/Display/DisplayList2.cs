@@ -702,6 +702,13 @@ namespace OpenCAD2D
         /// <summary>Gets or sets the version of <see cref="SourceSpace"/> when the runs were drawn.</summary>
         internal int SourceVersion { get; set; }
 
+        /// <summary>
+        /// Gets or sets the draw order table the runs stand in the order of, as it was when they were drawn; null where they stand
+        /// in the order of the space's records. Where it is not null the runs are no longer at the places of the entities in the
+        /// space (see <see cref="SourceSpace"/>), but each entity is found by its handle.
+        /// </summary>
+        internal DrawOrderStamp DrawOrder { get; set; }
+
         /// <summary>Gets or sets whether the list was patched from an older one by finding the entities drawn again by their places, without a walk of the entities.</summary>
         internal bool PatchedInPlace { get; set; }
 

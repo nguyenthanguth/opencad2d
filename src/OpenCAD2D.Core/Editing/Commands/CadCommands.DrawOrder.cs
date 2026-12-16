@@ -95,7 +95,7 @@ namespace OpenCAD2D
                 }
             }
 
-            c.Apply(new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, option) }, s =>
+            c.Apply(DrawOrderRecords(c, option), s =>
             {
                 DxfDrawOrderTable table = c.Space.Block.CreateDrawOrderTable();
 
@@ -157,9 +157,8 @@ namespace OpenCAD2D
                 yield break;
             }
 
-            CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, "Front") },
-                s => c.Space.Block.CreateDrawOrderTable().MoveToTop(found)
+            CadEditResult result = c.Apply(DrawOrderRecords(c, "Front"), s =>
+                c.Space.Block.CreateDrawOrderTable().MoveToTop(found)
             );
 
             if (!result.Succeeded)
@@ -169,6 +168,17 @@ namespace OpenCAD2D
 
             c.Write(found.Count.ToString(CultureInfo.InvariantCulture) + " object(s) brought to front.");
         }
+
+        /// <summary>The record of a change of the current space's draw order: a table changed that draws the same entities in another order, so that only the list of this space is put in order again.</summary>
+        private static CadEditRecord[] DrawOrderRecords(CadCommandContext c, string option) =>
+            new[]
+            {
+                new CadEditRecord(CadEditRecordKind.TableChanged, null, "Draw order", null, option)
+                {
+                    Space = c.Space.Name,
+                    ReordersSpace = true,
+                },
+            };
 
         /// <summary>The entities of handles that are in the current space, in the order of the handles.</summary>
         private static List<DxfEntity> InSpace(CadCommandContext c, IReadOnlyList<string> handles)
