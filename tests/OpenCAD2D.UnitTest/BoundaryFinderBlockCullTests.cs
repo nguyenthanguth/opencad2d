@@ -312,5 +312,377 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Signature(Pick(withInsert, View)));
             Assert.Equal(expected, Signature(Pick(withInsert, null)));
         }
+
+        private static IReadOnlyList<CadBoundaryLoop> PickAt(
+            CadDocument document,
+            double x,
+            double y,
+            DisplayBox? within
+        ) => CadBoundaryFinder.Find(document, document.ModelSpace, new GeoPoint2(x, y), Tolerance.Default, within);
+
+        private static GeoPoint3 P3(double x, double y, double z = 0.0) => new GeoPoint3(x, y, z);
+
+        /// <summary>A closed old-style polyline (POLYLINE with VERTEX records) of a square of a side, its corner at (x, y).</summary>
+        private static DxfPolyline2d OldSquare(double x, double y, double side) =>
+            new DxfPolyline2d(
+                DxfPoly2dType.SimplePoly,
+                new[] { P3(x, y), P3(x + side, y), P3(x + side, y + side), P3(x, y + side) },
+                0.0,
+                true,
+                0.0,
+                0.0,
+                null
+            );
+
+        [Theory]
+        [InlineData(1.0, 1.0, 0.0, false)]
+        [InlineData(1.0, 1.0, 0.0, true)]
+        [InlineData(2.0, 1.0, 0.0, false)]
+        [InlineData(2.0, 1.0, 0.0, true)]
+        [InlineData(1.0, 1.0, 40.0, true)]
+        [InlineData(-1.0, 1.0, 0.0, true)]
+        public void AnOldStylePolylineInABlock_IsABoundaryAndAnIsland(
+            double scaleX,
+            double scaleY,
+            double degrees,
+            bool viewed
+        )
+        {
+            // The old-style polyline is the only thing near the room's middle; a line far off gives the block a second entity.
+            (CadDocument withInsert, CadDocument exploded) = Both(db =>
+            {
+                var block = new DxfBlockTableRecord { Name = "OLD" };
+                db.BlockTable.Add(block);
+                block.AppendEntity(OldSquare(0, 0, 50));
+                block.AppendEntity(new DxfLine(P3(3000, 3000), P3(3010, 3000)));
+                return new DxfBlockReference(P3(300, 200), block)
+                {
+                    Rotation = degrees * (Math.PI / 180.0),
+                    ScaleFactors = new GeoVector3(scaleX, scaleY, 1.0),
+                };
+            });
+            DisplayBox? within = viewed ? View : (DisplayBox?)null;
+            double r = degrees * (Math.PI / 180.0);
+            double x = 300 + scaleX * 25 * Math.Cos(r) - scaleY * 25 * Math.Sin(r);
+            double y = 200 + scaleX * 25 * Math.Sin(r) + scaleY * 25 * Math.Cos(r);
+
+            // On the square: the square alone, a loop of its area. In the room's corner: the room and the square as an island.
+            IReadOnlyList<CadBoundaryLoop> inside = PickAt(withInsert, x, y, within);
+            CadBoundaryLoop square = Assert.Single(inside);
+            Assert.Equal(2500.0 * Math.Abs(scaleX * scaleY), square.Area, 4);
+            Assert.Equal(Signature(PickAt(exploded, x, y, within)), Signature(inside));
+
+            IReadOnlyList<CadBoundaryLoop> corner = PickAt(withInsert, 100, 100, within);
+            Assert.Equal(2, corner.Count);
+            Assert.Equal(Signature(PickAt(exploded, 100, 100, within)), Signature(corner));
+        }
+
+        [Fact]
+        public void ANestedInsertOnAnOffLayerUnderAShearedPlacing_IsJudgedByItsPartsAsBefore()
+        {
+            // OUT holds IN, a square of 40 on layer 0 turned 30 degrees, by an INSERT on the layer OFF, which is off. OUT is
+            // stretched 2 by 1, which shears the turned INSERT: the library explodes it, and its lines, on layer 0, show.
+            (CadDocument withInsert, CadDocument exploded) = Both(
+                db =>
+                {
+                    var inner = new DxfBlockTableRecord { Name = "IN" };
+                    db.BlockTable.Add(inner);
+                    Square(inner, 0, 0, 40);
+                    var outer = new DxfBlockTableRecord { Name = "OUT" };
+                    db.BlockTable.Add(outer);
+                    var nested = new DxfBlockReference(P3(0, 0), inner) { Rotation = 30.0 * (Math.PI / 180.0) };
+                    outer.AppendEntity(nested);
+                    nested.Layer = "OFF";
+                    outer.AppendEntity(new DxfLine(P3(3000, 3000), P3(3010, 3000)));
+                    return new DxfBlockReference(P3(400, 300), outer) { ScaleFactors = new GeoVector3(2.0, 1.0, 1.0) };
+                },
+                db => db.LayerTable.Add(new DxfLayerTableRecord { Name = "OFF", IsOff = true })
+            );
+            double r = 30.0 * (Math.PI / 180.0);
+            double x = 400 + 2.0 * (20 * Math.Cos(r) - 20 * Math.Sin(r));
+            double y = 300 + (20 * Math.Sin(r) + 20 * Math.Cos(r));
+
+            foreach (DisplayBox? within in new DisplayBox?[] { null, View })
+            {
+                IReadOnlyList<CadBoundaryLoop> found = PickAt(withInsert, x, y, within);
+
+                CadBoundaryLoop loop = Assert.Single(found);
+                Assert.Equal(3200.0, loop.Area, 4);
+                Assert.Equal(Signature(PickAt(exploded, x, y, within)), Signature(found));
+            }
+        }
+
+        /// <summary>The entity kinds that a block may hold far from a room whose pick reads none of it, which the finder reads or refuses.</summary>
+        private static DxfEntity FarEntity(string kind)
+        {
+            const double Far = 3000.0;
+
+            switch (kind)
+            {
+                case "a line":
+                    return new DxfLine(P3(Far, Far), P3(Far + 10, Far));
+                case "a circle":
+                    return new DxfCircle(P3(Far, Far), Up, 10.0);
+                case "an arc":
+                    return new DxfArc(P3(Far, Far), 10.0, 0.0, 1.5);
+                case "an open polyline":
+                    return Chain(false, P3(Far, Far), P3(Far + 10, Far), P3(Far + 10, Far + 10));
+                case "a closed polyline":
+                    return Chain(true, P3(Far, Far), P3(Far + 10, Far), P3(Far + 10, Far + 10));
+                case "an old-style polyline":
+                    return OldSquare(Far, Far, 10);
+                case "a spline":
+                    return Curve(0.0, 10.0);
+                case "an ellipse":
+                    return new DxfEllipse(P3(Far, Far), Up, new GeoVector3(10, 0, 0), 0.5, 0.0, 2.0 * Math.PI);
+                case "a line of no length":
+                    return new DxfLine(P3(Far, Far), P3(Far, Far));
+                case "a line off the floor":
+                    return new DxfLine(P3(Far, Far, 5.0), P3(Far + 10, Far, 5.0));
+                case "a circle too small":
+                    return new DxfCircle(P3(Far, Far), Up, 1E-5);
+                case "an arc too small":
+                    return new DxfArc(P3(Far, Far), 1E-5, 0.0, 1.5);
+                case "a circle in a tilted plane":
+                    return new DxfCircle(P3(Far, Far), new GeoVector3(0, 1, 1).Normalize(), 10.0);
+                case "a closed polyline on a line":
+                    return Chain(true, P3(Far, Far), P3(Far + 5, Far), P3(Far + 10, Far));
+                case "a polyline of one corner":
+                    return Chain(false, P3(Far, Far));
+                case "a polyline of one place":
+                    return Chain(false, P3(Far, Far), P3(Far, Far));
+                case "an old-style polyline of one place":
+                    return new DxfPolyline2d(
+                        DxfPoly2dType.SimplePoly,
+                        new[] { P3(Far, Far), P3(Far, Far) },
+                        0.0,
+                        false,
+                        0.0,
+                        0.0,
+                        null
+                    );
+                case "a line 2E-15 above the floor":
+                    return new DxfLine(P3(Far, Far, 2E-15), P3(Far + 10, Far, 2E-15));
+                case "a circle 2E-15 above the floor":
+                    return new DxfCircle(P3(Far, Far, 2E-15), Up, 10.0);
+                case "an arc 2E-15 above the floor":
+                    return new DxfArc(P3(Far, Far, 2E-15), 10.0, 0.0, 1.5);
+                case "a closed polyline 2E-15 above the floor":
+                {
+                    DxfPolyline raised = Chain(true, P3(Far, Far), P3(Far + 10, Far), P3(Far + 10, Far + 10));
+                    raised.Elevation = 2E-15;
+                    return raised;
+                }
+                case "a spline off the floor":
+                    return Curve(5.0, 10.0);
+                case "a spline of one place":
+                    return Curve(0.0, 0.0);
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(kind), kind, "not a kind");
+            }
+        }
+
+        private static DxfPolyline Chain(bool closed, params GeoPoint3[] corners)
+        {
+            var chain = new DxfPolyline { Closed = closed };
+
+            for (int i = 0; i < corners.Length; i++)
+            {
+                chain.AddVertexAt(i, new GeoPoint2(corners[i].X, corners[i].Y), 0.0, 0.0, 0.0);
+            }
+
+            return chain;
+        }
+
+        /// <summary>A cubic spline of four control points spread a size apart at the height z, near (3000, 3000).</summary>
+        private static DxfSpline Curve(double z, double size) =>
+            new DxfSpline(
+                3,
+                false,
+                false,
+                false,
+                new[]
+                {
+                    P3(3000, 3000, z),
+                    P3(3000 + size, 3000 + size, z),
+                    P3(3000 + 2 * size, 3000 - size, z),
+                    P3(3000 + 3 * size, 3000, z),
+                },
+                new double[] { 0, 0, 0, 0, 1, 1, 1, 1 },
+                null,
+                1E-10,
+                1E-10
+            );
+
+        public static IEnumerable<object[]> SoundKinds()
+        {
+            foreach (
+                string kind in new[]
+                {
+                    "a line",
+                    "a circle",
+                    "an arc",
+                    "an open polyline",
+                    "a closed polyline",
+                    "an old-style polyline",
+                    "a spline",
+                    "an ellipse",
+                }
+            )
+            {
+                foreach (double scaleX in new[] { 1.0, 2.0, -1.0 })
+                {
+                    foreach (bool viewed in new[] { false, true })
+                    {
+                        yield return new object[] { kind, scaleX, viewed };
+                    }
+                }
+            }
+        }
+
+        public static IEnumerable<object[]> RefusedKinds()
+        {
+            foreach (
+                string kind in new[]
+                {
+                    "a line of no length",
+                    "a line off the floor",
+                    "a circle too small",
+                    "an arc too small",
+                    "a circle in a tilted plane",
+                    "a closed polyline on a line",
+                    "a polyline of one corner",
+                    "a polyline of one place",
+                    "an old-style polyline of one place",
+                    "a line 2E-15 above the floor",
+                    "a circle 2E-15 above the floor",
+                    "an arc 2E-15 above the floor",
+                    "a closed polyline 2E-15 above the floor",
+                    "a spline off the floor",
+                    "a spline of one place",
+                }
+            )
+            {
+                // A circle or an arc that the INSERT stretches 2 to 1 is read as an ellipse, which another rule refuses or not.
+                foreach (
+                    double scaleX in StretchedMakesAnEllipse(kind) ? new[] { 1.0, -1.0 } : new[] { 1.0, 2.0, -1.0 }
+                )
+                {
+                    foreach (bool viewed in new[] { false, true })
+                    {
+                        yield return new object[] { kind, scaleX, viewed };
+                    }
+                }
+            }
+        }
+
+        /// <summary>Whether a far entity of a kind that is refused is a circle or an arc, which an INSERT stretched 2 to 1 makes an ellipse of, read by another rule.</summary>
+        private static bool StretchedMakesAnEllipse(string kind) =>
+            kind.EndsWith("too small", StringComparison.Ordinal)
+            || (
+                kind.EndsWith("above the floor", StringComparison.Ordinal)
+                && (kind.Contains("circle") || kind.Contains("arc"))
+            );
+
+        private static CadDocument SquareAndFar(string kind, double scaleX)
+        {
+            var db = new DxfDatabase("AC1027");
+            Room(db);
+            var block = new DxfBlockTableRecord { Name = "FAR" };
+            db.BlockTable.Add(block);
+            Square(block, 0, 0, 50);
+            block.AppendEntity(FarEntity(kind));
+            db.ModelSpace.AppendEntity(
+                new DxfBlockReference(P3(300, 200), block) { ScaleFactors = new GeoVector3(scaleX, 1.0, 1.0) }
+            );
+            return CadDocument.From(db, "far.dxf");
+        }
+
+        [Theory]
+        [MemberData(nameof(SoundKinds))]
+        public void AnEntityFarFromTheRoomThatTheFinderReads_LeavesTheSquareOfItsBlockFound(
+            string kind,
+            double scaleX,
+            bool viewed
+        )
+        {
+            CadDocument document = SquareAndFar(kind, scaleX);
+
+            IReadOnlyList<CadBoundaryLoop> found = PickAt(
+                document,
+                300 + 25 * scaleX,
+                225,
+                viewed ? View : (DisplayBox?)null
+            );
+
+            CadBoundaryLoop square = Assert.Single(found);
+            Assert.Equal(2500.0 * Math.Abs(scaleX), square.Area, 4);
+        }
+
+        [Theory]
+        [MemberData(nameof(RefusedKinds))]
+        public void AnEntityFarFromTheRoomThatTheFinderRefuses_TakesItsWholeBlockOutOfTheSearchAsBefore(
+            string kind,
+            double scaleX,
+            bool viewed
+        )
+        {
+            CadDocument document = SquareAndFar(kind, scaleX);
+
+            IReadOnlyList<CadBoundaryLoop> found = PickAt(
+                document,
+                300 + 25 * scaleX,
+                225,
+                viewed ? View : (DisplayBox?)null
+            );
+
+            // The block is left out whole: only the room is found.
+            CadBoundaryLoop room = Assert.Single(found);
+            Assert.Equal(480000.0, room.Area, 4);
+        }
+
+        [Theory]
+        [InlineData(760.0, 1.0, 1.0, 0.0, 2)]
+        [InlineData(800.0, 1.0, 1.0, 180.0, 2)]
+        [InlineData(800.0, -1.0, 1.0, 0.0, 1)]
+        [InlineData(760.0, 1.0, -1.0, 0.0, 1)]
+        [InlineData(800.0, -1.0, -1.0, 0.0, 2)]
+        public void ATextAtTheEdgeOfTheSearchMirroredOrNot_IsAnIslandAsItsExplodedTextIs(
+            double insertX,
+            double scaleX,
+            double scaleY,
+            double degrees,
+            int fewestLoops
+        )
+        {
+            // The text lies in the room just inside the right wall, 5 to 30 long and 4 high in its block, and the INSERT puts it
+            // there turned or mirrored from the other side of the wall: a box of the text mapped the wrong way would lie outside
+            // the room, and the text be left out. A text mirrored in one axis is no island, as the same text exploded is none.
+            (CadDocument withInsert, CadDocument exploded) = Both(db =>
+            {
+                var block = new DxfBlockTableRecord { Name = "TXT" };
+                db.BlockTable.Add(block);
+                var text = new DxfDBText();
+                block.AppendEntity(text);
+                text.TextString = "ABCD";
+                text.Height = 4.0;
+                text.Position = new GeoPoint3(5, 0, 0);
+                block.AppendEntity(new DxfLine(P3(3000, 3000), P3(3010, 3000)));
+                return new DxfBlockReference(P3(insertX, 300), block)
+                {
+                    Rotation = degrees * (Math.PI / 180.0),
+                    ScaleFactors = new GeoVector3(scaleX, scaleY, 1.0),
+                };
+            });
+
+            foreach (DisplayBox? within in new DisplayBox?[] { null, View })
+            {
+                string[] expected = Signature(PickAt(exploded, 100, 100, within));
+                string[] found = Signature(PickAt(withInsert, 100, 100, within));
+
+                Assert.True(expected.Length >= fewestLoops, "the oracle holds " + expected.Length + " loops");
+                Assert.Equal(expected, found);
+            }
+        }
     }
 }

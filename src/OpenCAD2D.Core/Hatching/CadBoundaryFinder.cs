@@ -2683,6 +2683,11 @@ namespace OpenCAD2D
                 return;
             }
 
+            if (cull != null && cull.Refused)
+            {
+                return;
+            }
+
             IReadOnlyList<DxfEntity> exploded;
 
             try
@@ -2713,6 +2718,11 @@ namespace OpenCAD2D
                 if (child is DxfBlockReference nested)
                 {
                     ExpandBlock(nested, hidden, depth + 1, within, into, cull);
+
+                    if (cull != null && cull.Refused)
+                    {
+                        return;
+                    }
                 }
                 else
                 {
@@ -2735,14 +2745,9 @@ namespace OpenCAD2D
                 && hidden.Contains(layer);
         }
 
-        /// <summary>Whether a box placed reaches another within a tolerance: the test every object is taken into a search by.</summary>
+        /// <summary>Whether a box placed reaches another within a tolerance: the test every object is taken into a search by. A placed box that is not a finite box (a placing that overflowed) reaches everything.</summary>
         private static bool Reaches(DisplayBox placed, DisplayBox box, double tol) =>
-            !(
-                placed.MaxX < box.MinX - tol
-                || placed.MinX > box.MaxX + tol
-                || placed.MaxY < box.MinY - tol
-                || placed.MinY > box.MaxY + tol
-            );
+            !placed.IsFinite || placed.Inflate(tol).Intersects(box);
 
         /// <summary>
         /// Whether a placing keeps a plane plane: the images of the x and y axes of equal length and square, to 1E-9, as an INSERT
@@ -2762,6 +2767,25 @@ namespace OpenCAD2D
                 && Math.Abs(a * c + b * d) <= 1E-9 * larger;
         }
 
+        /// <summary>
+        /// Whether an entity is of a class that no edge of a boundary is made of and that an INSERT placed alike along its axes
+        /// holds as the class it is (the library places it by the reader in no case but when it cannot hold the placing): a
+        /// dimension, a leader of two vertices or more, a multileader, a point, a solid, a ray or an infinite line, a table, an
+        /// image, a wipeout or an OLE picture. Every other class is not named here and is not taken to make nothing, a class this
+        /// list lacks included, so that the box of a block that holds one is not known.
+        /// </summary>
+        private static bool MakesNoEdge(DxfEntity entity) =>
+            entity is DxfDimension
+            || (entity is DxfLeader leader && leader.NumVertices >= 2)
+            || entity is DxfMLeader
+            || entity is DxfDBPoint
+            || entity is DxfSolid
+            || entity is DxfRay
+            || entity is DxfXline
+            || entity is DxfTable
+            || entity is DxfRasterImage
+            || entity is DxfOle2Frame;
+
         /// <summary>Whether an INSERT lies in the plane of the drawing, so that its box is the box of its block placed by the entries of its placing that the plane takes.</summary>
         private static bool FlatInsert(DxfBlockReference insert)
         {
@@ -2778,9 +2802,12 @@ namespace OpenCAD2D
         /// that cannot reach the part looked at or the search box is left out as well: the box it may fill is the box of its
         /// kind (<see cref="EntityLocalBox"/>) placed by the INSERT, so that an arc is its whole circle's box. What is not
         /// known to lie in a box (an ellipse off the plane, anything the placing lifts out of the plane, a text under a
-        /// placing that stretches unlike along its axes) is kept. Where the INSERT is placed alike along its axes
-        /// (<see cref="SimilarPlacing"/>), the entities that make no edge of a boundary (dimensions, wipeouts, points) are left
-        /// out too, and a text whose coarse box (<see cref="CoarseTextBox"/>) placed cannot reach the boxes.
+        /// placing that stretches unlike along its axes) is kept, and so is a nested INSERT the placing does not hold as an
+        /// INSERT, which the library explodes, its parts answering for their own layers. An entity out of reach that the finder
+        /// would refuse once placed (one off the floor, or too small to be read as a shape: <see cref="Sound"/>) is kept as
+        /// well, to be refused as it always was, the INSERT with it. Where the INSERT is placed alike along its axes
+        /// (<see cref="SimilarPlacing"/>), the entities of the classes that make no edge of a boundary (<see cref="MakesNoEdge"/>)
+        /// are left out too, and a text whose coarse box (<see cref="CoarseTextBox"/>) placed cannot reach the boxes.
         /// </summary>
         private sealed class PartCull
         {
@@ -2806,12 +2833,37 @@ namespace OpenCAD2D
                 _cache = cache;
             }
 
+            /// <summary>Whether an entity met was one the finder refuses for certain once placed, so that the INSERT is taken out of the search whole, as it always has been, and nothing more of it is made.</summary>
+            internal bool Refused { get; private set; }
+
+            /// <summary>Starts again for the next INSERT of the search.</summary>
+            internal void Reset() => Refused = false;
+
             /// <summary>Whether an entity of a block, as the block holds it, is made once <paramref name="placing"/> has placed the block.</summary>
             internal bool Keeps(DxfEntity entity, GeoTransform3 placing)
             {
-                if (entity is DxfOle2Frame || LeftOut(entity, _hidden))
+                if (entity is DxfOle2Frame)
                 {
                     return false;
+                }
+
+                if (entity is DxfBlockReference nested && !HeldAsInsert(nested, placing))
+                {
+                    // Not held as an INSERT, the library explodes it one level more, and what comes of it answers for its own
+                    // layer and its own visibility, as it always has.
+                    return true;
+                }
+
+                if (LeftOut(entity, _hidden))
+                {
+                    return false;
+                }
+
+                if (Refuses(entity, placing))
+                {
+                    // The finder would throw at it, and the INSERT would be left out with all it holds: it is made no further.
+                    Refused = true;
+                    throw new InvalidOperationException("An entity of the INSERT lies off the floor once placed.");
                 }
 
                 try
@@ -2825,6 +2877,60 @@ namespace OpenCAD2D
                     return true;
                 }
             }
+
+            /// <summary>Whether a placing is alike along the axes of the plane (<see cref="SimilarPlacing"/>), which keeps a circle a circle: stretched, it makes an ellipse of it, which is read by another rule.</summary>
+            private static bool Alike(GeoTransform3 placing) =>
+                SimilarPlacing(placing[0, 0], placing[1, 0], placing[0, 1], placing[1, 1]);
+
+            /// <summary>
+            /// Whether the finder refuses an entity once placed for certain, because it is not on the floor: a line one of whose
+            /// ends is not, a circle or an arc of the plane, placed alike, whose centre is not, a polyline of the plane that is raised. The reader
+            /// takes a plan as flat only where every height is nought, exactly, so that a line from a drawing whose heights are
+            /// 2E-15 is refused, and the INSERT that holds it is left out with all it holds. Whatever else may be refused (a shape
+            /// too small to be read, a polyline of one corner) is not told for certain here.
+            /// </summary>
+            private static bool Refuses(DxfEntity entity, GeoTransform3 placing)
+            {
+                if (Math.Abs(placing[2, 0]) > 0.0 || Math.Abs(placing[2, 1]) > 0.0)
+                {
+                    return false;
+                }
+
+                double zScale = placing[2, 2];
+                double zShift = placing[2, 3];
+
+                switch (entity)
+                {
+                    case DxfLine line:
+                        return !OnFloor(line.StartPoint.Z, zScale, zShift) || !OnFloor(line.EndPoint.Z, zScale, zShift);
+                    case DxfCircle circle:
+                        return Alike(placing) && FlatNormal(circle.Normal) && !OnFloor(circle.Center.Z, zScale, zShift);
+                    case DxfArc arc:
+                        return Alike(placing) && FlatNormal(arc.Normal) && !OnFloor(arc.Center.Z, zScale, zShift);
+                    case DxfPolyline polyline:
+                        return FlatNormal(polyline.Normal)
+                            && !OnFloor(
+                                polyline.Normal.Z < 0.0 ? -polyline.Elevation : polyline.Elevation,
+                                zScale,
+                                zShift
+                            );
+                    default:
+                        return false;
+                }
+            }
+
+            /// <summary>Whether the placing holds a nested INSERT as an INSERT: placed alike along the axes of the plane and not lifted out of it, and the INSERT flat. Otherwise it may be sheared by the placing, and the library explodes it.</summary>
+            private static bool HeldAsInsert(DxfBlockReference nested, GeoTransform3 placing) =>
+                SimilarPlacing(placing[0, 0], placing[1, 0], placing[0, 1], placing[1, 1])
+                && !Lifts(placing)
+                && FlatInsert(nested);
+
+            /// <summary>Whether a placing takes the plane out of itself: z into x or y, or x or y into z.</summary>
+            private static bool Lifts(GeoTransform3 placing) =>
+                Math.Abs(placing[0, 2]) > 1E-12
+                || Math.Abs(placing[1, 2]) > 1E-12
+                || Math.Abs(placing[2, 0]) > 1E-12
+                || Math.Abs(placing[2, 1]) > 1E-12;
 
             private bool MayReach(DxfEntity entity, GeoTransform3 placing)
             {
@@ -2845,13 +2951,23 @@ namespace OpenCAD2D
                 double d = placing[1, 1];
                 bool similar = SimilarPlacing(a, b, c, d);
                 DisplayBox box;
+                DxfLine line = entity as DxfLine;
+                GeoPoint3 start = default;
+                GeoPoint3 end = default;
 
                 if (entity is DxfMText)
                 {
                     return true;
                 }
 
-                if (entity is DxfDBText)
+                if (line != null)
+                {
+                    // The line, by far the most of what a block holds, is read once for its box and for its soundness.
+                    start = line.StartPoint;
+                    end = line.EndPoint;
+                    box = LineBox(start, end);
+                }
+                else if (entity is DxfDBText)
                 {
                     // Placed alike, the text is as high as the placing makes it and its coarse box is the square round its place
                     // that the box of the block's text, placed, holds.
@@ -2864,7 +2980,7 @@ namespace OpenCAD2D
                 }
                 else
                 {
-                    if (similar && IsMadeOfNothing(entity))
+                    if (similar && MakesNoEdge(entity))
                     {
                         return false;
                     }
@@ -2880,23 +2996,176 @@ namespace OpenCAD2D
                 }
 
                 DisplayBox placed = PlacedBox(box, a, b, c, d, placing[0, 3], placing[1, 3]);
-                return Reaches(placed, _search.Value, _tol)
-                    || (_within.HasValue && Reaches(placed, _within.Value, _tol));
+
+                if (Reaches(placed, _search.Value, _tol) || (_within.HasValue && Reaches(placed, _within.Value, _tol)))
+                {
+                    return true;
+                }
+
+                // Out of reach, but an entity the finder would refuse once placed (one off the floor, or too small to be read as a
+                // shape) takes the whole INSERT out of the search, as it always has: it is made, to be refused.
+                double least = Math.Abs(a * d - b * c) / Math.Sqrt(a * a + b * b + c * c + d * d);
+                return line != null ? !SoundLine(start, end, placing, least) : !Sound(entity, placing, least);
             }
 
-            /// <summary>Whether no edge of a boundary is made of an entity that an INSERT placed alike along its axes holds, nor any text: of a class the finder takes nothing from, and that the library places by the reader in no case but when it cannot hold the placing.</summary>
-            private static bool IsMadeOfNothing(DxfEntity entity) =>
-                !(
-                    entity is DxfLine
-                    || entity is DxfArc
-                    || entity is DxfCircle
-                    || entity is DxfPolyline
-                    || entity is DxfPolyline2d
-                    || entity is DxfEllipse
-                    || entity is DxfSpline
-                    || entity is DxfBlockReference
-                    || entity is DxfUnknownEntity
-                );
+            /// <summary>
+            /// Whether the finder takes the edges of an entity once placed without refusing it: of the kinds it takes edges of,
+            /// one that lies on the floor once placed (none of its points above or below it, a circle or an arc or a polyline
+            /// in the plane of the drawing), and is not so small that the reader reads no shape of it. A size is taken at the
+            /// least the placing leaves it (<paramref name="least"/>, the smaller of the two scales of the placing), against ten
+            /// times the tolerance, where the reader refuses what is not above the tolerance. Another kind is sound as it is: it
+            /// is not one the finder refuses.
+            /// </summary>
+            private bool Sound(DxfEntity entity, GeoTransform3 placing, double least)
+            {
+                if (Math.Abs(placing[2, 0]) > 0.0 || Math.Abs(placing[2, 1]) > 0.0 || !(least > 0.0))
+                {
+                    return false;
+                }
+
+                double zScale = placing[2, 2];
+                double zShift = placing[2, 3];
+                double size = 10.0 * _tol;
+
+                switch (entity)
+                {
+                    case DxfLine line:
+                        return SoundLine(line.StartPoint, line.EndPoint, placing, least);
+                    case DxfCircle circle:
+                        return FlatNormal(circle.Normal)
+                            && OnFloor(circle.Center.Z, zScale, zShift)
+                            && least * circle.Radius > size;
+                    case DxfArc arc:
+                        return FlatNormal(arc.Normal)
+                            && OnFloor(arc.Center.Z, zScale, zShift)
+                            && least * arc.Radius > size;
+                    case DxfEllipse ellipse:
+                        return OnFloor(ellipse.Center.Z, zScale, zShift)
+                            && least
+                                * Math.Min(1.0, ellipse.RadiusRatio)
+                                * Hypot(ellipse.MajorAxis.X, ellipse.MajorAxis.Y)
+                                > size;
+                    case DxfPolyline polyline:
+                        return FlatNormal(polyline.Normal)
+                            && SoundChain(PolylinePoints(polyline), polyline.Closed, zScale, zShift, least, size);
+                    case DxfPolyline2d old:
+                        return FlatNormal(old.Normal)
+                            && SoundChain(Polyline2dPoints(old), old.Closed, zScale, zShift, least, size);
+                    case DxfSpline spline:
+                        return SoundChain(SplinePoints(spline), false, zScale, zShift, least, size);
+                    default:
+                        return true;
+                }
+            }
+
+            /// <summary>Whether a line once placed is on the floor and longer than ten times the tolerance at the least the placing leaves it, as <see cref="Sound"/> asks of every kind.</summary>
+            private bool SoundLine(GeoPoint3 start, GeoPoint3 end, GeoTransform3 placing, double least) =>
+                Math.Abs(placing[2, 0]) <= 0.0
+                && Math.Abs(placing[2, 1]) <= 0.0
+                && least > 0.0
+                && OnFloor(start.Z, placing[2, 2], placing[2, 3])
+                && OnFloor(end.Z, placing[2, 2], placing[2, 3])
+                && least * Hypot(end.X - start.X, end.Y - start.Y) > 10.0 * _tol;
+
+            /// <summary>Whether a point of a block lies on the floor once the placing has placed it: its height is nought, exactly, as the reader takes a plan to lie flat only where every height is nought (a height of 2E-15 is a shape in space, which the finder refuses).</summary>
+            private static bool OnFloor(double z, double zScale, double zShift) => Math.Abs(zScale * z + zShift) <= 0.0;
+
+            /// <summary>Whether a normal is that of the plane of the drawing, up or down, exactly: the reader reads a circle, an arc or a polyline as of the plane only where it is.</summary>
+            private static bool FlatNormal(GeoVector3 normal) => Math.Abs(normal.X) <= 0.0 && Math.Abs(normal.Y) <= 0.0;
+
+            /// <summary>
+            /// Whether the points of a chain, of a polyline, an old polyline or a spline, are on the floor once placed, are as many
+            /// as the finder reads a shape of (two, three where it is closed), and fill more than <paramref name="size"/> at the
+            /// least the placing leaves them: an extent, and for a closed chain the area its corners enclose (a chain that
+            /// encloses none is kept: its bulges may).
+            /// </summary>
+            private static bool SoundChain(
+                IEnumerable<GeoPoint3> points,
+                bool closed,
+                double zScale,
+                double zShift,
+                double least,
+                double size
+            )
+            {
+                int count = 0;
+                double minX = double.PositiveInfinity;
+                double maxX = double.NegativeInfinity;
+                double minY = double.PositiveInfinity;
+                double maxY = double.NegativeInfinity;
+                double twiceArea = 0.0;
+                GeoPoint3 first = default;
+                GeoPoint3 previous = default;
+
+                foreach (GeoPoint3 p in points)
+                {
+                    if (!OnFloor(p.Z, zScale, zShift))
+                    {
+                        return false;
+                    }
+
+                    if (count == 0)
+                    {
+                        first = p;
+                    }
+                    else
+                    {
+                        twiceArea += previous.X * p.Y - p.X * previous.Y;
+                    }
+
+                    previous = p;
+                    count++;
+                    minX = Math.Min(minX, p.X);
+                    maxX = Math.Max(maxX, p.X);
+                    minY = Math.Min(minY, p.Y);
+                    maxY = Math.Max(maxY, p.Y);
+                }
+
+                if (count < (closed ? 3 : 2))
+                {
+                    return false;
+                }
+
+                if (!closed)
+                {
+                    double dx = maxX - minX;
+                    double dy = maxY - minY;
+                    return least * Hypot(dx, dy) > size;
+                }
+
+                twiceArea += previous.X * first.Y - first.X * previous.Y;
+                return least * least * Math.Abs(twiceArea) * 0.5 > size * size;
+            }
+
+            private static IEnumerable<GeoPoint3> PolylinePoints(DxfPolyline polyline)
+            {
+                int count = polyline.NumberOfVertices;
+
+                for (int i = 0; i < count; i++)
+                {
+                    yield return polyline.GetPoint3dAt(i);
+                }
+            }
+
+            private static IEnumerable<GeoPoint3> Polyline2dPoints(DxfPolyline2d old)
+            {
+                foreach (DxfVertex2d vertex in old)
+                {
+                    yield return old.VertexPosition(vertex);
+                }
+            }
+
+            private static IEnumerable<GeoPoint3> SplinePoints(DxfSpline spline)
+            {
+                int count = spline.NumControlPoints;
+
+                for (int i = 0; i < count; i++)
+                {
+                    yield return spline.GetControlPointAt(i);
+                }
+            }
+
+            private static double Hypot(double dx, double dy) => Math.Sqrt(dx * dx + dy * dy);
         }
 
         private static DisplayBox OutlineBox(IReadOnlyList<GeoPoint2> outline)
@@ -3186,15 +3455,7 @@ namespace OpenCAD2D
             switch (child)
             {
                 case DxfLine line:
-                    return new BlockBoxEntry(
-                        1,
-                        new DisplayBox(
-                            Math.Min(line.StartPoint.X, line.EndPoint.X),
-                            Math.Min(line.StartPoint.Y, line.EndPoint.Y),
-                            Math.Max(line.StartPoint.X, line.EndPoint.X),
-                            Math.Max(line.StartPoint.Y, line.EndPoint.Y)
-                        )
-                    );
+                    return new BlockBoxEntry(1, LineBox(line.StartPoint, line.EndPoint));
                 case DxfCircle circle:
                     return new BlockBoxEntry(
                         1,
@@ -3216,57 +3477,24 @@ namespace OpenCAD2D
                         )
                     );
                 case DxfPolyline pl:
-                    double minX = double.PositiveInfinity;
-                    double maxX = double.NegativeInfinity;
-                    double minY = double.PositiveInfinity;
-                    double maxY = double.NegativeInfinity;
-                    int nv = pl.NumberOfVertices;
-
-                    for (int i = 0; i < nv; i++)
+                    return ChainBox(pl.NumberOfVertices, pl.Closed, pl.GetPoint3dAt, pl.GetBulgeAt);
+                case DxfPolyline2d old:
+                    // The curve a curve-fit or a spline-fit old polyline is drawn through is not held by its vertices and bulges.
+                    if (old.PolyType != DxfPoly2dType.SimplePoly)
                     {
-                        GeoPoint3 p = pl.GetPoint3dAt(i);
-                        double bulge = pl.GetBulgeAt(i);
-                        double x0 = p.X;
-                        double y0 = p.Y;
-                        double x1 = p.X;
-                        double y1 = p.Y;
-
-                        if (IsArcBulge(bulge) && (pl.Closed || i + 1 < nv))
-                        {
-                            GeoPoint3 next = pl.GetPoint3dAt((i + 1) % nv);
-                            double dx = next.X - p.X;
-                            double dy = next.Y - p.Y;
-                            double pad = Math.Max(1.0, Math.Abs(bulge)) * Math.Sqrt(dx * dx + dy * dy);
-                            x0 = Math.Min(p.X, next.X) - pad;
-                            y0 = Math.Min(p.Y, next.Y) - pad;
-                            x1 = Math.Max(p.X, next.X) + pad;
-                            y1 = Math.Max(p.Y, next.Y) + pad;
-                        }
-
-                        if (x0 < minX)
-                        {
-                            minX = x0;
-                        }
-
-                        if (y0 < minY)
-                        {
-                            minY = y0;
-                        }
-
-                        if (x1 > maxX)
-                        {
-                            maxX = x1;
-                        }
-
-                        if (y1 > maxY)
-                        {
-                            maxY = y1;
-                        }
+                        return new BlockBoxEntry(2, DisplayBox.Empty);
                     }
 
-                    return nv == 0
-                        ? new BlockBoxEntry(0, DisplayBox.Empty)
-                        : new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY));
+                    var oldPoints = new List<GeoPoint3>();
+                    var oldBulges = new List<double>();
+
+                    foreach (DxfVertex2d vertex in old)
+                    {
+                        oldPoints.Add(old.VertexPosition(vertex));
+                        oldBulges.Add(vertex.Bulge);
+                    }
+
+                    return ChainBox(oldPoints.Count, old.Closed, i => oldPoints[i], i => oldBulges[i]);
                 case DxfEllipse ell:
                     double mx = ell.MajorAxis.X;
                     double my = ell.MajorAxis.Y;
@@ -3367,12 +3595,82 @@ namespace OpenCAD2D
 
                     return nb.State == 1 ? new BlockBoxEntry(1, PlacedBox(nb.Box, na, nb2, nc, nd, ntx, nty)) : nb;
                 default:
-                    // Of what nothing here makes an edge of (a dimension, a wipeout, a point), a similar placing keeps what it is:
-                    // no box, where the INSERT is placed so; of what the library places by the reader (a MLINE), none is known.
-                    return similar && !(child is DxfUnknownEntity)
+                    // Of the classes no edge is made of (MakesNoEdge), a similar placing keeps what they are: no box,
+                    // where the INSERT is placed so. Of any other class, one the library places by the reader (a MLINE) or one this
+                    // does not know, none is known.
+                    return similar && MakesNoEdge(child)
                         ? new BlockBoxEntry(0, DisplayBox.Empty)
                         : new BlockBoxEntry(2, DisplayBox.Empty);
             }
+        }
+
+        /// <summary>The box of a line: its two ends.</summary>
+        private static DisplayBox LineBox(GeoPoint3 start, GeoPoint3 end) =>
+            new DisplayBox(
+                Math.Min(start.X, end.X),
+                Math.Min(start.Y, end.Y),
+                Math.Max(start.X, end.X),
+                Math.Max(start.Y, end.Y)
+            );
+
+        /// <summary>The box of a polyline of <paramref name="count"/> vertices, each segment of a bulge as far as its chord from the segment, state 0 where it has none.</summary>
+        private static BlockBoxEntry ChainBox(
+            int count,
+            bool closed,
+            Func<int, GeoPoint3> pointAt,
+            Func<int, double> bulgeAt
+        )
+        {
+            double minX = double.PositiveInfinity;
+            double maxX = double.NegativeInfinity;
+            double minY = double.PositiveInfinity;
+            double maxY = double.NegativeInfinity;
+
+            for (int i = 0; i < count; i++)
+            {
+                GeoPoint3 p = pointAt(i);
+                double bulge = bulgeAt(i);
+                double x0 = p.X;
+                double y0 = p.Y;
+                double x1 = p.X;
+                double y1 = p.Y;
+
+                if (IsArcBulge(bulge) && (closed || i + 1 < count))
+                {
+                    GeoPoint3 next = pointAt((i + 1) % count);
+                    double dx = next.X - p.X;
+                    double dy = next.Y - p.Y;
+                    double pad = Math.Max(1.0, Math.Abs(bulge)) * Math.Sqrt(dx * dx + dy * dy);
+                    x0 = Math.Min(p.X, next.X) - pad;
+                    y0 = Math.Min(p.Y, next.Y) - pad;
+                    x1 = Math.Max(p.X, next.X) + pad;
+                    y1 = Math.Max(p.Y, next.Y) + pad;
+                }
+
+                if (x0 < minX)
+                {
+                    minX = x0;
+                }
+
+                if (y0 < minY)
+                {
+                    minY = y0;
+                }
+
+                if (x1 > maxX)
+                {
+                    maxX = x1;
+                }
+
+                if (y1 > maxY)
+                {
+                    maxY = y1;
+                }
+            }
+
+            return count == 0
+                ? new BlockBoxEntry(0, DisplayBox.Empty)
+                : new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY));
         }
 
         /// <summary>The box round a box turned, stretched and moved by the first two columns and the shift of a placing: x' = a x + c y + tx, y' = b x + d y + ty.</summary>
@@ -3433,10 +3731,17 @@ namespace OpenCAD2D
                 int curvesBefore = curves.Count;
                 int textsBefore = textEntities?.Count ?? 0;
 
+                cull.Reset();
+
                 try
                 {
                     var children = new List<DxfEntity>();
                     ExpandBlock(insert, hidden, 0, null, children, cull);
+
+                    if (cull.Refused)
+                    {
+                        throw new InvalidOperationException("An entity of the INSERT lies off the floor once placed.");
+                    }
 
                     foreach (DxfEntity child in children)
                     {
