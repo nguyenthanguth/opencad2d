@@ -86,7 +86,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [ ] (queued) pfz2 boundary objects at any elevation as AutoCAD.
     - [x] int78 (main): phd1 -HATCH separate hatches draw order 13.0 -> 0.20 s; pfs2 snap on heavy blocks (Int 30.6 s -> 0.2 ms, GCE 5-10 s -> 0.6 s cold, Insertion 0.6-1.4 s -> 40-147 ms, every MINSERT cell); pan1 CANNOSCALE autoscale per block (465 -> 72 ms synthetic).
     - [x] int79 (main): pte1 GROUP/UNGROUP/data links keep the display (S51 frame 4-6 s -> 0 ms); pvl1 VPLAYER one edit (160 changes 0.87 s -> 1 change 0.155 s).
-    - [ ] (full check int81) pdo1 P-E3 part 2: DRAWORDER/TEXTTOFRONT/-BLOCK keep the display + K draw order in-place patch (S51 3.5-4.6 s, AutoCAD 0.1 s).
+    - [x] int81 (main): pdo1 P-E3 part 2: DRAWORDER/TEXTTOFRONT/-BLOCK keep the display + K draw order in-place patch (S51 3.5-4.6 s, AutoCAD 0.1 s).
+    - [ ] (parked) pdo2 drawings with duplicate handles differ from a REGEN more often since DRAWORDER keeps its list (OOPS of a duplicated handle draws it twice); damaged drawings only.
     - [x] int80 (main): pst1 STRETCH preview moves whole objects as a ghost (ps big INSERT 563 ms -> 0.00 ms per move).
     - [ ] (parked) pst2 STRETCH of a clipped viewport alone does not move it with its boundary (AutoCAD moves both).
     - [ ] (review r2) pcm1 P-E5 Core part: MIRROR/ARRAY dimensions without throw-away copies, OLE copies keep the decoded picture (S42 3.9 s -> 0.12 s), ARRAY box once.

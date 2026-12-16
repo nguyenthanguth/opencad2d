@@ -668,7 +668,7 @@ namespace OpenCAD2D
                     case CadEditRecordKind.SettingChanged:
                         continue;
                     case CadEditRecordKind.TableChanged
-                        when record.IsLayerLook || record.AddsLayer || record.DrawsNothing:
+                        when record.IsLayerLook || record.AddsLayer || record.DrawsNothing || record.ReordersSpace:
                         continue;
                     case CadEditRecordKind.Added:
                         DxfEntity entity = scope.AddedEntityOf(record);
@@ -2905,7 +2905,8 @@ namespace OpenCAD2D
             if (records != null)
             {
                 // The drawing read back differs from the one shown by the records' entities alone.
-                Invalidate(records, older);
+                HashSet<CadSpace> touched = Touched(records, out _, out bool everything);
+                Invalidate(records, older, touched, everything);
             }
 
             var alive = new List<string>();
@@ -3073,12 +3074,20 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it), all where a table changed.</summary>
-        private HashSet<CadSpace> Touched(IReadOnlyList<CadEditRecord> records, out bool tables)
+        /// <summary>
+        /// The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it),
+        /// and all where a table or a setting that redraws changed, but not for a layer or a block added (unless a list holds
+        /// an entity that names it: <see cref="InsertNaming"/>), a group or data link written, or the draw order of one space
+        /// (<see cref="CadEditRecord.ReordersSpace"/>), which touches that space alone.
+        /// </summary>
+        /// <param name="records">The records of the edits.</param>
+        /// <param name="tables">Whether a table changed, a drawing's tables, its dictionaries or one of its settings among them.</param>
+        /// <param name="all">Whether every space is among the spaces given because of a record that touches them all.</param>
+        private HashSet<CadSpace> Touched(IReadOnlyList<CadEditRecord> records, out bool tables, out bool all)
         {
             var touched = new HashSet<CadSpace>();
             tables = false;
-            bool all = false;
+            all = false;
 
             foreach (CadEditRecord record in records)
             {
@@ -3095,6 +3104,32 @@ namespace OpenCAD2D
                 {
                     tables = true;
                     all |= LayerNamedInLists(record.NewValue);
+                    continue;
+                }
+
+                // A block added changes nothing drawn, unless an INSERT of the drawing named it before it was there.
+                if (record.Kind == CadEditRecordKind.TableChanged && record.AddsBlock)
+                {
+                    tables = true;
+                    all |= InsertNaming(record.NewValue, records);
+                    continue;
+                }
+
+                // The draw order of a space changes the order of its list, not what is drawn: the space is touched, no other.
+                if (record.Kind == CadEditRecordKind.TableChanged && record.ReordersSpace)
+                {
+                    tables = true;
+                    CadSpace reordered = SpaceNamed(record.Space);
+
+                    if (reordered == null)
+                    {
+                        all = true;
+                    }
+                    else
+                    {
+                        touched.Add(reordered);
+                    }
+
                     continue;
                 }
 
@@ -3143,9 +3178,13 @@ namespace OpenCAD2D
         /// floating viewports stale so only the viewports are patched (layer-look edits still drop layouts whole); any other
         /// edit drops the lists of the spaces it touched, as before.
         /// </summary>
-        private void Invalidate(IReadOnlyList<CadEditRecord> records, DisplayBuilder older)
+        private void Invalidate(
+            IReadOnlyList<CadEditRecord> records,
+            DisplayBuilder older,
+            HashSet<CadSpace> touched,
+            bool everything
+        )
         {
-            HashSet<CadSpace> touched = Touched(records, out _);
             var handles = new Dictionary<CadSpace, List<string>>();
             bool whole = false;
             bool layers = false;
@@ -3162,6 +3201,17 @@ namespace OpenCAD2D
                     // A layer added draws nothing, where no list was drawn from an entity that named it before: such an entity was
                     // drawn as one on a layer with no record, and is drawn as the new layer says now.
                     whole |= LayerNamedInLists(record.NewValue);
+                }
+                else if (record.Kind == CadEditRecordKind.TableChanged && record.AddsBlock)
+                {
+                    // A block added draws nothing, where no INSERT named it before: such an INSERT drew nothing, and draws the block now
+                    // (Touched has asked, and every space is touched then).
+                    whole |= everything;
+                }
+                else if (record.Kind == CadEditRecordKind.TableChanged && record.ReordersSpace)
+                {
+                    // The space is touched (see Touched): its list is kept and put in the new order by the next GetDisplay.
+                    continue;
                 }
                 else if (record.Kind == CadEditRecordKind.TableChanged)
                 {
@@ -3240,6 +3290,68 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Whether a display list is held that an INSERT, a DIMENSION or a table naming a block of this name, in a space or in a
+        /// block, could have been drawn into: false where no list is held, or where none names the block but those the records
+        /// added (an INSERT put in the same edit as its block is drawn as an entity added, whatever is said of the block). A block
+        /// added draws nothing again unless one does.
+        /// </summary>
+        private bool InsertNaming(string block, IReadOnlyList<CadEditRecord> records)
+        {
+            if (_displays.Count == 0 && _stale.Count == 0)
+            {
+                return false;
+            }
+
+            var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (CadEditRecord record in records)
+            {
+                if (record.Kind == CadEditRecordKind.Added && record.Handle != null)
+                {
+                    added.Add(record.Handle);
+                }
+            }
+
+            foreach (DxfBlockTableRecord holder in Database.BlockTable)
+            {
+                foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
+                {
+                    // An INSERT, a DIMENSION and a table name the block they draw by group 2.
+                    if (
+                        item.IsRemoved
+                        || !(
+                            string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
+                            || string.Equals(item.Type, "DIMENSION", StringComparison.Ordinal)
+                            || string.Equals(item.Type, "ACAD_TABLE", StringComparison.Ordinal)
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (
+                        item.File != null
+                        && !string.Equals(
+                            DxfReader.NameOf(item.File.ValueOf(item, 2) ?? string.Empty),
+                            block,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (!added.Contains(DxfEntity.Of(item)?.Handle ?? string.Empty))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>Whether any display list held, or kept stale, was drawn from an entity on a layer of this name.</summary>
         private bool LayerNamedInLists(string layer)
         {
@@ -3298,7 +3410,7 @@ namespace OpenCAD2D
         /// <summary>Drops or marks stale the display lists of the spaces edits touched and raises <see cref="Changed"/>.</summary>
         private void Announce(CadChangeKind kind, string name, IReadOnlyList<CadEditRecord> records)
         {
-            HashSet<CadSpace> touched = Touched(records, out bool tables);
+            HashSet<CadSpace> touched = Touched(records, out bool tables, out bool everything);
             DisplayBuilder older = _builder;
 
             // A group or a data link written leaves the builder as it is: it has read nothing of them.
@@ -3310,8 +3422,13 @@ namespace OpenCAD2D
             {
                 if (
                     records.Any(r =>
-                        (r.Kind == CadEditRecordKind.TableChanged && !r.AddsLayer && !r.DrawsNothing)
-                        || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
+                        (
+                            r.Kind == CadEditRecordKind.TableChanged
+                            && !r.AddsLayer
+                            && !r.DrawsNothing
+                            && !r.AddsBlock
+                            && !r.ReordersSpace
+                        ) || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
                     )
                 )
                 {
@@ -3325,7 +3442,7 @@ namespace OpenCAD2D
                 }
             }
 
-            Invalidate(records, older);
+            Invalidate(records, older, touched, everything);
 
             var handles = new SortedSet<string>(StringComparer.Ordinal);
 

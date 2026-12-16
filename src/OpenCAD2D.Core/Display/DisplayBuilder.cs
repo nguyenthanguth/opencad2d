@@ -989,29 +989,32 @@ namespace OpenCAD2D
                 DxfSpace source = null;
                 int version = 0;
                 bool hasColumns = false;
+                DrawOrderStamp order = null;
+                DxfSpace ordered = null;
+                int orderedVersion = 0;
 
                 if (hidden == null && shown == null)
                 {
+                    DxfDrawOrderTable table = null;
+
                     if (UsesDrawOrder)
                     {
                         try
                         {
-                            content = space.DrawOrderTable?.GetFullDrawOrder();
+                            table = space.DrawOrderTable;
                         }
                         catch (Exception)
                         {
                             // A draw order that cannot be read leaves the block in its own order.
                         }
                     }
-                }
-                else
-                {
-                    content = ContentOf(space)?.Entities;
-                }
 
-                if (content == null && hidden == null && shown == null)
-                {
-                    if (older != null && TryPatchInPlace(space, older, list, handles, layers, overflowChanged, root))
+                    // A list drawn in the order of the table as it stands is patched where it is, the order it has kept; any other
+                    // is drawn again in the order the table gives.
+                    if (
+                        older != null
+                        && TryPatchInPlace(space, older, list, handles, layers, overflowChanged, root, table)
+                    )
                     {
                         list.EndPatch(older);
                         CarryBlockZ(list, older, handles, isModel);
@@ -1027,11 +1030,29 @@ namespace OpenCAD2D
                         return list;
                     }
 
-                    items = space.WalkedItems(out source, out version, out hasColumns);
+                    if (table != null)
+                    {
+                        try
+                        {
+                            order = DrawOrderStamp.Of(table);
+                            ordered = space.EntitySpace;
+                            orderedVersion = ordered?.Version ?? 0;
+                            content = table.GetFullDrawOrder();
+                        }
+                        catch (Exception)
+                        {
+                            order = null;
+                        }
+                    }
+
+                    if (content == null)
+                    {
+                        items = space.WalkedItems(out source, out version, out hasColumns);
+                    }
                 }
-                else if (content == null)
+                else
                 {
-                    content = new List<DxfEntity>(space);
+                    content = ContentOf(space)?.Entities ?? new List<DxfEntity>(space);
                 }
 
                 Dictionary<string, int> byHandle = null;
@@ -1166,6 +1187,24 @@ namespace OpenCAD2D
                 {
                     list.SourceSpace = source;
                     list.SourceVersion = version;
+                }
+
+                // The entities were drawn in the order of the draw order table, one run for each entity of the space: the next
+                // patch keeps that order while the table is the one it was drawn from, and finds an entity of a run by its handle.
+                if (order != null && content != null && hidden == null && shown == null)
+                {
+                    list.DrawOrder = order;
+
+                    if (
+                        ordered != null
+                        && ordered.Version == orderedVersion
+                        && list.IsTiled
+                        && list.RunCount == ordered.Count
+                    )
+                    {
+                        list.SourceSpace = ordered;
+                        list.SourceVersion = orderedVersion;
+                    }
                 }
             }
             finally
@@ -1853,7 +1892,12 @@ namespace OpenCAD2D
         /// changed and those that read what the named ones drew are found by their places, drawn again and the runs between
         /// them taken by stretches, the entities added drawn last. False, with nothing done, where that cannot be known: no
         /// handle index to find the named entities by, many of them, an entity added or erased that no handle names, one with no
-        /// handle, or an MTEXT that lists linked columns, which the walk of the block leaves out.
+        /// handle, or an MTEXT that lists linked columns, which the walk of the block leaves out. Where the block has a draw
+        /// order <paramref name="table"/> and the list was drawn in the order of that table as it stands now, the runs are not
+        /// at the places of the entities: each is found by its handle, and an entity added stands last only where the table
+        /// gives it a sort handle that puts it there (<see cref="DrawOrderStamp.StandsLast"/>); a list drawn in any other order
+        /// is not patched so, nor one in which an entity at the end of the block already has a run (an entity put back at its
+        /// place by OOPS is counted as added), one named that has none, or two runs share the handle of an entity to draw again.
         /// </summary>
         private bool TryPatchInPlace(
             DxfBlockTableRecord space,
@@ -1862,10 +1906,12 @@ namespace OpenCAD2D
             ISet<string> handles,
             ulong layers,
             bool[] overflowChanged,
-            Frame root
+            Frame root,
+            DxfDrawOrderTable table
         )
         {
             DxfSpace entities = space.EntitySpace;
+            DrawOrderStamp order = older.DrawOrder;
 
             if (
                 entities == null
@@ -1873,6 +1919,7 @@ namespace OpenCAD2D
                 || !ReferenceEquals(older.SourceSpace, entities)
                 || !older.IsTiled
                 || older.UnnamedRuns != 0
+                || (table == null ? order != null : order == null || !order.Is(table))
             )
             {
                 return false;
@@ -1896,6 +1943,22 @@ namespace OpenCAD2D
             if (added < 0 || erased < 0 || erased > MostNamed || head < 0 || head != older.RunCount - erased)
             {
                 return false;
+            }
+
+            // An entity restored to its old place (OOPS) is no entity added at the end, though the version counts it so: the entities
+            // at the end of the block are those added only where none of them has a run.
+            if (table != null && added > 0 && !TailHasNoRun(older, entities, head))
+            {
+                return false;
+            }
+
+            // In the order of a table an entity added stands last only where its sort handle puts it there.
+            for (int i = head; table != null && i < entities.Count; i++)
+            {
+                if (!order.StandsLast(older, table, HandleOf(entities[i])))
+                {
+                    return false;
+                }
             }
 
             HashSet<DxfItem> last = null;
@@ -1947,7 +2010,9 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    int place = entities.IndexOf(item, 0, head);
+                    // The place of the entity among the others, which in the order of a table is not that of its run: the run is
+                    // found by the handle below.
+                    int place = table != null ? 0 : entities.IndexOf(item, 0, head);
 
                     if (place >= 0)
                     {
@@ -1971,34 +2036,55 @@ namespace OpenCAD2D
             }
 
             // The runs of the entities erased, by their handles: one walk of the runs finds them all.
-            List<int> goneRuns = gone.Count == 0 ? new List<int>() : RunsOf(older, gone);
+            List<int> goneRuns = gone.Count == 0 ? new List<int>() : RunsOf(older, gone, table != null);
 
             if (goneRuns == null || goneRuns.Count != erased)
             {
                 return false;
             }
 
-            // The run of an entity before the erased: its place plus the erased runs that stood at or before it.
+            // The run of an entity before the erased: its place plus the erased runs that stood at or before it; in the order of
+            // a table, where the runs do not stand at the places, the run its handle is of.
             var dirty = new List<int>(goneRuns);
+            int named = 0;
 
-            foreach (KeyValuePair<int, DxfItem> pair in existing)
+            if (table != null)
             {
-                int run = pair.Key;
+                List<int> found =
+                    existing.Count == 0
+                        ? new List<int>()
+                        : RunsOf(older, existing.ConvertAll(pair => pair.Value), true);
 
-                foreach (int away in goneRuns)
-                {
-                    if (away <= run)
-                    {
-                        run++;
-                    }
-                }
-
-                if (!SameHandle(older.RunHandle(run), HandleOf(pair.Value)))
+                // An entity the edit names that is not erased has a run, else it is not the entity the list was drawn from.
+                if (found == null || found.Count != existing.Count)
                 {
                     return false;
                 }
 
-                dirty.Add(run);
+                dirty.AddRange(found);
+                named = dirty.Count;
+            }
+            else
+            {
+                foreach (KeyValuePair<int, DxfItem> pair in existing)
+                {
+                    int run = pair.Key;
+
+                    foreach (int away in goneRuns)
+                    {
+                        if (away <= run)
+                        {
+                            run++;
+                        }
+                    }
+
+                    if (!SameHandle(older.RunHandle(run), HandleOf(pair.Value)))
+                    {
+                        return false;
+                    }
+
+                    dirty.Add(run);
+                }
             }
 
             bool[] readsKey = RunsReading(older, KeysOf(older, handles));
@@ -2031,6 +2117,8 @@ namespace OpenCAD2D
                 older.AddRunsReading(layers, dirty, hidden, overflowChanged, overflowHidden);
             }
 
+            bool beyond = dirty.Count > named;
+
             // The runs that read a layer come in order, and are most of them where a layer is switched.
             for (int i = 1; i < dirty.Count; i++)
             {
@@ -2038,6 +2126,40 @@ namespace OpenCAD2D
                 {
                     dirty.Sort();
                     break;
+                }
+            }
+
+            // In the order of a table the entity of a run is found by its handle, before anything is drawn. The runs the edit names
+            // are known to be of a handle of their own (RunsOf); those that read a layer or what was named are not, and where two
+            // runs share a handle one entity cannot be told from the other.
+            Dictionary<int, DxfItem> again = null;
+
+            if (table != null)
+            {
+                if (beyond && RunsByHandle(older) == null)
+                {
+                    return false;
+                }
+
+                again = new Dictionary<int, DxfItem>();
+
+                foreach (int run in dirty)
+                {
+                    if (again.ContainsKey(run) || goneRuns.Contains(run))
+                    {
+                        continue;
+                    }
+
+                    if (
+                        !_document.TryPeekKept(older.RunHandle(run), out DxfItem found)
+                        || found == null
+                        || found.IsRemoved
+                    )
+                    {
+                        return false;
+                    }
+
+                    again[run] = found;
                 }
             }
 
@@ -2070,8 +2192,8 @@ namespace OpenCAD2D
                         }
                     }
 
-                    DxfItem again = entities[current];
-                    DrawRun(null, again, HandleOf(again), root, list, false);
+                    DxfItem redraw = table != null ? again[run] : entities[current];
+                    DrawRun(null, redraw, HandleOf(redraw), root, list, false);
                 }
 
                 taken = run + 1;
@@ -2092,6 +2214,7 @@ namespace OpenCAD2D
                 list.SourceVersion = entities.Version;
             }
 
+            list.DrawOrder = order;
             list.PatchedInPlace = true;
             return true;
         }
@@ -2146,9 +2269,11 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The runs of the older list that stand for some entities, in order, found in one walk of the runs by the handles the
-        /// entities have; null where one has none. An entity that has no run is simply not among them.
+        /// entities have; null where one has none. An entity that has no run is simply not among them. Where
+        /// <paramref name="whole"/> is set every run is looked at, and null is given where two runs share a handle of one of the
+        /// entities, which a run cannot then be told from.
         /// </summary>
-        private static List<int> RunsOf(DisplayList2 older, List<DxfItem> items)
+        private static List<int> RunsOf(DisplayList2 older, List<DxfItem> items, bool whole = false)
         {
             var handles = new List<string>(items.Count);
 
@@ -2166,8 +2291,9 @@ namespace OpenCAD2D
 
             var filter = new HandleFilter(handles);
             var runs = new List<int>(handles.Count);
+            bool[] met = whole ? new bool[handles.Count] : null;
 
-            for (int run = 0; run < older.RunCount && runs.Count < handles.Count; run++)
+            for (int run = 0; run < older.RunCount && (whole || runs.Count < handles.Count); run++)
             {
                 string handle = older.RunHandle(run);
 
@@ -2176,10 +2302,20 @@ namespace OpenCAD2D
                     continue;
                 }
 
-                foreach (string wanted in handles)
+                for (int i = 0; i < handles.Count; i++)
                 {
-                    if (SameHandle(handle, wanted))
+                    if (SameHandle(handle, handles[i]))
                     {
+                        if (whole && met[i])
+                        {
+                            return null;
+                        }
+
+                        if (whole)
+                        {
+                            met[i] = true;
+                        }
+
                         runs.Add(run);
                         break;
                     }
@@ -2187,6 +2323,52 @@ namespace OpenCAD2D
             }
 
             return runs;
+        }
+
+        /// <summary>
+        /// Whether none of the entities at the end of a space, from <paramref name="head"/>, has a run in the older list: those
+        /// the version counts as added are then added. False too where one has no handle.
+        /// </summary>
+        private static bool TailHasNoRun(DisplayList2 older, DxfSpace entities, int head)
+        {
+            if (entities.Count - head <= MostNamed)
+            {
+                var tail = new List<DxfItem>(entities.Count - head);
+
+                for (int i = head; i < entities.Count; i++)
+                {
+                    tail.Add(entities[i]);
+                }
+
+                List<int> met = RunsOf(older, tail);
+                return met != null && met.Count == 0;
+            }
+
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = head; i < entities.Count; i++)
+            {
+                string handle = HandleOf(entities[i]);
+
+                if (string.IsNullOrEmpty(handle))
+                {
+                    return false;
+                }
+
+                handles.Add(handle);
+            }
+
+            for (int run = 0; run < older.RunCount; run++)
+            {
+                string handle = older.RunHandle(run);
+
+                if (!string.IsNullOrEmpty(handle) && handles.Contains(handle))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The place of each run by its handle; null where two runs share a handle.</summary>
