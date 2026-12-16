@@ -138,7 +138,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Gets or sets, for a <see cref="CadEditRecordKind.TableChanged"/> record of a dimension style written (DIMSTYLE
         /// Modify), the entities that read the style and are drawn again because of it: the dimensions drawn in it, a leader or a
-        /// tolerance that names it, and the INSERTs of a block that holds such a dimension, each as a
+        /// tolerance that names it, and the INSERTs and dimensions that draw a block that holds such a dimension, each as a
         /// <see cref="CadEditRecordKind.PropertyChanged"/> record with its handle and space, a record with no handle where the
         /// entities cannot be named. Only the spaces of those entities are touched and only they are drawn again; they are
         /// kept here and not among the edit's own records so that nothing that follows the edited entities (an associative

@@ -3378,39 +3378,12 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (DxfBlockTableRecord holder in Database.BlockTable)
+            // An INSERT, a DIMENSION and a table name the block they draw by group 2.
+            foreach (CadBlockNaming naming in CadBlockNaming.In(Database))
             {
-                foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
+                if (naming.Names(block) && !added.Contains(DxfEntity.Of(naming.Item)?.Handle ?? string.Empty))
                 {
-                    // An INSERT, a DIMENSION and a table name the block they draw by group 2.
-                    if (
-                        item.IsRemoved
-                        || !(
-                            string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
-                            || string.Equals(item.Type, "DIMENSION", StringComparison.Ordinal)
-                            || string.Equals(item.Type, "ACAD_TABLE", StringComparison.Ordinal)
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    if (
-                        item.File != null
-                        && !string.Equals(
-                            DxfReader.NameOf(item.File.ValueOf(item, 2) ?? string.Empty),
-                            block,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    if (!added.Contains(DxfEntity.Of(item)?.Handle ?? string.Empty))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
 

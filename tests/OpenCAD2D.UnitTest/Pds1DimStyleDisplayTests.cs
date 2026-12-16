@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -352,6 +353,112 @@ namespace OpenCAD2D.UnitTest
             Modify(whole, "Wide", 3.0);
 
             AssertEverySpaceAsRegen(patched, whole, "Modify Wide");
+        }
+
+        [Fact]
+        public void Modify_OfAStyleABlockHoldsADimensionOf_WhenADimensionPictureHoldsTheBlock_IsAsARegen()
+        {
+            CadDocument patched = Open();
+            CadDocument whole = Open();
+
+            foreach (CadDocument document in new[] { patched, whole })
+            {
+                // MYARROW holds a dimension of Standard; the picture of a dimension of Other holds an INSERT of MYARROW, as a
+                // custom arrowhead block does.
+                DxfDatabase db = document.Database;
+                var arrow = new DxfBlockTableRecord { Name = "MYARROW" };
+                db.BlockTable.Add(arrow);
+                arrow.AppendEntity(Dimension(db, 0, -15, "Standard"));
+                DxfRotatedDimension other = Dimension(db, 0, 500, "Other");
+                db.ModelSpace.AppendEntity(other);
+                other.DimBlock.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 500, 0), arrow));
+                document.Regen();
+            }
+
+            Frames(patched);
+            Modify(patched, "Standard", 2.0);
+            Modify(whole, "Standard", 2.0);
+
+            AssertEverySpaceAsRegen(patched, whole, "Modify Standard, arrow block");
+        }
+
+        [Fact]
+        public void Modify_OfAStyleABlockHoldsADimensionOf_WithTheBlockEditorOpenOnTheBlock_DrawsItsInsertsAgain()
+        {
+            CadDocument patched = Open();
+            CadDocument whole = Open();
+
+            foreach (CadDocument document in new[] { patched, whole })
+            {
+                DxfDatabase db = document.Database;
+                var outer = new DxfBlockTableRecord { Name = "OUT" };
+                db.BlockTable.Add(outer);
+                outer.AppendEntity(
+                    new DxfBlockReference(new GeoPoint3(0, 0, 0), (DxfBlockTableRecord)db.BlockTable["BLK"])
+                );
+                db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(300, 600, 0), outer));
+                document.Regen();
+                Assert.True(document.OpenBlockEditor("BLK").Succeeded);
+                document.GetDisplay(document.CurrentSpace);
+            }
+
+            Frames(patched);
+            Modify(patched, "Standard", 2.0);
+            Modify(whole, "Standard", 2.0);
+
+            AssertEverySpaceAsRegen(patched, whole, "Modify Standard, Block Editor open");
+            Assert.True(patched.CloseBlockEditor(true).Succeeded);
+            Assert.True(whole.CloseBlockEditor(true).Succeeded);
+            AssertEverySpaceAsRegen(patched, whole, "after BCLOSE");
+        }
+
+        /// <summary>The drawing with an INSERT of a block _Dot that the drawing does not have, which draws nothing, read from the text.</summary>
+        private static CadDocument WithAnInsertOfAMissingBlock()
+        {
+            CadDocument document = Open();
+            DxfDatabase db = document.Database;
+            var stand = new DxfBlockTableRecord { Name = "STANDIN" };
+            db.BlockTable.Add(stand);
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(500, 500, 0), stand));
+            string text = Regex.Replace(db.ToText(), "(AcDbBlockReference\r?\n\\s*2\r?\n)STANDIN", "$1_Dot");
+            CadDocument made = CadDocument.From(DxfDatabase.Parse(text), "pds1-missing.dxf");
+            made.Regen();
+            Frames(made);
+            return made;
+        }
+
+        [Fact]
+        public void Modify_ThatMakesAnArrowheadBlockAnInsertAlreadyNamed_DrawsItAgain_AsARegenDoes()
+        {
+            CadDocument patched = WithAnInsertOfAMissingBlock();
+            CadDocument whole = WithAnInsertOfAMissingBlock();
+            Assert.False(patched.Database.BlockTable.Has("_Dot"));
+            SortedDictionary<string, object> values = CadDimStyleEditor.Read(
+                patched.Database.DimStyleTable["Standard"]
+            );
+            values["Dimblk"] = "Dot";
+
+            Assert.True(CadDimStyleEditor.Apply(patched, "Standard", values).Succeeded);
+            Assert.True(CadDimStyleEditor.Apply(whole, "Standard", values).Succeeded);
+
+            Assert.True(patched.Database.BlockTable.Has("_Dot"));
+            AssertEverySpaceAsRegen(patched, whole, "Modify Standard, Dimblk Dot");
+        }
+
+        [Fact]
+        public void Modify_ThatMakesAnArrowheadBlockNoInsertNames_KeepsTheItemsOfTheOtherEntities()
+        {
+            CadDocument document = Open();
+            DisplayList2 before = document.GetDisplay(document.ModelSpace);
+            SortedDictionary<string, object> values = CadDimStyleEditor.Read(
+                document.Database.DimStyleTable["Standard"]
+            );
+            values["Dimblk"] = "Dot";
+
+            Assert.True(CadDimStyleEditor.Apply(document, "Standard", values).Succeeded);
+
+            Assert.True(document.Database.BlockTable.Has("_Dot"));
+            Assert.True(Shared(before, document.GetDisplay(document.ModelSpace)) >= 21);
         }
 
         [Fact]
