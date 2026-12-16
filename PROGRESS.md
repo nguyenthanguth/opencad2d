@@ -82,7 +82,10 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int74 pse1 (main): Properties 1 000 dims 107.7 -> 4.5 s, DIMEDIT 100 12 -> 1.9 s.
     - [x] int75 pfw1 (main): LAYWALK Purge 20 layers 19.5 -> 1.17 s, one undo step as AutoCAD.
     - [x] int76 (main): pse2 per-change listeners, CHANGE 250 4.3 s -> 0.2 s, QDIM 500 20 s -> 4-6 s, SPELL 100 2.3 -> 1.0 s; pfm1 render worker frees the closed drawing (672 -> 8 MB).
-    - [ ] (review nits r2) pfz1 HATCH noise heights (GH fix/ghz1); (coder) pfl1 lasso preview; (queued) pfz2 boundary objects at any elevation as AutoCAD.
+    - [x] int77 (main): pfz1 HATCH/BOUNDARY read heights within the tolerance of nought as the floor (GeometryHelper f2a23bba); pfl1 lasso preview fast on heavy drawings.
+    - [ ] (queued) pfz2 boundary objects at any elevation as AutoCAD.
+    - [ ] (review nits done, int78) phd1 -HATCH separate hatches draw order 13.0 -> 0.20 s; (round 3) pfs2 snap on heavy blocks (Int 31.8 s -> 0.2 ms, GCE, Insertion), MINSERT lattice speed.
+    - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
     - [ ] speed feedback .reports/gemini/PERF-FEEDBACK.md packages D, F, H-K, M, O-Q, S, U-Z, pfs2, und2, pfa2.
     - [ ] speed audit perf-a (17 findings, 15 HIGH) verifying on int67; perf-c (10) and perf-d (16) second pass to verify; perf-b rest: PB-04 grip drag, PB-08 Blocks palette, PB-13/12/14 plot, PB-15 DIMSTYLE, PB-11/16 FIND+table, PB-10 MTEXT editor; und2 GH skipped-handle scan per save (~60 ms).

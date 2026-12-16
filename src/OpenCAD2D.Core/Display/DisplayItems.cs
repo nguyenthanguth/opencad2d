@@ -838,7 +838,7 @@ namespace OpenCAD2D
             return inside;
         }
 
-        private static bool RayCrossesEdge(double xi, double yi, double xj, double yj, double x, double y) =>
+        internal static bool RayCrossesEdge(double xi, double yi, double xj, double yj, double x, double y) =>
             (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi;
 
         /// <summary>Computes the circular arc of a bulged 2D segment from (x0, y0) to (x1, y1); false when degenerate or non-finite.</summary>
