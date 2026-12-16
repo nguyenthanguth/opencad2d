@@ -112,6 +112,14 @@ namespace OpenCAD2D
         internal bool AddsLayer { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of a dictionary no drawn thing reads:
+        /// a group made, changed or taken apart (GROUP, UNGROUP, GROUPEDIT, the Group Manager) or a data link made, edited,
+        /// renamed, deleted or written back. Nothing drawn changes, so no display list, pick index or builder is dropped,
+        /// as AutoCAD's <c>-GROUP</c> of 10 000 objects (31 ms) draws nothing again; the tables are still told changed.
+        /// </summary>
+        internal bool DrawsNothing { get; set; }
+
+        /// <summary>
         /// Gets or sets how a setting kept in the drawing is put back or forward without reading the drawing again (see
         /// <see cref="CadDocument.ApplySetting"/>): called with true to make the setting as it is after the edit, with false as
         /// it was before; null for every other record.
