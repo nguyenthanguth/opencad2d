@@ -2814,14 +2814,16 @@ namespace OpenCAD2D
             private readonly DisplayBox? _within;
             private readonly DisplayBox? _search;
             private readonly double _tol;
+            private readonly double _floor;
             private readonly HashSet<string> _hidden;
             private readonly BlockBoxCache _cache;
 
-            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds.</summary>
+            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds; <paramref name="floor"/> is the point tolerance the reader is given, within which a height is on the floor.</summary>
             internal PartCull(
                 DisplayBox? within,
                 DisplayBox? search,
                 double tol,
+                double floor,
                 HashSet<string> hidden,
                 BlockBoxCache cache
             )
@@ -2829,6 +2831,7 @@ namespace OpenCAD2D
                 _within = within;
                 _search = search;
                 _tol = tol;
+                _floor = floor;
                 _hidden = hidden;
                 _cache = cache;
             }
@@ -2884,12 +2887,12 @@ namespace OpenCAD2D
 
             /// <summary>
             /// Whether the finder refuses an entity once placed for certain, because it is not on the floor: a line one of whose
-            /// ends is not, a circle or an arc of the plane, placed alike, whose centre is not, a polyline of the plane that is raised. The reader
-            /// takes a plan as flat only where every height is nought, exactly, so that a line from a drawing whose heights are
-            /// 2E-15 is refused, and the INSERT that holds it is left out with all it holds. Whatever else may be refused (a shape
-            /// too small to be read, a polyline of one corner) is not told for certain here.
+            /// ends is not, a circle or an arc of the plane, placed alike, whose centre is not, a polyline of the plane that is raised.
+            /// The reader takes a plan as flat where every height is within the point tolerance of nought, so that a line from a
+            /// drawing whose heights are 2E-15 is taken, and one 5 up is refused, and the INSERT that holds it is left out with all
+            /// it holds. Whatever else may be refused (a shape too small to be read, a polyline of one corner) is not told for certain here.
             /// </summary>
-            private static bool Refuses(DxfEntity entity, GeoTransform3 placing)
+            private bool Refuses(DxfEntity entity, GeoTransform3 placing)
             {
                 if (Math.Abs(placing[2, 0]) > 0.0 || Math.Abs(placing[2, 1]) > 0.0)
                 {
@@ -3072,8 +3075,8 @@ namespace OpenCAD2D
                 && OnFloor(end.Z, placing[2, 2], placing[2, 3])
                 && least * Hypot(end.X - start.X, end.Y - start.Y) > 10.0 * _tol;
 
-            /// <summary>Whether a point of a block lies on the floor once the placing has placed it: its height is nought, exactly, as the reader takes a plan to lie flat only where every height is nought (a height of 2E-15 is a shape in space, which the finder refuses).</summary>
-            private static bool OnFloor(double z, double zScale, double zShift) => Math.Abs(zScale * z + zShift) <= 0.0;
+            /// <summary>Whether a point of a block lies on the floor once the placing has placed it: its height is within the point tolerance of nought (the tolerance the reader is given, not the search tolerance raised to 1E-9), as the reader takes a plan to lie flat where every height is (a height of 2E-15 is on the floor, one of 5 is a shape in space, which the finder refuses).</summary>
+            private bool OnFloor(double z, double zScale, double zShift) => Math.Abs(zScale * z + zShift) <= _floor;
 
             /// <summary>Whether a normal is that of the plane of the drawing, up or down, exactly: the reader reads a circle, an arc or a polyline as of the plane only where it is.</summary>
             private static bool FlatNormal(GeoVector3 normal) => Math.Abs(normal.X) <= 0.0 && Math.Abs(normal.Y) <= 0.0;
@@ -3084,7 +3087,7 @@ namespace OpenCAD2D
             /// least the placing leaves them: an extent, and for a closed chain the area its corners enclose (a chain that
             /// encloses none is kept: its bulges may).
             /// </summary>
-            private static bool SoundChain(
+            private bool SoundChain(
                 IEnumerable<GeoPoint3> points,
                 bool closed,
                 double zScale,
@@ -3728,7 +3731,14 @@ namespace OpenCAD2D
         )
         {
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
-            var cull = new PartCull(hasWithin ? within : null, search, tol, hidden, blockBoxCache);
+            var cull = new PartCull(
+                hasWithin ? within : null,
+                search,
+                tol,
+                tolerance.EqualPoint,
+                hidden,
+                blockBoxCache
+            );
 
             foreach (DxfBlockReference insert in inserts)
             {

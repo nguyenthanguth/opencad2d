@@ -439,6 +439,16 @@ namespace OpenCAD2D.UnitTest
                     return new DxfLine(P3(Far, Far), P3(Far, Far));
                 case "a line off the floor":
                     return new DxfLine(P3(Far, Far, 5.0), P3(Far + 10, Far, 5.0));
+                case "a circle off the floor":
+                    return new DxfCircle(P3(Far, Far, 5.0), Up, 10.0);
+                case "an arc off the floor":
+                    return new DxfArc(P3(Far, Far, 5.0), 10.0, 0.0, 1.5);
+                case "a closed polyline off the floor":
+                {
+                    DxfPolyline raised = Chain(true, P3(Far, Far), P3(Far + 10, Far), P3(Far + 10, Far + 10));
+                    raised.Elevation = 5.0;
+                    return raised;
+                }
                 case "a circle too small":
                     return new DxfCircle(P3(Far, Far), Up, 1E-5);
                 case "an arc too small":
@@ -527,6 +537,10 @@ namespace OpenCAD2D.UnitTest
                     "an old-style polyline",
                     "a spline",
                     "an ellipse",
+                    "a line 2E-15 above the floor",
+                    "a circle 2E-15 above the floor",
+                    "an arc 2E-15 above the floor",
+                    "a closed polyline 2E-15 above the floor",
                 }
             )
             {
@@ -547,6 +561,9 @@ namespace OpenCAD2D.UnitTest
                 {
                     "a line of no length",
                     "a line off the floor",
+                    "a circle off the floor",
+                    "an arc off the floor",
+                    "a closed polyline off the floor",
                     "a circle too small",
                     "an arc too small",
                     "a circle in a tilted plane",
@@ -554,10 +571,6 @@ namespace OpenCAD2D.UnitTest
                     "a polyline of one corner",
                     "a polyline of one place",
                     "an old-style polyline of one place",
-                    "a line 2E-15 above the floor",
-                    "a circle 2E-15 above the floor",
-                    "an arc 2E-15 above the floor",
-                    "a closed polyline 2E-15 above the floor",
                     "a spline off the floor",
                     "a spline of one place",
                 }
@@ -579,10 +592,7 @@ namespace OpenCAD2D.UnitTest
         /// <summary>Whether a far entity of a kind that is refused is a circle or an arc, which an INSERT stretched 2 to 1 makes an ellipse of, read by another rule.</summary>
         private static bool StretchedMakesAnEllipse(string kind) =>
             kind.EndsWith("too small", StringComparison.Ordinal)
-            || (
-                kind.EndsWith("above the floor", StringComparison.Ordinal)
-                && (kind.Contains("circle") || kind.Contains("arc"))
-            );
+            || (kind == "a circle off the floor" || kind == "an arc off the floor");
 
         private static CadDocument SquareAndFar(string kind, double scaleX)
         {
