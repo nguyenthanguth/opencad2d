@@ -17,7 +17,10 @@ namespace OpenCAD2D
     /// <remarks>
     /// A style changed draws again the dimensions drawn in it, each from its points as the DIM commands make it, but those an
     /// owner keeps and those whose kind the commands do not make (ordinate, arc length, jogged), which keep
-    /// their pictures until AutoCAD next draws them.
+    /// their pictures until AutoCAD next draws them. The display then draws again only what reads the style: those dimensions,
+    /// the leaders and tolerances that name it, and the INSERTs of a block that holds such a dimension, so that on a plan of
+    /// 300 000 lines and 10 such dimensions the lines keep their items (<see cref="CadDocument.Changed"/> names those entities
+    /// and their spaces, and no space where no entity reads the style).
     /// </remarks>
     public static partial class CadDimStyleEditor
     {
@@ -280,23 +283,24 @@ namespace OpenCAD2D
 
             string set = style.Name;
             bool current = string.Equals(set, Current(document.Database), StringComparison.OrdinalIgnoreCase);
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style " + set, null, null) },
-                s =>
+            var written = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style " + set, null, null);
+            return document.ApplyEdit("DIMSTYLE", new[] { written }, s =>
+            {
+                DxfDimStyleTableRecord target = s.Database.DimStyleTable[set];
+                Write(s.Database, target, values);
+                SetAnnotative(target, annotative);
+
+                if (current)
                 {
-                    DxfDimStyleTableRecord target = s.Database.DimStyleTable[set];
-                    Write(s.Database, target, values);
-                    SetAnnotative(target, annotative);
-
-                    if (current)
-                    {
-                        s.Database.SetDimstyleData(target);
-                    }
-
-                    CadCommands.RedrawDimensions(s.Database, Dimensions(s.Document, d => IsDrawnIn(d, set)));
+                    s.Database.SetDimstyleData(target);
                 }
-            );
+
+                var reading = new List<KeyValuePair<DxfBlockTableRecord, DxfEntity>>();
+                CadCommands.RedrawDimensions(s.Database, Dimensions(s.Document, set, reading));
+
+                // The display draws again what reads the style, not every entity of the drawing.
+                written.Redrawn = Redrawn(s.Document, reading, written.Property);
+            });
         }
 
         /// <summary>
@@ -923,8 +927,16 @@ namespace OpenCAD2D
                 .OrderBy(record => record.Name, StringComparer.Ordinal)
                 .ToList();
 
-        /// <summary>The dimensions of every space and block a test takes, those an owner keeps left out, in the order of the blocks.</summary>
-        private static List<DxfDimension> Dimensions(CadDocument document, Func<DxfDimension, bool> test)
+        /// <summary>
+        /// The dimensions of every space and block drawn in a style or a child style of it, those an owner keeps left out, in the
+        /// order of the blocks. <paramref name="reading"/> gets, each with the block that holds it, those dimensions and the
+        /// leaders and tolerances that name the style or a child of it: every entity that is drawn from the style.
+        /// </summary>
+        private static List<DxfDimension> Dimensions(
+            CadDocument document,
+            string style,
+            List<KeyValuePair<DxfBlockTableRecord, DxfEntity>> reading
+        )
         {
             var found = new List<DxfDimension>();
 
@@ -932,18 +944,195 @@ namespace OpenCAD2D
             {
                 foreach (DxfEntity entity in block)
                 {
-                    if (
-                        entity is DxfDimension dimension
-                        && test(dimension)
-                        && document.Owners.GetEditRule(dimension) == CadEditRule.Free
+                    if (entity is DxfDimension dimension)
+                    {
+                        if (IsDrawnIn(dimension, style) && document.Owners.GetEditRule(dimension) == CadEditRule.Free)
+                        {
+                            found.Add(dimension);
+                            reading.Add(new KeyValuePair<DxfBlockTableRecord, DxfEntity>(block, dimension));
+                        }
+                    }
+                    else if (
+                        (entity is DxfLeader leader && IsStyleOrChild(leader.DimensionStyleName, style))
+                        || (entity is DxfTolerance tolerance && IsStyleOrChild(tolerance.DimensionStyleName, style))
                     )
                     {
-                        found.Add(dimension);
+                        reading.Add(new KeyValuePair<DxfBlockTableRecord, DxfEntity>(block, entity));
                     }
                 }
             }
 
             return found;
+        }
+
+        /// <summary>
+        /// The entities of the spaces that are drawn again because of what <see cref="Dimensions"/> found, as the records of
+        /// <see cref="CadEditRecord.Redrawn"/>: those found in a space as themselves, those found in a block definition as the
+        /// INSERTs of the spaces that draw the block, through the blocks that hold an INSERT of it, however deep. Where the
+        /// drawing cannot say which entities draw such a block (a table or an INSERT of no file does), one record names none,
+        /// which makes every space drawn again.
+        /// </summary>
+        private static List<CadEditRecord> Redrawn(
+            CadDocument document,
+            List<KeyValuePair<DxfBlockTableRecord, DxfEntity>> reading,
+            string label
+        )
+        {
+            var records = new List<CadEditRecord>();
+            var holders = new List<DxfBlockTableRecord>();
+            var seen = new HashSet<DxfBlockTableRecord>();
+
+            foreach (KeyValuePair<DxfBlockTableRecord, DxfEntity> read in reading)
+            {
+                CadSpace space = SpaceOf(document, read.Key);
+
+                if (space != null)
+                {
+                    records.Add(
+                        new CadEditRecord(CadEditRecordKind.PropertyChanged, read.Value.Handle, label)
+                        {
+                            Space = space.Name,
+                        }
+                    );
+                }
+                else if (seen.Add(read.Key))
+                {
+                    holders.Add(read.Key);
+                }
+            }
+
+            if (holders.Count > 0)
+            {
+                records.AddRange(InsertsOf(document, holders, label));
+            }
+
+            return records;
+        }
+
+        /// <summary>The space of the tabs, or the Block Editor's, whose block this is; null for a block that is no space.</summary>
+        private static CadSpace SpaceOf(CadDocument document, DxfBlockTableRecord block)
+        {
+            CadSpace editor = document.BlockEditor?.Space;
+
+            if (editor != null && ReferenceEquals(editor.Block, block))
+            {
+                return editor;
+            }
+
+            foreach (CadSpace space in document.Spaces)
+            {
+                if (ReferenceEquals(space.Block, block))
+                {
+                    return space;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The INSERTs of the spaces that draw one of the blocks, as the records <see cref="Redrawn"/> makes of them: an INSERT of
+        /// the block in a space, and an INSERT in a space of a block that holds an INSERT of the block, and so on up.
+        /// </summary>
+        private static List<CadEditRecord> InsertsOf(
+            CadDocument document,
+            List<DxfBlockTableRecord> blocks,
+            string label
+        )
+        {
+            var inserts = new Dictionary<string, List<KeyValuePair<DxfBlockTableRecord, DxfItem>>>(
+                StringComparer.OrdinalIgnoreCase
+            );
+            var tables = new List<string>();
+            bool unknown = false;
+
+            foreach (DxfBlockTableRecord holder in document.Database.BlockTable)
+            {
+                foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
+                {
+                    bool insert = string.Equals(item.Type, "INSERT", StringComparison.Ordinal);
+
+                    if (item.IsRemoved || !(insert || string.Equals(item.Type, "ACAD_TABLE", StringComparison.Ordinal)))
+                    {
+                        continue;
+                    }
+
+                    if (item.File == null)
+                    {
+                        unknown = true;
+                        continue;
+                    }
+
+                    string name = DxfReader.NameOf(item.File.ValueOf(item, 2) ?? string.Empty);
+
+                    if (!insert)
+                    {
+                        tables.Add(name);
+                        continue;
+                    }
+
+                    if (!inserts.TryGetValue(name, out List<KeyValuePair<DxfBlockTableRecord, DxfItem>> named))
+                    {
+                        named = new List<KeyValuePair<DxfBlockTableRecord, DxfItem>>();
+                        inserts[name] = named;
+                    }
+
+                    named.Add(new KeyValuePair<DxfBlockTableRecord, DxfItem>(holder, item));
+                }
+            }
+
+            var records = new List<CadEditRecord>();
+            var changed = new HashSet<string>(blocks.Select(b => b.Name), StringComparer.OrdinalIgnoreCase);
+            var queue = new Queue<string>(blocks.Select(b => b.Name));
+
+            while (queue.Count > 0)
+            {
+                string name = queue.Dequeue();
+
+                if (tables.Exists(t => string.Equals(t, name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    unknown = true;
+                }
+
+                if (!inserts.TryGetValue(name, out List<KeyValuePair<DxfBlockTableRecord, DxfItem>> named))
+                {
+                    continue;
+                }
+
+                foreach (KeyValuePair<DxfBlockTableRecord, DxfItem> insert in named)
+                {
+                    CadSpace space = SpaceOf(document, insert.Key);
+
+                    if (space == null)
+                    {
+                        if (changed.Add(insert.Key.Name))
+                        {
+                            queue.Enqueue(insert.Key.Name);
+                        }
+
+                        continue;
+                    }
+
+                    DxfEntity entity = DxfEntity.Of(insert.Value);
+
+                    if (entity != null && !entity.IsErased)
+                    {
+                        records.Add(
+                            new CadEditRecord(CadEditRecordKind.PropertyChanged, entity.Handle, label)
+                            {
+                                Space = space.Name,
+                            }
+                        );
+                    }
+                }
+            }
+
+            if (unknown)
+            {
+                records.Add(new CadEditRecord(CadEditRecordKind.PropertyChanged, null, label));
+            }
+
+            return records;
         }
 
         private static IReadOnlyList<PropertyInfo> PropertiesOf(Type type) =>

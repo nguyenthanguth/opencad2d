@@ -668,7 +668,11 @@ namespace OpenCAD2D
                     case CadEditRecordKind.SettingChanged:
                         continue;
                     case CadEditRecordKind.TableChanged
-                        when record.IsLayerLook || record.AddsLayer || record.DrawsNothing || record.ReordersSpace:
+                        when record.IsLayerLook
+                            || record.AddsLayer
+                            || record.DrawsNothing
+                            || record.ReordersSpace
+                            || record.Redrawn != null:
                         continue;
                     case CadEditRecordKind.Added:
                         DxfEntity entity = scope.AddedEntityOf(record);
@@ -3101,10 +3105,31 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The records of an edit, each followed by the records of the entities it names as drawn again (<see cref="CadEditRecord.Redrawn"/>),
+        /// which decide which spaces and which entities are drawn again as the records of entities do.
+        /// </summary>
+        private static IEnumerable<CadEditRecord> WithRedrawn(IReadOnlyList<CadEditRecord> records)
+        {
+            foreach (CadEditRecord record in records)
+            {
+                yield return record;
+
+                if (record.Redrawn != null)
+                {
+                    foreach (CadEditRecord drawn in record.Redrawn)
+                    {
+                        yield return drawn;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it),
         /// and all where a table or a setting that redraws changed, but not for a layer or a block added (unless a list holds
         /// an entity that names it: <see cref="InsertNaming"/>), a group or data link written, or the draw order of one space
-        /// (<see cref="CadEditRecord.ReordersSpace"/>), which touches that space alone.
+        /// (<see cref="CadEditRecord.ReordersSpace"/>), which touches that space alone, or a dimension style written, which
+        /// touches the spaces of the entities that read it (<see cref="CadEditRecord.Redrawn"/>) and no other.
         /// </summary>
         /// <param name="records">The records of the edits.</param>
         /// <param name="tables">Whether a table changed, a drawing's tables, its dictionaries or one of its settings among them.</param>
@@ -3115,10 +3140,18 @@ namespace OpenCAD2D
             tables = false;
             all = false;
 
-            foreach (CadEditRecord record in records)
+            foreach (CadEditRecord record in WithRedrawn(records))
             {
                 // A group or a data link written is a change of a table, but nothing drawn reads it: no space is drawn again.
                 if (record.Kind == CadEditRecordKind.TableChanged && record.DrawsNothing)
+                {
+                    tables = true;
+                    continue;
+                }
+
+                // A dimension style written is a change of a table, and the entities that read it follow as records of their own
+                // (see WithRedrawn): the spaces of those are touched, and no other.
+                if (record.Kind == CadEditRecordKind.TableChanged && record.Redrawn != null)
                 {
                     tables = true;
                     continue;
@@ -3215,10 +3248,16 @@ namespace OpenCAD2D
             bool whole = false;
             bool layers = false;
 
-            foreach (CadEditRecord record in records)
+            foreach (CadEditRecord record in WithRedrawn(records))
             {
                 if (record.Kind == CadEditRecordKind.TableChanged && record.DrawsNothing)
                 {
+                    continue;
+                }
+
+                if (record.Kind == CadEditRecordKind.TableChanged && record.Redrawn != null)
+                {
+                    // The entities that read the style are the records that follow this one (see WithRedrawn).
                     continue;
                 }
 
@@ -3454,6 +3493,7 @@ namespace OpenCAD2D
                             && !r.DrawsNothing
                             && !r.AddsBlock
                             && !r.ReordersSpace
+                            && r.Redrawn == null
                         ) || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
                     )
                 )
@@ -3472,7 +3512,7 @@ namespace OpenCAD2D
 
             var handles = new SortedSet<string>(StringComparer.Ordinal);
 
-            foreach (CadEditRecord record in records)
+            foreach (CadEditRecord record in WithRedrawn(records))
             {
                 if (record.Handle != null)
                 {
