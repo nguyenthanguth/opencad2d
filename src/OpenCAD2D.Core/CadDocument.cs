@@ -518,6 +518,20 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// Lets go of every kept layout, as the document is pointed at another drawing (an undo or a redo). They are keyed by the
+        /// MTEXT objects of the drawing left and would keep all of it alive: 657 MB for each (move, undo) cycle on a drawing of
+        /// 309,000 entities. The MTEXTs of the drawing read are other objects, which none of them is for.
+        /// </summary>
+        private void ForgetKeptLayouts()
+        {
+            lock (_keptGate)
+            {
+                _keptLayouts = new Dictionary<DxfMText, DisplayBuilder.KeptLayout>();
+                _keptLayoutsBefore = null;
+            }
+        }
+
         /// <summary>The layout of the words of an MTEXT being edited, with where each place of the editor stands.</summary>
         internal CadMTextLayout EditorLayoutOf(DxfMText text, CadMTextContent content) =>
             _builder.EditorLayoutOf(text, content);

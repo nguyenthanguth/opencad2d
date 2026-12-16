@@ -98,7 +98,9 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Gets or sets whether the record is of how a layer is drawn and nothing else: switched on or off, frozen or thawed,
-        /// locked, or given a colour, linetype or lineweight, so that only the entities that read that layer are drawn again.
+        /// locked, or given a colour, linetype or lineweight, or of a layer state or a view's layer snapshot saved, renamed, given
+        /// a new mask, edited or deleted, which draws nothing. Only the entities that read a layer drawn otherwise since are drawn
+        /// again, so that such a layer state draws none.
         /// </summary>
         internal bool IsLayerLook { get; set; }
 

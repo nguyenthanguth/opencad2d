@@ -372,16 +372,19 @@ namespace OpenCAD2D
             ISet<string> hidden =
                 space == document.ModelSpace ? CadViewportSnap.FrozenIn(document.ActiveViewport) : null;
 
+            Func<DxfEntity, bool> isDrawn = CadDocument.DrawnTest(document.Database);
+
             foreach (DxfEntity entity in space.Block)
             {
-                if (
-                    entity.IsErased
-                    || (hidden != null && hidden.Contains(entity.Layer ?? "0"))
-                    || !CadDocument.IsDrawn(document.Database, entity, null)
-                    || ++seen > MostObjects
-                )
+                if (entity.IsErased || (hidden != null && hidden.Contains(entity.Layer ?? "0")) || !isDrawn(entity))
                 {
                     continue;
+                }
+
+                // Only the first objects drawn are asked for a room; the walk ends at the last of them.
+                if (++seen > MostObjects)
+                {
+                    break;
                 }
 
                 if (entity is DxfCircle circle)

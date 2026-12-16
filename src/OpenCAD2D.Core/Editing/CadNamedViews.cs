@@ -115,7 +115,10 @@ namespace OpenCAD2D
             bool paper = !c.Document.CurrentSpace.IsModel;
             CadUcs ucsToSave = saveUcs ? c.Document.Ucs.Current : null;
             CadEditResult saved = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "View", null, name) { IsLayerLook = true },
+                },
                 s =>
                 {
                     DxfViewTableRecord view = Find(c, name);
@@ -365,7 +368,10 @@ namespace OpenCAD2D
                         "View layer snapshot",
                         name,
                         save ? state : null
-                    ),
+                    )
+                    {
+                        IsLayerLook = true,
+                    },
                 },
                 s =>
                 {
@@ -416,7 +422,10 @@ namespace OpenCAD2D
         {
             c.Apply(
                 names
-                    .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null))
+                    .Select(n => new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete view", n, null)
+                    {
+                        IsLayerLook = true,
+                    })
                     .ToArray(),
                 s =>
                 {

@@ -521,6 +521,7 @@ namespace OpenCAD2D.Wpf
 
             if (changed.Any(c => string.Equals(c.Key, "PROPOBJLIMIT", StringComparison.OrdinalIgnoreCase)))
             {
+                RaiseSelectedGeneral();
                 UpdateProperties();
             }
 
@@ -704,6 +705,7 @@ namespace OpenCAD2D.Wpf
             // PROPOBJLIMIT changed: the palette shows or leaves out the properties of the selection now.
             if (propertiesLimit != _settings.SavedWhole("PROPOBJLIMIT", 25000))
             {
+                RaiseSelectedGeneral();
                 UpdateProperties();
             }
 
