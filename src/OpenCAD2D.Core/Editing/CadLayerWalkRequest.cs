@@ -121,42 +121,33 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Purge Layers: deletes the layers named that nothing uses, as the dialog's menu does; a layer in use, the current
-        /// layer, 0 and Defpoints are kept; a layer a viewport freezes is thawed there and deleted. Each layer is deleted on its
-        /// own, so that one that is refused leaves the others deleted. A layer deleted leaves the list.
+        /// layer, 0 and Defpoints are kept; a layer a viewport freezes is thawed there and deleted. The layers are deleted in
+        /// one edit and one undo step, so that one that is refused leaves the others deleted. A layer deleted leaves the list.
         /// </summary>
         /// <param name="names">The layers selected in the list.</param>
         /// <returns>
-        /// The names of the layers deleted, in the order given; none, with <see cref="Message"/> saying why, where a delete
+        /// The names of the layers deleted, in the order given; none, with <see cref="Message"/> saying why, where the delete
         /// failed and took back the command's group, the layers deleted before it among them.
         /// </returns>
         public IReadOnlyList<string> Purge(IEnumerable<string> names)
         {
-            var purged = new List<string>();
+            // A layer turned off for the walk is deleted the same: its switches are no reason to keep it.
+            CadEditResult result = CadLayerEditor.DeleteUnused(
+                Document,
+                names ?? Array.Empty<string>(),
+                out List<string> purged
+            );
 
-            foreach (string name in names ?? Array.Empty<string>())
+            if (result.Succeeded)
             {
-                if (string.IsNullOrEmpty(name) || !Document.Database.LayerTable.Has(name))
+                foreach (string layer in purged)
                 {
-                    continue;
-                }
-
-                string layer = Document.Database.LayerTable[name].Name;
-
-                // A layer turned off for the walk is deleted the same: its switches are no reason to keep it.
-                CadEditResult result = CadLayerEditor.Delete(Document, layer);
-
-                if (result.Succeeded)
-                {
-                    purged.Add(layer);
                     _showing.Forget(layer);
                 }
-                else if (Document.IsGroupTakenBack)
-                {
-                    // A delete that failed took the command's whole group back, the layers purged before it among them.
-                    purged.Clear();
-                    Message = result.Message;
-                    break;
-                }
+            }
+            else
+            {
+                Message = result.Message;
             }
 
             Refresh();
