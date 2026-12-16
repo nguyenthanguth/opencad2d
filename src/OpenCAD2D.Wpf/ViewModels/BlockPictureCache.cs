@@ -16,7 +16,7 @@ namespace OpenCAD2D.Wpf
     /// up to 64 MB (a 72 by 56 picture takes 16 KB, so 4 000 of them), the oldest first let go. The drawing itself is read only
     /// by <see cref="Prepare"/>, on the thread that edits it (its text is taken there, as a save takes it); the copy is parsed
     /// from that text and the pictures are drawn from the copy, on whatever thread asks, so that an edit made while they are
-    /// drawn is never met by a read of the drawing. A drawing edited since has a cache of its own. The copy, which takes about as
+    /// drawn is never met by a read of the drawing. A drawing edited since has a cache of its own, even where a palette that holds this one asks again after the copy was let go. The copy, which takes about as
     /// much memory as the drawing's text (a 46 MB DWG of a parking plan: 1 GB), is let go 20 seconds after the last use of it,
     /// and the cache with its drawing.
     /// </summary>
@@ -42,6 +42,7 @@ namespace OpenCAD2D.Wpf
         private long _bytes;
         private int _edits = -1;
         private int _copies;
+        private int _texts;
         private int _textThread;
         private string _text;
         private DxfDatabase _copy;
@@ -53,6 +54,9 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Gets how many times the drawing was copied for this cache, so that a test can tell a copy kept from one made again.</summary>
         internal int Copies => Volatile.Read(ref _copies);
+
+        /// <summary>Gets how many times the drawing's text was taken for this cache, so that a test can tell a text kept from one taken again.</summary>
+        internal int Texts => Volatile.Read(ref _texts);
 
         /// <summary>Gets the managed id of the thread that last took the drawing's text.</summary>
         internal int TextThread => Volatile.Read(ref _textThread);
@@ -119,22 +123,53 @@ namespace OpenCAD2D.Wpf
         /// Takes the drawing's text where the cache holds neither it nor the copy made of it, and notes the state of the drawing
         /// it is the text of. This is the one place the drawing is read, so it is called on the thread that edits the drawing.
         /// The state is noted after the text is taken, which writes out what an edit left to be written and so counts as one.
+        /// Where the cache holds no text or copy and the drawing was edited since the last text was taken, the pictures it keeps
+        /// are of the drawing as it was: the cache is retired and nothing is taken. Where it holds the picture of
+        /// <paramref name="key"/>, no text is taken either, so that a palette opened after the copy was let go does not hold
+        /// the text of a big drawing for pictures it already has.
         /// </summary>
         /// <param name="source">The drawing, which the cache was made for.</param>
-        internal void Prepare(DxfDatabase source)
+        /// <param name="key">The key of the picture about to be asked for, from <see cref="Key"/>; null where none is.</param>
+        /// <returns>True where the cache can draw for the drawing as it is; false where it was retired because the drawing was edited, and a cache from <see cref="Of"/> is wanted.</returns>
+        internal bool Prepare(DxfDatabase source, string key = null)
         {
             lock (_state)
             {
                 if (_copy == null && _text == null)
                 {
+                    if (_edits >= 0 && CadDocument.EditCountOf(source) != _edits)
+                    {
+                        _retired = true;
+                        return false;
+                    }
+
+                    if (key != null && _pictures.ContainsKey(key))
+                    {
+                        return true;
+                    }
+
                     _text = source.ToText();
                     _textThread = Thread.CurrentThread.ManagedThreadId;
                     _edits = CadDocument.EditCountOf(source);
+                    Interlocked.Increment(ref _texts);
                 }
 
                 Hold();
+                return true;
             }
         }
+
+        /// <summary>The key a picture is kept under: the name of the block, which is not told by its case, and the size of the picture.</summary>
+        /// <param name="name">The name of the block.</param>
+        /// <param name="width">The width of the picture, in pixels.</param>
+        /// <param name="height">The height of the picture, in pixels.</param>
+        /// <returns>The key.</returns>
+        internal static string Key(string name, int width, int height) =>
+            name
+            + "\u0001"
+            + width.ToString(CultureInfo.InvariantCulture)
+            + "x"
+            + height.ToString(CultureInfo.InvariantCulture);
 
         /// <summary>
         /// The picture of a block, as <see cref="CadStylePreview.Block"/> draws it from the copy of the drawing; the one drawn
@@ -147,12 +182,7 @@ namespace OpenCAD2D.Wpf
         /// <exception cref="BlockPictureNotReadyException">Thrown when neither the copy nor the text is held: <see cref="Prepare"/> was not called, or the copy was let go since.</exception>
         internal ImageSource Draw(string name, int width, int height)
         {
-            string key =
-                name
-                + "\u0001"
-                + width.ToString(CultureInfo.InvariantCulture)
-                + "x"
-                + height.ToString(CultureInfo.InvariantCulture);
+            string key = Key(name, width, height);
 
             lock (_gate)
             {
@@ -206,15 +236,19 @@ namespace OpenCAD2D.Wpf
 
         private void Keep(string key, ImageSource picture, long bytes)
         {
-            _pictures[key] = picture;
-            _order.Enqueue(new KeyValuePair<string, long>(key, bytes));
-            _bytes += bytes;
-
-            while (_bytes > Budget && _order.Count > 1)
+            // _state too, as Prepare asks whether a picture is kept while it holds only _state.
+            lock (_state)
             {
-                KeyValuePair<string, long> oldest = _order.Dequeue();
-                _pictures.Remove(oldest.Key);
-                _bytes -= oldest.Value;
+                _pictures[key] = picture;
+                _order.Enqueue(new KeyValuePair<string, long>(key, bytes));
+                _bytes += bytes;
+
+                while (_bytes > Budget && _order.Count > 1)
+                {
+                    KeyValuePair<string, long> oldest = _order.Dequeue();
+                    _pictures.Remove(oldest.Key);
+                    _bytes -= oldest.Value;
+                }
             }
         }
 

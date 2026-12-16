@@ -83,7 +83,7 @@ namespace OpenCAD2D.Wpf.UnitTest
             _output.WriteLine("second palette, first tile: " + watch.Elapsed.TotalMilliseconds.ToString("F1") + " ms");
             Assert.NotNull(picture);
             Assert.True(
-                watch.Elapsed.TotalMilliseconds < 150.0,
+                watch.Elapsed.TotalMilliseconds < 75.0,
                 "the first tile took " + watch.Elapsed.TotalMilliseconds + " ms"
             );
         }

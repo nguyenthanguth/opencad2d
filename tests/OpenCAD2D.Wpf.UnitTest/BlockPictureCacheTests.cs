@@ -116,6 +116,89 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void APaletteHeldAcrossAnEdit_DoesNotLeaveTheNextPaletteTheOldPicturesOnceTheCopyWasLetGo()
+        {
+            TimeSpan was = BlockPictureCache.ReleaseAfter;
+            BlockPictureCache.ReleaseAfter = TimeSpan.FromMilliseconds(150);
+
+            try
+            {
+                CadDocument document = CadDocument.From(BlockPictureTests.Sample(), "blocks.dxf");
+                var holder = new BlockPictures(document.Database, document.Fonts, 72, 56);
+                byte[] old = Pixels(holder.Draw("LINES"));
+                BlockPictureCache held = BlockPictureCache.Of(document.Database, document.Fonts);
+
+                document
+                    .Database.BlockTable["LINES"]
+                    .AppendEntity(
+                        new DxfCircle(new GeoPoint3(20, 10, 0), new GeoVector3(0, 0, 1), 9.0) { ColorIndex = 2 }
+                    );
+
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+
+                while (held.HoldsCopy && wait.Elapsed.TotalSeconds < 20.0)
+                {
+                    Thread.Sleep(20);
+                }
+
+                Assert.False(held.HoldsCopy);
+                Assert.NotNull(holder.Draw("ARCS"));
+
+                byte[] after = Pixels(Open(document).Tiles.Single(t => t.Name == "LINES").Picture);
+
+                Assert.NotEqual(0, BlockPictureTests.Differences(old, after));
+                Assert.Equal(
+                    0,
+                    BlockPictureTests.Differences(Pixels(BlockPictureTests.Before(document, "LINES", 72, 56)), after)
+                );
+            }
+            finally
+            {
+                BlockPictureCache.ReleaseAfter = was;
+            }
+        }
+
+        [Fact]
+        public void AnOpenAfterTheCopyWasLetGo_TakesNoTextOfTheDrawingForPicturesTheCacheKeeps()
+        {
+            TimeSpan was = BlockPictureCache.ReleaseAfter;
+            BlockPictureCache.ReleaseAfter = TimeSpan.FromMilliseconds(150);
+
+            try
+            {
+                CadDocument document = CadDocument.From(BlockPictureTests.Sample(), "blocks.dxf");
+                ImageSource[] pictures = Open(document).Tiles.Select(t => t.Picture).ToArray();
+                BlockPictureCache cache = BlockPictureCache.Of(document.Database, document.Fonts);
+                Assert.Equal(1, cache.Texts);
+
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+
+                while (cache.HoldsCopy && wait.Elapsed.TotalSeconds < 20.0)
+                {
+                    Thread.Sleep(20);
+                }
+
+                Assert.False(cache.HoldsCopy);
+
+                ImageSource[] again = Open(document).Tiles.Select(t => t.Picture).ToArray();
+
+                Assert.Same(cache, BlockPictureCache.Of(document.Database, document.Fonts));
+                Assert.Equal(1, cache.Texts);
+                Assert.Equal(1, cache.Copies);
+                Assert.False(cache.HoldsCopy);
+
+                for (int i = 0; i < pictures.Length; i++)
+                {
+                    Assert.Same(pictures[i], again[i]);
+                }
+            }
+            finally
+            {
+                BlockPictureCache.ReleaseAfter = was;
+            }
+        }
+
+        [Fact]
         public void ThePicturesKept_AreAtMostSixtyFourMegabytes_TheOldestLetGoFirst()
         {
             DxfDatabase db = CadTemplate.CreateMetric();

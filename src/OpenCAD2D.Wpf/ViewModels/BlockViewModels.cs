@@ -78,7 +78,7 @@ namespace OpenCAD2D.Wpf
 
                 if (Interlocked.Exchange(ref _queued, 1) == 0)
                 {
-                    _pictures?.Prepare();
+                    _pictures?.Prepare(Name);
                     BlockPictureQueue.Run(Load);
                 }
 
@@ -193,16 +193,19 @@ namespace OpenCAD2D.Wpf
         /// Takes the drawing's text for the pictures where no cache holds it for the state the drawing is in: the one place the
         /// drawing is read. The pictures drawn afterwards are of that state, whatever is edited meanwhile.
         /// </summary>
-        internal void Prepare()
+        /// <param name="name">The block about to be drawn, so that a cache that keeps its picture takes no text of the drawing; null where there is none.</param>
+        internal void Prepare(string name = null)
         {
+            string key = name == null ? null : BlockPictureCache.Key(name, _width, _height);
+
             lock (_preparing)
             {
-                if (_cache == null || _cache.IsRetired)
+                if (_cache == null || _cache.IsRetired || !_cache.Prepare(_source, key))
                 {
+                    // The cache held here is of an earlier state of the drawing, or none is held: this state gets its own.
                     _cache = BlockPictureCache.Of(_source, _fonts);
+                    _cache.Prepare(_source, key);
                 }
-
-                _cache.Prepare(_source);
             }
         }
 
@@ -212,7 +215,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>The picture of a block, the drawing's text taken first, on the calling thread, where it is not held.</summary>
         internal ImageSource Draw(string name)
         {
-            Prepare();
+            Prepare(name);
             return DrawPrepared(name);
         }
 
