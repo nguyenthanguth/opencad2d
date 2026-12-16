@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper;
 using GeometryHelper.Dxf;
@@ -50,7 +51,7 @@ namespace OpenCAD2D
 
             if (database != null)
             {
-                OwnPicture(database, dimension, sharedPictures);
+                OwnEmptyPicture(database, dimension, sharedPictures);
                 block = dimension.DimBlock;
             }
 
@@ -71,6 +72,55 @@ namespace OpenCAD2D
             dimension.ClearDimBlockPosition();
             BreakAgain(dimension);
             return true;
+        }
+
+        private static double LeaderOf(DxfDimension dimension) =>
+            dimension is DxfRadialDimension radial ? radial.LeaderLength
+            : dimension is DxfDiametricDimension diametric ? diametric.LeaderLength
+            : 0.0;
+
+        /// <summary>
+        /// Whether the picture a dimension is drawn anew by is laid out by the words of the picture it has: a radius or a diameter
+        /// with its words at their default place and a leader (<see cref="RadialPicture"/> reads where along the line they stand
+        /// from the block's MTEXT).
+        /// </summary>
+        private static bool ReadsWordsOfPicture(DxfDimension dimension) =>
+            dimension.UsingDefaultTextPosition && LeaderOf(dimension) > 1E-9;
+
+        /// <summary>
+        /// Whether moving a dimension in a drawing moves the entities of its picture block with it, as GeometryHelper's
+        /// <c>TransformBy</c> does: for a dimension drawn by a block of its own (flag 32 of group 70) whose block is not placed
+        /// by group 12. A dimension read with no flag 32, or with a group 12, is moved and its picture left where it was.
+        /// </summary>
+        private static bool LibraryMovesPicture(DxfDimension dimension)
+        {
+            if (!dimension.IsResident)
+            {
+                return false;
+            }
+
+            return int.TryParse(
+                    dimension.Item.File.ValueOf(dimension.Item, 70)?.Trim(),
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out int kind
+                )
+                && (kind & 32) != 0
+                && dimension.Item.File.ValueOf(dimension.Item, 12) == null;
+        }
+
+        /// <summary>
+        /// Puts the picture of a dimension whose normal was turned over to <paramref name="was"/> and then put back up the Z
+        /// axis in the system of the drawing, where its normal now is: its entities are in the system of the turned-over normal.
+        /// </summary>
+        private static void TakePictureOutOfOcs(DxfDimension dimension, GeoVector3 was)
+        {
+            GeoTransform3 toWorld = DxfDimension.Frame(was, false);
+
+            foreach (DxfEntity entity in dimension.DimBlock.Where(e => !e.IsErased).ToList())
+            {
+                entity.TransformBy(toWorld);
+            }
         }
 
         private static void PlacePictureInOcs(GeoVector3 normal, List<DxfEntity> picture)
@@ -607,10 +657,7 @@ namespace OpenCAD2D
             GeoVector2 outward = toward / toward.Length;
             // Words at their default place with a leader of nought, as AutoCAD 2021 writes a radius or a diameter the fit or the
             // room next to the rim put them in (36 and 35), are laid out afresh as for a point on the rim.
-            double leader =
-                dimension is DxfRadialDimension radial ? radial.LeaderLength
-                : dimension is DxfDiametricDimension diametric ? diametric.LeaderLength
-                : 0.0;
+            double leader = LeaderOf(dimension);
             GeoPoint2? placed =
                 !dimension.UsingDefaultTextPosition ? P2(dimension.TextPosition)
                 : !wordsUsable || !(leader > 1E-9) ? (GeoPoint2?)null

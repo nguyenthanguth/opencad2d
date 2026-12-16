@@ -37,20 +37,29 @@ namespace OpenCAD2D
             }
         }
 
-        /// <summary>A copy of a frame moved by a transformation as <see cref="Transform"/> moves a frame, in no drawing.</summary>
+        /// <summary>
+        /// A copy of a frame moved by a transformation as <see cref="Transform"/> moves a frame, in no drawing, drawn as the
+        /// frame is: the picture the frame has found is the copy's too.
+        /// </summary>
         /// <param name="frame">The frame.</param>
         /// <param name="transformation">The transformation.</param>
         /// <returns>The copy.</returns>
         internal static DxfEntity TransformedCopy(DxfOle2Frame frame, GeoTransform3 transformation)
         {
+            DxfEntity copy;
+
             try
             {
-                return frame.GetTransformedCopy(transformation);
+                copy = frame.GetTransformedCopy(transformation);
             }
             catch (ArgumentException)
             {
-                return frame.GetTransformedCopy(CentreMove(frame, transformation));
+                copy = frame.GetTransformedCopy(CentreMove(frame, transformation));
             }
+
+            // Only the head of the binary, with the corners, differs from the frame's: the picture is the same.
+            DisplayBuilder.ShareOlePicture(frame, (DxfOle2Frame)copy);
+            return copy;
         }
 
         /// <summary>The move that takes the centre of a frame where a transformation puts it.</summary>

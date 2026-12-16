@@ -50,6 +50,11 @@ namespace OpenCAD2D
                 CadOwnerTag.Remove(copy);
                 source.AppendEntity(copy);
 
+                if (entity is DxfOle2Frame frame && copy is DxfOle2Frame frameCopy)
+                {
+                    DisplayBuilder.ShareOlePicture(frame, frameCopy);
+                }
+
                 if (copy is DxfDimension dimension && dimension.HasFlatNormal)
                 {
                     redrawDimensions.Add(dimension);
