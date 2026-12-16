@@ -694,10 +694,12 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether a copy of an entity put back from its first clone is stretched as a copy of the drawing's own is: a block
         /// reference whose stretch writes only to itself, so not a dynamic block, whose grips write to the block it draws, nor
-        /// an associative array, whose items the drawing holds apart from it.
+        /// an associative array, whose items the drawing holds apart from it, nor a reference with a clip (XCLIP), whose
+        /// spatial filter lives in its extension dictionary, which a clone of the entity alone does not keep.
         /// </summary>
         private static bool IsReusable(CadDocument document, DxfEntity entity) =>
             entity is DxfBlockReference insert
+            && insert.SpatialFilter == null
             && CadDynamicBlocks.GripsOf(insert).Count == 0
             && CadArrays.Find(document.Database, insert, collectModifyActions: false) == null;
 

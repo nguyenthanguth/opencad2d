@@ -167,7 +167,9 @@ namespace OpenCAD2D.UnitTest
                 new[] { first, second.Handle }.OrderBy(h => h, StringComparer.OrdinalIgnoreCase),
                 preview.Handles
             );
-            Assert.Single(preview.Moves(a.Point + new GeoVector2(5, 6)));
+            Affine2 move = Assert.Single(preview.Moves(a.Point + new GeoVector2(5, 6)));
+            Assert.Equal(5.0, move.E, 9);
+            Assert.Equal(6.0, move.F, 9);
         }
 
         [Fact]
@@ -238,9 +240,8 @@ namespace OpenCAD2D.UnitTest
             GeoPoint2 cursor = grip.Point + new GeoVector2(12, 7);
             List<string> before = PreviewTests.Shapes(preview.Items(cursor));
 
-            // A base point picked while the cursor stands still: the preview asked again stretches from the new base.
+            // A base point picked through the grip edit, the cursor standing still: the preview asked again stretches from the new base.
             Run(session, "Base point", P(1005, 505));
-            preview.Forget();
             List<string> after = PreviewTests.Shapes(preview.Items(cursor));
 
             Assert.NotEqual(before, after);
