@@ -363,7 +363,8 @@ namespace OpenCAD2D
                         return true;
                     }
 
-                    bool visible = clip == null || HasVisibleGeometry(item, clip);
+                    bool visible =
+                        clip == null || (crossing ? HasVisiblePiece(item, clip) : HasVisibleGeometry(item, clip));
                     touches = visible && zone == RingZone.Inside;
                     return zone == RingZone.Inside || crossing || !visible;
                 }
@@ -895,6 +896,32 @@ namespace OpenCAD2D
                 }
             }
 
+            bool found = false;
+            VisitVisible(
+                item,
+                clip,
+                DisplayBox.Empty,
+                (ax, ay, bx, by) =>
+                {
+                    found = true;
+                    return false;
+                },
+                (px, py) =>
+                {
+                    found = true;
+                    return false;
+                }
+            );
+            return found;
+        }
+
+        /// <summary>
+        /// Whether the walk of the visible part of an item carrying a <see cref="DisplayItem2.BlockClip"/> yields any piece,
+        /// stopping at the first. Unlike <see cref="HasVisibleGeometry"/>, which takes a vertex inside the clip as shown, it does
+        /// not count a piece shorter than a trillionth of its segment, as the walk never gave it.
+        /// </summary>
+        private static bool HasVisiblePiece(DisplayItem2 item, DisplayClipRegion clip)
+        {
             bool found = false;
             VisitVisible(
                 item,

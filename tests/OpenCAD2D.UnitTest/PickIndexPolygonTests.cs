@@ -422,6 +422,26 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
+        public void CrossingPolygon_OfAClippedLineWhoseOnlyVisiblePartIsASliver_LeavesItAsTheRectangleCrossingDoes()
+        {
+            // The same line and clip: the walk of the visible part gives no piece of a trillionth of the line, and a rectangle
+            // crossing does not take it; nor does the polygon crossing.
+            var list = new DisplayList2();
+            list.Add(
+                new DisplayPolyline2(new[] { -100.0, 5, 1E-10, 5 }, false, Style, "S", "0")
+                {
+                    BlockClip = ClipTo(0, 0, 10, 10),
+                }
+            );
+            list.Add(new DisplayPolyline2(new[] { -0.5, 5, 0.5, 5 }, false, Style, "T", "0"));
+            var index = new PickIndex(list);
+            GeoPoint2[] ring = { new GeoPoint2(-1, 4), new GeoPoint2(1, 4), new GeoPoint2(1, 6), new GeoPoint2(-1, 6) };
+
+            Assert.Equal(new[] { "T" }, index.Crossing(new DisplayBox(-1, 4, 1, 6)));
+            Assert.Equal(new[] { "T" }, index.CrossingPolygon(ring));
+        }
+
+        [Fact]
         public void WindowPolygonAndCrossingPolygon_OfALongLineAcrossAThinPolygon_AreWhatAnExactTestGives()
         {
             var pieces = new List<Piece>();
