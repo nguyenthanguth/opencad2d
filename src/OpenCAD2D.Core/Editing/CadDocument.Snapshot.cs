@@ -187,7 +187,7 @@ namespace OpenCAD2D
             }
 
             _readReset?.Drop();
-            _readReset = StartReading(state, null);
+            _readReset = StartReading(state, null, false);
         }
 
         /// <summary>Lets go of the drawings read ahead for an undo and a redo: the list they were read for is about to change.</summary>
