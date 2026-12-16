@@ -132,6 +132,27 @@ namespace OpenCAD2D
             bool frozen,
             string name,
             bool allowPaperViewport
+        ) =>
+            SetFrozen(
+                document,
+                viewports,
+                frozen ? layers : Array.Empty<string>(),
+                frozen ? Array.Empty<string>() : layers,
+                name,
+                allowPaperViewport
+            );
+
+        /// <summary>
+        /// Freezes some layers and thaws others in viewports in one edit, as VPLAYER Reset does with each layer going back to
+        /// what new viewports do with it: each viewport whose frozen layers change has one record. A layer is in one list only.
+        /// </summary>
+        internal static CadEditResult SetFrozen(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> freeze,
+            IEnumerable<string> thaw,
+            string name,
+            bool allowPaperViewport
         )
         {
             if (document == null)
@@ -149,9 +170,16 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(name));
             }
 
-            List<string> names = Layers(document, layers, out CadEditResult refused);
+            List<string> frozenNames = Layers(document, freeze, out CadEditResult refused);
 
-            if (names == null)
+            if (frozenNames == null)
+            {
+                return refused;
+            }
+
+            List<string> thawedNames = Layers(document, thaw, out refused);
+
+            if (thawedNames == null)
             {
                 return refused;
             }
@@ -173,9 +201,14 @@ namespace OpenCAD2D
                 string was = Frozen(viewport);
                 bool changes = false;
 
-                foreach (string layer in names)
+                foreach (string layer in frozenNames)
                 {
-                    changes |= viewport.IsLayerFrozenInViewport(document.Database.LayerTable[layer]) != frozen;
+                    changes |= !viewport.IsLayerFrozenInViewport(document.Database.LayerTable[layer]);
+                }
+
+                foreach (string layer in thawedNames)
+                {
+                    changes |= viewport.IsLayerFrozenInViewport(document.Database.LayerTable[layer]);
                 }
 
                 if (changes && !targets.Contains(viewport.Handle))
@@ -187,7 +220,7 @@ namespace OpenCAD2D
                             viewport.Handle,
                             "VP Freeze",
                             was,
-                            Joined(Planned(viewport, names, frozen))
+                            Joined(Planned(viewport, frozenNames, thawedNames))
                         )
                     );
                 }
@@ -200,11 +233,17 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(name, records, s =>
             {
-                var picked = new List<DxfLayerTableRecord>();
+                var pickedFrozen = new List<DxfLayerTableRecord>();
+                var pickedThawed = new List<DxfLayerTableRecord>();
 
-                foreach (string layer in names)
+                foreach (string layer in frozenNames)
                 {
-                    picked.Add(s.Database.LayerTable[layer]);
+                    pickedFrozen.Add(s.Database.LayerTable[layer]);
+                }
+
+                foreach (string layer in thawedNames)
+                {
+                    pickedThawed.Add(s.Database.LayerTable[layer]);
                 }
 
                 foreach (string handle in targets)
@@ -216,13 +255,14 @@ namespace OpenCAD2D
 
                     var viewport = (DxfViewport)s.Document.FindEntity(handle);
 
-                    if (frozen)
+                    if (pickedThawed.Count > 0)
                     {
-                        viewport.FreezeLayersInViewport(picked);
+                        viewport.ThawLayersInViewport(pickedThawed);
                     }
-                    else
+
+                    if (pickedFrozen.Count > 0)
                     {
-                        viewport.ThawLayersInViewport(picked);
+                        viewport.FreezeLayersInViewport(pickedFrozen);
                     }
                 }
             });
@@ -265,29 +305,53 @@ namespace OpenCAD2D
             string layer,
             bool frozen,
             string name = "LAYER"
+        ) => SetFrozenInNewViewports(document, new[] { layer }, frozen, name);
+
+        /// <summary>The same for several layers, in one edit with a record for each: VPLAYER Vpvisdflt over layers.</summary>
+        internal static CadEditResult SetFrozenInNewViewports(
+            CadDocument document,
+            IEnumerable<string> layers,
+            bool frozen,
+            string name = "LAYER"
         )
         {
-            DxfLayerTableRecord record = Layer(document, layer, out CadEditResult refused);
+            List<string> names = Layers(document, layers, out CadEditResult refused);
 
-            if (record == null)
+            if (names == null)
             {
                 return refused;
             }
 
-            string layerName = record.Name;
-            var change = new CadEditRecord(
-                CadEditRecordKind.TableChanged,
-                null,
-                "New VP Freeze " + layerName,
-                record.ViewportVisibilityDefault ? "Yes" : "No",
-                frozen ? "Yes" : "No"
-            )
+            var records = new List<CadEditRecord>();
+
+            foreach (string layer in names)
             {
-                IsLayerLook = true,
-            };
-            return document.ApplyEdit(name ?? "LAYER", new[] { change }, s =>
-                s.Database.LayerTable[layerName].ViewportVisibilityDefault = frozen
-            );
+                records.Add(
+                    new CadEditRecord(
+                        CadEditRecordKind.TableChanged,
+                        null,
+                        "New VP Freeze " + layer,
+                        document.Database.LayerTable[layer].ViewportVisibilityDefault ? "Yes" : "No",
+                        frozen ? "Yes" : "No"
+                    )
+                    {
+                        IsLayerLook = true,
+                    }
+                );
+            }
+
+            if (records.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            return document.ApplyEdit(name ?? "LAYER", records, s =>
+            {
+                foreach (string layer in names)
+                {
+                    s.Database.LayerTable[layer].ViewportVisibilityDefault = frozen;
+                }
+            });
         }
 
         /// <summary>
@@ -301,32 +365,79 @@ namespace OpenCAD2D
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static CadEditResult AddFrozenInAllViewports(CadDocument document, string layer, string name = "LAYER")
         {
+            var refusals = new List<string>();
+            CadEditResult made = AddFrozenInAllViewports(document, new[] { layer }, name, refusals);
+            return refusals.Count > 0 ? CadEditResult.Refuse(refusals[0]) : made;
+        }
+
+        /// <summary>
+        /// The same for several names, as VPLAYER Newfrz takes them, the layers that can be added added in one edit and one undo
+        /// step; each name that cannot be (a name that is not one, one the drawing has, or one given twice) is not added and its
+        /// words are put in <paramref name="refusals"/>, in the order of the names, as the others are added.
+        /// </summary>
+        /// <param name="document">The document.</param>
+        /// <param name="layers">The names.</param>
+        /// <param name="name">The name of the undo step.</param>
+        /// <param name="refusals">Receives the words of each name refused.</param>
+        /// <returns>What came of the edit; done with no record where no name could be added.</returns>
+        internal static CadEditResult AddFrozenInAllViewports(
+            CadDocument document,
+            IEnumerable<string> layers,
+            string name,
+            List<string> refusals
+        )
+        {
             if (document == null)
             {
                 throw new ArgumentNullException(nameof(document));
             }
 
-            if (string.IsNullOrWhiteSpace(layer))
+            if (layers == null)
             {
-                return CadEditResult.Refuse("A layer needs a name.");
+                throw new ArgumentNullException(nameof(layers));
             }
 
-            string trimmed = layer.Trim();
+            var added = new List<string>();
 
-            if (!CadLayerEditor.IsLayerName(trimmed))
+            foreach (string layer in layers)
             {
-                return CadEditResult.Refuse("Invalid layer name.");
+                if (string.IsNullOrWhiteSpace(layer))
+                {
+                    refusals.Add("A layer needs a name.");
+                    continue;
+                }
+
+                string trimmed = layer.Trim();
+
+                if (!CadLayerEditor.IsLayerName(trimmed))
+                {
+                    refusals.Add("Invalid layer name.");
+                }
+                else if (
+                    document.Database.LayerTable.Has(trimmed)
+                    || added.Exists(n => string.Equals(n, trimmed, StringComparison.OrdinalIgnoreCase))
+                )
+                {
+                    refusals.Add("Layer \"" + trimmed + "\" already exists.");
+                }
+                else
+                {
+                    added.Add(trimmed);
+                }
             }
 
-            if (document.Database.LayerTable.Has(trimmed))
+            if (added.Count == 0)
             {
-                return CadEditResult.Refuse("Layer \"" + trimmed + "\" already exists.");
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            var records = new List<CadEditRecord>
+            var records = new List<CadEditRecord>();
+
+            foreach (string layer in added)
             {
-                new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, trimmed),
-            };
+                records.Add(new CadEditRecord(CadEditRecordKind.TableChanged, null, "New layer", null, layer));
+            }
+
             var handles = new List<string>();
 
             foreach (DxfViewport viewport in LayoutViewports(document))
@@ -338,22 +449,28 @@ namespace OpenCAD2D
                         viewport.Handle,
                         "VP Freeze",
                         Frozen(viewport),
-                        Joined(Planned(viewport, new List<string> { trimmed }, true))
+                        Joined(Planned(viewport, added, true))
                     )
                 );
             }
 
             return document.ApplyEdit(name ?? "LAYER", records, s =>
             {
-                s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = trimmed, ColorIndex = 7 });
-                DxfLayerTableRecord added = s.Database.LayerTable[trimmed];
-                added.ViewportVisibilityDefault = true;
+                var made = new List<DxfLayerTableRecord>();
+
+                foreach (string layer in added)
+                {
+                    s.Database.LayerTable.Add(new DxfLayerTableRecord { Name = layer, ColorIndex = 7 });
+                    DxfLayerTableRecord record = s.Database.LayerTable[layer];
+                    record.ViewportVisibilityDefault = true;
+                    made.Add(record);
+                }
 
                 foreach (string handle in handles)
                 {
                     if (!s.IsHandled(handle))
                     {
-                        ((DxfViewport)s.Document.FindEntity(handle)).FreezeLayersInViewport(new[] { added });
+                        ((DxfViewport)s.Document.FindEntity(handle)).FreezeLayersInViewport(made);
                     }
                 }
             });
@@ -366,7 +483,16 @@ namespace OpenCAD2D
         /// <param name="color">The colour.</param>
         /// <returns>What came of it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
-        public static CadEditResult SetColor(CadDocument document, string viewport, string layer, DxfColor color)
+        public static CadEditResult SetColor(CadDocument document, string viewport, string layer, DxfColor color) =>
+            SetColor(document, new[] { viewport }, new[] { layer }, color);
+
+        /// <summary>The same for each of the layers in each of the viewports, in one edit and one change announced; refused as a whole where one viewport or layer is not the drawing's.</summary>
+        internal static CadEditResult SetColor(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
+            DxfColor color
+        )
         {
             if (document == null)
             {
@@ -389,8 +515,8 @@ namespace OpenCAD2D
 
             return Override(
                 document,
-                viewport,
-                layer,
+                viewports,
+                layers,
                 "VP Color",
                 l => l.Color.ToString(),
                 color.ToString(),
@@ -405,7 +531,16 @@ namespace OpenCAD2D
         /// <param name="linetype">The name of the linetype.</param>
         /// <returns>What came of it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
-        public static CadEditResult SetLinetype(CadDocument document, string viewport, string layer, string linetype)
+        public static CadEditResult SetLinetype(CadDocument document, string viewport, string layer, string linetype) =>
+            SetLinetype(document, new[] { viewport }, new[] { layer }, linetype);
+
+        /// <summary>The same for each of the layers in each of the viewports, in one edit and one change announced; refused as a whole where one viewport or layer is not the drawing's.</summary>
+        internal static CadEditResult SetLinetype(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
+            string linetype
+        )
         {
             if (document == null)
             {
@@ -434,8 +569,8 @@ namespace OpenCAD2D
 
             return Override(
                 document,
-                viewport,
-                layer,
+                viewports,
+                layers,
                 "VP Linetype",
                 l => l.Linetype,
                 wanted,
@@ -454,6 +589,14 @@ namespace OpenCAD2D
             CadDocument document,
             string viewport,
             string layer,
+            DxfLineWeight lineWeight
+        ) => SetLineWeight(document, new[] { viewport }, new[] { layer }, lineWeight);
+
+        /// <summary>The same for each of the layers in each of the viewports, in one edit and one change announced; refused as a whole where one viewport or layer is not the drawing's.</summary>
+        internal static CadEditResult SetLineWeight(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
             DxfLineWeight lineWeight
         )
         {
@@ -476,8 +619,8 @@ namespace OpenCAD2D
 
             return Override(
                 document,
-                viewport,
-                layer,
+                viewports,
+                layers,
                 "VP Lineweight",
                 l => l.LineWeight.ToString(),
                 lineWeight.ToString(),
@@ -496,6 +639,14 @@ namespace OpenCAD2D
             CadDocument document,
             string viewport,
             string layer,
+            DxfTransparency transparency
+        ) => SetTransparency(document, new[] { viewport }, new[] { layer }, transparency);
+
+        /// <summary>The same for each of the layers in each of the viewports, in one edit and one change announced; refused as a whole where one viewport or layer is not the drawing's.</summary>
+        internal static CadEditResult SetTransparency(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
             DxfTransparency transparency
         )
         {
@@ -516,8 +667,8 @@ namespace OpenCAD2D
 
             return Override(
                 document,
-                viewport,
-                layer,
+                viewports,
+                layers,
                 "VP Transparency",
                 l => l.Transparency.ToString(),
                 transparency.ToString(),
@@ -535,7 +686,20 @@ namespace OpenCAD2D
         /// <param name="plotStyle">The name of the plot style.</param>
         /// <returns>What came of it.</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
-        public static CadEditResult SetPlotStyle(CadDocument document, string viewport, string layer, string plotStyle)
+        public static CadEditResult SetPlotStyle(
+            CadDocument document,
+            string viewport,
+            string layer,
+            string plotStyle
+        ) => SetPlotStyle(document, new[] { viewport }, new[] { layer }, plotStyle);
+
+        /// <summary>The same for each of the layers in each of the viewports, in one edit and one change announced; refused as a whole where one viewport or layer is not the drawing's.</summary>
+        internal static CadEditResult SetPlotStyle(
+            CadDocument document,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
+            string plotStyle
+        )
         {
             if (document == null)
             {
@@ -559,8 +723,8 @@ namespace OpenCAD2D
 
             return Override(
                 document,
-                viewport,
-                layer,
+                viewports,
+                layers,
                 "VP Plot Style",
                 l => l.PlotStyleName,
                 set,
@@ -588,6 +752,18 @@ namespace OpenCAD2D
             IEnumerable<string> layers,
             string viewport,
             string stepName
+        ) => RemoveOverrides(document, layers, viewport == null ? null : new[] { viewport }, stepName);
+
+        /// <summary>
+        /// The same for layers in several viewports, in one edit with a record for each viewport and layer that holds an
+        /// override there; null for every viewport, one record for each layer that holds any. Refused as a whole where one
+        /// viewport is not one of a layout.
+        /// </summary>
+        internal static CadEditResult RemoveOverrides(
+            CadDocument document,
+            IEnumerable<string> layers,
+            IEnumerable<string> viewports,
+            string stepName
         )
         {
             List<string> names = Layers(document, layers, out CadEditResult refused);
@@ -597,37 +773,53 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            DxfViewport only = null;
+            List<DxfViewport> only = null;
 
-            if (
-                viewport != null
-                && (
-                    !((only = document.FindEntity(viewport) as DxfViewport) != null)
-                    || only.IsErased
-                    || only.Number == 1
-                )
-            )
+            if (viewports != null)
             {
-                return CadEditResult.Refuse("The drawing has no viewport " + viewport + ".");
+                only = new List<DxfViewport>();
+
+                foreach (string handle in viewports)
+                {
+                    if (!(document.FindEntity(handle) is DxfViewport found) || found.IsErased || found.Number == 1)
+                    {
+                        return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
+                    }
+
+                    if (!only.Exists(v => ReferenceEquals(v, found)))
+                    {
+                        only.Add(found);
+                    }
+                }
             }
 
             var records = new List<CadEditRecord>();
 
-            foreach (string layer in names)
+            if (only == null)
             {
-                DxfLayerTableRecord record = document.Database.LayerTable[layer];
-
-                if (only == null ? record.HasOverrides : record.HasViewportOverrides(only))
+                foreach (string layer in names)
                 {
-                    records.Add(
-                        new CadEditRecord(
-                            CadEditRecordKind.TableChanged,
-                            null,
-                            "Remove viewport overrides of " + record.Name,
-                            viewport ?? "All viewports",
-                            null
-                        )
-                    );
+                    DxfLayerTableRecord record = document.Database.LayerTable[layer];
+
+                    if (record.HasOverrides)
+                    {
+                        records.Add(RemoveRecord(record, "All viewports"));
+                    }
+                }
+            }
+            else
+            {
+                foreach (DxfViewport viewport in only)
+                {
+                    foreach (string layer in names)
+                    {
+                        DxfLayerTableRecord record = document.Database.LayerTable[layer];
+
+                        if (record.HasViewportOverrides(viewport))
+                        {
+                            records.Add(RemoveRecord(record, viewport.Handle));
+                        }
+                    }
                 }
             }
 
@@ -636,23 +828,39 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
+            List<string> handles = only?.ConvertAll(v => v.Handle);
             return document.ApplyEdit(stepName ?? "LAYER", records, s =>
             {
-                foreach (string layer in names)
+                if (handles == null)
                 {
-                    DxfLayerTableRecord record = s.Database.LayerTable[layer];
-
-                    if (viewport == null)
+                    foreach (string layer in names)
                     {
-                        record.RemoveAllOverrides();
+                        s.Database.LayerTable[layer].RemoveAllOverrides();
                     }
-                    else
+
+                    return;
+                }
+
+                foreach (string handle in handles)
+                {
+                    var target = (DxfViewport)s.Document.FindEntity(handle);
+
+                    foreach (string layer in names)
                     {
-                        record.RemoveViewportOverrides((DxfViewport)s.Document.FindEntity(viewport));
+                        s.Database.LayerTable[layer].RemoveViewportOverrides(target);
                     }
                 }
             });
         }
+
+        private static CadEditRecord RemoveRecord(DxfLayerTableRecord record, string where) =>
+            new CadEditRecord(
+                CadEditRecordKind.TableChanged,
+                null,
+                "Remove viewport overrides of " + record.Name,
+                where,
+                null
+            );
 
         /// <summary>
         /// Takes out one override property (Color, Ltype, LWeight, TRansparency or PStyle) or all overrides of layers in one
@@ -671,11 +879,28 @@ namespace OpenCAD2D
             string viewport,
             string property,
             string name = "VPLAYER"
+        ) => RemovePropertyOverride(document, layers, new[] { viewport }, property, name);
+
+        /// <summary>
+        /// The same in several viewports, in one edit with a record for each viewport and layer that holds the override
+        /// there; refused as a whole where one viewport is not one of a layout.
+        /// </summary>
+        internal static CadEditResult RemovePropertyOverride(
+            CadDocument document,
+            IEnumerable<string> layers,
+            IEnumerable<string> viewports,
+            string property,
+            string name = "VPLAYER"
         )
         {
+            if (viewports == null)
+            {
+                throw new ArgumentNullException(nameof(viewports));
+            }
+
             if (string.Equals(property, "All", StringComparison.OrdinalIgnoreCase))
             {
-                return RemoveOverrides(document, layers, viewport, name ?? "VPLAYER");
+                return RemoveOverrides(document, layers, viewports, name ?? "VPLAYER");
             }
 
             List<string> names = Layers(document, layers, out CadEditResult refused);
@@ -685,30 +910,43 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            if (!(document.FindEntity(viewport) is DxfViewport target) || target.IsErased || target.Number == 1)
+            var targets = new List<DxfViewport>();
+
+            foreach (string handle in viewports)
             {
-                return CadEditResult.Refuse("The drawing has no viewport " + viewport + ".");
+                if (!(document.FindEntity(handle) is DxfViewport target) || target.IsErased || target.Number == 1)
+                {
+                    return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
+                }
+
+                if (!targets.Exists(t => ReferenceEquals(t, target)))
+                {
+                    targets.Add(target);
+                }
             }
 
             var records = new List<CadEditRecord>();
-            var matching = new List<string>();
+            var matching = new List<KeyValuePair<string, string>>();
 
-            foreach (string layer in names)
+            foreach (DxfViewport target in targets)
             {
-                DxfLayerTableRecord record = document.Database.LayerTable[layer];
-
-                if (HasPropertyOverride(record.GetViewportOverrides(target), property))
+                foreach (string layer in names)
                 {
-                    matching.Add(record.Name);
-                    records.Add(
-                        new CadEditRecord(
-                            CadEditRecordKind.TableChanged,
-                            null,
-                            "Remove VP " + property + " override of " + record.Name,
-                            viewport,
-                            null
-                        )
-                    );
+                    DxfLayerTableRecord record = document.Database.LayerTable[layer];
+
+                    if (HasPropertyOverride(record.GetViewportOverrides(target), property))
+                    {
+                        matching.Add(new KeyValuePair<string, string>(target.Handle, record.Name));
+                        records.Add(
+                            new CadEditRecord(
+                                CadEditRecordKind.TableChanged,
+                                null,
+                                "Remove VP " + property + " override of " + record.Name,
+                                target.Handle,
+                                null
+                            )
+                        );
+                    }
                 }
             }
 
@@ -719,11 +957,10 @@ namespace OpenCAD2D
 
             return document.ApplyEdit(name ?? "VPLAYER", records, s =>
             {
-                var vp = (DxfViewport)s.Document.FindEntity(viewport);
-
-                foreach (string layer in matching)
+                foreach (KeyValuePair<string, string> pair in matching)
                 {
-                    ClearPropertyOverride(s.Database.LayerTable[layer].GetViewportOverrides(vp), property);
+                    var vp = (DxfViewport)s.Document.FindEntity(pair.Key);
+                    ClearPropertyOverride(s.Database.LayerTable[pair.Value].GetViewportOverrides(vp), property);
                 }
             });
         }
@@ -909,26 +1146,27 @@ namespace OpenCAD2D
         }
 
         /// <summary>The layers a viewport will freeze once layers are frozen in it or thawed.</summary>
-        private static List<string> Planned(DxfViewport viewport, List<string> layers, bool frozen)
+        private static List<string> Planned(DxfViewport viewport, List<string> layers, bool frozen) =>
+            frozen ? Planned(viewport, layers, new List<string>()) : Planned(viewport, new List<string>(), layers);
+
+        /// <summary>The layers a viewport will freeze once some layers are frozen in it and others thawed: those it freezes, but the thawed, then the frozen ones it did not freeze.</summary>
+        private static List<string> Planned(DxfViewport viewport, List<string> freeze, List<string> thaw)
         {
             var planned = new List<string>();
 
             foreach (DxfLayerTableRecord layer in viewport.GetFrozenLayers())
             {
-                if (frozen || !layers.Exists(n => string.Equals(n, layer.Name, StringComparison.OrdinalIgnoreCase)))
+                if (!thaw.Exists(n => string.Equals(n, layer.Name, StringComparison.OrdinalIgnoreCase)))
                 {
                     planned.Add(layer.Name);
                 }
             }
 
-            if (frozen)
+            foreach (string layer in freeze)
             {
-                foreach (string layer in layers)
+                if (!planned.Exists(n => string.Equals(n, layer, StringComparison.OrdinalIgnoreCase)))
                 {
-                    if (!planned.Exists(n => string.Equals(n, layer, StringComparison.OrdinalIgnoreCase)))
-                    {
-                        planned.Add(layer);
-                    }
+                    planned.Add(layer);
                 }
             }
 
@@ -937,44 +1175,90 @@ namespace OpenCAD2D
 
         private static string Joined(IEnumerable<string> names) => string.Join(",", names);
 
-        /// <summary>An override of a layer in a viewport, one undo step of one record.</summary>
+        /// <summary>
+        /// An override of layers in viewports, one edit with a record for each viewport and layer, in the order of the
+        /// viewports and then of the layers, each viewport once and each layer once.
+        /// </summary>
         private static CadEditResult Override(
             CadDocument document,
-            string viewport,
-            string layer,
+            IEnumerable<string> viewports,
+            IEnumerable<string> layers,
             string what,
             Func<DxfLayerViewportProperties, string> old,
             string value,
             Action<DxfLayerViewportProperties> write
         )
         {
-            DxfLayerTableRecord record = Layer(document, layer, out CadEditResult refused);
+            if (document == null)
+            {
+                throw new ArgumentNullException(nameof(document));
+            }
 
-            if (record == null)
+            if (viewports == null)
+            {
+                throw new ArgumentNullException(nameof(viewports));
+            }
+
+            List<string> names = Layers(document, layers, out CadEditResult refused);
+
+            if (names == null)
             {
                 return refused;
             }
 
-            if (!(document.FindEntity(viewport) is DxfViewport target) || target.IsErased || target.Number == 1)
+            var targets = new List<DxfViewport>();
+
+            foreach (string handle in viewports)
             {
-                return CadEditResult.Refuse(
-                    "The drawing has no viewport " + viewport + " of a layout to override a layer in."
-                );
+                if (!(document.FindEntity(handle) is DxfViewport target) || target.IsErased || target.Number == 1)
+                {
+                    return CadEditResult.Refuse(
+                        "The drawing has no viewport " + handle + " of a layout to override a layer in."
+                    );
+                }
+
+                if (!targets.Exists(t => ReferenceEquals(t, target)))
+                {
+                    targets.Add(target);
+                }
             }
 
-            string layerName = record.Name;
-            var change = new CadEditRecord(
-                CadEditRecordKind.TableChanged,
-                null,
-                what + " of " + layerName + " in " + target.Handle,
-                old(record.GetViewportOverrides(target)),
-                value
-            );
-            return document.ApplyEdit("LAYER", new[] { change }, s =>
-                write(
-                    s.Database.LayerTable[layerName].GetViewportOverrides((DxfViewport)s.Document.FindEntity(viewport))
-                )
-            );
+            var records = new List<CadEditRecord>();
+
+            foreach (DxfViewport target in targets)
+            {
+                foreach (string layer in names)
+                {
+                    records.Add(
+                        new CadEditRecord(
+                            CadEditRecordKind.TableChanged,
+                            null,
+                            what + " of " + layer + " in " + target.Handle,
+                            old(document.Database.LayerTable[layer].GetViewportOverrides(target)),
+                            value
+                        )
+                    );
+                }
+            }
+
+            if (records.Count == 0)
+            {
+                return CadEditResult.Done(Array.Empty<CadEditRecord>());
+            }
+
+            var handles = targets.ConvertAll(t => t.Handle);
+            return document.ApplyEdit("LAYER", records, s =>
+            {
+                foreach (string handle in handles)
+                {
+                    var target = (DxfViewport)s.Document.FindEntity(handle);
+
+                    foreach (string layer in names)
+                    {
+                        write(s.Database.LayerTable[layer].GetViewportOverrides(target));
+                    }
+                }
+            });
         }
 
         /// <summary>The names of layers as the table has them, each once, in the order given; null with the refusal where one is missing.</summary>

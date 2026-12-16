@@ -372,7 +372,11 @@ namespace OpenCAD2D.Wpf
             )
             {
                 string viewport = _target.Handle;
-                Each(row, name => CadViewportLayerEditor.SetColor(Document, viewport, name, dialog.Color));
+                Each(
+                    row,
+                    name => CadViewportLayerEditor.SetColor(Document, viewport, name, dialog.Color),
+                    names => CadViewportLayerEditor.SetColor(Document, new[] { viewport }, names, dialog.Color)
+                );
             }
         }
 
@@ -391,7 +395,11 @@ namespace OpenCAD2D.Wpf
             )
             {
                 string viewport = _target.Handle;
-                Each(row, name => CadViewportLayerEditor.SetLinetype(Document, viewport, name, dialog.Linetype));
+                Each(
+                    row,
+                    name => CadViewportLayerEditor.SetLinetype(Document, viewport, name, dialog.Linetype),
+                    names => CadViewportLayerEditor.SetLinetype(Document, new[] { viewport }, names, dialog.Linetype)
+                );
             }
         }
     }
@@ -455,8 +463,10 @@ namespace OpenCAD2D.Wpf
             set =>
                 Change(
                     _owner.HasChange(this, r => value != r._newVpFrozen)
-                        && _owner.Each(this, name =>
-                            CadViewportLayerEditor.SetFrozenInNewViewports(_owner.Document, name, value)
+                        && _owner.Each(
+                            this,
+                            name => CadViewportLayerEditor.SetFrozenInNewViewports(_owner.Document, name, value),
+                            names => CadViewportLayerEditor.SetFrozenInNewViewports(_owner.Document, names, value)
                         ),
                     nameof(IsNewVpFrozen)
                 );
@@ -508,8 +518,11 @@ namespace OpenCAD2D.Wpf
                 string viewport = target.Handle;
                 Change(
                     _owner.HasChange(this, r => weight != (r._look?.LineWeight ?? r._weight))
-                        && _owner.Each(this, name =>
-                            CadViewportLayerEditor.SetLineWeight(_owner.Document, viewport, name, weight)
+                        && _owner.Each(
+                            this,
+                            name => CadViewportLayerEditor.SetLineWeight(_owner.Document, viewport, name, weight),
+                            names =>
+                                CadViewportLayerEditor.SetLineWeight(_owner.Document, new[] { viewport }, names, weight)
                         ),
                     nameof(VpWeight)
                 );
@@ -552,8 +565,16 @@ namespace OpenCAD2D.Wpf
                 string viewport = target.Handle;
                 Change(
                     _owner.HasChange(this, r => percent.ToString(CultureInfo.InvariantCulture) != r.VpTransparency)
-                        && _owner.Each(this, name =>
-                            CadViewportLayerEditor.SetTransparency(_owner.Document, viewport, name, alpha)
+                        && _owner.Each(
+                            this,
+                            name => CadViewportLayerEditor.SetTransparency(_owner.Document, viewport, name, alpha),
+                            names =>
+                                CadViewportLayerEditor.SetTransparency(
+                                    _owner.Document,
+                                    new[] { viewport },
+                                    names,
+                                    alpha
+                                )
                         ),
                     nameof(VpTransparency)
                 );
@@ -594,8 +615,16 @@ namespace OpenCAD2D.Wpf
                     target != null
                         && _owner.HasNamedPlotStyles
                         && _owner.HasChange(this, r => !string.Equals(wanted, r.VpPlotStyle, StringComparison.Ordinal))
-                        && _owner.Each(this, name =>
-                            CadViewportLayerEditor.SetPlotStyle(_owner.Document, target.Handle, name, wanted)
+                        && _owner.Each(
+                            this,
+                            name => CadViewportLayerEditor.SetPlotStyle(_owner.Document, target.Handle, name, wanted),
+                            names =>
+                                CadViewportLayerEditor.SetPlotStyle(
+                                    _owner.Document,
+                                    new[] { target.Handle },
+                                    names,
+                                    wanted
+                                )
                         ),
                     nameof(VpPlotStyle)
                 );
