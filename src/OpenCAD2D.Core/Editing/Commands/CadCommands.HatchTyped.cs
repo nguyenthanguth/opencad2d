@@ -665,6 +665,8 @@ namespace OpenCAD2D
             bool asRegion = IsBoundaryRegion(c);
             CadEditResult result = c.Apply(null, s =>
             {
+                var placement = new HatchPlacement(c, s, order);
+
                 foreach (List<IReadOnlyList<CadBoundaryLoop>> group in groups)
                 {
                     List<CadBoundaryLoop> loops = KeptLoops(group);
@@ -755,8 +757,10 @@ namespace OpenCAD2D
                     DxfHatch hatch = AppendHatch(c, s, loops, resolved, null, run, retained, out string made);
                     fault = fault ?? made;
 
-                    PlaceHatch(c, s, hatch, loops, order);
+                    placement.Place(hatch, loops);
                 }
+
+                placement.Finish();
 
                 // The shapes drawn that no hatch took are kept as well.
                 AppendDrawnPolylines(c, s, run, run.Drawn);
