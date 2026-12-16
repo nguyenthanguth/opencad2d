@@ -106287,14 +106287,21 @@
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FlatInPlane(GeometryHelper.Geometry.GeoVector3,System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3})">
             <summary>
             Whether an entity in the system of its extrusion's plane is read as a shape of the plane: asked for, its
-            extrusion (0, 0, 1) or (0, 0, -1) exactly, and every height in that system nought. Of (0, 0, -1) the plane is
-            the floor seen from below, its x the world's -x and its y the world's y, as AutoCAD writes a mirrored entity.
+            extrusion (0, 0, 1) or (0, 0, -1) exactly, and every height in that system within the point tolerance of
+            nought. Of (0, 0, -1) the plane is the floor seen from below, its x the world's -x and its y the world's y, as
+            AutoCAD writes a mirrored entity.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.FlatInWorld(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint3})">
             <summary>
-            Whether an entity in world coordinates is read as a shape of the plane: asked for, and every height nought,
-            whatever its extrusion, which for a POINT or a LINE says only which way its thickness stands.
+            Whether an entity in world coordinates is read as a shape of the plane: asked for, and every height within the point
+            tolerance of nought, whatever its extrusion, which for a POINT or a LINE says only which way its thickness stands.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfReader.Reading.AtFloor(System.Double)">
+            <summary>
+            Whether a height is on the floor as a plan is read: within the point tolerance of nought, as a drawing moved and
+            turned leaves a height of nought (2E-15 for 0), which AutoCAD takes as on the plane too.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfReader.Reading.ReadRay(GeometryHelper.Dxf.DxfReader.Record)">
@@ -107102,9 +107109,11 @@
             <remarks>
             <para>
             An entity in world coordinates (POINT, LINE, RAY, XLINE, SPLINE, 3D POLYLINE) lies on the floor where every height
-            of it is nought, whatever its extrusion, which for a POINT or a LINE says only which way its thickness stands. One
-            in the coordinates of its extrusion's plane (CIRCLE, ARC, LWPOLYLINE, 2D POLYLINE, SOLID, TRACE) and an ELLIPSE lie
-            on it where the extrusion is (0, 0, 1) or (0, 0, -1) exactly, or not given, and every height is nought. On
+            of it is within the point tolerance of nought (<see cref="P:GeometryHelper.Dxf.DxfReadOptions.Tolerance"/>, 0.001 by default, so that a height of
+            2E-15, as a drawing moved and turned leaves nought, is on it and one of 0.01 is not), whatever its extrusion, which
+            for a POINT or a LINE says only which way its thickness stands. One in the coordinates of its extrusion's plane
+            (CIRCLE, ARC, LWPOLYLINE, 2D POLYLINE, SOLID, TRACE) and an ELLIPSE lie on it where the extrusion is (0, 0, 1) or
+            (0, 0, -1) exactly, or not given, and every height is within that tolerance of nought. On
             (0, 0, -1), as AutoCAD writes a mirrored entity, x is turned over and a bulge negated, the vertices kept in their
             order, and an ARC from a to b runs clockwise from pi - a to pi - b, from the start the file gives as the arc read in
             space does: the ARC of radius 10 about the origin from 0 to 90 degrees on it is the clockwise

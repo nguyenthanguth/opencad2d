@@ -102,9 +102,9 @@ namespace OpenCAD2D.UnitTest
         [Trait("Category", "Timing")]
         public void ARoomInTheBoxOfFourBlocksWhoseLinesAreOffTheFloor_IsFoundWithoutCopyingTheirLines()
         {
-            // Lines 2E-15 above the floor, as a drawing turned and moved leaves them, are lines in space, which the finder
+            // Lines 5 above the floor are lines in space, which the finder
             // refuses: each INSERT is left out with all it holds, as it has always been, without its 20 000 lines being copied.
-            (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom(2E-15);
+            (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom(5.0);
             var view = new DisplayBox(300, 300, 800, 800);
 
             IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
@@ -123,6 +123,36 @@ namespace OpenCAD2D.UnitTest
             );
             _output.WriteLine(
                 "room in the box of 4 blocks of 20 000 lines off the floor: Find "
+                    + best.TotalMilliseconds.ToString("0.0")
+                    + " ms"
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomInTheBoxOfFourBlocksWhoseLinesLie2eMinus15OffTheFloor_IsFoundWithoutCopyingTheirLines()
+        {
+            // Lines 2E-15 above the floor, as a drawing turned and moved leaves them, are on the floor: the blocks are taken
+            // into the search as the blocks at height nought are, and their 80 000 lines are not copied either.
+            (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom(2E-15);
+            var view = new DisplayBox(300, 300, 800, 800);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                view
+            );
+            Assert.NotNull(found);
+            Assert.Single(found);
+            Assert.Equal(10000.0, found[0].Area, 6);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.5, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, view)
+            );
+            _output.WriteLine(
+                "room in the box of 4 blocks of 20 000 lines 2E-15 off the floor: Find "
                     + best.TotalMilliseconds.ToString("0.0")
                     + " ms"
             );
