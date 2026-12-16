@@ -73839,17 +73839,58 @@
             without modifying the in-memory file.
             </summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.SkippedOriginals">
+            <summary>
+            What saving without the skipped handles reads of the records of the file as it was read, which no edit changes: where
+            the records are that can lose a pointer, and which of the skipped handles they hold themselves. Made once for a set
+            of handles (a drawing of 608 000 records took 60 ms to read them, at each save), so that a save looks at these and at
+            the records edited since, and not at every record of the file.
+            </summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedOriginals.Skipped">
+            <summary>The set of handles these are made for, and how many it held then.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedOriginals.NonZero">
+            <summary>The handles of the set that are not 0; null where there are none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedOriginals.HeldHandles">
+            <summary>The handles of the set that a record as read holds (of TABLES, BLOCKS, ENTITIES or OBJECTS, but an ENDTAB), and the record that holds each.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFile.SkippedOriginals.DropSlots">
+            <summary>The records as read, in order, that a pointer to one of the set is taken out of.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.OriginalsOf(System.Collections.Generic.HashSet{System.UInt64})">
+            <summary>
+            The records as read of the file that <paramref name="skipped"/> concerns, read once for the set and for as long as the
+            file is saved with the same set (the set is not changed once it is given to the file, as DwgReader leaves it).
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SectionKind(System.String)">
+            <summary>1 for a section whose records lose the pointers to skipped handles that are reactors (TABLES, BLOCKS, ENTITIES), 2 for OBJECTS, whose dictionaries lose their entries too, 0 for any other.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.SectionKindOf(System.Int32,System.Boolean@)">
+            <summary>
+            The kind (<see cref="M:GeometryHelper.Dxf.DxfFile.SectionKind(System.String)"/>) of the section the record is in, past its SECTION record; whether it is the
+            ENDSEC of it. 0 for a record outside the sections saving looks in.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EditedSlotsInOrder">
+            <summary>The places of the file, in order, that hold records written since it was read.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.AbsentSkippedHandles(System.Collections.Generic.HashSet{System.UInt64})">
             <summary>
             The non-zero handles in <paramref name="skipped"/> that no live record across TABLES, BLOCKS, ENTITIES or
-            OBJECTS holds; null when none remain. Walks records in place without materialising section lists.
+            OBJECTS holds; null when none remain. A record as read holds what it held when read (<see cref="M:GeometryHelper.Dxf.DxfFile.OriginalsOf(System.Collections.Generic.HashSet{System.UInt64})"/>)
+            while no edit has written another in its place; only the records written since are read.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfFile.EachSliceWithoutSkipped(System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Action{System.Byte[],System.Int32,System.Int32})">
+        <member name="M:GeometryHelper.Dxf.DxfFile.EachSliceWithoutSkipped(System.Int32,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.HashSet{System.UInt64},System.Action{System.Byte[],System.Int32,System.Int32})">
             <summary>
             Walks the byte slices of the file from <paramref name="from"/> as <see cref="M:GeometryHelper.Dxf.DxfFile.EachSlice(System.Int32,System.Action{System.Byte[],System.Int32,System.Int32})"/> does, omitting
             skipped dictionary entries (in OBJECTS) and skipped persistent reactors (<c>{ACAD_REACTORS</c>) as each
-            record is streamed, so untouched runs are emitted verbatim without copying the file.
+            record is streamed, so untouched runs are emitted verbatim without copying the file. Only the records as read that
+            hold such a pointer and the records written since are looked at (<see cref="M:GeometryHelper.Dxf.DxfFile.OriginalsOf(System.Collections.Generic.HashSet{System.UInt64})"/>): each run between
+            them is one slice.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.CollectSkippedDrops(GeometryHelper.Dxf.DxfFile.Rec,System.Boolean,System.Collections.Generic.HashSet{System.UInt64},System.Collections.Generic.List{GeometryHelper.Dxf.DxfFile.ByteRange}@)">
