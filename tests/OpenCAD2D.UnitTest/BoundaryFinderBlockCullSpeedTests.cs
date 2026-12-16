@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using GeometryHelper;
+using GeometryHelper.Dxf;
+using GeometryHelper.Geometry;
+using GeometryHelper.UnitTest;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace OpenCAD2D.UnitTest
+{
+    /// <summary>
+    /// Timing tests for the area HATCH finds round a point picked in a drawing of big blocks: a room of four lines 100 by
+    /// 100 stands in the box of a block of 20 000 lines inserted four times, none of whose lines comes near the room, and the
+    /// area is found without copying the 80 000 lines.
+    /// </summary>
+    [Collection(ViewerSpeedCollection.Name)]
+    public class BoundaryFinderBlockCullSpeedTests
+    {
+        private readonly ITestOutputHelper _output;
+
+        public BoundaryFinderBlockCullSpeedTests(ITestOutputHelper output) => _output = output;
+
+        /// <summary>
+        /// A block "BIG" of 20 000 lines of 1.4 along a grid of 230 columns by 100 rows of cells 10 apart, from (1000, 0), with a
+        /// hole of 60 columns by 50 rows (x 1300 to 1900, y 300 to 800) left in it; and a room 100 by 100 at (500, 500) with
+        /// four INSERTs of the block at (-1000, 0), (-1020, 0), (-1040, 0) and (-1060, 0), which put the hole over the room,
+        /// so that the box of each covers the room and no line of any is within 200 of it.
+        /// Given a <paramref name="height"/>, every line of the block lies that high off the floor.
+        /// </summary>
+        private static (CadDocument Doc, GeoPoint2 Pick) BigBlocksOverARoom(double height = 0.0)
+        {
+            var db = new DxfDatabase("AC1027");
+            var big = new DxfBlockTableRecord { Name = "BIG" };
+            db.BlockTable.Add(big);
+
+            for (int row = 0; row < 100; row++)
+            {
+                for (int column = 0; column < 230; column++)
+                {
+                    if (column >= 30 && column < 90 && row >= 30 && row < 80)
+                    {
+                        continue;
+                    }
+
+                    double x = 1000.0 + column * 10.0;
+                    double y = row * 10.0;
+                    big.AppendEntity(new DxfLine(new GeoPoint3(x, y, height), new GeoPoint3(x + 1.0, y + 1.0, height)));
+                }
+            }
+
+            GeoPoint3[] corners =
+            {
+                new GeoPoint3(500, 500, 0),
+                new GeoPoint3(600, 500, 0),
+                new GeoPoint3(600, 600, 0),
+                new GeoPoint3(500, 600, 0),
+            };
+
+            for (int i = 0; i < 4; i++)
+            {
+                db.ModelSpace.AppendEntity(new DxfLine(corners[i], corners[(i + 1) % 4]));
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(-1000.0 - 20.0 * i, 0, 0), big));
+            }
+
+            return (CadDocument.From(db, "big-blocks.dxf"), new GeoPoint2(510, 510));
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomInTheBoxOfFourBlocksOf20000Lines_IsFoundWithoutCopyingTheirLines()
+        {
+            (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom();
+            var view = new DisplayBox(300, 300, 800, 800);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                view
+            );
+            Assert.NotNull(found);
+            Assert.Single(found);
+            Assert.Equal(10000.0, found[0].Area, 6);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.5, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, view)
+            );
+            _output.WriteLine(
+                "room in the box of 4 blocks of 20 000 lines: Find " + best.TotalMilliseconds.ToString("0.0") + " ms"
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomInTheBoxOfFourBlocksWhoseLinesAreOffTheFloor_IsFoundWithoutCopyingTheirLines()
+        {
+            // Lines 2E-15 above the floor, as a drawing turned and moved leaves them, are lines in space, which the finder
+            // refuses: each INSERT is left out with all it holds, as it has always been, without its 20 000 lines being copied.
+            (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom(2E-15);
+            var view = new DisplayBox(300, 300, 800, 800);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                view
+            );
+            Assert.NotNull(found);
+            Assert.Single(found);
+            Assert.Equal(10000.0, found[0].Area, 6);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.5, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, view)
+            );
+            _output.WriteLine(
+                "room in the box of 4 blocks of 20 000 lines off the floor: Find "
+                    + best.TotalMilliseconds.ToString("0.0")
+                    + " ms"
+            );
+        }
+    }
+}
