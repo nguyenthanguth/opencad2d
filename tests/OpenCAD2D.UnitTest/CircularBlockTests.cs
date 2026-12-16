@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -197,7 +198,8 @@ namespace OpenCAD2D.UnitTest
         public void TheElevationOfTheBlock_IsFoundWithoutFollowingTheLoop()
         {
             string path = SelfInserting(4);
-            bool uniform = false;
+            var heights = new List<double>();
+            bool found = false;
 
             bool done = Within(
                 TimeLimit,
@@ -205,14 +207,15 @@ namespace OpenCAD2D.UnitTest
                 {
                     CadDocument document = CadDocument.Open(path);
                     DxfBlockReference reference = All<DxfBlockReference>(document.ModelSpace).Single();
-                    uniform = CadCommands.IsBlockUniformZ(null, reference);
+                    found = CadCommands.TryEntityZsAt(null, reference, new GeoPoint2(5, 0), 1E-6, heights);
                 },
                 out Exception failure
             );
 
             Assert.True(done, "the elevation took more than " + TimeLimit + " ms");
             Assert.Null(failure);
-            Assert.True(uniform);
+            Assert.True(found);
+            Assert.Equal(0.0, Assert.Single(heights), 6);
         }
 
         [Fact]
