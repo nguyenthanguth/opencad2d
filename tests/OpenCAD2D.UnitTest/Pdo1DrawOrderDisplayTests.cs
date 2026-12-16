@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
+using OpenCAD2D.Lisp;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
 using static OpenCAD2D.UnitTest.TestDrawings;
@@ -370,12 +372,14 @@ namespace OpenCAD2D.UnitTest
             CadDocument patched = Open();
             CadDocument whole = Open();
 
-            // The text 152 is sent to the back; erased and brought back by OOPS it has a sort handle that is not the top one.
-            Both(patched, whole, s => Run(s, "ERASE", new[] { Tx(2) }, Enter));
+            // A line the table does not list, erased and brought back by OOPS to its place among the others, with a sort handle that is
+            // not the top one.
+            Both(patched, whole, s => Run(s, "ERASE", new[] { Ln(5) }, Enter));
             patched.GetDisplay(patched.ModelSpace);
             Both(patched, whole, s => Run(s, "OOPS"));
 
-            AssertAsRegen(patched, whole, patched.ModelSpace, "oops of an object at the back");
+            Assert.False(patched.GetDisplay(patched.ModelSpace).PatchedInPlace);
+            AssertAsRegen(patched, whole, patched.ModelSpace, "oops of an object below the top");
         }
 
         [Fact]
@@ -500,6 +504,240 @@ namespace OpenCAD2D.UnitTest
 
             AssertAsRegen(patched, whole, patched.ModelSpace, "a block defined again");
             Assert.NotEqual(before.Count, patched.GetDisplay(patched.ModelSpace).Count);
+        }
+
+        /// <summary>
+        /// A drawing of R2013: 12 lines in a row, the 4th and 8th on layer Steel, the 6th sent to the back by a draw order table.
+        /// </summary>
+        private static string TwelveLines(out string[] handles)
+        {
+            var db = new DxfDatabase("AC1027");
+            db.LayerTable.Add(new DxfLayerTableRecord { Name = "Steel" });
+
+            for (int i = 0; i < 12; i++)
+            {
+                db.ModelSpace.AppendEntity(
+                    new DxfLine(new GeoPoint3(i * 20, 0, 0), new GeoPoint3(i * 20 + 15, 10 + i, 0))
+                    {
+                        Layer = i == 3 || i == 7 ? "Steel" : "0",
+                    }
+                );
+            }
+
+            handles = db.ModelSpace.Select(e => e.Handle).ToArray();
+            db.ModelSpace.CreateDrawOrderTable().MoveToBottom(new DxfEntity[] { db.ModelSpace.ElementAt(5) });
+            return db.ToText();
+        }
+
+        /// <summary>The two drawings of a text, the first with its model space drawn and the handles of its entities looked for.</summary>
+        private static (CadDocument Patched, CadDocument Whole) Twins(string text, string[] handles)
+        {
+            CadDocument patched = CadDocument.From(DxfDatabase.Parse(text), "twin.dxf");
+            CadDocument whole = CadDocument.From(DxfDatabase.Parse(text), "twin.dxf");
+            patched.GetDisplay(patched.ModelSpace);
+            patched.FindEntity(handles[0]);
+            return (patched, whole);
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(5)]
+        [InlineData(8)]
+        [InlineData(10)]
+        public void AnEntityBroughtBackByOops_ToItsPlaceInTheBlock_IsNotTakenForOneAddedAtTheEnd(int which)
+        {
+            // Entity 5 is listed in the table, the others are not; 11 is the last of the block.
+            string text = TwelveLines(out string[] h);
+            (CadDocument patched, CadDocument whole) = Twins(text, h);
+
+            Both(patched, whole, s => Run(s, "ERASE", new[] { h[which] }, Enter));
+            patched.GetDisplay(patched.ModelSpace);
+            Both(patched, whole, s => Run(s, "OOPS"));
+
+            Assert.False(
+                patched.GetDisplay(patched.ModelSpace).PatchedInPlace,
+                "an entity put back is drawn by the walk"
+            );
+            AssertAsRegen(patched, whole, patched.ModelSpace, "oops");
+        }
+
+        [Fact]
+        public void AnEntityBroughtBackAtTheEndOfTheBlock_IsDrawnLikeARegen()
+        {
+            string text = TwelveLines(out string[] h);
+            (CadDocument patched, CadDocument whole) = Twins(text, h);
+
+            Both(patched, whole, s => Run(s, "ERASE", new[] { h[11] }, Enter));
+            patched.GetDisplay(patched.ModelSpace);
+            Both(patched, whole, s => Run(s, "OOPS"));
+
+            AssertAsRegen(patched, whole, patched.ModelSpace, "oops of the last entity");
+        }
+
+        [Fact]
+        public void AnEntityErasedAndBroughtBackByEntdel_IsDrawnWhereItStoodLikeARegen()
+        {
+            LispApplication.Reset();
+
+            try
+            {
+                string text = TwelveLines(out string[] h);
+                (CadDocument patched, CadDocument whole) = Twins(text, h);
+                string form = "!(setq e (handent \"" + h[8] + "\"))";
+
+                Both(patched, whole, s => s.Feed(form));
+                Both(patched, whole, s => s.Feed("!(entdel e)"));
+                AssertAsRegen(patched, whole, patched.ModelSpace, "entdel");
+                Both(patched, whole, s => s.Feed("!(entdel e)"));
+
+                AssertAsRegen(patched, whole, patched.ModelSpace, "entdel again");
+            }
+            finally
+            {
+                LispApplication.Reset();
+            }
+        }
+
+        [Fact]
+        public void TwoEntitiesOfOneHandle_ByALayerChange_DrawEachItsOwnGeometry()
+        {
+            string text = TwelveLines(out string[] h);
+
+            // The 8th line takes the handle of the 4th: both are on layer Steel.
+            string twice = text.Replace("\n  5\n" + h[7] + "\n", "\n  5\n" + h[3] + "\n");
+            Assert.NotEqual(text, twice);
+            (CadDocument patched, CadDocument whole) = Twins(twice, h);
+
+            Both(patched, whole, s => Run(s, "-LAYER", "C", "1", "Steel", Enter));
+
+            Assert.False(
+                patched.GetDisplay(patched.ModelSpace).PatchedInPlace,
+                "two runs of a handle are not told apart"
+            );
+            AssertAsRegen(patched, whole, patched.ModelSpace, "layer colour");
+        }
+
+        [Fact]
+        public void ALayerChange_InADrawingWithADrawOrderTable_IsPatchedInPlace_AndEqualsARegen()
+        {
+            string text = TwelveLines(out string[] h);
+            (CadDocument patched, CadDocument whole) = Twins(text, h);
+
+            Both(patched, whole, s => Run(s, "-LAYER", "C", "1", "Steel", Enter));
+
+            Assert.True(patched.GetDisplay(patched.ModelSpace).PatchedInPlace);
+            AssertAsRegen(patched, whole, patched.ModelSpace, "layer colour");
+        }
+
+        [Fact]
+        public void BlockRetain_OfANameADimensionNames_DrawsTheDimensionAgain_LikeARegen()
+        {
+            const string dimension =
+                "0\nDIMENSION\n5\nD1\n8\n0\n2\nLATERD\n10\n0.0\n20\n0.0\n30\n0.0\n11\n50.0\n21\n10.0\n31\n0.0\n70\n0\n"
+                + "13\n0.0\n23\n0.0\n33\n0.0\n14\n100.0\n24\n0.0\n34\n0.0\n";
+            string text = Drawing(
+                    string.Empty,
+                    string.Empty,
+                    Line(0, 0, 10, 0, handle: "A1"),
+                    Line(0, 5, 10, 5, handle: "A2"),
+                    dimension
+                )
+                .ToText();
+            CadDocument patched = CadDocument.From(DxfDatabase.Parse(text), "dim.dxf");
+            CadDocument whole = CadDocument.From(DxfDatabase.Parse(text), "dim.dxf");
+            int empty = patched.GetDisplay(patched.ModelSpace).Count;
+
+            MakeBlock(Session(patched), "LATERD", CadBlockObjectAction.Retain, false, "A1", "A2");
+            MakeBlock(Session(whole), "LATERD", CadBlockObjectAction.Retain, false, "A1", "A2");
+
+            Assert.True(patched.GetDisplay(patched.ModelSpace).Count > empty, "the dimension draws the block now");
+            AssertAsRegen(patched, whole, patched.ModelSpace, "a block under the name of a dimension's picture");
+        }
+
+        /// <summary>Sequences of edits, undos and draw order changes on a drawing with a table, each compared with a regeneration after every step.</summary>
+        [Fact]
+        public void EveryStepOfTwoHundredSequences_OfEditsUndosAndDrawOrders_DrawsLikeARegen()
+        {
+            string text = TwelveLines(out string[] first);
+            var summary = new List<string>();
+
+            for (int seed = 1; seed <= 200; seed++)
+            {
+                (CadDocument patched, CadDocument whole) = Twins(text, first);
+                var random = new Random(seed);
+                var log = new List<string>();
+
+                for (int step = 0; step < 20; step++)
+                {
+                    string[] alive = patched.ModelSpace.Block.Select(e => e.Handle).ToArray();
+                    string pick = alive[random.Next(alive.Length)];
+                    string other = alive[random.Next(alive.Length)];
+                    int operation = random.Next(11);
+                    Action<CadCommandSession> command;
+                    string name;
+
+                    switch (operation)
+                    {
+                        case 0:
+                            name = "MOVE " + pick;
+                            command = s => Run(s, "MOVE", new[] { pick }, Enter, P(0, 0), P(1, 2));
+                            break;
+                        case 1:
+                            name = "COPY " + pick;
+                            command = s => Run(s, "COPY", new[] { pick }, Enter, P(0, 0), P(3, 1), Enter);
+                            break;
+                        case 2:
+                            name = "ERASE " + pick;
+                            command = s => Run(s, "ERASE", new[] { pick }, Enter);
+                            break;
+                        case 3:
+                        case 4:
+                            name = "OOPS";
+                            command = s => Run(s, "OOPS");
+                            break;
+                        case 5:
+                            name = "DRAWORDER F " + pick;
+                            command = s => Run(s, "DRAWORDER", new[] { pick }, Enter, "F");
+                            break;
+                        case 6:
+                            name = "DRAWORDER B " + pick;
+                            command = s => Run(s, "DRAWORDER", new[] { pick }, Enter, "B");
+                            break;
+                        case 7:
+                            name = "DRAWORDER A " + pick + " over " + other;
+                            command = s => Run(s, "DRAWORDER", new[] { pick }, Enter, "A", new[] { other }, Enter);
+                            break;
+                        case 8:
+                            name = "U";
+                            command = s => s.Document.Undo();
+                            break;
+                        case 9:
+                            name = "REDO";
+                            command = s => s.Document.Redo();
+                            break;
+                        default:
+                            string colour = (1 + random.Next(7)).ToString(CultureInfo.InvariantCulture);
+                            name = "-LAYER C " + colour;
+                            command = s => Run(s, "-LAYER", "C", colour, "Steel", Enter);
+                            break;
+                    }
+
+                    Both(patched, whole, command);
+                    log.Add(name);
+
+                    try
+                    {
+                        AssertAsRegen(patched, whole, patched.ModelSpace, "step " + step);
+                    }
+                    catch (Exception ex)
+                    {
+                        throw new InvalidOperationException(
+                            "seed " + seed + ": " + string.Join(" | ", log) + "\n" + ex.Message,
+                            ex
+                        );
+                    }
+                }
+            }
         }
     }
 }

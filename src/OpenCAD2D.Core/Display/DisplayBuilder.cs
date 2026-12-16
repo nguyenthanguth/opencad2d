@@ -1896,7 +1896,8 @@ namespace OpenCAD2D
         /// order <paramref name="table"/> and the list was drawn in the order of that table as it stands now, the runs are not
         /// at the places of the entities: each is found by its handle, and an entity added stands last only where the table
         /// gives it a sort handle that puts it there (<see cref="DrawOrderStamp.StandsLast"/>); a list drawn in any other order
-        /// is not patched so.
+        /// is not patched so, nor one in which an entity at the end of the block already has a run (an entity put back at its
+        /// place by OOPS is counted as added), one named that has none, or two runs share the handle of an entity to draw again.
         /// </summary>
         private bool TryPatchInPlace(
             DxfBlockTableRecord space,
@@ -1940,6 +1941,13 @@ namespace OpenCAD2D
             int head = entities.Count - added;
 
             if (added < 0 || erased < 0 || erased > MostNamed || head < 0 || head != older.RunCount - erased)
+            {
+                return false;
+            }
+
+            // An entity restored to its old place (OOPS) is no entity added at the end, though the version counts it so: the entities
+            // at the end of the block are those added only where none of them has a run.
+            if (table != null && added > 0 && !TailHasNoRun(older, entities, head))
             {
                 return false;
             }
@@ -2038,17 +2046,23 @@ namespace OpenCAD2D
             // The run of an entity before the erased: its place plus the erased runs that stood at or before it; in the order of
             // a table, where the runs do not stand at the places, the run its handle is of.
             var dirty = new List<int>(goneRuns);
+            int named = 0;
 
             if (table != null)
             {
-                List<int> named = existing.Count == 0 ? new List<int>() : RunsOf(older, existing.ConvertAll(pair => pair.Value), true);
+                List<int> found =
+                    existing.Count == 0
+                        ? new List<int>()
+                        : RunsOf(older, existing.ConvertAll(pair => pair.Value), true);
 
-                if (named == null)
+                // An entity the edit names that is not erased has a run, else it is not the entity the list was drawn from.
+                if (found == null || found.Count != existing.Count)
                 {
                     return false;
                 }
 
-                dirty.AddRange(named);
+                dirty.AddRange(found);
+                named = dirty.Count;
             }
             else
             {
@@ -2103,6 +2117,8 @@ namespace OpenCAD2D
                 older.AddRunsReading(layers, dirty, hidden, overflowChanged, overflowHidden);
             }
 
+            bool beyond = dirty.Count > named;
+
             // The runs that read a layer come in order, and are most of them where a layer is switched.
             for (int i = 1; i < dirty.Count; i++)
             {
@@ -2113,11 +2129,18 @@ namespace OpenCAD2D
                 }
             }
 
-            // In the order of a table the entity of a run is found by its handle, before anything is drawn.
+            // In the order of a table the entity of a run is found by its handle, before anything is drawn. The runs the edit names
+            // are known to be of a handle of their own (RunsOf); those that read a layer or what was named are not, and where two
+            // runs share a handle one entity cannot be told from the other.
             Dictionary<int, DxfItem> again = null;
 
             if (table != null)
             {
+                if (beyond && RunsByHandle(older) == null)
+                {
+                    return false;
+                }
+
                 again = new Dictionary<int, DxfItem>();
 
                 foreach (int run in dirty)
@@ -2300,6 +2323,52 @@ namespace OpenCAD2D
             }
 
             return runs;
+        }
+
+        /// <summary>
+        /// Whether none of the entities at the end of a space, from <paramref name="head"/>, has a run in the older list: those
+        /// the version counts as added are then added. False too where one has no handle.
+        /// </summary>
+        private static bool TailHasNoRun(DisplayList2 older, DxfSpace entities, int head)
+        {
+            if (entities.Count - head <= MostNamed)
+            {
+                var tail = new List<DxfItem>(entities.Count - head);
+
+                for (int i = head; i < entities.Count; i++)
+                {
+                    tail.Add(entities[i]);
+                }
+
+                List<int> met = RunsOf(older, tail);
+                return met != null && met.Count == 0;
+            }
+
+            var handles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            for (int i = head; i < entities.Count; i++)
+            {
+                string handle = HandleOf(entities[i]);
+
+                if (string.IsNullOrEmpty(handle))
+                {
+                    return false;
+                }
+
+                handles.Add(handle);
+            }
+
+            for (int run = 0; run < older.RunCount; run++)
+            {
+                string handle = older.RunHandle(run);
+
+                if (!string.IsNullOrEmpty(handle) && handles.Contains(handle))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>The place of each run by its handle; null where two runs share a handle.</summary>

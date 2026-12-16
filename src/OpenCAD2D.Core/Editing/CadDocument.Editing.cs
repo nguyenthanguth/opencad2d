@@ -3074,7 +3074,15 @@ namespace OpenCAD2D
             return false;
         }
 
-        /// <summary>The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it), all where a table changed.</summary>
+        /// <summary>
+        /// The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it),
+        /// and all where a table or a setting that redraws changed, but not for a layer or a block added (unless a list holds
+        /// an entity that names it: <see cref="InsertNaming"/>), a group or data link written, or the draw order of one space
+        /// (<see cref="CadEditRecord.ReordersSpace"/>), which touches that space alone.
+        /// </summary>
+        /// <param name="records">The records of the edits.</param>
+        /// <param name="tables">Whether a table changed, a drawing's tables, its dictionaries or one of its settings among them.</param>
+        /// <param name="all">Whether every space is among the spaces given because of a record that touches them all.</param>
         private HashSet<CadSpace> Touched(IReadOnlyList<CadEditRecord> records, out bool tables, out bool all)
         {
             var touched = new HashSet<CadSpace>();
@@ -3283,10 +3291,10 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// Whether a display list is held that an INSERT of a block of this name, in a space or in a block, could have been drawn
-        /// into: false where no list is held, or where no INSERT names the block but those the records added (an INSERT put in
-        /// the same edit as its block is drawn as an entity added, whatever is said of the block). A block added draws nothing
-        /// again unless one does.
+        /// Whether a display list is held that an INSERT, a DIMENSION or a table naming a block of this name, in a space or in a
+        /// block, could have been drawn into: false where no list is held, or where none names the block but those the records
+        /// added (an INSERT put in the same edit as its block is drawn as an entity added, whatever is said of the block). A block
+        /// added draws nothing again unless one does.
         /// </summary>
         private bool InsertNaming(string block, IReadOnlyList<CadEditRecord> records)
         {
@@ -3309,13 +3317,32 @@ namespace OpenCAD2D
             {
                 foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
                 {
+                    // An INSERT, a DIMENSION and a table name the block they draw by group 2.
                     if (
-                        !item.IsRemoved
-                        && string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
-                        && DxfEntity.Of(item) is DxfBlockReference reference
-                        && string.Equals(reference.Name, block, StringComparison.OrdinalIgnoreCase)
-                        && !added.Contains(reference.Handle ?? string.Empty)
+                        item.IsRemoved
+                        || !(
+                            string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
+                            || string.Equals(item.Type, "DIMENSION", StringComparison.Ordinal)
+                            || string.Equals(item.Type, "ACAD_TABLE", StringComparison.Ordinal)
+                        )
                     )
+                    {
+                        continue;
+                    }
+
+                    if (
+                        item.File != null
+                        && !string.Equals(
+                            DxfReader.NameOf(item.File.ValueOf(item, 2) ?? string.Empty),
+                            block,
+                            StringComparison.OrdinalIgnoreCase
+                        )
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (!added.Contains(DxfEntity.Of(item)?.Handle ?? string.Empty))
                     {
                         return true;
                     }

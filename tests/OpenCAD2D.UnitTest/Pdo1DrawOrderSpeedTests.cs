@@ -58,7 +58,7 @@ namespace OpenCAD2D.UnitTest
         public void TheFrameAfterDraworderFront_OfOneLine_PutsTheListInItsNewOrder_AndDoesNotDrawThe300000Again()
         {
             SpeedGuard.AssertWithin(
-                0.4,
+                0.35,
                 () =>
                 {
                     (CadCommandSession Session, string[] Handles) state = Drawn();

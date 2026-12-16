@@ -214,8 +214,8 @@ patch does not walk them. The entities an edit names are found by their places a
 by a walk of their records, and by the handle index the editing already keeps), the runs of those erased by one walk over the handles
 of the runs, the runs that read a layer the edit changed or something a named entity drew from their masks, and each is drawn again,
 or dropped; the runs between are copied by one `Array.Copy` of their items and one of their records, and the entities added are drawn
-last. Where that cannot be known (an undo or a redo, which read the drawing back as other records; more entities named than a walk
-finds by place; an entity added or erased that no handle names; an entity with no handle; a draw order, or the Block Editor hiding
+last. In a space with a draw order table the runs stand in the order of the table, not at the places of the entities: the list keeps a stamp of the table's record as it was drawn from, and while the table has not been written since, the entities an edit names are found by the handles of their runs (one walk), and an entity added stands last when the table gives it no sort handle and its own handle is not below any sort handle there is, where a REGEN draws it last too. A table written since (DRAWORDER, TEXTTOFRONT, an ERASE, which rewrites the record, an undo or a redo), an entity put back in the middle of its block by OOPS or ENTDEL, and a list in which two runs share a handle, are drawn by the walk below. A MOVE of one line on a plan of 309 134 objects with a draw order table costs 0.01 to 0.03 s, where it cost 0.17 to 0.39 s. Where that cannot be known (an undo or a redo, which read the drawing back as other records; more entities named than a walk
+finds by place; an entity added or erased that no handle names; an entity with no handle; a draw order table written since, or the Block Editor hiding
 entities; an MTEXT that lists linked columns, which the walk of its block leaves out) the patch walks the entities as before, but by
 their records and not by an object made for each, finds the older run of each by the run that follows the last (and by one of the
 sixteen after it where an entity was erased), copies the runs it takes in stretches, and looks the runs up by handle only where an
@@ -793,7 +793,7 @@ draws it (PNGOUT).
 
 A display list and its index are kept until an edit touches the space, when its own are dropped and made again the next time
 they are asked for; `Changed` says which spaces and which handles. `Regen()` drops every list, as REGEN does. A change
-to the layer table, a layer switched off or given a colour, makes the builder read the table again. GROUP, UNGROUP, GROUPEDIT, the Group Manager and data link edits change a table (`TablesChanged` is true) but drop no list and no index (`Spaces` is empty), and leave the builder as it is: nothing drawn reads a group or a data link.
+to the layer table, a layer switched off or given a colour, makes the builder read the table again. GROUP, UNGROUP, GROUPEDIT, the Group Manager and data link edits change a table (`TablesChanged` is true) but drop no list and no index (`Spaces` is empty), and leave the builder as it is: nothing drawn reads a group or a data link. DRAWORDER and TEXTTOFRONT change a table (`TablesChanged` is true) but keep the builder and the handle index, and touch only their own space (`Spaces` holds it; for model space, model space and every layout, as a viewport draws it): its list is kept and put in its new order by one walk of its runs, no entity drawn again. A block made under a name no block had changes a table and drops no list (`Spaces` is empty), unless an INSERT, a DIMENSION or a table already names the block, which then draws it and touches every space; the handle index is dropped, as for any change of a table. The draw order of a hatch sent to the back (HATCHTOBACK) or set in the hatch editor still drops every list.
 
 ## Where things are drawn
 
