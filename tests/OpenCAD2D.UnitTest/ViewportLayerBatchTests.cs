@@ -19,7 +19,9 @@ namespace OpenCAD2D.UnitTest
     /// of an option, however many layers and viewports it names, and the same overrides, freezes and defaults in the drawing
     /// as the layers and viewports taken one pair at a time. Each option is run on a drawing of 20 layers and 4 viewports and
     /// its result is read against a second drawing the same way made, changed one pair (or one layer, or one viewport) at a
-    /// time through the editor's single calls.
+    /// time through the editor's single calls. So <c>AssertSameAsOneAtATime</c> compares the batch with the single-pair calls
+    /// under the new code; that the new code gives what the old did was shown by an MD5 of the drawing's text after each of a
+    /// run of VPLAYER steps, the same on the code before and after the change, and not by a test here.
     /// </summary>
     // Its timing test sits in the speed collection, which runs alone after the rest.
     [Collection(ViewerSpeedCollection.Name)]
@@ -482,6 +484,39 @@ namespace OpenCAD2D.UnitTest
             Assert.Contains("Layer \"L01\" already exists.", session.History);
             Assert.Contains("Layer \"new\" already exists.", session.History);
             Assert.Contains("Invalid layer name.", session.History);
+        }
+
+        [Fact]
+        public void RemovePropertyOverride_All_WithNoViewport_TakesTheOverridesOutInEveryViewport()
+        {
+            CadDocument document = Plan(out _, out List<string> viewports, Layers, 1);
+            SomeOverrides(document, viewports);
+            Assert.True(document.Database.LayerTable["L00"].HasOverrides);
+
+            CadEditResult result = CadViewportLayerEditor.RemovePropertyOverride(
+                document,
+                Enumerable.Range(0, Layers).Select(LayerName).ToList(),
+                (string)null,
+                "All"
+            );
+
+            Assert.True(result.Succeeded);
+            Assert.NotEmpty(result.Records);
+
+            foreach (DxfLayerTableRecord layer in document.Database.LayerTable)
+            {
+                Assert.False(layer.HasOverrides);
+            }
+
+            // A property of one kind is asked of a viewport: with none it is refused as a handle that finds none, as it was.
+            CadEditResult refused = CadViewportLayerEditor.RemovePropertyOverride(
+                document,
+                new[] { "L00" },
+                (string)null,
+                "Color"
+            );
+            Assert.False(refused.Succeeded);
+            Assert.Equal("The drawing has no viewport .", refused.Message);
         }
 
         [Fact]

@@ -777,19 +777,11 @@ namespace OpenCAD2D
 
             if (viewports != null)
             {
-                only = new List<DxfViewport>();
+                only = LayoutViewportsOf(document, viewports, ".", out refused);
 
-                foreach (string handle in viewports)
+                if (only == null)
                 {
-                    if (!(document.FindEntity(handle) is DxfViewport found) || found.IsErased || found.Number == 1)
-                    {
-                        return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
-                    }
-
-                    if (!only.Exists(v => ReferenceEquals(v, found)))
-                    {
-                        only.Add(found);
-                    }
+                    return refused;
                 }
             }
 
@@ -879,11 +871,12 @@ namespace OpenCAD2D
             string viewport,
             string property,
             string name = "VPLAYER"
-        ) => RemovePropertyOverride(document, layers, new[] { viewport }, property, name);
+        ) => RemovePropertyOverride(document, layers, viewport == null ? null : new[] { viewport }, property, name);
 
         /// <summary>
         /// The same in several viewports, in one edit with a record for each viewport and layer that holds the override
-        /// there; refused as a whole where one viewport is not one of a layout.
+        /// there; refused as a whole where one viewport is not one of a layout. With the property All and no viewports (null),
+        /// the overrides are taken out in every viewport, as <see cref="RemoveOverrides(CadDocument, IEnumerable{string}, string, string)"/> does.
         /// </summary>
         internal static CadEditResult RemovePropertyOverride(
             CadDocument document,
@@ -893,11 +886,6 @@ namespace OpenCAD2D
             string name = "VPLAYER"
         )
         {
-            if (viewports == null)
-            {
-                throw new ArgumentNullException(nameof(viewports));
-            }
-
             if (string.Equals(property, "All", StringComparison.OrdinalIgnoreCase))
             {
                 return RemoveOverrides(document, layers, viewports, name ?? "VPLAYER");
@@ -910,19 +898,17 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            var targets = new List<DxfViewport>();
+            // No viewport, for one property, is a viewport the drawing has not, as a handle that finds none.
+            List<DxfViewport> targets = LayoutViewportsOf(
+                document,
+                viewports ?? new string[] { null },
+                ".",
+                out refused
+            );
 
-            foreach (string handle in viewports)
+            if (targets == null)
             {
-                if (!(document.FindEntity(handle) is DxfViewport target) || target.IsErased || target.Number == 1)
-                {
-                    return CadEditResult.Refuse("The drawing has no viewport " + handle + ".");
-                }
-
-                if (!targets.Exists(t => ReferenceEquals(t, target)))
-                {
-                    targets.Add(target);
-                }
+                return refused;
             }
 
             var records = new List<CadEditRecord>();
@@ -1206,21 +1192,16 @@ namespace OpenCAD2D
                 return refused;
             }
 
-            var targets = new List<DxfViewport>();
+            List<DxfViewport> targets = LayoutViewportsOf(
+                document,
+                viewports,
+                " of a layout to override a layer in.",
+                out refused
+            );
 
-            foreach (string handle in viewports)
+            if (targets == null)
             {
-                if (!(document.FindEntity(handle) is DxfViewport target) || target.IsErased || target.Number == 1)
-                {
-                    return CadEditResult.Refuse(
-                        "The drawing has no viewport " + handle + " of a layout to override a layer in."
-                    );
-                }
-
-                if (!targets.Exists(t => ReferenceEquals(t, target)))
-                {
-                    targets.Add(target);
-                }
+                return refused;
             }
 
             var records = new List<CadEditRecord>();
@@ -1259,6 +1240,38 @@ namespace OpenCAD2D
                     }
                 }
             });
+        }
+
+        /// <summary>
+        /// The viewports of the handles, each once, in the order given; null with the refusal ("The drawing has no viewport
+        /// handle" and <paramref name="ending"/>) where a handle is none of a layout's viewports, the sheet's
+        /// own and an erased one included.
+        /// </summary>
+        private static List<DxfViewport> LayoutViewportsOf(
+            CadDocument document,
+            IEnumerable<string> handles,
+            string ending,
+            out CadEditResult refused
+        )
+        {
+            var found = new List<DxfViewport>();
+            refused = null;
+
+            foreach (string handle in handles)
+            {
+                if (!(document.FindEntity(handle) is DxfViewport viewport) || viewport.IsErased || viewport.Number == 1)
+                {
+                    refused = CadEditResult.Refuse("The drawing has no viewport " + handle + ending);
+                    return null;
+                }
+
+                if (!found.Exists(v => ReferenceEquals(v, viewport)))
+                {
+                    found.Add(viewport);
+                }
+            }
+
+            return found;
         }
 
         /// <summary>The names of layers as the table has them, each once, in the order given; null with the refusal where one is missing.</summary>

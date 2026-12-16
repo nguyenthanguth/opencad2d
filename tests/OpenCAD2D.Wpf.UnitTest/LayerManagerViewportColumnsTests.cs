@@ -381,6 +381,65 @@ namespace OpenCAD2D.Wpf.UnitTest
         }
 
         [Fact]
+        public void VpColumnsOfThreeChosenLayers_AreOneChangeAndOneUndoStepEach()
+        {
+            OnSta(() =>
+            {
+                using (var folder = new TestFolder())
+                {
+                    MainViewModel model = OpenWithLayers(folder, out string viewport);
+                    model.SelectSpace(Layout1(model));
+                    model.Document.EnterViewport(viewport);
+                    int changes = 0;
+                    model.Document.Changed += (sender, args) => changes++;
+
+                    using (LayerManagerViewModel manager = model.CreateLayerManager())
+                    {
+                        Choose(manager, "L1", "L2", "L3");
+                        Row(manager, "L1").VpWeight = "0.5";
+                        Assert.Equal(1, changes);
+
+                        foreach (string name in new[] { "L1", "L2", "L3" })
+                        {
+                            Assert.Equal(
+                                DxfLineWeight.LineWeight050,
+                                Layer(model, name).GetViewportOverrides(Viewport(model, viewport)).LineWeight
+                            );
+                        }
+
+                        changes = 0;
+                        Choose(manager, "L1", "L2", "L3");
+                        manager.SelectedRow = Row(manager, "L1");
+                        Row(manager, "L1").VpTransparency = "50";
+                        Assert.Equal(1, changes);
+
+                        // One undo takes back the transparency of the three layers and leaves their lineweight; a second, that.
+                        model.Undo();
+
+                        foreach (string name in new[] { "L1", "L2", "L3" })
+                        {
+                            DxfLayerViewportProperties look = Layer(model, name)
+                                .GetViewportOverrides(Viewport(model, viewport));
+                            Assert.False(look.IsTransparencyOverridden);
+                            Assert.True(look.IsLineWeightOverridden);
+                        }
+
+                        model.Undo();
+
+                        foreach (string name in new[] { "L1", "L2", "L3" })
+                        {
+                            Assert.False(
+                                Layer(model, name)
+                                    .GetViewportOverrides(Viewport(model, viewport))
+                                    .IsLineWeightOverridden
+                            );
+                        }
+                    }
+                }
+            });
+        }
+
+        [Fact]
         public void NewVpFreeze_OnModel_IsSettableForChosenLayers_AndOneUndoRevertsBoth()
         {
             OnSta(() =>
