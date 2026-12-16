@@ -830,10 +830,14 @@ and the box at the cursor shows 0.50 alone, not a distance and an angle.
 While a prompt waits for the point that finishes an object, the canvas draws the object that point would make, as
 AutoCAD 2021 drags it, in the colour of the current layer: RECTANG asking its other corner, the cursor 30 by 20 from the
 first, draws the rectangle 30 by 20, not a line to the cursor. CIRCLE, ARC, ELLIPSE, POLYGON, DONUT, XLINE, RAY, PLINE
-(each segment with its widths), REVCLOUD, OFFSET (the copy on the cursor's side), STRETCH, the frame of MTEXT and the
+(each segment with its widths), REVCLOUD, OFFSET (the copy on the cursor's side), the frame of MTEXT and the
 dimensions (DIMLINEAR, DIMALIGNED, DIMRADIUS, DIMDIAMETER, DIMANGULAR, DIMORDINATE, DIMCONTINUE, DIMBASELINE, the whole
 dimension at the cursor) do the same. The preview is made by the code that makes the object, so it is what a click there
-gives; where AutoCAD shows a radius or an angle with it, as CIRCLE does, the rubber band is drawn too.
+gives; where AutoCAD shows a radius or an angle with it, as CIRCLE does, the rubber band is drawn too. STRETCH makes only the
+objects its window cuts this way, a polyline held at one vertex drawn stretched; what it moves whole (a block reference
+whose insertion point is in the window, an object selected before the command) is drawn as MOVE draws it, in its own
+colours where the cursor puts it, none made anew at each mouse move: hatches, solids and wipeouts show as outlines and,
+past the budget of letters, long texts as boxes.
 
 The commands that change objects preview the change at the object under the cursor. FILLET and CHAMFER, hovering the
 second object, draw both objects trimmed and the arc or line between them: two lines crossing at the origin, filleted with

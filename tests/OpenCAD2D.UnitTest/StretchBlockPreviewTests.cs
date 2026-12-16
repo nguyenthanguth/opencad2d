@@ -99,7 +99,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheCursorOnTheBasePoint_PreviewsNothingOfTheObjectsMovedWhole()
+        public void TheCursorOnTheBasePoint_DrawsNothingOfTheObjectsMovedWhole_AndTheCutObjectWhereItIs()
         {
             CadDocument document = GripBlockPreviewTests.Block(200, false, out string handle, out var session);
             document.Selection.Set(new[] { handle });
@@ -108,6 +108,14 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Empty(preview.Moves(P(1000, 500)));
             Assert.Empty(preview.Items(P(1000, 500)));
+
+            // With an object the window cuts, made anew at the base point as stretched by nought, it stands on its original.
+            CadDocument other = Drawing(200, out _, out string polyline, out _, out var s);
+            CadPreview cut = ByWindow(s);
+
+            Assert.Empty(cut.Moves(P(1000, 500)));
+            Assert.Single(cut.Items(P(1000, 500)));
+            Assert.Equal(PreviewTests.Shapes(Shown(other, polyline)), PreviewTests.Shapes(cut.Items(P(1000, 500))));
         }
 
         [Fact]
@@ -173,6 +181,71 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(new[] { handle }, preview.Handles);
             Assert.Empty(preview.Items(P(1030, 530)));
             Assert.Single(preview.Moves(P(1030, 530)));
+        }
+    }
+
+    /// <summary>
+    /// A viewport clipped by a boundary, moved whole by STRETCH. What the click does with it is what the preview draws: the
+    /// viewport takes its frame from its boundary, so moved without it, it is fitted back to the boundary where it stands and
+    /// does not move; moved with it, the two go together.
+    /// </summary>
+    public sealed class StretchViewportPreviewTests
+    {
+        private static CadDocument Clipped(out CadCommandSession session, out string viewport, out string boundary)
+        {
+            CadDocument document = Blank();
+            session = Session(document);
+            Run(session, "REC", P(0, 0), P(1000, 1000));
+            document.CurrentSpace = document.Spaces[1];
+            Run(session, "MV", P(10, 10), P(110, 110));
+            viewport = All<DxfViewport>(document.CurrentSpace).Last().Handle;
+            Run(session, "VPCLIP", new[] { viewport }, Enter);
+            Run(session, P(20, 20), P(100, 20), P(100, 80), P(20, 80), Enter);
+            boundary = Entity<DxfViewport>(document, viewport).NonRectClipEntity.Handle;
+
+            return document;
+        }
+
+        [Fact]
+        public void AClippedViewportSelectedBeforeWithoutItsBoundary_StaysWhereItIsAtTheClick()
+        {
+            CadDocument document = Clipped(out var session, out string viewport, out string boundary);
+            document.Selection.Set(new[] { viewport });
+            Run(session, "STRETCH", P(0, 0));
+            CadPreview preview = session.Prompt.Preview;
+
+            Assert.Empty(preview.Items(P(25, 15)));
+
+            Run(session, P(25, 15));
+
+            DxfViewport after = Entity<DxfViewport>(document, viewport);
+            Assert.Equal(60.0, after.CenterPoint.X, 6);
+            Assert.Equal(50.0, after.CenterPoint.Y, 6);
+            DxfPolyline border = Entity<DxfPolyline>(document, boundary);
+            Near(new GeoPoint3(20, 20, 0), border.GetPoint3dAt(0));
+            Near(new GeoPoint3(100, 80, 0), border.GetPoint3dAt(2));
+        }
+
+        [Fact]
+        public void AClippedViewportSelectedBeforeWithItsBoundary_GoesWithItAtTheClick()
+        {
+            CadDocument document = Clipped(out var session, out string viewport, out string boundary);
+            document.Selection.Set(new[] { viewport, boundary });
+            Run(session, "STRETCH", P(0, 0));
+            CadPreview preview = session.Prompt.Preview;
+
+            Assert.Equal(
+                new[] { viewport, boundary }.OrderBy(h => h, StringComparer.OrdinalIgnoreCase),
+                preview.Handles
+            );
+            Assert.Empty(preview.Items(P(25, 15)));
+
+            Run(session, P(25, 15));
+
+            DxfViewport after = Entity<DxfViewport>(document, viewport);
+            Assert.Equal(85.0, after.CenterPoint.X, 6);
+            Assert.Equal(65.0, after.CenterPoint.Y, 6);
+            Near(new GeoPoint3(45, 35, 0), Entity<DxfPolyline>(document, boundary).GetPoint3dAt(0));
         }
     }
 

@@ -23,7 +23,7 @@ namespace OpenCAD2D
         private static readonly Tolerance Exactly = new Tolerance(0.0, 0.0);
 
         private readonly CadCommandSession _session;
-        private Func<CadInput, IEnumerable<DxfEntity>> _make;
+        private readonly Func<CadInput, IEnumerable<DxfEntity>> _make;
         private readonly Func<CadInput, IReadOnlyList<Affine2>> _moves;
         private Func<CadInput, IReadOnlyList<DisplayItem2>> _drawn;
         private Action _forget;
@@ -719,12 +719,7 @@ namespace OpenCAD2D
             IReadOnlyList<string> handles,
             Func<CadInput, IReadOnlyList<Affine2>> moves,
             bool band = false
-        )
-        {
-            var sorted = new List<string>(handles);
-            sorted.Sort(StringComparer.OrdinalIgnoreCase);
-            return new CadPreview(c.Session, null, sorted, moves, band);
-        }
+        ) => new CadPreview(c.Session, null, Sorted(handles), moves, band);
 
         /// <summary>
         /// A preview of the copies of objects under one transformation the answer at the cursor gives; null gives none. With
@@ -738,7 +733,7 @@ namespace OpenCAD2D
             bool fade = false
         )
         {
-            CadPreview preview = Moving(c, handles, input => move(input) is Affine2 m ? new[] { m } : NoMoves, band);
+            CadPreview preview = Moving(c, handles, OneMove(move), band);
             preview.FadesOriginals = fade && preview.Handles.Count > 0;
             return preview;
         }
@@ -746,7 +741,8 @@ namespace OpenCAD2D
         /// <summary>
         /// A preview of the copies of some objects under one transformation the answer at the cursor gives, as
         /// <see cref="MovingOne"/> draws them, and of other entities the answer makes, as <see cref="Making"/> draws them: STRETCH
-        /// drawing the block reference its window moves whole as MOVE does, and made anew only the polyline it stretches.
+        /// drawing the block reference its window moves whole as MOVE does, and made anew only the polyline it stretches (at the
+        /// base point itself, where the move gives none, the polyline is still made, stretched by nought, and stands on its original).
         /// </summary>
         internal static CadPreview MovingAndMaking(
             CadCommandContext c,
@@ -754,12 +750,17 @@ namespace OpenCAD2D
             Func<CadInput, Affine2?> move,
             Func<CadInput, IEnumerable<DxfEntity>> make,
             bool band = false
-        )
+        ) => new CadPreview(c.Session, make, Sorted(handles), OneMove(move), band);
+
+        private static List<string> Sorted(IReadOnlyList<string> handles)
         {
-            CadPreview preview = MovingOne(c, handles, move, band);
-            preview._make = make;
-            return preview;
+            var sorted = new List<string>(handles);
+            sorted.Sort(StringComparer.OrdinalIgnoreCase);
+            return sorted;
         }
+
+        private static Func<CadInput, IReadOnlyList<Affine2>> OneMove(Func<CadInput, Affine2?> move) =>
+            input => move(input) is Affine2 m ? new[] { m } : NoMoves;
 
         /// <summary>The transformation of the plane a transformation of space makes, its Z left out.</summary>
         internal static Affine2 Flat(GeoTransform3 t) =>

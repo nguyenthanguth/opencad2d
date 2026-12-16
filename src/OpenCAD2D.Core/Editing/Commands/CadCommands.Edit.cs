@@ -2872,7 +2872,8 @@ namespace OpenCAD2D
         /// <summary>
         /// Asks the base point and the second point, or a displacement, as MOVE asks them; the second point previewing what
         /// <paramref name="preview"/> makes of the displacement to the cursor, where it is given, and the objects of
-        /// <paramref name="moved"/> drawn under it as MOVE draws them, none made anew, where they are given.
+        /// <paramref name="moved"/> drawn under it as MOVE draws them, none made anew, where they are given (at the base point
+        /// itself they are not drawn, while what <paramref name="preview"/> makes is, as made by a displacement of nought).
         /// </summary>
         private static IEnumerable<CadPrompt> Displacement(
             CadCommandContext c,
@@ -2896,7 +2897,8 @@ namespace OpenCAD2D
 
                 if (moved != null && moved.Count > 0)
                 {
-                    // The cursor on the base point moves nothing, as the copy moved by nought would stand on the object.
+                    // The cursor on the base point moves nothing, as the copy moved by nought would stand on the object; what the
+                    // preview makes is still made there, stretched by nought, and stands on its original as well.
                     second = second.Previewing(
                         CadPreview.MovingAndMaking(
                             c,
