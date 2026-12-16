@@ -892,18 +892,23 @@ namespace OpenCAD2D
 
             if (write)
             {
-                foreach (DxfSymbolTableRecord record in layers.Cast<DxfSymbolTableRecord>().Concat(linetypes))
+                // The layers first, as the linetypes they draw with are drawn with no longer; each table read once for all of its
+                // records, not twice for each (164 layers and 28 linetypes of a drawing of 608 000 records: 62 s one by one).
+                int kept =
+                    layers.Count
+                    + linetypes.Count
+                    - host.LayerTable.EraseUnreferenced(layers)
+                    - host.LinetypeTable.EraseUnreferenced(linetypes);
+
+                if (kept > 0)
                 {
-                    try
-                    {
-                        record.Erase();
-                    }
-                    catch (System.InvalidOperationException e)
-                    {
-                        GeometryHelperLog.Debug(
-                            "CadXrefLayers: " + record.Name + " is kept, flagged unresolved: " + e.Message
-                        );
-                    }
+                    GeometryHelperLog.Debug(
+                        "CadXrefLayers: "
+                            + kept.ToString(CultureInfo.InvariantCulture)
+                            + " records named "
+                            + prefix
+                            + "* are kept, flagged unresolved."
+                    );
                 }
             }
 
