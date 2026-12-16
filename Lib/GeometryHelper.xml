@@ -86453,12 +86453,12 @@
         <member name="M:GeometryHelper.Dxf.DxfFace.ToGeoPolygon2">
             <summary>
             Gets the face as a polygon of the plane: the polygon of <see cref="M:GeometryHelper.Dxf.DxfFace.ToGeoPolygon3"/> where every corner of it is at a
-            height of nought, as <see cref="T:GeometryHelper.Dxf.DxfReader"/> takes a shape in world coordinates to lie on the floor, and refused
+            height within the point tolerance of nought, as <see cref="T:GeometryHelper.Dxf.DxfReader"/> takes a shape in world coordinates to lie on the floor, and refused
             otherwise, the reader reading a 3DFACE in space whatever <see cref="P:GeometryHelper.Dxf.DxfReadOptions.PlanAs2D"/> says. The face above is
             the <see cref="T:GeometryHelper.Geometry.GeoPolygon2"/> (0, 0), (10, 0), (10, 8), (0, 8).
             </summary>
             <returns>The polygon in the plane.</returns>
-            <exception cref="T:System.InvalidOperationException">Thrown when a corner is not at a height of nought, or as
+            <exception cref="T:System.InvalidOperationException">Thrown when a corner is not within the point tolerance of nought, or as
             <see cref="M:GeometryHelper.Dxf.DxfFace.ToGeoPolygon3"/> refuses the face.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFace.ToGeoPolygon2(GeometryHelper.Tolerance)">
@@ -86468,7 +86468,7 @@
             </summary>
             <param name="tolerance">The tolerance, as <see cref="P:GeometryHelper.Dxf.DxfReadOptions.Tolerance"/> reads it.</param>
             <returns>The polygon in the plane.</returns>
-            <exception cref="T:System.InvalidOperationException">Thrown when a corner is not at a height of nought, or as
+            <exception cref="T:System.InvalidOperationException">Thrown when a corner is not within the point tolerance of nought, or as
             <see cref="M:GeometryHelper.Dxf.DxfFace.ToGeoPolygon3"/> refuses the face within the tolerance.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFace.Polygon(System.String,GeometryHelper.Tolerance)">
@@ -89331,7 +89331,7 @@
             </summary>
             <returns>The segment in the plane.</returns>
             <exception cref="T:System.InvalidOperationException">Thrown when the line does not lie on the floor (a z of an end is not
-            nought), has no length within the default point tolerance, a number of its record is not finite, or it is erased.</exception>
+            within the point tolerance of nought), has no length within the default point tolerance, a number of its record is not finite, or it is erased.</exception>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfLine.ToGeoLine2(GeometryHelper.Tolerance)">
             <summary>
@@ -94832,7 +94832,7 @@
             <summary>
             Gets the polyline as a chain of straight segments of the plane, as <see cref="M:GeometryHelper.Dxf.DxfPolyline.ToGeoPolyline3"/> reads it, where it
             lies on the floor as <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads one with <see cref="P:GeometryHelper.Dxf.DxfReadOptions.PlanAs2D"/>: its normal
-            (0, 0, 1) and its elevation nought, its vertices as they are; or its normal (0, 0, -1), as AutoCAD writes a mirrored
+            (0, 0, 1) and its elevation within the point tolerance of nought, its vertices as they are; or its normal (0, 0, -1), as AutoCAD writes a mirrored
             polyline, its x turned over and its bulges negated, the vertices in their order. One at an elevation, or on a tilted
             normal, is refused rather than flattened; <see cref="M:GeometryHelper.Dxf.DxfPolyline.GetPoint2dAt(System.Int32)"/> gives its vertices in the system of its
             normal whatever that is, as the AutoCAD bridge reads them.
@@ -95494,7 +95494,7 @@
             <summary>
             Gets the polyline as a chain of straight segments of the plane, as <see cref="M:GeometryHelper.Dxf.DxfPolyline2d.ToGeoPolyline3"/> reads it, where it
             lies on the floor as <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads one with <see cref="P:GeometryHelper.Dxf.DxfReadOptions.PlanAs2D"/>: its normal
-            (0, 0, 1) and its elevation nought; or its normal (0, 0, -1), as AutoCAD writes a mirrored polyline, its x turned over
+            (0, 0, 1) and its elevation within the point tolerance of nought; or its normal (0, 0, -1), as AutoCAD writes a mirrored polyline, its x turned over
             and its bulges negated, the vertices in their order. One at an elevation, or on a tilted normal, is refused rather
             than flattened.
             </summary>
@@ -95956,7 +95956,7 @@
         <member name="M:GeometryHelper.Dxf.DxfPolyline3d.ToGeoPolyline2">
             <summary>
             Gets the polyline as a chain of the plane, as <see cref="M:GeometryHelper.Dxf.DxfPolyline3d.ToGeoPolyline3"/> reads it, where it lies on the floor as
-            <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads one with <see cref="P:GeometryHelper.Dxf.DxfReadOptions.PlanAs2D"/>: every vertex at a height of nought. The
+            <see cref="T:GeometryHelper.Dxf.DxfReader"/> reads one with <see cref="P:GeometryHelper.Dxf.DxfReadOptions.PlanAs2D"/>: every vertex at a height within the point tolerance of nought. The
             polyline (0, 0, 0), (3, 4, 0) is the <see cref="T:GeometryHelper.Geometry.GeoPolyline2"/> (0, 0), (3, 4); with (3, 4, 12) after them it is
             refused rather than flattened.
             </summary>
@@ -107113,7 +107113,8 @@
             2E-15, as a drawing moved and turned leaves nought, is on it and one of 0.01 is not), whatever its extrusion, which
             for a POINT or a LINE says only which way its thickness stands. One in the coordinates of its extrusion's plane
             (CIRCLE, ARC, LWPOLYLINE, 2D POLYLINE, SOLID, TRACE) and an ELLIPSE lie on it where the extrusion is (0, 0, 1) or
-            (0, 0, -1) exactly, or not given, and every height is within that tolerance of nought. On
+            (0, 0, -1) exactly, or not given, and every height is within that tolerance of nought. A direction is not a height:
+            that of a RAY or an XLINE, and the end of the major axis of an ELLIPSE, must be level exactly. On
             (0, 0, -1), as AutoCAD writes a mirrored entity, x is turned over and a bulge negated, the vertices kept in their
             order, and an ARC from a to b runs clockwise from pi - a to pi - b, from the start the file gives as the arc read in
             space does: the ARC of radius 10 about the origin from 0 to 90 degrees on it is the clockwise

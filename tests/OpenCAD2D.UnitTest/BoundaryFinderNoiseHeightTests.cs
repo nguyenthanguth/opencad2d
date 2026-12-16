@@ -9,9 +9,10 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// The areas HATCH and BOUNDARY find where what closes them lies a hair off the floor, as a drawing moved and turned
-    /// leaves it (a height of 2E-15 for a height of nought): AutoCAD takes boundary objects parallel to the plane within its
-    /// tolerance, so such a block closes an area as the same block at height nought does, and one that really stands above the
-    /// floor (5 up, or a hundredth of a millimetre up) does not close it.
+    /// leaves it (a height of 2E-15 for a height of nought): such a block closes an area as the same block at height nought
+    /// does, objects within the point tolerance of the floor being on it. OpenCAD2D still refuses a height that is real (5 up,
+    /// or a hundredth of a millimetre up) and leaves its INSERT out; AutoCAD 2021 projects such objects onto the plane and
+    /// closes the area with them, which is a separate item and is not tested here.
     /// </summary>
     public class BoundaryFinderNoiseHeightTests
     {
@@ -173,7 +174,7 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(Kinds))]
-        public void ABlockWhoseEntitiesReallyStandAbove_IsLeftOutWholeAsBefore(string kind, bool viewed)
+        public void ABlockWhoseEntitiesReallyStandAbove_IsStillLeftOutWholeAsBefore(string kind, bool viewed)
         {
             foreach (double height in new[] { 5.0, 0.01 })
             {
@@ -186,12 +187,87 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(Kinds))]
-        public void ABlockInsertedReallyAbove_IsLeftOutWholeAsBefore(string kind, bool viewed)
+        public void ABlockInsertedReallyAbove_IsStillLeftOutWholeAsBefore(string kind, bool viewed)
         {
             IReadOnlyList<CadBoundaryLoop> found = Pick(InsertOf(kind, 0.0, 5.0), viewed ? View : (DisplayBox?)null);
 
             CadBoundaryLoop room = Assert.Single(found);
             Assert.Equal(RoomArea, room.Area, 1);
+        }
+
+        public static IEnumerable<object[]> Placed()
+        {
+            // A line of the block that the finder is given 5E-10 of height or 5E-11 of height, 3 000 away from the room or in
+            // the square the block closes.
+            foreach (bool far in new[] { true, false })
+            {
+                foreach (bool viewed in new[] { false, true })
+                {
+                    yield return new object[] { far, viewed };
+                }
+            }
+        }
+
+        /// <summary>The room with an INSERT of a block of a square 50 by 50 and a line at a height, far from the room or in the square.</summary>
+        private static CadDocument SquareAndALineAt(double height, bool far)
+        {
+            var db = new DxfDatabase("AC1027");
+            Room(db);
+            var block = new DxfBlockTableRecord { Name = "SHAPE" };
+            db.BlockTable.Add(block);
+
+            foreach (DxfEntity part in Shape("four lines", 0.0))
+            {
+                block.AppendEntity(part);
+            }
+
+            double x = far ? 3000.0 : 10.0;
+            double y = far ? 3000.0 : 10.0;
+            block.AppendEntity(new DxfLine(P3(x, y, height), P3(x + 5, y, height)));
+            db.ModelSpace.AppendEntity(new DxfBlockReference(P3(300, 200, 0.0), block));
+            return CadDocument.From(db, "tight-tolerance.dxf");
+        }
+
+        [Theory]
+        [MemberData(nameof(Placed))]
+        public void ALineBetweenTheToleranceAndOneNanometre_LeavesItsInsertOutAsTheReaderRefusesIt_WhereverItLies(
+            bool far,
+            bool viewed
+        )
+        {
+            // The reader is given the point tolerance 1E-10 itself, not the 1E-9 the search never goes under: a line 5E-10 up is
+            // off the floor for it, whether the cull sees the line near the room or far from it.
+            var tight = new Tolerance(1E-10, 1E-9);
+            CadDocument document = SquareAndALineAt(5E-10, far);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                document,
+                document.ModelSpace,
+                new GeoPoint2(325, 225),
+                tight,
+                viewed ? View : (DisplayBox?)null
+            );
+
+            CadBoundaryLoop room = Assert.Single(found);
+            Assert.Equal(RoomArea, room.Area, 1);
+        }
+
+        [Theory]
+        [MemberData(nameof(Placed))]
+        public void ALineUnderTheTolerance_KeepsItsInsertWhereverItLies(bool far, bool viewed)
+        {
+            var tight = new Tolerance(1E-10, 1E-9);
+            CadDocument document = SquareAndALineAt(5E-11, far);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                document,
+                document.ModelSpace,
+                new GeoPoint2(325, 225),
+                tight,
+                viewed ? View : (DisplayBox?)null
+            );
+
+            Assert.Equal(2500.0, Assert.Single(found).Area, 1);
         }
     }
 }
