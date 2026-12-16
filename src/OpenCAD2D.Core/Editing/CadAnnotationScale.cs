@@ -58,6 +58,7 @@ namespace OpenCAD2D
 
             int given = 0;
             var entities = new List<DxfEntity>();
+            var blocks = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
             foreach (DxfEntity entity in database.ModelSpace)
             {
@@ -66,7 +67,7 @@ namespace OpenCAD2D
 
             foreach (DxfEntity entity in entities)
             {
-                if (entity.IsErased || entity.Annotative != DxfAnnotativeStates.True || entity.HasContext(scale))
+                if (entity.IsErased || !IsAnnotative(entity, blocks) || entity.HasContext(scale))
                 {
                     continue;
                 }
@@ -88,6 +89,30 @@ namespace OpenCAD2D
             }
 
             return given;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="entity"/> is annotative, as <see cref="DxfDBObject.Annotative"/> says. An INSERT is annotative as
+        /// its block is, so the question is put once to the first INSERT of each block and kept in <paramref name="blocks"/> (by the
+        /// block's name, which a drawing holds once whatever its case), where each INSERT asking alone costs the block's extended data
+        /// read, and the dynamic block's after it, on a block that is not annotative itself.
+        /// </summary>
+        private static bool IsAnnotative(DxfEntity entity, Dictionary<string, bool> blocks)
+        {
+            if (!(entity is DxfBlockReference insert))
+            {
+                return entity.Annotative == DxfAnnotativeStates.True;
+            }
+
+            string name = insert.Name ?? string.Empty;
+
+            if (!blocks.TryGetValue(name, out bool annotative))
+            {
+                annotative = insert.Annotative == DxfAnnotativeStates.True;
+                blocks.Add(name, annotative);
+            }
+
+            return annotative;
         }
 
         /// <summary>
