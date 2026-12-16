@@ -2871,12 +2871,14 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Asks the base point and the second point, or a displacement, as MOVE asks them; the second point previewing what
-        /// <paramref name="preview"/> makes of the displacement to the cursor, where it is given.
+        /// <paramref name="preview"/> makes of the displacement to the cursor, where it is given, and the objects of
+        /// <paramref name="moved"/> drawn under it as MOVE draws them, none made anew, where they are given.
         /// </summary>
         private static IEnumerable<CadPrompt> Displacement(
             CadCommandContext c,
             Ref<GeoVector3?> result,
-            Func<GeoVector3, IEnumerable<DxfEntity>> preview = null
+            Func<GeoVector3, IEnumerable<DxfEntity>> preview = null,
+            IReadOnlyList<string> moved = null
         )
         {
             yield return CadPrompt.ForPoint("Specify base point", null, new[] { "Displacement" }, "Displacement");
@@ -2891,9 +2893,36 @@ namespace OpenCAD2D
                     null,
                     "use first point as displacement"
                 );
-                yield return preview == null
-                    ? second
-                    : second.Previewing(CadPreview.Making(c, input => preview(InputPoint3(c, input) - from), true));
+
+                if (moved != null && moved.Count > 0)
+                {
+                    // The cursor on the base point moves nothing, as the copy moved by nought would stand on the object.
+                    second = second.Previewing(
+                        CadPreview.MovingAndMaking(
+                            c,
+                            moved,
+                            input =>
+                            {
+                                GeoVector3 by = InputPoint3(c, input) - from;
+                                return Math.Abs(by.X) <= 1E-12 && Math.Abs(by.Y) <= 1E-12
+                                    ? (Affine2?)null
+                                    : Affine2.Translation(by.X, by.Y);
+                            },
+                            preview == null
+                                ? (Func<CadInput, IEnumerable<DxfEntity>>)null
+                                : input => preview(InputPoint3(c, input) - from),
+                            true
+                        )
+                    );
+                }
+                else if (preview != null)
+                {
+                    second = second.Previewing(
+                        CadPreview.Making(c, input => preview(InputPoint3(c, input) - from), true)
+                    );
+                }
+
+                yield return second;
                 result.Value = c.Input.IsPoint ? InputPoint3(c) - from : AsDisplacement3(c, from);
                 yield break;
             }

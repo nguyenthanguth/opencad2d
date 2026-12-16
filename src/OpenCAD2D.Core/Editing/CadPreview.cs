@@ -23,7 +23,7 @@ namespace OpenCAD2D
         private static readonly Tolerance Exactly = new Tolerance(0.0, 0.0);
 
         private readonly CadCommandSession _session;
-        private readonly Func<CadInput, IEnumerable<DxfEntity>> _make;
+        private Func<CadInput, IEnumerable<DxfEntity>> _make;
         private readonly Func<CadInput, IReadOnlyList<Affine2>> _moves;
         private Func<CadInput, IReadOnlyList<DisplayItem2>> _drawn;
         private Action _forget;
@@ -740,6 +740,24 @@ namespace OpenCAD2D
         {
             CadPreview preview = Moving(c, handles, input => move(input) is Affine2 m ? new[] { m } : NoMoves, band);
             preview.FadesOriginals = fade && preview.Handles.Count > 0;
+            return preview;
+        }
+
+        /// <summary>
+        /// A preview of the copies of some objects under one transformation the answer at the cursor gives, as
+        /// <see cref="MovingOne"/> draws them, and of other entities the answer makes, as <see cref="Making"/> draws them: STRETCH
+        /// drawing the block reference its window moves whole as MOVE does, and made anew only the polyline it stretches.
+        /// </summary>
+        internal static CadPreview MovingAndMaking(
+            CadCommandContext c,
+            IReadOnlyList<string> handles,
+            Func<CadInput, Affine2?> move,
+            Func<CadInput, IEnumerable<DxfEntity>> make,
+            bool band = false
+        )
+        {
+            CadPreview preview = MovingOne(c, handles, move, band);
+            preview._make = make;
             return preview;
         }
 

@@ -61,54 +61,59 @@ namespace OpenCAD2D
             var move = new Ref<GeoVector3?>();
             Func<GeoPoint3, bool> inside = p => InAny(boxes, polygons, p);
 
-            // The objects as the displacement to the cursor would leave them: copies moved whole or stretched by the points the
-            // windows hold, as AutoCAD 2021 drags them; those of the model that cannot be stretched left out.
+            // Which objects the displacement moves whole and which it stretches does not change with the cursor: told once. Those
+            // moved whole are drawn under the move as MOVE draws them, so that a block reference of 22 000 objects follows the
+            // cursor at once; the others are made anew at each cursor point, stretched by the points the windows hold, as
+            // AutoCAD 2021 drags them; those of the model that cannot be stretched left out.
+            var whole = new List<string>();
+            var partial = new List<KeyValuePair<string, bool[]>>();
+
+            foreach (string handle in handles)
+            {
+                DxfEntity entity = c.Document.FindEntity(handle);
+                bool[] held = single.Contains(handle) ? null : Held(entity, inside);
+
+                if (held == null || (held.Length > 0 && Array.TrueForAll(held, h => h)))
+                {
+                    whole.Add(handle);
+                }
+                else if (Array.Exists(held, h => h) && c.Document.Owners.GetEditRule(entity) == CadEditRule.Free)
+                {
+                    partial.Add(new KeyValuePair<string, bool[]>(handle, held));
+                }
+            }
+
             IEnumerable<DxfEntity> Stretched(GeoVector3 by)
             {
                 var copies = new List<DxfEntity>();
 
-                foreach (string handle in handles)
+                foreach (KeyValuePair<string, bool[]> one in partial)
                 {
-                    DxfEntity entity = c.Document.FindEntity(handle);
-                    bool[] held = single.Contains(handle) ? null : Held(entity, inside);
+                    DxfEntity entity = c.Document.FindEntity(one.Key);
 
-                    if (
-                        (held != null && !Array.Exists(held, h => h))
-                        || (
-                            held != null
-                            && !Array.TrueForAll(held, h => h)
-                            && c.Document.Owners.GetEditRule(entity) != CadEditRule.Free
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    if (held != null && !Array.TrueForAll(held, h => h) && CadMlineEdit.IsMline(entity))
+                    if (CadMlineEdit.IsMline(entity))
                     {
                         // A multiline stretched is previewed by the lines it would break into, its style read from the drawing.
-                        copies.AddRange(StretchedMline((DxfUnknownEntity)entity, held, by));
+                        copies.AddRange(StretchedMline((DxfUnknownEntity)entity, one.Value, by));
                         continue;
                     }
 
                     var copy = (DxfEntity)entity.Clone();
-
-                    if (held == null || Array.TrueForAll(held, h => h))
-                    {
-                        copy.TransformBy(GeoTransform3.Translation(by));
-                    }
-                    else
-                    {
-                        StretchPoints(copy, held, by);
-                    }
-
+                    StretchPoints(copy, one.Value, by);
                     copies.Add(copy);
                 }
 
                 return copies;
             }
 
-            foreach (CadPrompt prompt in Displacement(c, move, Stretched))
+            foreach (
+                CadPrompt prompt in Displacement(
+                    c,
+                    move,
+                    partial.Count > 0 ? Stretched : (Func<GeoVector3, IEnumerable<DxfEntity>>)null,
+                    whole
+                )
+            )
             {
                 yield return prompt;
             }
