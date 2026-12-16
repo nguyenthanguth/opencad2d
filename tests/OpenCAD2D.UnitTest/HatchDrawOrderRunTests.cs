@@ -189,6 +189,70 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(expected, Drawn(document, names));
         }
 
+        [Theory]
+        [InlineData(0, "C A B l2 l1 HA HB HC")]
+        [InlineData(1, "HC HB HA C A B l2 l1")]
+        [InlineData(2, "C A B l2 l1 HA HB HC")]
+        [InlineData(3, "HC C HA A HB B l2 l1")]
+        [InlineData(4, "C HC A HA B HB l2 l1")]
+        public void SeparateHatches_InADrawOrderTheDrawingAlreadyHas_AreDrawnWhereTheOrderPutsEach(
+            int order,
+            string expected
+        )
+        {
+            // A l1 B l2 C with l1 brought to the front and C put under A is C A B l2 l1, as built by hand.
+            CadDocument document = ThreeSquares(out string[] handles, out Dictionary<string, string> names);
+            DxfDrawOrderTable table = document.ModelSpace.Block.CreateDrawOrderTable();
+            DxfEntity Named(string name) => document.FindEntity(names.First(p => p.Value == name).Key);
+            table.MoveToTop(new[] { Named("l1") });
+            table.MoveBelow(new[] { Named("C") }, Named("A"));
+            Assert.Equal("C A B l2 l1", Drawn(document, names));
+
+            Hatched(document, order, handles);
+
+            List<DxfHatch> hatches = document.ModelSpace.Block.OfType<DxfHatch>().ToList();
+            Assert.Equal(3, hatches.Count);
+            names[hatches[0].Handle] = "HA";
+            names[hatches[1].Handle] = "HB";
+            names[hatches[2].Handle] = "HC";
+            Assert.Equal(expected, Drawn(document, names));
+        }
+
+        [Fact]
+        public void ASeparateHatchWithNoObjectToGoBy_StaysWhereItIs_WhileTheNextOneIsPutUnderItsSquare()
+        {
+            // l1 is first in the block but is brought to the front. A boundary drawn has no object
+            // to go by, so its hatch stays where it is made, on top of what was made before; the hatch of the square, made
+            // after it, is put under the square.
+            var database = new DxfDatabase("AC1027");
+            DxfLine l1 = Stroke(0);
+            DxfPolyline square = Square(30, 0, 10);
+            DxfLine l2 = Stroke(10);
+            database.ModelSpace.AppendEntity(l1);
+            database.ModelSpace.AppendEntity(square);
+            database.ModelSpace.AppendEntity(l2);
+            database.ModelSpace.CreateDrawOrderTable().MoveToTop(new DxfEntity[] { l1 });
+            CadDocument document = CadDocument.From(database, "drawn.dxf");
+            var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [l1.Handle] = "l1",
+                [square.Handle] = "S",
+                [l2.Handle] = "l2",
+            };
+            Assert.Equal("S l2 l1", Drawn(document, names));
+
+            CadCommandSession session = Separate(document, 3);
+            Run(session, "-HATCH", "W", "Y", "100,0", "110,0", "110,10", "100,10", "C", Enter, P(35, 5), Enter);
+
+            List<DxfHatch> hatches = document.ModelSpace.Block.OfType<DxfHatch>().ToList();
+            Assert.Equal(2, hatches.Count);
+            DxfPolyline drawn = All<DxfPolyline>(document.ModelSpace).Single(p => !names.ContainsKey(p.Handle));
+            names[drawn.Handle] = "P";
+            names[hatches[0].Handle] = "H1";
+            names[hatches[1].Handle] = "H2";
+            Assert.Equal("H2 S l2 l1 P H1", Drawn(document, names));
+        }
+
         [Fact]
         public void SeparateHatches_UndoneInOneStep_LeaveTheOrderAsItWas()
         {
@@ -239,11 +303,14 @@ namespace OpenCAD2D.UnitTest
             List<DxfEntity> order = document.ModelSpace.Block.DrawOrderTable.GetFullDrawOrder().ToList();
             Assert.Equal(30400, order.Count);
 
-            // Each square has the one hatch made of it just under it, whichever of the 200 it is.
+            // Each square has the hatch made of it just under it, whichever of the 200 it is: the hatch under it is the one
+            // whose boundary it is.
             foreach (DxfPolyline square in squares)
             {
                 int at = order.FindIndex(e => ReferenceEquals(e, square));
-                Assert.IsType<DxfHatch>(order[at - 1]);
+                DxfHatch under = Assert.IsType<DxfHatch>(order[at - 1]);
+                DxfEntity boundary = Assert.Single(under.GetAssociatedObjects());
+                Assert.Equal(square.Handle, boundary.Handle);
             }
 
             Assert.True(watch.ElapsedMilliseconds < 2000, "took " + watch.ElapsedMilliseconds + " ms");

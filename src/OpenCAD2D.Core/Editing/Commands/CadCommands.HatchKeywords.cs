@@ -1139,19 +1139,9 @@ namespace OpenCAD2D
                     }
                 }
 
-                _drawn.RemoveAt(IndexOf(hatch.Handle));
+                int target = -1;
 
-                if (Order == 1)
-                {
-                    _drawn.Insert(0, hatch);
-                    _moved = true;
-                }
-                else if (Order == 2)
-                {
-                    _drawn.Add(hatch);
-                    _moved = true;
-                }
-                else
+                if (Order >= 3)
                 {
                     var boundary = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -1167,34 +1157,44 @@ namespace OpenCAD2D
                         }
                     }
 
-                    int target = -1;
-
-                    if (boundary.Count > 0)
+                    for (
+                        int i = Order == 4 ? _drawn.Count - 1 : 0;
+                        boundary.Count > 0 && i >= 0 && i < _drawn.Count;
+                        i += Order == 4 ? -1 : 1
+                    )
                     {
-                        for (
-                            int i = Order == 4 ? _drawn.Count - 1 : 0;
-                            i >= 0 && i < _drawn.Count;
-                            i += Order == 4 ? -1 : 1
-                        )
+                        if (boundary.Contains(_drawn[i].Handle))
                         {
-                            if (boundary.Contains(_drawn[i].Handle))
-                            {
-                                target = i;
-                                break;
-                            }
+                            target = i;
+                            break;
                         }
                     }
 
+                    // With no object to go by the hatch stays where it is, as the table leaves it.
                     if (target < 0)
                     {
-                        _drawn.Add(hatch);
-                    }
-                    else
-                    {
-                        _drawn.Insert(Order == 3 ? target : target + 1, hatch);
-                        _moved = true;
+                        return;
                     }
                 }
+
+                int at = IndexOf(hatch.Handle);
+                _drawn.RemoveAt(at);
+
+                if (Order == 1)
+                {
+                    _drawn.Insert(0, hatch);
+                }
+                else if (Order == 2)
+                {
+                    _drawn.Add(hatch);
+                }
+                else
+                {
+                    int under = at < target ? target - 1 : target;
+                    _drawn.Insert(Order == 3 ? under : under + 1, hatch);
+                }
+
+                _moved = true;
             }
 
             /// <summary>Gives the table the order the hatches were put in, where any was moved; what was made after them is left on top.</summary>
