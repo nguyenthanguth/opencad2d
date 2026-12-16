@@ -148,7 +148,7 @@ namespace OpenCAD2D
             double pixel = scene.Pixel;
             double tol = scene.Tol;
             HashSet<string> hidden = scene.Hidden;
-            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache = scene.BlockBoxCache;
+            BlockBoxCache blockBoxCache = scene.BlockBoxCache;
             List<DxfBlockReference> deferredInserts = scene.DeferredInserts;
             List<Raw> plainRaws = scene.PlainRaws;
             List<CurveSource> curves = scene.Curves;
@@ -372,7 +372,9 @@ namespace OpenCAD2D
                                 tol,
                                 localRaws,
                                 overlappingCurves,
-                                textEntities
+                                textEntities,
+                                searchBox,
+                                blockBoxCache
                             );
                         }
 
@@ -406,7 +408,18 @@ namespace OpenCAD2D
 
                     if (deferredInserts.Count > 0)
                     {
-                        AppendInserts(deferredInserts, hidden, within, tolerance, tol, plainRaws, curves, textEntities);
+                        AppendInserts(
+                            deferredInserts,
+                            hidden,
+                            within,
+                            tolerance,
+                            tol,
+                            plainRaws,
+                            curves,
+                            textEntities,
+                            null,
+                            blockBoxCache
+                        );
                     }
 
                     if (curves.Count > 0)
@@ -2648,13 +2661,17 @@ namespace OpenCAD2D
             };
         }
 
-        /// <summary>Expands a <see cref="DxfBlockReference"/> (including <see cref="DxfMInsertBlock"/>) recursively into placed world-space entities using <see cref="CadFlatten.ExpandInsertPieces"/>, skipping invisible/hidden/attribute-definition/hatch children.</summary>
+        /// <summary>
+        /// Expands a <see cref="DxfBlockReference"/> (including <see cref="DxfMInsertBlock"/>) recursively into placed world-space entities using <see cref="CadFlatten.ExpandInsertPieces"/>, skipping invisible/hidden/attribute-definition/hatch children.
+        /// Given a <paramref name="cull"/>, an INSERT that is not a MINSERT is exploded without the entities of its block the cull leaves out, each level in its turn, so that they are neither copied nor moved.
+        /// </summary>
         private static void ExpandBlock(
             DxfBlockReference insert,
             HashSet<string> hidden,
             int depth,
             CadBlockPath path,
-            List<DxfEntity> into
+            List<DxfEntity> into,
+            PartCull cull = null
         )
         {
             // A block that holds an INSERT of itself, as a damaged file can, is expanded once: the INSERT that closes the loop adds nothing.
@@ -2670,7 +2687,10 @@ namespace OpenCAD2D
 
             try
             {
-                exploded = CadFlatten.ExpandInsertPieces(insert);
+                exploded =
+                    cull == null || insert is DxfMInsertBlock
+                        ? CadFlatten.ExpandInsertPieces(insert)
+                        : insert.ExplodeKeeping(cull.Keeps);
             }
             catch (Exception e)
                 when (e is NotSupportedException || e is InvalidOperationException || e is ArgumentException)
@@ -2685,31 +2705,198 @@ namespace OpenCAD2D
 
             foreach (DxfEntity child in exploded)
             {
-                if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
-                {
-                    continue;
-                }
-
-                string layer = child.Layer ?? "0";
-
-                if (
-                    hidden != null
-                    && !string.Equals(layer, "0", StringComparison.OrdinalIgnoreCase)
-                    && hidden.Contains(layer)
-                )
+                if (LeftOut(child, hidden))
                 {
                     continue;
                 }
 
                 if (child is DxfBlockReference nested)
                 {
-                    ExpandBlock(nested, hidden, depth + 1, within, into);
+                    ExpandBlock(nested, hidden, depth + 1, within, into, cull);
                 }
                 else
                 {
                     into.Add(child);
                 }
             }
+        }
+
+        /// <summary>Whether an entity of a block is left out of the boundaries whatever it bounds: invisible, an attribute definition, a hatch, or on a layer that is off or frozen (the layer 0 is never taken as hidden).</summary>
+        private static bool LeftOut(DxfEntity child, HashSet<string> hidden)
+        {
+            if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+            {
+                return true;
+            }
+
+            string layer = child.Layer ?? "0";
+            return hidden != null
+                && !string.Equals(layer, "0", StringComparison.OrdinalIgnoreCase)
+                && hidden.Contains(layer);
+        }
+
+        /// <summary>Whether a box placed reaches another within a tolerance: the test every object is taken into a search by.</summary>
+        private static bool Reaches(DisplayBox placed, DisplayBox box, double tol) =>
+            !(
+                placed.MaxX < box.MinX - tol
+                || placed.MinX > box.MaxX + tol
+                || placed.MaxY < box.MinY - tol
+                || placed.MinY > box.MaxY + tol
+            );
+
+        /// <summary>
+        /// Whether a placing keeps a plane plane: the images of the x and y axes of equal length and square, to 1E-9, as an INSERT
+        /// turned, mirrored and scaled alike in its plane is placed. What a placing so made does to an entity of the block is
+        /// what every class of entity holds: a dimension comes out a dimension, and no other shape is made of it.
+        /// </summary>
+        private static bool SimilarPlacing(double a, double b, double c, double d)
+        {
+            double xx = a * a + b * b;
+            double yy = c * c + d * d;
+            double larger = Math.Max(xx, yy);
+
+            return xx > 0.0
+                && yy > 0.0
+                && !double.IsInfinity(larger)
+                && Math.Abs(xx - yy) <= 1E-9 * larger
+                && Math.Abs(a * c + b * d) <= 1E-9 * larger;
+        }
+
+        /// <summary>Whether an INSERT lies in the plane of the drawing, so that its box is the box of its block placed by the entries of its placing that the plane takes.</summary>
+        private static bool FlatInsert(DxfBlockReference insert)
+        {
+            GeoVector3 normal = insert.Normal;
+            return Math.Abs(normal.X) <= 1E-12 && Math.Abs(normal.Y) <= 1E-12;
+        }
+
+        /// <summary>
+        /// Which entities of the blocks of an INSERT a search for the boundaries of one place has to make: the INSERT is
+        /// exploded by <see cref="DxfBlockReference.ExplodeKeeping"/>, so that the others are neither copied nor moved. A
+        /// block of 20 000 lines whose INSERT lies across a room 10 wide gives the dozen lines that reach it, not the 20 000.
+        /// Left out are what the boundaries leave out of any block (<see cref="LeftOut"/>), and the OLE frames, which are no
+        /// boundary and whose picture is copied with them. Where a part of the drawing is searched (a search box), an entity
+        /// that cannot reach the part looked at or the search box is left out as well: the box it may fill is the box of its
+        /// kind (<see cref="EntityLocalBox"/>) placed by the INSERT, so that an arc is its whole circle's box. What is not
+        /// known to lie in a box (an ellipse off the plane, anything the placing lifts out of the plane, a text under a
+        /// placing that stretches unlike along its axes) is kept. Where the INSERT is placed alike along its axes
+        /// (<see cref="SimilarPlacing"/>), the entities that make no edge of a boundary (dimensions, wipeouts, points) are left
+        /// out too, and a text whose coarse box (<see cref="CoarseTextBox"/>) placed cannot reach the boxes.
+        /// </summary>
+        private sealed class PartCull
+        {
+            private readonly DisplayBox? _within;
+            private readonly DisplayBox? _search;
+            private readonly double _tol;
+            private readonly HashSet<string> _hidden;
+            private readonly BlockBoxCache _cache;
+
+            /// <summary>Makes the cull of a search; <paramref name="search"/> null keeps every entity that is not left out whatever it bounds.</summary>
+            internal PartCull(
+                DisplayBox? within,
+                DisplayBox? search,
+                double tol,
+                HashSet<string> hidden,
+                BlockBoxCache cache
+            )
+            {
+                _within = within;
+                _search = search;
+                _tol = tol;
+                _hidden = hidden;
+                _cache = cache;
+            }
+
+            /// <summary>Whether an entity of a block, as the block holds it, is made once <paramref name="placing"/> has placed the block.</summary>
+            internal bool Keeps(DxfEntity entity, GeoTransform3 placing)
+            {
+                if (entity is DxfOle2Frame || LeftOut(entity, _hidden))
+                {
+                    return false;
+                }
+
+                try
+                {
+                    return MayReach(entity, placing);
+                }
+                catch (Exception e)
+                    when (e is InvalidOperationException || e is ArgumentException || e is NotSupportedException)
+                {
+                    // An entity that cannot be measured is made, and left to say what it cannot be read as.
+                    return true;
+                }
+            }
+
+            private bool MayReach(DxfEntity entity, GeoTransform3 placing)
+            {
+                if (
+                    !_search.HasValue
+                    || Math.Abs(placing[0, 2]) > 1E-12
+                    || Math.Abs(placing[1, 2]) > 1E-12
+                    || (entity is DxfEllipse ellipse && !TryFlatEllipse(ellipse, out _, out _, out _, out _))
+                    || (entity is DxfBlockReference nested && !FlatInsert(nested))
+                )
+                {
+                    return true;
+                }
+
+                double a = placing[0, 0];
+                double b = placing[1, 0];
+                double c = placing[0, 1];
+                double d = placing[1, 1];
+                bool similar = SimilarPlacing(a, b, c, d);
+                DisplayBox box;
+
+                if (entity is DxfMText)
+                {
+                    return true;
+                }
+
+                if (entity is DxfDBText)
+                {
+                    // Placed alike, the text is as high as the placing makes it and its coarse box is the square round its place
+                    // that the box of the block's text, placed, holds.
+                    if (!similar || !CoarseTextBox(entity, out DisplayBox coarse))
+                    {
+                        return true;
+                    }
+
+                    box = coarse;
+                }
+                else
+                {
+                    if (similar && IsMadeOfNothing(entity))
+                    {
+                        return false;
+                    }
+
+                    BlockBoxEntry local = EntityLocalBox(entity, 0, _cache, similar);
+
+                    if (local.State != 1)
+                    {
+                        return true;
+                    }
+
+                    box = local.Box;
+                }
+
+                DisplayBox placed = PlacedBox(box, a, b, c, d, placing[0, 3], placing[1, 3]);
+                return Reaches(placed, _search.Value, _tol)
+                    || (_within.HasValue && Reaches(placed, _within.Value, _tol));
+            }
+
+            /// <summary>Whether no edge of a boundary is made of an entity that an INSERT placed alike along its axes holds, nor any text: of a class the finder takes nothing from, and that the library places by the reader in no case but when it cannot hold the placing.</summary>
+            private static bool IsMadeOfNothing(DxfEntity entity) =>
+                !(
+                    entity is DxfLine
+                    || entity is DxfArc
+                    || entity is DxfCircle
+                    || entity is DxfPolyline
+                    || entity is DxfPolyline2d
+                    || entity is DxfEllipse
+                    || entity is DxfSpline
+                    || entity is DxfBlockReference
+                    || entity is DxfUnknownEntity
+                );
         }
 
         private static DisplayBox OutlineBox(IReadOnlyList<GeoPoint2> outline)
@@ -2831,11 +3018,23 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>
+        /// The boxes of the blocks a search has worked out, as a block is placed by an INSERT of the drawing; and, kept apart in
+        /// <see cref="Similar"/>, as it is placed alike along its axes (<see cref="SimilarPlacing"/>), where what makes no edge
+        /// of a boundary is not in its box.
+        /// </summary>
+        internal sealed class BlockBoxCache : Dictionary<DxfBlockTableRecord, BlockBoxEntry>
+        {
+            /// <summary>Gets the boxes of the blocks as an INSERT placed alike along its axes holds them.</summary>
+            internal Dictionary<DxfBlockTableRecord, BlockBoxEntry> Similar { get; } =
+                new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
+        }
+
         private static bool InsertMayOverlapBox(
             DxfBlockReference insert,
             DisplayBox box,
             double tol,
-            Dictionary<DxfBlockTableRecord, BlockBoxEntry> cache
+            BlockBoxCache cache
         )
         {
             if (insert is DxfMInsertBlock)
@@ -2850,18 +3049,6 @@ namespace OpenCAD2D
             if (block == null)
             {
                 return false;
-            }
-
-            BlockBoxEntry local = GetBlockLocalBox(block, 0, cache);
-
-            if (local.State == 0)
-            {
-                return false;
-            }
-
-            if (local.State == 2)
-            {
-                return true;
             }
 
             double a;
@@ -2891,22 +3078,28 @@ namespace OpenCAD2D
                 ty = m[1, 3];
             }
 
-            DisplayBox lb = local.Box;
-            double x0 = lb.MinX;
-            double x1 = lb.MaxX;
-            double y0 = lb.MinY;
-            double y1 = lb.MaxY;
-            double minX = tx + Math.Min(a * x0, a * x1) + Math.Min(c * y0, c * y1);
-            double maxX = tx + Math.Max(a * x0, a * x1) + Math.Max(c * y0, c * y1);
-            double minY = ty + Math.Min(b * x0, b * x1) + Math.Min(d * y0, d * y1);
-            double maxY = ty + Math.Max(b * x0, b * x1) + Math.Max(d * y0, d * y1);
-            return !(maxX < box.MinX - tol || minX > box.MaxX + tol || maxY < box.MinY - tol || minY > box.MaxY + tol);
+            // Placed alike along its axes, the INSERT holds nothing that makes no edge of a boundary, so that a block of
+            // dimensions and lines is the box of its lines.
+            BlockBoxEntry local = GetBlockLocalBox(block, 0, cache, SimilarPlacing(a, b, c, d) && FlatInsert(insert));
+
+            if (local.State == 0)
+            {
+                return false;
+            }
+
+            if (local.State == 2)
+            {
+                return true;
+            }
+
+            return Reaches(PlacedBox(local.Box, a, b, c, d, tx, ty), box, tol);
         }
 
         private static BlockBoxEntry GetBlockLocalBox(
             DxfBlockTableRecord block,
             int depth,
-            Dictionary<DxfBlockTableRecord, BlockBoxEntry> cache
+            BlockBoxCache cache,
+            bool similar = false
         )
         {
             if (depth >= 8)
@@ -2914,198 +3107,290 @@ namespace OpenCAD2D
                 return new BlockBoxEntry(2, DisplayBox.Empty);
             }
 
-            if (cache.TryGetValue(block, out BlockBoxEntry cached))
+            Dictionary<DxfBlockTableRecord, BlockBoxEntry> boxes = similar ? cache.Similar : cache;
+
+            if (boxes.TryGetValue(block, out BlockBoxEntry cached))
             {
                 return cached;
             }
 
             // Guard against cyclic block references while computing.
-            cache[block] = new BlockBoxEntry(2, DisplayBox.Empty);
+            boxes[block] = new BlockBoxEntry(2, DisplayBox.Empty);
             double minX = double.PositiveInfinity;
             double maxX = double.NegativeInfinity;
             double minY = double.PositiveInfinity;
             double maxY = double.NegativeInfinity;
             bool any = false;
 
-            void Include(double x0, double y0, double x1, double y1)
-            {
-                if (x0 < minX)
-                {
-                    minX = x0;
-                }
-
-                if (x1 > maxX)
-                {
-                    maxX = x1;
-                }
-
-                if (y0 < minY)
-                {
-                    minY = y0;
-                }
-
-                if (y1 > maxY)
-                {
-                    maxY = y1;
-                }
-
-                any = true;
-            }
-
             foreach (DxfEntity child in block)
             {
-                if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+                BlockBoxEntry part = EntityLocalBox(child, depth, cache, similar);
+
+                if (part.State == 2)
                 {
-                    continue;
+                    return part;
                 }
 
-                switch (child)
+                if (part.State == 1)
                 {
-                    case DxfLine line:
-                        Include(
-                            Math.Min(line.StartPoint.X, line.EndPoint.X),
-                            Math.Min(line.StartPoint.Y, line.EndPoint.Y),
-                            Math.Max(line.StartPoint.X, line.EndPoint.X),
-                            Math.Max(line.StartPoint.Y, line.EndPoint.Y)
-                        );
-                        break;
-                    case DxfCircle circle:
-                        Include(
-                            circle.Center.X - circle.Radius,
-                            circle.Center.Y - circle.Radius,
-                            circle.Center.X + circle.Radius,
-                            circle.Center.Y + circle.Radius
-                        );
-                        break;
-                    case DxfArc arc:
-                        Include(
-                            arc.Center.X - arc.Radius,
-                            arc.Center.Y - arc.Radius,
-                            arc.Center.X + arc.Radius,
-                            arc.Center.Y + arc.Radius
-                        );
-                        break;
-                    case DxfPolyline pl:
-                        int nv = pl.NumberOfVertices;
-                        for (int i = 0; i < nv; i++)
-                        {
-                            GeoPoint3 p = pl.GetPoint3dAt(i);
-                            double bulge = pl.GetBulgeAt(i);
-                            if (IsArcBulge(bulge) && (pl.Closed || i + 1 < nv))
-                            {
-                                GeoPoint3 next = pl.GetPoint3dAt((i + 1) % nv);
-                                double dx = next.X - p.X;
-                                double dy = next.Y - p.Y;
-                                double pad = Math.Max(1.0, Math.Abs(bulge)) * Math.Sqrt(dx * dx + dy * dy);
-                                Include(
-                                    Math.Min(p.X, next.X) - pad,
-                                    Math.Min(p.Y, next.Y) - pad,
-                                    Math.Max(p.X, next.X) + pad,
-                                    Math.Max(p.Y, next.Y) + pad
-                                );
-                            }
-                            else
-                            {
-                                Include(p.X, p.Y, p.X, p.Y);
-                            }
-                        }
+                    DisplayBox pb = part.Box;
 
-                        break;
-                    case DxfEllipse ell:
-                        double mx = ell.MajorAxis.X;
-                        double my = ell.MajorAxis.Y;
-                        double ratio = ell.RadiusRatio;
-                        double hx = Math.Sqrt(mx * mx + my * my * ratio * ratio);
-                        double hy = Math.Sqrt(my * my + mx * mx * ratio * ratio);
-                        Include(ell.Center.X - hx, ell.Center.Y - hy, ell.Center.X + hx, ell.Center.Y + hy);
-                        break;
-                    case DxfSpline sp:
-                        for (int i = 0; i < sp.NumControlPoints; i++)
-                        {
-                            GeoPoint3 cp = sp.GetControlPointAt(i);
-                            Include(cp.X, cp.Y, cp.X, cp.Y);
-                        }
+                    if (pb.MinX < minX)
+                    {
+                        minX = pb.MinX;
+                    }
 
-                        break;
-                    case DxfDBText _:
-                    case DxfMText _:
-                        if (CoarseTextBox(child, out DisplayBox tb))
-                        {
-                            Include(tb.MinX, tb.MinY, tb.MaxX, tb.MaxY);
-                        }
+                    if (pb.MaxX > maxX)
+                    {
+                        maxX = pb.MaxX;
+                    }
 
-                        break;
-                    case DxfBlockReference nested:
-                        if (nested is DxfMInsertBlock)
-                        {
-                            return new BlockBoxEntry(2, DisplayBox.Empty);
-                        }
+                    if (pb.MinY < minY)
+                    {
+                        minY = pb.MinY;
+                    }
 
-                        bool nRead = nested.TryReadForDisplay(out DxfBlockReference.DisplayRead nPlacing);
-                        DxfBlockTableRecord nBlock = nRead ? nPlacing.Block : nested.BlockTableRecord;
+                    if (pb.MaxY > maxY)
+                    {
+                        maxY = pb.MaxY;
+                    }
 
-                        if (nBlock == null)
-                        {
-                            break;
-                        }
-
-                        BlockBoxEntry nb = GetBlockLocalBox(nBlock, depth + 1, cache);
-
-                        if (nb.State == 2)
-                        {
-                            return nb;
-                        }
-
-                        if (nb.State == 1)
-                        {
-                            double na;
-                            double nbv;
-                            double nc;
-                            double nd;
-                            double ntx;
-                            double nty;
-
-                            if (nRead)
-                            {
-                                na = nPlacing.A;
-                                nbv = nPlacing.B;
-                                nc = nPlacing.C;
-                                nd = nPlacing.D;
-                                ntx = nPlacing.Tx;
-                                nty = nPlacing.Ty;
-                            }
-                            else
-                            {
-                                GeoTransform3 m = nested.BlockTransform;
-                                na = m[0, 0];
-                                nbv = m[1, 0];
-                                nc = m[0, 1];
-                                nd = m[1, 1];
-                                ntx = m[0, 3];
-                                nty = m[1, 3];
-                            }
-
-                            DisplayBox lb = nb.Box;
-                            Include(
-                                ntx + Math.Min(na * lb.MinX, na * lb.MaxX) + Math.Min(nc * lb.MinY, nc * lb.MaxY),
-                                nty + Math.Min(nbv * lb.MinX, nbv * lb.MaxX) + Math.Min(nd * lb.MinY, nd * lb.MaxY),
-                                ntx + Math.Max(na * lb.MinX, na * lb.MaxX) + Math.Max(nc * lb.MinY, nc * lb.MaxY),
-                                nty + Math.Max(nbv * lb.MinX, nbv * lb.MaxX) + Math.Max(nd * lb.MinY, nd * lb.MaxY)
-                            );
-                        }
-
-                        break;
-                    default:
-                        return new BlockBoxEntry(2, DisplayBox.Empty);
+                    any = true;
                 }
             }
 
             var entry = any
                 ? new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY))
                 : new BlockBoxEntry(0, DisplayBox.Empty);
-            cache[block] = entry;
+            boxes[block] = entry;
             return entry;
         }
+
+        /// <summary>
+        /// The box, in the coordinates of its block, an entity of the block may bound a hatch with: state 0 where it bounds
+        /// nothing (an invisible entity, an attribute definition, a hatch, a text of nothing), 2 where no box is known, 1 with
+        /// the box otherwise. A nested INSERT is its block's box placed.
+        /// </summary>
+        private static BlockBoxEntry EntityLocalBox(
+            DxfEntity child,
+            int depth,
+            BlockBoxCache cache,
+            bool similar = false
+        )
+        {
+            if (!child.Visible || child is DxfAttributeDefinition || child is DxfHatch)
+            {
+                return new BlockBoxEntry(0, DisplayBox.Empty);
+            }
+
+            switch (child)
+            {
+                case DxfLine line:
+                    return new BlockBoxEntry(
+                        1,
+                        new DisplayBox(
+                            Math.Min(line.StartPoint.X, line.EndPoint.X),
+                            Math.Min(line.StartPoint.Y, line.EndPoint.Y),
+                            Math.Max(line.StartPoint.X, line.EndPoint.X),
+                            Math.Max(line.StartPoint.Y, line.EndPoint.Y)
+                        )
+                    );
+                case DxfCircle circle:
+                    return new BlockBoxEntry(
+                        1,
+                        new DisplayBox(
+                            circle.Center.X - circle.Radius,
+                            circle.Center.Y - circle.Radius,
+                            circle.Center.X + circle.Radius,
+                            circle.Center.Y + circle.Radius
+                        )
+                    );
+                case DxfArc arc:
+                    return new BlockBoxEntry(
+                        1,
+                        new DisplayBox(
+                            arc.Center.X - arc.Radius,
+                            arc.Center.Y - arc.Radius,
+                            arc.Center.X + arc.Radius,
+                            arc.Center.Y + arc.Radius
+                        )
+                    );
+                case DxfPolyline pl:
+                    double minX = double.PositiveInfinity;
+                    double maxX = double.NegativeInfinity;
+                    double minY = double.PositiveInfinity;
+                    double maxY = double.NegativeInfinity;
+                    int nv = pl.NumberOfVertices;
+
+                    for (int i = 0; i < nv; i++)
+                    {
+                        GeoPoint3 p = pl.GetPoint3dAt(i);
+                        double bulge = pl.GetBulgeAt(i);
+                        double x0 = p.X;
+                        double y0 = p.Y;
+                        double x1 = p.X;
+                        double y1 = p.Y;
+
+                        if (IsArcBulge(bulge) && (pl.Closed || i + 1 < nv))
+                        {
+                            GeoPoint3 next = pl.GetPoint3dAt((i + 1) % nv);
+                            double dx = next.X - p.X;
+                            double dy = next.Y - p.Y;
+                            double pad = Math.Max(1.0, Math.Abs(bulge)) * Math.Sqrt(dx * dx + dy * dy);
+                            x0 = Math.Min(p.X, next.X) - pad;
+                            y0 = Math.Min(p.Y, next.Y) - pad;
+                            x1 = Math.Max(p.X, next.X) + pad;
+                            y1 = Math.Max(p.Y, next.Y) + pad;
+                        }
+
+                        if (x0 < minX)
+                        {
+                            minX = x0;
+                        }
+
+                        if (y0 < minY)
+                        {
+                            minY = y0;
+                        }
+
+                        if (x1 > maxX)
+                        {
+                            maxX = x1;
+                        }
+
+                        if (y1 > maxY)
+                        {
+                            maxY = y1;
+                        }
+                    }
+
+                    return nv == 0
+                        ? new BlockBoxEntry(0, DisplayBox.Empty)
+                        : new BlockBoxEntry(1, new DisplayBox(minX, minY, maxX, maxY));
+                case DxfEllipse ell:
+                    double mx = ell.MajorAxis.X;
+                    double my = ell.MajorAxis.Y;
+                    double ratio = ell.RadiusRatio;
+                    double hx = Math.Sqrt(mx * mx + my * my * ratio * ratio);
+                    double hy = Math.Sqrt(my * my + mx * mx * ratio * ratio);
+                    return new BlockBoxEntry(
+                        1,
+                        new DisplayBox(ell.Center.X - hx, ell.Center.Y - hy, ell.Center.X + hx, ell.Center.Y + hy)
+                    );
+                case DxfSpline sp:
+                    double sMinX = double.PositiveInfinity;
+                    double sMaxX = double.NegativeInfinity;
+                    double sMinY = double.PositiveInfinity;
+                    double sMaxY = double.NegativeInfinity;
+
+                    for (int i = 0; i < sp.NumControlPoints; i++)
+                    {
+                        GeoPoint3 cp = sp.GetControlPointAt(i);
+                        if (cp.X < sMinX)
+                        {
+                            sMinX = cp.X;
+                        }
+
+                        if (cp.Y < sMinY)
+                        {
+                            sMinY = cp.Y;
+                        }
+
+                        if (cp.X > sMaxX)
+                        {
+                            sMaxX = cp.X;
+                        }
+
+                        if (cp.Y > sMaxY)
+                        {
+                            sMaxY = cp.Y;
+                        }
+                    }
+
+                    return sp.NumControlPoints == 0
+                        ? new BlockBoxEntry(0, DisplayBox.Empty)
+                        : new BlockBoxEntry(1, new DisplayBox(sMinX, sMinY, sMaxX, sMaxY));
+                case DxfDBText _:
+                case DxfMText _:
+                    return CoarseTextBox(child, out DisplayBox tb)
+                        ? new BlockBoxEntry(1, tb)
+                        : new BlockBoxEntry(0, DisplayBox.Empty);
+                case DxfBlockReference nested:
+                    if (nested is DxfMInsertBlock)
+                    {
+                        return new BlockBoxEntry(2, DisplayBox.Empty);
+                    }
+
+                    bool nRead = nested.TryReadForDisplay(out DxfBlockReference.DisplayRead nPlacing);
+                    DxfBlockTableRecord nBlock = nRead ? nPlacing.Block : nested.BlockTableRecord;
+
+                    if (nBlock == null)
+                    {
+                        return new BlockBoxEntry(0, DisplayBox.Empty);
+                    }
+
+                    double na;
+                    double nb2;
+                    double nc;
+                    double nd;
+                    double ntx;
+                    double nty;
+
+                    if (nRead)
+                    {
+                        na = nPlacing.A;
+                        nb2 = nPlacing.B;
+                        nc = nPlacing.C;
+                        nd = nPlacing.D;
+                        ntx = nPlacing.Tx;
+                        nty = nPlacing.Ty;
+                    }
+                    else
+                    {
+                        GeoTransform3 m = nested.BlockTransform;
+                        na = m[0, 0];
+                        nb2 = m[1, 0];
+                        nc = m[0, 1];
+                        nd = m[1, 1];
+                        ntx = m[0, 3];
+                        nty = m[1, 3];
+                    }
+
+                    // Where the box is the one a similar placing leaves, a nested INSERT that is not placed so (stretched unlike
+                    // along its axes, or turned out of the plane) has no box.
+                    if (similar && !(SimilarPlacing(na, nb2, nc, nd) && FlatInsert(nested)))
+                    {
+                        return new BlockBoxEntry(2, DisplayBox.Empty);
+                    }
+
+                    BlockBoxEntry nb = GetBlockLocalBox(nBlock, depth + 1, cache, similar);
+
+                    return nb.State == 1 ? new BlockBoxEntry(1, PlacedBox(nb.Box, na, nb2, nc, nd, ntx, nty)) : nb;
+                default:
+                    // Of what nothing here makes an edge of (a dimension, a wipeout, a point), a similar placing keeps what it is:
+                    // no box, where the INSERT is placed so; of what the library places by the reader (a MLINE), none is known.
+                    return similar && !(child is DxfUnknownEntity)
+                        ? new BlockBoxEntry(0, DisplayBox.Empty)
+                        : new BlockBoxEntry(2, DisplayBox.Empty);
+            }
+        }
+
+        /// <summary>The box round a box turned, stretched and moved by the first two columns and the shift of a placing: x' = a x + c y + tx, y' = b x + d y + ty.</summary>
+        private static DisplayBox PlacedBox(
+            DisplayBox box,
+            double a,
+            double b,
+            double c,
+            double d,
+            double tx,
+            double ty
+        ) =>
+            new DisplayBox(
+                tx + Math.Min(a * box.MinX, a * box.MaxX) + Math.Min(c * box.MinY, c * box.MaxY),
+                ty + Math.Min(b * box.MinX, b * box.MaxX) + Math.Min(d * box.MinY, d * box.MaxY),
+                tx + Math.Max(a * box.MinX, a * box.MaxX) + Math.Max(c * box.MinY, c * box.MaxY),
+                ty + Math.Max(b * box.MinX, b * box.MaxX) + Math.Max(d * box.MinY, d * box.MaxY)
+            );
 
         private static Cycle SmallestOuter(List<Cycle> cycles, GeoPoint2 point, double tol)
         {
@@ -3134,10 +3419,13 @@ namespace OpenCAD2D
             double tol,
             List<Raw> raws,
             List<CurveSource> curves,
-            List<(DxfEntity Entity, string Source)> textEntities
+            List<(DxfEntity Entity, string Source)> textEntities,
+            DisplayBox? search,
+            BlockBoxCache blockBoxCache
         )
         {
             bool hasWithin = within.HasValue && within.Value.Width > 0.0 && within.Value.Height > 0.0;
+            var cull = new PartCull(hasWithin ? within : null, search, tol, hidden, blockBoxCache);
 
             foreach (DxfBlockReference insert in inserts)
             {
@@ -3148,7 +3436,7 @@ namespace OpenCAD2D
                 try
                 {
                     var children = new List<DxfEntity>();
-                    ExpandBlock(insert, hidden, 0, null, children);
+                    ExpandBlock(insert, hidden, 0, null, children, cull);
 
                     foreach (DxfEntity child in children)
                     {
@@ -3234,7 +3522,7 @@ namespace OpenCAD2D
             double tol,
             IReadOnlyCollection<string> candidates,
             HashSet<string> hidden,
-            Dictionary<DxfBlockTableRecord, BlockBoxEntry> blockBoxCache,
+            BlockBoxCache blockBoxCache,
             List<Raw> raws,
             List<CurveSource> curves,
             List<(DxfEntity Entity, string Source)> textEntities,

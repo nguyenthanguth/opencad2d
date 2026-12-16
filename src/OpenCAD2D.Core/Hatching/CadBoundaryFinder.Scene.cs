@@ -56,7 +56,7 @@ namespace OpenCAD2D
                     document.Layers.Where(l => !l.IsOn || l.IsFrozen).Select(l => l.Name),
                     StringComparer.OrdinalIgnoreCase
                 );
-                BlockBoxCache = new Dictionary<DxfBlockTableRecord, BlockBoxEntry>();
+                BlockBoxCache = new BlockBoxCache();
                 DeferredInserts = new List<DxfBlockReference>();
                 PlainRaws = new List<Raw>();
                 Curves = new List<CurveSource>();
@@ -117,7 +117,7 @@ namespace OpenCAD2D
 
             internal HashSet<string> Hidden { get; }
 
-            internal Dictionary<DxfBlockTableRecord, BlockBoxEntry> BlockBoxCache { get; }
+            internal BlockBoxCache BlockBoxCache { get; }
 
             internal List<DxfBlockReference> DeferredInserts { get; }
 
@@ -157,7 +157,18 @@ namespace OpenCAD2D
 
                     if (DeferredInserts.Count > 0)
                     {
-                        AppendInserts(DeferredInserts, Hidden, Within, Tolerance, Tol, raws, curves, _fullTexts);
+                        AppendInserts(
+                            DeferredInserts,
+                            Hidden,
+                            Within,
+                            Tolerance,
+                            Tol,
+                            raws,
+                            curves,
+                            _fullTexts,
+                            null,
+                            BlockBoxCache
+                        );
                     }
 
                     if (curves.Count > 0)

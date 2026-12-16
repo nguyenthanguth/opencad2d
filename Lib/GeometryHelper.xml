@@ -81021,6 +81021,17 @@
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.FirstCell">
             <summary>The entities of the block placed where the INSERT puts its first cell, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives those of an INSERT.</summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.ExplodeKeeping(System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
+            <summary>
+            The entities <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives of an INSERT, but only of those entities of its block that a test keeps, so
+            that the others are neither copied nor moved. The test is given each entity as the block holds it, in the block's
+            coordinates, and the transformation that places the block (the first cell's, where a MINSERT has many: the other
+            cells are not placed). What is kept is placed as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> places it, and comes in the order it has there;
+            the count that refuses a nest of more than <see cref="P:GeometryHelper.Dxf.DxfReadOptions.MaxPlacedEntities"/> entities counts the kept
+            entities alone. A block of 20 000 lines of which the test keeps 12 gives those 12 lines, each as
+            <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives it among the 20 000.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.EveryCell">
             <summary>The entities of the block placed in every cell the INSERT has, as a box is measured round them: those of its one cell, a MINSERT's of each.</summary>
         </member>
@@ -81107,7 +81118,7 @@
             carried with it, before its record is written.
             </summary>
         </member>
-        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32)">
+        <member name="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})">
             <summary>
             The entities of the INSERT's block placed where it puts them, its ATTDEFs among them, as <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Explode"/> gives
             them: its block found in a file where the INSERT is a copy in none.
@@ -81148,7 +81159,7 @@
         </member>
         <member name="M:GeometryHelper.Dxf.DxfBlockReference.Counted(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfFile,GeometryHelper.Dxf.DxfBlockReference.Walk)">
             <summary>
-            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32)"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
+            Counts what <see cref="M:GeometryHelper.Dxf.DxfBlockReference.Parts(GeometryHelper.Dxf.DxfFile,System.Int32,System.Func{GeometryHelper.Dxf.DxfEntity,GeometryHelper.Geometry.GeoTransform3,System.Boolean})"/> gives of the INSERT's block without making it: the INSERTs among the parts, each moved,
             are given back to be placed again; every other part is counted alone.
             </summary>
         </member>
