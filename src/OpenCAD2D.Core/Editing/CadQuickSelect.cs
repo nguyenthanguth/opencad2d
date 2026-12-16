@@ -81,6 +81,7 @@ namespace OpenCAD2D
         private readonly CadDocument _document;
         private readonly List<DxfEntity> _scope = new List<DxfEntity>();
         private readonly Func<DxfEntity, bool, List<CadPropertyRow>> _rows;
+        private readonly Func<DxfEntity, string, bool, string> _value;
         private readonly Dictionary<string, IReadOnlyList<string>> _properties = new Dictionary<
             string,
             IReadOnlyList<string>
@@ -96,6 +97,7 @@ namespace OpenCAD2D
             _document = document ?? throw new ArgumentNullException(nameof(document));
             Space = space ?? document.CurrentSpace;
             _rows = CadProperties.RowReader(document.Database);
+            _value = CadProperties.ValueReader(document.Database);
             HashSet<string> frozen = FrozenLayers(document, Space);
 
             if (current == null)
@@ -518,15 +520,7 @@ namespace OpenCAD2D
         {
             bool general = Array.IndexOf(GeneralLabels, property) >= 0;
 
-            foreach (CadPropertyRow row in _rows(entity, !general))
-            {
-                if (row.Label == property)
-                {
-                    return row.Value;
-                }
-            }
-
-            return null;
+            return _value(entity, property, !general);
         }
 
         private static int CompareHandles(string a, string b)
