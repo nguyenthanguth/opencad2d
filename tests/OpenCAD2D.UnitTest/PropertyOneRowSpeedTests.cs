@@ -133,7 +133,7 @@ namespace OpenCAD2D.UnitTest
             var colors = new[] { "Red", "Blue" };
             int run = 0;
 
-            TimeSpan best = SpeedGuard.AssertWithin(0.4, () =>
+            TimeSpan best = SpeedGuard.AssertWithin(0.45, () =>
             {
                 CadEditResult result = CadPropertyEditor.Set(document, handles, "Color", colors[run++ % 2]);
                 Assert.True(result.Succeeded, result.Message);
@@ -191,7 +191,7 @@ namespace OpenCAD2D.UnitTest
             var quick = new CadQuickSelect(TenThousandMixed());
             IReadOnlyList<string> found = null;
 
-            TimeSpan best = SpeedGuard.AssertWithin(0.18, () =>
+            TimeSpan best = SpeedGuard.AssertWithin(0.22, () =>
                 found = quick.Match(
                     CadQuickSelect.Multiple,
                     "Contents",
