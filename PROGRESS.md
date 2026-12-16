@@ -96,7 +96,9 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int84 (main): pxr1 -XREF Unload 78.8 -> 2.45 s, Bind 36.6 -> 7.07 s (one-pass renames and erases, GeometryHelper 963f8fed).
     - [x] int85 (main): pcg1 P-E5 GeometryHelper part: *D names from the last given, placed-block caches kept, OLE frames written once (COPY 1 000 dimensions 3-4 -> 1.5 s).
     - [x] int86 (main): pxr2 -XREF Bind/INSERT/WblockCloneObjects keep extension dictionaries (XCLIP), GeometryHelper 7b31d206; ppr1 Properties/QSELECT one-row reader (Color 10 000 1.4 -> 0.5 s).
-    - [ ] (coding) pbp1 Blocks palette / INSERT gallery thumbnails; pfd1 FIND per-block memo.
+    - [x] int87 (main): pfd1 FIND reads each block once (S51 2.9-3.6 s -> 0.31-0.38 s), table Replace All draws once (1.49 -> 0.09 s).
+    - [ ] (full check int88) pbp1 Blocks palette / INSERT gallery share one copy and keep pictures; pds1 DIMSTYLE draws again only what reads the style.
+    - [ ] (review) pou1 OLE pictures found again after undo/redo; (coding) ppd1 PDF subset, plot preview pan, printer papers.
     - [ ] (parked) pxr3 undo/redo of -XREF Unload/Detach on real drawings not text-exact (~11 KB, base too); pxr4 -XREF Bind drops ACAD_DIMASSOC (AutoCAD keeps associative dimensions tied).
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
