@@ -238,6 +238,8 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument patched = Drawing();
             CadDocument whole = Drawing();
+            string[] own = Own(patched).ToArray();
+            string[] sheetLine = All<DxfLine>(Layout(patched)).Select(l => l.Handle).ToArray();
             CadCommandSession a = Session(patched);
             CadCommandSession b = Session(whole);
             Run(a, "REFEDIT", P(1050, 0), Enter);
@@ -245,12 +247,16 @@ namespace OpenCAD2D.UnitTest
             Run(a, "MOVE", new[] { All<DxfCircle>(patched.ModelSpace)[0].Handle }, Enter, P(0, 0), P(0, 50));
             Run(b, "MOVE", new[] { All<DxfCircle>(whole.ModelSpace)[0].Handle }, Enter, P(0, 0), P(0, 50));
             Frame(patched);
+            DisplayList2 before = patched.GetDisplay(patched.ModelSpace);
+            DisplayList2 sheet = patched.GetDisplay(Layout(patched));
 
             Run(a, "REFCLOSE", Enter);
             Run(b, "REFCLOSE", Enter);
 
             Assert.Null(patched.RefEdit);
             AssertAsRegen(patched, whole, "REFCLOSE Save");
+            AssertKept(before, patched.GetDisplay(patched.ModelSpace), own);
+            AssertKept(sheet, patched.GetDisplay(Layout(patched)), sheetLine);
         }
 
         [Fact]
@@ -489,7 +495,10 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>The block V placed at (5 000, 0), and a multileader at (0, 0) whose arrowhead is V (its picture is drawn from the entity, not stored).</summary>
-        private static CadDocument Leaders()
+        private static CadDocument Leaders() => Leaders(true);
+
+        /// <summary>The drawing of <see cref="Leaders()"/>, the arrow of the multileader V where it is given, else none.</summary>
+        private static CadDocument Leaders(bool arrowOfItsOwn)
         {
             CadDocument document = BlankWithMLeaderStyle();
             DxfDatabase database = document.Database;
@@ -501,8 +510,13 @@ namespace OpenCAD2D.UnitTest
             document.ModelSpace.Block.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0)));
             Run(Session(document), "MLEADER", P(0, 0), P(30, 20), "B-12");
             DxfMLeader mleader = All<DxfMLeader>(document.ModelSpace).Single();
-            mleader.ArrowSymbol = arrow;
             mleader.ArrowSize = 4;
+
+            if (arrowOfItsOwn)
+            {
+                mleader.ArrowSymbol = arrow;
+            }
+
             document.Regen();
             Frame(document);
             return document;
@@ -513,6 +527,43 @@ namespace OpenCAD2D.UnitTest
         {
             CadDocument patched = Leaders();
             CadDocument whole = Leaders();
+            CadCommandSession a = Session(patched);
+            CadCommandSession b = Session(whole);
+
+            Run(a, "REFEDIT", P(5000, 0), Enter);
+            Run(b, "REFEDIT", P(5000, 0), Enter);
+            AssertAsRegen(patched, whole, "REFEDIT");
+
+            Run(a, "REFCLOSE", "D");
+            Run(b, "REFCLOSE", "D");
+            AssertAsRegen(patched, whole, "REFCLOSE Discard");
+        }
+
+        /// <summary>
+        /// The drawing of <see cref="Leaders()"/> read again from its text with the arrow V given to the leader line as AutoCAD
+        /// writes one of its own (group 94, the line, and 345, the block, at the end of the record), not to the multileader.
+        /// </summary>
+        private static CadDocument LineArrows()
+        {
+            CadDocument made = Leaders(false);
+            string handle = made.Database.BlockTable["V"].Handle;
+            string text = made.Database.ToText();
+            int start = text.IndexOf("  0\nMULTILEADER\n", StringComparison.Ordinal);
+            Assert.True(start >= 0, "the text holds the multileader");
+            int end = text.IndexOf("  0\n", start + 5, StringComparison.Ordinal);
+            text = text.Insert(end, " 94\n0\n345\n" + handle + "\n");
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(text), "prf1-lines.dxf");
+            document.Regen();
+            Frame(document);
+            return document;
+        }
+
+        [Fact]
+        public void ABlockUsedAsTheArrowOfALeaderLine_EditedInPlace_RedrawsTheMultileader_AsARegenDoes()
+        {
+            CadDocument patched = LineArrows();
+            CadDocument whole = LineArrows();
+            Assert.Contains("345", patched.Database.ToText());
             CadCommandSession a = Session(patched);
             CadCommandSession b = Session(whole);
 

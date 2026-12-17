@@ -915,7 +915,7 @@
                                                     CornerRadius="2"
                                                     HorizontalAlignment="Center"
                                                 >
-                                                    <Image Source="{Binding Picture}" Stretch="Uniform" />
+                                                    <Image Source="{Binding LoadedPicture}" Stretch="Uniform" />
                                                 </Border>
                                                 <TextBlock
                                                     Text="{Binding DisplayName}"

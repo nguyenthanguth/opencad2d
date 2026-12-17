@@ -672,7 +672,8 @@ namespace OpenCAD2D
                             || record.AddsLayer
                             || record.DrawsNothing
                             || record.ReordersSpace
-                            || record.RedrawsUsersOfBlock:
+                            || record.RedrawsUsersOfBlock
+                            || record.Redrawn != null:
                         continue;
                     case CadEditRecordKind.Added:
                         DxfEntity entity = scope.AddedEntityOf(record);
@@ -3105,12 +3106,33 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The records of an edit, each followed by the records of the entities it names as drawn again (<see cref="CadEditRecord.Redrawn"/>),
+        /// which decide which spaces and which entities are drawn again as the records of entities do.
+        /// </summary>
+        private static IEnumerable<CadEditRecord> WithRedrawn(IReadOnlyList<CadEditRecord> records)
+        {
+            foreach (CadEditRecord record in records)
+            {
+                yield return record;
+
+                if (record.Redrawn != null)
+                {
+                    foreach (CadEditRecord drawn in record.Redrawn)
+                    {
+                        yield return drawn;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
         /// The spaces a list of edits touched: their own, every layout too where model space is among them (a viewport draws it),
         /// and all where a table or a setting that redraws changed, but not for a layer or a block added (unless a list holds
         /// an entity that names it: <see cref="InsertNaming"/>), a group or data link written, or the draw order of one space
-        /// <see cref="CadEditRecord.ReordersSpace"/>), which touches that space alone, or the objects of a block drawn or left out
-        /// where its references draw them (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>), which touches the spaces that hold an
-        /// entity drawing the block, and the space of the entities the record names.
+        /// (<see cref="CadEditRecord.ReordersSpace"/>), which touches that space alone, a dimension style written, which
+        /// touches the spaces of the entities that read it (<see cref="CadEditRecord.Redrawn"/>) and no other, or the objects of
+        /// a block drawn or left out where its references draw them (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>), which
+        /// touches the spaces that hold an entity drawing the block, and the space of the entities the record names.
         /// </summary>
         /// <param name="records">The records of the edits.</param>
         /// <param name="tables">Whether a table changed, a drawing's tables, its dictionaries or one of its settings among them.</param>
@@ -3130,10 +3152,18 @@ namespace OpenCAD2D
             users = new Dictionary<CadSpace, List<string>>();
             HashSet<string> found = null;
 
-            foreach (CadEditRecord record in records)
+            foreach (CadEditRecord record in WithRedrawn(records))
             {
                 // A group or a data link written is a change of a table, but nothing drawn reads it: no space is drawn again.
                 if (record.Kind == CadEditRecordKind.TableChanged && record.DrawsNothing)
+                {
+                    tables = true;
+                    continue;
+                }
+
+                // A dimension style written is a change of a table, and the entities that read it follow as records of their own
+                // (see WithRedrawn): the spaces of those are touched, and no other.
+                if (record.Kind == CadEditRecordKind.TableChanged && record.Redrawn != null)
                 {
                     tables = true;
                     continue;
@@ -3273,10 +3303,16 @@ namespace OpenCAD2D
             bool whole = false;
             bool layers = false;
 
-            foreach (CadEditRecord record in records)
+            foreach (CadEditRecord record in WithRedrawn(records))
             {
                 if (record.Kind == CadEditRecordKind.TableChanged && record.DrawsNothing)
                 {
+                    continue;
+                }
+
+                if (record.Kind == CadEditRecordKind.TableChanged && record.Redrawn != null)
+                {
+                    // The entities that read the style are the records that follow this one (see WithRedrawn).
                     continue;
                 }
 
@@ -3417,39 +3453,12 @@ namespace OpenCAD2D
                 }
             }
 
-            foreach (DxfBlockTableRecord holder in Database.BlockTable)
+            // An INSERT, a DIMENSION and a table name the block they draw by group 2.
+            foreach (CadBlockNaming naming in CadBlockNaming.In(Database))
             {
-                foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
+                if (naming.Names(block) && !added.Contains(DxfEntity.Of(naming.Item)?.Handle ?? string.Empty))
                 {
-                    // An INSERT, a DIMENSION and a table name the block they draw by group 2.
-                    if (
-                        item.IsRemoved
-                        || !(
-                            string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
-                            || string.Equals(item.Type, "DIMENSION", StringComparison.Ordinal)
-                            || string.Equals(item.Type, "ACAD_TABLE", StringComparison.Ordinal)
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    if (
-                        item.File != null
-                        && !string.Equals(
-                            DxfReader.NameOf(item.File.ValueOf(item, 2) ?? string.Empty),
-                            block,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    {
-                        continue;
-                    }
-
-                    if (!added.Contains(DxfEntity.Of(item)?.Handle ?? string.Empty))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
 
@@ -3457,57 +3466,43 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The entities of the spaces that draw a block, by space, each space's handles in ordinal order: the INSERTs, DIMENSIONs
-        /// and tables of a space that name the block, or a block that places it, directly or through others. A block
-        /// <c>DOOR</c> placed by a block <c>ROOM</c>, with two INSERTs of <c>DOOR</c> and one of <c>ROOM</c> in model space and
-        /// one of <c>ROOM</c> in a layout, gives three handles for model space and one for the layout. A space with none has no
-        /// entry. A DIMENSION or a table names an anonymous block, which holds an INSERT of the block only where the block is
-        /// an arrowhead; they are read only where such a block places it.
+        /// The entities of the spaces that draw a block, by space, each space's handles in ordinal order: the INSERTs, DIMENSIONs,
+        /// tables, LEADERs and MULTILEADERs of a space that draw the block, or a block that places it, directly or through
+        /// others. A block <c>DOOR</c> placed by a block <c>ROOM</c>, with two INSERTs of <c>DOOR</c> and one of <c>ROOM</c> in
+        /// model space and one of <c>ROOM</c> in a layout, gives three handles for model space and one for the layout. A space
+        /// with none has no entry. A DIMENSION or a table names an anonymous block, which holds an INSERT of the block where the
+        /// block is an arrowhead; a leader draws its arrowheads and content when it is drawn. An item whose record cannot be read
+        /// counts as drawing the block.
         /// </summary>
         private Dictionary<CadSpace, List<string>> UsersOfBlock(string block)
         {
             var references = new List<BlockReference>();
-            var pictures = new List<BlockReference>();
             List<CadSpace> spaces = AllSpaces;
+            DxfBlockTableRecord holder = null;
+            CadSpace space = null;
 
-            foreach (DxfBlockTableRecord holder in Database.BlockTable)
+            foreach (CadBlockNaming naming in CadBlockNaming.In(Database, true))
             {
-                CadSpace space = spaces.Find(s => ReferenceEquals(s.Block, holder));
-
-                foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
+                if (!ReferenceEquals(naming.Holder, holder))
                 {
-                    if (item.IsRemoved)
-                    {
-                        continue;
-                    }
+                    holder = naming.Holder;
+                    space = spaces.Find(s => ReferenceEquals(s.Block, holder));
+                }
 
-                    string type = item.Type;
-
-                    if (string.Equals(type, "INSERT", StringComparison.Ordinal))
+                if (naming.IsLeader)
+                {
+                    foreach (string named in BlocksDrawnByLeader(naming.Item, block))
                     {
-                        string named = BlockDrawnBy(item);
-
-                        if (!string.IsNullOrEmpty(named))
-                        {
-                            references.Add(new BlockReference(holder, space, named, item));
-                        }
+                        references.Add(new BlockReference(holder, space, named, naming.Item));
                     }
-                    else if (
-                        string.Equals(type, "DIMENSION", StringComparison.Ordinal)
-                        || string.Equals(type, "ACAD_TABLE", StringComparison.Ordinal)
-                    )
+                }
+                else
+                {
+                    string named = naming.Name ?? BlockMadeIn(naming.Item, block);
+
+                    if (!string.IsNullOrEmpty(named))
                     {
-                        pictures.Add(new BlockReference(holder, space, null, item));
-                    }
-                    else if (
-                        string.Equals(type, "LEADER", StringComparison.Ordinal)
-                        || string.Equals(type, "MULTILEADER", StringComparison.Ordinal)
-                    )
-                    {
-                        foreach (string named in BlocksDrawnByLeader(item, block))
-                        {
-                            references.Add(new BlockReference(holder, space, named, item));
-                        }
+                        references.Add(new BlockReference(holder, space, named, naming.Item));
                     }
                 }
             }
@@ -3515,27 +3510,6 @@ namespace OpenCAD2D
             // The blocks that place the block, then those that place them, until none is added.
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { block };
             PlacingBlocks(references, names);
-
-            if (
-                pictures.Count > 0
-                && names.Any(n =>
-                    n.StartsWith("*D", StringComparison.OrdinalIgnoreCase)
-                    || n.StartsWith("*T", StringComparison.OrdinalIgnoreCase)
-                )
-            )
-            {
-                foreach (BlockReference picture in pictures)
-                {
-                    string named = BlockDrawnBy(picture.Item);
-
-                    if (!string.IsNullOrEmpty(named))
-                    {
-                        references.Add(new BlockReference(picture.Holder, picture.Space, named, picture.Item));
-                    }
-                }
-
-                PlacingBlocks(references, names);
-            }
 
             var users = new Dictionary<CadSpace, List<string>>();
 
@@ -3598,19 +3572,15 @@ namespace OpenCAD2D
             } while (grew);
         }
 
-        /// <summary>The name of the block an INSERT, a DIMENSION or a table draws, from its record where it has one; null where it names none.</summary>
-        private static string BlockDrawnBy(DxfItem item)
+        /// <summary>
+        /// The name of the block an INSERT, a DIMENSION or a table draws where its naming has none: from the entity of an item of
+        /// no file (null where it names none); the edited block for an item of a file whose record cannot be read.
+        /// </summary>
+        private static string BlockMadeIn(DxfItem item, string edited)
         {
             if (item.File != null)
             {
-                return DxfReader.NameOf(
-                    (
-                        string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
-                        && item.File.TryInsertGroups(item, out DxfFile.InsertGroups groups)
-                            ? groups.Name
-                            : item.File.ValueOf(item, 2)
-                    ) ?? string.Empty
-                );
+                return edited;
             }
 
             DxfEntity made = DxfEntity.Of(item);
@@ -3634,6 +3604,12 @@ namespace OpenCAD2D
 
                 if (made is DxfMLeader mleader)
                 {
+                    // Lines with an arrowhead of their own (a 345 after a 94) draw blocks the entity does not give.
+                    if (HasArrowOfItsOwn(item))
+                    {
+                        names.Add(edited);
+                    }
+
                     names.Add(mleader.BlockContent?.Name);
                     names.Add(
                         (
@@ -3666,7 +3642,28 @@ namespace OpenCAD2D
             return names;
         }
 
-        /// <summary>An INSERT, a DIMENSION or a table, the block that holds it (and its space where that is one) and the name of the block it draws.</summary>
+        /// <summary>Whether a multileader has a leader line with an arrowhead block of its own (group 94, the line, then 345, the block); true for one of no file, whose groups cannot be read.</summary>
+        private static bool HasArrowOfItsOwn(DxfItem item)
+        {
+            if (item.File == null)
+            {
+                return true;
+            }
+
+            IReadOnlyList<DxfTypedValue> groups = item.File.GroupsOf(item);
+
+            for (int i = 0; i + 1 < groups.Count; i++)
+            {
+                if (groups[i].TypeCode == 94 && groups[i + 1].TypeCode == 345)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>An INSERT, a DIMENSION, a table or a leader, the block that holds it (and its space where that is one) and the name of the block it draws.</summary>
         private sealed class BlockReference
         {
             public BlockReference(DxfBlockTableRecord holder, CadSpace space, string named, DxfItem item)
@@ -3763,6 +3760,7 @@ namespace OpenCAD2D
                             && !r.AddsBlock
                             && !r.ReordersSpace
                             && !r.RedrawsUsersOfBlock
+                            && r.Redrawn == null
                         ) || (r.Kind == CadEditRecordKind.SettingChanged && Redraws(r.Property))
                     )
                 )
@@ -3781,7 +3779,7 @@ namespace OpenCAD2D
 
             var handles = new SortedSet<string>(StringComparer.Ordinal);
 
-            foreach (CadEditRecord record in records)
+            foreach (CadEditRecord record in WithRedrawn(records))
             {
                 if (record.Handle != null)
                 {
