@@ -15,9 +15,11 @@ namespace OpenCAD2D.Wpf
     /// copies, validated by the driver. Nothing here is run by a test, which gives <see cref="IPlotPrinter"/> a queue that
     /// prints nothing.
     /// </summary>
-    public sealed class WindowsPlotPrinter : IPlotPrinter, IPlotPrinterPort
+    public sealed class WindowsPlotPrinter : IPlotPrinter, IPlotPrinterPort, IPlotPaperKeeper
     {
         private const double MillimetresPerUnit = 25.4 / 96.0;
+
+        private static readonly PlotPaperCache PaperCache = new PlotPaperCache();
 
         private readonly string _fullName;
         private readonly string _port;
@@ -41,6 +43,7 @@ namespace OpenCAD2D.Wpf
         /// Lists the printers of Windows, local ones and those connected over the network, by name in ordinal order, letters of
         /// either case the same, as the print spooler gives them.
         /// </summary>
+        /// <remarks>The sheets kept of a printer that is no longer in the list are forgotten here.</remarks>
         /// <returns>The printers; empty where the spooler is not there or lists none.</returns>
         public static IReadOnlyList<IPlotPrinter> Installed()
         {
@@ -71,8 +74,22 @@ namespace OpenCAD2D.Wpf
                     return byName != 0 ? byName : string.CompareOrdinal(a.Name, b.Name);
                 }
             );
+            PaperCache.Keep(printers.Select(p => p.Name));
             return printers;
         }
+
+        /// <summary>
+        /// Forgets the sheets kept of every printer, so that each driver is asked again when its sheets are next wanted. A
+        /// printer taken out of Windows, or moved to another port, is forgotten without this, and the one picked in the Plot
+        /// dialog by <see cref="IPlotPaperKeeper.ForgetPapers"/>.
+        /// </summary>
+        internal static void RefreshPapers() => PaperCache.Clear();
+
+        /// <summary>
+        /// Forgets the sheets kept of this printer alone, so that its driver is asked again when they are next wanted: the Plot
+        /// and Page Setup dialogs do it when the printer is picked.
+        /// </summary>
+        void IPlotPaperKeeper.ForgetPapers() => PaperCache.Forget(_fullName);
 
         /// <summary>The port a queue prints to, as the spooler names it (<c>USB001</c>); empty where it will not say.</summary>
         private static string PortOf(PrintQueue queue)
@@ -95,7 +112,15 @@ namespace OpenCAD2D.Wpf
         };
 
         /// <inheritdoc/>
-        public IReadOnlyList<CadPaper> GetPapers()
+        /// <remarks>
+        /// The driver is asked once for each printer while the program runs, a sheet at a time, which takes 0.51 seconds for
+        /// "Microsoft Print to PDF"; later calls give the list kept until the printer is
+        /// picked again in a dialog (see <see cref="IPlotPaperKeeper.ForgetPapers"/>).
+        /// </remarks>
+        public IReadOnlyList<CadPaper> GetPapers() => PaperCache.Get(_fullName, _port, ReadPapers);
+
+        /// <summary>Asks the driver for the sheets; null where it cannot say.</summary>
+        private IReadOnlyList<CadPaper> ReadPapers()
         {
             var papers = new List<CadPaper>();
 
@@ -148,6 +173,7 @@ namespace OpenCAD2D.Wpf
                     "WindowsPlotPrinter: the sheets of " + _fullName + " could not be listed.",
                     exception
                 );
+                return null;
             }
 
             return papers;
