@@ -136,6 +136,24 @@ namespace OpenCAD2D
         internal bool AddsBlock { get; set; }
 
         /// <summary>
+        /// Gets or sets whether a <see cref="CadEditRecordKind.TableChanged"/> record is of the objects of the block named by its
+        /// new value (its old value where it has none) drawn or left out where the references to the block draw them, and nothing else (REFEDIT opened or closed on
+        /// a block of this drawing: the copies of the working set stand in the space, and the references draw the block without
+        /// the objects they stand for). Only the INSERTs of that block, and of the blocks that place it, are drawn again, in
+        /// every space they stand in, and the entities named by <see cref="RedrawnHandles"/>; no other entity is, and the
+        /// builder and the handle index are kept, so that a block placed once in a drawing of 300 000 lines is drawn again as
+        /// one INSERT, not as 300 000 entities.
+        /// </summary>
+        internal bool RedrawsUsersOfBlock { get; set; }
+
+        /// <summary>
+        /// Gets the handles of the entities of the space named by <see cref="Space"/> that the edit erased without a record of
+        /// their own, which a <see cref="RedrawsUsersOfBlock"/> record names so that they are drawn again: the copies of a
+        /// working set that REFCLOSE erases, saved or discarded. Empty where there are none.
+        /// </summary>
+        internal List<string> RedrawnHandles { get; } = new List<string>();
+
+        /// <summary>
         /// Gets or sets, for a <see cref="CadEditRecordKind.TableChanged"/> record of a dimension style written (DIMSTYLE
         /// Modify), the entities that read the style and are drawn again because of it: the dimensions drawn in it, a leader or a
         /// tolerance that names it, and the INSERTs and dimensions that draw a block that holds such a dimension, each as a

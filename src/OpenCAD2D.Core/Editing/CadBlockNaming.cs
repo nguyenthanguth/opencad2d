@@ -10,11 +10,12 @@ namespace OpenCAD2D
     /// </summary>
     internal readonly struct CadBlockNaming
     {
-        private CadBlockNaming(DxfBlockTableRecord holder, DxfItem item, string name)
+        private CadBlockNaming(DxfBlockTableRecord holder, DxfItem item, string name, bool isLeader)
         {
             Holder = holder;
             Item = item;
             Name = name;
+            IsLeader = isLeader;
         }
 
         /// <summary>Gets the block that holds the item: a space or a block definition.</summary>
@@ -23,42 +24,85 @@ namespace OpenCAD2D
         /// <summary>Gets the item.</summary>
         public DxfItem Item { get; }
 
-        /// <summary>Gets the name of the block it draws; null where the item belongs to no file and may name any block.</summary>
+        /// <summary>Gets the name of the block it draws; null where the item belongs to no file or cannot be read, and may name any block.</summary>
         public string Name { get; }
 
         /// <summary>Gets whether the item is a table, whose block no INSERT of it could follow.</summary>
         public bool IsTable => string.Equals(Item.Type, "ACAD_TABLE", StringComparison.Ordinal);
 
         /// <summary>
+        /// Gets whether the item is a LEADER or a MULTILEADER, which draws the blocks of its arrowheads and content when it is
+        /// drawn, and has no name of its own (<see cref="Name"/> is null).
+        /// </summary>
+        public bool IsLeader { get; }
+
+        /// <summary>
         /// The items of every block of the drawing, spaces too, that draw a block by name and are not erased, in the order of the
-        /// blocks: INSERTs, DIMENSIONs and tables.
+        /// blocks: INSERTs, DIMENSIONs and tables, and the LEADERs and MULTILEADERs where asked. An item whose record cannot be
+        /// read has no name, as one of no file has none.
         /// </summary>
         /// <param name="database">The drawing.</param>
+        /// <param name="withLeaders">Whether the LEADERs and MULTILEADERs are among the items.</param>
         /// <returns>The items.</returns>
-        public static IEnumerable<CadBlockNaming> In(DxfDatabase database)
+        public static IEnumerable<CadBlockNaming> In(DxfDatabase database, bool withLeaders = false)
         {
             foreach (DxfBlockTableRecord holder in database.BlockTable)
             {
                 foreach (DxfItem item in holder.WalkedItems(out _, out _, out _))
                 {
+                    if (item.IsRemoved)
+                    {
+                        continue;
+                    }
+
+                    string type = item.Type;
+                    bool insert = string.Equals(type, "INSERT", StringComparison.Ordinal);
+                    bool leader =
+                        withLeaders
+                        && (
+                            string.Equals(type, "LEADER", StringComparison.Ordinal)
+                            || string.Equals(type, "MULTILEADER", StringComparison.Ordinal)
+                        );
+
                     if (
-                        item.IsRemoved
-                        || !(
-                            string.Equals(item.Type, "INSERT", StringComparison.Ordinal)
-                            || string.Equals(item.Type, "DIMENSION", StringComparison.Ordinal)
-                            || string.Equals(item.Type, "ACAD_TABLE", StringComparison.Ordinal)
+                        !(
+                            insert
+                            || leader
+                            || string.Equals(type, "DIMENSION", StringComparison.Ordinal)
+                            || string.Equals(type, "ACAD_TABLE", StringComparison.Ordinal)
                         )
                     )
                     {
                         continue;
                     }
 
-                    yield return new CadBlockNaming(
-                        holder,
-                        item,
-                        item.File == null ? null : DxfReader.NameOf(item.File.ValueOf(item, 2) ?? string.Empty)
-                    );
+                    yield return new CadBlockNaming(holder, item, leader ? null : NameDrawnBy(item, insert), leader);
                 }
+            }
+        }
+
+        /// <summary>The name an item of a file draws, from its record; null where it belongs to no file or its record cannot be read.</summary>
+        private static string NameDrawnBy(DxfItem item, bool insert)
+        {
+            if (item.File == null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return DxfReader.NameOf(
+                    (
+                        insert && item.File.TryInsertGroups(item, out DxfFile.InsertGroups groups)
+                            ? groups.Name
+                            : item.File.ValueOf(item, 2)
+                    ) ?? string.Empty
+                );
+            }
+            catch (Exception)
+            {
+                // A record that cannot be read names no block we can tell; the caller treats it as naming any.
+                return null;
             }
         }
 

@@ -493,6 +493,17 @@ namespace OpenCAD2D
         internal CadEditResult OpenArraySourceEdit(IReadOnlyList<string> chain) =>
             OpenRefEditCore(chain, null, arraySource: true);
 
+        /// <summary>
+        /// The record of a reference edit opened on a block: the references that place it draw it without the objects the copies
+        /// stand for. Where the block is in this drawing only they are drawn again (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>);
+        /// any other makes every space draw again.
+        /// </summary>
+        private static CadEditRecord OpenedRecord(string block, bool inThisDrawing) =>
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", null, block)
+            {
+                RedrawsUsersOfBlock = inThisDrawing,
+            };
+
         private CadEditResult OpenRefEditCore(
             IReadOnlyList<string> chain,
             IReadOnlyList<string> objects,
@@ -594,6 +605,10 @@ namespace OpenCAD2D
             int start = _position;
             ulong first = HandseedOf(Database);
             bool unique = last.IsExternal && RefEditUniqueNames;
+
+            // A block of this drawing is drawn without its originals by the references that place it and nothing else changes in what
+            // is drawn; the objects of an external reference are hidden in the drawing read from its file, which is drawn whole.
+            bool inThisDrawing = !levels.Exists(l => l.IsExternal);
             var header = new RefEditHeader(
                 block.Name,
                 first,
@@ -608,7 +623,7 @@ namespace OpenCAD2D
             int skipped = 0;
             CadEditResult result = ApplyEdit(
                 arraySource ? "ARRAYEDIT" : "REFEDIT",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", null, block.Name) },
+                new[] { OpenedRecord(block.Name, inThisDrawing) },
                 s =>
                 {
                     pairs.Clear();
@@ -666,11 +681,7 @@ namespace OpenCAD2D
             Selection.Clear();
 
             // The step announced itself before the edit was open, so the spaces are drawn again now that the references draw the block without the copies.
-            Announce(
-                CadChangeKind.Edit,
-                "REFEDIT",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", null, block.Name) }
-            );
+            Announce(CadChangeKind.Edit, "REFEDIT", new[] { OpenedRecord(block.Name, inThisDrawing) });
             GeometryHelperLog.Info(
                 "CadDocument: REFEDIT opened "
                     + block.Name
@@ -754,7 +765,13 @@ namespace OpenCAD2D
 
             return ApplyEdit(
                 "REFSET",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     List<RefEditPair> now = ReadRefEditPairs(s.Database, out _);
@@ -819,7 +836,13 @@ namespace OpenCAD2D
 
             return ApplyEdit(
                 "REFSET",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name) },
+                new[]
+                {
+                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Working set", null, header.Name)
+                    {
+                        DrawsNothing = true,
+                    },
+                },
                 s =>
                 {
                     var kept = new List<RefEditPair>();
@@ -1057,18 +1080,34 @@ namespace OpenCAD2D
             List<string> notes = null;
             string closeName = arraySource ? "ARRAYCLOSE" : "REFCLOSE";
             string mergeName = arraySource ? "ARRAYEDIT" : "REFEDIT";
-            CadEditResult result = ApplyEdit(
-                closeName,
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", name, null) },
-                s => notes = WriteBack(s.Database, header, save)
-            );
+
+            // A block of this drawing, whose references stand in a space found now, is drawn again by its references and the copies
+            // erased; the objects of an external reference, or a chain no longer found, make every space draw again.
+            string hostSpace = FindSpace(header.Chain[0])?.Name;
+            bool inThisDrawing =
+                hostSpace != null
+                && ResolveChain(header.Chain, out List<RefLevel> levels, out _)
+                && !levels.Exists(l => l.IsExternal);
+            var closing = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Reference edit", name, null)
+            {
+                RedrawsUsersOfBlock = inThisDrawing,
+                Space = inThisDrawing ? hostSpace : null,
+            };
+            CadEditResult result = ApplyEdit(closeName, new[] { closing }, s =>
+            {
+                closing.RedrawnHandles.Clear();
+                notes = WriteBack(s.Database, header, save, closing.RedrawnHandles);
+            });
 
             if (!result.Succeeded)
             {
                 return result;
             }
 
-            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name);
+            var redrawn = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Redefine block", null, name)
+            {
+                RedrawsUsersOfBlock = inThisDrawing,
+            };
             Merge(edit.Start, mergeName, redrawn);
 
             if (toFile || edit.Resumed)
@@ -1089,15 +1128,23 @@ namespace OpenCAD2D
             return result;
         }
 
-        /// <summary>Writes the working set back into the block, or erases its copies, and takes the XRECORD out; run inside the closing edit.</summary>
-        private List<string> WriteBack(DxfDatabase database, RefEditHeader header, bool save)
+        /// <summary>
+        /// Writes the working set back into the block, or erases its copies, and takes the XRECORD out; run inside the closing edit.
+        /// The handles of the copies and objects erased are added to <paramref name="erased"/>, where it is given.
+        /// </summary>
+        private List<string> WriteBack(
+            DxfDatabase database,
+            RefEditHeader header,
+            bool save,
+            List<string> erased = null
+        )
         {
             if (!ResolveChain(header.Chain, out List<RefLevel> levels, out string refusal))
             {
                 // Discarding only erases the working-set copies and removes the XRECORD, needing neither the reference nor its file.
                 if (!save)
                 {
-                    return DiscardRefEdit(database, header);
+                    return DiscardRefEdit(database, header, erased);
                 }
 
                 throw new InvalidOperationException(refusal);
@@ -1143,6 +1190,7 @@ namespace OpenCAD2D
                     {
                         block.AppendEntity(host.GetTransformedCopy(inverse));
                         host.Erase();
+                        erased?.Add(host.Handle);
                     }
 
                     if (original != null && !original.IsErased)
@@ -1153,6 +1201,7 @@ namespace OpenCAD2D
                 else if (host != null && ErasedOnDiscard(header, pair))
                 {
                     host.Erase();
+                    erased?.Add(host.Handle);
                 }
             }
 
@@ -1164,6 +1213,7 @@ namespace OpenCAD2D
                 }
 
                 added.Erase();
+                erased?.Add(added.Handle);
             }
 
             database.NamedObjectsDictionary.Remove(RefEditKey);
@@ -1597,8 +1647,11 @@ namespace OpenCAD2D
             return notes;
         }
 
-        /// <summary>Discards an in-place edit: the copies of its objects erased, any unique XREF layers with them, and the XRECORD removed.</summary>
-        private List<string> DiscardRefEdit(DxfDatabase database, RefEditHeader header)
+        /// <summary>
+        /// Discards an in-place edit: the copies of its objects erased, any unique XREF layers with them, and the XRECORD removed.
+        /// The handles of the objects erased are added to <paramref name="erased"/>, where it is given.
+        /// </summary>
+        private List<string> DiscardRefEdit(DxfDatabase database, RefEditHeader header, List<string> erased = null)
         {
             List<RefEditPair> pairs = ReadRefEditPairs(database, out _);
 
@@ -1609,12 +1662,14 @@ namespace OpenCAD2D
                 if (host != null && ErasedOnDiscard(header, pair))
                 {
                     host.Erase();
+                    erased?.Add(host.Handle);
                 }
             }
 
             foreach (DxfEntity added in ObjectsMadeDuringEdit(header, HostsOf(pairs)))
             {
                 added.Erase();
+                erased?.Add(added.Handle);
             }
 
             if (header.External)
