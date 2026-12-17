@@ -76427,6 +76427,12 @@
         <member name="F:GeometryHelper.Dxf.DxfOleData.CornersEnd">
             <summary>The bytes of the head up to the end of its corners: the signature's 2 and the twelve doubles.</summary>
         </member>
+        <member name="F:GeometryHelper.Dxf.DxfOleData.HexValue">
+            <summary>The value of a hexadecimal digit, 0 to 15 for 0-9, A-F and a-f by the character, -1 for any other of the first 256.</summary>
+        </member>
+        <member name="F:GeometryHelper.Dxf.DxfOleData.BinaryReads">
+            <summary>How many times the calling thread decoded the binary groups of a record with <see cref="M:GeometryHelper.Dxf.DxfOleData.Binary(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Int32)"/>; internal for tests.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfOleData.Binary(System.Collections.Generic.IReadOnlyList{GeometryHelper.Dxf.DxfTypedValue},System.Int32)">
             <summary>
             The bytes of the binary groups (310) of a record, in their order, as <see cref="M:GeometryHelper.Dxf.DxfBinary.Bytes(System.String)"/> reads each line; no
@@ -93489,6 +93495,9 @@
             <param name="format">The kind of file given; <see cref="F:GeometryHelper.Dxf.DxfOlePictureFormat.None"/> where none is.</param>
             <returns>The bytes, a new array on each call; null where there is no picture.</returns>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.PictureOf(GeometryHelper.Dxf.DxfCompoundFile,System.String,GeometryHelper.Dxf.DxfOlePictureFormat@)">
+            <summary>The picture of a compound file read, as <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPictureData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> gives it; the reason it gives none is said in the log at Debug.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)">
             <summary>
             Gives the picture an object embedded or linked keeps beside it, as the bytes of a file, the library's own: the
@@ -93506,6 +93515,19 @@
             </summary>
             <param name="format">The kind of file given; <see cref="F:GeometryHelper.Dxf.DxfOlePictureFormat.None"/> where none is.</param>
             <returns>The bytes, a new array on each call; null where there is no picture.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.GetPictureOrPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)">
+            <summary>
+            Gives the picture the frame is drawn as, as <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPictureData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> gives it and, where that gives none, as
+            <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> does, in one pass: the binary of the record is decoded from its hex lines once and
+            its compound file parsed once, where the two together do each twice (the binary of 910 sheets of Excel is 800 MB of
+            text). The bytes and the kind are those the two give. Internal: OpenCAD2D draws a frame through it.
+            </summary>
+            <param name="format">The kind of file given; <see cref="F:GeometryHelper.Dxf.DxfOlePictureFormat.None"/> where none is.</param>
+            <returns>The bytes, a new array on each call; null where there is no picture.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOle2Frame.PresentationOf(GeometryHelper.Dxf.DxfCompoundFile,System.String,GeometryHelper.Dxf.DxfOlePictureFormat@)">
+            <summary>The presentation of a compound file read, as <see cref="M:GeometryHelper.Dxf.DxfOle2Frame.GetPresentationData(GeometryHelper.Dxf.DxfOlePictureFormat@)"/> gives it; the reason it gives none is said in the log at Debug.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOle2Frame.GetEmbeddedDocument(System.String@)">
             <summary>
