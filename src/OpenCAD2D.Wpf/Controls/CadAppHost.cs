@@ -2194,6 +2194,12 @@ namespace OpenCAD2D.Wpf
                         palette.Model.Tiles[0].IsSelected = true;
                     }
 
+                    // A shot is taken at once: the pictures are drawn here, not off the window's thread as the palette draws them.
+                    foreach (BlockTileViewModel tile in palette.Model.Tiles)
+                    {
+                        _ = tile.Picture;
+                    }
+
                     (window, root) = (palette, palette.Body);
                     return true;
                 case "wblock":

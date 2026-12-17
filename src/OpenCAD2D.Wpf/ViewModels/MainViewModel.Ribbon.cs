@@ -18,6 +18,7 @@ namespace OpenCAD2D.Wpf
     public sealed class InsertRibbonViewModel : ObservableObject
     {
         private IReadOnlyList<BlockTileViewModel> _gallery = Array.Empty<BlockTileViewModel>();
+        private BlockPictures _galleryPictures;
         private bool _isGalleryOpen;
         private bool _isHomeGalleryOpen;
 
@@ -87,10 +88,17 @@ namespace OpenCAD2D.Wpf
             get => _isGalleryOpen;
             set
             {
-                if (Set(ref _isGalleryOpen, value) && value)
+                if (Set(ref _isGalleryOpen, value))
                 {
-                    IsHomeGalleryOpen = false;
-                    Refill();
+                    if (value)
+                    {
+                        IsHomeGalleryOpen = false;
+                        Refill();
+                    }
+                    else
+                    {
+                        _galleryPictures?.Stop();
+                    }
                 }
             }
         }
@@ -101,10 +109,17 @@ namespace OpenCAD2D.Wpf
             get => _isHomeGalleryOpen;
             set
             {
-                if (Set(ref _isHomeGalleryOpen, value) && value)
+                if (Set(ref _isHomeGalleryOpen, value))
                 {
-                    IsGalleryOpen = false;
-                    Refill();
+                    if (value)
+                    {
+                        IsGalleryOpen = false;
+                        Refill();
+                    }
+                    else
+                    {
+                        _galleryPictures?.Stop();
+                    }
                 }
             }
         }
@@ -121,6 +136,7 @@ namespace OpenCAD2D.Wpf
         /// <summary>Drops the cached gallery tiles so a closed or switched drawing's database is not retained.</summary>
         private void ClearGallery()
         {
+            _galleryPictures?.Stop();
             _gallery = Array.Empty<BlockTileViewModel>();
             Raise(nameof(Gallery));
             Raise(nameof(HasGallery));
@@ -131,6 +147,7 @@ namespace OpenCAD2D.Wpf
         private void Refill()
         {
             CadDocument document = Model.Document;
+            _galleryPictures?.Stop();
 
             if (document == null)
             {
@@ -138,10 +155,15 @@ namespace OpenCAD2D.Wpf
             }
             else
             {
-                var pictures = new BlockPictures(document.Database, document.Fonts, 72, 48);
+                BlockPictures pictures = _galleryPictures = new BlockPictures(
+                    document.Database,
+                    document.Fonts,
+                    72,
+                    48
+                );
                 _gallery = CadBlocks
                     .Named(document.Database)
-                    .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw))
+                    .Select(b => new BlockTileViewModel(b.Name, b.Comments, pictures.Draw, pictures))
                     .ToList();
             }
 
