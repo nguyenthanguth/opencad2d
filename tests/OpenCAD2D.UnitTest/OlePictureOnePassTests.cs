@@ -15,10 +15,8 @@ namespace OpenCAD2D.UnitTest
     /// The picture an OLE frame is drawn as is read out of its binary once for each frame: the binary of 910 sheets of Excel is
     /// 800 MB of text, and the first display took 4.9 s with the text decoded twice, once for the picture of a static object and
     /// again for the presentation of an embedded one (3.5 s with it decoded once). The picture drawn of each kind of object is
-    /// the bytes the two readings of the frame give, and the time of drawing 300 frames of 120 kilobytes (0.22 to 0.27 s, where
-    /// reading each twice took 0.35 to 0.37 s).
+    /// the bytes the two readings of the frame give.
     /// </summary>
-    [Collection(ViewerSpeedCollection.Name)]
     public class OlePictureOnePassTests
     {
         /// <summary>What the frame is drawn as before the single pass: the picture of a static object, where it has none the presentation.</summary>
