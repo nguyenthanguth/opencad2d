@@ -139,12 +139,7 @@ namespace OpenCAD2D
         {
             try
             {
-                byte[] data = frame.GetPictureData(out DxfOlePictureFormat format);
-
-                if (data == null)
-                {
-                    data = frame.GetPresentationData(out format);
-                }
+                byte[] data = frame.GetPictureOrPresentationData(out DxfOlePictureFormat format);
 
                 if (format == DxfOlePictureFormat.Dib)
                 {
