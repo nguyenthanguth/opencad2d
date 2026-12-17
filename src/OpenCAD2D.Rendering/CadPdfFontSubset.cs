@@ -23,10 +23,15 @@ namespace OpenCAD2D.Wpf
     /// A font of a collection (.ttc: MS Gothic, SimSun, Microsoft YaHei) is cut from the face whose PostScript name the PDF's
     /// font carries, and written as a font of its own; where no face, or two, have the name it stays whole.
     /// A PDF not laid out as SkiaSharp writes one is given back as it is.
+    /// The file is read as bytes: of each object only its dictionary is made text, and the content of a page is read as it is
+    /// inflated, a megabyte at a time, so that a plot whose one page is 144 MB takes 135 MB of memory to subset where it took 2 GB.
     /// </remarks>
     internal static class CadPdfFontSubset
     {
         private static readonly Encoding Latin = Encoding.GetEncoding(28591);
+
+        /// <summary>The bytes of a page's content read at a time.</summary>
+        private const int BlockSize = 1 << 20;
 
         /// <summary>One entry of the cross-reference table: the object it is for and where its line and its object lie.</summary>
         private sealed class Entry
@@ -75,19 +80,31 @@ namespace OpenCAD2D.Wpf
 
         private static byte[] Cut(byte[] pdf)
         {
-            string text = Latin.GetString(pdf);
-            int startxref = text.LastIndexOf("startxref", StringComparison.Ordinal);
+            int startxref = LastIndexOf(pdf, "startxref");
 
-            if (startxref < 0 || !Table(text, startxref, out int xref, out List<Entry> entries, out int numberEnd))
+            if (
+                startxref < 0
+                || !Table(
+                    pdf,
+                    startxref,
+                    out string text,
+                    out int xref,
+                    out startxref,
+                    out List<Entry> entries,
+                    out int numberEnd
+                )
+            )
             {
                 return null;
             }
 
             var bodies = new Dictionary<int, string>();
+            var byNumber = new Dictionary<int, Entry>();
 
             foreach (Entry entry in entries)
             {
-                bodies[entry.Number] = text.Substring(entry.Offset, entry.End - entry.Offset);
+                bodies[entry.Number] = Head(pdf, entry);
+                byNumber[entry.Number] = entry;
             }
 
             List<Face> faces = Faces(bodies);
@@ -106,7 +123,7 @@ namespace OpenCAD2D.Wpf
 
             foreach (Face face in faces)
             {
-                if (face.ToUnicode != 0 && Stream(bodies, face.ToUnicode, pdf, entries) is byte[] cmap)
+                if (face.ToUnicode != 0 && Stream(bodies, face.ToUnicode, pdf, byNumber) is byte[] cmap)
                 {
                     foreach (int code in Codes(Latin.GetString(cmap)))
                     {
@@ -174,7 +191,7 @@ namespace OpenCAD2D.Wpf
                     continue;
                 }
 
-                byte[] file = Stream(bodies, face.File, pdf, entries);
+                byte[] file = Stream(bodies, face.File, pdf, byNumber);
                 Match name = Regex.Match(bodies[face.Descriptor], @"/FontName\s+/([A-Z]{6})\+([^\s/<>\[\](){}%]+)");
 
                 if (!name.Success)
@@ -195,8 +212,11 @@ namespace OpenCAD2D.Wpf
 
                 foreach (int number in new[] { face.Type0, face.CidFont, face.Descriptor })
                 {
+                    Entry entry = byNumber[number];
                     replaced[number] = Latin.GetBytes(
-                        bodies[number].Replace("/" + was.Groups[1].Value + "+", "/" + face.Tag + "+")
+                        Latin
+                            .GetString(pdf, entry.Offset, entry.End - entry.Offset)
+                            .Replace("/" + was.Groups[1].Value + "+", "/" + face.Tag + "+")
                     );
                 }
 
@@ -224,81 +244,159 @@ namespace OpenCAD2D.Wpf
         {
             var table = new StringBuilder(text.Substring(xref, startxref - xref));
             var offsets = new Dictionary<int, int>();
+            int at = entries[0].Offset;
 
-            using (var output = new MemoryStream(pdf.Length))
+            foreach (Entry entry in entries)
             {
-                output.Write(pdf, 0, entries[0].Offset);
+                offsets[entry.Number] = at;
+                at += replaced.TryGetValue(entry.Number, out byte[] bytes) ? bytes.Length : entry.End - entry.Offset;
+            }
 
-                foreach (Entry entry in entries)
+            foreach (Entry entry in entries)
+            {
+                table
+                    .Remove(entry.Line - xref, 10)
+                    .Insert(entry.Line - xref, offsets[entry.Number].ToString("D10", CultureInfo.InvariantCulture));
+            }
+
+            byte[] tail = Latin.GetBytes(
+                table.ToString() + "startxref\n" + at.ToString(CultureInfo.InvariantCulture) + text.Substring(numberEnd)
+            );
+            var output = new byte[at + tail.Length];
+            Array.Copy(pdf, output, entries[0].Offset);
+            at = entries[0].Offset;
+
+            foreach (Entry entry in entries)
+            {
+                if (replaced.TryGetValue(entry.Number, out byte[] bytes))
                 {
-                    offsets[entry.Number] = (int)output.Length;
+                    Array.Copy(bytes, 0, output, at, bytes.Length);
+                    at += bytes.Length;
+                }
+                else
+                {
+                    Array.Copy(pdf, entry.Offset, output, at, entry.End - entry.Offset);
+                    at += entry.End - entry.Offset;
+                }
+            }
 
-                    if (replaced.TryGetValue(entry.Number, out byte[] bytes))
-                    {
-                        output.Write(bytes, 0, bytes.Length);
-                    }
-                    else
-                    {
-                        output.Write(pdf, entry.Offset, entry.End - entry.Offset);
-                    }
+            Array.Copy(tail, 0, output, at, tail.Length);
+            return output;
+        }
+
+        /// <summary>The place of the last <paramref name="word"/> (ASCII) in the bytes; -1 where there is none.</summary>
+        private static int LastIndexOf(byte[] data, string word)
+        {
+            for (int at = data.Length - word.Length; at >= 0; at--)
+            {
+                if (StartsWith(data, at, word))
+                {
+                    return at;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>Whether the bytes at <paramref name="at"/> are the <paramref name="word"/> (ASCII).</summary>
+        private static bool StartsWith(byte[] data, int at, string word)
+        {
+            if (at < 0 || at > data.Length - word.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < word.Length; i++)
+            {
+                if (data[at + i] != word[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The object as far as its dictionary and the <c>stream</c> that follows it (with the line end after it), as text; the
+        /// whole object where it has no stream. The data of a stream is not made text: a plot of 288 000 items has one of 144 MB.
+        /// </summary>
+        private static string Head(byte[] pdf, Entry entry)
+        {
+            int length = entry.End - entry.Offset;
+
+            for (int window = 512; ; window *= 2)
+            {
+                int take = Math.Min(window, length);
+                string text = Latin.GetString(pdf, entry.Offset, take);
+                int stream = CadPdfOutline.FindStreamKeyword(text);
+
+                if (stream >= 0)
+                {
+                    return text.Substring(0, Math.Min(text.Length, stream + "stream".Length + 2));
                 }
 
-                foreach (Entry entry in entries)
+                if (take == length)
                 {
-                    table
-                        .Remove(entry.Line - xref, 10)
-                        .Insert(entry.Line - xref, offsets[entry.Number].ToString("D10", CultureInfo.InvariantCulture));
+                    return text;
                 }
-
-                int at = (int)output.Length;
-                byte[] tail = Latin.GetBytes(
-                    table.ToString()
-                        + "startxref\n"
-                        + at.ToString(CultureInfo.InvariantCulture)
-                        + text.Substring(numberEnd)
-                );
-                output.Write(tail, 0, tail.Length);
-                return output.ToArray();
             }
         }
 
         /// <summary>
         /// Reads the cross-reference table that <c>startxref</c> points at: one section, as SkiaSharp writes it, each entry 20
         /// bytes. The entries returned are those in use, in the order their objects lie in the file, each object ending where the
-        /// next begins.
+        /// next begins. Only the end of the file from the table on is made text, one byte before it so that the table is not at
+        /// nought: <paramref name="text"/> is that, and <paramref name="xref"/>, <paramref name="startxref"/>, <paramref name="numberEnd"/>
+        /// and the <see cref="Entry.Line"/> of the entries are places in it.
         /// </summary>
-        private static bool Table(string text, int startxref, out int xref, out List<Entry> entries, out int numberEnd)
+        private static bool Table(
+            byte[] pdf,
+            int startxrefAt,
+            out string text,
+            out int xref,
+            out int startxref,
+            out List<Entry> entries,
+            out int numberEnd
+        )
         {
             entries = new List<Entry>();
+            text = null;
             xref = 0;
+            startxref = 0;
             numberEnd = 0;
-            int numberStart = startxref + "startxref".Length;
-            numberEnd = numberStart;
+            int numberStart = startxrefAt + "startxref".Length;
+            int end = numberStart;
 
-            while (numberEnd < text.Length && char.IsWhiteSpace(text[numberEnd]))
+            while (end < pdf.Length && char.IsWhiteSpace((char)pdf[end]))
             {
-                numberEnd++;
+                end++;
             }
 
-            while (numberEnd < text.Length && char.IsDigit(text[numberEnd]))
+            while (end < pdf.Length && pdf[end] >= (byte)'0' && pdf[end] <= (byte)'9')
             {
-                numberEnd++;
+                end++;
             }
 
             if (
                 !int.TryParse(
-                    text.Substring(numberStart, numberEnd - numberStart).Trim(),
+                    Latin.GetString(pdf, numberStart, end - numberStart).Trim(),
                     NumberStyles.None,
                     CultureInfo.InvariantCulture,
-                    out xref
+                    out int table
                 )
-                || xref <= 0
-                || xref >= startxref
+                || table <= 0
+                || table >= startxrefAt
             )
             {
                 return false;
             }
 
+            int shift = table - 1;
+            text = Latin.GetString(pdf, shift, pdf.Length - shift);
+            xref = 1;
+            startxref = startxrefAt - shift;
+            numberEnd = end - shift;
             var raw = new List<CadPdfOutline.XrefEntry>();
 
             if (!CadPdfOutline.TryReadXref(text, xref, startxref, raw, singleSection: true))
@@ -336,15 +434,15 @@ namespace OpenCAD2D.Wpf
 
             for (int i = 0; i < entries.Count; i++)
             {
-                entries[i].End = i + 1 < entries.Count ? entries[i + 1].Offset : xref;
+                entries[i].End = i + 1 < entries.Count ? entries[i + 1].Offset : table;
 
                 string opening = entries[i].Number.ToString(CultureInfo.InvariantCulture) + " 0 obj";
 
                 if (
                     entries[i].Offset <= 0
                     || entries[i].End <= entries[i].Offset
-                    || entries[i].End > xref
-                    || string.CompareOrdinal(text, entries[i].Offset, opening, 0, opening.Length) != 0
+                    || entries[i].End > table
+                    || !StartsWith(pdf, entries[i].Offset, opening)
                 )
                 {
                     return false;
@@ -452,32 +550,46 @@ namespace OpenCAD2D.Wpf
             return faces;
         }
 
-        private static bool IsPdfWhitespace(char ch) =>
-            ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == '\f' || ch == '\0';
+        private const byte WhiteSpace = 1;
+        private const byte Delimiter = 2;
 
-        private static bool IsPdfDelimiter(char ch) =>
-            ch == '('
-            || ch == ')'
-            || ch == '<'
-            || ch == '>'
-            || ch == '['
-            || ch == ']'
-            || ch == '{'
-            || ch == '}'
-            || ch == '/'
-            || ch == '%';
+        /// <summary>What each byte is to the reading of a PDF: a white space, a delimiter, or neither (part of a word).</summary>
+        private static readonly byte[] Classes = ClassesOfBytes();
 
-        private static void SkipComment(string text, ref int i)
+        private static byte[] ClassesOfBytes()
         {
-            while (i < text.Length && text[i] != '\n' && text[i] != '\r')
+            var classes = new byte[256];
+
+            foreach (char ch in " \t\r\n\f\0")
+            {
+                classes[ch] = WhiteSpace;
+            }
+
+            foreach (char ch in "()<>[]{}/%")
+            {
+                classes[ch] = Delimiter;
+            }
+
+            return classes;
+        }
+
+        private static bool IsPdfWhitespace(byte ch) => Classes[ch] == WhiteSpace;
+
+        private static bool IsPdfDelimiter(byte ch) => Classes[ch] == Delimiter;
+
+        private static bool IsDigit(byte ch) => ch >= '0' && ch <= '9';
+
+        private static void SkipComment(byte[] text, int end, ref int i)
+        {
+            while (i < end && text[i] != '\n' && text[i] != '\r')
             {
                 i++;
             }
         }
 
-        private static void SkipWhitespaceAndComments(string text, ref int i)
+        private static void SkipWhitespaceAndComments(byte[] text, int end, ref int i)
         {
-            while (i < text.Length)
+            while (i < end)
             {
                 if (IsPdfWhitespace(text[i]))
                 {
@@ -485,7 +597,7 @@ namespace OpenCAD2D.Wpf
                 }
                 else if (text[i] == '%')
                 {
-                    SkipComment(text, ref i);
+                    SkipComment(text, end, ref i);
                 }
                 else
                 {
@@ -494,12 +606,12 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static void SkipLiteralString(string text, ref int i)
+        private static void SkipLiteralString(byte[] text, int end, ref int i)
         {
             int parens = 1;
             i++;
 
-            while (i < text.Length && parens > 0)
+            while (i < end && parens > 0)
             {
                 if (text[i] == '\\')
                 {
@@ -520,51 +632,51 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static void SkipHexString(string text, ref int i)
+        private static void SkipHexString(byte[] text, int end, ref int i)
         {
             i++;
 
-            while (i < text.Length && text[i] != '>')
+            while (i < end && text[i] != '>')
             {
                 i++;
             }
 
-            if (i < text.Length)
+            if (i < end)
             {
                 i++;
             }
         }
 
-        private static void SkipBalancedDictionary(string text, ref int i)
+        private static void SkipBalancedDictionary(byte[] text, int end, ref int i)
         {
             int depth = 1;
             i += 2;
 
-            while (i < text.Length && depth > 0)
+            while (i < end && depth > 0)
             {
-                char ch = text[i];
+                byte ch = text[i];
 
                 if (ch == '(')
                 {
-                    SkipLiteralString(text, ref i);
+                    SkipLiteralString(text, end, ref i);
                 }
                 else if (ch == '%')
                 {
-                    SkipComment(text, ref i);
+                    SkipComment(text, end, ref i);
                 }
-                else if (ch == '<' && i + 1 < text.Length && text[i + 1] == '<')
+                else if (ch == '<' && i + 1 < end && text[i + 1] == '<')
                 {
                     depth++;
                     i += 2;
                 }
-                else if (ch == '>' && i + 1 < text.Length && text[i + 1] == '>')
+                else if (ch == '>' && i + 1 < end && text[i + 1] == '>')
                 {
                     depth--;
                     i += 2;
                 }
                 else if (ch == '<')
                 {
-                    SkipHexString(text, ref i);
+                    SkipHexString(text, end, ref i);
                 }
                 else
                 {
@@ -573,59 +685,60 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        private static string ReadPdfName(string text, ref int i)
+        /// <summary>Moves past the bytes of a name or a word, up to a white space or a delimiter; the place they began.</summary>
+        private static int SkipRegular(byte[] text, int end, ref int i)
+        {
+            int start = i;
+
+            while (i < end && Classes[text[i]] == 0)
+            {
+                i++;
+            }
+
+            return start;
+        }
+
+        private static string ReadPdfName(byte[] text, int end, ref int i)
         {
             i++;
-            int start = i;
-
-            while (i < text.Length && !IsPdfWhitespace(text[i]) && !IsPdfDelimiter(text[i]))
-            {
-                i++;
-            }
-
-            return text.Substring(start, i - start);
+            int start = SkipRegular(text, end, ref i);
+            return Latin.GetString(text, start, i - start);
         }
 
-        private static string ReadRegularToken(string text, ref int i)
+        private static string ReadRegularToken(byte[] text, int end, ref int i)
         {
-            int start = i;
-
-            while (i < text.Length && !IsPdfWhitespace(text[i]) && !IsPdfDelimiter(text[i]))
-            {
-                i++;
-            }
-
-            return text.Substring(start, i - start);
+            int start = SkipRegular(text, end, ref i);
+            return Latin.GetString(text, start, i - start);
         }
 
-        private static bool TryReadIndirectRef(string text, ref int i, out int number)
+        private static bool TryReadIndirectRef(byte[] text, int end, ref int i, out int number)
         {
             int saved = i;
             number = 0;
-            SkipWhitespaceAndComments(text, ref i);
+            SkipWhitespaceAndComments(text, end, ref i);
 
-            if (i >= text.Length || !char.IsDigit(text[i]))
+            if (i >= end || !IsDigit(text[i]))
             {
                 i = saved;
                 return false;
             }
 
-            string first = ReadRegularToken(text, ref i);
-            SkipWhitespaceAndComments(text, ref i);
+            string first = ReadRegularToken(text, end, ref i);
+            SkipWhitespaceAndComments(text, end, ref i);
 
-            if (i >= text.Length || !char.IsDigit(text[i]))
+            if (i >= end || !IsDigit(text[i]))
             {
                 i = saved;
                 return false;
             }
 
-            string generation = ReadRegularToken(text, ref i);
-            SkipWhitespaceAndComments(text, ref i);
+            string generation = ReadRegularToken(text, end, ref i);
+            SkipWhitespaceAndComments(text, end, ref i);
 
             if (
-                i >= text.Length
+                i >= end
                 || text[i] != 'R'
-                || (i + 1 < text.Length && !IsPdfWhitespace(text[i + 1]) && !IsPdfDelimiter(text[i + 1]))
+                || (i + 1 < end && !IsPdfWhitespace(text[i + 1]) && !IsPdfDelimiter(text[i + 1]))
                 || generation != "0"
                 || !int.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out number)
             )
@@ -639,25 +752,25 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>Reads top-level <c>/Name N 0 R</c> entries from a balanced PDF <c>&lt;&lt; ... &gt;&gt;</c> font dictionary.</summary>
-        private static bool ReadFontDictionary(string text, ref int i, Dictionary<string, int> names)
+        private static bool ReadFontDictionary(byte[] text, int end, ref int i, Dictionary<string, int> names)
         {
-            if (i + 1 >= text.Length || text[i] != '<' || text[i + 1] != '<')
+            if (i + 1 >= end || text[i] != '<' || text[i + 1] != '<')
             {
                 return false;
             }
 
             i += 2;
 
-            while (i < text.Length)
+            while (i < end)
             {
-                SkipWhitespaceAndComments(text, ref i);
+                SkipWhitespaceAndComments(text, end, ref i);
 
-                if (i >= text.Length)
+                if (i >= end)
                 {
                     return false;
                 }
 
-                if (text[i] == '>' && i + 1 < text.Length && text[i + 1] == '>')
+                if (text[i] == '>' && i + 1 < end && text[i + 1] == '>')
                 {
                     i += 2;
                     return true;
@@ -668,10 +781,10 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                string key = ReadPdfName(text, ref i);
-                SkipWhitespaceAndComments(text, ref i);
+                string key = ReadPdfName(text, end, ref i);
+                SkipWhitespaceAndComments(text, end, ref i);
 
-                if (TryReadIndirectRef(text, ref i, out int number))
+                if (TryReadIndirectRef(text, end, ref i, out int number))
                 {
                     if (names.TryGetValue(key, out int was) && was != number)
                     {
@@ -680,32 +793,32 @@ namespace OpenCAD2D.Wpf
 
                     names[key] = number;
                 }
-                else if (i + 1 < text.Length && text[i] == '<' && text[i + 1] == '<')
+                else if (i + 1 < end && text[i] == '<' && text[i + 1] == '<')
                 {
-                    SkipBalancedDictionary(text, ref i);
+                    SkipBalancedDictionary(text, end, ref i);
                 }
-                else if (i < text.Length && text[i] == '(')
+                else if (i < end && text[i] == '(')
                 {
-                    SkipLiteralString(text, ref i);
+                    SkipLiteralString(text, end, ref i);
                 }
-                else if (i < text.Length && text[i] == '<')
+                else if (i < end && text[i] == '<')
                 {
-                    SkipHexString(text, ref i);
+                    SkipHexString(text, end, ref i);
                 }
-                else if (i < text.Length && text[i] == '[')
+                else if (i < end && text[i] == '[')
                 {
                     int depth = 1;
                     i++;
 
-                    while (i < text.Length && depth > 0)
+                    while (i < end && depth > 0)
                     {
                         if (text[i] == '(')
                         {
-                            SkipLiteralString(text, ref i);
+                            SkipLiteralString(text, end, ref i);
                         }
                         else if (text[i] == '%')
                         {
-                            SkipComment(text, ref i);
+                            SkipComment(text, end, ref i);
                         }
                         else if (text[i] == '[')
                         {
@@ -723,13 +836,13 @@ namespace OpenCAD2D.Wpf
                         }
                     }
                 }
-                else if (i < text.Length && text[i] == '/')
+                else if (i < end && text[i] == '/')
                 {
-                    ReadPdfName(text, ref i);
+                    ReadPdfName(text, end, ref i);
                 }
-                else if (i < text.Length)
+                else if (i < end)
                 {
-                    ReadRegularToken(text, ref i);
+                    ReadRegularToken(text, end, ref i);
                 }
             }
 
@@ -743,24 +856,24 @@ namespace OpenCAD2D.Wpf
 
             foreach (KeyValuePair<int, string> body in bodies.OrderBy(b => b.Key))
             {
-                string dict = dictionaryOf(body.Value);
+                byte[] dict = Latin.GetBytes(dictionaryOf(body.Value));
                 int i = 0;
                 bool afterType = false;
 
                 while (i < dict.Length)
                 {
-                    SkipWhitespaceAndComments(dict, ref i);
+                    SkipWhitespaceAndComments(dict, dict.Length, ref i);
 
                     if (i >= dict.Length)
                     {
                         break;
                     }
 
-                    char ch = dict[i];
+                    byte ch = dict[i];
 
                     if (ch == '(')
                     {
-                        SkipLiteralString(dict, ref i);
+                        SkipLiteralString(dict, dict.Length, ref i);
                         afterType = false;
                         continue;
                     }
@@ -773,7 +886,7 @@ namespace OpenCAD2D.Wpf
                         }
                         else
                         {
-                            SkipHexString(dict, ref i);
+                            SkipHexString(dict, dict.Length, ref i);
                         }
 
                         afterType = false;
@@ -782,30 +895,31 @@ namespace OpenCAD2D.Wpf
 
                     if (ch == '/')
                     {
-                        string key = ReadPdfName(dict, ref i);
+                        string key = ReadPdfName(dict, dict.Length, ref i);
 
                         if (!afterType && key == "Font")
                         {
-                            SkipWhitespaceAndComments(dict, ref i);
+                            SkipWhitespaceAndComments(dict, dict.Length, ref i);
 
                             if (i + 1 < dict.Length && dict[i] == '<' && dict[i + 1] == '<')
                             {
-                                if (!ReadFontDictionary(dict, ref i, names))
+                                if (!ReadFontDictionary(dict, dict.Length, ref i, names))
                                 {
                                     return null;
                                 }
                             }
-                            else if (TryReadIndirectRef(dict, ref i, out int fontDictObj))
+                            else if (TryReadIndirectRef(dict, dict.Length, ref i, out int fontDictObj))
                             {
                                 if (!bodies.TryGetValue(fontDictObj, out string refBody))
                                 {
                                     return null;
                                 }
 
-                                string refDict = dictionaryOf(refBody);
-                                int dictAt = refDict.IndexOf("<<", StringComparison.Ordinal);
+                                string refText = dictionaryOf(refBody);
+                                int dictAt = refText.IndexOf("<<", StringComparison.Ordinal);
+                                byte[] refDict = Latin.GetBytes(refText);
 
-                                if (dictAt < 0 || !ReadFontDictionary(refDict, ref dictAt, names))
+                                if (dictAt < 0 || !ReadFontDictionary(refDict, refDict.Length, ref dictAt, names))
                                 {
                                     return null;
                                 }
@@ -825,7 +939,7 @@ namespace OpenCAD2D.Wpf
                     }
                     else
                     {
-                        ReadRegularToken(dict, ref i);
+                        ReadRegularToken(dict, dict.Length, ref i);
                     }
 
                     afterType = false;
@@ -851,24 +965,27 @@ namespace OpenCAD2D.Wpf
             Array,
         }
 
+        /// <summary>One operand of the content: its kind and, for a name or a hex string, where its bytes lie in the block; for an array, which of the ranges of the reading are its hex strings.</summary>
         private struct ContentOperand
         {
             public TokenKind Kind;
-            public string Text;
-            public List<string> HexStrings;
+            public int Start;
+            public int End;
+            public int FirstRange;
+            public int LastRange;
             public bool HasLiteral;
         }
 
-        private static bool IsPdfNumber(string token)
+        private static bool IsPdfNumber(byte[] token, int start, int end)
         {
-            if (string.IsNullOrEmpty(token))
+            if (start >= end)
             {
                 return false;
             }
 
-            int start = token[0] == '+' || token[0] == '-' ? 1 : 0;
+            int first = token[start] == '+' || token[start] == '-' ? start + 1 : start;
 
-            if (start >= token.Length)
+            if (first >= end)
             {
                 return false;
             }
@@ -876,9 +993,9 @@ namespace OpenCAD2D.Wpf
             bool hasDigit = false;
             bool hasDot = false;
 
-            for (int i = start; i < token.Length; i++)
+            for (int i = first; i < end; i++)
             {
-                char ch = token[i];
+                byte ch = token[i];
 
                 if (ch >= '0' && ch <= '9')
                 {
@@ -897,16 +1014,39 @@ namespace OpenCAD2D.Wpf
             return hasDigit;
         }
 
-        private static ContentOperand ReadArrayOperand(string content, ref int i)
+        /// <summary>Whether the bytes from <paramref name="start"/> up to <paramref name="end"/> are the <paramref name="word"/> (ASCII).</summary>
+        private static bool Is(byte[] token, int start, int end, string word)
         {
-            var hexes = new List<string>();
+            if (end - start != word.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < word.Length; i++)
+            {
+                if (token[start + i] != word[i])
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// An array of the content: whether it holds a string in brackets, and where its hex strings lie, put at the end of
+        /// <paramref name="ranges"/> as the first and the last byte of each.
+        /// </summary>
+        private static ContentOperand ReadArrayOperand(byte[] content, int end, ref int i, List<int> ranges)
+        {
+            int first = ranges.Count;
             bool hasLiteral = false;
             int depth = 1;
             i++;
 
-            while (i < content.Length && depth > 0)
+            while (i < end && depth > 0)
             {
-                char ch = content[i];
+                byte ch = content[i];
 
                 if (ch == '(')
                 {
@@ -915,27 +1055,28 @@ namespace OpenCAD2D.Wpf
                         hasLiteral = true;
                     }
 
-                    SkipLiteralString(content, ref i);
+                    SkipLiteralString(content, end, ref i);
                 }
                 else if (ch == '%')
                 {
-                    SkipComment(content, ref i);
+                    SkipComment(content, end, ref i);
                 }
                 else if (ch == '<')
                 {
-                    if (i + 1 < content.Length && content[i + 1] == '<')
+                    if (i + 1 < end && content[i + 1] == '<')
                     {
-                        SkipBalancedDictionary(content, ref i);
+                        SkipBalancedDictionary(content, end, ref i);
                     }
                     else
                     {
                         int start = i + 1;
-                        SkipHexString(content, ref i);
-                        int end = i > start && content[i - 1] == '>' ? i - 1 : i;
+                        SkipHexString(content, end, ref i);
+                        int stop = i > start && content[i - 1] == '>' ? i - 1 : i;
 
                         if (depth == 1)
                         {
-                            hexes.Add(content.Substring(start, end - start));
+                            ranges.Add(start);
+                            ranges.Add(stop);
                         }
                     }
                 }
@@ -958,18 +1099,26 @@ namespace OpenCAD2D.Wpf
             return new ContentOperand
             {
                 Kind = TokenKind.Array,
-                HexStrings = hexes,
+                FirstRange = first,
+                LastRange = ranges.Count,
                 HasLiteral = hasLiteral,
             };
         }
 
-        private static bool AddHexGlyphs(string hex, bool set, Face current, List<Face> faces)
-        {
-            var digits = new StringBuilder(hex.Length);
+        private static int HexValue(byte ch) => ch <= '9' ? ch - '0' : (ch | 0x20) - 'a' + 10;
 
-            for (int i = 0; i < hex.Length; i++)
+        /// <summary>
+        /// The glyphs of a hex string of two-byte codes, white space among its digits left out, added to the face it is shown
+        /// in, or to every face where no font was set. False where a character is no hex digit or the digits are not of whole
+        /// codes.
+        /// </summary>
+        private static bool AddHexGlyphs(byte[] content, int start, int end, bool set, Face current, List<Face> faces)
+        {
+            int digits = 0;
+
+            for (int i = start; i < end; i++)
             {
-                char ch = hex[i];
+                byte ch = content[i];
 
                 if (IsPdfWhitespace(ch))
                 {
@@ -978,7 +1127,7 @@ namespace OpenCAD2D.Wpf
 
                 if ((ch >= '0' && ch <= '9') || (ch >= 'A' && ch <= 'F') || (ch >= 'a' && ch <= 'f'))
                 {
-                    digits.Append(ch);
+                    digits++;
                 }
                 else
                 {
@@ -986,20 +1135,29 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            if (digits.Length % 4 != 0)
+            if (digits % 4 != 0)
             {
                 return false;
             }
 
-            string clean = digits.ToString();
+            int glyph = 0;
+            int count = 0;
 
-            for (int i = 0; i < clean.Length; i += 4)
+            for (int i = start; i < end; i++)
             {
-                int glyph = int.Parse(
-                    clean.Substring(i, 4),
-                    NumberStyles.AllowHexSpecifier,
-                    CultureInfo.InvariantCulture
-                );
+                byte ch = content[i];
+
+                if (IsPdfWhitespace(ch))
+                {
+                    continue;
+                }
+
+                glyph = (glyph << 4) | HexValue(ch);
+
+                if (++count < 4)
+                {
+                    continue;
+                }
 
                 if (!set)
                 {
@@ -1012,15 +1170,270 @@ namespace OpenCAD2D.Wpf
                 {
                     current.Glyphs.Add(glyph);
                 }
+
+                glyph = 0;
+                count = 0;
             }
 
             return true;
         }
 
         /// <summary>
+        /// The reading of the content of one page, a block of it at a time: adds to each face the glyphs the content shows in
+        /// it, as <see cref="Shown"/> says.
+        /// </summary>
+        private sealed class ContentScan
+        {
+            private readonly Dictionary<string, int> _names;
+            private readonly Dictionary<int, Face> _byType0;
+            private readonly List<Face> _faces;
+            private readonly Stack<(bool Set, Face Current)> _saved = new Stack<(bool Set, Face Current)>();
+            private readonly List<int> _ranges = new List<int>();
+            private ContentOperand _before;
+            private ContentOperand _after;
+            private int _operands;
+            private Face _current;
+            private bool _set;
+
+            public ContentScan(Dictionary<string, int> names, Dictionary<int, Face> byType0, List<Face> faces)
+            {
+                _names = names;
+                _byType0 = byType0;
+                _faces = faces;
+            }
+
+            /// <summary>Takes an operand; of those before an operator only the last two are ever looked at.</summary>
+            private void Push(ContentOperand operand)
+            {
+                _before = _after;
+                _after = operand;
+                _operands++;
+            }
+
+            private void Clear()
+            {
+                _operands = 0;
+                _ranges.Clear();
+            }
+
+            /// <summary>
+            /// Reads the operators of a block. A word that ends where the block does, and the operands before the operator not
+            /// yet read, are left for the next block, which begins at <paramref name="consumed"/>; at the last block all is read.
+            /// </summary>
+            /// <param name="content">The block.</param>
+            /// <param name="length">The bytes of it that are content.</param>
+            /// <param name="last">Whether no more content follows.</param>
+            /// <param name="consumed">The bytes of the block whose operators are done.</param>
+            /// <returns>False where a string is not of two-byte codes or a font name is not resolved.</returns>
+            public bool Feed(byte[] content, int length, bool last, out int consumed)
+            {
+                consumed = 0;
+                Clear();
+                int i = 0;
+
+                while (i < length)
+                {
+                    SkipWhitespaceAndComments(content, length, ref i);
+
+                    if (i >= length)
+                    {
+                        break;
+                    }
+
+                    byte ch = content[i];
+
+                    if (ch == '(')
+                    {
+                        SkipLiteralString(content, length, ref i);
+                        Push(new ContentOperand { Kind = TokenKind.Literal });
+                        continue;
+                    }
+
+                    if (ch == '<')
+                    {
+                        if (i + 1 < length && content[i + 1] == '<')
+                        {
+                            SkipBalancedDictionary(content, length, ref i);
+                            Push(new ContentOperand { Kind = TokenKind.Other });
+                        }
+                        else
+                        {
+                            int start = i + 1;
+                            SkipHexString(content, length, ref i);
+                            int stop = i > start && content[i - 1] == '>' ? i - 1 : i;
+                            Push(
+                                new ContentOperand
+                                {
+                                    Kind = TokenKind.Hex,
+                                    Start = start,
+                                    End = stop,
+                                }
+                            );
+                        }
+
+                        continue;
+                    }
+
+                    if (ch == '[')
+                    {
+                        Push(ReadArrayOperand(content, length, ref i, _ranges));
+                        continue;
+                    }
+
+                    if (ch == '/')
+                    {
+                        i++;
+                        int start = SkipRegular(content, length, ref i);
+                        Push(
+                            new ContentOperand
+                            {
+                                Kind = TokenKind.Name,
+                                Start = start,
+                                End = i,
+                            }
+                        );
+                        continue;
+                    }
+
+                    if (IsPdfDelimiter(ch))
+                    {
+                        i++;
+                        Clear();
+                        continue;
+                    }
+
+                    int from = SkipRegular(content, length, ref i);
+                    byte first = content[from];
+
+                    // A number begins with a digit, a sign or a point; the words true, false and null with their own letter.
+                    if (
+                        (IsDigit(first) || first == '+' || first == '-' || first == '.')
+                        && IsPdfNumber(content, from, i)
+                    )
+                    {
+                        Push(new ContentOperand { Kind = TokenKind.Number });
+                        continue;
+                    }
+
+                    if (
+                        (first == 't' && Is(content, from, i, "true"))
+                        || (first == 'f' && Is(content, from, i, "false"))
+                        || (first == 'n' && Is(content, from, i, "null"))
+                    )
+                    {
+                        Push(new ContentOperand { Kind = TokenKind.Other });
+                        continue;
+                    }
+
+                    if (i >= length && !last)
+                    {
+                        // The word may go on in the next block.
+                        break;
+                    }
+
+                    if (!Operator(content, from, i))
+                    {
+                        return false;
+                    }
+
+                    Clear();
+                    consumed = i;
+                }
+
+                if (last)
+                {
+                    consumed = length;
+                }
+
+                return true;
+            }
+
+            private bool Operator(byte[] content, int from, int to)
+            {
+                if (to - from > 2)
+                {
+                    return true;
+                }
+
+                if (Is(content, from, to, "q"))
+                {
+                    _saved.Push((_set, _current));
+                }
+                else if (Is(content, from, to, "Q"))
+                {
+                    if (_saved.Count > 0)
+                    {
+                        (_set, _current) = _saved.Pop();
+                    }
+                }
+                else if (Is(content, from, to, "Tf"))
+                {
+                    if (_operands < 2 || _before.Kind != TokenKind.Name || _after.Kind != TokenKind.Number)
+                    {
+                        return false;
+                    }
+
+                    ContentOperand name = _before;
+                    string fontName = Latin.GetString(content, name.Start, name.End - name.Start);
+
+                    if (!_names.TryGetValue(fontName, out int number))
+                    {
+                        return false;
+                    }
+
+                    _set = true;
+                    _current = _byType0.TryGetValue(number, out Face face) ? face : null;
+                }
+                else if (Is(content, from, to, "Tj") || Is(content, from, to, "'") || Is(content, from, to, "\""))
+                {
+                    if (!(_set && _current == null) && _operands >= 1)
+                    {
+                        ContentOperand shown = _after;
+
+                        if (shown.Kind == TokenKind.Hex)
+                        {
+                            return AddHexGlyphs(content, shown.Start, shown.End, _set, _current, _faces);
+                        }
+
+                        if (shown.Kind == TokenKind.Literal)
+                        {
+                            return false;
+                        }
+                    }
+                }
+                else if (Is(content, from, to, "TJ"))
+                {
+                    if (!(_set && _current == null) && _operands >= 1)
+                    {
+                        ContentOperand shown = _after;
+
+                        if (shown.Kind == TokenKind.Array)
+                        {
+                            if (shown.HasLiteral)
+                            {
+                                return false;
+                            }
+
+                            for (int r = shown.FirstRange; r < shown.LastRange; r += 2)
+                            {
+                                if (!AddHexGlyphs(content, _ranges[r], _ranges[r + 1], _set, _current, _faces))
+                                {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Adds to each face the glyphs the content of the file shows in it: the strings of <c>Tj</c> and <c>TJ</c>, each of
         /// two-byte codes, shown in the font the last <c>Tf</c> before it sets. A string shown before any font is set is added to
         /// every face. False where a stream cannot be read, a font name is not resolved, or a string is not of two-byte codes.
+        /// The content is read as it is inflated, a megabyte at a time, so that a page of 144 MB is never held whole.
         /// </summary>
         private static bool Shown(
             Dictionary<int, string> bodies,
@@ -1031,18 +1444,19 @@ namespace OpenCAD2D.Wpf
         )
         {
             var byType0 = faces.ToDictionary(f => f.Type0);
+            byte[] block = null;
 
             foreach (Entry entry in entries)
             {
-                string body = bodies[entry.Number];
-                int streamAt = CadPdfOutline.FindStreamKeyword(body);
+                string head = bodies[entry.Number];
+                int streamAt = CadPdfOutline.FindStreamKeyword(head);
 
                 if (streamAt < 0)
                 {
                     continue;
                 }
 
-                string dict = body.Substring(0, streamAt);
+                string dict = head.Substring(0, streamAt);
 
                 if (dict.Contains("/Length1") || dict.Contains("/Subtype /Image"))
                 {
@@ -1054,181 +1468,64 @@ namespace OpenCAD2D.Wpf
                     return false;
                 }
 
-                byte[] data = Stream(bodies, entry.Number, pdf, entries);
-
-                if (data == null)
+                if (!Locate(head, entry, pdf, out int start, out int size, out bool flate))
                 {
                     return false;
                 }
 
-                string content = Latin.GetString(data);
+                block = block ?? new byte[BlockSize];
+                var scan = new ContentScan(names, byType0, faces);
+                int have = 0;
+                bool last = false;
 
-                if (
-                    content.IndexOf("Tf", StringComparison.Ordinal) < 0
-                    && content.IndexOf("Tj", StringComparison.Ordinal) < 0
-                    && content.IndexOf("TJ", StringComparison.Ordinal) < 0
-                )
+                try
                 {
-                    continue;
-                }
-
-                Face current = null;
-                bool set = false;
-                var saved = new Stack<(bool Set, Face Current)>();
-                var operands = new List<ContentOperand>(4);
-                int i = 0;
-
-                while (i < content.Length)
-                {
-                    SkipWhitespaceAndComments(content, ref i);
-
-                    if (i >= content.Length)
+                    using (
+                        Stream source = flate
+                            ? new DeflateStream(
+                                new MemoryStream(pdf, entry.Offset + start + 2, size - 2, false),
+                                CompressionMode.Decompress
+                            )
+                            : new MemoryStream(pdf, entry.Offset + start, size, false)
+                    )
                     {
-                        break;
-                    }
-
-                    char ch = content[i];
-
-                    if (ch == '(')
-                    {
-                        SkipLiteralString(content, ref i);
-                        operands.Add(new ContentOperand { Kind = TokenKind.Literal });
-                        continue;
-                    }
-
-                    if (ch == '<')
-                    {
-                        if (i + 1 < content.Length && content[i + 1] == '<')
+                        while (!last)
                         {
-                            SkipBalancedDictionary(content, ref i);
-                            operands.Add(new ContentOperand { Kind = TokenKind.Other });
-                        }
-                        else
-                        {
-                            int start = i + 1;
-                            SkipHexString(content, ref i);
-                            int end = i > start && content[i - 1] == '>' ? i - 1 : i;
-                            operands.Add(
-                                new ContentOperand
-                                {
-                                    Kind = TokenKind.Hex,
-                                    Text = content.Substring(start, end - start),
-                                }
-                            );
-                        }
-
-                        continue;
-                    }
-
-                    if (ch == '[')
-                    {
-                        operands.Add(ReadArrayOperand(content, ref i));
-                        continue;
-                    }
-
-                    if (ch == '/')
-                    {
-                        operands.Add(new ContentOperand { Kind = TokenKind.Name, Text = ReadPdfName(content, ref i) });
-                        continue;
-                    }
-
-                    if (IsPdfDelimiter(ch))
-                    {
-                        i++;
-                        operands.Clear();
-                        continue;
-                    }
-
-                    string word = ReadRegularToken(content, ref i);
-
-                    if (IsPdfNumber(word))
-                    {
-                        operands.Add(new ContentOperand { Kind = TokenKind.Number, Text = word });
-                        continue;
-                    }
-
-                    if (word == "true" || word == "false" || word == "null")
-                    {
-                        operands.Add(new ContentOperand { Kind = TokenKind.Other });
-                        continue;
-                    }
-
-                    if (word == "q")
-                    {
-                        saved.Push((set, current));
-                    }
-                    else if (word == "Q")
-                    {
-                        if (saved.Count > 0)
-                        {
-                            (set, current) = saved.Pop();
-                        }
-                    }
-                    else if (word == "Tf")
-                    {
-                        if (
-                            operands.Count < 2
-                            || operands[operands.Count - 2].Kind != TokenKind.Name
-                            || operands[operands.Count - 1].Kind != TokenKind.Number
-                        )
-                        {
-                            return false;
-                        }
-
-                        string fontName = operands[operands.Count - 2].Text;
-
-                        if (!names.TryGetValue(fontName, out int number))
-                        {
-                            return false;
-                        }
-
-                        set = true;
-                        current = byType0.TryGetValue(number, out Face face) ? face : null;
-                    }
-                    else if (word == "Tj" || word == "'" || word == "\"")
-                    {
-                        if (!(set && current == null) && operands.Count >= 1)
-                        {
-                            ContentOperand last = operands[operands.Count - 1];
-
-                            if (last.Kind == TokenKind.Hex)
+                            while (have < block.Length)
                             {
-                                if (!AddHexGlyphs(last.Text, set, current, faces))
+                                int read = source.Read(block, have, block.Length - have);
+
+                                if (read <= 0)
                                 {
-                                    return false;
+                                    last = true;
+                                    break;
                                 }
+
+                                have += read;
                             }
-                            else if (last.Kind == TokenKind.Literal)
+
+                            if (!scan.Feed(block, have, last, out int consumed))
                             {
                                 return false;
                             }
-                        }
-                    }
-                    else if (word == "TJ")
-                    {
-                        if (!(set && current == null) && operands.Count >= 1)
-                        {
-                            ContentOperand last = operands[operands.Count - 1];
 
-                            if (last.Kind == TokenKind.Array)
+                            if (!last)
                             {
-                                if (last.HasLiteral)
-                                {
-                                    return false;
-                                }
+                                // What is not done begins the next block; the block is made twice as long where that is half of it.
+                                have -= consumed;
+                                Buffer.BlockCopy(block, consumed, block, 0, have);
 
-                                foreach (string hex in last.HexStrings)
+                                if (have > block.Length / 2)
                                 {
-                                    if (!AddHexGlyphs(hex, set, current, faces))
-                                    {
-                                        return false;
-                                    }
+                                    Array.Resize(ref block, block.Length * 2);
                                 }
                             }
                         }
                     }
-
-                    operands.Clear();
+                }
+                catch (InvalidDataException)
+                {
+                    return false;
                 }
             }
 
@@ -1300,79 +1597,108 @@ namespace OpenCAD2D.Wpf
             }
         }
 
-        /// <summary>The data of the stream of an object, inflated where its filter is FlateDecode; null where it cannot be read.</summary>
-        private static byte[] Stream(Dictionary<int, string> bodies, int number, byte[] pdf, List<Entry> entries)
+        /// <summary>
+        /// Where the data of the stream of an object lies in the file, and whether it is deflated; false where it cannot be read:
+        /// no length, a length that runs past the object, a filter other than FlateDecode, or a deflate header that is not one.
+        /// </summary>
+        /// <param name="head">The object as far as <see cref="Head"/> reads it.</param>
+        /// <param name="entry">The object.</param>
+        /// <param name="pdf">The file.</param>
+        /// <param name="start">The first byte of the data, from the start of the object.</param>
+        /// <param name="size">The bytes of the data as the file holds them.</param>
+        /// <param name="flate">Whether the data is deflated.</param>
+        private static bool Locate(string head, Entry entry, byte[] pdf, out int start, out int size, out bool flate)
         {
-            if (!bodies.TryGetValue(number, out string body))
-            {
-                return null;
-            }
-
-            int marker = CadPdfOutline.FindStreamKeyword(body);
+            start = 0;
+            size = 0;
+            flate = false;
+            int marker = CadPdfOutline.FindStreamKeyword(head);
 
             if (marker < 0)
             {
-                return null;
+                return false;
             }
 
-            string dict = body.Substring(0, marker);
+            string dict = head.Substring(0, marker);
             Match length = Regex.Match(dict, @"/Length\s+(\d+)(?!\s+\d+\s+R)");
 
             if (
                 !length.Success
-                || !int.TryParse(length.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out int size)
+                || !int.TryParse(length.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out size)
                 || size < 0
             )
             {
-                return null;
+                return false;
             }
 
-            int start = marker + "stream".Length;
+            start = marker + "stream".Length;
 
-            if (start >= body.Length)
+            if (start >= head.Length)
             {
-                return null;
+                return false;
             }
 
-            if (body[start] == '\r')
+            if (head[start] == '\r')
             {
-                if (start + 1 >= body.Length || body[start + 1] != '\n')
+                if (start + 1 >= head.Length || head[start + 1] != '\n')
                 {
-                    return null;
+                    return false;
                 }
 
                 start += 2;
             }
-            else if (body[start] == '\n')
+            else if (head[start] == '\n')
             {
                 start += 1;
             }
             else
             {
-                return null;
+                return false;
             }
 
-            Entry entry = entries.First(e => e.Number == number);
+            if (size > entry.End - entry.Offset - start || entry.Offset + start > pdf.Length - size)
+            {
+                return false;
+            }
 
-            if (size > body.Length - start || entry.Offset + start > pdf.Length - size)
+            flate = dict.Contains("/FlateDecode");
+
+            if (!flate)
+            {
+                return !dict.Contains("/Filter");
+            }
+
+            return size >= 3 && (pdf[entry.Offset + start] & 0x0F) == 8;
+        }
+
+        /// <summary>The data of the stream of an object, inflated where its filter is FlateDecode; null where it cannot be read.</summary>
+        private static byte[] Stream(
+            Dictionary<int, string> bodies,
+            int number,
+            byte[] pdf,
+            Dictionary<int, Entry> byNumber
+        )
+        {
+            if (!bodies.TryGetValue(number, out string head))
             {
                 return null;
             }
 
-            byte[] data = new byte[size];
-            Array.Copy(pdf, entry.Offset + start, data, 0, size);
+            Entry entry = byNumber[number];
 
-            if (!dict.Contains("/FlateDecode"))
-            {
-                return dict.Contains("/Filter") ? null : data;
-            }
-
-            if (data.Length < 3 || (data[0] & 0x0F) != 8)
+            if (!Locate(head, entry, pdf, out int start, out int size, out bool flate))
             {
                 return null;
             }
 
-            using (var input = new MemoryStream(data, 2, data.Length - 2))
+            if (!flate)
+            {
+                byte[] data = new byte[size];
+                Array.Copy(pdf, entry.Offset + start, data, 0, size);
+                return data;
+            }
+
+            using (var input = new MemoryStream(pdf, entry.Offset + start + 2, size - 2, false))
             using (var inflate = new DeflateStream(input, CompressionMode.Decompress))
             using (var output = new MemoryStream())
             {
@@ -1846,7 +2172,12 @@ namespace OpenCAD2D.Wpf
                 }
             }
 
-            byte[] Copy(int[] table) => font.Skip(table[0]).Take(table[1]).ToArray();
+            byte[] Copy(int[] table)
+            {
+                var copy = new byte[table[1]];
+                Array.Copy(font, table[0], copy, 0, table[1]);
+                return copy;
+            }
 
             byte[] newHead = Copy(head);
             newHead[8] = newHead[9] = newHead[10] = newHead[11] = 0;
