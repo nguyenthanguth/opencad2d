@@ -100,7 +100,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int88 (main): pbp1 Blocks palette / INSERT gallery share one copy and keep pictures; pds1 DIMSTYLE draws again only what reads the style.
     - [x] int89 (main): pou1 OLE pictures found again after undo/redo (S42 undo 4.6 -> 0.56 s).
     - [x] int90 (main): ppd1 PDF font subset 1.85 -> 0.76 s and 1 990 -> 135 MB allocated, plot preview pan under 1 ms, printer sheets read once.
-    - [ ] (full check int91) prf1 REFEDIT (2.8 s -> 0.01 s); pgo1 OLE read once + ghx1 hex decode (GeometryHelper c46fd820).
+    - [x] int91 (main): prf1 REFEDIT/REFCLOSE draw again only the block's references (S51 2.8 s -> 0.01 s); pgo1 OLE read once + hex decode in one pass (S42 first display 4.9 -> 3.4 s, decode 2.31 -> 0.43 s; GeometryHelper c46fd820).
     - [ ] (parked) pxr3 undo/redo of -XREF Unload/Detach on real drawings not text-exact (~11 KB, base too); pxr4 -XREF Bind drops ACAD_DIMASSOC (AutoCAD keeps associative dimensions tied).
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
