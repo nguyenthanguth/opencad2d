@@ -15,7 +15,7 @@ namespace OpenCAD2D.Wpf
     /// copies, validated by the driver. Nothing here is run by a test, which gives <see cref="IPlotPrinter"/> a queue that
     /// prints nothing.
     /// </summary>
-    public sealed class WindowsPlotPrinter : IPlotPrinter, IPlotPrinterPort
+    public sealed class WindowsPlotPrinter : IPlotPrinter, IPlotPrinterPort, IPlotPaperKeeper
     {
         private const double MillimetresPerUnit = 25.4 / 96.0;
 
@@ -79,11 +79,17 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
-        /// Forgets the sheets kept of every printer, so that each driver is asked again when its sheets are next wanted: for a
-        /// driver that was changed while the program ran. A printer taken out of Windows, or moved to another port, is
-        /// forgotten without this.
+        /// Forgets the sheets kept of every printer, so that each driver is asked again when its sheets are next wanted. A
+        /// printer taken out of Windows, or moved to another port, is forgotten without this, and the one picked in the Plot
+        /// dialog by <see cref="IPlotPaperKeeper.ForgetPapers"/>.
         /// </summary>
-        public static void RefreshPapers() => PaperCache.Clear();
+        internal static void RefreshPapers() => PaperCache.Clear();
+
+        /// <summary>
+        /// Forgets the sheets kept of this printer alone, so that its driver is asked again when they are next wanted: the Plot
+        /// and Page Setup dialogs do it when the printer is picked.
+        /// </summary>
+        void IPlotPaperKeeper.ForgetPapers() => PaperCache.Forget(_fullName);
 
         /// <summary>The port a queue prints to, as the spooler names it (<c>USB001</c>); empty where it will not say.</summary>
         private static string PortOf(PrintQueue queue)
@@ -107,8 +113,9 @@ namespace OpenCAD2D.Wpf
 
         /// <inheritdoc/>
         /// <remarks>
-        /// The driver is asked once for each printer while the program runs, a sheet at a time, which takes 1.1 seconds for
-        /// "Microsoft Print to PDF"; later calls give the list kept (see <see cref="RefreshPapers"/>).
+        /// The driver is asked once for each printer while the program runs, a sheet at a time, which takes 0.51 seconds for
+        /// "Microsoft Print to PDF"; later calls give the list kept until the printer is
+        /// picked again in a dialog (see <see cref="IPlotPaperKeeper.ForgetPapers"/>).
         /// </remarks>
         public IReadOnlyList<CadPaper> GetPapers() => PaperCache.Get(_fullName, _port, ReadPapers);
 

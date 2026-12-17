@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using SkiaSharp;
@@ -10,7 +12,7 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// The plot preview draws the plot once for a view and lets that picture follow the pan and the zoom (PB-12): every step of
-    /// a pan drew the plot again, 0.9 seconds a frame for a plan of 288 000 items, and 2.4 seconds with transparency on. At rest
+    /// a pan drew the plot again, 0.54 seconds a frame for a plan of 288 000 items, and 2.06 seconds with transparency on. At rest
     /// the preview is the plot as it was always drawn, pixel for pixel.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]
@@ -288,6 +290,134 @@ namespace OpenCAD2D.Wpf.UnitTest
                 canvas.Model.ZoomOriginal(Width + 50, Height);
                 canvas.Present(Width + 50, Height, true).Dispose();
                 Assert.Equal(3, canvas.RenderCount);
+            });
+        }
+
+        /// <summary>Lets the dispatcher of the thread run for a while, as the window's would: timers fall due.</summary>
+        private static void Pump(int milliseconds)
+        {
+            var frame = new DispatcherFrame();
+            var timer = new DispatcherTimer(DispatcherPriority.Normal)
+            {
+                Interval = TimeSpan.FromMilliseconds(milliseconds),
+            };
+            timer.Tick += (sender, e) =>
+            {
+                timer.Stop();
+                frame.Continue = false;
+            };
+            timer.Start();
+            Dispatcher.PushFrame(frame);
+        }
+
+        private static PlotPreviewCanvas Arranged(PlotPreviewCanvas canvas)
+        {
+            canvas.Measure(new Size(Width, Height));
+            canvas.Arrange(new Rect(0, 0, Width, Height));
+            return canvas;
+        }
+
+        private static void HoldTheButton(PlotPreviewCanvas canvas, bool held)
+        {
+            typeof(PlotPreviewCanvas)
+                .GetField("_from", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .SetValue(canvas, held ? (Point?)new Point(100, 100) : null);
+        }
+
+        [Fact]
+        public void AfterTheWheelStops_TheSheetIsStill_AndThePlotIsDrawnAgain()
+        {
+            OnSta(() =>
+            {
+                CadDocument document = Plan(100);
+                PlotPreviewCanvas canvas = Arranged(CanvasOf(document));
+                canvas.Present(Width, Height, false).Dispose();
+
+                canvas.Wheel(new Point(300, 200), 120);
+
+                Assert.True(canvas.IsMoving);
+                Assert.True(canvas.IsSettling);
+                canvas.Present(Width, Height, canvas.IsMoving).Dispose();
+                Assert.Equal(1, canvas.RenderCount);
+
+                Pump(400);
+
+                Assert.False(canvas.IsMoving);
+                Assert.False(canvas.IsSettling);
+                canvas.Present(Width, Height, canvas.IsMoving).Dispose();
+                Assert.Equal(2, canvas.RenderCount);
+            });
+        }
+
+        [Fact]
+        public void ADragHeldStill_IsNotSettledByTheClock_OnlyByTheButton()
+        {
+            OnSta(() =>
+            {
+                CadDocument document = Plan(100);
+                PlotPreviewCanvas canvas = Arranged(CanvasOf(document));
+                canvas.Present(Width, Height, false).Dispose();
+                HoldTheButton(canvas, true);
+
+                canvas.DragTo(new Point(130, 110));
+
+                Assert.True(canvas.IsMoving);
+                Assert.False(canvas.IsSettling);
+
+                Pump(400);
+
+                Assert.True(canvas.IsMoving);
+                canvas.Present(Width, Height, canvas.IsMoving).Dispose();
+                Assert.Equal(1, canvas.RenderCount);
+
+                HoldTheButton(canvas, false);
+                canvas.Settle();
+
+                Assert.False(canvas.IsMoving);
+                canvas.Present(Width, Height, canvas.IsMoving).Dispose();
+                Assert.Equal(2, canvas.RenderCount);
+            });
+        }
+
+        [Fact]
+        public void AWheelTurnedUnderAHeldButton_LeavesTheSettlingToTheButton()
+        {
+            OnSta(() =>
+            {
+                CadDocument document = Plan(100);
+                PlotPreviewCanvas canvas = Arranged(CanvasOf(document));
+                canvas.Present(Width, Height, false).Dispose();
+                HoldTheButton(canvas, true);
+
+                canvas.Wheel(new Point(300, 200), 120);
+                Pump(400);
+
+                Assert.True(canvas.IsMoving);
+                Assert.False(canvas.IsSettling);
+
+                HoldTheButton(canvas, false);
+                canvas.Settle();
+                Assert.False(canvas.IsMoving);
+            });
+        }
+
+        [Fact]
+        public void WhenThePreviewIsUnloaded_TheTimerIsStopped_AndNoRedrawIsOwed()
+        {
+            OnSta(() =>
+            {
+                CadDocument document = Plan(100);
+                PlotPreviewCanvas canvas = Arranged(CanvasOf(document));
+                canvas.Present(Width, Height, false).Dispose();
+                canvas.Wheel(new Point(300, 200), 120);
+                Assert.True(canvas.IsSettling);
+
+                canvas.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+
+                Assert.False(canvas.IsSettling);
+                Assert.False(canvas.IsMoving);
+                Pump(300);
+                Assert.False(canvas.IsMoving);
             });
         }
 

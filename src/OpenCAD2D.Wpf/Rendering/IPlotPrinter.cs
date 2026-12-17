@@ -87,6 +87,17 @@ namespace OpenCAD2D.Wpf
     }
 
     /// <summary>
+    /// A printer that keeps the sheets its driver listed and can be told to read them again: the Plot dialog and the Page Setup
+    /// dialog tell the printer that is picked, as AutoCAD reads a device's media when the device is picked, so that a sheet
+    /// added to the driver in Windows shows after the printer is chosen again.
+    /// </summary>
+    internal interface IPlotPaperKeeper
+    {
+        /// <summary>Forgets the sheets kept, so that the driver is asked again when they are next wanted.</summary>
+        void ForgetPapers();
+    }
+
+    /// <summary>
     /// A printer of Windows the Plot dialog lists beside the presenter's own plotters: its name, the sheets it lists and a way
     /// to print a page on it. The window gives <see cref="WindowsPlotPrinter"/>, which prints through WPF; a test gives a queue
     /// that prints nothing.

@@ -12,8 +12,9 @@ namespace OpenCAD2D.Wpf
     /// The sheet of the plot preview, drawn with SkiaSharp as the plot will be: on grey (#5B6573) with its shadow, the printable
     /// area dashed in #9AA4B1, the plot drawn as the PDF writer draws it. A drag pans, zooms in real time or frames a window,
     /// as <see cref="PlotPreviewViewModel.Mode"/> says; the wheel zooms about the cursor. While the sheet is panned or
-    /// zoomed the last picture of the plot follows it, moved and scaled, and the plot is drawn again once the sheet has been
-    /// still for 80 milliseconds: drawing the plot of a large drawing takes a second or more, a step of a pan must not.
+    /// zoomed the last picture of the plot follows it, moved and scaled, and the plot is drawn again when the button of a drag
+    /// is let go, or once the wheel has been still for 80 milliseconds, never under a button held still: drawing the plot of a
+    /// large drawing takes half a second or more, a step of a pan must not.
     /// </summary>
     public sealed class PlotPreviewCanvas : FrameworkElement
     {
@@ -268,8 +269,21 @@ namespace OpenCAD2D.Wpf
             return drawn;
         }
 
-        /// <summary>The sheet is panned or zoomed: the picture follows it, and the plot is drawn again once it has been still a moment.</summary>
-        private void Moved()
+        /// <summary>Gets whether the sheet is being panned or zoomed, and the picture of the plot follows it.</summary>
+        internal bool IsMoving => _moving;
+
+        /// <summary>Gets whether the sheet has been moved by the wheel and the plot waits for it to be still to be drawn again.</summary>
+        internal bool IsSettling => _settle != null && _settle.IsEnabled;
+
+        /// <summary>The sheet is dragged: the picture follows it until the button is let go, however long it is held still.</summary>
+        private void MovedByDrag()
+        {
+            _moving = true;
+            _settle?.Stop();
+        }
+
+        /// <summary>The wheel moved the sheet: the picture follows it, and the plot is drawn again once it has been still a moment.</summary>
+        private void MovedByWheel()
         {
             _moving = true;
 
@@ -279,7 +293,17 @@ namespace OpenCAD2D.Wpf
                 {
                     Interval = TimeSpan.FromMilliseconds(SettleMilliseconds),
                 };
-                _settle.Tick += (s, e) => Settle();
+
+                // A drag held still is settled by the button, not by the clock: the plot is not drawn under the held button.
+                _settle.Tick += (s, e) =>
+                {
+                    _settle.Stop();
+
+                    if (!_from.HasValue)
+                    {
+                        Settle();
+                    }
+                };
             }
 
             _settle.Stop();
@@ -287,7 +311,7 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>The sheet is still: the plot is drawn again for the view it has.</summary>
-        private void Settle()
+        internal void Settle()
         {
             _settle?.Stop();
 
@@ -354,11 +378,24 @@ namespace OpenCAD2D.Wpf
             {
                 _from = null;
                 ReleaseMouseCapture();
+                Settle();
                 InvalidateVisual();
                 return;
             }
 
-            Point at = e.GetPosition(this);
+            DragTo(e.GetPosition(this));
+        }
+
+        /// <summary>The cursor, with the button held, is at a point of the window: the sheet is panned, zoomed or the window framed.</summary>
+        /// <param name="at">The point, in pixels from the window's upper left corner.</param>
+        internal void DragTo(Point at)
+        {
+            PlotPreviewViewModel model = Model;
+
+            if (!_from.HasValue || model == null)
+            {
+                return;
+            }
 
             if (model.Mode == PlotPreviewMode.Pan)
             {
@@ -380,7 +417,7 @@ namespace OpenCAD2D.Wpf
 
             if (model.Mode != PlotPreviewMode.ZoomWindow)
             {
-                Moved();
+                MovedByDrag();
             }
 
             InvalidateVisual();
@@ -411,6 +448,7 @@ namespace OpenCAD2D.Wpf
             if (_from.HasValue)
             {
                 _from = null;
+                Settle();
                 InvalidateVisual();
             }
         }
@@ -419,11 +457,18 @@ namespace OpenCAD2D.Wpf
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
-            Point at = e.GetPosition(this);
-            Model?.ZoomAt(at.X, at.Y, e.Delta > 0 ? 1.25 : 0.8, ActualWidth, ActualHeight);
-            Moved();
-            InvalidateVisual();
+            Wheel(e.GetPosition(this), e.Delta);
             e.Handled = true;
+        }
+
+        /// <summary>The wheel is turned with the cursor at a point of the window: the sheet is zoomed about the cursor.</summary>
+        /// <param name="at">The cursor, in pixels from the window's upper left corner.</param>
+        /// <param name="delta">The turn of the wheel: above nought zooms in.</param>
+        internal void Wheel(Point at, int delta)
+        {
+            Model?.ZoomAt(at.X, at.Y, delta > 0 ? 1.25 : 0.8, ActualWidth, ActualHeight);
+            MovedByWheel();
+            InvalidateVisual();
         }
 
         /// <summary>The pixels, and the scale, by which a view may differ from that of the last picture and be called the same.</summary>

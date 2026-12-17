@@ -611,6 +611,7 @@ namespace OpenCAD2D.Wpf
                     {
                         CadPaper wanted = _settings.Paper.IsPixels ? _mmPaper : _settings.Paper;
                         _settings.UsePrinter(value.Name);
+                        ForgetPapers(value.Printer);
                         IReadOnlyList<CadPaper> sheets = PrinterPapers(value.Printer);
                         _settings.Paper =
                             UsesDevicePaper && sheets.Count > 0 ? sheets[0] : ClosestPaper(sheets, wanted);
@@ -1396,6 +1397,16 @@ namespace OpenCAD2D.Wpf
             string.IsNullOrEmpty(name)
                 ? null
                 : _printers.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+        /// <summary>
+        /// The printer picked is asked for its sheets again, as AutoCAD reads a device's media when the device is picked: a
+        /// sheet added to the driver in Windows shows when the printer is chosen again. The other printers keep theirs.
+        /// </summary>
+        private void ForgetPapers(IPlotPrinter printer)
+        {
+            _printerPapers.Remove(printer.Name);
+            (printer as IPlotPaperKeeper)?.ForgetPapers();
+        }
 
         /// <summary>The sheets a printer lists, asked once; the PDF plotter's where it lists none or cannot say.</summary>
         private IReadOnlyList<CadPaper> PrinterPapers(IPlotPrinter printer)

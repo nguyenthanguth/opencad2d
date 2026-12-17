@@ -10,8 +10,8 @@ namespace OpenCAD2D.Wpf.UnitTest
 {
     /// <summary>
     /// The glyph subset of a PDF reads the content of a page a block at a time and holds neither the file nor a page as text
-    /// (PB-13): a plot of 288 000 items has one page of 144 MB, and the subset took 1.2 seconds and 2 GB of memory to read it.
-    /// The glyphs kept are the same whatever block the content is cut into, and the memory it takes does not grow with the page.
+    /// (PB-13): a plot of 288 000 items has one page of 144 MB, and the subset took 1.85 seconds and allocated 1 990 MB to read it.
+    /// The glyphs kept are the same whatever block the content is cut into, and what it allocates does not grow with the page.
     /// </summary>
     public class PdfSubsetBlocksTests
     {

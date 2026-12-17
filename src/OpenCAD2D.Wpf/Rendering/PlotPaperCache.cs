@@ -6,9 +6,10 @@ namespace OpenCAD2D.Wpf
 {
     /// <summary>
     /// The sheets each printer listed, kept for as long as the process runs: a driver is asked for the margins of each of its
-    /// sheets one by one, which takes 1.1 seconds for "Microsoft Print to PDF" and a quarter of that for a printer with fewer
+    /// sheets one by one, which takes 0.51 seconds for "Microsoft Print to PDF" and less for a printer with fewer
     /// sheets, and the Plot dialog, PUBLISH and -PLOT each asked again. A printer is asked once, when its sheets are first
-    /// wanted; a printer that is no longer listed, or whose port has changed, is forgotten, and <see cref="Clear"/> forgets all.
+    /// wanted; a printer that is no longer listed, or whose port has changed, is forgotten, <see cref="Forget"/> forgets one and
+    /// <see cref="Clear"/> all.
     /// </summary>
     internal sealed class PlotPaperCache
     {
@@ -86,6 +87,16 @@ namespace OpenCAD2D.Wpf
                 {
                     _printers.Remove(name);
                 }
+            }
+        }
+
+        /// <summary>Forgets one printer, so that its driver is asked again when its sheets are next wanted.</summary>
+        /// <param name="name">The name Windows gives the printer.</param>
+        internal void Forget(string name)
+        {
+            lock (_printers)
+            {
+                _printers.Remove(name);
             }
         }
 

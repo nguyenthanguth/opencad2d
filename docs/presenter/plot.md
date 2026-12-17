@@ -265,7 +265,7 @@ changes to layout writes it when OK plots. Preview… shows the preview, whose P
 
 The preview shows the sheet on grey with its printable area dashed. A drag pans, zooms in real time (100 pixels up zoom
 twice in) or frames a window, as the toolbar or the right button's menu chooses; the wheel zooms about the cursor; Zoom
-Original shows the whole sheet; ESC or ENTER leaves it.
+Original shows the whole sheet; ESC or ENTER leaves it. While you pan or zoom, the last picture of the plot follows the cursor, and the plot is drawn again when you let go of the button, or once the wheel has been still for 80 ms, so a pan of a plan of 288 000 items no longer waits half a second at every step.
 
 -PLOT asks AutoCAD 2021's prompts:
 
@@ -311,7 +311,7 @@ network (`\\print\HP LaserJet M507`) marked Windows · network, one on a USB por
 list is then the printer's own, each sheet as the driver names it (`A4`, `A3`, `Letter`) at its size upright, with the
 margins of the imageable area the driver gives for it. The sheet the plot was on stays where the printer has one of its size
 in either turn: a plot on ISO A3 (420 by 297) moves to the printer's A3 (297 by 420), still on its side, and a printer with
-no such sheet starts on the first it lists. A printer that lists no sheet at all offers the sheets of OpenCAD2D PDF.
+no such sheet starts on the first it lists. A printer that lists no sheet at all offers the sheets of OpenCAD2D PDF. The sheets of a Windows printer are asked of its driver once while OpenCAD2D runs and again when the printer is picked in the Plot or Page Setup dialog, so a form added in Windows shows after you choose the printer again; a printer taken out of Windows, or moved to another port, is asked again too.
 Where says what the printer prints to: the port of a local printer (`USB001`), the share of one on the network
 (`\\office-srv\Office printer`), or just Printer where the queue does not say. Plot to file, plain, is offered for a printer,
 unticked, as AutoCAD leaves it; ticked, OK writes "Plot to file is not supported for this printer" in the footer and prints
