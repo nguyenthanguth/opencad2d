@@ -18,8 +18,10 @@ Don't assume, don't hide confusion, and say what the trade-offs are.
   welding a crack or filling a hole, and the two change the volume very differently.
 - If there is a simpler way, say so, and push back where it is warranted.
 - When something is unclear, stop, name what is unclear, and ask.
-- For a feature you are not familiar with, don't write it from nothing: search GitHub for open-source projects and
-  compare their ideas before you start.
+- For unfamiliar or complex features, research existing open-source projects on GitHub before implementing. Compare
+  their approaches, architecture, licenses and trade-offs, and choose the most suitable solution for this project
+  instead of reinventing the wheel. OpenCAD2D is MIT: code under a copyleft licence such as GPL is read for ideas only,
+  never copied.
 
 ### 2. Simplicity first
 
