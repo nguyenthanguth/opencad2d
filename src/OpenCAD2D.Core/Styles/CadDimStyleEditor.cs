@@ -372,7 +372,7 @@ namespace OpenCAD2D
             return document.ApplyEdit("DIMOVERRIDE", planned, s =>
             {
                 var redraw = new List<DxfDimension>();
-                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                List<DxfBlockTableRecord> blocks = NamesArrowhead(values) ? s.Database.BlockTable.ToList() : null;
 
                 foreach (string handle in dimensions)
                 {
@@ -410,7 +410,7 @@ namespace OpenCAD2D
             );
             return document.ApplyEdit("DIMSTYLE", new[] { written }, s =>
             {
-                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                List<DxfBlockTableRecord> blocks = NamesArrowhead(values) ? s.Database.BlockTable.ToList() : null;
                 DxfDimStyleTableRecord header = s.Database.GetDimstyleData();
                 Write(s.Database, header, values);
                 s.Database.SetDimstyleData(header);
@@ -1185,25 +1185,39 @@ namespace OpenCAD2D
             return made.Count > 0 && CadBlockNaming.In(database).Any(n => made.Exists(n.Names));
         }
 
+        /// <summary>Whether variables written name an arrowhead (Dimblk, Dimblk1, Dimblk2, Dimldrblk), whose block the write may make.</summary>
+        private static bool NamesArrowhead(IDictionary<string, object> values) =>
+            values.Keys.Any(k =>
+                string.Equals(k, "Dimblk", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "Dimblk1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "Dimblk2", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "Dimldrblk", StringComparison.OrdinalIgnoreCase)
+            );
+
         /// <summary>
         /// Sets <see cref="CadEditRecord.Redrawn"/> of a record of an edit that has just made a block (an arrowhead's) which an INSERT,
         /// a DIMENSION or a table of the drawing names and drew as nothing until now: all is drawn again, as a regeneration does.
+        /// An anonymous block made (a dimension's own picture, given where a copy shared one) is no arrowhead and is not counted: the
+        /// dimension that names it is drawn again by the edit itself.
         /// </summary>
         /// <param name="scope">The edit's scope.</param>
         /// <param name="record">The record to carry it.</param>
-        /// <param name="before">The blocks of the drawing as they were before the edit wrote anything.</param>
+        /// <param name="before">The blocks of the drawing as they were before the edit wrote anything; null for an edit that makes none.</param>
         internal static void RedrawsWhereMadeBlockIsNamed(
             CadEditScope scope,
             CadEditRecord record,
             IReadOnlyCollection<DxfBlockTableRecord> before
         )
         {
-            if (before.Count == scope.Database.BlockTable.Count())
+            if (before == null || before.Count == scope.Database.BlockTable.Count())
             {
                 return;
             }
 
             var known = new HashSet<string>(before.Select(b => b.Name), StringComparer.OrdinalIgnoreCase);
+            known.UnionWith(
+                scope.Database.BlockTable.Select(b => b.Name).Where(n => n.StartsWith("*", StringComparison.Ordinal))
+            );
 
             if (MadeBlockIsNamed(scope.Database, known))
             {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 using Xunit;
@@ -170,6 +171,150 @@ namespace OpenCAD2D.UnitTest
                     session.Escape();
                     Assert.False(session.IsRunning);
                     Assert.True(d.Database.BlockTable.Has("_Dot"));
+                },
+                false,
+                true,
+                Pds1DimStyleDisplayTests.WithAnInsertOfAMissingBlock
+            );
+        }
+
+        /// <summary>Two dimensions that share one picture, as a copy leaves them: an edit of one gives it a picture of its own.</summary>
+        private static void WithSharedPictures(CadDocument document)
+        {
+            DxfDatabase db = document.Database;
+            DxfRotatedDimension first = Pds1DimStyleDisplayTests.Dimension(db, 0, 900, "Standard");
+            DxfRotatedDimension copy = Pds1DimStyleDisplayTests.Dimension(db, 0, 1000, "Standard");
+            db.ModelSpace.AppendEntity(first);
+            db.ModelSpace.AppendEntity(copy);
+            copy.DimBlock = first.DimBlock;
+        }
+
+        /// <summary>
+        /// Makes an edit of a dimension whose picture is shared, which gives it a picture of its own: that anonymous block is no
+        /// arrowhead, so the lines and the other entities keep their display items, as before the edit.
+        /// </summary>
+        private static void KeepsTheLines(Action<CadDocument, string> edit)
+        {
+            Pds4DimStyleAddDeleteTests.Check(
+                "shared picture",
+                WithSharedPictures,
+                d =>
+                {
+                    DisplayList2 before = d.GetDisplay(d.ModelSpace);
+                    int blocks = d.Database.BlockTable.Count();
+                    edit(d, d.Database.ModelSpace.OfType<DxfRotatedDimension>().Last().Handle);
+                    Assert.True(d.Database.BlockTable.Count() > blocks);
+                    Assert.True(Pds1DimStyleDisplayTests.Shared(before, d.GetDisplay(d.ModelSpace)) >= 21);
+                },
+                false
+            );
+        }
+
+        private static readonly Dictionary<string, object> DotArrow = new Dictionary<string, object>
+        {
+            ["Dimblk"] = "Dot",
+        };
+
+        [Fact]
+        public void Override_OfAnArrowOnADimensionWithASharedPicture_DropsNoListOfTheOtherEntities()
+        {
+            KeepsTheLines(
+                (d, handle) => Assert.True(CadDimStyleEditor.Override(d, new[] { handle }, DotArrow).Succeeded)
+            );
+        }
+
+        [Fact]
+        public void Override_OfATextHeightOnADimensionWithASharedPicture_DropsNoListOfTheOtherEntities()
+        {
+            KeepsTheLines(
+                (d, handle) =>
+                    Assert.True(
+                        CadDimStyleEditor
+                            .Override(d, new[] { handle }, new Dictionary<string, object> { ["Dimtxt"] = 7.0 })
+                            .Succeeded
+                    )
+            );
+        }
+
+        [Fact]
+        public void Dimoverride_OfAnArrowOnADimensionWithASharedPicture_DropsNoListOfTheOtherEntities()
+        {
+            KeepsTheLines(
+                (d, handle) => Run(Session(d), "DIMOVERRIDE", "DIMBLK", "Dot", Enter, new[] { handle }, Enter)
+            );
+        }
+
+        [Fact]
+        public void Properties_Arrow1OfADimensionWithASharedPicture_DropsNoListOfTheOtherEntities()
+        {
+            KeepsTheLines(
+                (d, handle) => Assert.True(CadPropertyEditor.Set(d, new[] { handle }, "Arrow 1", "Dot").Succeeded)
+            );
+        }
+
+        [Fact]
+        public void Properties_ArrowheadOfAMultileader_ThatMakesABlockAnInsertAlreadyNamed_DrawsItAgain_AsARegenDoes()
+        {
+            Pds4DimStyleAddDeleteTests.Check(
+                "Properties, multileader Arrowhead Dot",
+                null,
+                d =>
+                {
+                    Assert.False(d.Database.BlockTable.Has("_Dot"));
+                    Assert.True(
+                        CadPropertyEditor.Set(d, new[] { HandleOf<DxfMLeader>(d) }, "Arrowhead", "Dot").Succeeded
+                    );
+                    Assert.True(d.Database.BlockTable.Has("_Dot"));
+                },
+                false,
+                true,
+                WithAMultileaderAndAnInsertOfAMissingBlock
+            );
+        }
+
+        private static CadDocument WithAMultileaderAndAnInsertOfAMissingBlock()
+        {
+            CadDocument document = BlankWithMLeaderStyle();
+            Run(Session(document), "MLD", P(0, 0), P(30, 20), "B-12");
+            DxfDatabase db = document.Database;
+            var stand = new DxfBlockTableRecord { Name = "STANDIN" };
+            db.BlockTable.Add(stand);
+            db.ModelSpace.AppendEntity(new DxfBlockReference(new GeoPoint3(500, 500, 0), stand));
+            string text = Regex.Replace(db.ToText(), "(AcDbBlockReference\r?\n\\s*2\r?\n)STANDIN", "$1_Dot");
+            CadDocument made = CadDocument.From(DxfDatabase.Parse(text), "pds5-mleader.dxf");
+            made.Regen();
+            Pds1DimStyleDisplayTests.Frames(made);
+            return made;
+        }
+
+        [Fact]
+        public void SetEach_OfADifferentArrowForEachLeader_ThatMakesBlocksAnInsertAlreadyNames_DrawsItAgain_AsARegenDoes()
+        {
+            Pds4DimStyleAddDeleteTests.Check(
+                "Properties, each leader its Arrow",
+                d =>
+                {
+                    WithALeaderAndADimension(d);
+                    var second = new DxfLeader { DimensionStyleName = "Standard" };
+                    second.AppendVertex(new GeoPoint3(110, 800, 0));
+                    second.AppendVertex(new GeoPoint3(140, 830, 0));
+                    d.Database.ModelSpace.AppendEntity(second);
+                },
+                d =>
+                {
+                    List<DxfLeader> leaders = d.Database.ModelSpace.OfType<DxfLeader>().ToList();
+                    CadEditResult result = CadPropertyEditor.SetEach(
+                        d,
+                        "Arrow",
+                        new[]
+                        {
+                            new KeyValuePair<string, string>(leaders[0].Handle, "Dot"),
+                            new KeyValuePair<string, string>(leaders[1].Handle, "Box"),
+                        }
+                    );
+                    Assert.True(result.Succeeded, result.Message);
+                    Assert.True(d.Database.BlockTable.Has("_Dot"));
+                    Assert.True(d.Database.BlockTable.Has("_BoxBlank"));
                 },
                 false,
                 true,

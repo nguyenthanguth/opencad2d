@@ -145,7 +145,7 @@ namespace OpenCAD2D
             return document.ApplyEdit("Properties", planned, s =>
             {
                 var shares = new CadPictureShares(s.Database);
-                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                List<DxfBlockTableRecord> blocks = MakesArrowhead(label) ? s.Database.BlockTable.ToList() : null;
 
                 foreach (CadEditRecord record in planned)
                 {
@@ -203,7 +203,7 @@ namespace OpenCAD2D
 
             return document.ApplyEdit("Properties", planned, s =>
             {
-                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                List<DxfBlockTableRecord> blocks = MakesArrowhead(label) ? s.Database.BlockTable.ToList() : null;
 
                 for (int i = 0; i < planned.Count; i++)
                 {
@@ -217,6 +217,10 @@ namespace OpenCAD2D
                 }
             });
         }
+
+        /// <summary>Whether a row's text is an arrowhead, which the edit makes the block of where the drawing has none.</summary>
+        private static bool MakesArrowhead(string label) =>
+            label == "Arrow" || label == "Arrow 1" || label == "Arrow 2" || label == "Arrowhead";
 
         /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
         private static string LockedWords(CadDocument document, DxfEntity entity) =>

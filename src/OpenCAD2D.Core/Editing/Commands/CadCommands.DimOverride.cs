@@ -207,7 +207,8 @@ namespace OpenCAD2D
 
                     return true;
                 },
-                c.Selected
+                c.Selected,
+                wanted.Exists(w => w.Key.Kind == DxfDimKind.Block)
             );
         }
 
@@ -559,7 +560,8 @@ namespace OpenCAD2D
             CadCommandContext c,
             string value,
             Func<DxfEntity, CadDocument, bool> change,
-            IReadOnlyList<string> handles = null
+            IReadOnlyList<string> handles = null,
+            bool makesBlock = false
         )
         {
             const string property = "Dimension style overrides";
@@ -597,7 +599,7 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(planned, s =>
             {
                 var shares = new CadPictureShares(s.Database);
-                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                List<DxfBlockTableRecord> blocks = makesBlock ? s.Database.BlockTable.ToList() : null;
 
                 foreach (CadEditRecord record in planned)
                 {
