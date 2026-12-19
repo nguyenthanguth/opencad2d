@@ -55561,12 +55561,17 @@
             </para>
             <para>
             The association of a dimension (ACAD_DIMASSOC) is not copied as an object but made anew, as AutoCAD's deep clone keeps
-            a dimension tied to what is copied with it (measured in AutoCAD 2021 for -XREF Bind, BLOCK, WBLOCK and INSERT): the copy
-            of a DIMLINEAR tied to both ends of a LINE, copied with that LINE, is tied to both ends of the LINE's copy, each of the
-            two listing the new DIMASSOC among its reactors, and the original stays as it was. A dimension copied without an object
-            it was tied to is tied to the others only, and one copied with none of them is tied to nothing; a point tied through a
-            nested block or an external reference is left out. This holds for the entities given and not for those of the
-            anonymous blocks they bring.
+            a dimension tied to what is copied with it (measured in AutoCAD 2021 for -XREF Bind with BINDTYPE 0 and 1, BLOCK, an
+            INSERT of a drawing, an exploded INSERT and WBLOCK): the copy of a DIMLINEAR tied to both ends of a LINE, copied with
+            that LINE, is tied to both ends of the LINE's copy, each of the two listing the new DIMASSOC among its reactors, and
+            the original stays as it was. An object the dimension was tied to that is not copied with it stays the one the copy
+            is tied to where the copy is in this drawing (BLOCK of a dimension and the first of two lines: the first point on
+            the copy of that line, the second still on the second line, which lists the new DIMASSOC too; BLOCK of the dimension
+            alone ties it to the lines it was tied to), and is left out in another drawing (WBLOCK of the same two: one point
+            tied, to the copy of the first line; the dimension alone, copied into another drawing, is tied to nothing). A point
+            tied through a nested block or an external reference is left out. This holds for the entities given and not for those
+            of the anonymous blocks they bring. <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/>
+            moves the points the DIMASSOC keeps with the copies it moves.
             </para>
             </remarks>
             <param name="source">The entities, of this drawing and not erased, each once.</param>
@@ -60782,6 +60787,13 @@
             </summary>
             <param name="viewportHandle">The handle of the viewport; null for a point snapped in the space of the dimension.</param>
             <returns>The copy.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOsnapPointRef.Transformed(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Gives a copy of the reference with its point (and those of its last points) moved by the transformation, as the copy
+            of a dimension moved after it was made is tied to the places the objects now stand; a point snapped through a
+            viewport, or the 2E50 AutoCAD writes for a point it keeps none of, is left as it is.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOsnapPointRef.Mapped(System.Func{System.String,System.String})">
             <summary>
@@ -84747,6 +84759,13 @@
             object the drawing has not.</exception>
             <exception cref="T:System.InvalidOperationException">Thrown when the dimension is in no file, is erased, or its file has no
             OBJECTS section (R12).</exception>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDimension.TransformDimAssoc(GeometryHelper.Geometry.GeoTransform3)">
+            <summary>
+            Moves the points the DIMASSOC keeps (the places its objects were snapped at) by a transformation the dimension itself
+            was moved by after it was copied; the DIMASSOC, its handle and its reactors stay as they are. Nothing for a dimension
+            tied to nothing.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDimension.ReleaseDimAssoc">
             <summary>

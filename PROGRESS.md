@@ -104,7 +104,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int92 (main): pz1 IMAGEFRAME/XCLIPFRAME redraw only images and clipped references (0.9-1.1 s -> 11 ms), a PDF of several layouts builds model space once (248 -> 81 MB), DIVIDE 1 000 38-46 -> 9-12 ms, PDF cache keeps 32; pmq1 MTEXT editor arrow key 30 -> 0.5 ms at 10 000 SHX letters, DBLIST 600 195 -> 63 ms. PB-06 (history UpdateLayout) not reproduced and PB-16 (table row relayout) not identical: dropped; PD-11 -LAYOUT SAveas left (rare).
     - [ ] (flaky, pre-existing) Audit48ModifyOffsetSpeedTests OFFSET widths ratio 1.69-1.80x vs limit 1.5x alone on main too (plain path got faster, 26 ms).
     - [ ] (parked) pxr3 undo/redo of -XREF Unload/Detach on real drawings not text-exact (~11 KB, base too).
-    - [x] pxr4 (fix3/pxr4): -XREF Bind, -BLOCK and every WblockCloneObjects copy keep an associative dimension tied to the copies of its objects (AutoCAD 2021 measured, BINDTYPE 0 and 1), GeometryHelper c978ce29.
+    - [x] pxr4 (fix3/pxr4): -XREF Bind, -BLOCK and every WblockCloneObjects copy keep an associative dimension tied to the copies of its objects (AutoCAD 2021 measured, BINDTYPE 0 and 1), GeometryHelper b3f71486.
     - [ ] (parked) fint1: two lines of one INSERT at different heights offered as INT (AutoCAD needs APPINT); ftilt1: bulge centroid 2.99 off under an INSERT tilted out of plan. Both pre-existing.
     - [x] audit 5 perf-e (13) and perf-f (10) verified (third pass table in PERF-FEEDBACK.md).
     - [ ] speed feedback .reports/gemini/PERF-FEEDBACK.md packages D, F, H-K, M, O-Q, S, U-Z, pfs2, und2, pfa2.
