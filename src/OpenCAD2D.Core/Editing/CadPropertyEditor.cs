@@ -145,11 +145,15 @@ namespace OpenCAD2D
             return document.ApplyEdit("Properties", planned, s =>
             {
                 var shares = new CadPictureShares(s.Database);
+                List<DxfBlockTableRecord> blocks = MakesArrowhead(label) ? s.Database.BlockTable.ToList() : null;
 
                 foreach (CadEditRecord record in planned)
                 {
                     WriteOne(s, record, label, value, vertex, shares);
                 }
+
+                // An arrowhead block made by the row is drawn by an INSERT that named it before, as nothing.
+                CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
             });
         }
 
@@ -199,12 +203,24 @@ namespace OpenCAD2D
 
             return document.ApplyEdit("Properties", planned, s =>
             {
+                List<DxfBlockTableRecord> blocks = MakesArrowhead(label) ? s.Database.BlockTable.ToList() : null;
+
                 for (int i = 0; i < planned.Count; i++)
                 {
                     WriteOne(s, planned[i], label, sorted[i].Value, vertex);
                 }
+
+                // An arrowhead block made by the row is drawn by an INSERT that named it before, as nothing.
+                if (planned.Count > 0)
+                {
+                    CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
+                }
             });
         }
+
+        /// <summary>Whether a row's text is an arrowhead, which the edit makes the block of where the drawing has none.</summary>
+        private static bool MakesArrowhead(string label) =>
+            label == "Arrow" || label == "Arrow 1" || label == "Arrow 2" || label == "Arrowhead";
 
         /// <summary>The words of the refusal of a change to an entity on a locked layer; null where its layer is not locked.</summary>
         private static string LockedWords(CadDocument document, DxfEntity entity) =>

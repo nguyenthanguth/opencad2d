@@ -10,9 +10,8 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// The areas HATCH and BOUNDARY find where what closes them lies a hair off the floor, as a drawing moved and turned
     /// leaves it (a height of 2E-15 for a height of nought): such a block closes an area as the same block at height nought
-    /// does, objects within the point tolerance of the floor being on it. OpenCAD2D still refuses a height that is real (5 up,
-    /// or a hundredth of a millimetre up) and leaves its INSERT out; AutoCAD 2021 projects such objects onto the plane and
-    /// closes the area with them, which is a separate item and is not tested here.
+    /// does, objects within the point tolerance of the floor being on it. A height that is real (5 up, or a hundredth of a
+    /// millimetre up) closes it too, as AutoCAD 2021 projects such objects onto the plane (BoundaryFinderElevationTests).
     /// </summary>
     public class BoundaryFinderNoiseHeightTests
     {
@@ -174,25 +173,25 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(Kinds))]
-        public void ABlockWhoseEntitiesReallyStandAbove_IsStillLeftOutWholeAsBefore(string kind, bool viewed)
+        public void ABlockWhoseEntitiesReallyStandAbove_ClosesItsAreaAsAtHeightNought(string kind, bool viewed)
         {
             foreach (double height in new[] { 5.0, 0.01 })
             {
                 IReadOnlyList<CadBoundaryLoop> found = Pick(InsertOf(kind, height), viewed ? View : (DisplayBox?)null);
 
-                CadBoundaryLoop room = Assert.Single(found);
-                Assert.Equal(RoomArea, room.Area, 1);
+                CadBoundaryLoop loop = Assert.Single(found);
+                Assert.Equal(AreaOf(kind), loop.Area, 1);
             }
         }
 
         [Theory]
         [MemberData(nameof(Kinds))]
-        public void ABlockInsertedReallyAbove_IsStillLeftOutWholeAsBefore(string kind, bool viewed)
+        public void ABlockInsertedReallyAbove_ClosesItsAreaAsAtHeightNought(string kind, bool viewed)
         {
             IReadOnlyList<CadBoundaryLoop> found = Pick(InsertOf(kind, 0.0, 5.0), viewed ? View : (DisplayBox?)null);
 
-            CadBoundaryLoop room = Assert.Single(found);
-            Assert.Equal(RoomArea, room.Area, 1);
+            CadBoundaryLoop loop = Assert.Single(found);
+            Assert.Equal(AreaOf(kind), loop.Area, 1);
         }
 
         public static IEnumerable<object[]> Placed()
@@ -230,13 +229,13 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(Placed))]
-        public void ALineBetweenTheToleranceAndOneNanometre_LeavesItsInsertOutAsTheReaderRefusesIt_WhereverItLies(
+        public void ALineBetweenTheToleranceAndOneNanometre_IsTakenAsFlatAndKeepsItsInsert_WhereverItLies(
             bool far,
             bool viewed
         )
         {
-            // The reader is given the point tolerance 1E-10 itself, not the 1E-9 the search never goes under: a line 5E-10 up is
-            // off the floor for it, whether the cull sees the line near the room or far from it.
+            // A line 5E-10 up is off the floor for the reader given the point tolerance 1E-10 itself, and AutoCAD projects it: the
+            // INSERT is kept, whether the cull sees the line near the room or far from it.
             var tight = new Tolerance(1E-10, 1E-9);
             CadDocument document = SquareAndALineAt(5E-10, far);
 
@@ -248,8 +247,7 @@ namespace OpenCAD2D.UnitTest
                 viewed ? View : (DisplayBox?)null
             );
 
-            CadBoundaryLoop room = Assert.Single(found);
-            Assert.Equal(RoomArea, room.Area, 1);
+            Assert.Equal(2500.0, Assert.Single(found).Area, 1);
         }
 
         [Theory]
