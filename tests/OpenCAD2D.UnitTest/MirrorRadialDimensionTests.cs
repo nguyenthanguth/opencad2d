@@ -270,7 +270,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>An annotative radius or diameter at scales 1:50 and 1:100, its words at the default place past a leader, drawn anew.</summary>
-        private static CadDocument AnnotativeDrawing(bool diameter, out DxfDimension dimension)
+        internal static CadDocument AnnotativeDrawing(bool diameter, out DxfDimension dimension)
         {
             CadDocument document = AnnotativeDimensionTests.Scaled();
             var circle = new DxfCircle(new GeoPoint3(400, 50, 0), GeoVector3.ZAxis, 30.0);
