@@ -38,7 +38,7 @@ namespace OpenCAD2D.UnitTest
         /// the first is dropped (<paramref name="keeps"/>) and every list of it is what the second draws, and Undo and Redo give the
         /// text before and after exactly, each step drawing as a regeneration does.
         /// </summary>
-        private static void Check(
+        internal static void Check(
             string step,
             Action<CadDocument> prepare,
             Action<CadDocument> edit,

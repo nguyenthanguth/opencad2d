@@ -614,19 +614,21 @@ namespace OpenCAD2D
                 return;
             }
 
-            c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Leader settings", null, "QLEADER") },
-                s =>
-                {
-                    request.Settings.Write(s.Database);
-                    DxfBlockTableRecord arrow = CadArrowheads.Ensure(s.Database, request.Arrow);
+            var written = new CadEditRecord(CadEditRecordKind.SettingChanged, null, "Leader settings", null, "QLEADER");
+            c.Apply(new[] { written }, s =>
+            {
+                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                request.Settings.Write(s.Database);
+                DxfBlockTableRecord arrow = CadArrowheads.Ensure(s.Database, request.Arrow);
 
-                    if (!string.Equals(arrow?.Name, s.Database.Dimldrblk?.Name, StringComparison.OrdinalIgnoreCase))
-                    {
-                        s.Database.Dimldrblk = arrow;
-                    }
+                if (!string.Equals(arrow?.Name, s.Database.Dimldrblk?.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    s.Database.Dimldrblk = arrow;
                 }
-            );
+
+                // An arrowhead block made by the setting is drawn by an INSERT that named it before, as nothing.
+                CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, written, blocks);
+            });
         }
 
         /// <summary>"Enter next line of annotation text:" until Enter, each line added.</summary>
