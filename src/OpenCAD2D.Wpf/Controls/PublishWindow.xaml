@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <!-- Publish, which PUBLISH opens (AutoCAD 2021's Publish dialog): the sheet list (Sheet Name, Page Setup, Status) with Add Sheets, Remove, Remove All, Move Up, Move Down, Load List and Save List at its right; what is included when sheets are added; where the sheets go, one PDF or a PDF each, copies, folder and file name. -->
     <Window.Resources>
@@ -66,7 +67,13 @@
             </Border>
 
             <!-- Footer: how many sheets are listed, or what is wrong; then Publish, Cancel and Help. -->
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
+                Padding="16,10"
+            >
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
@@ -117,255 +124,266 @@
                 </DockPanel>
             </Border>
 
-            <StackPanel Margin="16,12">
-                <Grid Height="270">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="12" />
-                        <ColumnDefinition Width="116" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- The sheet list: its name (edited in place), the page setup it is plotted with, and its status. -->
-                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Sheets to publish">
-                        <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                            <DockPanel>
-                                <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="200" />
-                                        <ColumnDefinition Width="96" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Style="{StaticResource ColumnHead}" Text="Sheet Name" />
-                                    <TextBlock Grid.Column="1" Style="{StaticResource ColumnHead}" Text="Page Setup" />
-                                    <TextBlock Grid.Column="2" Style="{StaticResource ColumnHead}" Text="Status" />
-                                </Grid>
-                                <ListBox
-                                    x:Name="Sheets"
-                                    ItemsSource="{Binding Rows}"
-                                    SelectedItem="{Binding Selected, Mode=TwoWay}"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    ItemContainerStyle="{StaticResource SetupRow}"
-                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                    HorizontalContentAlignment="Stretch"
-                                    AutomationProperties.Name="Sheets to publish"
-                                >
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate DataType="{x:Type local:PublishSheetRow}">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="200" />
-                                                    <ColumnDefinition Width="96" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBox
-                                                    Style="{StaticResource BlockBox}"
-                                                    Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
-                                                    Margin="4,2"
-                                                    AutomationProperties.Name="Sheet name"
-                                                    GotKeyboardFocus="OnRowFocus"
-                                                />
-                                                <ComboBox
-                                                    Grid.Column="1"
-                                                    Style="{StaticResource GhComboBox}"
-                                                    Margin="4,2"
-                                                    ItemsSource="{Binding PageSetupChoices}"
-                                                    SelectedItem="{Binding PageSetupChoice, Mode=TwoWay}"
-                                                    AutomationProperties.Name="Page setup"
-                                                    GotKeyboardFocus="OnRowFocus"
-                                                />
-                                                <TextBlock
-                                                    Grid.Column="2"
-                                                    Text="{Binding Status}"
-                                                    Padding="8,0"
-                                                    VerticalAlignment="Center"
-                                                    Foreground="{StaticResource GhTextMuted}"
-                                                    TextTrimming="CharacterEllipsis"
-                                                    ToolTip="{Binding Status}"
-                                                />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
-                            </DockPanel>
-                        </Border>
-                    </HeaderedContentControl>
-
-                    <StackPanel Grid.Column="2" Margin="0,20,0,0">
-                        <Button Style="{StaticResource SideButton}" Content="Add Sheets…" Click="OnAddSheets" />
-                        <Button
-                            Style="{StaticResource SideButton}"
-                            Content="Remove"
-                            Click="OnRemove"
-                            IsEnabled="{Binding CanRemove}"
-                        />
-                        <Button
-                            Style="{StaticResource SideButton}"
-                            Content="Remove All"
-                            Click="OnRemoveAll"
-                            IsEnabled="{Binding HasSheets}"
-                        />
-                        <Border Height="6" />
-                        <Button
-                            Style="{StaticResource SideButton}"
-                            Content="Move Up"
-                            Click="OnMoveUp"
-                            IsEnabled="{Binding CanMoveUp}"
-                        />
-                        <Button
-                            Style="{StaticResource SideButton}"
-                            Content="Move Down"
-                            Click="OnMoveDown"
-                            IsEnabled="{Binding CanMoveDown}"
-                        />
-                        <Border Height="6" />
-                        <Button Style="{StaticResource SideButton}" Content="Load List…" Click="OnLoadList" />
-                        <Button
-                            Style="{StaticResource SideButton}"
-                            Content="Save List…"
-                            Click="OnSaveList"
-                            IsEnabled="{Binding HasSheets}"
-                        />
-                    </StackPanel>
-                </Grid>
-
-                <!-- What Add Sheets lists of a drawing. -->
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <TextBlock Text="Include when adding sheets:" VerticalAlignment="Center" Margin="0,0,16,0" />
-                    <CheckBox
-                        Style="{StaticResource StyleCheck}"
-                        Content="Model"
-                        IsChecked="{Binding IncludeModel, Mode=TwoWay}"
-                        Margin="0,0,16,0"
-                        VerticalAlignment="Center"
-                    />
-                    <CheckBox
-                        Style="{StaticResource StyleCheck}"
-                        Content="Layouts"
-                        IsChecked="{Binding IncludeLayouts, Mode=TwoWay}"
-                        VerticalAlignment="Center"
-                    />
-                </StackPanel>
-
-                <!-- Where the sheets go. -->
-                <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Publish to" Margin="0,12,0,0">
-                    <Grid>
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <StackPanel local:CadDialogFit.MinBodyHeight="522" Margin="16,12">
+                    <Grid Height="270">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="110" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="116" />
                         </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="8" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="8" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="8" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="8" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
 
-                        <TextBlock Text="Publish to:" VerticalAlignment="Center" />
-                        <ComboBox
-                            Grid.Column="1"
-                            Grid.ColumnSpan="2"
-                            Style="{StaticResource GhComboBox}"
-                            Width="260"
-                            HorizontalAlignment="Left"
-                            ItemsSource="{Binding PublishToItems}"
-                            SelectedItem="{Binding PublishTo, Mode=TwoWay}"
-                            AutomationProperties.Name="Publish to"
-                        />
+                        <!-- The sheet list: its name (edited in place), the page setup it is plotted with, and its status. -->
+                        <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Sheets to publish">
+                            <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
+                                <DockPanel>
+                                    <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="200" />
+                                            <ColumnDefinition Width="96" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Style="{StaticResource ColumnHead}" Text="Sheet Name" />
+                                        <TextBlock
+                                            Grid.Column="1"
+                                            Style="{StaticResource ColumnHead}"
+                                            Text="Page Setup"
+                                        />
+                                        <TextBlock Grid.Column="2" Style="{StaticResource ColumnHead}" Text="Status" />
+                                    </Grid>
+                                    <ListBox
+                                        x:Name="Sheets"
+                                        ItemsSource="{Binding Rows}"
+                                        SelectedItem="{Binding Selected, Mode=TwoWay}"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        ItemContainerStyle="{StaticResource SetupRow}"
+                                        ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                        HorizontalContentAlignment="Stretch"
+                                        AutomationProperties.Name="Sheets to publish"
+                                    >
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type local:PublishSheetRow}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="200" />
+                                                        <ColumnDefinition Width="96" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox
+                                                        Style="{StaticResource BlockBox}"
+                                                        Text="{Binding Name, UpdateSourceTrigger=LostFocus}"
+                                                        Margin="4,2"
+                                                        AutomationProperties.Name="Sheet name"
+                                                        GotKeyboardFocus="OnRowFocus"
+                                                    />
+                                                    <ComboBox
+                                                        Grid.Column="1"
+                                                        Style="{StaticResource GhComboBox}"
+                                                        Margin="4,2"
+                                                        ItemsSource="{Binding PageSetupChoices}"
+                                                        SelectedItem="{Binding PageSetupChoice, Mode=TwoWay}"
+                                                        AutomationProperties.Name="Page setup"
+                                                        GotKeyboardFocus="OnRowFocus"
+                                                    />
+                                                    <TextBlock
+                                                        Grid.Column="2"
+                                                        Text="{Binding Status}"
+                                                        Padding="8,0"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{StaticResource GhTextMuted}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        ToolTip="{Binding Status}"
+                                                    />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </DockPanel>
+                            </Border>
+                        </HeaderedContentControl>
 
-                        <TextBlock Grid.Row="2" Text="Number of copies:" VerticalAlignment="Center" />
-                        <TextBox
-                            Grid.Row="2"
-                            Grid.Column="1"
-                            Grid.ColumnSpan="2"
-                            Style="{StaticResource BlockNumber}"
-                            Width="70"
-                            HorizontalAlignment="Left"
-                            Text="{Binding CopiesText, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding IsCopiesEnabled}"
-                            ToolTip="1 to 99; only a sheet printed has copies"
-                            ToolTipService.ShowOnDisabled="True"
-                            AutomationProperties.Name="Number of copies"
-                        />
-
-                        <TextBlock Grid.Row="4" Text="PDF file:" VerticalAlignment="Center" />
-                        <StackPanel
-                            Grid.Row="4"
-                            Grid.Column="1"
-                            Grid.ColumnSpan="2"
-                            Orientation="Horizontal"
-                            IsEnabled="{Binding IsMultiSheetEnabled}"
-                        >
-                            <RadioButton
-                                Style="{StaticResource BlockRadio}"
-                                GroupName="Sheets"
-                                Content="Multi-sheet file"
-                                IsChecked="{Binding IsMultiSheet, Mode=TwoWay}"
-                                Margin="0,0,20,0"
+                        <StackPanel Grid.Column="2" Margin="0,20,0,0">
+                            <Button Style="{StaticResource SideButton}" Content="Add Sheets…" Click="OnAddSheets" />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="Remove"
+                                Click="OnRemove"
+                                IsEnabled="{Binding CanRemove}"
                             />
-                            <RadioButton
-                                Style="{StaticResource BlockRadio}"
-                                GroupName="Sheets"
-                                Content="Single-sheet files"
-                                IsChecked="{Binding IsSingleSheet, Mode=TwoWay}"
-                                Margin="0"
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="Remove All"
+                                Click="OnRemoveAll"
+                                IsEnabled="{Binding HasSheets}"
+                            />
+                            <Border Height="6" />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="Move Up"
+                                Click="OnMoveUp"
+                                IsEnabled="{Binding CanMoveUp}"
+                            />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="Move Down"
+                                Click="OnMoveDown"
+                                IsEnabled="{Binding CanMoveDown}"
+                            />
+                            <Border Height="6" />
+                            <Button Style="{StaticResource SideButton}" Content="Load List…" Click="OnLoadList" />
+                            <Button
+                                Style="{StaticResource SideButton}"
+                                Content="Save List…"
+                                Click="OnSaveList"
+                                IsEnabled="{Binding HasSheets}"
                             />
                         </StackPanel>
-
-                        <TextBlock Grid.Row="6" Text="Output folder:" VerticalAlignment="Center" />
-                        <TextBox
-                            Grid.Row="6"
-                            Grid.Column="1"
-                            Style="{StaticResource BlockBox}"
-                            Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}"
-                            ToolTip="Empty for the folder of the first drawing listed"
-                            AutomationProperties.Name="Output folder"
-                        />
-                        <Button
-                            Grid.Row="6"
-                            Grid.Column="2"
-                            Style="{StaticResource GhDialogButton}"
-                            Content="Browse…"
-                            Padding="12,4"
-                            Margin="8,0,0,0"
-                            Click="OnBrowseFolder"
-                        />
-
-                        <TextBlock Grid.Row="8" Text="File name:" VerticalAlignment="Center" />
-                        <TextBox
-                            Grid.Row="8"
-                            Grid.Column="1"
-                            Grid.ColumnSpan="2"
-                            Style="{StaticResource BlockBox}"
-                            Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding IsFileNameEnabled}"
-                            ToolTip="{Binding FileNameHint}"
-                            AutomationProperties.Name="File name"
-                        />
                     </Grid>
-                </HeaderedContentControl>
 
-                <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                    <CheckBox
-                        Style="{StaticResource StyleCheck}"
-                        Content="Publish in background"
-                        IsChecked="{Binding PublishInBackground, Mode=TwoWay}"
-                        Margin="0,0,24,0"
-                        ToolTip="Kept as AutoCAD has it; a publish here runs at once"
-                    />
-                    <CheckBox
-                        Style="{StaticResource StyleCheck}"
-                        Content="Open in viewer when done"
-                        IsChecked="{Binding OpenInViewer, Mode=TwoWay}"
-                    />
+                    <!-- What Add Sheets lists of a drawing. -->
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <TextBlock Text="Include when adding sheets:" VerticalAlignment="Center" Margin="0,0,16,0" />
+                        <CheckBox
+                            Style="{StaticResource StyleCheck}"
+                            Content="Model"
+                            IsChecked="{Binding IncludeModel, Mode=TwoWay}"
+                            Margin="0,0,16,0"
+                            VerticalAlignment="Center"
+                        />
+                        <CheckBox
+                            Style="{StaticResource StyleCheck}"
+                            Content="Layouts"
+                            IsChecked="{Binding IncludeLayouts, Mode=TwoWay}"
+                            VerticalAlignment="Center"
+                        />
+                    </StackPanel>
+
+                    <!-- Where the sheets go. -->
+                    <HeaderedContentControl Style="{StaticResource BlockGroup}" Header="Publish to" Margin="0,12,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="8" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="Publish to:" VerticalAlignment="Center" />
+                            <ComboBox
+                                Grid.Column="1"
+                                Grid.ColumnSpan="2"
+                                Style="{StaticResource GhComboBox}"
+                                Width="260"
+                                HorizontalAlignment="Left"
+                                ItemsSource="{Binding PublishToItems}"
+                                SelectedItem="{Binding PublishTo, Mode=TwoWay}"
+                                AutomationProperties.Name="Publish to"
+                            />
+
+                            <TextBlock Grid.Row="2" Text="Number of copies:" VerticalAlignment="Center" />
+                            <TextBox
+                                Grid.Row="2"
+                                Grid.Column="1"
+                                Grid.ColumnSpan="2"
+                                Style="{StaticResource BlockNumber}"
+                                Width="70"
+                                HorizontalAlignment="Left"
+                                Text="{Binding CopiesText, UpdateSourceTrigger=PropertyChanged}"
+                                IsEnabled="{Binding IsCopiesEnabled}"
+                                ToolTip="1 to 99; only a sheet printed has copies"
+                                ToolTipService.ShowOnDisabled="True"
+                                AutomationProperties.Name="Number of copies"
+                            />
+
+                            <TextBlock Grid.Row="4" Text="PDF file:" VerticalAlignment="Center" />
+                            <StackPanel
+                                Grid.Row="4"
+                                Grid.Column="1"
+                                Grid.ColumnSpan="2"
+                                Orientation="Horizontal"
+                                IsEnabled="{Binding IsMultiSheetEnabled}"
+                            >
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Sheets"
+                                    Content="Multi-sheet file"
+                                    IsChecked="{Binding IsMultiSheet, Mode=TwoWay}"
+                                    Margin="0,0,20,0"
+                                />
+                                <RadioButton
+                                    Style="{StaticResource BlockRadio}"
+                                    GroupName="Sheets"
+                                    Content="Single-sheet files"
+                                    IsChecked="{Binding IsSingleSheet, Mode=TwoWay}"
+                                    Margin="0"
+                                />
+                            </StackPanel>
+
+                            <TextBlock Grid.Row="6" Text="Output folder:" VerticalAlignment="Center" />
+                            <TextBox
+                                Grid.Row="6"
+                                Grid.Column="1"
+                                Style="{StaticResource BlockBox}"
+                                Text="{Binding OutputFolder, UpdateSourceTrigger=PropertyChanged}"
+                                ToolTip="Empty for the folder of the first drawing listed"
+                                AutomationProperties.Name="Output folder"
+                            />
+                            <Button
+                                Grid.Row="6"
+                                Grid.Column="2"
+                                Style="{StaticResource GhDialogButton}"
+                                Content="Browse…"
+                                Padding="12,4"
+                                Margin="8,0,0,0"
+                                Click="OnBrowseFolder"
+                            />
+
+                            <TextBlock Grid.Row="8" Text="File name:" VerticalAlignment="Center" />
+                            <TextBox
+                                Grid.Row="8"
+                                Grid.Column="1"
+                                Grid.ColumnSpan="2"
+                                Style="{StaticResource BlockBox}"
+                                Text="{Binding FileName, UpdateSourceTrigger=PropertyChanged}"
+                                IsEnabled="{Binding IsFileNameEnabled}"
+                                ToolTip="{Binding FileNameHint}"
+                                AutomationProperties.Name="File name"
+                            />
+                        </Grid>
+                    </HeaderedContentControl>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <CheckBox
+                            Style="{StaticResource StyleCheck}"
+                            Content="Publish in background"
+                            IsChecked="{Binding PublishInBackground, Mode=TwoWay}"
+                            Margin="0,0,24,0"
+                            ToolTip="Kept as AutoCAD has it; a publish here runs at once"
+                        />
+                        <CheckBox
+                            Style="{StaticResource StyleCheck}"
+                            Content="Open in viewer when done"
+                            IsChecked="{Binding OpenInViewer, Mode=TwoWay}"
+                        />
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

@@ -54,8 +54,7 @@ namespace OpenCAD2D.Wpf
             if (owner != null && owner.IsVisible)
             {
                 palette.Owner = owner;
-                palette.Left = owner.Left + 40.0;
-                palette.Top = owner.Top + 200.0;
+                CadPaletteFit.PlaceBeside(palette, owner, false, 40.0, 200.0);
             }
             else
             {
