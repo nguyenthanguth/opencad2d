@@ -37,8 +37,20 @@ namespace OpenCAD2D
         public bool IsLeader { get; }
 
         /// <summary>
+        /// Whether an entity of a type may draw a block by name: an INSERT, a dimension of any kind, a table, a LEADER or a
+        /// MULTILEADER. A LINE, a TEXT or an ATTRIB of a block reference cannot.
+        /// </summary>
+        /// <param name="type">The DXF type of the entity.</param>
+        /// <returns>Whether the entity may name a block.</returns>
+        public static bool CanName(string type) =>
+            DxfFile.NamesABlock(type)
+            || string.Equals(type, "LEADER", StringComparison.Ordinal)
+            || string.Equals(type, "MULTILEADER", StringComparison.Ordinal);
+
+        /// <summary>
         /// The items of every block of the drawing, spaces too, that draw a block by name and are not erased, in the order of the
-        /// blocks: INSERTs, DIMENSIONs and tables, and the LEADERs and MULTILEADERs where asked. An item whose record cannot be
+        /// blocks: INSERTs, dimensions of every kind (DIMENSION, ARC_DIMENSION, LARGE_RADIAL_DIMENSION) and tables, and the LEADERs
+        /// and MULTILEADERs where asked. An item whose record cannot be
         /// read has no name, as one of no file has none.
         /// </summary>
         /// <param name="database">The drawing.</param>
@@ -64,14 +76,7 @@ namespace OpenCAD2D
                             || string.Equals(type, "MULTILEADER", StringComparison.Ordinal)
                         );
 
-                    if (
-                        !(
-                            insert
-                            || leader
-                            || string.Equals(type, "DIMENSION", StringComparison.Ordinal)
-                            || string.Equals(type, "ACAD_TABLE", StringComparison.Ordinal)
-                        )
-                    )
+                    if (!(leader || DxfFile.NamesABlock(type)))
                     {
                         continue;
                     }

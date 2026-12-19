@@ -707,7 +707,7 @@ namespace OpenCAD2D
                             || record.AddsLayer
                             || record.DrawsNothing
                             || record.ReordersSpace
-                            || record.RedrawsUsersOfBlock
+                            || (record.RedrawsUsersOfBlock && !EditsBlock(record.NewValue ?? record.OldValue))
                             || record.Redrawn != null:
                         continue;
                     case CadEditRecordKind.Added:
@@ -1935,6 +1935,8 @@ namespace OpenCAD2D
             _indexes.Clear();
             _stale.Clear();
             InvalidateHandles();
+            ForgetBlockUsers();
+            TableNamesVersion++;
             _entityCount = null;
             RaiseChanged(
                 new CadDocumentChangedEventArgs(
@@ -2876,6 +2878,7 @@ namespace OpenCAD2D
                 _blockByHandle = useRead ? read.BlockByHandle : null;
                 _hasHatch = useRead && read.HasHatch;
                 _entityCount = null;
+                ForgetBlockUsers();
                 ModelSpace.Rebind(database.ModelSpace, null);
                 var spaces = new List<CadSpace> { ModelSpace };
                 CadSpace renamedCurrent = null;
@@ -3252,6 +3255,12 @@ namespace OpenCAD2D
                     string block = record.NewValue ?? record.OldValue;
                     found = found ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+                    // The Block Editor shows the entities of its block itself, as the entities of a space: no INSERT names it.
+                    if (EditsBlock(block))
+                    {
+                        touched.Add(_blockEditor.Space);
+                    }
+
                     if (found.Add(block))
                     {
                         foreach (KeyValuePair<CadSpace, List<string>> pair in UsersOfBlock(block))
@@ -3360,6 +3369,7 @@ namespace OpenCAD2D
             var handles = new Dictionary<CadSpace, List<string>>(users);
             bool whole = false;
             bool layers = false;
+            HashSet<CadSpace> editorDrawn = null;
 
             foreach (CadEditRecord record in WithRedrawn(records))
             {
@@ -3393,7 +3403,13 @@ namespace OpenCAD2D
                 }
                 else if (record.Kind == CadEditRecordKind.TableChanged && record.RedrawsUsersOfBlock)
                 {
-                    // The entities that draw the block (see Touched) and those the record names are drawn again, no other.
+                    // The entities that draw the block (see Touched) and those the record names are drawn again, no other; the Block
+                    // Editor open on the block is drawn whole, its entities having been written or made.
+                    if (EditsBlock(record.NewValue ?? record.OldValue))
+                    {
+                        (editorDrawn ?? (editorDrawn = new HashSet<CadSpace>())).Add(_blockEditor.Space);
+                    }
+
                     CadSpace named = record.RedrawnHandles.Count == 0 ? null : SpaceNamed(record.Space);
 
                     if (named != null)
@@ -3447,7 +3463,7 @@ namespace OpenCAD2D
             {
                 _indexes.Remove(space);
 
-                if (whole || (!space.IsModel && layers))
+                if (whole || (!space.IsModel && layers) || (editorDrawn != null && editorDrawn.Contains(space)))
                 {
                     _displays.Remove(space);
                     _stale.Remove(space);
@@ -3523,6 +3539,54 @@ namespace OpenCAD2D
             return false;
         }
 
+        // The entities that draw a block, by block name, as the last look at the drawing found them: kept while every edit since
+        // names no other block (see CadEditRecord.KeepsNames), so that a loop of writes to a block definition does not walk every
+        // entity of the drawing at each. Null when none is kept.
+        private Dictionary<string, Dictionary<CadSpace, List<string>>> _usersOfBlock;
+
+        // The items of the drawing that may draw a block by name, as the last walk found them, kept as long as the users are.
+        private List<CadBlockNaming> _namingsOfDrawing;
+
+        /// <summary>Lets go of what is kept of the entities that draw a block: an edit may have named another block.</summary>
+        private void ForgetBlockUsers()
+        {
+            _usersOfBlock = null;
+            _namingsOfDrawing = null;
+        }
+
+        /// <summary>The items of every block and space that may draw a block by name (<see cref="CadBlockNaming.In"/>), one walk of the drawing kept for the blocks asked about in turn.</summary>
+        private List<CadBlockNaming> NamingsOfDrawing() =>
+            _namingsOfDrawing ?? (_namingsOfDrawing = CadBlockNaming.In(Database, true).ToList());
+
+        /// <summary>
+        /// The entities of the spaces that draw a block (see <see cref="FindUsersOfBlock"/>), found by a walk of the drawing the first time
+        /// and kept until an edit that may name another block; the lists are the caller's own.
+        /// </summary>
+        private Dictionary<CadSpace, List<string>> UsersOfBlock(string block)
+        {
+            if (_usersOfBlock == null)
+            {
+                _usersOfBlock = new Dictionary<string, Dictionary<CadSpace, List<string>>>(
+                    StringComparer.OrdinalIgnoreCase
+                );
+            }
+
+            if (!_usersOfBlock.TryGetValue(block, out Dictionary<CadSpace, List<string>> kept))
+            {
+                kept = FindUsersOfBlock(block);
+                _usersOfBlock.Add(block, kept);
+            }
+
+            var users = new Dictionary<CadSpace, List<string>>(kept.Count);
+
+            foreach (KeyValuePair<CadSpace, List<string>> pair in kept)
+            {
+                users.Add(pair.Key, new List<string>(pair.Value));
+            }
+
+            return users;
+        }
+
         /// <summary>
         /// The entities of the spaces that draw a block, by space, each space's handles in ordinal order: the INSERTs, DIMENSIONs,
         /// tables, LEADERs and MULTILEADERs of a space that draw the block, or a block that places it, directly or through
@@ -3532,14 +3596,14 @@ namespace OpenCAD2D
         /// block is an arrowhead; a leader draws its arrowheads and content when it is drawn. An item whose record cannot be read
         /// counts as drawing the block.
         /// </summary>
-        private Dictionary<CadSpace, List<string>> UsersOfBlock(string block)
+        private Dictionary<CadSpace, List<string>> FindUsersOfBlock(string block)
         {
             var references = new List<BlockReference>();
             List<CadSpace> spaces = AllSpaces;
             DxfBlockTableRecord holder = null;
             CadSpace space = null;
 
-            foreach (CadBlockNaming naming in CadBlockNaming.In(Database, true))
+            foreach (CadBlockNaming naming in NamingsOfDrawing())
             {
                 if (!ReferenceEquals(naming.Holder, holder))
                 {
@@ -3622,7 +3686,8 @@ namespace OpenCAD2D
 
                 foreach (BlockReference reference in references)
                 {
-                    if (reference.Space == null && names.Contains(reference.Named))
+                    // A block shown in the Block Editor is still a block that other blocks place: its space is no sheet.
+                    if ((reference.Space == null || reference.Space.IsBlockEditor) && names.Contains(reference.Named))
                     {
                         grew |= names.Add(reference.Holder.Name);
                     }
@@ -3796,9 +3861,30 @@ namespace OpenCAD2D
             || string.Equals(property, "$QTEXTMODE", StringComparison.Ordinal)
             || string.Equals(property, "$VISRETAIN", StringComparison.Ordinal);
 
+        /// <summary>
+        /// Gets how many times a name in the tables may have changed: it grows with every undo, redo and regeneration, and with every edit
+        /// that writes a table record not marked <see cref="CadEditRecord.KeepsNames"/>. AutoLISP keeps the list of a table's
+        /// records it walks (<c>tblnext</c>) while this is the number it was made at, and the table has the same records.
+        /// </summary>
+        internal int TableNamesVersion { get; private set; }
+
         /// <summary>Drops or marks stale the display lists of the spaces edits touched and raises <see cref="Changed"/>.</summary>
         private void Announce(CadChangeKind kind, string name, IReadOnlyList<CadEditRecord> records)
         {
+            if (kind != CadChangeKind.Edit || records.Any(r => !r.KeepsNames))
+            {
+                // Anything may have been named or made: the entities that draw a block are looked for again.
+                ForgetBlockUsers();
+            }
+
+            if (
+                kind != CadChangeKind.Edit
+                || records.Any(r => r.Kind == CadEditRecordKind.TableChanged && !r.KeepsNames)
+            )
+            {
+                TableNamesVersion++;
+            }
+
             HashSet<CadSpace> touched = Touched(records, out bool tables, out bool everything, out var users);
             DisplayBuilder older = _builder;
 

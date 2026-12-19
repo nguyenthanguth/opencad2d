@@ -129,24 +129,33 @@ namespace OpenCAD2D.Lisp
 
             session.OpenLispStep();
             session.HoldLispStep();
+            string nameBefore = NameOfRecord(item);
             var written = new CadEditRecord(
                 CadEditRecordKind.TableChanged,
                 null,
                 "Modify " + item.Type,
                 null,
-                NameOfRecord(item)
+                nameBefore
             );
-            Action<CadEditScope> applied = action;
-
-            // A dimension style written draws again what reads it, as DIMSTYLE Modify does, and no other list is dropped.
-            if (item.Type == "DIMSTYLE")
+            Action<CadEditScope> applied = s =>
             {
-                applied = s =>
+                action(s);
+                bool renamed = !string.Equals(NameOfRecord(item), nameBefore, StringComparison.Ordinal);
+
+                // A record written under its own name leaves the names of the tables as they were (the walk of tblnext keeps its list).
+                written.KeepsNames = !renamed;
+
+                // A layer written but not renamed is drawn otherwise where it is on, frozen, coloured, lined or weighted otherwise,
+                // as the Layer manager writes it: only the entities on layers that draw otherwise are drawn again. A rename changes
+                // the layer of every entity on it, and every space is drawn again.
+                written.IsLayerLook = !renamed && item.Type == "LAYER";
+
+                // A dimension style written draws again what reads it, as DIMSTYLE Modify does, and no other list is dropped.
+                if (item.Type == "DIMSTYLE")
                 {
-                    action(s);
                     written.Redrawn = CadDimStyleEditor.ReadersOf(s.Document, NameOfRecord(item), written.Property);
-                };
-            }
+                }
+            };
 
             return session.Apply("ENTMOD", new[] { written }, applied).Succeeded ? list : null;
         }

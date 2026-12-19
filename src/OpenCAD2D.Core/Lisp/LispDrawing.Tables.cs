@@ -98,6 +98,14 @@ namespace OpenCAD2D.Lisp
         {
             internal int EditCount { get; set; }
 
+            internal int NamesVersion { get; set; }
+
+            internal int RecordCount { get; set; }
+
+            internal int BlocksFreed { get; set; }
+
+            internal int RemovedCount { get; set; }
+
             internal List<DxfItem> All { get; set; }
 
             internal List<DxfItem> Walk { get; set; }
@@ -204,8 +212,8 @@ namespace OpenCAD2D.Lisp
         }
 
         /// <summary>
-        /// Cached snapshot of a table's live records and name-to-index maps for the current <see cref="DxfFile.EditCount"/>,
-        /// avoiding O(T^2) repeated scans across <c>tblnext</c> and <c>tblsearch</c>.
+        /// Cached snapshot of a table's live records and name-to-index maps, made again when the file was written and a record may
+        /// have been added, erased or renamed since, avoiding O(T^2) repeated scans across <c>tblnext</c> and <c>tblsearch</c>.
         /// </summary>
         private static TableSnapshot SnapshotOf(CadDocument document, string table)
         {
@@ -222,6 +230,23 @@ namespace OpenCAD2D.Lisp
             }
 
             List<DxfItem> raw = file.TableItems(FileNameOf(table));
+
+            // A write that leaves the names as they were (an entity of a block definition changed, a layer given a colour) keeps
+            // the snapshot: a walk of the blocks that changes each does not list them all again at every step. Any edit that may
+            // add, erase or rename a record makes it again: one that writes a table record unmarked (TableNamesVersion), an undo
+            // or a redo, a record added or a block freed.
+            if (
+                cached != null
+                && cached.NamesVersion == document.TableNamesVersion
+                && cached.RecordCount == raw.Count
+                && cached.BlocksFreed == file.BlocksFreed
+                && cached.RemovedCount == file.RemovedCount
+            )
+            {
+                cached.EditCount = editCount;
+                return cached;
+            }
+
             var all = new List<DxfItem>(raw.Count);
             var allIndex = new Dictionary<string, int>(raw.Count, StringComparer.OrdinalIgnoreCase);
             bool splitWalk = table == "LTYPE" || table == "VPORT";
@@ -288,6 +313,10 @@ namespace OpenCAD2D.Lisp
             var made = new TableSnapshot
             {
                 EditCount = editCount,
+                NamesVersion = document.TableNamesVersion,
+                RecordCount = raw.Count,
+                BlocksFreed = file.BlocksFreed,
+                RemovedCount = file.RemovedCount,
                 All = all,
                 Walk = walk,
                 AllIndex = allIndex,
@@ -601,7 +630,11 @@ namespace OpenCAD2D.Lisp
 
             session.OpenLispStep();
             session.HoldLispStep();
-            var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New " + type, null, name);
+            var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New " + type, null, name)
+            {
+                // A layer made draws nothing, unless an entity already drawn named it (see CadDocument.Changed).
+                AddsLayer = type == "LAYER",
+            };
             Action<CadEditScope> applied = action;
 
             // A dimension style made is read by no entity but a leader or a tolerance that named it before: no other list is dropped.

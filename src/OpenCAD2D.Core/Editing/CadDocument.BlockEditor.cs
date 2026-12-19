@@ -56,6 +56,12 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>Whether the Block Editor is open on the block of a name, whose entities its space then shows as its own.</summary>
+        private bool EditsBlock(string block) =>
+            _blockEditor != null
+            && !_blockEditor.IsCurrentDrawing
+            && string.Equals(_blockEditor.Name, block, StringComparison.OrdinalIgnoreCase);
+
         /// <summary>The space of a name, the Block Editor's among them; null for none or a null name.</summary>
         private CadSpace SpaceNamed(string name) =>
             name == null ? null : AllSpaces.Find(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -558,6 +564,7 @@ namespace OpenCAD2D
             lock (_handleLock)
             {
                 _blockEditor = null;
+                ForgetBlockUsers();
                 _displays.Remove(editor.Space);
                 _indexes.Remove(editor.Space);
                 _stale.Remove(editor.Space);
@@ -614,6 +621,7 @@ namespace OpenCAD2D
             lock (_handleLock)
             {
                 _blockEditor = editor;
+                ForgetBlockUsers();
                 editor.Space.IsBlockEditor = true;
                 _displays.Remove(editor.Space);
                 _indexes.Remove(editor.Space);
