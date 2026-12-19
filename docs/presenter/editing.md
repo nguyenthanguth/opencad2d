@@ -1972,7 +1972,8 @@ A radius or a diameter that another writer recorded with its words at their defa
 drawn the same way, the leader and the words of its block ignored, as AutoCAD 2021 draws it on MOVE: group 40 of 12 and
 group 11 at (600, 200) on a radius of 30 at DIMSCALE 50 give the words at the fit's place (y 71.466) and a leader of
 nought, and the same after a move of 10 and one back. Drawn again with no edit, at one scale or at each scale of an
-annotative one, the words stay where the first drawing put them.
+annotative one, the words stay where the first drawing put them. The record keeps its leader (group 40) as it was
+written, where AutoCAD's MOVE writes nought; nothing reads it for the layout.
 Level words (DIMTAD 1 or 4) off a line that runs down keep the room of one more line of words, their height, past two
 arrowheads, outside the rim and in: "R20" of Arial 0.18 high, a circle of 20, put 20.3 out straight down has its landing
 20.5438 out, not 20.36, and put 19.6 out 19.4562. Level words on a line within 15 degrees of level (but not exactly

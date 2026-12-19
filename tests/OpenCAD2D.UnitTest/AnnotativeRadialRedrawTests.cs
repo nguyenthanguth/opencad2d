@@ -146,7 +146,6 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        /// <summary>The list of model space as it stands, and as a regeneration of the drawing written out and read again gives it.</summary>
         /// <summary>The numbers of a description to nine places: the text the drawing is written out in keeps fifteen digits.</summary>
         private static List<string> Rounded(List<string> lines) =>
             lines
@@ -158,6 +157,7 @@ namespace OpenCAD2D.UnitTest
                 )
                 .ToList();
 
+        /// <summary>The list of model space as it stands, and as a regeneration of the drawing written out and read again gives it.</summary>
         private static void AssertDisplayAsRegen(CadDocument document, string step)
         {
             CadDocument whole = CadDocument.From(DxfDatabase.Parse(document.Database.ToText()), "pcm3.dxf");
