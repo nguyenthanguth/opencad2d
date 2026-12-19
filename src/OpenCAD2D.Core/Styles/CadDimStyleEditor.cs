@@ -980,7 +980,7 @@ namespace OpenCAD2D
         /// picture of it, however deep. Where the drawing cannot say which entities draw such a block (a table or an item of no
         /// file does), or <paramref name="unknown"/> says so, one record names none, which makes every space drawn again.
         /// </summary>
-        private static List<CadEditRecord> Redrawn(
+        internal static List<CadEditRecord> Redrawn(
             CadDocument document,
             List<KeyValuePair<DxfBlockTableRecord, DxfEntity>> reading,
             string label,
