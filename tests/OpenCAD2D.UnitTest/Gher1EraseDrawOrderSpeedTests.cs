@@ -11,7 +11,7 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// The frame drawn after ERASE of one line, on a plan of 300 000 lines whose draw order table lists 150 000 of them (the
     /// frame is the display list and the pick index of model space, as the canvas asks them). The list is patched in place,
-    /// 0.008 s here, where the cleaning that wrote the table again made it draw the 300 000 lines again, 0.14 to 0.31 s here. The
+    /// 0.007 to 0.027 s here, where the cleaning that wrote the table again made it draw the 300 000 lines again, 0.14 to 0.31 s here. The
     /// command itself is made before the clock starts.
     /// </summary>
     [Collection(ViewerSpeedCollection.Name)]

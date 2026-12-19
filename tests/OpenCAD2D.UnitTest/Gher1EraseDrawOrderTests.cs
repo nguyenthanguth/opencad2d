@@ -11,8 +11,7 @@ namespace OpenCAD2D.UnitTest
     /// <summary>
     /// ERASE of an entity the draw order table lists leaves the display list to be patched in place, in the order it has. The
     /// cleaning that takes the entity's two groups out of the table writes its record again, which a list drawn in the order of
-    /// the table took for the table reordered, and drew the whole space again: 0.06 to 0.2 s for the frame after ERASE of one of 100 000
-    /// lines whose table lists 50 000 of them, 0.002 s now. Each test checks the list, item by item, the pick order and the text of
+    /// the table took for the table reordered, and drew the whole space again. Each test checks the list, item by item, the pick order and the text of
     /// the drawing against a twin that gets the same edits and is regenerated after each of them.
     /// </summary>
     public sealed class Gher1EraseDrawOrderTests : IDisposable
