@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
@@ -8,8 +9,8 @@ namespace OpenCAD2D.Remote.UnitTest
 {
     /// <summary>
     /// An object read through Remote can be given any linetype, text style or dimension style the drawing has (F16), with the
-    /// names asked for once and not carried by every answer: a read of one line in a drawing of 300 linetypes, 300 text styles
-    /// and 300 dimension styles is the 5 KB it is in a drawing of none, with a stamp of the names, and a name added in the app
+    /// names asked for when one is set and not carried by any answer: a read of one line in a drawing of 300 linetypes, 300 text styles
+    /// and 300 dimension styles is the 5 KB it is in a drawing of none, and a name added in the app
     /// since the last read is found by the next.
     /// </summary>
     public class Rem9TableNamesTests
@@ -46,7 +47,7 @@ namespace OpenCAD2D.Remote.UnitTest
         private static DxfLine Line() => new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(100, 0, 0));
 
         [Fact]
-        public void ARead_InADrawingOfManyStyles_CarriesTheirStampAndNotTheirRecords()
+        public void ARead_InADrawingOfManyStyles_CarriesNoneOfTheirRecords()
         {
             var (host, app, remote, handle, harness) = Scene(Styles, Line());
             using (harness)
@@ -59,7 +60,7 @@ namespace OpenCAD2D.Remote.UnitTest
                 );
 
                 Assert.InRange(answer.GetString("fragment").Length, 1, 8000);
-                Assert.InRange(answer.GetString("namesStamp").Length, 3, 80);
+                Assert.Contains("tableNames", app.Features);
             }
         }
 
@@ -113,6 +114,22 @@ namespace OpenCAD2D.Remote.UnitTest
                 DxfDBText held = host.Documents.Single().Database.ModelSpace.OfType<DxfDBText>().Single();
                 Assert.Equal("LATE", held.TextStyleName);
                 Assert.Equal("arial.ttf", host.Documents.Single().Database.TextStyleTable["LATE"].FileName);
+            }
+        }
+
+        [Fact]
+        public void ANameNobodyHas_IsRefusedAsTheLibraryRefusesIt_AndTheNextReadStillTakesTheRightOnes()
+        {
+            var (host, app, remote, handle, harness) = Scene(2, Line());
+            using (harness)
+            {
+                DxfLine line = (DxfLine)remote.GetObject(handle);
+
+                ArgumentException refused = Assert.Throws<ArgumentException>(() => line.Linetype = "NOSUCH");
+                line.Linetype = "DASHED";
+
+                Assert.Contains("The linetype NOSUCH is not in the file's linetype table", refused.Message);
+                Assert.Equal("DASHED", line.Linetype);
             }
         }
 

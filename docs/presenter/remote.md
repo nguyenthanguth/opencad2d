@@ -53,13 +53,14 @@ A copy can be given any linetype, text style or dimension style the drawing has,
 `line.Linetype = "DASHED"` on a line read from a drawing that holds DASHED, `text.TextStyleName = "NOTE"` on a text, and
 `dimension.DimensionStyleName = "Plan"` on a dimension (letters of either case) are not refused, and `Modify` then
 `CommitChanges` sets them in the app, which keeps its own record of the style. An answer that brings objects names no record
-of those styles: it carries a stamp of the drawing's linetype, text style and dimension style names (`namesStamp`, about 40
-bytes whatever their number), and the client asks for the names (the request `tableNames`) only when the stamp is not the
-one it holds, so a style added or removed in the app between two reads is found by the next. A read of one line in a drawing of
-1 000 linetypes, text styles and dimension styles is the 5 KB it is in a drawing of none, and gives the copy its linetypes in
-14 ms (1 ms for 50), the text styles and dimension styles only to a text, an MTEXT, a dimension, a leader, a tolerance or an
-INSERT. A record that belongs to an external reference (`grid|DASHED`) is not given and cannot be set by name. An older app,
-which sends no stamp, gives the copy none.
+of those styles, so a read costs what it does in a drawing of none (one line in a drawing of 1 000 linetypes, 1 000 text styles
+and 1 000 dimension styles is 5 196 bytes and 0.4 to 0.8 ms either way). The small drawing the copy is in asks the client for the
+name when one is set that it has no record of: the client asks the app for the names of its linetypes, text styles and dimension
+styles (the request `tableNames`), once and then from memory until this client changes the drawing, adds a record of that name
+alone to the small drawing, and the set goes through; the first set takes 0.3 to 0.5 ms (with 50 styles of each kind) or 4 to 7 ms
+(with 1 000), the next 0.03 ms. A name that is not among the app's, asked for again in case it was added since, is refused as the
+library refuses it. A record that belongs to an external reference (`grid|DASHED`) is not given and cannot be set by name. An app
+that does not announce the feature `tableNames` (an older one) gives the copy none.
 
 Writes are queued. `Insert`, `Modify`, `Delete`, `AddLayer` and `ModifyLayer` keep what they were given as it is at the call,
 and `CommitChanges()` sends the lot:
@@ -873,12 +874,12 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (24 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (25 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, `dynamicBlocks` for the `set_dynamic_property` and `reset_block` edits of a `make` request (a dynamic block's property set, and put back to the block's own, as the Properties palette and RESETBLOCK do), `makeDynamic` for its `make_dynamic` edit (a plain block made dynamic from a spec of parameters and actions, in one undo step), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo`, `undoGroup` and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, and `events` for [the log of what happened](#the-log-of-what-happened).
+`undo`, `redo`, `undoGroup` and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, `events` for [the log of what happened](#the-log-of-what-happened), and `tableNames` for the request that lists the names of the linetypes, text styles and dimension styles ([reading and writing](#reading-and-writing)).
 
 ## Errors
 

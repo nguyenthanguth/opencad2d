@@ -57386,6 +57386,34 @@
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CheckElementLinetypes(GeometryHelper.Dxf.DxfMlineStyleSettings,System.String)">
             <summary>Refuses an element drawn with a linetype the drawing has not.</summary>
         </member>
+        <member name="P:GeometryHelper.Dxf.DxfDatabase.MissingNameResolver">
+            <summary>
+            Gets or sets a function the drawing asks, once, when a name set on an entity is one its linetype table, text style
+            table or dimension style table has no record of, before it refuses the name. It is given the table and the name; it
+            adds the record of that name to the table where it can and returns true, and the name is looked up again, the entity
+            refused if it is still not there. Null, the default, refuses at once, as a drawing always has.
+            </summary>
+            <remarks>
+            <para>
+            It is for a small drawing made from a larger one that does not carry every record of it: a program that read a line
+            from an application's drawing of 1 000 linetypes holds the line in a drawing of the one linetype it uses, and
+            <c>line.Linetype = "DASHED"</c> is refused by that small drawing. A function that adds the record of DASHED when
+            it is asked costs nothing for a line that is never given a linetype, where adding all 1 000 records to every small
+            drawing costs the library 14 ms.
+            </para>
+            <para>
+            It is asked by the setters that look a name up in the drawing: <see cref="P:GeometryHelper.Dxf.DxfEntity.Linetype"/>,
+            <see cref="P:GeometryHelper.Dxf.DxfDBText.TextStyleName"/> and <see cref="P:GeometryHelper.Dxf.DxfMText.TextStyleName"/>, and the <c>DimensionStyleName</c> of a
+            dimension, a leader and a tolerance. A name the drawing has is not asked, and nothing else calls it: not a getter,
+            <see cref="M:GeometryHelper.Dxf.DxfSymbolTable.Has(System.String)"/>, a copy or a file written. It is not asked again while it runs, so a record it adds
+            by setting a name on an entity does not call it again. A name the function does not take (it returns false), or one the
+            table refuses (it throws <see cref="T:System.ArgumentException"/>), is refused as it always was, with the same words.
+            </para>
+            </remarks>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.Resolved(GeometryHelper.Dxf.DxfSymbolTable,System.String)">
+            <summary>Asks <see cref="P:GeometryHelper.Dxf.DxfDatabase.MissingNameResolver"/> for a record of a name the table has none of; whether it added one to look for.</summary>
+        </member>
         <member name="P:GeometryHelper.Dxf.DxfDatabase.NamedObjectsDictionary">
             <summary>
             Gets the named object dictionary, as AutoCAD's <c>NamedObjectsDictionaryId</c> names it: the first DICTIONARY of the
@@ -98299,7 +98327,14 @@
             passes through every point: a fit tolerance above 1E-10, within which AutoCAD fits a curve that passes near the points
             (1.5 times the tolerance off at most in its D32 run), is written but not fitted to. A spline closed, or set periodic data, is closed through its first point again, its curve bent no
             more at the seam where no tangents are given, and stays closed, as AutoCAD 2021 kept its closed cubic of 70 1035
-            given fit data not periodic, saving it 70 1067 or, of no tangents, 70 1065 (its 17-l).
+            given fit data not periodic, saving it 70 1067 or, of no tangents, 70 1065 (its 17-l). AutoCAD's own commands give a
+            closed spline a tangent at the seam of their own where the user gives none, the same at both ends, of length 1:
+            SPLINE with Close the derivative at the start of the cubic through the first four points (the first again as the
+            fourth of a ring of three) by the square roots of the chords, whatever the parameters of the knots, and SPLINEDIT
+            Close the vector from the last point to the second. This takes no such tangent, and gives the bent no more seam
+            above: through (30, 30), (70, 30), (70, 70) and (30, 70) closed its second control point is (45.71, 25.71), where
+            AutoCAD's SPLINE Close, of the tangent (0.7894, -0.6139), gave (40.52, 21.81) and its SPLINEDIT Close, of
+            (0.7071, -0.7071), (39.43, 20.57). Given those as the start and end tangent the fit is AutoCAD's to 1E-6.
             The flags 32 and 1024 of fit data are set, and the flags 1 and 2 as <see cref="M:GeometryHelper.Dxf.DxfSpline.SetNurbsData(System.Int32,System.Boolean,System.Boolean,System.Boolean,System.Collections.Generic.IEnumerable{GeometryHelper.Geometry.GeoPoint3},System.Collections.Generic.IEnumerable{System.Double},System.Collections.Generic.IEnumerable{System.Double})"/> gives them. Periodic
             data give AutoCAD's periodic cubic through the points taken round, of whatever degree they ask, each point on the
             curve at its knot, the knots the lengths of the chords, clamped into 3 and the count of the points as control points,

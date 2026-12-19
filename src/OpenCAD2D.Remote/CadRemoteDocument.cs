@@ -820,8 +820,6 @@ namespace OpenCAD2D.Remote
 
             DxfDatabase source = ParseFragmentText(fragment);
             var byReference = new Dictionary<string, DxfEntity>(StringComparer.Ordinal);
-            bool text = false;
-            bool dimension = false;
 
             // A viewport is in the paper space of the small drawing, as objectsShallow and a shallow commit put it.
             foreach (DxfBlockTableRecord space in new[] { source.ModelSpace, source.PaperSpace })
@@ -832,17 +830,10 @@ namespace OpenCAD2D.Remote
                     {
                         byReference[entity.Handle] = entity;
                     }
-
-                    text |= entity is DxfDBText || entity is DxfMText || entity is DxfBlockReference;
-                    dimension |=
-                        entity is DxfDimension
-                        || entity is DxfLeader
-                        || entity is DxfTolerance
-                        || entity is DxfBlockReference;
                 }
             }
 
-            GiveNames(source, answer.GetString("namesStamp"), text, dimension);
+            ResolveNames(source);
 
             for (int i = 0; i < handles.Count && i < references.Count; i++)
             {

@@ -88,7 +88,7 @@ namespace OpenCAD2D.Remote
 
         /// <summary>
         /// The names of the linetypes, text styles and dimension styles of a drawing (<c>linetypes</c>, <c>textStyles</c>,
-        /// <c>dimStyles</c>) and the stamp of them (<c>stamp</c>), the one an answer that carries objects gives as <c>namesStamp</c>.
+        /// <c>dimStyles</c>), those of an external reference left out; announced as the feature <c>tableNames</c>.
         /// </summary>
         public const string TableNames = "tableNames";
 
