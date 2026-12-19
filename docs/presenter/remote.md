@@ -62,8 +62,9 @@ the first set takes 0.3 to 0.5 ms (with 50 styles of each kind) or 4 to 7 ms (wi
 among the app's, asked for again in case it was added since, is refused as the library refuses it. The names held can be older
 than the app's drawing (a style purged by the user since), so `Modify` or `Insert` of an object that was given a name this way
 asks the app again, once for each batch of changes, and throws `ArgumentException` (nothing queued) where the app no longer has
-the name, so a commit does not make a record of a name the app lacked when the object was queued. Setting a name that has to be asked for is a request: with
-the connection gone it throws the connection's `CadRemoteException`, not the library's `ArgumentException`. A record that belongs
+the name; a name purged in the app after that first check of the batch, or before the commit, is not caught. Setting a name
+that has to be asked for is a request: with the connection gone it throws the connection's `CadRemoteException` (or
+`ObjectDisposedException` once the client is disposed), not the library's `ArgumentException`. A record that belongs
 to an external reference (`grid|DASHED`) is not given and cannot be set by name. An app that does not announce the feature
 `tableNames` (an older one) gives the copy none.
 

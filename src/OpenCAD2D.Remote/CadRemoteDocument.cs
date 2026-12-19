@@ -291,7 +291,8 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="entity">The object, as <see cref="GetObject"/> returned it and changed since.</param>
         /// <exception cref="ArgumentNullException">Thrown when the entity is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when the entity was not read from this drawing.</exception>
+        /// <exception cref="ArgumentException">Thrown when the entity was not read from this drawing, or was given a linetype,
+        /// text style or dimension style by name that the app's drawing no longer has.</exception>
         public void Modify(DxfEntity entity)
         {
             string handle = HandleOf(entity ?? throw new ArgumentNullException(nameof(entity)));
