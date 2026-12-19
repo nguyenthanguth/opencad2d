@@ -3123,7 +3123,7 @@ named, as AutoCAD 2021 binds them, by BINDTYPE (0 Bind, the default, 1 Insert, k
 drawing's layers, linetypes, text and dimension styles and blocks under the reference's name, `grid$0$GRID`, the number
 raised past a name the drawing has; Insert merges them by name, the drawing's own kept, and says each block it has already
 ("Duplicate Block "TAG" ignored."). The reference's block becomes an ordinary block drawn where the reference was, and the
-references its drawing places are bound with it under their own names (`column$0$GRID`), its overlays left out; one undo
+references its drawing places are bound with it under their own names (`column$0$GRID`), its overlays left out; an associative dimension of the drawing stays tied to the bound copy of the line it was snapped to, in Bind and in Insert (measured in accoreconsole); one undo
 step. A reference unloaded is refused ("Cannot bind unloaded xref(s).  Reload them first:"), one whose file, or that of a
 reference it places, is not found too ("xref "column" is currently not found. Reload or detach before binding."), and a
 nested one alone "is nested and cannot be bound". The palette's Bind… shows Bind Xrefs/DGN Underlays for the drawings
@@ -5543,7 +5543,15 @@ about (165, 85), the view's centre (1 750, -250), 6 500 high; the right side str
 view's centre (1 500, 500); SCALE by 2 about the corner (50, 50) gives 400 by 200 about (250, 150), the view's centre (6 000, 3 000),
 10 000 high, and about the frame's own centre it leaves the view's centre where it was; a corner dragged past the opposite one
 gives the frame between the two, the model still where it was. The Width and Height of the Properties keep the centre, so the
-model stays too. A MOVE keeps the view's centre, the frame taking its view along. While the second point of one of these edits
+model stays too. A MOVE keeps the view's centre, the frame taking its view along. STRETCH of a viewport clipped by an
+entity never works on the viewport's own corners (probed in AutoCAD 2021 on a viewport 100 by 60 about (70, 50) clipped by the
+pentagon (20, 20), (120, 20), (120, 60), (80, 80), (20, 80), every window displaced by (10, 5)): a window about some points of the
+boundary stretches the boundary, and the viewport is fitted to its box as a stretch of a plain viewport does it (the corner
+(120, 20) taken gives 110 by 60 about (75, 50), the view's centre moved by 5 over the scale); a window about the whole pair moves
+both as a MOVE does, the view's centre kept; a window that crosses the frame and no point of the boundary changes nothing, and
+a viewport selected before the command without its boundary stays where it is. A boundary moved (MOVE, a STRETCH about
+the whole of it, a grip in Move mode, ALIGN with one pair or `vla-move`) without its viewport in the selection takes the
+viewport along, its view kept, as a click on either of the pair would. While the second point of one of these edits
 waits, the preview draws the viewport as the edit will leave it, the frame and the model shown through it, in the model's own
 colours and cut to the frame (or to the outline of a clipped viewport): MOVE and COPY by the displacement (a viewport moved by
 (30, 20) is drawn 30 right and 20 up, the model with it), ROTATE and MIRROR as the edit turns or mirrors the frame (a mirror

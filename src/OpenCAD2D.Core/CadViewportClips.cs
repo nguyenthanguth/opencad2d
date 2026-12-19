@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using GeometryHelper;
@@ -576,6 +577,8 @@ namespace OpenCAD2D
             var followed = new List<CadEditRecord>();
             Dictionary<string, List<string>> pairs = null;
             var viewports = new SortedSet<string>(StringComparer.Ordinal);
+            var itself = new HashSet<string>(StringComparer.Ordinal);
+            var translated = new Dictionary<string, GeoVector3>(StringComparer.Ordinal);
 
             foreach (IReadOnlyList<CadEditRecord> records in new[] { planned, made })
             {
@@ -620,12 +623,18 @@ namespace OpenCAD2D
                         if (document.FindEntity(record.Handle) is DxfViewport)
                         {
                             viewports.Add(record.Handle);
+                            itself.Add(record.Handle);
                         }
                         else
                         {
                             foreach (string partner in linked)
                             {
                                 viewports.Add(partner);
+
+                                if (Displacement(record) is GeoVector3 step)
+                                {
+                                    translated[partner] = step;
+                                }
                             }
                         }
                     }
@@ -638,7 +647,11 @@ namespace OpenCAD2D
                 if (
                     document.FindEntity(handle) is DxfViewport viewport
                     && !document.IsMaximizedViewport(handle)
-                    && viewport.FitToClip()
+                    && viewport.FitToClip(
+                        translated.TryGetValue(handle, out GeoVector3 by) && !itself.Contains(handle)
+                            ? viewport.CenterPoint + by
+                            : (GeoPoint3?)null
+                    )
                 )
                 {
                     followed.Add(
@@ -651,6 +664,24 @@ namespace OpenCAD2D
             }
 
             return followed;
+        }
+
+        /// <summary>The displacement a MOVE or STRETCH record moves its entity whole by, as its value writes it; null for any other record.</summary>
+        private static GeoVector3? Displacement(CadEditRecord record)
+        {
+            if (record.Kind != CadEditRecordKind.Transformed || record.Property != "Move" || record.NewValue == null)
+            {
+                return null;
+            }
+
+            string[] numbers = record.NewValue.Split(',');
+
+            return
+                numbers.Length == 2
+                && double.TryParse(numbers[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                && double.TryParse(numbers[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double y)
+                ? new GeoVector3(x, y, 0.0)
+                : (GeoVector3?)null;
         }
 
         /// <summary>
