@@ -3123,7 +3123,7 @@ named, as AutoCAD 2021 binds them, by BINDTYPE (0 Bind, the default, 1 Insert, k
 drawing's layers, linetypes, text and dimension styles and blocks under the reference's name, `grid$0$GRID`, the number
 raised past a name the drawing has; Insert merges them by name, the drawing's own kept, and says each block it has already
 ("Duplicate Block "TAG" ignored."). The reference's block becomes an ordinary block drawn where the reference was, and the
-references its drawing places are bound with it under their own names (`column$0$GRID`), its overlays left out; one undo
+references its drawing places are bound with it under their own names (`column$0$GRID`), its overlays left out; an associative dimension of the drawing stays tied to the bound copy of the line it was snapped to, in Bind and in Insert (measured in accoreconsole); one undo
 step. A reference unloaded is refused ("Cannot bind unloaded xref(s).  Reload them first:"), one whose file, or that of a
 reference it places, is not found too ("xref "column" is currently not found. Reload or detach before binding."), and a
 nested one alone "is nested and cannot be bound". The palette's Bind… shows Bind Xrefs/DGN Underlays for the drawings

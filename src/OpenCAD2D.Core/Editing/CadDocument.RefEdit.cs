@@ -1409,6 +1409,7 @@ namespace OpenCAD2D
                 try
                 {
                     copy.TransformBy(placing);
+                    (copy as DxfDimension)?.TransformDimAssoc(placing);
                 }
                 catch (Exception exception)
                     when (exception is ArgumentException
@@ -1594,6 +1595,7 @@ namespace OpenCAD2D
                     if (copy.IsResident)
                     {
                         copy.TransformBy(inverse);
+                        (copy as DxfDimension)?.TransformDimAssoc(inverse);
                     }
                 }
 

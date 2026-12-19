@@ -535,6 +535,7 @@ namespace OpenCAD2D
                     if (transform != null)
                     {
                         copy.TransformBy(transform);
+                        (copy as DxfDimension)?.TransformDimAssoc(transform);
                     }
 
                     s.Added(c.Space, copy);
