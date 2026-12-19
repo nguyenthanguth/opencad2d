@@ -102,8 +102,8 @@ namespace OpenCAD2D.UnitTest
         [Trait("Category", "Timing")]
         public void ARoomInTheBoxOfFourBlocksWhoseLinesAreOffTheFloor_IsFoundWithoutCopyingTheirLines()
         {
-            // Lines 5 above the floor are lines in space, which the finder
-            // refuses: each INSERT is left out with all it holds, as it has always been, without its 20 000 lines being copied.
+            // Lines 5 above the floor are projected onto it, as AutoCAD takes them: the blocks are taken into the search as the
+            // blocks at height nought are, and their 80 000 lines are not copied either.
             (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom(5.0);
             var view = new DisplayBox(300, 300, 800, 800);
 
