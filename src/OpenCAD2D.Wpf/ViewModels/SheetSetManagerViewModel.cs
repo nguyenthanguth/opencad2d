@@ -258,6 +258,18 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Lets go of the lock file of every open sheet set, as the app is leaving: another user on a shared folder is not kept
+        /// out of a set by a .DBL file nobody holds any more. The sets stay listed, and no .dst is touched.
+        /// </summary>
+        public void ReleaseLocks()
+        {
+            foreach (CadSheetSetFile set in _sets)
+            {
+                set.ReleaseLock();
+            }
+        }
+
+        /// <summary>
         /// Reads the set again where its file changed on disk, looks at every sheet's drawing again and shows the tree as it is
         /// now: a drawing opened or closed in the session, a file deleted or renamed, the lock taken or let go.
         /// </summary>

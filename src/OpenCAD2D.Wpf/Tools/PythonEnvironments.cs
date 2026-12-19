@@ -259,7 +259,10 @@ namespace OpenCAD2D.Wpf
             // Pip is asked for only where it will be used: to make the base, or to list and install the tool's packages.
             bool needsPip = requirements.Count > 0 || !Directory.Exists(BaseFolder(python));
 
-            if (needsPip && PythonRun.Start(python.Executable, new[] { "-m", "pip", "--version" }, 60000).ExitCode != 0)
+            if (
+                needsPip
+                && PythonRun.Start(python.Executable, new[] { "-I", "-m", "pip", "--version" }, 60000).ExitCode != 0
+            )
             {
                 return PythonEnvironment.Failed(
                     target,
@@ -282,7 +285,7 @@ namespace OpenCAD2D.Wpf
             Discard(staging);
             PythonRun made = PythonRun.Start(
                 python.Executable,
-                new[] { "-m", "venv", "--without-pip", staging },
+                new[] { "-I", "-m", "venv", "--without-pip", staging },
                 120000
             );
 
@@ -384,7 +387,7 @@ namespace OpenCAD2D.Wpf
 
         /// <summary>Builds the pip argument list for installing the approved exact-version package set into a tool's venv.</summary>
         internal string[] ApprovedInstallArguments(string venvPython, string requirementsFile) =>
-            new[] { "-m", "pip", "--python", venvPython, "install", "--no-deps", "-r", requirementsFile }
+            new[] { "-I", "-m", "pip", "--python", venvPython, "install", "--no-deps", "-r", requirementsFile }
                 .Concat(_pipOptions)
                 .Concat(OnlyWheels)
                 .ToArray();
@@ -414,6 +417,7 @@ namespace OpenCAD2D.Wpf
                     python.Executable,
                     new[]
                     {
+                        "-I",
                         "-m",
                         "pip",
                         "--python",
@@ -582,9 +586,18 @@ namespace OpenCAD2D.Wpf
             string temporary = folder + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".tmp";
             PythonRun run = PythonRun.Start(
                 python.Executable,
-                new[] { "-m", "pip", "install", "--target", temporary, "--no-index", "--find-links", _wheels }.Concat(
-                    BasePackages
-                ),
+                new[]
+                {
+                    "-I",
+                    "-m",
+                    "pip",
+                    "install",
+                    "--target",
+                    temporary,
+                    "--no-index",
+                    "--find-links",
+                    _wheels,
+                }.Concat(BasePackages),
                 PipMilliseconds
             );
 

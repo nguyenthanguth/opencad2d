@@ -91,6 +91,8 @@ namespace OpenCAD2D.Wpf
             IReadOnlyList<CadPaper>
         >(StringComparer.OrdinalIgnoreCase);
         private int _copies = 1;
+        private string _copiesText;
+        private string _typedScaleBox;
         private bool _plotToFile;
         private string _notice;
         private CadPaper _mmPaper;
@@ -269,12 +271,18 @@ namespace OpenCAD2D.Wpf
         /// <summary>Gets the number of copies printed: what was typed for a printer, 1 for a file.</summary>
         public int Copies => IsPrinter ? _copies : 1;
 
-        /// <summary>Gets or sets the number of copies as typed; a number from 1 to 999 is taken, anything else is shown as the copies were.</summary>
+        /// <summary>
+        /// Gets or sets the number of copies as typed; a number from 1 to 999 is taken. Anything else stays in the box as typed,
+        /// so that a "1" can be cleared and a "2" typed in its place, and the copies stay what they were until the box
+        /// holds a number again; Print and a change of printer show the copies used.
+        /// </summary>
         public string CopiesText
         {
-            get => Copies.ToString(CultureInfo.InvariantCulture);
+            get => _copiesText ?? Copies.ToString(CultureInfo.InvariantCulture);
             set
             {
+                _copiesText = IsPrinter ? value : null;
+
                 if (
                     IsPrinter
                     && int.TryParse(
@@ -938,7 +946,7 @@ namespace OpenCAD2D.Wpf
                 if (TryNumber(value, out double units) && units > 0.0)
                 {
                     _settings.PaperUnits = units;
-                    RefreshScale();
+                    HoldTyped(nameof(PaperUnitsText));
                 }
 
                 Raise(nameof(PaperUnitsText));
@@ -956,7 +964,7 @@ namespace OpenCAD2D.Wpf
                 if (TryNumber(value, out double units) && units > 0.0)
                 {
                     _settings.DrawingUnits = units;
-                    RefreshScale();
+                    HoldTyped(nameof(DrawingUnitsText));
                 }
 
                 Raise(nameof(DrawingUnitsText));
@@ -1163,6 +1171,21 @@ namespace OpenCAD2D.Wpf
 
         private void RefreshScale() => WithPageHeld(RefreshScaleOnly);
 
+        /// <summary>The scale refreshed from a box being typed in: that box keeps its text, so "25." is not cut to "25".</summary>
+        private void HoldTyped(string box)
+        {
+            _typedScaleBox = box;
+
+            try
+            {
+                RefreshScale();
+            }
+            finally
+            {
+                _typedScaleBox = null;
+            }
+        }
+
         private void RefreshPicture() => WithPageHeld(RefreshPictureOnly);
 
         /// <summary>Gets whether there is something to plot.</summary>
@@ -1314,6 +1337,8 @@ namespace OpenCAD2D.Wpf
                 ApplyToLayout();
             }
 
+            _copiesText = null;
+            Raise(nameof(CopiesText));
             DrawingVisual visual = CadPrintWriter.CreatePage(
                 Document,
                 Space,
@@ -1499,6 +1524,7 @@ namespace OpenCAD2D.Wpf
         {
             Papers = PapersOf(_settings);
             Raise(nameof(Papers));
+            _copiesText = null;
 
             foreach (
                 string name in new[]
@@ -1574,6 +1600,9 @@ namespace OpenCAD2D.Wpf
 
         private void RefreshScaleOnly()
         {
+            string typedPaper = _paperUnitsText;
+            string typedDrawing = _drawingUnitsText;
+
             if (_settings.FitToPaper)
             {
                 CadPlotPage page = Page;
@@ -1586,6 +1615,15 @@ namespace OpenCAD2D.Wpf
             {
                 _paperUnitsText = _settings.PaperUnits.ToString("0.####", CultureInfo.InvariantCulture);
                 _drawingUnitsText = _settings.DrawingUnits.ToString("0.####", CultureInfo.InvariantCulture);
+            }
+
+            if (_typedScaleBox == nameof(PaperUnitsText))
+            {
+                _paperUnitsText = typedPaper;
+            }
+            else if (_typedScaleBox == nameof(DrawingUnitsText))
+            {
+                _drawingUnitsText = typedDrawing;
             }
 
             Raise(nameof(PaperUnitsText));

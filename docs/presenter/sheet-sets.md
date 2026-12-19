@@ -191,7 +191,7 @@ the session. While it runs a small window shows "Sheet 4 of 9: A-103 Roof Plan";
 PDF of several sheets that was not finished is not written. Before the worker starts, the live views of any `Display`
 sheets of the open drawing are captured as plain boxes on the UI thread, so the worker never reads the session or view
 state and changes to the view afterwards do not alter the publish plan. Publish to Plotter runs with no progress window. While a
-publish to PDF runs, its progress window is modal over the main window, work sent from another program (Remote, MCP, Python) waits
+publish to PDF runs, its progress window is modal over the main window and every floating palette (Layer Properties, System Variables, the Sheet Set Manager itself) takes no input until it closes, work sent from another program (Remote, MCP, Python) waits
 for it to end, autosave writes nothing until the next time it is due, and if Windows ends the session (logoff, shutdown or restart)
 OpenCAD2D asks whether to wait for the publish to finish, cancel it, or keep open.
 
@@ -346,7 +346,7 @@ Machine=INUYASHA-MEV
 (an empty line)
 ```
 
-The file is deleted when the set is closed. A set whose lock names another user, or whose `.dst` is read-only, opens read-only: the lock
+The file is deleted when the set is closed, and when OpenCAD2D is closed with the set still open (a lock of another user is never deleted). A set whose lock names another user, or whose `.dst` is read-only, opens read-only: the lock
 before its name in the control says "Read-only: Locked for Edit by SOMEONE on OTHER-PC." and every change is refused. A lock of this user
 on this machine is taken as one's own, so that a lock left by a program that was killed does not shut its user out.
 A name with letters outside ASCII ("Thắng") is written as UTF-8, which is the same bytes as ASCII for an ASCII name, and read back as UTF-8,
