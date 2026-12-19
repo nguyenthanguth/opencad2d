@@ -39,7 +39,7 @@ namespace OpenCAD2D
 
         /// <summary>
         /// Runs GRIP_STRETCH / GRIP_MOVE / GRIP_ROTATE / GRIP_SCALE / GRIP_MIRROR from the command line: does nothing and
-        /// exits quietly with no prompt and no undo step (AutoCAD 2021 was measured only without hot grips).
+        /// exits quietly with no prompt, leaving a step of no edits as any command typed does (AutoCAD 2021 was measured only without hot grips).
         /// </summary>
         private static IEnumerable<CadPrompt> GripModeCommand(CadCommandContext c)
         {

@@ -1941,9 +1941,9 @@ namespace OpenCAD2D.Wpf
             CommitPendingView?.Invoke();
 
             // The same path as U typed on the command line: the session's command, which ends any command running first.
-            CadUndoStep step = _current.Document.NextUndo;
+            int undone = _current.Document.UndoneCount;
             StartCommand("U");
-            return step != null && !ReferenceEquals(step, _current.Document.NextUndo);
+            return _current.Document.UndoneCount != undone;
         }
 
         /// <summary>Redoes the step undone last (Ctrl+Y).</summary>
@@ -1965,9 +1965,9 @@ namespace OpenCAD2D.Wpf
 
             // AutoCAD 2021's ID_Redo macro (^C^C_mredo 1): cancels any command running, then runs MREDO 1 so
             // repeated Ctrl+Y / Redo clicks step through the redo list instead of stopping after one batch.
-            CadUndoStep step = _current.Document.NextRedo;
+            int redone = _current.Document.RedoneCount;
             StartCommand("MREDO 1");
-            return step != null && !ReferenceEquals(step, _current.Document.NextRedo);
+            return _current.Document.RedoneCount != redone;
         }
 
         /// <summary>Saves the drawing to its file (Ctrl+S); one with no file yet ends any command running (outside a tool run) and raises <see cref="SaveAsRequested"/>.</summary>

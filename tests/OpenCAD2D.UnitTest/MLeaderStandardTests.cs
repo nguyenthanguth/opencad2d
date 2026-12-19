@@ -232,7 +232,6 @@ namespace OpenCAD2D.UnitTest
             Assert.Empty(CadMLeaderStyleEditor.Styles(document.Database));
             Assert.Empty(All<DxfEntity>(document.ModelSpace));
             UndoSteps.AssertNoEdit(document);
-            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             CadDocument styled = BlankWithMLeaderStyle();
@@ -274,7 +273,6 @@ namespace OpenCAD2D.UnitTest
             Assert.False(session.IsRunning);
             Assert.Empty(CadMLeaderStyleEditor.Styles(document.Database));
             Assert.Empty(All<DxfEntity>(document.ModelSpace));
-            UndoSteps.AssertNoEdit(document);
             UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
         }

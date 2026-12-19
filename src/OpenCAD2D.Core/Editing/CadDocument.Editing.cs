@@ -1198,6 +1198,12 @@ namespace OpenCAD2D
         public CadEditResult GripDrag(string handle, int gripIndex, GeoPoint2 newPoint) =>
             CadGrips.Drag(this, handle, gripIndex, newPoint);
 
+        /// <summary>Gets how many times <see cref="Undo"/> took steps back: a window tells whether its Undo took one back by it, since the Esc that ends a command first can add a step of no edits that the undo then takes back.</summary>
+        internal int UndoneCount { get; private set; }
+
+        /// <summary>Gets how many times <see cref="Redo"/> put steps again; see <see cref="UndoneCount"/>.</summary>
+        internal int RedoneCount { get; private set; }
+
         /// <summary>Undoes the last step: the drawing is read back as it stood before it (see the remarks of the class).</summary>
         /// <returns>False when there was nothing to undo or a group is open.</returns>
         public bool Undo()
@@ -1211,6 +1217,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> undone = StepsToUndo(out int position);
             _position = position;
+            UndoneCount++;
 
             if (undone.Any(s => !s.IsInMemoryOnly))
             {
@@ -1240,6 +1247,7 @@ namespace OpenCAD2D
 
             List<CadUndoStep> redone = StepsToRedo(out int position);
             _position = position;
+            RedoneCount++;
 
             if (redone.Any(s => !s.IsInMemoryOnly))
             {

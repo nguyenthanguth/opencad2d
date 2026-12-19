@@ -21,7 +21,7 @@ namespace OpenCAD2D
         /// file, by the window's Export Data dialog or, with no window or FILEDIA 0, "Enter file name &lt;file&gt;:", and the
         /// table written to it (<see cref="CadTableCsv"/>), ".csv" added to a name with no extension, in the system's ANSI code page
         /// (<see cref="CadCodePages.System"/>; UTF-8 without a mark where the system has none to give), as AutoCAD writes it. Nothing is said when it is written and the drawing is not changed,
-        /// so there is no undo step;
+        /// so its undo step holds no edit;
         /// a file that cannot be written gives "Can't  open file.", in AutoCAD's own two spaces.
         /// </summary>
         private static IEnumerable<CadPrompt> TableExport(CadCommandContext c)

@@ -79,7 +79,9 @@ namespace OpenCAD2D.UnitTest
             }
 
             Assert.Same(document.ModelSpace, document.CurrentSpace);
-            UndoSteps.AssertNoEdit(document);
+
+            // The six commands each left a step of no edits, and none an edit.
+            UndoSteps.AssertOnlyEmptyStepsSince(document, null);
         }
 
         [Fact]

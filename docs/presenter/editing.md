@@ -102,8 +102,11 @@ Esc ended at its first prompt. `U` takes it back and writes its name, and the ed
 2021, `LINE`, `CIRCLE`, `DIST`, `LIST` (cancelled) and two `U` write "LIST" and then "DIST" and keep both objects; the presenter
 wrote "CIRCLE" and then "LINE" and emptied the drawing, and a `U` after a cancelled `PLINE` took back the `-LAYER M` before it.
 
-Such a step holds no edit: it shares the drawing kept before it, so that **nothing is saved or packed for it** (1 000 `LIST`
-commands in a drawing of 300 000 objects add the steps and no drawing), taking it back or putting it again reads no drawing, and it
+Such a step holds no edit: it shares the drawing kept before it, so that **nothing is saved or packed for it** (1 000 `LIST` and
+Esc in a drawing of 100 000 lines add 1 000 steps, keep no drawing and allocate 1.5 MB, the test
+`AThousandCommandsThatChangedNothing_KeepNoDrawing_AndAllocateLessThanOneCopyOfIt`; 1 000 `LIST` of a selected object in 300 000 lines
+take 0.05 to 0.08 ms each, with the steps as without them; the first step of a session keeps the drawing once, as the first edit does,
+about 30 MB there), taking it back or putting it again reads no drawing, and it
 leaves the drawing as modified as it was (`IsModified`, AutoCAD's DBMOD: 0 after a `DIST` and the `U` that takes it back). It is
 counted as any step is: `UNDO 2` writes "ID DIST" for an `ID` and a `DIST`, a group of `UNDO BEgin` and `End` holds it ("GROUP ID
 DIST"), and under `UNDO Control One` a `DIST` is the one step kept, so that `U` takes it back and the line drawn before it can no
@@ -2649,7 +2652,7 @@ two rows holding `Name`, `Qty`, `Nut, M8` and `12` gives `Name,Qty` and `"Nut, M
 `Object selected is not a table.` just so, but ends the command after the pick with no file question (FILEDIA 0 too) and writes
 nothing, so the layout of its file is still the documentation's. The file is written in the
 system's ANSI code page (named outright, so the same on .NET Framework and .NET 8; UTF-8 where the system gives none), `.csv` added to a name with none; a file that cannot be written says `Can't  open file.` (two spaces,
-as AutoCAD 2021 spells it), and nothing is said when it is written. The drawing is not changed, so there is no undo step.
+as AutoCAD 2021 spells it), and nothing is said when it is written. The drawing is not changed, so the undo step of TABLEEXPORT holds no edit.
 The table menu's Table Style items stay grey: Save as New Table Style and Set As Table in Current Table Style keep a
 starting table in the style, which the library's table style does not hold.
 

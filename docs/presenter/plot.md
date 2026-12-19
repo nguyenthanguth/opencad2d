@@ -476,7 +476,7 @@ at 150 per cent is an image of 2 400 by 1 350), on its background colour, with t
 the cursor, the grips, the UCS icon or the highlight of a selection. Objects selected are written alone in the same view,
 without the grid. A PNG is 8-bit red, green and blue; a JPEG is written at a quality of 90; a bitmap is 24 bits a pixel,
 as BMPOUT's. The same view gives the same bytes. Nothing is printed when the file is written, and the drawing is not
-changed, so there is no undo step. With no window, `CadRasterWriter` in `OpenCAD2D.Rendering.dll` (type-forwarded from `OpenCAD2D.Wpf`)
+changed, so its undo step holds no edit. With no window, `CadRasterWriter` in `OpenCAD2D.Rendering.dll` (type-forwarded from `OpenCAD2D.Wpf`)
 writes the [`CadImageJob`](xref:OpenCAD2D.CadImageJob) the command hands over, at the session's view, or
 at 1 920 by 1 080 showing the extents where there is none. A view of 1 920 by 1 080 of a drawing of 100 000 entities is
 written as a PNG of 1.2 MB in 0.25 s (.NET Framework 4.8; 0.20 s on .NET 10).
@@ -596,7 +596,7 @@ its face, its height and angle, aligned to the left, centre or right of its poin
 strokes, Polylines).
 A text's width factor and slant are not written. WMFIN reads the file back: the two lines of a drawing, one red along y = 20
 and one green along y = 80, from x = 10 to 190, are the two shapes of colours 0xFF0000 and 0x00FF00 of a picture 20 000 by
-6 667. Nothing is printed, the drawing is not changed, and there is no undo step.
+6 667. Nothing is printed, the drawing is not changed, and the undo step holds no edit.
 
 **PSOUT** asks the file, then the questions of AutoCAD 2021's (read from its resource strings): `What to plot -- Display,
 Extents, Limits, View, or Window <D>:` (View asks `Enter view name:`, Window `Specify window for export` and its two corners;

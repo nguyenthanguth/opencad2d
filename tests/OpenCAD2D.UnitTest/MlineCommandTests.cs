@@ -144,7 +144,6 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Null(document.Database.MLStyleDictionary);
             UndoSteps.AssertNoEdit(document);
-            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             CadCommandSession session = Start(document, "MLINE", "ST", "?", Enter, P(0, 0));
@@ -666,7 +665,6 @@ namespace OpenCAD2D.UnitTest
             Start(document, "MLSTYLE", Esc);
 
             Assert.Null(document.Database.MLStyleDictionary);
-            UndoSteps.AssertNoEdit(document);
             UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 

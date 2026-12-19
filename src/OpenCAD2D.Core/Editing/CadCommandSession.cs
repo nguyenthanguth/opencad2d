@@ -3473,10 +3473,7 @@ namespace OpenCAD2D
                 && !ReferenceEquals(Current, _lispCommand)
                 // The implied window of the Command prompt is a selection, not a command: it leaves what REDO would bring back.
                 && !ReferenceEquals(Current, _windowCommand)
-                && !string.Equals(Current.Name, "U", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Current.Name, "UNDO", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Current.Name, "REDO", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(Current.Name, "MREDO", StringComparison.OrdinalIgnoreCase)
+                && !IsUndoCommand(Current.Name)
             )
             {
                 Document.ForgetRedo();
@@ -3581,16 +3578,15 @@ namespace OpenCAD2D
                 return null;
             }
 
-            string name = Current.Name;
-
-            return
-                string.Equals(name, "U", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "UNDO", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "REDO", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "MREDO", StringComparison.OrdinalIgnoreCase)
-                ? null
-                : name;
+            return IsUndoCommand(Current.Name) ? null : Current.Name;
         }
+
+        /// <summary>Whether a command name is one of U, UNDO, REDO and MREDO, which move along the undo list and leave it as it is: they make no step, and what a typed form does after them is as after the step that is last again.</summary>
+        private static bool IsUndoCommand(string name) =>
+            string.Equals(name, "U", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "UNDO", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "REDO", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "MREDO", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>
         /// Makes the command running, MULTIPLE, start the command named again each time that one ends, until it is ended by Esc

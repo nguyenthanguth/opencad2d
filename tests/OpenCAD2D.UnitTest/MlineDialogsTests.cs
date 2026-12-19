@@ -142,7 +142,6 @@ namespace OpenCAD2D.UnitTest
 
             Assert.Null(document.Database.MLStyleDictionary);
             UndoSteps.AssertNoEdit(document);
-            UndoSteps.AssertNoEdit(document);
             Assert.Equal(start, document.Database.ToText());
 
             CadDocument accepted = Blank();

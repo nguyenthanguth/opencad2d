@@ -2822,6 +2822,15 @@ Where the presenter differs from the full AutoCAD 2021 that measured it:
 - `vla-put-Length` and its like are defined for the writable members of the objects listed above only; AutoCAD defines a
   `vla-put-` name once any object has a writable member of it, so `(type vla-put-Length)` is `SUBR` there and `nil` here.
 - `Item` of a model space or a block takes an integer; AutoCAD also takes a handle in a string.
+- A `c:` routine that runs several commands, some of which change nothing, is worded and divided by AutoCAD 2021 by a rule the
+  presenter does not have (measured with a routine of `(command "ID")`, `(command "DIST")` and `(command "LINE")` in
+  every order): an empty command is a step of its own here, worded "GROUP name" for the first and "GROUP (Lisp Expression)"
+  for the later ones, and `U` takes one step at a time. AutoCAD joins an empty command with the changing one after it in
+  some places (ID, LINE: one `U` for both, "(Lisp Expression) GROUP name"; ID, ID, LINE: three) and writes the word GROUP before
+  the second empty command of a routine in some orders and not in others (ID, DIST: "(Lisp Expression)" for the DIST;
+  ID, DIST, ID: "GROUP (Lisp Expression)" for the last). Eight orders were measured and no rule that fits them all was found, so
+  the presenter words an empty command by one rule and divides it the same way everywhere; a routine of one command, or
+  of commands that all change something, is as AutoCAD words it.
 - `ObjectID` and `OwnerID` are handle values, and a TEXT of a font the presenter cannot find has no box.
 - A ProgID that does not exist is `nil` in AutoCAD and an error here, as above.
 

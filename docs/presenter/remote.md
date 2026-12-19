@@ -581,6 +581,10 @@ IReadOnlyList<DxfCurve> through = drawing.Offset(line, new GeoPoint2(50, 30), tr
 `UNDO BE` left `Command: U  REMOTE` lines in the user's history, and its words could be taken as answers to a command the user had
 started.
 
+A command a program types through `SendCommand` leaves an undo step only if it changed the drawing; the same command typed in the window
+always leaves one, a step of no edits where it changed nothing (AutoCAD 2021), so that a program's `Undo()` takes back the last change and
+not an inquiry.
+
 ```csharp
 drawing.BeginUndoGroup();                       // the commits until the end are one step
 drawing.Insert(line1); drawing.CommitChanges();
@@ -731,7 +735,7 @@ belongs to the command:
   command, a command of a tool, an answer the command refuses and a command still asking after the last answer are refused
   with the prompt in the words, the command ended and the run going on.
 - **Esc** at the waiting prompt (or at a question) ends the run and takes back every change it committed: a drawing of 2 lines
-  that had a third committed by a run is a drawing of 2 lines again, with no undo step left. A question open is answered as
+  that had a third committed by a run is a drawing of 2 lines again, with no undo step of edits left (the cancelled tool command is a step of no edits). A question open is answered as
   cancelled (`IsCancelled` true), and every later request of the run is refused the same way.
 - A request of a run that has ended is refused, `The run 7 of STAIRSPY has ended.`, and one of another tool's token
   `belongs to another tool`. `pick` and `command` are refused inside a run: the run asks with `Ask`.
