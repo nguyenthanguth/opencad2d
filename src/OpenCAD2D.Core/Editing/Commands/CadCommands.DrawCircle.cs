@@ -255,7 +255,8 @@ namespace OpenCAD2D
         /// <summary>
         /// The circle through the points and touching the objects of three given, at least one an object: of the circles each
         /// way of touching gives (outside or inside a circle, either side of a line), found by Newton's method from the middle of
-        /// the picks, the one whose points of touching lie nearest the picks, ties to the least centre X, then Y, then radius.
+        /// the picks, the one whose points of touching lie the least squared distance from the picks in all (as AutoCAD 2021
+        /// takes it), ties to the least centre X, then Y, then radius.
         /// </summary>
         private static bool CircleTouching(
             List<Touch> touches,
@@ -299,7 +300,7 @@ namespace OpenCAD2D
 
                     foreach (Touch touch in touches)
                     {
-                        score += (touch.Foot(at, r) - touch.Pick).Length;
+                        score += (touch.Foot(at, r) - touch.Pick).LengthSquared;
                     }
 
                     bool better =
@@ -2181,7 +2182,16 @@ namespace OpenCAD2D
 
                 GeoVector2 outward = center - _origin;
                 double length = outward.Length;
-                return length <= 0.0 ? _origin : _origin + outward * (_radius / length);
+
+                if (length <= 0.0)
+                {
+                    return _origin;
+                }
+
+                // A circle that encloses this one touches it on the side away from its centre.
+                return Math.Abs(length + _radius - r) < Math.Abs(Math.Abs(length - _radius) - r)
+                    ? _origin - outward * (_radius / length)
+                    : _origin + outward * (_radius / length);
             }
 
             /// <summary>Whether the circle touches it within the tolerance: at the radius from a line, the circles' centres the sum or difference of the radii apart.</summary>

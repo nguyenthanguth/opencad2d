@@ -87,12 +87,13 @@ namespace OpenCAD2D.UnitTest
 
             var points = All<DxfDBPoint>(document.ModelSpace);
             Assert.Equal(7, points.Count);
-            Assert.True(points[0].Position.IsEqualTo(new GeoPoint3(10, 40, 0), Tol));
-            Assert.True(points[1].Position.IsEqualTo(new GeoPoint3(30, 20, 0), Tol));
-            Assert.True(points[2].Position.IsEqualTo(new GeoPoint3(10, 40, 0), Tol));
-            Assert.True(points[3].Position.IsEqualTo(new GeoPoint3(10, 40, 0), Tol));
-            Assert.True(points[4].Position.IsEqualTo(new GeoPoint3(10, 20, 0), Tol));
-            Assert.True(points[5].Position.IsEqualTo(new GeoPoint3(30, 40, 0), Tol));
+            // The Z of each is the one the filter took (AutoCAD 2021, accoreconsole, 2026-12-19): 50 where .z or (need Z) gave it.
+            Assert.True(points[0].Position.IsEqualTo(new GeoPoint3(10, 40, 50), Tol));
+            Assert.True(points[1].Position.IsEqualTo(new GeoPoint3(30, 20, 50), Tol));
+            Assert.True(points[2].Position.IsEqualTo(new GeoPoint3(10, 40, 50), Tol));
+            Assert.True(points[3].Position.IsEqualTo(new GeoPoint3(10, 40, 50), Tol));
+            Assert.True(points[4].Position.IsEqualTo(new GeoPoint3(10, 20, 50), Tol));
+            Assert.True(points[5].Position.IsEqualTo(new GeoPoint3(30, 40, 50), Tol));
             Assert.True(points[6].Position.IsEqualTo(new GeoPoint3(70, 40, 0), Tol));
         }
 

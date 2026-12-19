@@ -130,7 +130,7 @@ namespace OpenCAD2D
         /// <param name="document">The document.</param>
         /// <param name="handle">The handle of the entity.</param>
         /// <param name="gripIndex">The index of the grip, as <see cref="CadGrips.Of"/> gives it.</param>
-        /// <returns>The items in the order they are listed; empty for a grip with no menu, or no such entity or grip.</returns>
+        /// <returns>The items in the order they are listed; empty for a grip with no menu, no such entity or grip, or an entity that shows no grips (GRIPS 0, or its layer locked).</returns>
         /// <exception cref="ArgumentNullException">Thrown when the document is null.</exception>
         public static IReadOnlyList<CadGripMenuItem> Of(CadDocument document, string handle, int gripIndex)
         {
@@ -141,6 +141,12 @@ namespace OpenCAD2D
 
             var items = new List<CadGripMenuItem>();
             DxfEntity entity = document.FindEntity(handle);
+
+            // No grip is shown with GRIPS 0 or on a locked layer (CadGrips.Shown), so none has a menu.
+            if (entity != null && (document.Grips == 0 || CadLayerEditor.IsLocked(document.Database, entity.Layer)))
+            {
+                return items;
+            }
 
             if (entity is DxfLine || entity is DxfArc)
             {
@@ -392,14 +398,15 @@ namespace OpenCAD2D
                     return items;
                 }
 
-                IReadOnlyList<CadGrip> cloudGrips = CadGrips.Shown(document, cloud);
+                // GRIPS 1 leaves out the middle grips, the others keeping their index: the grip is found by it, not by place.
+                CadGrip cloudGrip = CadGrips.FindByIndex(CadGrips.Shown(document, cloud), gripIndex);
 
-                if (gripIndex < 0 || gripIndex >= cloudGrips.Count)
+                if (cloudGrip == null)
                 {
                     return items;
                 }
 
-                switch (cloudGrips[gripIndex].Kind)
+                switch (cloudGrip.Kind)
                 {
                     case CadGripKind.Vertex:
                         items.Add(new CadGripMenuItem(CadGripAction.StretchVertex, "Stretch Vertex", true));

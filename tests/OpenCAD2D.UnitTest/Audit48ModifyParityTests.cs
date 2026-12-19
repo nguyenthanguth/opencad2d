@@ -819,6 +819,15 @@ namespace OpenCAD2D.UnitTest
                         continue;
                     }
 
+                    // A pick nearest a vertex is decided by both segments there, not by the way that leaves it
+                    // (OffsetPolylineCornerSideTests), so the sign below does not stand for it.
+                    double nearParameter = poly.GetParameterAtPoint(near);
+
+                    if (Math.Abs(nearParameter - Math.Round(nearParameter)) <= 1E-9)
+                    {
+                        continue;
+                    }
+
                     double left = way.X * (side.Y - near.Y) - way.Y * (side.X - near.X);
                     double sign = left < 0.0 ? 1.0 : -1.0;
 
@@ -942,7 +951,8 @@ namespace OpenCAD2D.UnitTest
                 }
             }
 
-            Assert.True(checkedPieces >= 4000, $"Expected at least 4000 checked offset pieces, got {checkedPieces}.");
+            // Picks nearest a vertex are left to OffsetPolylineCornerSideTests (3 760 pieces remain of the 4 000 before).
+            Assert.True(checkedPieces >= 3500, $"Expected at least 3500 checked offset pieces, got {checkedPieces}.");
         }
 
         private static void AssertWidthsMatchBruteForce(
