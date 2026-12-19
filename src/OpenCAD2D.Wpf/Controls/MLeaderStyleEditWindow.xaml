@@ -8,12 +8,13 @@
     Width="960"
     Height="660"
     MinWidth="960"
-    MinHeight="660"
+    MinHeight="480"
     WindowStyle="None"
     ResizeMode="CanResizeWithGrip"
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -304,7 +305,13 @@
             </Border>
 
             <!-- Footer: where the values are kept, then Cancel and OK. -->
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
+                Padding="16,10"
+            >
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
@@ -383,61 +390,68 @@
                 </ItemsControl>
             </Border>
 
-            <Grid Margin="16,10">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.2*" MinWidth="470" />
-                    <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="*" MinWidth="432" />
-                </Grid.ColumnDefinitions>
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <Grid local:CadDialogFit.MinBodyHeight="509" Margin="16,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" MinWidth="470" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" MinWidth="432" />
+                    </Grid.ColumnDefinitions>
 
-                <!-- The fields of the tab shown, by groups. -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl
-                        x:Name="FieldsList"
-                        Margin="6,0,0,0"
-                        ItemsSource="{Binding Fields}"
-                        ItemTemplate="{StaticResource MLeaderFieldTemplate}"
-                        Focusable="False"
-                    />
-                </ScrollViewer>
+                    <!-- The fields of the tab shown, by groups. -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ItemsControl
+                            x:Name="FieldsList"
+                            Margin="6,0,0,0"
+                            ItemsSource="{Binding Fields}"
+                            ItemTemplate="{StaticResource MLeaderFieldTemplate}"
+                            Focusable="False"
+                        />
+                    </ScrollViewer>
 
-                <!-- The preview, the description of the tab and what OK does. -->
-                <Grid Grid.Column="2">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" MinHeight="332" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <local:StylePreviewPanel
-                        Title="{Binding PreviewTitle}"
-                        Model="{Binding PreviewModel}"
-                        Margin="0,0,0,6"
-                    />
-                    <Border Grid.Row="1" Style="{StaticResource StyleFrame}" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Text="Description" Foreground="{StaticResource GhTextMuted}" />
-                            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-                    <Border Grid.Row="2" Style="{StaticResource StyleFrame}">
-                        <DockPanel>
-                            <Ellipse
-                                DockPanel.Dock="Left"
-                                Width="8"
-                                Height="8"
-                                Margin="0,4,8,0"
-                                VerticalAlignment="Top"
-                                Style="{StaticResource NoticeDot}"
-                            />
-                            <TextBlock
-                                Text="{Binding Notice}"
-                                Foreground="{StaticResource GhTextMuted}"
-                                TextWrapping="Wrap"
-                            />
-                        </DockPanel>
-                    </Border>
+                    <!-- The preview, the description of the tab and what OK does. -->
+                    <Grid Grid.Column="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" MinHeight="332" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <local:StylePreviewPanel
+                            Title="{Binding PreviewTitle}"
+                            Model="{Binding PreviewModel}"
+                            Margin="0,0,0,6"
+                        />
+                        <Border Grid.Row="1" Style="{StaticResource StyleFrame}" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="Description" Foreground="{StaticResource GhTextMuted}" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Row="2" Style="{StaticResource StyleFrame}">
+                            <DockPanel>
+                                <Ellipse
+                                    DockPanel.Dock="Left"
+                                    Width="8"
+                                    Height="8"
+                                    Margin="0,4,8,0"
+                                    VerticalAlignment="Top"
+                                    Style="{StaticResource NoticeDot}"
+                                />
+                                <TextBlock
+                                    Text="{Binding Notice}"
+                                    Foreground="{StaticResource GhTextMuted}"
+                                    TextWrapping="Wrap"
+                                />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
                 </Grid>
-            </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

@@ -47,6 +47,39 @@ namespace OpenCAD2D.Wpf
         }
 
         /// <summary>
+        /// Puts the main window where it opens at the first start, when no placement is kept: maximised on the main monitor, with the
+        /// rectangle it goes back to inside the work area (<see cref="CadWindowFit.TryFirstRun"/>), so that its caption is never above
+        /// the top of a small or a scaled screen. Nothing is done where no monitor is found. Called before the window is shown.
+        /// </summary>
+        /// <param name="window">The window, not yet shown.</param>
+        /// <returns>True when the window was placed; otherwise false.</returns>
+        internal static bool FirstRun(Window window)
+        {
+            double scale = ScaleOf(window);
+            int designWidth = (int)Math.Ceiling(window.Width * scale);
+            int designHeight = (int)Math.Ceiling(window.Height * scale);
+            int minWidth = (int)Math.Ceiling(window.MinWidth * scale);
+            int minHeight = (int)Math.Ceiling(window.MinHeight * scale);
+
+            if (
+                CadWindowFit.TryFirstRun(
+                    Monitors(),
+                    designWidth,
+                    designHeight,
+                    minWidth,
+                    minHeight,
+                    out CadFittedWindow fitted
+                )
+            )
+            {
+                Apply(window, fitted, scale);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Sets a window to a fitted rectangle: placed by hand (not in the middle of the screen), the rectangle given in
         /// device-independent units, and either normal or maximised, which keeps the rectangle as the one it is restored to.
         /// </summary>

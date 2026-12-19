@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -60,13 +61,21 @@
                         TextWrapping="Wrap"
                         Margin="0,4,0,0"
                     />
-                    <TextBlock
-                        x:Name="DetailText"
-                        Foreground="{StaticResource GhTextMuted}"
-                        FontFamily="{StaticResource GhMonoFont}"
-                        TextWrapping="Wrap"
+                    <ScrollViewer
+                        x:Name="DetailScroll"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Disabled"
+                        Focusable="False"
+                        MaxHeight="240"
                         Margin="0,6,0,0"
-                    />
+                    >
+                        <TextBlock
+                            x:Name="DetailText"
+                            Foreground="{StaticResource GhTextMuted}"
+                            FontFamily="{StaticResource GhMonoFont}"
+                            TextWrapping="Wrap"
+                        />
+                    </ScrollViewer>
                 </StackPanel>
             </DockPanel>
             <Border Background="{StaticResource GhHeader}" Padding="16,10" CornerRadius="0,0,6,6">

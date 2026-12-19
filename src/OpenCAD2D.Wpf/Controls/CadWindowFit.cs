@@ -171,6 +171,49 @@ namespace OpenCAD2D.Wpf
             return true;
         }
 
+        /// <summary>
+        /// Gives the place the main window opens at the first start, when no placement is kept: maximised on the main monitor, as AutoCAD
+        /// 2021 opens at its first run, and with a restored rectangle (the one the window goes back to) of its design size, raised to
+        /// the window's least size, cut to the work area and centred in it. A window of 1 600 by 960 on a work area of 1 280 by 693
+        /// (1 920 by 1 080 at a scale of 150 %) is therefore restored at 1 280 by 693, whole on the screen, and not at 1 600 by 960 with
+        /// its caption above the top of it.
+        /// </summary>
+        /// <param name="areas">The work area of every monitor now.</param>
+        /// <param name="designWidth">The width the window is designed at, in pixels.</param>
+        /// <param name="designHeight">The height the window is designed at, in pixels.</param>
+        /// <param name="minWidth">The least width the window may have, in pixels.</param>
+        /// <param name="minHeight">The least height the window may have, in pixels.</param>
+        /// <param name="fitted">Where the window opens.</param>
+        /// <returns>False where no monitor is listed, so that the window keeps its own place.</returns>
+        internal static bool TryFirstRun(
+            IReadOnlyList<CadScreenArea> areas,
+            int designWidth,
+            int designHeight,
+            int minWidth,
+            int minHeight,
+            out CadFittedWindow fitted
+        )
+        {
+            fitted = default(CadFittedWindow);
+
+            if (areas == null || areas.Count == 0)
+            {
+                return false;
+            }
+
+            CadScreenArea area = MainArea(areas);
+            int width = Math.Min(Math.Max(Math.Max(1, designWidth), minWidth), area.Width);
+            int height = Math.Min(Math.Max(Math.Max(1, designHeight), minHeight), area.Height);
+            fitted = new CadFittedWindow(
+                area.Left + (area.Width - width) / 2,
+                area.Top + (area.Height - height) / 2,
+                width,
+                height,
+                true
+            );
+            return true;
+        }
+
         private static bool TryFindArea(
             int left,
             int top,

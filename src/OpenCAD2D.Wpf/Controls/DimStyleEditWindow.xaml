@@ -8,12 +8,13 @@
     Width="860"
     Height="660"
     MinWidth="860"
-    MinHeight="660"
+    MinHeight="480"
     WindowStyle="None"
     ResizeMode="CanResizeWithGrip"
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary Source="/OpenCAD2D.Wpf;component/Themes/StyleDialogs.xaml" />

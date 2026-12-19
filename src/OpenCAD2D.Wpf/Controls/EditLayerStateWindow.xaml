@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -84,7 +85,13 @@
                 </DockPanel>
             </Border>
 
-            <Border DockPanel.Dock="Bottom" Background="{StaticResource GhHeader}" Padding="16,10">
+            <Border
+                DockPanel.Dock="Bottom"
+                Background="{StaticResource GhHeader}"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
+                Padding="16,10"
+            >
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                         <Button
@@ -114,273 +121,280 @@
                 </DockPanel>
             </Border>
 
-            <Grid Margin="16,12">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="14" />
-                    <ColumnDefinition Width="200" />
-                </Grid.ColumnDefinitions>
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <Grid local:CadDialogFit.MinBodyHeight="482" Margin="16,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="200" />
+                    </Grid.ColumnDefinitions>
 
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8">
-                        <Run Text="Layers in the state" FontWeight="SemiBold" />
-                        <Run Text="·" Foreground="{StaticResource GhTextMuted}" />
-                        <Run Text="{Binding Summary, Mode=OneWay}" Foreground="{StaticResource GhTextMuted}" />
-                    </TextBlock>
-                    <TextBlock
-                        DockPanel.Dock="Bottom"
-                        Margin="0,6,0,0"
-                        Foreground="{StaticResource GhTextMuted}"
-                        TextWrapping="Wrap"
-                        Text="● differs from the layer in the drawing now · ○ no longer in the drawing (kept in the state, skipped on restore). Plot Style is greyed."
-                    />
-                    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
-                        <Button
-                            Style="{StaticResource GhDialogButton}"
-                            Content="Add layers…"
-                            Padding="10,5"
-                            Margin="0,0,6,0"
-                            Click="OnAddLayers"
-                        />
-                        <Button
-                            Style="{StaticResource GhDialogButton}"
-                            Content="Remove layers"
-                            Padding="10,5"
-                            Click="OnRemoveLayers"
-                        />
-                    </StackPanel>
-                    <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
-                        <DockPanel>
-                            <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="20" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="30" />
-                                    <ColumnDefinition Width="30" />
-                                    <ColumnDefinition Width="34" />
-                                    <ColumnDefinition Width="32" />
-                                    <ColumnDefinition Width="92" />
-                                    <ColumnDefinition Width="92" />
-                                    <ColumnDefinition Width="82" />
-                                    <ColumnDefinition Width="54" />
-                                    <ColumnDefinition Width="66" />
-                                    <ColumnDefinition Width="66" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Name" />
-                                <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="On" />
-                                <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Frz" />
-                                <TextBlock Grid.Column="4" Style="{StaticResource Head}" Text="Lock" />
-                                <TextBlock Grid.Column="5" Style="{StaticResource Head}" Text="Plot" />
-                                <TextBlock Grid.Column="6" Style="{StaticResource Head}" Text="Color" />
-                                <TextBlock Grid.Column="7" Style="{StaticResource Head}" Text="Linetype" />
-                                <TextBlock Grid.Column="8" Style="{StaticResource Head}" Text="Lineweight" />
-                                <TextBlock Grid.Column="9" Style="{StaticResource Head}" Text="Transp." />
-                                <TextBlock
-                                    Grid.Column="10"
-                                    Style="{StaticResource Head}"
-                                    Text="Plot Style"
-                                    Opacity="0.5"
-                                />
-                                <TextBlock Grid.Column="11" Style="{StaticResource Head}" Text="New VP Frz" />
-                            </Grid>
-                            <ListBox
-                                ItemsSource="{Binding Rows}"
-                                SelectionMode="Extended"
-                                Background="Transparent"
-                                BorderThickness="0"
-                                ItemContainerStyle="{StaticResource LayerRow}"
-                                HorizontalContentAlignment="Stretch"
-                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                AutomationProperties.Name="Layers in the state"
-                            >
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type local:EditLayerStateRowViewModel}">
-                                        <Grid IsEnabled="{Binding IsEditable}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="20" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="30" />
-                                                <ColumnDefinition Width="30" />
-                                                <ColumnDefinition Width="34" />
-                                                <ColumnDefinition Width="32" />
-                                                <ColumnDefinition Width="92" />
-                                                <ColumnDefinition Width="92" />
-                                                <ColumnDefinition Width="82" />
-                                                <ColumnDefinition Width="54" />
-                                                <ColumnDefinition Width="66" />
-                                                <ColumnDefinition Width="66" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                <TextBlock.Style>
-                                                    <Style TargetType="TextBlock">
-                                                        <Setter Property="Text" Value="" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Differs}" Value="True">
-                                                                <Setter Property="Text" Value="●" />
-                                                                <Setter
-                                                                    Property="Foreground"
-                                                                    Value="{StaticResource GhWarn}"
-                                                                />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
-                                                                <Setter Property="Text" Value="○" />
-                                                                <Setter
-                                                                    Property="Foreground"
-                                                                    Value="{StaticResource GhProblem}"
-                                                                />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </TextBlock.Style>
-                                            </TextBlock>
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                Text="{Binding Name}"
-                                                Padding="4"
-                                                FontWeight="SemiBold"
-                                                TextTrimming="CharacterEllipsis"
-                                                Foreground="{StaticResource GhText}"
-                                            />
-                                            <CheckBox
-                                                Grid.Column="2"
-                                                Style="{StaticResource StyleCheck}"
-                                                IsChecked="{Binding IsOn, Mode=TwoWay}"
-                                                IsEnabled="{Binding DataContext.RestoresOn, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="On"
-                                            />
-                                            <CheckBox
-                                                Grid.Column="3"
-                                                Style="{StaticResource StyleCheck}"
-                                                IsChecked="{Binding IsFrozen, Mode=TwoWay}"
-                                                IsEnabled="{Binding DataContext.RestoresFrozen, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Frozen"
-                                            />
-                                            <CheckBox
-                                                Grid.Column="4"
-                                                Style="{StaticResource StyleCheck}"
-                                                IsChecked="{Binding IsLocked, Mode=TwoWay}"
-                                                IsEnabled="{Binding DataContext.RestoresLocked, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Locked"
-                                            />
-                                            <CheckBox
-                                                Grid.Column="5"
-                                                Style="{StaticResource StyleCheck}"
-                                                IsChecked="{Binding IsPlotted, Mode=TwoWay}"
-                                                IsEnabled="{Binding DataContext.RestoresPlot, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Plot"
-                                            />
-                                            <Button
-                                                Grid.Column="6"
-                                                Margin="2"
-                                                Style="{StaticResource GhFlatButton}"
-                                                HorizontalContentAlignment="Left"
-                                                Padding="4,2"
-                                                Command="{Binding ChooseColorCommand}"
-                                                IsEnabled="{Binding DataContext.RestoresColor, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Color"
-                                            >
-                                                <StackPanel Orientation="Horizontal">
-                                                    <Border
-                                                        Width="10"
-                                                        Height="10"
-                                                        Margin="0,0,5,0"
-                                                        BorderBrush="{StaticResource GhBorder}"
-                                                        BorderThickness="1"
-                                                        Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
-                                                    />
-                                                    <TextBlock Text="{Binding ColorName}" />
-                                                </StackPanel>
-                                            </Button>
-                                            <Button
-                                                Grid.Column="7"
-                                                Margin="2"
-                                                Style="{StaticResource GhFlatButton}"
-                                                HorizontalContentAlignment="Left"
-                                                Padding="4,2"
-                                                Content="{Binding Linetype}"
-                                                Command="{Binding ChooseLinetypeCommand}"
-                                                IsEnabled="{Binding DataContext.RestoresLinetype, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Linetype"
-                                            />
-                                            <ComboBox
-                                                Grid.Column="8"
-                                                Margin="2"
-                                                Style="{StaticResource GhComboBox}"
-                                                ItemsSource="{Binding WeightOptions}"
-                                                SelectedItem="{Binding Weight, Mode=TwoWay}"
-                                                IsEnabled="{Binding DataContext.RestoresLineweight, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Lineweight"
-                                            />
-                                            <TextBox
-                                                Grid.Column="9"
-                                                Margin="2"
-                                                Style="{StaticResource StyleBox}"
-                                                Text="{Binding Transparency, UpdateSourceTrigger=LostFocus}"
-                                                IsEnabled="{Binding DataContext.RestoresTransparency, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="Transparency"
-                                            />
-                                            <TextBlock
-                                                Grid.Column="10"
-                                                Text="Normal"
-                                                Padding="4"
-                                                Foreground="{StaticResource GhTextMuted}"
-                                                Opacity="0.5"
-                                            />
-                                            <CheckBox
-                                                Grid.Column="11"
-                                                Style="{StaticResource StyleCheck}"
-                                                IsChecked="{Binding IsNewViewportFrozen, Mode=TwoWay}"
-                                                IsEnabled="{Binding DataContext.RestoresNewViewportFreeze, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                AutomationProperties.Name="New VP Freeze"
-                                            />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </DockPanel>
-                    </Border>
-                </DockPanel>
-
-                <HeaderedContentControl
-                    Grid.Column="2"
-                    Style="{StaticResource BlockGroup}"
-                    Header="Layer properties to restore"
-                    Margin="0"
-                >
                     <DockPanel>
-                        <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
+                        <TextBlock DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Run Text="Layers in the state" FontWeight="SemiBold" />
+                            <Run Text="·" Foreground="{StaticResource GhTextMuted}" />
+                            <Run Text="{Binding Summary, Mode=OneWay}" Foreground="{StaticResource GhTextMuted}" />
+                        </TextBlock>
+                        <TextBlock
+                            DockPanel.Dock="Bottom"
+                            Margin="0,6,0,0"
+                            Foreground="{StaticResource GhTextMuted}"
+                            TextWrapping="Wrap"
+                            Text="● differs from the layer in the drawing now · ○ no longer in the drawing (kept in the state, skipped on restore). Plot Style is greyed."
+                        />
+                        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="0,8,0,0">
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Select All"
-                                Padding="6,4"
-                                Margin="0,0,3,0"
-                                Click="OnSelectAll"
+                                Content="Add layers…"
+                                Padding="10,5"
+                                Margin="0,0,6,0"
+                                Click="OnAddLayers"
                             />
                             <Button
                                 Style="{StaticResource GhDialogButton}"
-                                Content="Clear All"
-                                Padding="6,4"
-                                Margin="3,0,0,0"
-                                Click="OnClearAll"
+                                Content="Remove layers"
+                                Padding="10,5"
+                                Click="OnRemoveLayers"
                             />
-                        </UniformGrid>
-                        <ItemsControl ItemsSource="{Binding Properties}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type local:EditLayerStatePropertyViewModel}">
-                                    <CheckBox
-                                        Style="{StaticResource StyleCheck}"
-                                        Content="{Binding Name}"
-                                        IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                                        IsEnabled="{Binding IsEnabled}"
-                                        Margin="0,0,0,5"
-                                        AutomationProperties.Name="{Binding Name}"
+                        </StackPanel>
+                        <Border BorderBrush="{StaticResource GhBorder}" BorderThickness="1" CornerRadius="4">
+                            <DockPanel>
+                                <Grid DockPanel.Dock="Top" Background="{StaticResource GhHeader}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="30" />
+                                        <ColumnDefinition Width="30" />
+                                        <ColumnDefinition Width="34" />
+                                        <ColumnDefinition Width="32" />
+                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="82" />
+                                        <ColumnDefinition Width="54" />
+                                        <ColumnDefinition Width="66" />
+                                        <ColumnDefinition Width="66" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="1" Style="{StaticResource Head}" Text="Name" />
+                                    <TextBlock Grid.Column="2" Style="{StaticResource Head}" Text="On" />
+                                    <TextBlock Grid.Column="3" Style="{StaticResource Head}" Text="Frz" />
+                                    <TextBlock Grid.Column="4" Style="{StaticResource Head}" Text="Lock" />
+                                    <TextBlock Grid.Column="5" Style="{StaticResource Head}" Text="Plot" />
+                                    <TextBlock Grid.Column="6" Style="{StaticResource Head}" Text="Color" />
+                                    <TextBlock Grid.Column="7" Style="{StaticResource Head}" Text="Linetype" />
+                                    <TextBlock Grid.Column="8" Style="{StaticResource Head}" Text="Lineweight" />
+                                    <TextBlock Grid.Column="9" Style="{StaticResource Head}" Text="Transp." />
+                                    <TextBlock
+                                        Grid.Column="10"
+                                        Style="{StaticResource Head}"
+                                        Text="Plot Style"
+                                        Opacity="0.5"
                                     />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                                    <TextBlock Grid.Column="11" Style="{StaticResource Head}" Text="New VP Frz" />
+                                </Grid>
+                                <ListBox
+                                    ItemsSource="{Binding Rows}"
+                                    SelectionMode="Extended"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ItemContainerStyle="{StaticResource LayerRow}"
+                                    HorizontalContentAlignment="Stretch"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    AutomationProperties.Name="Layers in the state"
+                                >
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type local:EditLayerStateRowViewModel}">
+                                            <Grid IsEnabled="{Binding IsEditable}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="20" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="30" />
+                                                    <ColumnDefinition Width="30" />
+                                                    <ColumnDefinition Width="34" />
+                                                    <ColumnDefinition Width="32" />
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="92" />
+                                                    <ColumnDefinition Width="82" />
+                                                    <ColumnDefinition Width="54" />
+                                                    <ColumnDefinition Width="66" />
+                                                    <ColumnDefinition Width="66" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Differs}" Value="True">
+                                                                    <Setter Property="Text" Value="●" />
+                                                                    <Setter
+                                                                        Property="Foreground"
+                                                                        Value="{StaticResource GhWarn}"
+                                                                    />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                    <Setter Property="Text" Value="○" />
+                                                                    <Setter
+                                                                        Property="Foreground"
+                                                                        Value="{StaticResource GhProblem}"
+                                                                    />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock
+                                                    Grid.Column="1"
+                                                    Text="{Binding Name}"
+                                                    Padding="4"
+                                                    FontWeight="SemiBold"
+                                                    TextTrimming="CharacterEllipsis"
+                                                    Foreground="{StaticResource GhText}"
+                                                />
+                                                <CheckBox
+                                                    Grid.Column="2"
+                                                    Style="{StaticResource StyleCheck}"
+                                                    IsChecked="{Binding IsOn, Mode=TwoWay}"
+                                                    IsEnabled="{Binding DataContext.RestoresOn, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="On"
+                                                />
+                                                <CheckBox
+                                                    Grid.Column="3"
+                                                    Style="{StaticResource StyleCheck}"
+                                                    IsChecked="{Binding IsFrozen, Mode=TwoWay}"
+                                                    IsEnabled="{Binding DataContext.RestoresFrozen, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Frozen"
+                                                />
+                                                <CheckBox
+                                                    Grid.Column="4"
+                                                    Style="{StaticResource StyleCheck}"
+                                                    IsChecked="{Binding IsLocked, Mode=TwoWay}"
+                                                    IsEnabled="{Binding DataContext.RestoresLocked, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Locked"
+                                                />
+                                                <CheckBox
+                                                    Grid.Column="5"
+                                                    Style="{StaticResource StyleCheck}"
+                                                    IsChecked="{Binding IsPlotted, Mode=TwoWay}"
+                                                    IsEnabled="{Binding DataContext.RestoresPlot, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Plot"
+                                                />
+                                                <Button
+                                                    Grid.Column="6"
+                                                    Margin="2"
+                                                    Style="{StaticResource GhFlatButton}"
+                                                    HorizontalContentAlignment="Left"
+                                                    Padding="4,2"
+                                                    Command="{Binding ChooseColorCommand}"
+                                                    IsEnabled="{Binding DataContext.RestoresColor, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Color"
+                                                >
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Border
+                                                            Width="10"
+                                                            Height="10"
+                                                            Margin="0,0,5,0"
+                                                            BorderBrush="{StaticResource GhBorder}"
+                                                            BorderThickness="1"
+                                                            Background="{Binding Rgb, Converter={StaticResource RgbBrush}}"
+                                                        />
+                                                        <TextBlock Text="{Binding ColorName}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button
+                                                    Grid.Column="7"
+                                                    Margin="2"
+                                                    Style="{StaticResource GhFlatButton}"
+                                                    HorizontalContentAlignment="Left"
+                                                    Padding="4,2"
+                                                    Content="{Binding Linetype}"
+                                                    Command="{Binding ChooseLinetypeCommand}"
+                                                    IsEnabled="{Binding DataContext.RestoresLinetype, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Linetype"
+                                                />
+                                                <ComboBox
+                                                    Grid.Column="8"
+                                                    Margin="2"
+                                                    Style="{StaticResource GhComboBox}"
+                                                    ItemsSource="{Binding WeightOptions}"
+                                                    SelectedItem="{Binding Weight, Mode=TwoWay}"
+                                                    IsEnabled="{Binding DataContext.RestoresLineweight, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Lineweight"
+                                                />
+                                                <TextBox
+                                                    Grid.Column="9"
+                                                    Margin="2"
+                                                    Style="{StaticResource StyleBox}"
+                                                    Text="{Binding Transparency, UpdateSourceTrigger=LostFocus}"
+                                                    IsEnabled="{Binding DataContext.RestoresTransparency, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="Transparency"
+                                                />
+                                                <TextBlock
+                                                    Grid.Column="10"
+                                                    Text="Normal"
+                                                    Padding="4"
+                                                    Foreground="{StaticResource GhTextMuted}"
+                                                    Opacity="0.5"
+                                                />
+                                                <CheckBox
+                                                    Grid.Column="11"
+                                                    Style="{StaticResource StyleCheck}"
+                                                    IsChecked="{Binding IsNewViewportFrozen, Mode=TwoWay}"
+                                                    IsEnabled="{Binding DataContext.RestoresNewViewportFreeze, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                    AutomationProperties.Name="New VP Freeze"
+                                                />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </DockPanel>
+                        </Border>
                     </DockPanel>
-                </HeaderedContentControl>
-            </Grid>
+
+                    <HeaderedContentControl
+                        Grid.Column="2"
+                        Style="{StaticResource BlockGroup}"
+                        Header="Layer properties to restore"
+                        Margin="0"
+                    >
+                        <DockPanel>
+                            <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,6,0,0">
+                                <Button
+                                    Style="{StaticResource GhDialogButton}"
+                                    Content="Select All"
+                                    Padding="6,4"
+                                    Margin="0,0,3,0"
+                                    Click="OnSelectAll"
+                                />
+                                <Button
+                                    Style="{StaticResource GhDialogButton}"
+                                    Content="Clear All"
+                                    Padding="6,4"
+                                    Margin="3,0,0,0"
+                                    Click="OnClearAll"
+                                />
+                            </UniformGrid>
+                            <ItemsControl ItemsSource="{Binding Properties}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:EditLayerStatePropertyViewModel}">
+                                        <CheckBox
+                                            Style="{StaticResource StyleCheck}"
+                                            Content="{Binding Name}"
+                                            IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                            IsEnabled="{Binding IsEnabled}"
+                                            Margin="0,0,0,5"
+                                            AutomationProperties.Name="{Binding Name}"
+                                        />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+                    </HeaderedContentControl>
+                </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

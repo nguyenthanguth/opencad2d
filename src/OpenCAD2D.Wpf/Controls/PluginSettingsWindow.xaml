@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -115,88 +116,96 @@
                 </DockPanel>
             </Border>
 
-            <StackPanel Margin="16,12">
-                <TextBlock
-                    x:Name="DescriptionText"
-                    Text="{Binding Description}"
-                    Foreground="{StaticResource GhTextMuted}"
-                    Margin="0,0,0,6"
-                    TextWrapping="Wrap"
-                />
-                <ItemsControl x:Name="SettingRows" ItemsSource="{Binding Rows}" Focusable="False">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type local:PluginSettingRow}">
-                            <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0" Padding="0,6">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="170" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock
-                                        Text="{Binding Label}"
-                                        Margin="0,4,12,0"
-                                        TextTrimming="CharacterEllipsis"
-                                    />
-                                    <StackPanel Grid.Column="1">
-                                        <Border x:Name="TextBox" Style="{StaticResource Box}">
-                                            <TextBox
-                                                Style="{StaticResource GhTextBox}"
-                                                FontFamily="{StaticResource GhMonoFont}"
-                                                Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+                local:CadDialogFit.ReserveHeight="100"
+            >
+                <StackPanel Margin="16,12">
+                    <TextBlock
+                        x:Name="DescriptionText"
+                        Text="{Binding Description}"
+                        Foreground="{StaticResource GhTextMuted}"
+                        Margin="0,0,0,6"
+                        TextWrapping="Wrap"
+                    />
+                    <ItemsControl x:Name="SettingRows" ItemsSource="{Binding Rows}" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:PluginSettingRow}">
+                                <Border BorderBrush="{StaticResource GhHeader}" BorderThickness="0,1,0,0" Padding="0,6">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="170" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock
+                                            Text="{Binding Label}"
+                                            Margin="0,4,12,0"
+                                            TextTrimming="CharacterEllipsis"
+                                        />
+                                        <StackPanel Grid.Column="1">
+                                            <Border x:Name="TextBox" Style="{StaticResource Box}">
+                                                <TextBox
+                                                    Style="{StaticResource GhTextBox}"
+                                                    FontFamily="{StaticResource GhMonoFont}"
+                                                    Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}"
+                                                    AutomationProperties.Name="{Binding Label}"
+                                                />
+                                            </Border>
+                                            <CheckBox
+                                                x:Name="Check"
+                                                Style="{StaticResource GhCheckBox}"
+                                                Margin="0,4"
+                                                HorizontalAlignment="Left"
+                                                IsChecked="{Binding IsChecked}"
                                                 AutomationProperties.Name="{Binding Label}"
+                                                Visibility="Collapsed"
                                             />
-                                        </Border>
-                                        <CheckBox
-                                            x:Name="Check"
-                                            Style="{StaticResource GhCheckBox}"
-                                            Margin="0,4"
-                                            HorizontalAlignment="Left"
-                                            IsChecked="{Binding IsChecked}"
-                                            AutomationProperties.Name="{Binding Label}"
-                                            Visibility="Collapsed"
-                                        />
-                                        <ComboBox
-                                            x:Name="Choice"
-                                            Style="{StaticResource GhComboBox}"
-                                            Width="180"
-                                            HorizontalAlignment="Left"
-                                            ItemsSource="{Binding Choices}"
-                                            SelectedItem="{Binding Choice}"
-                                            AutomationProperties.Name="{Binding Label}"
-                                            Visibility="Collapsed"
-                                        />
-                                        <TextBlock
-                                            Style="{StaticResource Small}"
-                                            Foreground="{StaticResource GhTextMuted}"
-                                            Text="{Binding Hint}"
-                                        />
-                                        <TextBlock
-                                            x:Name="Refusal"
-                                            Style="{StaticResource Small}"
-                                            Foreground="{StaticResource GhProblem}"
-                                            Text="{Binding Error}"
-                                            Visibility="Collapsed"
-                                        />
-                                    </StackPanel>
-                                </Grid>
-                            </Border>
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsCheck}" Value="True">
-                                    <Setter TargetName="TextBox" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Check" Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding IsChoice}" Value="True">
-                                    <Setter TargetName="TextBox" Property="Visibility" Value="Collapsed" />
-                                    <Setter TargetName="Choice" Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding HasError}" Value="True">
-                                    <Setter TargetName="Refusal" Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
+                                            <ComboBox
+                                                x:Name="Choice"
+                                                Style="{StaticResource GhComboBox}"
+                                                Width="180"
+                                                HorizontalAlignment="Left"
+                                                ItemsSource="{Binding Choices}"
+                                                SelectedItem="{Binding Choice}"
+                                                AutomationProperties.Name="{Binding Label}"
+                                                Visibility="Collapsed"
+                                            />
+                                            <TextBlock
+                                                Style="{StaticResource Small}"
+                                                Foreground="{StaticResource GhTextMuted}"
+                                                Text="{Binding Hint}"
+                                            />
+                                            <TextBlock
+                                                x:Name="Refusal"
+                                                Style="{StaticResource Small}"
+                                                Foreground="{StaticResource GhProblem}"
+                                                Text="{Binding Error}"
+                                                Visibility="Collapsed"
+                                            />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsCheck}" Value="True">
+                                        <Setter TargetName="TextBox" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsChoice}" Value="True">
+                                        <Setter TargetName="TextBox" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="Choice" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding HasError}" Value="True">
+                                        <Setter TargetName="Refusal" Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>

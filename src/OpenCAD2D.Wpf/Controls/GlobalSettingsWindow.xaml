@@ -11,6 +11,7 @@
     ShowInTaskbar="False"
     WindowStartupLocation="CenterOwner"
     Background="#262B33"
+    local:CadDialogFit.IsOn="True"
 >
     <Window.Resources>
         <ResourceDictionary>
@@ -485,6 +486,8 @@
                 DockPanel.Dock="Bottom"
                 Background="{StaticResource GhHeader}"
                 Padding="16,10"
+                BorderThickness="0,1,0,0"
+                local:CadDialogFit.DividerFor="{Binding ScrollableHeight, ElementName=BodyScroll}"
                 CornerRadius="0,0,6,6"
             >
                 <DockPanel>
@@ -575,473 +578,487 @@
             </Border>
 
             <!-- The pages, one over another: the one of the tab selected shows. They read their tabs of the view model by index, in the order of its Tabs. -->
-            <Grid>
-                <!-- Files: the tree of search paths, file names and file locations, the buttons for the node selected, and what the node is. -->
-                <Grid Margin="16,12" Visibility="{Binding Tabs[0].IsSelected, Converter={StaticResource Shown}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock
-                        Text="Search paths, file names, and file locations:"
-                        Foreground="{StaticResource GhTextMuted}"
-                        Margin="0,0,0,8"
-                    />
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="120" />
-                        </Grid.ColumnDefinitions>
-                        <Border
-                            BorderBrush="{StaticResource GhBorder}"
-                            BorderThickness="1"
-                            CornerRadius="2"
-                            Background="{StaticResource GhInput}"
-                            Margin="0,0,12,0"
-                        >
-                            <TreeView
-                                Background="Transparent"
-                                BorderThickness="0"
-                                Padding="0,4"
-                                Foreground="{StaticResource GhText}"
-                                ItemsSource="{Binding FileNodes}"
-                                ItemContainerStyle="{StaticResource OptionsTreeItem}"
-                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                ItemTemplate="{StaticResource FileNodeTemplate}"
-                                AutomationProperties.Name="Search paths, file names, and file locations"
-                            />
-                        </Border>
-                        <StackPanel Grid.Column="1">
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Browse..."
-                                Command="{Binding FileBrowseCommand}"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Add..."
-                                Command="{Binding FileAddCommand}"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Remove"
-                                Command="{Binding FileRemoveCommand}"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Move Up"
-                                Command="{Binding FileMoveUpCommand}"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Move Down"
-                                Command="{Binding FileMoveDownCommand}"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Set Current"
-                                IsEnabled="False"
-                                ToolTip="Not available in OpenCAD2D yet."
-                            />
-                        </StackPanel>
-                    </Grid>
-                    <Border
-                        Grid.Row="2"
-                        Margin="0,8,0,0"
-                        MinHeight="46"
-                        Padding="8,6"
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1"
-                        CornerRadius="2"
-                    >
+            <ScrollViewer
+                x:Name="BodyScroll"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled"
+                Focusable="False"
+            >
+                <Grid local:CadDialogFit.MinBodyHeight="360">
+                    <!-- Files: the tree of search paths, file names and file locations, the buttons for the node selected, and what the node is. -->
+                    <Grid Margin="16,12" Visibility="{Binding Tabs[0].IsSelected, Converter={StaticResource Shown}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <TextBlock
-                            Text="{Binding FilesHelp}"
+                            Text="Search paths, file names, and file locations:"
                             Foreground="{StaticResource GhTextMuted}"
-                            TextWrapping="Wrap"
-                            MaxHeight="64"
+                            Margin="0,0,0,8"
                         />
-                    </Border>
-                </Grid>
-
-                <!-- Display. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[1].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[1].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[1].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- Open and Save. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[2].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[2].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[2].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- Plot and Publish. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[3].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[3].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[3].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- System: its groups hold the buttons of Hidden Messages Settings and Security Options. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[4].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[4].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[4].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- User Preferences: its last group holds the buttons of the dialogs, Command Aliases and Keys among them. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[5].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[5].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[5].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- Drafting. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[6].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[6].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[6].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- Selection. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[7].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[7].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <ItemsControl
-                            Grid.Column="2"
-                            ItemsSource="{Binding Tabs[7].Right}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                    </Grid>
-                </ScrollViewer>
-
-                <!-- Profiles: the one profile, the settings of this machine; Export, Import and Reset work on it. -->
-                <Grid Margin="16,12" Visibility="{Binding Tabs[8].IsSelected, Converter={StaticResource Shown}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock Text="Available profiles:" Foreground="{StaticResource GhTextMuted}" Margin="0,0,0,8" />
-                    <Grid Grid.Row="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="140" />
-                        </Grid.ColumnDefinitions>
-                        <Border
-                            BorderBrush="{StaticResource GhBorder}"
-                            BorderThickness="1"
-                            CornerRadius="2"
-                            Background="{StaticResource GhInput}"
-                            Margin="0,0,12,0"
-                            Padding="0,4"
-                        >
-                            <Border Background="{StaticResource GhSelected}" Padding="8,3" VerticalAlignment="Top">
-                                <TextBlock Text="{Binding ProfileName}" />
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                BorderBrush="{StaticResource GhBorder}"
+                                BorderThickness="1"
+                                CornerRadius="2"
+                                Background="{StaticResource GhInput}"
+                                Margin="0,0,12,0"
+                            >
+                                <TreeView
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    Padding="0,4"
+                                    Foreground="{StaticResource GhText}"
+                                    ItemsSource="{Binding FileNodes}"
+                                    ItemContainerStyle="{StaticResource OptionsTreeItem}"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    ItemTemplate="{StaticResource FileNodeTemplate}"
+                                    AutomationProperties.Name="Search paths, file names, and file locations"
+                                />
                             </Border>
+                            <StackPanel Grid.Column="1">
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Browse..."
+                                    Command="{Binding FileBrowseCommand}"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Add..."
+                                    Command="{Binding FileAddCommand}"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Remove"
+                                    Command="{Binding FileRemoveCommand}"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Move Up"
+                                    Command="{Binding FileMoveUpCommand}"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Move Down"
+                                    Command="{Binding FileMoveDownCommand}"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Set Current"
+                                    IsEnabled="False"
+                                    ToolTip="Not available in OpenCAD2D yet."
+                                />
+                            </StackPanel>
+                        </Grid>
+                        <Border
+                            Grid.Row="2"
+                            Margin="0,8,0,0"
+                            MinHeight="46"
+                            Padding="8,6"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                        >
+                            <TextBlock
+                                Text="{Binding FilesHelp}"
+                                Foreground="{StaticResource GhTextMuted}"
+                                TextWrapping="Wrap"
+                                MaxHeight="64"
+                            />
                         </Border>
-                        <StackPanel Grid.Column="1">
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Set Current"
-                                IsEnabled="False"
-                                ToolTip="Not available in OpenCAD2D yet."
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Add to List..."
-                                IsEnabled="False"
-                                ToolTip="Not available in OpenCAD2D yet."
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Rename..."
-                                IsEnabled="False"
-                                ToolTip="Not available in OpenCAD2D yet."
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Delete"
-                                IsEnabled="False"
-                                ToolTip="Not available in OpenCAD2D yet."
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Export..."
-                                Command="{Binding ExportProfileCommand}"
-                                ToolTip="Write a copy of the settings to a .json file"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Import..."
-                                Command="{Binding ImportProfileCommand}"
-                                ToolTip="Read the settings of a .json file written by Export"
-                            />
-                            <Button
-                                Style="{StaticResource OptionsSideButton}"
-                                Content="Reset"
-                                Command="{Binding ResetCommand}"
-                                ToolTip="Put every setting back to its default"
-                            />
-                        </StackPanel>
                     </Grid>
-                    <Border
-                        Grid.Row="2"
-                        Margin="0,8,0,0"
-                        MinHeight="46"
-                        Padding="8,6"
-                        BorderBrush="{StaticResource GhBorder}"
-                        BorderThickness="1"
-                        CornerRadius="2"
-                    >
-                        <TextBlock
-                            Foreground="{StaticResource GhTextMuted}"
-                            TextWrapping="Wrap"
-                            Text="One profile: the settings of this machine, kept in %AppData%\OpenCAD2D\settings.json. Export writes a copy of them to a .json file; Import reads one back, applied on OK or Apply, keeping this machine's security settings, Python, startup suites, support search folders and the permission for other programs to connect. Reset puts every setting back to its default."
-                        />
-                    </Border>
-                </Grid>
 
-                <!-- OpenCAD2D: the settings with no twin in AutoCAD, and the fonts drawn in others. -->
-                <ScrollViewer
-                    VerticalScrollBarVisibility="Auto"
-                    Focusable="False"
-                    Visibility="{Binding Tabs[9].IsSelected, Converter={StaticResource Shown}}"
-                >
-                    <Grid Margin="16,12">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <ItemsControl
-                            ItemsSource="{Binding Tabs[9].Left}"
-                            ItemTemplate="{StaticResource OptionGroup}"
-                            Focusable="False"
-                        />
-                        <StackPanel Grid.Column="2">
+                    <!-- Display. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[1].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
                             <ItemsControl
-                                ItemsSource="{Binding Tabs[9].Right}"
+                                ItemsSource="{Binding Tabs[1].Left}"
                                 ItemTemplate="{StaticResource OptionGroup}"
                                 Focusable="False"
                             />
-                            <GroupBox Style="{StaticResource StyleGroupBox}" Header="Font substitutions">
-                                <StackPanel Margin="0,3,0,0">
-                                    <Border
-                                        BorderBrush="{StaticResource GhBorder}"
-                                        BorderThickness="1"
-                                        CornerRadius="4"
-                                    >
-                                        <StackPanel>
-                                            <Grid Background="{StaticResource GhHeader}">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="28" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Style="{StaticResource Head}" Text="Font" />
-                                                <TextBlock
-                                                    Grid.Column="1"
-                                                    Style="{StaticResource Head}"
-                                                    Text="Drawn in"
-                                                />
-                                            </Grid>
-                                            <ItemsControl ItemsSource="{Binding FontSubstitutions}" Focusable="False">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate DataType="{x:Type local:FontSubstitutionRow}">
-                                                        <Border
-                                                            BorderBrush="{StaticResource GhHeader}"
-                                                            BorderThickness="0,1,0,0"
-                                                        >
-                                                            <Grid Margin="0,2">
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                    <ColumnDefinition Width="28" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBox
-                                                                    Style="{StaticResource GhTextBox}"
-                                                                    Text="{Binding Font, UpdateSourceTrigger=LostFocus}"
-                                                                    FontFamily="{StaticResource GhMonoFont}"
-                                                                    Margin="8,0"
-                                                                    AutomationProperties.Name="Font"
-                                                                />
-                                                                <TextBox
-                                                                    Grid.Column="1"
-                                                                    Style="{StaticResource GhTextBox}"
-                                                                    Text="{Binding DrawnIn, UpdateSourceTrigger=LostFocus}"
-                                                                    FontFamily="{StaticResource GhMonoFont}"
-                                                                    Margin="8,0"
-                                                                    AutomationProperties.Name="Drawn in"
-                                                                />
-                                                                <Button
-                                                                    Grid.Column="2"
-                                                                    Style="{StaticResource GhFlatButton}"
-                                                                    Width="20"
-                                                                    Height="20"
-                                                                    ToolTip="Take the substitution out"
-                                                                    Command="{Binding DataContext.RemoveFontSubstitutionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                                    CommandParameter="{Binding}"
-                                                                >
-                                                                    <local:IconView
-                                                                        Size="12"
-                                                                        StrokeThickness="2"
-                                                                        Stroke="{StaticResource GhTextMuted}"
-                                                                        Data="{StaticResource GhIconClose}"
-                                                                    />
-                                                                </Button>
-                                                            </Grid>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Border>
-                                    <Button
-                                        Style="{StaticResource Secondary}"
-                                        Margin="0,8,0,0"
-                                        Padding="12,3"
-                                        HorizontalAlignment="Left"
-                                        Content="Add substitution"
-                                        Command="{Binding AddFontSubstitutionCommand}"
-                                    />
-                                </StackPanel>
-                            </GroupBox>
-                        </StackPanel>
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[1].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Open and Save. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[2].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[2].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[2].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Plot and Publish. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[3].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[3].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[3].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- System: its groups hold the buttons of Hidden Messages Settings and Security Options. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[4].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[4].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[4].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- User Preferences: its last group holds the buttons of the dialogs, Command Aliases and Keys among them. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[5].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[5].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[5].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Drafting. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[6].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[6].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[6].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Selection. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[7].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[7].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <ItemsControl
+                                Grid.Column="2"
+                                ItemsSource="{Binding Tabs[7].Right}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Profiles: the one profile, the settings of this machine; Export, Import and Reset work on it. -->
+                    <Grid Margin="16,12" Visibility="{Binding Tabs[8].IsSelected, Converter={StaticResource Shown}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock
+                            Text="Available profiles:"
+                            Foreground="{StaticResource GhTextMuted}"
+                            Margin="0,0,0,8"
+                        />
+                        <Grid Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="140" />
+                            </Grid.ColumnDefinitions>
+                            <Border
+                                BorderBrush="{StaticResource GhBorder}"
+                                BorderThickness="1"
+                                CornerRadius="2"
+                                Background="{StaticResource GhInput}"
+                                Margin="0,0,12,0"
+                                Padding="0,4"
+                            >
+                                <Border Background="{StaticResource GhSelected}" Padding="8,3" VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding ProfileName}" />
+                                </Border>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Set Current"
+                                    IsEnabled="False"
+                                    ToolTip="Not available in OpenCAD2D yet."
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Add to List..."
+                                    IsEnabled="False"
+                                    ToolTip="Not available in OpenCAD2D yet."
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Rename..."
+                                    IsEnabled="False"
+                                    ToolTip="Not available in OpenCAD2D yet."
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Delete"
+                                    IsEnabled="False"
+                                    ToolTip="Not available in OpenCAD2D yet."
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Export..."
+                                    Command="{Binding ExportProfileCommand}"
+                                    ToolTip="Write a copy of the settings to a .json file"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Import..."
+                                    Command="{Binding ImportProfileCommand}"
+                                    ToolTip="Read the settings of a .json file written by Export"
+                                />
+                                <Button
+                                    Style="{StaticResource OptionsSideButton}"
+                                    Content="Reset"
+                                    Command="{Binding ResetCommand}"
+                                    ToolTip="Put every setting back to its default"
+                                />
+                            </StackPanel>
+                        </Grid>
+                        <Border
+                            Grid.Row="2"
+                            Margin="0,8,0,0"
+                            MinHeight="46"
+                            Padding="8,6"
+                            BorderBrush="{StaticResource GhBorder}"
+                            BorderThickness="1"
+                            CornerRadius="2"
+                        >
+                            <TextBlock
+                                Foreground="{StaticResource GhTextMuted}"
+                                TextWrapping="Wrap"
+                                Text="One profile: the settings of this machine, kept in %AppData%\OpenCAD2D\settings.json. Export writes a copy of them to a .json file; Import reads one back, applied on OK or Apply, keeping this machine's security settings, Python, startup suites, support search folders and the permission for other programs to connect. Reset puts every setting back to its default."
+                            />
+                        </Border>
                     </Grid>
-                </ScrollViewer>
-            </Grid>
+
+                    <!-- OpenCAD2D: the settings with no twin in AutoCAD, and the fonts drawn in others. -->
+                    <ScrollViewer
+                        VerticalScrollBarVisibility="Auto"
+                        Focusable="False"
+                        Visibility="{Binding Tabs[9].IsSelected, Converter={StaticResource Shown}}"
+                    >
+                        <Grid Margin="16,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="12" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl
+                                ItemsSource="{Binding Tabs[9].Left}"
+                                ItemTemplate="{StaticResource OptionGroup}"
+                                Focusable="False"
+                            />
+                            <StackPanel Grid.Column="2">
+                                <ItemsControl
+                                    ItemsSource="{Binding Tabs[9].Right}"
+                                    ItemTemplate="{StaticResource OptionGroup}"
+                                    Focusable="False"
+                                />
+                                <GroupBox Style="{StaticResource StyleGroupBox}" Header="Font substitutions">
+                                    <StackPanel Margin="0,3,0,0">
+                                        <Border
+                                            BorderBrush="{StaticResource GhBorder}"
+                                            BorderThickness="1"
+                                            CornerRadius="4"
+                                        >
+                                            <StackPanel>
+                                                <Grid Background="{StaticResource GhHeader}">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="28" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Style="{StaticResource Head}" Text="Font" />
+                                                    <TextBlock
+                                                        Grid.Column="1"
+                                                        Style="{StaticResource Head}"
+                                                        Text="Drawn in"
+                                                    />
+                                                </Grid>
+                                                <ItemsControl
+                                                    ItemsSource="{Binding FontSubstitutions}"
+                                                    Focusable="False"
+                                                >
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate DataType="{x:Type local:FontSubstitutionRow}">
+                                                            <Border
+                                                                BorderBrush="{StaticResource GhHeader}"
+                                                                BorderThickness="0,1,0,0"
+                                                            >
+                                                                <Grid Margin="0,2">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="28" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBox
+                                                                        Style="{StaticResource GhTextBox}"
+                                                                        Text="{Binding Font, UpdateSourceTrigger=LostFocus}"
+                                                                        FontFamily="{StaticResource GhMonoFont}"
+                                                                        Margin="8,0"
+                                                                        AutomationProperties.Name="Font"
+                                                                    />
+                                                                    <TextBox
+                                                                        Grid.Column="1"
+                                                                        Style="{StaticResource GhTextBox}"
+                                                                        Text="{Binding DrawnIn, UpdateSourceTrigger=LostFocus}"
+                                                                        FontFamily="{StaticResource GhMonoFont}"
+                                                                        Margin="8,0"
+                                                                        AutomationProperties.Name="Drawn in"
+                                                                    />
+                                                                    <Button
+                                                                        Grid.Column="2"
+                                                                        Style="{StaticResource GhFlatButton}"
+                                                                        Width="20"
+                                                                        Height="20"
+                                                                        ToolTip="Take the substitution out"
+                                                                        Command="{Binding DataContext.RemoveFontSubstitutionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}"
+                                                                    >
+                                                                        <local:IconView
+                                                                            Size="12"
+                                                                            StrokeThickness="2"
+                                                                            Stroke="{StaticResource GhTextMuted}"
+                                                                            Data="{StaticResource GhIconClose}"
+                                                                        />
+                                                                    </Button>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                        <Button
+                                            Style="{StaticResource Secondary}"
+                                            Margin="0,8,0,0"
+                                            Padding="12,3"
+                                            HorizontalAlignment="Left"
+                                            Content="Add substitution"
+                                            Command="{Binding AddFontSubstitutionCommand}"
+                                        />
+                                    </StackPanel>
+                                </GroupBox>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
+            </ScrollViewer>
         </DockPanel>
     </Border>
 </Window>
