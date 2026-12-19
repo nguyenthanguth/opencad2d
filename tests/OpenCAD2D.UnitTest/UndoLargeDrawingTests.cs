@@ -354,6 +354,9 @@ namespace OpenCAD2D.UnitTest
         {
             WeakReference weak = await PackedAndForgotten();
 
+            // The queue's continuation holds the packing task until it has run: wait for the queue to drain first.
+            await PackedDrawing.InTurn(() => null);
+
             for (int i = 0; i < 3; i++)
             {
                 GC.Collect();
