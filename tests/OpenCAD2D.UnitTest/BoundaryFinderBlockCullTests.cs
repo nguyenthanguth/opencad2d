@@ -639,7 +639,7 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(RefusedKinds))]
-        public void AnEntityFarFromTheRoomThatTheFinderRefuses_TakesItsWholeBlockOutOfTheSearchAsBefore(
+        public void AnEntityFarFromTheRoomThatTheFinderRefuses_IsLeftOutAndTheSquareOfItsBlockIsFound(
             string kind,
             double scaleX,
             bool viewed
@@ -654,9 +654,9 @@ namespace OpenCAD2D.UnitTest
                 viewed ? View : (DisplayBox?)null
             );
 
-            // The block is left out whole: only the room is found.
-            CadBoundaryLoop room = Assert.Single(found);
-            Assert.Equal(480000.0, room.Area, 4);
+            // Only the entity refused is left out, as AutoCAD 2021 leaves it out: the rest of the block still closes its square.
+            CadBoundaryLoop square = Assert.Single(found);
+            Assert.Equal(2500.0 * Math.Abs(scaleX), square.Area, 4);
         }
 
         public static IEnumerable<object[]> NestedPlacings()
@@ -727,7 +727,7 @@ namespace OpenCAD2D.UnitTest
 
         [Theory]
         [MemberData(nameof(NestedRefusedKinds))]
-        public void AnEntityFarFromTheRoomInABlockNestedInTheBlock_TakesTheWholeInsertOutOfTheSearchAsBefore(
+        public void AnEntityFarFromTheRoomInABlockNestedInTheBlock_IsLeftOutAndTheSquareIsFound(
             string kind,
             double rotation,
             double scaleX,
@@ -738,9 +738,9 @@ namespace OpenCAD2D.UnitTest
 
             IReadOnlyList<CadBoundaryLoop> found = PickAt(document, 100, 100, viewed ? View : (DisplayBox?)null);
 
-            // The finder refuses the entity when it opens the nested block, and leaves the INSERT out whole: only the room is found.
-            CadBoundaryLoop room = Assert.Single(found);
-            Assert.Equal(480000.0, room.Area, 4);
+            // The finder refuses the entity when it opens the nested block and leaves out that entity only: the room and the square.
+            Assert.Equal(2, found.Count);
+            Assert.Contains(found, loop => Math.Abs(loop.Area - 2500.0) < 1E-4);
         }
 
         [Theory]

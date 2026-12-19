@@ -2683,11 +2683,6 @@ namespace OpenCAD2D
                 return;
             }
 
-            if (cull != null && cull.Refused)
-            {
-                return;
-            }
-
             IReadOnlyList<DxfEntity> exploded;
 
             try
@@ -2718,11 +2713,6 @@ namespace OpenCAD2D
                 if (child is DxfBlockReference nested)
                 {
                     ExpandBlock(nested, hidden, depth + 1, within, into, cull);
-
-                    if (cull != null && cull.Refused)
-                    {
-                        return;
-                    }
                 }
                 else
                 {
@@ -2803,9 +2793,8 @@ namespace OpenCAD2D
         /// kind (<see cref="EntityLocalBox"/>) placed by the INSERT, so that an arc is its whole circle's box. What is not
         /// known to lie in a box (an ellipse off the plane, anything the placing lifts out of the plane, a text under a
         /// placing that stretches unlike along its axes) is kept, and so is a nested INSERT the placing does not hold as an
-        /// INSERT, which the library explodes, its parts answering for their own layers. An entity out of reach that the finder
-        /// would refuse once placed (a line that climbs, or one too small to be read as a shape: <see cref="Sound"/>) is kept as
-        /// well, to be refused as it always was, the INSERT with it. Where the INSERT is placed alike along its axes
+        /// INSERT, which the library explodes, its parts answering for their own layers. A line that climbs once placed
+        /// (<see cref="Refuses"/>) is left out, as the finder leaves it out, and the rest of the block is made. Where the INSERT is placed alike along its axes
         /// (<see cref="SimilarPlacing"/>), the entities of the classes that make no edge of a boundary (<see cref="MakesNoEdge"/>)
         /// are left out too, and a text whose coarse box (<see cref="CoarseTextBox"/>) placed cannot reach the boxes.
         /// </summary>
@@ -2836,12 +2825,6 @@ namespace OpenCAD2D
                 _cache = cache;
             }
 
-            /// <summary>Whether an entity met was one the finder refuses for certain once placed, so that the INSERT is taken out of the search whole, as it always has been, and nothing more of it is made.</summary>
-            internal bool Refused { get; private set; }
-
-            /// <summary>Starts again for the next INSERT of the search.</summary>
-            internal void Reset() => Refused = false;
-
             /// <summary>Whether an entity of a block, as the block holds it, is made once <paramref name="placing"/> has placed the block.</summary>
             internal bool Keeps(DxfEntity entity, GeoTransform3 placing)
             {
@@ -2864,11 +2847,8 @@ namespace OpenCAD2D
 
                 if (Refuses(entity, placing))
                 {
-                    // The finder would throw at it, and the INSERT would be left out with all it holds: it is made no further.
-                    Refused = true;
-                    throw new InvalidOperationException(
-                        "A line of the INSERT climbs more than a line of the plane may once placed."
-                    );
+                    // The finder would throw at it, and leave it out alone: it is not made.
+                    return false;
                 }
 
                 try
@@ -2887,8 +2867,9 @@ namespace OpenCAD2D
             /// Whether the finder refuses an entity once placed for certain, because it is not in the plane of the drawing: a line
             /// that climbs (<see cref="CadBoundaryFinder.Climbs(double, double, double, double)"/>) and has an end off the floor.
             /// A height alone is no reason: an entity at any height is projected onto the plane, as AutoCAD takes it, and the
-            /// INSERT that holds it is kept. Whatever else may be refused (a shape too small to be read, a polyline of one
-            /// corner) is not told for certain here.
+            /// INSERT that holds it is kept. Such a line is left out alone, as AutoCAD 2021 leaves it out. Whatever else the
+            /// finder refuses (a shape too small to be read, a polyline of one corner, a circle off the plane) is not told
+            /// here: it is made, and left out by the finder when it reads it, alone as well.
             /// </summary>
             private bool Refuses(DxfEntity entity, GeoTransform3 placing) =>
                 entity is DxfLine line
@@ -3000,149 +2981,13 @@ namespace OpenCAD2D
 
                 DisplayBox placed = PlacedBox(box, a, b, c, d, placing[0, 3], placing[1, 3]);
 
-                if (Reaches(placed, _search.Value, _tol) || (_within.HasValue && Reaches(placed, _within.Value, _tol)))
-                {
-                    return true;
-                }
-
-                // Out of reach, but an entity the finder would refuse once placed (a line that climbs, or one too small to be read as a
-                // shape) takes the whole INSERT out of the search, as it always has: it is made, to be refused.
-                double least = Math.Abs(a * d - b * c) / Math.Sqrt(a * a + b * b + c * c + d * d);
-                return line != null ? !SoundLine(start, end, placing, least) : !Sound(entity, placing, least);
+                return Reaches(placed, _search.Value, _tol)
+                    || (_within.HasValue && Reaches(placed, _within.Value, _tol));
             }
-
-            /// <summary>
-            /// Whether the finder takes the edges of an entity once placed without refusing it: of the kinds it takes edges of,
-            /// one that lies in the plane of the drawing once placed (a line that does not climb, a circle or an arc or a polyline
-            /// of that plane), whatever its height, and is not so small that the reader reads no shape of it. A size is taken at the
-            /// least the placing leaves it (<paramref name="least"/>, the smaller of the two scales of the placing), against ten
-            /// times the tolerance, where the reader refuses what is not above the tolerance. A nested INSERT is not
-            /// taken as sound: it is kept and opened, for what its block holds. Another kind is sound as it is: it is not one the
-            /// finder refuses.
-            /// </summary>
-            private bool Sound(DxfEntity entity, GeoTransform3 placing, double least)
-            {
-                if (Math.Abs(placing[2, 0]) > 0.0 || Math.Abs(placing[2, 1]) > 0.0 || !(least > 0.0))
-                {
-                    return false;
-                }
-
-                double size = 10.0 * _tol;
-
-                switch (entity)
-                {
-                    case DxfLine line:
-                        return SoundLine(line.StartPoint, line.EndPoint, placing, least);
-                    case DxfCircle circle:
-                        return FlatNormal(circle.Normal) && least * circle.Radius > size;
-                    case DxfArc arc:
-                        return FlatNormal(arc.Normal) && least * arc.Radius > size;
-                    case DxfEllipse ellipse:
-                        return least
-                                * Math.Min(1.0, ellipse.RadiusRatio)
-                                * Hypot(ellipse.MajorAxis.X, ellipse.MajorAxis.Y)
-                            > size;
-                    case DxfPolyline polyline:
-                        return FlatNormal(polyline.Normal)
-                            && SoundChain(PolylinePoints(polyline), polyline.Closed, least, size);
-                    case DxfPolyline2d old:
-                        return FlatNormal(old.Normal) && SoundChain(Polyline2dPoints(old), old.Closed, least, size);
-                    case DxfSpline spline:
-                        return SoundChain(SplinePoints(spline), false, least, size);
-                    case DxfBlockReference:
-                        // A nested INSERT is opened, out of reach too: a shape inside it the finder would refuse takes the whole
-                        // INSERT out of the search, as it always has, and its block is only known sound once it is opened.
-                        return false;
-                    default:
-                        return true;
-                }
-            }
-
-            /// <summary>Whether a line once placed does not climb and is longer than ten times the tolerance at the least the placing leaves it, as <see cref="Sound"/> asks of every kind.</summary>
-            private bool SoundLine(GeoPoint3 start, GeoPoint3 end, GeoTransform3 placing, double least) =>
-                Math.Abs(placing[2, 0]) <= 0.0
-                && Math.Abs(placing[2, 1]) <= 0.0
-                && least > 0.0
-                && !LineRefused(start, end, placing)
-                && least * Hypot(end.X - start.X, end.Y - start.Y) > 10.0 * _tol;
 
             /// <summary>Whether a normal is that of the plane of the drawing, up or down, exactly: the reader reads a circle, an arc or a polyline as of the plane only where it is.</summary>
             internal static bool FlatNormal(GeoVector3 normal) =>
                 Math.Abs(normal.X) <= 0.0 && Math.Abs(normal.Y) <= 0.0;
-
-            /// <summary>
-            /// Whether the points of a chain, of a polyline, an old polyline or a spline, are as many as the finder reads a shape
-            /// of (two, three where it is closed), and fill more than <paramref name="size"/> at the least the placing leaves
-            /// them: an extent, and for a closed chain the area its corners enclose (a chain that encloses none is kept: its
-            /// bulges may).
-            /// </summary>
-            private static bool SoundChain(IEnumerable<GeoPoint3> points, bool closed, double least, double size)
-            {
-                int count = 0;
-                double minX = double.PositiveInfinity;
-                double maxX = double.NegativeInfinity;
-                double minY = double.PositiveInfinity;
-                double maxY = double.NegativeInfinity;
-                double twiceArea = 0.0;
-                GeoPoint3 first = default;
-                GeoPoint3 previous = default;
-
-                foreach (GeoPoint3 p in points)
-                {
-                    if (count == 0)
-                    {
-                        first = p;
-                    }
-                    else
-                    {
-                        twiceArea += previous.X * p.Y - p.X * previous.Y;
-                    }
-
-                    previous = p;
-                    count++;
-                    minX = Math.Min(minX, p.X);
-                    maxX = Math.Max(maxX, p.X);
-                    minY = Math.Min(minY, p.Y);
-                    maxY = Math.Max(maxY, p.Y);
-                }
-
-                if (count < (closed ? 3 : 2))
-                {
-                    return false;
-                }
-
-                if (!closed)
-                {
-                    double dx = maxX - minX;
-                    double dy = maxY - minY;
-                    return least * Hypot(dx, dy) > size;
-                }
-
-                twiceArea += previous.X * first.Y - first.X * previous.Y;
-                return least * least * Math.Abs(twiceArea) * 0.5 > size * size;
-            }
-
-            private static IEnumerable<GeoPoint3> PolylinePoints(DxfPolyline polyline)
-            {
-                int count = polyline.NumberOfVertices;
-
-                for (int i = 0; i < count; i++)
-                {
-                    yield return polyline.GetPoint3dAt(i);
-                }
-            }
-
-            private static IEnumerable<GeoPoint3> Polyline2dPoints(DxfPolyline2d old)
-            {
-                foreach (DxfVertex2d vertex in old)
-                {
-                    yield return old.VertexPosition(vertex);
-                }
-            }
-
-            private static IEnumerable<GeoPoint3> SplinePoints(DxfSpline spline) => spline.ControlPoints;
-
-            private static double Hypot(double dx, double dy) => Math.Sqrt(dx * dx + dy * dy);
         }
 
         private static DisplayBox OutlineBox(IReadOnlyList<GeoPoint2> outline)
@@ -3715,43 +3560,34 @@ namespace OpenCAD2D
                 int curvesBefore = curves.Count;
                 int textsBefore = textEntities?.Count ?? 0;
 
-                cull.Reset();
+                var children = new List<DxfEntity>();
+                ExpandBlock(insert, hidden, 0, null, children, cull);
 
-                try
+                foreach (DxfEntity child in children)
                 {
-                    var children = new List<DxfEntity>();
-                    ExpandBlock(insert, hidden, 0, null, children, cull);
-
-                    if (cull.Refused)
+                    if (child is DxfDBText || child is DxfMText)
                     {
-                        throw new InvalidOperationException(
-                            "A line of the INSERT climbs more than a line of the plane may once placed."
-                        );
+                        if (textEntities != null)
+                        {
+                            textEntities.Add((child, insert.Handle));
+                        }
+
+                        continue;
                     }
 
-                    foreach (DxfEntity child in children)
-                    {
-                        if (child is DxfDBText || child is DxfMText)
-                        {
-                            if (textEntities != null)
-                            {
-                                textEntities.Add((child, insert.Handle));
-                            }
-                        }
-                        else
-                        {
-                            AddEdges(child, insert.Handle, tolerance, raws, curves);
-                        }
-                    }
-                }
-                catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
-                {
-                    raws.RemoveRange(before, raws.Count - before);
-                    curves.RemoveRange(curvesBefore, curves.Count - curvesBefore);
+                    int childRaws = raws.Count;
+                    int childCurves = curves.Count;
 
-                    if (textEntities != null && textEntities.Count > textsBefore)
+                    try
                     {
-                        textEntities.RemoveRange(textsBefore, textEntities.Count - textsBefore);
+                        AddEdges(child, insert.Handle, tolerance, raws, curves);
+                    }
+                    catch (Exception e) when (e is InvalidOperationException || e is ArgumentException)
+                    {
+                        // An entity the finder refuses (a line that climbs, a shape off the plane) is left out alone, as AutoCAD 2021
+                        // leaves it out: the rest of the block still closes what it closes.
+                        raws.RemoveRange(childRaws, raws.Count - childRaws);
+                        curves.RemoveRange(childCurves, curves.Count - childCurves);
                     }
                 }
 

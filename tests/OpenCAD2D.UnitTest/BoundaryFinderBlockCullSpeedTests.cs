@@ -28,13 +28,19 @@ namespace OpenCAD2D.UnitTest
         /// hole of 60 columns by 50 rows (x 1300 to 1900, y 300 to 800) left in it; and a room 100 by 100 at (500, 500) with
         /// four INSERTs of the block at (-1000, 0), (-1020, 0), (-1040, 0) and (-1060, 0), which put the hole over the room,
         /// so that the box of each covers the room and no line of any is within 200 of it.
-        /// Given a <paramref name="height"/>, every line of the block lies that high off the floor.
+        /// Given a <paramref name="height"/>, every line of the block lies that high off the floor. Given <paramref name="climbs"/>,
+        /// the block holds a line that climbs as well, 5 over a run of 10, which the finder refuses.
         /// </summary>
-        private static (CadDocument Doc, GeoPoint2 Pick) BigBlocksOverARoom(double height = 0.0)
+        private static (CadDocument Doc, GeoPoint2 Pick) BigBlocksOverARoom(double height = 0.0, bool climbs = false)
         {
             var db = new DxfDatabase("AC1027");
             var big = new DxfBlockTableRecord { Name = "BIG" };
             db.BlockTable.Add(big);
+
+            if (climbs)
+            {
+                big.AppendEntity(new DxfLine(new GeoPoint3(1000, 0, 0), new GeoPoint3(1010, 0, 5)));
+            }
 
             for (int row = 0; row < 100; row++)
             {
@@ -153,6 +159,35 @@ namespace OpenCAD2D.UnitTest
             );
             _output.WriteLine(
                 "room in the box of 4 blocks of 20 000 lines 2E-15 off the floor: Find "
+                    + best.TotalMilliseconds.ToString("0.0")
+                    + " ms"
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomInTheBoxOfFourBlocksThatEachHoldALineThatClimbs_IsFoundWithoutCopyingTheirLines()
+        {
+            // The line that climbs is left out alone, as AutoCAD 2021 leaves it out, and the 20 000 lines beside it are not copied.
+            (CadDocument doc, GeoPoint2 pick) = BigBlocksOverARoom(0.0, true);
+            var view = new DisplayBox(300, 300, 800, 800);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                view
+            );
+            Assert.NotNull(found);
+            Assert.Single(found);
+            Assert.Equal(10000.0, found[0].Area, 6);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.5, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, view)
+            );
+            _output.WriteLine(
+                "room in the box of 4 blocks of 20 000 lines and a line that climbs each: Find "
                     + best.TotalMilliseconds.ToString("0.0")
                     + " ms"
             );
