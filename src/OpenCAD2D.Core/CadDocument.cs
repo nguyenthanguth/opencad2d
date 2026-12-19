@@ -891,6 +891,36 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Puts the header of the drawing in step with a space shown: <c>$TILEMODE</c> says Model or a layout, and
+        /// <c>$PSLTSCALE</c> the layout's own setting. A drawing read back by an undo or a redo carries the header of the state
+        /// it was kept as, which may be of another space than the one shown.
+        /// </summary>
+        private void SyncHeaderWithSpace(CadSpace value)
+        {
+            if (value == null || value.IsBlockEditor || Database == null)
+            {
+                return;
+            }
+
+            if (Database.TileMode != value.IsModel)
+            {
+                Database.TileMode = value.IsModel;
+            }
+
+            DxfLayout layout = CadPlotSettings.LayoutOf(this, value);
+
+            if (layout != null)
+            {
+                bool psltscale = CadLayouts.PaperSpaceLinetypeScaleOf(layout);
+
+                if (Database.Psltscale != psltscale)
+                {
+                    Database.Psltscale = psltscale;
+                }
+            }
+        }
+
+        /// <summary>
         /// Sets <see cref="CurrentSpace"/> and clears <see cref="ViewHistory"/> per AutoCAD 2021's measured space-switch rule:
         /// real switches between Model and a layout or between different layouts clear paper-space and viewport lists, and
         /// forward switches into Model clear Model's list while U/REDO landing in Model keeps Model's list; replaying prior
@@ -907,25 +937,7 @@ namespace OpenCAD2D
                 _lastPaperSpace = value;
             }
 
-            if (value != null && !value.IsBlockEditor && Database != null)
-            {
-                if (Database.TileMode != value.IsModel)
-                {
-                    Database.TileMode = value.IsModel;
-                }
-
-                DxfLayout layout = CadPlotSettings.LayoutOf(this, value);
-
-                if (layout != null)
-                {
-                    bool psltscale = CadLayouts.PaperSpaceLinetypeScaleOf(layout);
-
-                    if (Database.Psltscale != psltscale)
-                    {
-                        Database.Psltscale = psltscale;
-                    }
-                }
-            }
+            SyncHeaderWithSpace(value);
 
             if (
                 _replayingSettings

@@ -601,8 +601,20 @@ namespace OpenCAD2D.Lisp
 
             session.OpenLispStep();
             session.HoldLispStep();
-            var planned = new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New " + type, null, name) };
-            CadEditResult result = session.Apply("ENTMAKE", planned, action);
+            var made = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New " + type, null, name);
+            Action<CadEditScope> applied = action;
+
+            // A dimension style made is read by no entity but a leader or a tolerance that named it before: no other list is dropped.
+            if (type == "DIMSTYLE")
+            {
+                applied = s =>
+                {
+                    action(s);
+                    made.Redrawn = CadDimStyleEditor.ReadersOf(s.Document, name, made.Property);
+                };
+            }
+
+            CadEditResult result = session.Apply("ENTMAKE", new[] { made }, applied);
             return result.Succeeded ? list : null;
         }
 

@@ -220,9 +220,22 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string[], string> pair in chosen)
             {
-                records.Add(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Purge " + pair.Key[1], pair.Value, null)
+                var purge = new CadEditRecord(
+                    CadEditRecordKind.TableChanged,
+                    null,
+                    "Purge " + pair.Key[1],
+                    pair.Value,
+                    null
                 );
+
+                // DxfDimStyleTableRecord.Erase refuses a style any dimension, leader or tolerance names, so no entity reads a style
+                // that is purged: nothing is drawn again and no list is dropped (as CadDimStyleEditor.Delete).
+                if (pair.Key[0] == "Dimstyles")
+                {
+                    purge.Redrawn = Array.Empty<CadEditRecord>();
+                }
+
+                records.Add(purge);
             }
 
             bool purged = c.Apply(records, s =>
@@ -240,6 +253,7 @@ namespace OpenCAD2D
                     }
 
                     EraseLayers(s.Database, layers);
+
                     EraseNamed(s.Database, pair.Key[0], pair.Value);
                 }
 
