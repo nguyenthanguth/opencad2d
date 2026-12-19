@@ -55557,8 +55557,16 @@
             INSERT clipped by <see cref="M:GeometryHelper.Dxf.DxfBlockReference.ClipTo(System.Collections.Generic.IReadOnlyList{GeometryHelper.Geometry.GeoPoint2},GeometryHelper.Geometry.GeoTransform3)"/> (a SPATIAL filter under ACAD_FILTER) comes out clipped, with a
             filter of its own, and a record of an application (an XRECORD) comes with it; so too for the INSERTs of a drawing
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> inserts or <see cref="M:GeometryHelper.Dxf.DxfDatabase.BindXref(GeometryHelper.Dxf.DxfBlockTableRecord,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> binds. The
-            entries copied by other means (fields, annotation contexts, what stands for a dynamic block) are copied once, and the
-            association of a dimension (ACAD_DIMASSOC) is not copied: a copied dimension is tied to nothing.
+            entries copied by other means (fields, annotation contexts, what stands for a dynamic block) are copied once.
+            </para>
+            <para>
+            The association of a dimension (ACAD_DIMASSOC) is not copied as an object but made anew, as AutoCAD's deep clone keeps
+            a dimension tied to what is copied with it (measured in AutoCAD 2021 for -XREF Bind, BLOCK, WBLOCK and INSERT): the copy
+            of a DIMLINEAR tied to both ends of a LINE, copied with that LINE, is tied to both ends of the LINE's copy, each of the
+            two listing the new DIMASSOC among its reactors, and the original stays as it was. A dimension copied without an object
+            it was tied to is tied to the others only, and one copied with none of them is tied to nothing; a point tied through a
+            nested block or an external reference is left out. This holds for the entities given and not for those of the
+            anonymous blocks they bring.
             </para>
             </remarks>
             <param name="source">The entities, of this drawing and not erased, each once.</param>
@@ -55576,6 +55584,13 @@
             Copies entities together as <see cref="M:GeometryHelper.Dxf.DxfDatabase.WblockCloneObjects(System.Collections.Generic.IEnumerable{GeometryHelper.Dxf.DxfEntity},GeometryHelper.Dxf.DxfBlockTableRecord)"/> does; with <paramref name="groups"/>, as
             <see cref="M:GeometryHelper.Dxf.DxfDatabase.Insert(GeometryHelper.Geometry.GeoTransform3,GeometryHelper.Dxf.DxfDatabase,System.Boolean)"/> copies a drawing, every GROUP of this drawing all of whose
             entities are copied into model space or a layout comes too, as <see cref="M:GeometryHelper.Dxf.DxfDatabase.CopyGroups(GeometryHelper.Dxf.DxfFile,System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity},System.Boolean)"/> says.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfDatabase.TieCopiedDimensions(System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.List{GeometryHelper.Dxf.DxfEntity},System.Collections.Generic.Dictionary{GeometryHelper.Dxf.DxfItem,GeometryHelper.Dxf.DxfEntity})">
+            <summary>
+            Ties the copy of each associative dimension to the copies of the objects its DIMASSOC names, as AutoCAD's deep clone
+            keeps a dimension tied to what is copied with it: a reference to an object not copied with it is left out, and a
+            copy whose objects were none of them copied is tied to nothing.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfDatabase.CopyFields(GeometryHelper.Dxf.DxfEntity,GeometryHelper.Dxf.DxfEntity)">
@@ -60767,6 +60782,15 @@
             </summary>
             <param name="viewportHandle">The handle of the viewport; null for a point snapped in the space of the dimension.</param>
             <returns>The copy.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfOsnapPointRef.Mapped(System.Func{System.String,System.String})">
+            <summary>
+            Gives a copy of the reference that names what <paramref name="map"/> gives for each handle it names (the object, the
+            second object of an intersection, the viewport), and the same for the references of its last points; null where the
+            object it ties, or its second object or viewport, has none, and for a reference that goes through nested blocks or
+            external references, which a copy cannot name. A last point whose object has none is kept as a point of no object,
+            as <see cref="M:GeometryHelper.Dxf.DxfOsnapPointRef.WithLastPoint(GeometryHelper.Geometry.GeoPoint3)"/> makes one.
+            </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfOsnapPointRef.ToString">
             <inheritdoc/>
@@ -71697,7 +71721,8 @@
             <summary>
             While <c>DxfDatabase.Insert</c> merges the named blocks of another drawing into this one, the blocks found, by the walk
             of an INSERT appended to a block merged, to insert none merged at any depth and to change no more while the merge
-            lasts, which the next walks pass over; null at any other time.
+            lasts, which the next walks pass over; the same while a copy of entities is added to one block of this drawing, the
+            blocks found to insert nothing of that block's name; null at any other time.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.BlockDrawnBy(GeometryHelper.Dxf.DxfFile.Rec)">
@@ -72230,6 +72255,27 @@
             The names under which the named object dictionary of a drawing copied from holds an object, as
             <see cref="M:GeometryHelper.Dxf.DxfFile.NamedPath(System.UInt64,System.String@,System.String@)"/> finds them; where a call holds the records of the tables by name, from the paths of every
             object of that drawing found once for the call, read again where it was written since.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.BeginBulkPlace(GeometryHelper.Dxf.DxfFileBlock)">
+            <summary>
+            Begins putting many entities at the end of a block added in code: their pieces are held and go into the shared list
+            of pieces together, by <see cref="M:GeometryHelper.Dxf.DxfFile.EndBulkPlace"/>, in the order they came, as one at a time they would stand. 150 000
+            entities put before the end of the first of 200 blocks added in code move the 100 000 pieces after it 150 000 times
+            one at a time, and once together. Nothing is held for a block read from a file.
+            </summary>
+            <param name="block">The block the entities are put into.</param>
+            <returns>Whether pieces are held now, for <see cref="M:GeometryHelper.Dxf.DxfFile.EndBulkPlace"/> to put in: not for a block read from a file, nor
+            where another call holds some already.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EndBulkPlace">
+            <summary>Puts the pieces held since <see cref="M:GeometryHelper.Dxf.DxfFile.BeginBulkPlace(GeometryHelper.Dxf.DxfFileBlock)"/> into the list of their block, before its end.</summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.EndOf(GeometryHelper.Dxf.DxfFileBlock)">
+            <summary>
+            Where the end of a block added in code stands in its list of pieces. Where the last entity went in, the end stands
+            one place on, which is looked at before the list is searched: 150 000 entities put into the first of 200 blocks find
+            it at once, not after a search of 100 000 pieces each.
             </summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.Place(GeometryHelper.Dxf.DxfSpace,GeometryHelper.Dxf.DxfFile.Piece)">
@@ -73671,6 +73717,26 @@
             said in the log.
             </summary>
         </member>
+        <member name="T:GeometryHelper.Dxf.DxfFile.OrderLineage">
+            <summary>
+            Where a draw order table (SORTENTSTABLE) stands in the file, by its handle, and the token that stands for the order it
+            gives: see <see cref="M:GeometryHelper.Dxf.DxfFile.OrderLineageOf(GeometryHelper.Dxf.DxfItem)"/>.
+            </summary>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.OrderLineageOf(GeometryHelper.Dxf.DxfItem)">
+            <summary>
+            Gets a token that is the same for as long as the draw order table of an entity is changed by nothing but the
+            cleaning that takes the entities removed out of it: erasing an entity takes its two groups out of the table and leaves
+            the order of the others as it was, so that a drawing made in that order is still in it, which the bytes of the record
+            no longer say. Any other change of the record, such as the table reordered or entities brought back by OOPS, gives
+            the next call a new token.
+            </summary>
+            <param name="item">The SORTENTSTABLE.</param>
+            <returns>The token, kept by the file; null where the record has no handle.</returns>
+        </member>
+        <member name="M:GeometryHelper.Dxf.DxfFile.FollowOrderLineage(GeometryHelper.Dxf.DxfFile.Rec,GeometryHelper.Dxf.DxfFile.Rec)">
+            <summary>A draw order table that the cleaning wrote again, with the entities removed taken out of it, goes on under its token.</summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfFile.OwnedBy(GeometryHelper.Dxf.DxfFile.Rec,System.Collections.Generic.HashSet{System.UInt64},System.UInt64@,System.UInt64@)">
             <summary>Whether a record is an object owned by something removed (its first 330 outside the groups of the applications), and its handle.</summary>
         </member>
@@ -74534,6 +74600,12 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFileBlock.Home">
             <summary>The list of pieces the records of a block added are in; null for a block of the file as it was read.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfFileBlock.EndIndex">
+            <summary>
+            Where <see cref="P:GeometryHelper.Dxf.DxfFileBlock.EndPiece"/> stood in <see cref="P:GeometryHelper.Dxf.DxfFileBlock.Home"/> when the last entity was put before it: a guess for the next
+            one, which is looked at before the list is searched.
+            </summary>
         </member>
         <member name="P:GeometryHelper.Dxf.DxfFileBlock.Name">
             <summary>
@@ -108432,6 +108504,14 @@
             greatest x, y and z the shape reaches, null where it reaches none.
             </summary>
         </member>
+        <member name="M:GeometryHelper.Dxf.DxfWriter.ExtentsOf(System.Object)">
+            <summary>
+            The extents of a shape as <see cref="M:GeometryHelper.Dxf.DxfWriter.RecordsOf(System.Object,System.Int32,System.Double,System.Boolean,System.Boolean,System.Double[]@)"/> gives them, the same to the bit and refusing the same shapes, with
+            the groups of its records left unwritten: the least and greatest x, y and z the shape reaches, null where it reaches
+            none. A shape of a thousand placed entities is measured without the thousand records, whose numbers each cost their
+            digits to print and are never read.
+            </summary>
+        </member>
         <member name="M:GeometryHelper.Dxf.DxfWriter.CanWrite(System.Object)">
             <summary>Whether a shape is one the writer writes an entity from without a tolerance, as <see cref="M:GeometryHelper.Dxf.DxfWriter.RecordsOf(System.Object,System.Int32,System.Double,System.Boolean,System.Boolean,System.Double[]@)"/> writes it.</summary>
         </member>
@@ -108729,6 +108809,9 @@
         </member>
         <member name="P:GeometryHelper.Dxf.DxfWriter.Groups.NoMarkers">
             <summary>Whether the subclass markers (100) are left out, as a file of R12 has none.</summary>
+        </member>
+        <member name="P:GeometryHelper.Dxf.DxfWriter.Groups.Discard">
+            <summary>Whether nothing is written, for <see cref="M:GeometryHelper.Dxf.DxfWriter.ExtentsOf(System.Object)"/>, which wants the extents the writing reaches and no record.</summary>
         </member>
         <member name="M:GeometryHelper.Dxf.DxfWriter.Groups.Real(System.Int32,System.Double)">
             <summary>
