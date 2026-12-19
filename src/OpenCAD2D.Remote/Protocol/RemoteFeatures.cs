@@ -38,6 +38,7 @@ namespace OpenCAD2D.Remote
             "dynamicBlocks",
             "makeDynamic",
             "events",
+            "tableNames",
         };
     }
 }
