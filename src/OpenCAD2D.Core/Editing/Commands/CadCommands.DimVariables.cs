@@ -73,20 +73,14 @@ namespace OpenCAD2D
                         name,
                         true,
                         s => (double)DimValue(s, variable),
-                        (c, v) =>
-                        {
-                            if (
-                                string.Equals(variable.Name, "Dimjogang", StringComparison.Ordinal)
-                                && (v < 5.0 * Math.PI / 180.0 - 1E-9 || v > Math.PI / 2.0 + 1E-9)
-                            )
-                            {
-                                throw new InvalidOperationException("Cannot set " + name + " to that value.");
-                            }
-
-                            DimSet(c.Database, variable, v);
-                        },
+                        (c, v) => DimSet(c.Database, variable, v),
                         null,
-                        true
+                        true,
+                        v =>
+                            string.Equals(variable.Name, "Dimjogang", StringComparison.Ordinal)
+                            && (v < 5.0 * Math.PI / 180.0 - 1E-9 || v > Math.PI / 2.0 + 1E-9)
+                                ? "Cannot set " + name + " to that value."
+                                : null
                     );
                 case DxfDimKind.Whole:
                     int[] limits =

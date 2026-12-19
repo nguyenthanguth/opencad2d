@@ -319,7 +319,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TheCoordinatesNeededTyped_AreTakenInTheirOrder_AndZIsLeftOut()
+        public void TheCoordinatesNeededTyped_AreTakenInTheirOrder_AndZIsKept()
         {
             CadDocument document = Blank();
             CadCommandSession session = Session(document);
@@ -331,7 +331,7 @@ namespace OpenCAD2D.UnitTest
 
             var points = All<DxfDBPoint>(document.ModelSpace);
             Near(new GeoPoint3(30, 3, 0), points[0].Position);
-            Near(new GeoPoint3(70, 80, 0), points[1].Position);
+            Near(new GeoPoint3(70, 80, 5), points[1].Position);
             Near(new GeoPoint3(-20, 15, 0), points[2].Position);
         }
 

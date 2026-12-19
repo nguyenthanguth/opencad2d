@@ -50,7 +50,8 @@ namespace OpenCAD2D
         /// along, upright where it lies as far along both (a distance typed going along the axis nearest the cursor), and gives
         /// the last; .X, .Y, .Z, .XY, .XZ or .YZ asks "of" a point whose coordinates named are kept, then "(need YZ):" for the
         /// rest, a point whose coordinates asked are taken, or where one is asked a number alone. Coordinates are those of the
-        /// <see cref="Ucs"/>, and Z, which a plan has none of, is asked as AutoCAD asks it and left out. A modifier typed at a
+        /// <see cref="Ucs"/>, and Z is kept as the others are: a number typed at "(need Z):" is the Z of the point, and one
+        /// taken from a point is its own, where it was snapped to or typed. A modifier typed at a
         /// modifier's prompt nests in it, as FROM with M2P for its base point, and each point may be snapped; AutoCAD 2021
         /// takes TT and TK only at the command's own prompt or inside M2P, inside TT and TK only M2P, and M2P not inside M2P;
         /// one it does not take is text that is no point, refused as that is, as the window's menu says it too. What is no
@@ -63,7 +64,7 @@ namespace OpenCAD2D
         /// the first corner of the window, "Specify opposite corner:"; TT gives nothing and "Select objects:" is asked again;
         /// text no modifier takes is refused as that prompt refuses it, "*Invalid selection*" and the options listed. A line of 100,50 FROM with the
         /// offset @30,20 starts at (130, 70); M2P between (0, 0) and (100, 40) gives (50, 20); TK from (100, 0) to (130, 50)
-        /// gives (100, 50); .X of (30, 999) with (888, 40) at "(need YZ):" gives (30, 40), and with 40,3 gives (30, 3).
+        /// gives (100, 50); M2P between (0, 0, 10) and (100, 0, 30) gives (50, 0, 20); .XY of (100, 200) with 50 at "(need Z):" gives (100, 200, 50); .X of (30, 999) with (888, 40) at "(need YZ):" gives (30, 40), and with 40,3 gives (30, 3).
         /// </summary>
         /// <param name="typed">The modifier: FROM, M2P, TT, TK, .XY.</param>
         /// <returns>Whether it was started: false where it is none of these, no prompt waits for a point or objects, or it does not nest in the modifier asking.</returns>
@@ -378,10 +379,11 @@ namespace OpenCAD2D
             if (modifier.Kind == ModifierKind.Filter)
             {
                 GeoPoint2 finished;
+                double finishedZ;
 
                 if (modifier.Filter != null)
                 {
-                    modifier.Apply(Ucs.ToUcs(point), modifier.Filter);
+                    modifier.Apply(Ucs.ToUcs(point), modifier.Filter, UcsZ(point, input));
                     modifier.Filter = null;
                     string needed = modifier.Remaining();
 
@@ -395,10 +397,17 @@ namespace OpenCAD2D
                     }
 
                     finished = Ucs.ToWorld(modifier.Collected);
+                    finishedZ = Ucs.ToWorld(
+                        new GeoPoint3(modifier.Collected.X, modifier.Collected.Y, modifier.CollectedZ)
+                    ).Z;
                 }
                 else
                 {
                     finished = Combine(modifier, point);
+                    GeoPoint2 inUcs = Ucs.ToUcs(finished);
+                    finishedZ = Ucs.ToWorld(
+                        new GeoPoint3(inUcs.X, inUcs.Y, modifier.HasZ ? modifier.CollectedZ : UcsZ(point, input))
+                    ).Z;
                 }
 
                 _modifiers.RemoveAt(_modifiers.Count - 1);
@@ -407,15 +416,19 @@ namespace OpenCAD2D
                 if (_modifiers.Count > 0)
                 {
                     LastPoint = finished;
-                    return TakeModifierInput(new CadInput(CadInputKind.Point, finished, 0.0, null, null));
+                    LastPointZ = finishedZ;
+                    return TakeModifierInput(
+                        new CadInput(CadInputKind.Point, finished, 0.0, null, null) { TypedZ = finishedZ }
+                    );
                 }
 
-                return GivePoint(finished);
+                return GivePoint(finished, finishedZ);
             }
 
             if (!modifier.First.HasValue)
             {
                 modifier.First = point;
+                modifier.FirstZ = CadCommands.PointElevation(this, input);
 
                 switch (modifier.Kind)
                 {
@@ -435,7 +448,8 @@ namespace OpenCAD2D
             double? givenZ =
                 modifier.Kind == ModifierKind.From
                     ? (input.TypedZ ?? (input.Snap != null ? CadCommands.PointElevation(this, input) : (double?)null))
-                    : null;
+                : modifier.Kind == ModifierKind.Mid ? (modifier.FirstZ + CadCommands.PointElevation(this, input)) / 2.0
+                : (double?)null;
             _modifiers.RemoveAt(_modifiers.Count - 1);
             Prompt = modifier.Outer;
 
@@ -443,7 +457,7 @@ namespace OpenCAD2D
             {
                 LastPoint = given;
 
-                if (modifier.Kind == ModifierKind.From)
+                if (modifier.Kind == ModifierKind.From || modifier.Kind == ModifierKind.Mid)
                 {
                     LastPointZ = givenZ ?? CadCommands.DrawingElevation(this);
                 }
@@ -516,6 +530,10 @@ namespace OpenCAD2D
             }
         }
 
+        /// <summary>The Z, in the <see cref="Ucs"/>, of the point a point answer stands for at <paramref name="world"/>: where it was snapped to, typed, or the elevation.</summary>
+        private double UcsZ(GeoPoint2 world, CadInput input) =>
+            Ucs.ToUcs(new GeoPoint3(world.X, world.Y, CadCommands.PointElevation(this, input))).Z;
+
         /// <summary>The point a modifier gives from its two: the offset point, the point midway, or the coordinates filtered.</summary>
         private GeoPoint2 Combine(PointModifier modifier, GeoPoint2 second)
         {
@@ -560,12 +578,13 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The coordinate typed alone at "(need X):", "(need Y):" or "(need Z):" of a point filter, a number in the UCS: "-20"
-        /// gives X -20 (a Z is left out). Any other answer is a point, whose coordinates asked are taken, as AutoCAD 2021 takes
+        /// gives X -20, and "50" at "(need Z):" the Z of the point. Any other answer is a point, whose coordinates asked are taken, as AutoCAD 2021 takes
         /// Y 3 from "40,3" at "(need YZ):".
         /// </summary>
-        private bool TryNeeded(string typed, out GeoPoint2 point)
+        private bool TryNeeded(string typed, out GeoPoint2 point, out double worldZ)
         {
             point = default;
+            worldZ = 0.0;
 
             if (_modifiers.Count == 0)
             {
@@ -591,6 +610,13 @@ namespace OpenCAD2D
                     needed == "Y" ? value : modifier.Collected.Y
                 )
             );
+            worldZ = Ucs.ToWorld(
+                new GeoPoint3(
+                    needed == "X" ? value : modifier.Collected.X,
+                    needed == "Y" ? value : modifier.Collected.Y,
+                    needed == "Z" ? value : modifier.CollectedZ
+                )
+            ).Z;
             return true;
         }
 
@@ -625,7 +651,10 @@ namespace OpenCAD2D
 
             public GeoPoint2 Collected { get; private set; }
 
-            public void Apply(GeoPoint2 ucs, string axes)
+            /// <summary>The Z kept by a filter that named Z, in the <see cref="Ucs"/>.</summary>
+            public double CollectedZ { get; private set; }
+
+            public void Apply(GeoPoint2 ucs, string axes, double ucsZ)
             {
                 if (axes.IndexOf('X') >= 0)
                 {
@@ -642,6 +671,7 @@ namespace OpenCAD2D
                 if (axes.IndexOf('Z') >= 0)
                 {
                     HasZ = true;
+                    CollectedZ = ucsZ;
                 }
             }
 

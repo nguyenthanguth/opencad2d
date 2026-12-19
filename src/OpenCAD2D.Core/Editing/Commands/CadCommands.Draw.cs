@@ -233,7 +233,8 @@ namespace OpenCAD2D
                         c.Session.Tolerance,
                         out at,
                         out _,
-                        out _
+                        out _,
+                        true
                     );
 
                 // No base point: a point answered asks "Specify second point:" and the two are the radius apart, as AutoCAD 2021 asks

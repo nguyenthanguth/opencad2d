@@ -57,8 +57,7 @@ namespace OpenCAD2D
                 throw new ArgumentNullException(nameof(entity));
             }
 
-            // AutoCAD 2021: GRIPS = 0 hides all grips, and objects on locked layers show no grips.
-            if (document.Grips == 0 || CadLayerEditor.IsLocked(document.Database, entity.Layer))
+            if (ShowsNoGrips(document, entity))
             {
                 return Array.Empty<CadGrip>();
             }
@@ -113,6 +112,10 @@ namespace OpenCAD2D
 
             return grips;
         }
+
+        /// <summary>Whether an entity shows no grip at all, as AutoCAD 2021 shows none with GRIPS = 0 or on a locked layer.</summary>
+        internal static bool ShowsNoGrips(CadDocument document, DxfEntity entity) =>
+            document.Grips == 0 || CadLayerEditor.IsLocked(document.Database, entity.Layer);
 
         /// <summary>Finds the grip with <see cref="CadGrip.Index"/> equal to <paramref name="gripIndex"/> in a grip list; null if absent.</summary>
         internal static CadGrip FindByIndex(IReadOnlyList<CadGrip> grips, int gripIndex)

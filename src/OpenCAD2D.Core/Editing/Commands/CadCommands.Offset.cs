@@ -394,8 +394,8 @@ namespace OpenCAD2D
                     case DxfPolyline polyline:
                     {
                         GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
-                        double left = way.X * away.Y - way.Y * away.X;
-                        double signed = left < 0.0 ? length : -length;
+                        bool onLeft = OnLeft(curve, near, away, way, session.Tolerance.EqualPoint);
+                        double signed = onLeft ? -length : length;
                         int gapType = (int)Kept(session, OffsetGapTypeKey, 0.0);
                         made = OffsetPolyline(polyline, signed, gapType, session.Tolerance);
                         break;
@@ -405,7 +405,10 @@ namespace OpenCAD2D
                         // A line goes to the left of its way above nought, a polyline and a spline to the right, seen from above.
                         GeoVector3 way = Way(curve, near, session.Tolerance.EqualPoint);
                         double left = way.X * away.Y - way.Y * away.X;
-                        double signed = straight ? (left > 0.0 ? length : -length) : (left < 0.0 ? length : -length);
+                        double signed =
+                            straight ? (left > 0.0 ? length : -length)
+                            : OnLeft(curve, near, away, way, session.Tolerance.EqualPoint) ? -length
+                            : length;
                         made = curve.GetOffsetCurvesGivenPlaneNormal(PlanUp, signed);
 
                         if (curve is DxfPolyline2d heavy)
@@ -481,6 +484,69 @@ namespace OpenCAD2D
             }
 
             return way;
+        }
+
+        /// <summary>
+        /// Whether a point stands on the left of a curve, seen from above, which a polyline offsets to the right of when it is on
+        /// the right. Along a segment it is the side of the way there. Nearest a vertex that joins two segments it is the side of
+        /// the polyline's own two halves there: on the left only where it is left of both segments, when the polyline turns left,
+        /// and anywhere but right of both, when it turns right, so that (105, -20) beside the corner (100, 0) of the triangle
+        /// (0, 0), (100, 0), (0, 100) is outside it, as AutoCAD 2021 takes it, where the way of the segment that leaves alone
+        /// put it inside.
+        /// </summary>
+        /// <param name="curve">The curve.</param>
+        /// <param name="near">The point of the curve nearest the pick.</param>
+        /// <param name="away">The pick as seen from <paramref name="near"/>.</param>
+        /// <param name="way">The way of the curve at <paramref name="near"/>: the segment that leaves a vertex.</param>
+        /// <param name="slack">The length below which a segment has none.</param>
+        private static bool OnLeft(DxfCurve curve, GeoPoint3 near, GeoVector2 away, GeoVector3 way, double slack)
+        {
+            double leaving = way.X * away.Y - way.Y * away.X;
+
+            if (!(curve is DxfPolyline || curve is DxfPolyline2d))
+            {
+                return !(leaving < 0.0);
+            }
+
+            double vertex = Math.Round(curve.GetParameterAtPoint(near));
+
+            if (
+                vertex < curve.StartParam
+                || vertex > curve.EndParam
+                || near.DistanceTo(curve.GetPointAtParameter(vertex)) > slack
+                || (!curve.Closed && (vertex <= curve.StartParam || vertex >= curve.EndParam))
+            )
+            {
+                return !(leaving < 0.0);
+            }
+
+            // The segment that arrives, the nearest before the vertex that has a length; a closed polyline's last for its first vertex.
+            double end = vertex <= curve.StartParam ? curve.EndParam : vertex;
+            int segments = (int)Math.Round(curve.EndParam - curve.StartParam);
+
+            for (int back = 0; back < segments; back++)
+            {
+                GeoVector3 arriving = curve.GetFirstDerivative(end - back - 1E-6);
+                double speedIn = Math.Sqrt(arriving.X * arriving.X + arriving.Y * arriving.Y);
+
+                if (!(speedIn > slack))
+                {
+                    continue;
+                }
+
+                double speedOut = Math.Sqrt(way.X * way.X + way.Y * way.Y);
+                double turn = arriving.X * way.Y - arriving.Y * way.X;
+                double arrived = arriving.X * away.Y - arriving.Y * away.X;
+
+                if (Math.Abs(turn) <= 1E-9 * speedIn * speedOut)
+                {
+                    break;
+                }
+
+                return turn > 0.0 ? arrived > 0.0 && leaving > 0.0 : !(arrived < 0.0 && leaving < 0.0);
+            }
+
+            return !(leaving < 0.0);
         }
 
         private static bool Outside(GeoPoint3 center, GeoPoint2 point, double radius) =>
