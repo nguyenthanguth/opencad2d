@@ -193,8 +193,8 @@ namespace OpenCAD2D.UnitTest
             );
         }
 
-        /// <summary>An open cubic spline of 5 000 control points across a room 800 by 600, at a height.</summary>
-        private static CadDocument RoomWithALongSpline(double height)
+        /// <summary>An open cubic spline of 5 000 control points across a room 800 by 600, at a height, or with its height changing along it by a rise.</summary>
+        private static CadDocument RoomWithALongSpline(double height, double rise = 0.0)
         {
             const int Count = 5000;
             var db = new DxfDatabase("AC1027");
@@ -215,7 +215,11 @@ namespace OpenCAD2D.UnitTest
 
             for (int i = 0; i < Count; i++)
             {
-                points[i] = new GeoPoint3(800.0 * i / (Count - 1), 300.0 + 100.0 * Math.Sin(i * 0.05), height);
+                points[i] = new GeoPoint3(
+                    800.0 * i / (Count - 1),
+                    300.0 + 100.0 * Math.Sin(i * 0.05),
+                    height + rise * Math.Sin(i * 0.01)
+                );
             }
 
             var knots = new double[Count + 4];
@@ -260,6 +264,33 @@ namespace OpenCAD2D.UnitTest
                 "room crossed by a spline of 5 000 control points at "
                     + height.ToString("0")
                     + ": Find "
+                    + best.TotalMilliseconds.ToString("0.0")
+                    + " ms"
+            );
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void ARoomCrossedByASplineOf5000ControlPointsAtDifferentHeights_IsFoundAtOnce()
+        {
+            CadDocument doc = RoomWithALongSpline(0.0, 40.0);
+            var pick = new GeoPoint2(400, 100);
+
+            IReadOnlyList<CadBoundaryLoop> found = CadBoundaryFinder.Find(
+                doc,
+                doc.ModelSpace,
+                pick,
+                Tolerance.Default,
+                null
+            );
+            Assert.NotNull(found);
+            Assert.NotEmpty(found);
+
+            TimeSpan best = SpeedGuard.AssertWithin(0.5, () =>
+                CadBoundaryFinder.Find(doc, doc.ModelSpace, pick, Tolerance.Default, null)
+            );
+            _output.WriteLine(
+                "room crossed by a spline of 5 000 control points at different heights: Find "
                     + best.TotalMilliseconds.ToString("0.0")
                     + " ms"
             );

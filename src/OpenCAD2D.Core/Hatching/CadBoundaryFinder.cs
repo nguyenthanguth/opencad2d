@@ -1312,7 +1312,7 @@ namespace OpenCAD2D
                         Math.Abs(Signed(points, null))
                     );
                 case DxfSpline spline when spline.Closed:
-                    GeoSpline2 curve = spline.ToGeoSpline2(tolerance);
+                    GeoSpline2 curve = ReadSpline(spline, tolerance, out GeoSpline3 curve3);
                     var through = new GeoPoint2[CurvePoints];
 
                     for (int i = 0; i < CurvePoints; i++)
@@ -1323,7 +1323,7 @@ namespace OpenCAD2D
                     return new CadBoundaryLoop(
                         Array.Empty<GeoPoint2>(),
                         Array.Empty<double>(),
-                        spline.ToGeoSpline3(),
+                        curve3,
                         through,
                         new[] { handle },
                         Math.Abs(Signed(through, null))
@@ -1535,6 +1535,12 @@ namespace OpenCAD2D
                         Math.Abs(openSpline.StartPoint.Z) > tolerance.EqualPoint
                             ? openSpline.Translate(new GeoVector3(0.0, 0.0, -openSpline.StartPoint.Z))
                             : openSpline;
+
+                    if (flatSpline.ControlPoints.Any(p => Math.Abs(p.Z) > tolerance.EqualPoint))
+                    {
+                        PlanOf(openSpline, out flatSpline);
+                    }
+
                     return new OpenPiece(
                         handle,
                         new[]
@@ -3851,14 +3857,63 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The plan of a spline whose control points stand at different heights: its curve in space with the heights taken off,
+        /// as AutoCAD 2021 projects it onto the plane of the drawing (measured with a cubic through (20, -20, 0), (40, 40, 30),
+        /// (80, 70, -30) and (70, 130, 0), and with fit points and a closed one: the plan of the curve in space cuts and closes
+        /// as the spline of the same control points on the floor does). Its degree, knots, weights and control points in the
+        /// plan are kept. A spline of fit points is the cubic AutoCAD fits through them in space, as
+        /// <see cref="DxfSpline.ToGeoSpline3"/> gives it.
+        /// </summary>
+        /// <param name="spline">The spline in space.</param>
+        /// <param name="flat">The same projection as a spline in space, on the floor.</param>
+        /// <returns>The spline in the plane.</returns>
+        /// <exception cref="ArgumentException">Thrown when the plan is a single point: a spline straight up.</exception>
+        private static GeoSpline2 PlanOf(GeoSpline3 spline, out GeoSpline3 flat)
+        {
+            IReadOnlyList<GeoPoint3> points = spline.ControlPoints;
+            var onFloor = new GeoPoint3[points.Count];
+            var inPlan = new GeoPoint2[points.Count];
+
+            for (int i = 0; i < onFloor.Length; i++)
+            {
+                onFloor[i] = new GeoPoint3(points[i].X, points[i].Y, 0.0);
+                inPlan[i] = new GeoPoint2(points[i].X, points[i].Y);
+            }
+
+            IReadOnlyList<double> weights = spline.IsRational ? spline.Weights : null;
+            flat = new GeoSpline3(spline.Degree, onFloor, spline.Knots, weights);
+            return new GeoSpline2(spline.Degree, inPlan, spline.Knots, weights);
+        }
+
+        /// <summary>
+        /// The spline in the plane and in space on the floor, as <see cref="DxfSpline.ToGeoSpline2(Tolerance)"/> and
+        /// <see cref="DxfSpline.ToGeoSpline3"/> read it where its control points are on the floor, which the reader refuses
+        /// otherwise: then its <see cref="PlanOf(GeoSpline3, out GeoSpline3)"/>.
+        /// </summary>
+        private static GeoSpline2 ReadSpline(DxfSpline spline, Tolerance tolerance, out GeoSpline3 inSpace)
+        {
+            try
+            {
+                GeoSpline2 inPlane = spline.ToGeoSpline2(tolerance);
+                inSpace = spline.ToGeoSpline3();
+                return inPlane;
+            }
+            catch (InvalidOperationException)
+            {
+                return PlanOf(spline.ToGeoSpline3(), out inSpace);
+            }
+        }
+
+        /// <summary>
         /// The entity as the plane of the drawing sees it. AutoCAD 2021 takes the objects that close an area at any height and
         /// projects them onto the plane (a square of lines at 5, a closed polyline at 5, four horizontal lines each at a height
         /// of its own all close their area, and the hatch comes out at the height of the plane), where the library's reader
         /// refuses a shape whose height is not within the point tolerance of nought. An entity off the floor is read from a copy
         /// of it lowered onto the floor, and one on the floor is given back as it is. A line that climbs more than
         /// <see cref="MaxClimb"/> of its run, a circle, an arc, an ellipse or a polyline whose plane is not the plane of the
-        /// drawing, and a spline whose control points stand at different heights, are given back as they are for the reader to
-        /// refuse, as AutoCAD leaves them out.
+        /// drawing are given back as they are for the reader to refuse, as AutoCAD leaves them out. A spline whose
+        /// control points stand at different heights is given back as it is as well, but AutoCAD projects it, and so does the
+        /// finder when it reads it (<see cref="PlanOf(GeoSpline3, out GeoSpline3)"/>).
         /// </summary>
         private static DxfEntity OnTheFloor(DxfEntity entity, Tolerance tolerance)
         {
@@ -3970,8 +4025,7 @@ namespace OpenCAD2D
                     curves.Add(CurveSource.ForEllipse(handle, flat3, flat2, pStart, pEnd, ellipse.Closed));
                     break;
                 case DxfSpline spline:
-                    GeoSpline2 s = spline.ToGeoSpline2(tolerance);
-                    GeoSpline3 s3 = spline.ToGeoSpline3();
+                    GeoSpline2 s = ReadSpline(spline, tolerance, out GeoSpline3 s3);
                     if (Math.Abs(s3.StartPoint.Z) > tolerance.EqualPoint)
                     {
                         s3 = s3.Translate(new GeoVector3(0.0, 0.0, -s3.StartPoint.Z));
