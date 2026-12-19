@@ -1206,7 +1206,11 @@ namespace OpenCAD2D
         /// <summary>
         /// The circle of a radius touching two shapes (a line, an arc's or a circle's circle) nearest the picks: of the centres
         /// where the shapes moved the radius either way cross, the one whose points of touching lie nearest the picks; at a
-        /// radius of nought, the crossing of the shapes nearest them.
+        /// radius of nought, the crossing of the shapes nearest them. With <paramref name="forCircle"/>, as CIRCLE Ttr takes it,
+        /// the circle may also enclose a circle or arc it touches, its centre the radius less that of the shape from the shape's
+        /// (the circle of 30 round two circles of 10 about (0, 0) and (30, 0)), and the nearest is the one whose points of
+        /// touching lie the least squared distance from the picks in all, as AutoCAD 2021 takes it; FILLET takes the arcs that lie
+        /// outside or inside the shapes, nearest by the sum of the distances.
         /// </summary>
         private static bool Tangent(
             Shape one,
@@ -1217,7 +1221,8 @@ namespace OpenCAD2D
             Tolerance tolerance,
             out GeoPoint2 centre,
             out GeoPoint2 from,
-            out GeoPoint2 to
+            out GeoPoint2 to,
+            bool forCircle = false
         )
         {
             centre = default;
@@ -1231,8 +1236,8 @@ namespace OpenCAD2D
             {
                 foreach (double s2 in sides)
                 {
-                    Shape moved1 = one.Moved(s1, tolerance);
-                    Shape moved2 = two.Moved(s2, tolerance);
+                    Shape moved1 = one.Moved(s1, tolerance, forCircle);
+                    Shape moved2 = two.Moved(s2, tolerance, forCircle);
 
                     if (moved1 == null || moved2 == null)
                     {
@@ -1242,8 +1247,8 @@ namespace OpenCAD2D
                     foreach (GeoPoint2 at in moved1.Crossings(moved2, tolerance))
                     {
                         if (
-                            !one.TryFoot(at, tolerance, out GeoPoint2 f1)
-                            || !two.TryFoot(at, tolerance, out GeoPoint2 f2)
+                            !one.TryFoot(at, tolerance, out GeoPoint2 f1, forCircle ? radius : 0.0)
+                            || !two.TryFoot(at, tolerance, out GeoPoint2 f2, forCircle ? radius : 0.0)
                         )
                         {
                             continue;
@@ -1254,12 +1259,15 @@ namespace OpenCAD2D
                             continue;
                         }
 
-                        double score = (f1 - pickOne).Length + (f2 - pickTwo).Length;
+                        double score = forCircle
+                            ? (f1 - pickOne).LengthSquared + (f2 - pickTwo).LengthSquared
+                            : (f1 - pickOne).Length + (f2 - pickTwo).Length;
+                        double slack = forCircle ? TouchScoreSlack : 1E-12;
 
                         if (
-                            score < best - 1E-12
+                            score < best - slack
                             || (
-                                Math.Abs(score - best) <= 1E-12
+                                Math.Abs(score - best) <= slack
                                 && (at.X < centre.X || (at.X == centre.X && at.Y < centre.Y))
                             )
                         )
@@ -4280,8 +4288,12 @@ namespace OpenCAD2D
                 }
             }
 
-            /// <summary>The shape moved a distance across: a line to its left, a circle's radius grown; null where nothing is left.</summary>
-            public Shape Moved(double distance, Tolerance tolerance)
+            /// <summary>
+            /// The shape moved a distance across: a line to its left, a circle's radius grown; null where nothing is left. A circle
+            /// shrunk past nought is, with <paramref name="enclosing"/>, the circle of the radius it is short of, where the centres
+            /// of the circles that enclose it lie.
+            /// </summary>
+            public Shape Moved(double distance, Tolerance tolerance, bool enclosing = false)
             {
                 if (_isLine)
                 {
@@ -4293,12 +4305,17 @@ namespace OpenCAD2D
                     };
                 }
 
-                double radius = _radius + distance;
+                double radius = enclosing ? Math.Abs(_radius + distance) : _radius + distance;
                 return radius > tolerance.EqualPoint ? new Shape { _point = _point, _radius = radius } : null;
             }
 
-            /// <summary>The point of the shape nearest a point; false for the centre of a circle, which has none.</summary>
-            public bool TryFoot(GeoPoint2 at, Tolerance tolerance, out GeoPoint2 foot)
+            /// <summary>
+            /// The point of the shape nearest a point; false for the centre of a circle, which has none. With a
+            /// <paramref name="touching"/> radius above nought, the point of a circle that a circle of that radius about
+            /// <paramref name="at"/> touches it at, which is the point farthest from <paramref name="at"/> where that circle
+            /// encloses it.
+            /// </summary>
+            public bool TryFoot(GeoPoint2 at, Tolerance tolerance, out GeoPoint2 foot, double touching = 0.0)
             {
                 if (_isLine)
                 {
@@ -4316,6 +4333,15 @@ namespace OpenCAD2D
                 }
 
                 foot = _point + out1 * (_radius / length);
+
+                if (
+                    touching > 0.0
+                    && Math.Abs(length + _radius - touching) < Math.Abs(Math.Abs(length - _radius) - touching)
+                )
+                {
+                    foot = _point - out1 * (_radius / length);
+                }
+
                 return true;
             }
 

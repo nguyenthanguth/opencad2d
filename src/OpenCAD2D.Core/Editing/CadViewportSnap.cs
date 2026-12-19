@@ -34,7 +34,10 @@ namespace OpenCAD2D
 
         /// <summary>
         /// The object snap of model space seen through the viewports of the layout shown, where it lies nearer the cursor than
-        /// the snap of the paper's own objects; the paper's where it does not or none is seen. Model space is snapped in model
+        /// the snap of the paper's own objects; the paper's where it does not or none is seen. A Nearest snap, which AutoCAD
+        /// takes only where no other snap lies within the aperture, loses to any other, the nearer of two Nearest winning:
+        /// the end of a line of model space 2.508 from the cursor is taken over the nearest point of a line of the paper under it.
+        /// Model space is snapped in model
         /// units, the aperture in the viewport's scale, and the point taken to the paper by the viewport's view, twist and
         /// scale. The result names the object of model space and the viewport (<see cref="CadSnapResult.ViewportHandle"/>),
         /// its point being the paper's: a dimension made from it is tied to the object through the viewport, as AutoCAD ties a
@@ -67,6 +70,8 @@ namespace OpenCAD2D
             }
 
             double best = own != null && IsObject(own.Kind) ? (own.Point - cursor).Length : double.MaxValue;
+            // Where the paper gives no object snap, any snap of the model is taken, a Nearest as any other.
+            bool bestNearest = own == null || !IsObject(own.Kind) || own.Kind == CadSnapKind.Nearest;
             CadSnapResult found = null;
             PickIndex model = null;
 
@@ -111,9 +116,15 @@ namespace OpenCAD2D
                 GeoPoint2 at = CadViewports.ToPaper(viewport, seen.Point);
                 double reach = (at - cursor).Length;
 
-                if (reach < best && Reaches(document, viewport, at, Tolerance.Default.EqualPoint))
+                bool seenNearest = seen.Kind == CadSnapKind.Nearest;
+
+                if (
+                    ((bestNearest && !seenNearest) || (bestNearest == seenNearest && reach < best))
+                    && Reaches(document, viewport, at, Tolerance.Default.EqualPoint)
+                )
                 {
                     best = reach;
+                    bestNearest = seenNearest;
                     found = new CadSnapResult(seen.Kind, at, seen.Handle, null, null, seen.CustomSnap)
                     {
                         ViewportHandle = viewport.Handle,

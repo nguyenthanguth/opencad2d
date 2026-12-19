@@ -558,6 +558,8 @@ namespace OpenCAD2D
         /// <summary>
         /// An angle, as ANGBASE: shown in the drawing's angle units, kept from nought up to a whole turn, in radians; one kept in
         /// the drawing set as a step of undo named by the record; one that is plain is taken as typed, whatever ANGBASE and ANGDIR are.
+        /// A check gives why an angle is refused, or null: the reason is written and nothing is changed, as DIMJOGANG 2 writes
+        /// "Cannot set DIMJOGANG to that value." and leaves the command it was typed in the middle of as it was.
         /// </summary>
         internal static CadSystemVariable Angle(
             string name,
@@ -565,14 +567,15 @@ namespace OpenCAD2D
             Func<CadCommandSession, double> get,
             Action<CadCommandContext, double> set,
             string record = null,
-            bool plain = false
+            bool plain = false,
+            Func<double, string> check = null
         )
         {
             var variable = new CadSystemVariable(name, CadVariableKind.Real, inDrawing, s => ShowAngle(s, get(s)));
             variable._edit = s => EditAngle(s, get(s));
-            variable._ask = c => AskAngle(c, variable, get, set, record, plain);
+            variable._ask = c => AskAngle(c, variable, get, set, record, plain, check);
             variable._numbers = s => new[] { get(s) };
-            variable._setFromLisp = (c, v) => SetAngle(c, variable, get, set, record, v);
+            variable._setFromLisp = (c, v) => SetAngle(c, variable, get, set, record, check, v);
             variable._rule = "An angle, in the drawing's angle units.";
             return variable;
         }
@@ -1010,6 +1013,7 @@ namespace OpenCAD2D
             Func<CadCommandSession, double> get,
             Action<CadCommandContext, double> set,
             string record,
+            Func<double, string> check,
             object given
         )
         {
@@ -1019,6 +1023,12 @@ namespace OpenCAD2D
             }
 
             double value = CadUnits.NormalizeAngle(radians);
+
+            if (check?.Invoke(value) != null)
+            {
+                return false;
+            }
+
             variable.RaiseChanging(c);
             double old = get(c.Session);
 
@@ -1691,7 +1701,8 @@ namespace OpenCAD2D
             Func<CadCommandSession, double> get,
             Action<CadCommandContext, double> set,
             string record,
-            bool plain
+            bool plain,
+            Func<double, string> check
         )
         {
             double old = get(c.Session);
@@ -1708,6 +1719,13 @@ namespace OpenCAD2D
             }
 
             double value = CadUnits.NormalizeAngle(c.Input.Number);
+            string refused = check?.Invoke(value);
+
+            if (refused != null)
+            {
+                WriteRefusal(c, refused);
+                yield break;
+            }
 
             if (value != old)
             {

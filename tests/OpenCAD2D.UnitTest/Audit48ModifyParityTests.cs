@@ -819,6 +819,18 @@ namespace OpenCAD2D.UnitTest
                         continue;
                     }
 
+                    // A pick nearest a vertex that joins two segments is decided by both of them, not by the way that leaves it
+                    // (OffsetPolylineCornerSideTests), so the sign below does not stand for it; the two ends of an open
+                    // polyline have one segment and keep it.
+                    double nearParameter = poly.GetParameterAtPoint(near);
+                    bool atVertex = Math.Abs(nearParameter - Math.Round(nearParameter)) <= 1E-9;
+                    bool atEnd = !closed && (nearParameter <= 1E-9 || nearParameter >= poly.EndParam - 1E-9);
+
+                    if (atVertex && !atEnd)
+                    {
+                        continue;
+                    }
+
                     double left = way.X * (side.Y - near.Y) - way.Y * (side.X - near.X);
                     double sign = left < 0.0 ? 1.0 : -1.0;
 

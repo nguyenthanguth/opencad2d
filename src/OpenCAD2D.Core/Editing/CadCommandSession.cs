@@ -1559,9 +1559,13 @@ namespace OpenCAD2D
                         return true;
                     }
 
-                    if (TryNeeded(typed, out GeoPoint2 needed))
+                    if (TryNeeded(typed, out GeoPoint2 needed, out double neededZ))
                     {
-                        return Answer(new CadInput(CadInputKind.Point, needed, 0.0, typed, null), echo, needed);
+                        return Answer(
+                            new CadInput(CadInputKind.Point, needed, 0.0, typed, null) { TypedZ = neededZ },
+                            echo,
+                            needed
+                        );
                     }
 
                     if (TryPoint(typed, out GeoPoint2 point, out double? worldZ))

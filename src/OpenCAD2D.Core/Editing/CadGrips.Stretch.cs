@@ -126,13 +126,17 @@ namespace OpenCAD2D
                 });
             }
 
-            // Entities where a Center or Insertion grip hot alongside any other grip translates the whole entity.
+            // Entities where a Center or Insertion grip hot alongside any other grip translates the whole entity; the grip of an
+            // attribute of a block reference, which is an Insertion grip of the attribute's own, moves that attribute alone.
             if (
                 !(entity is DxfMLeader)
                 && hotSet.Any(i =>
                 {
                     CadGrip g = FindByIndex(grips, i);
-                    return g != null && (g.Kind == CadGripKind.Center || g.Kind == CadGripKind.Insertion);
+                    return g != null
+                        && (g.Kind == CadGripKind.Center || g.Kind == CadGripKind.Insertion)
+                        && g.Role != CadGripRole.BlockAttribute
+                        && g.Role != CadGripRole.BlockAttributeSecondPoint;
                 })
             )
             {
