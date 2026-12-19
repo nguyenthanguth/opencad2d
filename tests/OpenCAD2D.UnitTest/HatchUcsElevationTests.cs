@@ -333,6 +333,162 @@ namespace OpenCAD2D.UnitTest
             Assert.Equal(kind == "a circle" ? Math.PI * 900.0 : Math.PI * 40.0 * 20.0, hatch.Area, 1);
         }
 
+        private static DxfEntity Ellipse(double x = 50.0) =>
+            new DxfEllipse(new GeoPoint3(x, 50, 0), Up, new GeoVector3(40, 0, 0), 0.5, 0.0, 2.0 * Math.PI);
+
+        private static DxfEntity ClosedSpline() =>
+            new DxfSpline(
+                3,
+                false,
+                true,
+                false,
+                new[]
+                {
+                    new GeoPoint3(0, 0, 0),
+                    new GeoPoint3(100, 0, 0),
+                    new GeoPoint3(100, 100, 0),
+                    new GeoPoint3(0, 100, 0),
+                    new GeoPoint3(0, 0, 0),
+                },
+                new double[] { 0, 0, 0, 0, 1, 2, 2, 2, 2 },
+                null,
+                1E-10,
+                1E-10
+            );
+
+        private static void AssertFollowed(DxfHatch hatch, double area)
+        {
+            Assert.True(hatch.Associative);
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(5.0, hatch.Elevation, 9);
+            Assert.Equal(area, hatch.Area, 2);
+        }
+
+        [Theory]
+        [InlineData("ellipse", false)]
+        [InlineData("ellipse", true)]
+        [InlineData("spline", true)]
+        public void AnAssociativeHatchOfAnExactCurveUnderAUcsRaisedTo5_FollowsItsObjectWhenItMoves(
+            string kind,
+            bool selected
+        )
+        {
+            // The rebuilt loop of an ellipse or a spline is made on the floor and moves up with the plane of the hatch.
+            var database = new DxfDatabase("AC1027");
+            DxfEntity shape = kind == "ellipse" ? Ellipse() : ClosedSpline();
+            database.ModelSpace.AppendEntity(shape);
+            CadDocument document = CadDocument.From(database, "curve.dxf");
+            CadCommandSession session = Start(document, 5.0);
+
+            if (selected)
+            {
+                Run(session, "-HATCH", "S", new[] { shape.Handle }, Enter, Enter);
+            }
+            else
+            {
+                Run(session, "-HATCH", P(50, 50), Enter);
+            }
+
+            DxfHatch hatch = OnlyHatch(document);
+            double area = hatch.Area;
+            Assert.True(hatch.Associative);
+
+            Run(session, "MOVE", new[] { shape.Handle }, Enter, P(0, 0), P(30, 0));
+
+            AssertFollowed(OnlyHatch(document), area);
+        }
+
+        [Fact]
+        public void AHatchWhoseElevationWasSetTo5Afterwards_FollowsAMovedEllipse()
+        {
+            // A hatch made at 0 whose height was then set in Properties or read from a file at 5.
+            var database = new DxfDatabase("AC1027");
+            DxfEntity shape = Ellipse();
+            database.ModelSpace.AppendEntity(shape);
+            CadDocument document = CadDocument.From(database, "curve.dxf");
+            CadCommandSession session = Start(document);
+            Run(session, "-HATCH", P(50, 50), Enter);
+            DxfHatch hatch = OnlyHatch(document);
+            double area = hatch.Area;
+            hatch.Elevation = 5.0;
+
+            Run(session, "MOVE", new[] { shape.Handle }, Enter, P(0, 0), P(30, 0));
+
+            AssertFollowed(OnlyHatch(document), area);
+        }
+
+        private static CadDocument SquareAndEllipse(out DxfEntity ellipse)
+        {
+            CadDocument document = Square();
+            ellipse = Ellipse(300);
+            document.Database.ModelSpace.AppendEntity(ellipse);
+            return document;
+        }
+
+        [Fact]
+        public void HatchSetBoundaryOfAnEllipseOntoAHatchAt5_TakesTheEllipse()
+        {
+            CadDocument document = SquareAndEllipse(out DxfEntity ellipse);
+            CadCommandSession session = Start(document, 5.0);
+            Run(session, "-HATCH", P(50, 50), Enter);
+            DxfHatch hatch = OnlyHatch(document);
+
+            Run(session, "HATCHSETBOUNDARY", new[] { hatch.Handle }, new[] { ellipse.Handle }, Enter, Enter);
+
+            hatch = OnlyHatch(document);
+            Assert.Equal(1, hatch.NumberOfLoops);
+            Assert.Equal(5.0, hatch.Elevation, 9);
+            Assert.Equal(Math.PI * 40.0 * 20.0, hatch.Area, 2);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void HatchEditAddOfAnEllipseOntoAHatchAt5_TakesTheEllipse(bool selected)
+        {
+            CadDocument document = SquareAndEllipse(out DxfEntity ellipse);
+            CadCommandSession session = Start(document, 5.0);
+            Run(session, "-HATCH", P(50, 50), Enter);
+            DxfHatch hatch = OnlyHatch(document);
+
+            if (selected)
+            {
+                Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "AD", "S", new[] { ellipse.Handle }, Enter, Enter);
+            }
+            else
+            {
+                Run(session, "-HATCHEDIT", new[] { hatch.Handle }, "AD", P(300, 50), Enter);
+            }
+
+            hatch = OnlyHatch(document);
+            Assert.Equal(2, hatch.NumberOfLoops);
+            Assert.Equal(5.0, hatch.Elevation, 9);
+            Assert.Equal(10000.0 + Math.PI * 40.0 * 20.0, hatch.Area, 2);
+        }
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(7.0)]
+        public void DrawBoundaryWithItsFirstPointSnappedToAnObject_KeepsThePolylineAtTheHeightOfThatObject_AndTheHatchAt5(
+            double objectHeight
+        )
+        {
+            // Probe s1: under UCS 5 the first point snapped (END) to a line at 0 or at 7 gives the polyline at 0 or 7, as the first
+            // point's height, while the hatch stands at 5; a second point snapped does not change it (probe s2).
+            CadDocument document = Square(objectHeight);
+            CadCommandSession session = Start(document, 5.0);
+            string line = All<DxfLine>(document.ModelSpace)
+                .First(l => l.StartPoint.X == 0 && l.StartPoint.Y == 0)
+                .Handle;
+
+            Run(session, "-HATCH", "P", "SOLID", "W", "Y");
+            session.Feed(new CadSnapResult(CadSnapKind.Endpoint, new GeoPoint2(0, 0), line), false);
+            Run(session, P(100, 0), P(100, 100), P(0, 100), "C", Enter, Enter);
+
+            Assert.Equal(objectHeight, OnlyPolyline(document).Elevation, 9);
+            Assert.Equal(5.0, OnlyHatch(document).Elevation, 9);
+        }
+
         [Fact]
         public void UndoAndRedo_OfAHatchUnderAUcsRaisedTo5_TakeItBackAndPutItBackExactly()
         {

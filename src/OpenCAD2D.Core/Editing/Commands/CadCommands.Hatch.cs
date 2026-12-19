@@ -740,6 +740,34 @@ namespace OpenCAD2D
         /// </summary>
         private static void AppendLoops(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
         {
+            bool anyDerived;
+
+            if (hatch.Elevation == 0.0)
+            {
+                anyDerived = AppendLoopsOnFloor(hatch, loops, run);
+            }
+            else
+            {
+                // The loops are found on the floor, and a hatch refuses shapes out of its plane: they are made on a hatch of the
+                // same normal at nought and move up with its plane, as the plane of this one stands, each keeping its edges.
+                var floor = new DxfHatch { Normal = hatch.Normal };
+                anyDerived = AppendLoopsOnFloor(floor, loops, run);
+                floor.Elevation = hatch.Elevation;
+
+                for (int i = 0; i < floor.NumberOfLoops; i++)
+                {
+                    hatch.AppendLoop(floor.GetLoopAt(i));
+                }
+            }
+
+            if (anyDerived)
+            {
+                EnsurePixelSizeGroup(hatch);
+            }
+        }
+
+        private static bool AppendLoopsOnFloor(DxfHatch hatch, List<CadBoundaryLoop> loops, HatchRun run)
+        {
             bool anyDerived = false;
 
             foreach (CadBoundaryLoop loop in loops)
@@ -788,10 +816,7 @@ namespace OpenCAD2D
                 }
             }
 
-            if (anyDerived)
-            {
-                EnsurePixelSizeGroup(hatch);
-            }
+            return anyDerived;
         }
 
         /// <summary>
