@@ -84,8 +84,43 @@ namespace OpenCAD2D
         private ReadAhead _readReset;
         private Task _reading = Task.FromResult(0);
 
+        /// <summary>The readings ahead of the undo list, the task that ends when the last one has; for the tests to wait on.</summary>
+        internal Task ReadingAhead => _reading;
+
         // The step of the undo list the drawing shown was read from by an undo or a redo, nothing written into it since; else null.
         private KeptState _shownState;
+
+        // The header the drawing shown was read with where Rebind put it in step with the space shown, so that the drawing
+        // still saves to the bytes of its state when it is read ahead again (see ReadAhead.SavesAs); else null.
+        private HeaderAsRead _headerAsRead;
+
+        /// <summary>The <c>$TILEMODE</c> and <c>$PSLTSCALE</c> a drawing read from kept bytes had, before they followed the space shown.</summary>
+        private sealed class HeaderAsRead
+        {
+            private readonly DxfDatabase _database;
+            private readonly bool _tileMode;
+            private readonly bool _psltscale;
+
+            public HeaderAsRead(DxfDatabase database)
+            {
+                _database = database;
+                _tileMode = database.TileMode;
+                _psltscale = database.Psltscale;
+            }
+
+            /// <summary>Whether the header was changed since it was taken.</summary>
+            public bool Changed => _database.TileMode != _tileMode || _database.Psltscale != _psltscale;
+
+            /// <summary>Whether this is the header of the drawing given.</summary>
+            public bool Of(DxfDatabase database) => ReferenceEquals(_database, database);
+
+            /// <summary>Puts the header back as it was read.</summary>
+            public void PutBack()
+            {
+                _database.TileMode = _tileMode;
+                _database.Psltscale = _psltscale;
+            }
+        }
 
         private ICadEditGate _gate;
         private ICadEditGate _ownerGate;
@@ -2344,6 +2379,7 @@ namespace OpenCAD2D
         {
             DxfDatabase left = Database;
             KeptState leftState = _shownState;
+            HeaderAsRead leftHeader = _headerAsRead != null && _headerAsRead.Of(left) ? _headerAsRead : null;
             ReadAhead taken = null;
 
             if (_readUndo != null && _readUndo.State == state)
@@ -2373,6 +2409,9 @@ namespace OpenCAD2D
             }
 
             _shownState = state;
+
+            // The drawing left saves to the bytes of its state again, as it did when it was read, so that it is reused.
+            leftHeader?.PutBack();
             ReadAround(left, leftState, false);
         }
 
@@ -2927,7 +2966,9 @@ namespace OpenCAD2D
 
                 // The state read carries the header it was kept with, and the space shown may be another (a space shown with
                 // no step, or the space a step of the layout was made in): the header follows the space shown.
+                var asRead = new HeaderAsRead(database);
                 SyncHeaderWithSpace(CurrentSpace);
+                _headerAsRead = asRead.Changed ? asRead : null;
 
                 foreach (CadSpace space in drop)
                 {

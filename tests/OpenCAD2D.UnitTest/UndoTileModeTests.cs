@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using GeometryHelper.Dxf;
 using Xunit;
 using static OpenCAD2D.UnitTest.EditingDrawings;
@@ -135,6 +137,40 @@ namespace OpenCAD2D.UnitTest
             {
                 Directory.Delete(folder, true);
             }
+        }
+
+        [Fact]
+        public async Task UndoRedoUndoWithTheHeaderFollowingTheSpaceShown_ReusesTheDrawingReadAheadAndGivesTheSameBytes()
+        {
+            CadDocument document = Blank();
+            CadCommandSession session = Session(document);
+            document.ShowSpace(document.Spaces[1]);
+            Run(session, "LINE", P(0, 0), P(10, 10), Enter);
+            document.CurrentSpace = document.ModelSpace;
+            Run(session, "LINE", P(20, 20), P(30, 30), Enter);
+
+            // The state this U reads was kept with $TILEMODE 0, and Model is shown: the header follows Model.
+            Run(session, "U");
+            await document.ReadingAhead;
+            DxfDatabase first = document.Database;
+            AssertShown(document, true, "U");
+            byte[] saved = Saved(document);
+
+            Run(session, "REDO");
+            await document.ReadingAhead;
+            Run(session, "U");
+
+            // The drawing left by the REDO was read ahead for this U from the one shown before it, not read again.
+            Assert.Same(first, document.Database);
+            AssertShown(document, true, "U again");
+            Assert.True(saved.SequenceEqual(Saved(document)), "the drawing of the step, byte for byte");
+        }
+
+        private static byte[] Saved(CadDocument document)
+        {
+            var stream = new MemoryStream();
+            document.Database.Save(stream);
+            return stream.ToArray();
         }
     }
 }
