@@ -111,6 +111,12 @@ namespace OpenCAD2D
         /// <summary>Raised when the words, the looks, the caret or the selection change.</summary>
         public event EventHandler Changed;
 
+        /// <summary>
+        /// Gets a number that goes up with every change of the words, their looks or the box, and stays where it is when only the
+        /// caret or the selection moves: what was laid out at one revision is still right at it.
+        /// </summary>
+        internal int Revision { get; private set; }
+
         /// <summary>Gets the words as they were when the editor opened.</summary>
         public string Original { get; }
 
@@ -672,10 +678,15 @@ namespace OpenCAD2D
                 int paragraph = 0;
                 bool startsColumn = false;
 
+                // Plain letters of one look run on into one run: the letters gather in a builder until the look changes.
+                StringBuilder open = null;
+                CadMTextLook openLook = null;
+
                 foreach (Cell cell in _cells)
                 {
                     if (cell.Break)
                     {
+                        CloseRun(runs, ref open, openLook);
                         paragraphs.Add(
                             new CadMTextParagraph(runs, _alignments[paragraph], _paragraphCodes[paragraph])
                             {
@@ -688,14 +699,18 @@ namespace OpenCAD2D
                         continue;
                     }
 
-                    if (
-                        cell.Code == null
-                        && runs.Count > 0
-                        && runs[runs.Count - 1].Code == null
-                        && runs[runs.Count - 1].Look.Equals(cell.Look)
-                    )
+                    if (cell.Code == null && open != null && openLook.Equals(cell.Look))
                     {
-                        runs[runs.Count - 1] = new CadMTextRun(runs[runs.Count - 1].Text + cell.Text, cell.Look);
+                        open.Append(cell.Text);
+                        continue;
+                    }
+
+                    CloseRun(runs, ref open, openLook);
+
+                    if (cell.Code == null)
+                    {
+                        open = new StringBuilder(cell.Text);
+                        openLook = cell.Look;
                     }
                     else
                     {
@@ -703,6 +718,7 @@ namespace OpenCAD2D
                     }
                 }
 
+                CloseRun(runs, ref open, openLook);
                 paragraphs.Add(
                     new CadMTextParagraph(runs, _alignments[paragraph], _paragraphCodes[paragraph])
                     {
@@ -710,6 +726,15 @@ namespace OpenCAD2D
                     }
                 );
                 return CadMTextContent.Of(paragraphs);
+            }
+        }
+
+        private static void CloseRun(List<CadMTextRun> runs, ref StringBuilder open, CadMTextLook look)
+        {
+            if (open != null)
+            {
+                runs.Add(new CadMTextRun(open.ToString(), look));
+                open = null;
             }
         }
 
@@ -737,7 +762,7 @@ namespace OpenCAD2D
             }
 
             _pending = null;
-            Raise();
+            RaiseMoved();
         }
 
         /// <summary>Selects places.</summary>
@@ -748,7 +773,7 @@ namespace OpenCAD2D
             Anchor = Math.Max(0, Math.Min(_cells.Count, start));
             Caret = Math.Max(0, Math.Min(_cells.Count, start + length));
             _pending = null;
-            Raise();
+            RaiseMoved();
         }
 
         /// <summary>Selects every place, as Ctrl+A.</summary>
@@ -1936,7 +1961,13 @@ namespace OpenCAD2D
             Raise();
         }
 
-        private void Raise() => Changed?.Invoke(this, EventArgs.Empty);
+        private void Raise()
+        {
+            Revision++;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        private void RaiseMoved() => Changed?.Invoke(this, EventArgs.Empty);
 
         /// <summary>A place of the words: a letter, a symbol kept as its code, or a paragraph or column break.</summary>
         private sealed class Cell

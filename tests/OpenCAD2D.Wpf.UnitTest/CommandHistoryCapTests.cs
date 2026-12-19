@@ -217,9 +217,9 @@ namespace OpenCAD2D.Wpf.UnitTest
 
             Assert.Equal(2, events.Count);
             Assert.Equal(NotifyCollectionChangedAction.Add, events[0].Action);
-            Assert.Equal(70, events[0].NewItems.Count);
+            Assert.Equal(50, events[0].NewItems.Count);
             Assert.Equal(NotifyCollectionChangedAction.Remove, events[1].Action);
-            Assert.Equal(before + 70 - 50, events[1].OldItems.Count);
+            Assert.Equal(before, events[1].OldItems.Count);
             Assert.Equal(50, model.History.Count);
             Assert.Equal("Answer 69", model.History.Last());
             Assert.Equal(before + 70, model.HistoryAdded);
