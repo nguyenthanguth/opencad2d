@@ -220,9 +220,22 @@ namespace OpenCAD2D
 
             foreach (KeyValuePair<string[], string> pair in chosen)
             {
-                records.Add(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Purge " + pair.Key[1], pair.Value, null)
+                var purge = new CadEditRecord(
+                    CadEditRecordKind.TableChanged,
+                    null,
+                    "Purge " + pair.Key[1],
+                    pair.Value,
+                    null
                 );
+
+                // An unused dimension style is read by no entity but one that names it without the drawing's reference: only
+                // that one is drawn again, and no list is dropped for it.
+                if (pair.Key[0] == "Dimstyles")
+                {
+                    purge.Redrawn = CadDimStyleEditor.ReadersOf(c.Document, pair.Value, purge.Property);
+                }
+
+                records.Add(purge);
             }
 
             bool purged = c.Apply(records, s =>
@@ -240,6 +253,7 @@ namespace OpenCAD2D
                     }
 
                     EraseLayers(s.Database, layers);
+
                     EraseNamed(s.Database, pair.Key[0], pair.Value);
                 }
 

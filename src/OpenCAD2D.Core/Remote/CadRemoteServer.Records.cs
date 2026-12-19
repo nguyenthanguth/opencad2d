@@ -135,9 +135,10 @@ namespace OpenCAD2D
 
             foreach (string name in dimensionStyles)
             {
-                scope.Record(
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, name)
-                );
+                // Only a leader or a tolerance that already named the style reads it now.
+                var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, name);
+                added.Redrawn = CadDimStyleEditor.ReadersOf(document, name, added.Property);
+                scope.Record(added);
             }
         }
     }

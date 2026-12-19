@@ -232,19 +232,19 @@ namespace OpenCAD2D
                 start[value.Key] = value.Value;
             }
 
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, trimmed) },
-                s =>
-                {
-                    s.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = trimmed });
-                    Write(s.Database, s.Database.DimStyleTable[trimmed], start);
-                    SetAnnotative(
-                        s.Database.DimStyleTable[trimmed],
-                        AnnotativeIn(values, source.Annotative == DxfAnnotativeStates.True)
-                    );
-                }
-            );
+            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, trimmed);
+            return document.ApplyEdit("DIMSTYLE", new[] { added }, s =>
+            {
+                s.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = trimmed });
+                Write(s.Database, s.Database.DimStyleTable[trimmed], start);
+                SetAnnotative(
+                    s.Database.DimStyleTable[trimmed],
+                    AnnotativeIn(values, source.Annotative == DxfAnnotativeStates.True)
+                );
+
+                // Only a leader or a tolerance that already named the style, before there was one, reads it now.
+                added.Redrawn = ReadersOf(s.Document, trimmed, added.Property);
+            });
         }
 
         /// <summary>
@@ -589,11 +589,12 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("Style \"" + set + "\" has child styles and cannot be deleted.");
             }
 
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null) },
-                s => s.Database.DimStyleTable[set].Erase()
-            );
+            // CountUses found no dimension, leader or tolerance drawn in the style: nothing is drawn again.
+            var deleted = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null)
+            {
+                Redrawn = Array.Empty<CadEditRecord>(),
+            };
+            return document.ApplyEdit("DIMSTYLE", new[] { deleted }, s => s.Database.DimStyleTable[set].Erase());
         }
 
         /// <summary>

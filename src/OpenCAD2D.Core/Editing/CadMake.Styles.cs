@@ -112,18 +112,16 @@ namespace OpenCAD2D
                 values[varName] = BoxDimVariable(varName, varValue);
             }
 
-            Check(
-                document.ApplyEdit(
-                    Step,
-                    new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style", null, label) },
-                    s =>
-                    {
-                        var style = new DxfDimStyleTableRecord { Name = label };
-                        s.Database.DimStyleTable.Add(style);
-                        CadDimStyleEditor.Write(s.Database, style, values);
-                    }
-                )
-            );
+            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Dimension style", null, label);
+            Check(document.ApplyEdit(Step, new[] { added }, s =>
+                {
+                    var style = new DxfDimStyleTableRecord { Name = label };
+                    s.Database.DimStyleTable.Add(style);
+                    CadDimStyleEditor.Write(s.Database, style, values);
+
+                    // Only a leader or a tolerance that already named the style reads it now.
+                    added.Redrawn = CadDimStyleEditor.ReadersOf(s.Document, label, added.Property);
+                }));
             return new[] { label };
         }
 
