@@ -74,19 +74,6 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static double LeaderOf(DxfDimension dimension) =>
-            dimension is DxfRadialDimension radial ? radial.LeaderLength
-            : dimension is DxfDiametricDimension diametric ? diametric.LeaderLength
-            : 0.0;
-
-        /// <summary>
-        /// Whether the picture a dimension is drawn anew by is laid out by the words of the picture it has: a radius or a diameter
-        /// with its words at their default place and a leader (<see cref="RadialPicture"/> reads where along the line they stand
-        /// from the block's MTEXT).
-        /// </summary>
-        private static bool ReadsWordsOfPicture(DxfDimension dimension) =>
-            dimension.UsingDefaultTextPosition && LeaderOf(dimension) > 1E-9;
-
         /// <summary>
         /// Whether moving a dimension in a drawing moves the entities of its picture block with it, as GeometryHelper's
         /// <c>TransformBy</c> does: for a dimension drawn by a block of its own (flag 32 of group 70) whose block is not placed
@@ -107,20 +94,6 @@ namespace OpenCAD2D
                 )
                 && (kind & 32) != 0
                 && dimension.Item.File.ValueOf(dimension.Item, 12) == null;
-        }
-
-        /// <summary>
-        /// Puts the picture of a dimension whose normal was turned over to <paramref name="was"/> and then put back up the Z
-        /// axis in the system of the drawing, where its normal now is: its entities are in the system of the turned-over normal.
-        /// </summary>
-        private static void TakePictureOutOfOcs(DxfDimension dimension, GeoVector3 was)
-        {
-            GeoTransform3 toWorld = DxfDimension.Frame(was, false);
-
-            foreach (DxfEntity entity in dimension.DimBlock.Where(e => !e.IsErased).ToList())
-            {
-                entity.TransformBy(toWorld);
-            }
         }
 
         private static void PlacePictureInOcs(GeoVector3 normal, List<DxfEntity> picture)
@@ -622,9 +595,13 @@ namespace OpenCAD2D
         }
 
         /// <summary>
-        /// The picture of a radius or a diameter. Where the words stand along the line is read from the block as it was (its
-        /// MTEXT's place along the chord), as the record keeps no point of them, or from the text's place where it was moved
-        /// (flag 128); on the rim where the block has none. Words moved under DIMTMOVE 2 stand at the text's place itself.
+        /// The picture of a radius or a diameter. Where the words stand along the line is read from the text's place where it
+        /// was moved (flag 128), and is the rim where it was not: words at their default place are laid out afresh as for a point
+        /// on the rim, whatever block they stood in and whatever leader the record holds, as AutoCAD 2021 lays them out on MOVE (a
+        /// radius of 30 at DIMSCALE 50 with group 40 of 12 and group 11 at (600, 200) stands with its words at (482.901, 71.466)
+        /// after a MOVE of 10 and one back, the leader nought). Reading them back from the block fed the layout's own offset into
+        /// the next one, and moved the words further along the line at every redraw. Words moved under DIMTMOVE 2 stand at the
+        /// text's place itself.
         /// </summary>
         private static List<DxfEntity> RadialPicture(
             DxfDimension dimension,
@@ -655,13 +632,9 @@ namespace OpenCAD2D
                 : wordsUsable && (P2(words.Location) - center).Length > 1E-12 ? P2(words.Location) - center
                 : new GeoVector2(1.0, 0.0);
             GeoVector2 outward = toward / toward.Length;
-            // Words at their default place with a leader of nought, as AutoCAD 2021 writes a radius or a diameter the fit or the
-            // room next to the rim put them in (36 and 35), are laid out afresh as for a point on the rim.
-            double leader = LeaderOf(dimension);
-            GeoPoint2? placed =
-                !dimension.UsingDefaultTextPosition ? P2(dimension.TextPosition)
-                : !wordsUsable || !(leader > 1E-9) ? (GeoPoint2?)null
-                : P2(words.Location);
+            // Words at their default place, as AutoCAD 2021 writes a radius or a diameter the fit or the room next to the rim put
+            // them in (36 and 35), are laid out afresh as for a point on the rim.
+            GeoPoint2? placed = dimension.UsingDefaultTextPosition ? (GeoPoint2?)null : P2(dimension.TextPosition);
             double reach =
                 placed == null ? radius : (placed.Value - center).X * outward.X + (placed.Value - center).Y * outward.Y;
             // Words put off the line under DIMTMOVE 2 stand where they were put.

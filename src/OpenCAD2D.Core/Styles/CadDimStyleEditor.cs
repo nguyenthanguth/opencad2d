@@ -648,14 +648,20 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("Dimension style \"" + trimmed + "\" already exists.");
             }
 
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[]
-                {
-                    new CadEditRecord(CadEditRecordKind.TableChanged, null, "Rename dimension style", set, trimmed),
-                },
-                s => s.Database.DimStyleTable[set].Name = trimmed
+            var renamed = new CadEditRecord(
+                CadEditRecordKind.TableChanged,
+                null,
+                "Rename dimension style",
+                set,
+                trimmed
             );
+            return document.ApplyEdit("DIMSTYLE", new[] { renamed }, s =>
+            {
+                s.Database.DimStyleTable[set].Name = trimmed;
+
+                // The entities that name the style are drawn again, no other list is dropped.
+                renamed.Redrawn = ReadersOf(s.Document, trimmed, renamed.Property);
+            });
         }
 
         /// <summary>Gets how many dimensions, leaders or tolerances are drawn in a style, or in a style AutoCAD keeps for one kind of them (ISO-25$0), in every space and block.</summary>
@@ -1023,6 +1029,20 @@ namespace OpenCAD2D
             }
 
             return records;
+        }
+
+        /// <summary>
+        /// The entities drawn again when a style's record is written without its dimensions being drawn again (an <c>entmod</c>:
+        /// AutoCAD leaves a dimension's picture as it was): the leaders and tolerances that name the style or a child of it, as
+        /// <see cref="Redrawn"/> makes of them, with the INSERTs that draw a block holding one. A dimension's display is its
+        /// picture, so none is among them.
+        /// </summary>
+        internal static List<CadEditRecord> ReadersOf(CadDocument document, string style, string label)
+        {
+            var reading = new List<KeyValuePair<DxfBlockTableRecord, DxfEntity>>();
+            Dimensions(document, style, reading);
+            reading.RemoveAll(read => read.Value is DxfDimension);
+            return Redrawn(document, reading, label, false);
         }
 
         /// <summary>The space of the tabs, or the Block Editor's, whose block this is; null for a block that is no space.</summary>

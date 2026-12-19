@@ -34,7 +34,7 @@ namespace OpenCAD2D.UnitTest
         /// INSERTs of the block BLK (a box and a dimension of Standard) and one of OUTER (an INSERT of BLK); the first layout holds
         /// two dimensions of Standard, an INSERT of BLK, a floating viewport and a line, the second one line and a dimension of Other.
         /// </summary>
-        private static CadDocument Open(bool drawOrder = false)
+        internal static CadDocument Open(bool drawOrder = false)
         {
             CadDocument document = Blank();
             DxfDatabase db = document.Database;
@@ -122,7 +122,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>A dimension of a style whose picture is a block of its own, as the DIM commands draw one; the first Modify draws it as the style says.</summary>
-        private static DxfRotatedDimension Dimension(DxfDatabase db, double x, double y, string style)
+        internal static DxfRotatedDimension Dimension(DxfDatabase db, double x, double y, string style)
         {
             var dimension = new DxfRotatedDimension(
                 0.0,
@@ -140,11 +140,11 @@ namespace OpenCAD2D.UnitTest
             return dimension;
         }
 
-        private static CadSpace Layout(CadDocument document, int at) =>
+        internal static CadSpace Layout(CadDocument document, int at) =>
             document.Spaces.Where(s => !s.IsModel).ElementAt(at);
 
         /// <summary>Reads the display list of every space, so that each is made and can be told apart from a new one.</summary>
-        private static Dictionary<string, DisplayList2> Frames(CadDocument document)
+        internal static Dictionary<string, DisplayList2> Frames(CadDocument document)
         {
             var lists = new Dictionary<string, DisplayList2>(StringComparer.Ordinal);
 
@@ -170,7 +170,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>Every item of the list of a space, as a regeneration of a drawing that got the same edits gives them.</summary>
-        private static void AssertAsRegen(CadDocument patched, CadDocument whole, string space, string step)
+        internal static void AssertAsRegen(CadDocument patched, CadDocument whole, string space, string step)
         {
             whole.Regen();
             DisplayList2 expected = whole.GetDisplay(whole.Spaces.First(s => s.Name == space));
@@ -191,7 +191,7 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        private static void AssertEverySpaceAsRegen(CadDocument patched, CadDocument whole, string step)
+        internal static void AssertEverySpaceAsRegen(CadDocument patched, CadDocument whole, string step)
         {
             foreach (string space in patched.Spaces.Select(s => s.Name).ToList())
             {
@@ -200,7 +200,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>How many items the list holds that the other list holds the very same object of: the entities drawn again make new ones.</summary>
-        private static int Shared(DisplayList2 before, DisplayList2 after)
+        internal static int Shared(DisplayList2 before, DisplayList2 after)
         {
             var kept = new HashSet<DisplayItem2>(before.Items);
             return after.Items.Count(kept.Contains);

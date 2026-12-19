@@ -866,8 +866,7 @@ namespace OpenCAD2D
         /// <summary>
         /// Whether the copy MIRROR makes of an entity is a dimension whose picture <paramref name="kept"/> draws anew once it is
         /// finished, so that there is no use in copying the picture of the original into it: a dimension drawn by a block of its
-        /// own, not annotative (its other scales' pictures are copied), and not a radius or a diameter laid out by the words of
-        /// the picture it has (<see cref="ReadsWordsOfPicture"/>), whose copy is given them, moved as the dimension is.
+        /// own and not annotative (its other scales' pictures are copied).
         /// </summary>
         private static bool WillRedrawCopy(ReadableMirror kept, DxfEntity entity) =>
             kept != null
@@ -875,8 +874,7 @@ namespace OpenCAD2D
             && entity is DxfDimension dimension
             && dimension.Annotative != DxfAnnotativeStates.True
             && dimension.DimBlock != null
-            && dimension.DimBlock.IsAnonymous
-            && !ReadsWordsOfPicture(dimension);
+            && dimension.DimBlock.IsAnonymous;
 
         private static DxfEntity AppendCopy(
             CadEditScope s,
