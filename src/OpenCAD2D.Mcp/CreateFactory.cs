@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using GeometryHelper;
 using GeometryHelper.Dxf;
 using GeometryHelper.Geometry;
 
@@ -161,7 +162,10 @@ namespace OpenCAD2D.Mcp
             return new DxfEllipse(center, new GeoVector3(0.0, 0.0, 1.0), major, ratio, startAngle, endAngle);
         }
 
-        /// <summary>The cubic spline through the points, as SPLINE with fit points makes it.</summary>
+        /// <summary>
+        /// The cubic spline through the points, as SPLINE with fit points makes it; closed, one clamped cubic through the
+        /// points and the first again, not periodic, with the tangent SPLINE's Close takes by default at both ends.
+        /// </summary>
         public static DxfSpline FitSpline(IReadOnlyList<GeoPoint3> points, bool closed)
         {
             if (points.Count < (closed ? 3 : 2))
@@ -169,6 +173,25 @@ namespace OpenCAD2D.Mcp
                 throw new ArgumentException(
                     closed ? "A closed spline has at least three fit points." : "A spline has at least two fit points."
                 );
+            }
+
+            if (closed)
+            {
+                var ring = new List<GeoPoint3>(points);
+
+                if (!ring[0].IsEqualTo(ring[ring.Count - 1], Tolerance.Default))
+                {
+                    ring.Add(ring[0]);
+                }
+
+                GeoVector3? seam = CadCommands.DefaultCloseTangent(ring);
+
+                if (seam.HasValue)
+                {
+                    var closedSpline = new DxfSpline();
+                    CadCommands.CloseFitSpline(closedSpline, ring, 0.0, DxfKnotParameterizationEnum.Chord, seam.Value);
+                    return closedSpline;
+                }
             }
 
             var spline = new DxfSpline();
