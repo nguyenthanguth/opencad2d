@@ -1118,6 +1118,153 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// The curves of the block of one reference that lie near a point, placed in the drawing, as the Intersection snap
+        /// reads them to tell the heights of two curves of that reference where they cross (AutoCAD 2021's (osnap) gives no
+        /// Intersection for a line at 0 and a line at 10 of one block). Found from <see cref="CurvesIn"/>, so a nested reference
+        /// whose box is far from the point is not entered, each cell of an array is looked at where it lies, and a block of
+        /// 34,000 references is no slower to ask than one of 4. What is not counted, and so can make two curves meet that
+        /// should not: a curve drawn twice (the second stands at the same height), a hatch edge, a dimension, an MLINE or a
+        /// LEADER (not curves here), a curve cut off by the front or back plane of an XCLIP (its depth is not applied; its
+        /// region is, since a crossing that is drawn lies inside it), and a curve whose layer is frozen only in a viewport, and
+        /// the curves of an external reference (its block record holds none; its drawing is read by the display). A nested
+        /// reference on a layer turned off is left out whole, where AutoCAD still draws its objects on other layers.
+        /// A polyline that crosses itself at the point is one curve, at one height.
+        /// </summary>
+        internal sealed class BlockCurvesNear
+        {
+            private readonly List<DxfEntity> _curves = new List<DxfEntity>();
+            private readonly double _minX;
+            private readonly double _minY;
+            private readonly double _maxX;
+            private readonly double _maxY;
+
+            internal BlockCurvesNear(
+                DxfBlockReference reference,
+                DxfDatabase database,
+                int edits,
+                GeoPoint2 centre,
+                double half
+            )
+            {
+                Reference = reference;
+                Edits = edits;
+                _minX = centre.X - half;
+                _maxX = centre.X + half;
+                _minY = centre.Y - half;
+                _maxY = centre.Y + half;
+                double margin = half + 1E-6;
+
+                if (reference.BlockTableRecord != null)
+                {
+                    GeoAabb3 held = CurvesIn(reference.BlockTableRecord).Box;
+
+                    foreach (
+                        GeoTransform3 cell in CellPlacingsNear(reference, GeoTransform3.Identity, held, centre, margin)
+                    )
+                    {
+                        if (!(reference is DxfMInsertBlock) || BoxNear(cell.Transform(held), centre, margin))
+                        {
+                            Collect(reference, cell, 0, null, reference.Layer, database, centre, margin);
+                        }
+                    }
+                }
+            }
+
+            internal DxfBlockReference Reference { get; }
+
+            internal int Edits { get; }
+
+            /// <summary>Whether every curve within <paramref name="margin"/> of <paramref name="at"/> is in the list.</summary>
+            internal bool Covers(GeoPoint2 at, double margin) =>
+                at.X - margin >= _minX && at.X + margin <= _maxX && at.Y - margin >= _minY && at.Y + margin <= _maxY;
+
+            /// <summary>Adds the height of each curve that passes within <paramref name="tolerance"/> of <paramref name="at"/> in the plan.</summary>
+            internal void AddZsAt(GeoPoint2 at, double tolerance, List<double> zs)
+            {
+                foreach (DxfEntity curve in _curves)
+                {
+                    if (Distance2DToEntity(curve, at) <= tolerance && TryEntityZAt(curve, at, out double z))
+                    {
+                        zs.Add(z);
+                    }
+                }
+            }
+
+            private void Collect(
+                DxfBlockReference reference,
+                GeoTransform3 placing,
+                int depth,
+                CadBlockPath path,
+                string carrier,
+                DxfDatabase database,
+                GeoPoint2 centre,
+                double margin
+            )
+            {
+                DxfBlockTableRecord record = depth > 16 || reference == null ? null : reference.BlockTableRecord;
+
+                // A block that holds an INSERT of itself, as a damaged file can, is gone into once.
+                if (record == null || !CadBlockPath.TryEnter(path, record, out CadBlockPath within))
+                {
+                    return;
+                }
+
+                foreach (ClosedPolylineChild child in CurvesIn(record).Children)
+                {
+                    DxfEntity inside = child.Entity;
+
+                    if (
+                        inside.IsErased
+                        || !BoxNear(placing.Transform(child.Box), centre, margin)
+                        || !(database != null ? CadDocument.IsDrawn(database, inside, carrier) : inside.Visible)
+                    )
+                    {
+                        continue;
+                    }
+
+                    if (inside is DxfBlockReference nested)
+                    {
+                        GeoAabb3 held = CurvesIn(nested.BlockTableRecord).Box;
+                        string inner = string.Equals(nested.Layer, "0", StringComparison.Ordinal)
+                            ? carrier
+                            : nested.Layer;
+                        bool array = nested is DxfMInsertBlock;
+
+                        foreach (GeoTransform3 cell in CellPlacingsNear(nested, placing, held, centre, margin))
+                        {
+                            GeoTransform3 cellPlacing = placing.Multiply(cell);
+
+                            // The box of the child holds every cell: a cell of an array is looked at on its own.
+                            if (!array || BoxNear(cellPlacing.Transform(held), centre, margin))
+                            {
+                                Collect(nested, cellPlacing, depth + 1, within, inner, database, centre, margin);
+                            }
+                        }
+
+                        continue;
+                    }
+
+                    DxfEntity copy = TryTransformedCopy(inside, placing);
+
+                    if (copy != null)
+                    {
+                        _curves.Add(copy);
+                    }
+                }
+            }
+        }
+
+        private static bool IsCurve(DxfEntity entity) =>
+            entity is DxfLine
+            || entity is DxfCircle
+            || entity is DxfArc
+            || entity is DxfEllipse
+            || entity is DxfSpline
+            || entity is DxfPolyline
+            || entity is DxfPolyline2d
+            || entity is DxfPolyline3d;
+
+        /// <summary>
         /// What a block holds of closed polylines, and the edit count of its file when that was worked out: the closed polylines
         /// in it and the references in it to blocks that hold some, each with its box in the space of the block, in the order
         /// they stand in it, and the box of them all (empty where there are none).
@@ -1164,6 +1311,11 @@ namespace OpenCAD2D
             ClosedPolylines
         >();
 
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+            DxfBlockTableRecord,
+            ClosedPolylines
+        > CurvesKept = new System.Runtime.CompilerServices.ConditionalWeakTable<DxfBlockTableRecord, ClosedPolylines>();
+
         /// <summary>
         /// The closed <see cref="DxfPolyline"/>s and <see cref="DxfPolyline2d"/>s in <paramref name="record"/> or in a block
         /// nested in it as <see cref="FindBlockBulgeCentroid"/> reaches them. The search then goes only where the cursor is
@@ -1173,7 +1325,16 @@ namespace OpenCAD2D
         /// the 5.1 to 10.2 s a move took. The list of a block is kept until the next edit of the file, any edit of it, and is
         /// then worked out again by the next call (0.6 s for that block): the cost comes back once after each edit.
         /// </summary>
-        private static ClosedPolylines ClosedPolylinesIn(DxfBlockTableRecord record)
+        private static ClosedPolylines ClosedPolylinesIn(DxfBlockTableRecord record) => ChildrenIn(record, false);
+
+        /// <summary>
+        /// The same listing for the curves of a block (<see cref="IsCurve"/>), which the Intersection snap reads to tell the
+        /// heights of the curves of one reference where they cross: the curves in <paramref name="record"/> and the references
+        /// in it to blocks that hold some, each with its box, kept until the next edit of the file.
+        /// </summary>
+        private static ClosedPolylines CurvesIn(DxfBlockTableRecord record) => ChildrenIn(record, true);
+
+        private static ClosedPolylines ChildrenIn(DxfBlockTableRecord record, bool curves)
         {
             if (record == null)
             {
@@ -1181,20 +1342,23 @@ namespace OpenCAD2D
             }
 
             bool cut = false;
-            return ClosedPolylinesIn(record, 0, null, record.IsResident ? record.File.EditCount : -1, ref cut);
+            return ChildrenIn(record, curves, 0, null, record.IsResident ? record.File.EditCount : -1, ref cut);
         }
 
         // Taken from the keeping if it is there, else by a walk, which is kept where no block was left unvisited (for being
         // nested too deep or in itself) so that it is what a walk from the block gives.
-        private static ClosedPolylines ClosedPolylinesIn(
+        private static ClosedPolylines ChildrenIn(
             DxfBlockTableRecord record,
+            bool curves,
             int depth,
             CadBlockPath path,
             int edits,
             ref bool cut
         )
         {
-            if (edits >= 0 && ClosedPolylinesKept.TryGetValue(record, out ClosedPolylines kept) && kept.Edits == edits)
+            var keeping = curves ? CurvesKept : ClosedPolylinesKept;
+
+            if (edits >= 0 && keeping.TryGetValue(record, out ClosedPolylines kept) && kept.Edits == edits)
             {
                 return kept;
             }
@@ -1220,8 +1384,9 @@ namespace OpenCAD2D
                 {
                     if (nested.BlockTableRecord != null)
                     {
-                        GeoAabb3 held = ClosedPolylinesIn(
+                        GeoAabb3 held = ChildrenIn(
                             nested.BlockTableRecord,
+                            curves,
                             depth + 1,
                             within,
                             edits,
@@ -1235,7 +1400,11 @@ namespace OpenCAD2D
                         }
                     }
                 }
-                else if ((inside is DxfPolyline lw && lw.Closed) || (inside is DxfPolyline2d heavy && heavy.Closed))
+                else if (
+                    curves
+                        ? IsCurve(inside)
+                        : (inside is DxfPolyline lw && lw.Closed) || (inside is DxfPolyline2d heavy && heavy.Closed)
+                )
                 {
                     try
                     {
@@ -1265,10 +1434,10 @@ namespace OpenCAD2D
             }
             else if (edits >= 0)
             {
-                lock (ClosedPolylinesKept)
+                lock (keeping)
                 {
-                    ClosedPolylinesKept.Remove(record);
-                    ClosedPolylinesKept.Add(record, made);
+                    keeping.Remove(record);
+                    keeping.Add(record, made);
                 }
             }
 

@@ -2901,6 +2901,7 @@ namespace OpenCAD2D
 
         private void AddIntersections(List<Curve> curves, GeoPoint2 cursor, double aperture, List<Candidate> near)
         {
+            _meetHalf = SnapOnHit ? 0.0 : 3.0 * aperture;
             int count = curves.Count;
 
             if (count < 2)
@@ -3138,13 +3139,14 @@ namespace OpenCAD2D
                 return true;
             }
 
-            // Two curves of one INSERT: the heights of the block at the point are one list for both, so some height of the one is
-            // a height of the other, flat block or not. The block is not read: reading the block of a reference of 169,570
-            // objects (34,072 of them references to other blocks) took 30.6 s at the first crossing, for the same answer
-            // (bar a height that is not a number).
-            if (ReferenceEquals(entityA, entityB) && entityA is DxfBlockReference)
+            // Two curves of one INSERT: they meet where two curves of the block that pass through the point stand at one
+            // height, as AutoCAD 2021's (osnap) takes it (a line at 0 and a line at 10 of one block give nothing for _int). The
+            // curves are read where the point is, not from the summary of the whole block, which a block of 169,570 objects took
+            // 30.6 s to make at the first crossing. A height that is one, or none, has nothing to tell apart and meets, as a
+            // polyline that crosses itself does.
+            if (ReferenceEquals(entityA, entityB) && entityA is DxfBlockReference same)
             {
-                return true;
+                return CurvesOfOneInsertMeet(same, point);
             }
 
             var zsA = new List<double>(2);
@@ -3171,6 +3173,66 @@ namespace OpenCAD2D
             }
 
             return false;
+        }
+
+        // The curves of the references whose crossings were asked, each near the crossing asked and wide enough to hold the
+        // crossings the aperture can reach (three apertures about the first), kept while the file is not edited: a move of the
+        // cursor in a grid of crossings asks for many, and finds their curves already read. The last four references are kept.
+        private readonly CadCommands.BlockCurvesNear[] _meetCurves = new CadCommands.BlockCurvesNear[4];
+        private int _meetNext;
+        private double _meetHalf;
+
+        private bool CurvesOfOneInsertMeet(DxfBlockReference reference, GeoPoint2 point)
+        {
+            DxfBlockTableRecord record = reference.BlockTableRecord;
+            int edits = record != null && record.IsResident ? record.File.EditCount : -1;
+            double tolerance = Math.Max(Tolerance.EqualPoint, 1E-4);
+            CadCommands.BlockCurvesNear near = null;
+
+            foreach (CadCommands.BlockCurvesNear kept in _meetCurves)
+            {
+                if (
+                    kept != null
+                    && edits >= 0
+                    && ReferenceEquals(kept.Reference, reference)
+                    && kept.Edits == edits
+                    && kept.Covers(point, tolerance)
+                )
+                {
+                    near = kept;
+                    break;
+                }
+            }
+
+            if (near == null)
+            {
+                near = new CadCommands.BlockCurvesNear(
+                    reference,
+                    Document?.Database,
+                    edits,
+                    point,
+                    Math.Max(_meetHalf, 10.0 * tolerance)
+                );
+                _meetCurves[_meetNext] = near;
+                _meetNext = (_meetNext + 1) % _meetCurves.Length;
+            }
+
+            var zs = new List<double>(4);
+            near.AddZsAt(point, tolerance, zs);
+
+            // One curve, or none found, has nothing to tell apart and meets, as a polyline that crosses itself does.
+            for (int i = 0; i < zs.Count; i++)
+            {
+                for (int j = i + 1; j < zs.Count; j++)
+                {
+                    if (Math.Abs(zs[i] - zs[j]) <= Tolerance.EqualPoint)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return zs.Count < 2;
         }
 
         /// <summary>
