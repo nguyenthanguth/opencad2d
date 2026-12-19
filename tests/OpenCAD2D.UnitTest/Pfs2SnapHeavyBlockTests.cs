@@ -119,6 +119,9 @@ namespace OpenCAD2D.UnitTest
             // The block "B" is made of the lines A (along X through the origin) and V (along Y through it) as the case lays them.
             public Action<DxfDatabase, DxfBlockTableRecord, bool> Fill;
             public Func<DxfBlockTableRecord, DxfBlockReference> Place;
+
+            // Whether the two lines A and V stand at one height where they cross, as the case lays and places them.
+            public bool Meets;
         }
 
         private static IEnumerable<ZCase> ZCases()
@@ -126,6 +129,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "one height",
+                Meets = true,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -139,6 +143,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "two heights",
+                Meets = false,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -153,6 +158,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "a line that slopes",
+                Meets = true,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -166,6 +172,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "a block in a block",
+                Meets = false,
                 Fill = (db, block, both) =>
                 {
                     var inner = new DxfBlockTableRecord { Name = "INNER" };
@@ -183,6 +190,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "scaled in height",
+                Meets = false,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -199,6 +207,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "turned out of the plane",
+                Meets = false,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -215,6 +224,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "an extrusion pointing down",
+                Meets = false,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -231,6 +241,7 @@ namespace OpenCAD2D.UnitTest
             yield return new ZCase
             {
                 Name = "turned and scaled",
+                Meets = true,
                 Fill = (db, block, both) =>
                 {
                     if (both)
@@ -249,7 +260,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void TwoLinesOfOneReferenceMeetAtTheirCrossingAsTheOldRoutineSaidInEveryCase()
+        public void TwoLinesOfOneReferenceMeetAtTheirCrossingWhereTheirHeightsAgreeInEveryCase()
         {
             foreach (ZCase zcase in ZCases())
             {
@@ -263,11 +274,11 @@ namespace OpenCAD2D.UnitTest
                 CadSnapResult result = SnapOf(doc, CadSnapModes.Intersection)
                     .Snap(doc.GetPickIndex(doc.ModelSpace), new GeoPoint2(0.3, 0.2), 5.0);
 
-                // The crossing of the block's two lines is where the plan view puts it; the question is only whether the heights agree.
-                bool expected = OldSameZ(insert, insert, Crossing);
-                bool crossed = result.Kind == CadSnapKind.Intersection;
-                Assert.True(expected, zcase.Name + ": the old routine takes two curves of one reference to meet");
-                Assert.True(crossed == expected, zcase.Name + ": snap kind " + result.Kind);
+                // The crossing of the block's two lines is where the plan view puts it; the question is whether the heights agree
+                // there. The routine before fint1 took two curves of one reference to meet whatever heights they stood at.
+                bool expected = zcase.Meets;
+                bool crossed = result != null && result.Kind == CadSnapKind.Intersection;
+                Assert.True(crossed == expected, zcase.Name + ": snap kind " + result?.Kind);
 
                 if (crossed)
                 {
