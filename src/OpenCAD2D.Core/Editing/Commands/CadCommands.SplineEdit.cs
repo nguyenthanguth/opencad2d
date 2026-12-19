@@ -186,9 +186,10 @@ namespace OpenCAD2D
             };
 
         /// <summary>
-        /// Closes a fit spline through its first point (periodic cubic, <see cref="DxfFitData.Periodic"/>), or opens a closed
-        /// fit spline as AutoCAD 2021 does: purges fit data and drops the closing span by splitting at the largest interior knot
-        /// strictly below <see cref="DxfCurve.EndParam"/> (falling back to <see cref="DxfSpline.OpenPeriodic"/> if none exists).
+        /// Closes a fit spline through its first point (one clamped cubic through the points and the first again, not
+        /// periodic, as AutoCAD 2021 makes it), or opens a closed fit spline as AutoCAD 2021 does: purges fit data and drops
+        /// the closing span by splitting at the largest interior knot strictly below <see cref="DxfCurve.EndParam"/>
+        /// (falling back to <see cref="DxfSpline.OpenPeriodic"/> if none exists).
         /// </summary>
         private static void SplineClosed(DxfSpline spline, bool close, Tolerance tolerance)
         {
@@ -197,6 +198,27 @@ namespace OpenCAD2D
             if (close)
             {
                 data.KnotParam = WritableKnotParam(data.KnotParam);
+
+                // AutoCAD 2021 closes it as one clamped cubic through the points and the first again, not periodic, the
+                // seam tangent the unit vector from the last point to the second.
+                var ring = data.GetFitPoints().ToList();
+
+                if (ring.Count >= 3)
+                {
+                    if (!ring[0].IsEqualTo(ring[ring.Count - 1], tolerance))
+                    {
+                        ring.Add(ring[0]);
+                    }
+
+                    GeoVector3 seam = ring[1] - ring[ring.Count - 2];
+
+                    if (ring.Count >= 4 && seam.Length > 1E-9)
+                    {
+                        CloseFitSpline(spline, ring, data.FitTolerance, data.KnotParam, seam / seam.Length);
+                        return;
+                    }
+                }
+
                 data.Periodic = true;
                 spline.FitData = data;
                 return;

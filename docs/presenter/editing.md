@@ -1213,8 +1213,10 @@ hatch whose loops no object makes (draW boundary) stays on top. GRADIENT sets th
 sent to back.`, or `No hatch objects found.`).
 
 SPLINEDIT asks `Select spline:` and `Enter an option [Close/Join/Fit data/Edit vertex/convert to Polyline/Reverse/Undo/eXit] <eXit>:` (Open in place of Close and without Join once closed, offering Fit data on both fit and CV splines, matching AutoCAD 2021). Close makes a spline of fit
-points the periodic cubic AutoCAD makes through them and its first point again (the spline through (0, 0), (10, 10), (20, 0),
-(30, 10) and (40, 0) gets the 8 control points AutoCAD wrote for it), and Open (both top-level and under Fit data) purges fit data and drops the closing span by splitting at the last interior knot; a
+points the closed cubic AutoCAD makes through them and its first point again (one clamped cubic, closed and not periodic, with
+the unit vector from the last point to the second as its tangent at both ends: the spline through (0, 0), (100, 0), (120, 30)
+and (20, 60) gets the 7 control points of AutoCAD's run, the second at (26.6667, -20), where the SPLINE command's Close, whose tangent is the
+cubic's through the first four points, puts it at (29.9006, -14.7332)), and Open (both top-level and under Fit data) purges fit data and drops the closing span by splitting at the last interior knot; a
 spline of control points is closed as AutoCAD closes one, its control points taken as the points of one period with uniform
 knots a step apart (the cubic of 7 control points gets AutoCAD's periodic form of 10 control points and the knots 0, 0, 0, 0, 1
 to 6, 7, 7, 7, 7), and Open gives the 7 points back with the knots 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4, whatever knots it had
