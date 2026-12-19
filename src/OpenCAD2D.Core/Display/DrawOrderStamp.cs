@@ -10,7 +10,9 @@ namespace OpenCAD2D
     /// <see cref="DxfDrawOrderTable"/> reads) when the list was drawn, so that a patch finds the table as it was and keeps the
     /// order the list has, without reading the table again. A table that is written again (DRAWORDER, TEXTTOFRONT, a hatch sent
     /// to the back) is a record of other bytes, so a list drawn from the table before it does not match it; so is a drawing read
-    /// again by an undo. The table is held by the bytes of its record, weakly, so that a list kept never pins a closed drawing.
+    /// again by an undo. The table is held by a token the file keeps for it (<c>DxfFile.OrderLineageOf</c>), which stays the same
+    /// through the cleaning that takes an erased entity out of the table and changes with any other write of its record, so that
+    /// a list kept never pins a closed drawing, and the order of a plan is not drawn again for the erasing of one line.
     /// </summary>
     /// <remarks>
     /// The entities are drawn in the order of their sort handles, the lowest first, and one the table does not list sorts by its
@@ -19,40 +21,27 @@ namespace OpenCAD2D
     /// </remarks>
     internal sealed class DrawOrderStamp
     {
-        private readonly WeakReference<byte[]> _bytes;
-        private readonly int _start;
-        private readonly int _end;
+        private readonly object _lineage;
 
         // The sort handles the table gives, by entity, and the highest sort handle of any entity, read at the first call of
         // StandsLast and raised by each entity it lets stand last.
         private HashSet<ulong> _listed;
         private ulong _top;
 
-        private DrawOrderStamp(DxfFile.Rec record)
+        private DrawOrderStamp(object lineage)
         {
-            _bytes = new WeakReference<byte[]>(record.Bytes);
-            _start = record.Start;
-            _end = record.End;
+            _lineage = lineage;
         }
 
         /// <summary>The stamp of a table as it stands now; null where its record cannot be read, so that the list is not kept in its order.</summary>
         internal static DrawOrderStamp Of(DxfDrawOrderTable table)
         {
-            if (!TryRecord(table, out DxfFile.Rec record))
-            {
-                return null;
-            }
-
-            return new DrawOrderStamp(record);
+            return TryLineage(table, out object lineage) ? new DrawOrderStamp(lineage) : null;
         }
 
-        /// <summary>Whether a table is the table this stamp was made of, its record not written since.</summary>
+        /// <summary>Whether a table is the table this stamp was made of, its order not written since: entities erased from it do not count.</summary>
         internal bool Is(DxfDrawOrderTable table) =>
-            TryRecord(table, out DxfFile.Rec record)
-            && record.Start == _start
-            && record.End == _end
-            && _bytes.TryGetTarget(out byte[] bytes)
-            && ReferenceEquals(bytes, record.Bytes);
+            TryLineage(table, out object lineage) && ReferenceEquals(lineage, _lineage);
 
         /// <summary>
         /// Whether an entity added to the space is drawn after every other entity of the list given, which holds the entities the
@@ -74,9 +63,9 @@ namespace OpenCAD2D
             return true;
         }
 
-        private static bool TryRecord(DxfDrawOrderTable table, out DxfFile.Rec record)
+        private static bool TryLineage(DxfDrawOrderTable table, out object lineage)
         {
-            record = default;
+            lineage = null;
 
             if (table?.Item == null || table.IsErased)
             {
@@ -85,8 +74,8 @@ namespace OpenCAD2D
 
             try
             {
-                record = table.Item.File.RecordAt(table.Item, 0);
-                return record.Bytes != null;
+                lineage = table.Item.File.OrderLineageOf(table.Item);
+                return lineage != null;
             }
             catch (Exception)
             {
