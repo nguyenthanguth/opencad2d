@@ -195,7 +195,7 @@ namespace OpenCAD2D.UnitTest
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void ALineThatClimbsInABlock_StillCutsNothingOfTheSquareItCrosses(bool viewed)
+        public void ALineThatClimbsInTheSpace_CutsNothingOfTheSquareOfABlockItCrosses(bool viewed)
         {
             // The same line in the space is left out as well: the block and the space find the same.
             var db = new DxfDatabase("AC1027");

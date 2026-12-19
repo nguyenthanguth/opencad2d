@@ -2946,7 +2946,7 @@ namespace OpenCAD2D
 
                 if (line != null)
                 {
-                    // The line, by far the most of what a block holds, is read once for its box and for its soundness.
+                    // The line, by far the most of what a block holds, is read once for its box.
                     start = line.StartPoint;
                     end = line.EndPoint;
                     box = LineBox(start, end);

@@ -741,6 +741,7 @@ namespace OpenCAD2D.UnitTest
             // The finder refuses the entity when it opens the nested block and leaves out that entity only: the room and the square.
             Assert.Equal(2, found.Count);
             Assert.Contains(found, loop => Math.Abs(loop.Area - 2500.0) < 1E-4);
+            Assert.Contains(found, loop => Math.Abs(loop.Area - 480000.0) < 1E-4);
         }
 
         [Theory]
