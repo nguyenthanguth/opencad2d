@@ -268,18 +268,24 @@ namespace OpenCAD2D
                 return null;
             }
 
-            CadEditResult result = c.Apply(
-                new[] { new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$" + name, before, shown) },
-                s =>
-                {
-                    object value = make(s.Database);
+            var written = new CadEditRecord(CadEditRecordKind.SettingChanged, null, "$" + name, before, shown);
+            CadEditResult result = c.Apply(new[] { written }, s =>
+            {
+                // An arrowhead block made by the value is drawn by an INSERT that named it before, as nothing: all is drawn again.
+                List<DxfBlockTableRecord> blocks =
+                    variable.Kind == DxfDimKind.Block ? s.Database.BlockTable.ToList() : null;
+                object value = make(s.Database);
 
-                    if (!variable.SameValue(old, value))
-                    {
-                        DimSet(s.Database, variable, value);
-                    }
+                if (!variable.SameValue(old, value))
+                {
+                    DimSet(s.Database, variable, value);
                 }
-            );
+
+                if (blocks != null)
+                {
+                    CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, written, blocks);
+                }
+            });
 
             return result.Succeeded ? null : result.Message;
         }

@@ -597,6 +597,7 @@ namespace OpenCAD2D
             CadEditResult result = c.Apply(planned, s =>
             {
                 var shares = new CadPictureShares(s.Database);
+                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
 
                 foreach (CadEditRecord record in planned)
                 {
@@ -627,6 +628,9 @@ namespace OpenCAD2D
                         Redraw(changed);
                     }
                 }
+
+                // An arrowhead block made by the override is drawn by an INSERT that named it before, as nothing.
+                CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
             });
 
             if (!result.Succeeded)

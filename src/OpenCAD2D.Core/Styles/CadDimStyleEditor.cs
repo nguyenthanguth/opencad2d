@@ -372,6 +372,7 @@ namespace OpenCAD2D
             return document.ApplyEdit("DIMOVERRIDE", planned, s =>
             {
                 var redraw = new List<DxfDimension>();
+                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
 
                 foreach (string handle in dimensions)
                 {
@@ -386,6 +387,9 @@ namespace OpenCAD2D
                 }
 
                 CadCommands.RedrawDimensions(s.Database, redraw);
+
+                // An arrowhead block made by the override is drawn by an INSERT that named it before, as nothing.
+                RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
             });
         }
 
@@ -397,25 +401,23 @@ namespace OpenCAD2D
                 return CadEditResult.Done(Array.Empty<CadEditRecord>());
             }
 
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[]
-                {
-                    new CadEditRecord(
-                        CadEditRecordKind.SettingChanged,
-                        null,
-                        "Dimension style overrides",
-                        null,
-                        Current(document.Database)
-                    ),
-                },
-                s =>
-                {
-                    DxfDimStyleTableRecord header = s.Database.GetDimstyleData();
-                    Write(s.Database, header, values);
-                    s.Database.SetDimstyleData(header);
-                }
+            var written = new CadEditRecord(
+                CadEditRecordKind.SettingChanged,
+                null,
+                "Dimension style overrides",
+                null,
+                Current(document.Database)
             );
+            return document.ApplyEdit("DIMSTYLE", new[] { written }, s =>
+            {
+                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+                DxfDimStyleTableRecord header = s.Database.GetDimstyleData();
+                Write(s.Database, header, values);
+                s.Database.SetDimstyleData(header);
+
+                // An arrowhead block made by the override is drawn by an INSERT that named it before, as nothing.
+                RedrawsWhereMadeBlockIsNamed(s, written, blocks);
+            });
         }
 
         /// <summary>
@@ -1181,6 +1183,37 @@ namespace OpenCAD2D
         {
             List<string> made = database.BlockTable.Select(b => b.Name).Where(n => !known.Contains(n)).ToList();
             return made.Count > 0 && CadBlockNaming.In(database).Any(n => made.Exists(n.Names));
+        }
+
+        /// <summary>
+        /// Sets <see cref="CadEditRecord.Redrawn"/> of a record of an edit that has just made a block (an arrowhead's) which an INSERT,
+        /// a DIMENSION or a table of the drawing names and drew as nothing until now: all is drawn again, as a regeneration does.
+        /// </summary>
+        /// <param name="scope">The edit's scope.</param>
+        /// <param name="record">The record to carry it.</param>
+        /// <param name="before">The blocks of the drawing as they were before the edit wrote anything.</param>
+        internal static void RedrawsWhereMadeBlockIsNamed(
+            CadEditScope scope,
+            CadEditRecord record,
+            IReadOnlyCollection<DxfBlockTableRecord> before
+        )
+        {
+            if (before.Count == scope.Database.BlockTable.Count())
+            {
+                return;
+            }
+
+            var known = new HashSet<string>(before.Select(b => b.Name), StringComparer.OrdinalIgnoreCase);
+
+            if (MadeBlockIsNamed(scope.Database, known))
+            {
+                record.Redrawn = Redrawn(
+                    scope.Document,
+                    new List<KeyValuePair<DxfBlockTableRecord, DxfEntity>>(),
+                    record.Property,
+                    true
+                );
+            }
         }
 
         private static IReadOnlyList<PropertyInfo> PropertiesOf(Type type) =>

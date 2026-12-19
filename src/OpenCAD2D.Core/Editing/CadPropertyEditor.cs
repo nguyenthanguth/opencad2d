@@ -145,11 +145,15 @@ namespace OpenCAD2D
             return document.ApplyEdit("Properties", planned, s =>
             {
                 var shares = new CadPictureShares(s.Database);
+                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
 
                 foreach (CadEditRecord record in planned)
                 {
                     WriteOne(s, record, label, value, vertex, shares);
                 }
+
+                // An arrowhead block made by the row is drawn by an INSERT that named it before, as nothing.
+                CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
             });
         }
 
@@ -199,9 +203,17 @@ namespace OpenCAD2D
 
             return document.ApplyEdit("Properties", planned, s =>
             {
+                List<DxfBlockTableRecord> blocks = s.Database.BlockTable.ToList();
+
                 for (int i = 0; i < planned.Count; i++)
                 {
                     WriteOne(s, planned[i], label, sorted[i].Value, vertex);
+                }
+
+                // An arrowhead block made by the row is drawn by an INSERT that named it before, as nothing.
+                if (planned.Count > 0)
+                {
+                    CadDimStyleEditor.RedrawsWhereMadeBlockIsNamed(s, planned[0], blocks);
                 }
             });
         }
