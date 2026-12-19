@@ -599,7 +599,6 @@ namespace OpenCAD2D
             return null;
         }
 
-        /// <summary>Writes a variable into the header, whether or not the library reads the same where it gives none.</summary>
         /// <summary>
         /// Writes into the header of a drawing the values acadiso.dwt has that the library reads otherwise where the header gives none
         /// (as AutoCAD reads a DXF without them): FILLETRAD 0, CMLSCALE 20, SKETCHINC 1, TRACEWID 1 and limits of 420 by 297. A drawing
@@ -616,6 +615,7 @@ namespace OpenCAD2D
             database.SetHeader("$LIMMAX", new DxfTypedValue(10, "420.0"), new DxfTypedValue(20, "297.0"));
         }
 
+        /// <summary>Writes a variable into the header, whether or not the library reads the same where it gives none.</summary>
         private static void Pin(DxfDatabase database, string name, int code, string value) =>
             database.SetHeader(name, new DxfTypedValue(code, value));
 
