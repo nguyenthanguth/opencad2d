@@ -418,5 +418,37 @@ namespace OpenCAD2D.UnitTest
                 Lisp(session, "(vl-catch-all-error-p (vl-catch-all-apply 'setvar '(\"INSNAME\" \"a|b\")))")
             );
         }
+
+        [Fact]
+        public void EscapeAll_EndsALayerThatAnEscOnlyTookBackToItsOptionPrompt()
+        {
+            CadCommandSession session = Session(MetricDocument());
+
+            Run(session, "-LAYER", "S", Enter);
+            Assert.Equal("Select object:", session.PromptText);
+
+            session.EscapeAll();
+
+            Assert.False(session.IsRunning);
+            Assert.Contains("Select object: *Cancel*", session.History);
+        }
+
+        [Theory]
+        [InlineData("mOde")]
+        [InlineData("O")]
+        public void TheModeKeyword_IsNotTakenAfterTheFirstEdgeIsPicked_AsAutoCadDoesNotTakeIt(string typed)
+        {
+            CadDocument document = MetricDocument();
+            DxfLine edge = AddLine(document, 5, -10, 5, 10);
+            CadCommandSession session = Session(document);
+            Run(session, "TRIMEXTENDMODE", "0", "TRIM", Pick(edge));
+            Assert.Equal("Select objects:", session.PromptText);
+
+            Run(session, typed);
+
+            Assert.DoesNotContain("Enter a trim mode option [Quick/Standard] <Standard>:", session.History);
+            Assert.Equal("Select objects:", session.PromptText);
+            Run(session, Esc);
+        }
     }
 }

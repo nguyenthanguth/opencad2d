@@ -2094,9 +2094,10 @@ namespace OpenCAD2D
         /// Esc until no command runs, as AutoCAD's <c>^C^C</c> gets out of a nested state. One Esc ends only the form of AutoLISP
         /// that waits at another command's prompt and puts that command back; the command then gets its own Esc, its
         /// <c>*Cancel*</c> and the close of its undo step, rather than being overwritten by the next one. The loop is bounded: five
-        /// commands of transparent nesting and a form waiting each take one Esc.
+        /// commands of transparent nesting and a form waiting each take one Esc. For a program that cancels what runs, where a
+        /// single <see cref="Escape"/> is not enough: Esc at a nested prompt of -LAYER goes back to its option prompt, as in AutoCAD.
         /// </summary>
-        private void EscapeAll()
+        public void EscapeAll()
         {
             for (int guard = 0; guard < 16 && (IsRunning || _lispText != null); guard++)
             {

@@ -15,11 +15,14 @@ namespace OpenCAD2D.UnitTest
     /// </summary>
     public class ModifyCommandTests
     {
-        private static CadDocument Drawing(params string[] entities) =>
-            CadDocument.From(
-                TestDrawings.Drawing(TestDrawings.Layer("Steel", 1), string.Empty, entities),
-                "modify.dxf"
-            );
+        private static CadDocument Drawing(params string[] entities)
+        {
+            DxfDatabase database = TestDrawings.Drawing(TestDrawings.Layer("Steel", 1), string.Empty, entities);
+
+            // The fillet radius these tests start from: the library reads a header without one as 0, as AutoCAD does.
+            database.Filletrad = 10.0;
+            return CadDocument.From(database, "modify.dxf");
+        }
 
         private static CadCommandSession Start(CadDocument document, params object[] inputs)
         {

@@ -672,7 +672,7 @@ namespace OpenCAD2D
 
                         if (session.IsRunning)
                         {
-                            session.Escape();
+                            session.EscapeAll();
                         }
 
                         throw new Refusal(refused);
@@ -700,7 +700,7 @@ namespace OpenCAD2D
 
                     if (session.IsRunning)
                     {
-                        session.Escape();
+                        session.EscapeAll();
                     }
 
                     throw new Refusal(refused);

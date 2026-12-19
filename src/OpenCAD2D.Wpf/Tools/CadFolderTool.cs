@@ -295,7 +295,7 @@ namespace OpenCAD2D.Wpf
 
             if (!run.Session.Resume(run.Command))
             {
-                run.Session.Escape();
+                run.Session.EscapeAll();
             }
         }
 

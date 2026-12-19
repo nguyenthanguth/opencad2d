@@ -51,6 +51,9 @@ namespace OpenCAD2D.UnitTest
                 TestDrawings.Line(0, -50, 100, -50, "Locked", handle: "A8")
             );
             database.LayerTable["Locked"].IsLocked = true;
+
+            // The limits of acadiso.dwt, which ZOOM takes: the library reads a header without them as 12 by 9.
+            database.Limmax = new GeoPoint2(420.0, 297.0);
             return database;
         }
 

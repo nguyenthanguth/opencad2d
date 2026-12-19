@@ -49,14 +49,16 @@ namespace OpenCAD2D.UnitTest
         /// </summary>
         private CadDocument TwoLines()
         {
-            CadDocument document = CadDocument.From(
-                TestDrawings.Drawing(
-                    null,
-                    null,
-                    TestDrawings.Line(10, 20, 190, 20, color: 1, handle: "A1"),
-                    TestDrawings.Line(10, 80, 190, 80, color: 3, handle: "A2")
-                )
+            DxfDatabase database = TestDrawings.Drawing(
+                null,
+                null,
+                TestDrawings.Line(10, 20, 190, 20, color: 1, handle: "A1"),
+                TestDrawings.Line(10, 80, 190, 80, color: 3, handle: "A2")
             );
+
+            // The limits of acadiso.dwt, which PSOUT's Limits takes: the library reads a header without them as 12 by 9.
+            database.Limmax = new GeoPoint2(420.0, 297.0);
+            CadDocument document = CadDocument.From(database);
             document.SaveAs(Path.Combine(_folder, "two-lines.dxf"));
             return document;
         }

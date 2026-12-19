@@ -59,7 +59,7 @@ namespace OpenCAD2D
         {
             Kind = kind;
             Message = message ?? throw new ArgumentNullException(nameof(message));
-            Keywords = keywords ?? Array.Empty<string>();
+            _keywords = keywords ?? Array.Empty<string>();
             Default = defaultValue;
             BasePoint = basePoint;
         }
@@ -70,8 +70,15 @@ namespace OpenCAD2D
         /// <summary>Gets the message before the keywords: "Specify base point".</summary>
         public string Message { get; }
 
-        /// <summary>Gets the keywords offered, written as AutoCAD writes them, the capital letters being what is typed: "Displacement", "mOde".</summary>
-        public IReadOnlyList<string> Keywords { get; }
+        private readonly IReadOnlyList<string> _keywords;
+
+        /// <summary>
+        /// Gets the keywords offered, written as AutoCAD writes them, the capital letters being what is typed: "Displacement", "mOde".
+        /// None while a prompt of <see cref="ThenAsking"/> is asked its following rounds, which AutoCAD does not offer them in.
+        /// </summary>
+        public IReadOnlyList<string> Keywords => Following ? Array.Empty<string>() : _keywords;
+
+        private bool Following => _laterMessage != null && _gathering != null && _gathering();
 
         /// <summary>Gets the default Enter takes, as shown in angle brackets; null for none. A default that is one of the keywords is that keyword.</summary>
         public string Default { get; }
@@ -650,7 +657,7 @@ namespace OpenCAD2D
                     return text.ToString();
                 }
 
-                if (_laterMessage != null && _gathering != null && _gathering())
+                if (Following)
                 {
                     return new StringBuilder(_transparent ? ">>" : string.Empty)
                         .Append(_laterMessage)
