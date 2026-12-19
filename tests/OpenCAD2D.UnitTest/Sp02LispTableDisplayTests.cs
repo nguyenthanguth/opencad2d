@@ -35,6 +35,9 @@ namespace OpenCAD2D.UnitTest
             box.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
             box.AppendEntity(new DxfLine(new GeoPoint3(10, 0, 0), new GeoPoint3(10, 10, 0)));
             box.AppendEntity(new DxfLine(new GeoPoint3(10, 10, 0), new GeoPoint3(0, 0, 0)) { Layer = "NEWL" });
+            var other = new DxfBlockTableRecord { Name = "BOX2", Origin = new GeoPoint3(0, 0, 0) };
+            db.BlockTable.Add(other);
+            other.AppendEntity(new DxfCircle(new GeoPoint3(0, 0, 0), new GeoVector3(0, 0, 1), 4.0));
             var nest = new DxfBlockTableRecord { Name = "NEST", Origin = new GeoPoint3(0, 0, 0) };
             db.BlockTable.Add(nest);
             nest.AppendEntity(new DxfBlockReference(new GeoPoint3(0, 0, 0), box));
@@ -93,13 +96,13 @@ namespace OpenCAD2D.UnitTest
         }
 
         /// <summary>Every space of the patched drawing as a regeneration of the whole one draws it: the runs, every item and the pick order.</summary>
-        private static void AssertAsRegen(CadDocument patched, CadDocument whole, string step)
+        private static void AssertAsRegen(CadDocument patched, CadDocument whole, string step, bool editorOnly = false)
         {
             whole.Regen();
 
-            foreach (CadSpace space in patched.Spaces)
+            foreach (CadSpace space in SpacesShown(patched).Where(s => !editorOnly || s.IsBlockEditor))
             {
-                CadSpace other = whole.Spaces.First(s => s.Name == space.Name);
+                CadSpace other = SpacesShown(whole).First(s => s.Name == space.Name);
                 DisplayList2 expected = whole.GetDisplay(other);
                 DisplayList2 got = patched.GetDisplay(space);
                 Assert.Equal(Handles(expected), Handles(got));
@@ -146,7 +149,21 @@ namespace OpenCAD2D.UnitTest
             }
         }
 
-        private static void Edits(params string[] forms)
+        /// <summary>The spaces a drawing shows: its tabs, and the Block Editor's while it is open.</summary>
+        private static IEnumerable<CadSpace> SpacesShown(CadDocument document) =>
+            document.BlockEditor == null
+                ? document.Spaces
+                : document.Spaces.Concat(new[] { document.BlockEditor.Space });
+
+        /// <summary>A form that opens the Block Editor on the block after it, in both drawings, and draws its space.</summary>
+        private const string Bedit = "bedit:";
+
+        private static void Edits(params string[] forms) => Edits(false, forms);
+
+        /// <summary>The edits of <see cref="Edits(string[])"/>, the Block Editor's space alone compared: an entity of the block it shows is written in it, and the references to the block show it once the block is saved.</summary>
+        private static void EditsInEditor(params string[] forms) => Edits(true, forms);
+
+        private static void Edits(bool editorOnly, string[] forms)
         {
             CadDocument patched = Open();
             CadDocument whole = Open();
@@ -155,10 +172,22 @@ namespace OpenCAD2D.UnitTest
 
             foreach (string form in forms)
             {
+                if (form.StartsWith(Bedit, StringComparison.Ordinal))
+                {
+                    foreach (CadDocument document in new[] { patched, whole })
+                    {
+                        Assert.True(document.OpenBlockEditor(form.Substring(Bedit.Length)).Succeeded);
+                        document.GetDisplay(document.BlockEditor.Space);
+                        document.GetPickIndex(document.BlockEditor.Space);
+                    }
+
+                    continue;
+                }
+
                 string first = Value(a, form);
                 string second = Value(b, form);
                 Assert.Equal(second, first);
-                AssertAsRegen(patched, whole, form);
+                AssertAsRegen(patched, whole, form, editorOnly);
             }
         }
 
@@ -241,6 +270,111 @@ namespace OpenCAD2D.UnitTest
                 "(progn (vla-AddLine blk (vlax-3d-point 0 0 0) (vlax-3d-point 20 20 0)) t)",
                 "(progn (vla-AddCircle blk (vlax-3d-point 5 5 0) 2.0) t)"
             );
+        }
+
+        [Fact]
+        public void AddLineIntoABlockOpenInTheBlockEditor_ShowsTheLineInTheEditorAsARegenerationDoes()
+        {
+            Edits(
+                Bedit + "BOX",
+                "(progn (vl-load-com) (setq doc (vla-get-ActiveDocument (vlax-get-acad-object))) (setq blk (vla-Item (vla-get-Blocks doc) \"BOX\")) t)",
+                "(progn (vla-AddLine blk (vlax-3d-point 0 0 0) (vlax-3d-point 20 20 0)) t)",
+                "(progn (vla-AddCircle blk (vlax-3d-point 5 5 0) 2.0) t)"
+            );
+        }
+
+        [Fact]
+        public void EntmodOfALineOfABlockOpenInTheBlockEditor_ShowsTheChangeInTheEditorAsARegenerationDoes()
+        {
+            EditsInEditor(
+                Bedit + "BOX",
+                BoxFirst,
+                "(if (entmod (list (cons -1 e) '(62 . 1))) T)",
+                "(if (entmod (list (cons -1 e) '(62 . 2))) T)"
+            );
+        }
+
+        [Fact]
+        public void EntmodOfALineOfABlockPlacedInTheBlockOpenInTheBlockEditor_ShowsTheChangeInTheEditorAsARegenerationDoes()
+        {
+            // The first entmod fills what is kept of the entities that draw BOX; the editor opened after it, on the block that
+            // places BOX, is among the spaces that hold such an entity.
+            Edits(
+                BoxFirst,
+                "(if (entmod (list (cons -1 e) '(62 . 1))) T)",
+                Bedit + "NEST",
+                "(if (entmod (list (cons -1 e) '(62 . 3))) T)"
+            );
+        }
+
+        [Fact]
+        public void EntmodOfALineOfABlockAfterTheBlockEditorClosed_DrawsTheReferencesAsARegenerationDoes()
+        {
+            CadDocument patched = Open();
+            CadDocument whole = Open();
+            CadCommandSession a = Session(patched);
+            CadCommandSession b = Session(whole);
+
+            foreach (CadCommandSession s in new[] { a, b })
+            {
+                Value(s, BoxFirst);
+                Value(s, "(if (entmod (list (cons -1 e) '(62 . 1))) T)");
+            }
+
+            foreach (CadDocument document in new[] { patched, whole })
+            {
+                Assert.True(document.OpenBlockEditor("NEST").Succeeded);
+                document.GetDisplay(document.BlockEditor.Space);
+                Assert.True(document.CloseBlockEditor(false).Succeeded);
+                document.GetDisplay(document.ModelSpace);
+            }
+
+            foreach (CadCommandSession s in new[] { a, b })
+            {
+                Value(s, "(if (entmod (list (cons -1 e) '(62 . 4))) T)");
+            }
+
+            AssertAsRegen(patched, whole, "after the editor closed");
+        }
+
+        [Fact]
+        public void AnInsertInABlockGivenAnotherBlock_ThenTheOtherBlocksLineChanged_DrawsTheReferencesAsARegenerationDoes()
+        {
+            // No regeneration between: what is kept of the entities that draw BOX must not be taken for those that draw BOX2.
+            Edits(
+                BoxFirst,
+                "(if (entmod (list (cons -1 e) '(62 . 1))) T)",
+                "(setq i (entnext (tblobjname \"BLOCK\" \"NEST\")))",
+                "(if (entmod (list (cons -1 i) '(2 . \"BOX2\"))) T)",
+                "(setq c (entnext (tblobjname \"BLOCK\" \"BOX2\")))",
+                "(if (entmod (list (cons -1 c) '(40 . 9.0))) T)"
+            );
+        }
+
+        [Fact]
+        public void EntmodOfALineOfAnArrowheadBlockOfAnArcDimension_DrawsTheDimensionAsARegenerationDoes()
+        {
+            var db = new DxfDatabase("AC1027");
+            var arrow = new DxfBlockTableRecord { Name = "MYARROW", Origin = new GeoPoint3(0, 0, 0) };
+            db.BlockTable.Add(arrow);
+            arrow.AppendEntity(new DxfLine(new GeoPoint3(-1, -0.5, 0), new GeoPoint3(0, 0, 0)));
+            arrow.AppendEntity(new DxfLine(new GeoPoint3(-1, 0.5, 0), new GeoPoint3(0, 0, 0)));
+            CadDocument document = CadDocument.From(DxfDatabase.Parse(db.ToText()), "arc.dxf");
+            CadCommandSession s = Session(document);
+            Value(s, "(setvar \"DIMBLK\" \"MYARROW\")");
+            Value(s, "(setvar \"DIMASZ\" 5.0)");
+            Value(s, "(command \"ARC\" \"100,0\" \"0,100\" \"-100,0\")");
+            Value(s, "(command \"DIMARC\" \"0,100\" \"0,130\")");
+            Assert.Equal("\"ARC_DIMENSION\"", Value(s, "(cdr (assoc 0 (entget (entlast))))"));
+            document.Regen();
+            document.GetDisplay(document.ModelSpace);
+            Value(s, "(setq e (entnext (tblobjname \"BLOCK\" \"MYARROW\")))");
+            Value(s, "(entmod (list (cons -1 e) '(62 . 1) '(11 3.0 3.0 0.0)))");
+
+            List<string> got = DisplayPatchTests.Describe(document.GetDisplay(document.ModelSpace));
+            document.Regen();
+            List<string> want = DisplayPatchTests.Describe(document.GetDisplay(document.ModelSpace));
+            Assert.Equal(want, got);
         }
 
         /// <summary>How many items of the list of model space after an edit are the very objects the list held before it.</summary>

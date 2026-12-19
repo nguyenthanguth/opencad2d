@@ -707,7 +707,7 @@ namespace OpenCAD2D
                             || record.AddsLayer
                             || record.DrawsNothing
                             || record.ReordersSpace
-                            || record.RedrawsUsersOfBlock
+                            || (record.RedrawsUsersOfBlock && !EditsBlock(record.NewValue ?? record.OldValue))
                             || record.Redrawn != null:
                         continue;
                     case CadEditRecordKind.Added:
@@ -3255,6 +3255,12 @@ namespace OpenCAD2D
                     string block = record.NewValue ?? record.OldValue;
                     found = found ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+                    // The Block Editor shows the entities of its block itself, as the entities of a space: no INSERT names it.
+                    if (EditsBlock(block))
+                    {
+                        touched.Add(_blockEditor.Space);
+                    }
+
                     if (found.Add(block))
                     {
                         foreach (KeyValuePair<CadSpace, List<string>> pair in UsersOfBlock(block))
@@ -3363,6 +3369,7 @@ namespace OpenCAD2D
             var handles = new Dictionary<CadSpace, List<string>>(users);
             bool whole = false;
             bool layers = false;
+            HashSet<CadSpace> editorDrawn = null;
 
             foreach (CadEditRecord record in WithRedrawn(records))
             {
@@ -3396,7 +3403,13 @@ namespace OpenCAD2D
                 }
                 else if (record.Kind == CadEditRecordKind.TableChanged && record.RedrawsUsersOfBlock)
                 {
-                    // The entities that draw the block (see Touched) and those the record names are drawn again, no other.
+                    // The entities that draw the block (see Touched) and those the record names are drawn again, no other; the Block
+                    // Editor open on the block is drawn whole, its entities having been written or made.
+                    if (EditsBlock(record.NewValue ?? record.OldValue))
+                    {
+                        (editorDrawn ?? (editorDrawn = new HashSet<CadSpace>())).Add(_blockEditor.Space);
+                    }
+
                     CadSpace named = record.RedrawnHandles.Count == 0 ? null : SpaceNamed(record.Space);
 
                     if (named != null)
@@ -3450,7 +3463,7 @@ namespace OpenCAD2D
             {
                 _indexes.Remove(space);
 
-                if (whole || (!space.IsModel && layers))
+                if (whole || (!space.IsModel && layers) || (editorDrawn != null && editorDrawn.Contains(space)))
                 {
                     _displays.Remove(space);
                     _stale.Remove(space);
@@ -3673,7 +3686,8 @@ namespace OpenCAD2D
 
                 foreach (BlockReference reference in references)
                 {
-                    if (reference.Space == null && names.Contains(reference.Named))
+                    // A block shown in the Block Editor is still a block that other blocks place: its space is no sheet.
+                    if ((reference.Space == null || reference.Space.IsBlockEditor) && names.Contains(reference.Named))
                     {
                         grew |= names.Add(reference.Holder.Name);
                     }
