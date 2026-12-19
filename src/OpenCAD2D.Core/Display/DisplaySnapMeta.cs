@@ -138,6 +138,41 @@ namespace OpenCAD2D
             return true;
         }
 
+        private static bool IsTilted(GeoVector3 normal) =>
+            Math.Abs(Math.Abs(normal.Z) - normal.Length) > 1E-9 * Math.Max(1.0, normal.Length);
+
+        /// <summary>
+        /// The centroid, seen from above, of a closed loop whose plane (given by <paramref name="normal"/>) is tilted out of
+        /// the plan: its arcs are circles in that plane and ellipses in the plan, so the centroid is found in the plane, where
+        /// the formula holds, and carried back to the world. The vertices are given in the world, as the loop keeps them.
+        /// </summary>
+        private static bool TryTiltedBulgeCentroid(
+            IReadOnlyList<GeoPoint3> vertices,
+            IReadOnlyList<double> bulges,
+            GeoVector3 normal,
+            out GeoPoint2 centroid
+        )
+        {
+            var axes = new DxfOcsTransform.Axes(normal);
+            var flat = new GeoPoint3[vertices.Count];
+
+            for (int i = 0; i < flat.Length; i++)
+            {
+                GeoVector3 own = axes.FromWorld(new GeoVector3(vertices[i].X, vertices[i].Y, vertices[i].Z));
+                flat[i] = new GeoPoint3(own.X, own.Y, own.Z);
+            }
+
+            if (!TryClosedBulgeCentroid(flat, bulges, null, null, Affine2.Identity, out GeoPoint2 inPlane))
+            {
+                centroid = default;
+                return false;
+            }
+
+            GeoVector3 world = axes.ToWorld(new GeoVector3(inPlane.X, inPlane.Y, flat[0].Z));
+            centroid = new GeoPoint2(world.X, world.Y);
+            return true;
+        }
+
         /// <summary>
         /// Computes the analytical area centroid of a closed <see cref="DxfPolyline"/> or <see cref="DxfPolyline2d"/>
         /// on demand at snap time, avoiding any display-list allocation during rendering.
@@ -161,6 +196,11 @@ namespace OpenCAD2D
                     normals[i] = normal;
                 }
 
+                if (IsTilted(normal))
+                {
+                    return TryTiltedBulgeCentroid(verts, bulges, normal, out centroid);
+                }
+
                 return TryClosedBulgeCentroid(verts, bulges, normals, null, Affine2.Identity, out centroid);
             }
 
@@ -176,6 +216,17 @@ namespace OpenCAD2D
 
                 if (loop != null && loop.Vertices.Count >= 2)
                 {
+                    // A straight edge keeps no plane: the loop's plane is the one an arc edge is read about.
+                    for (int i = 0; i < loop.Bulges.Count; i++)
+                    {
+                        GeoVector3 plane = loop.GetNormalAt(i);
+
+                        if (Math.Abs(loop.Bulges[i]) >= 1E-12 && plane.Length > 0.0 && IsTilted(plane))
+                        {
+                            return TryTiltedBulgeCentroid(loop.Vertices, loop.Bulges, plane, out centroid);
+                        }
+                    }
+
                     return TryClosedBulgeCentroid(
                         loop.Vertices,
                         loop.Bulges,
