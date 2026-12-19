@@ -112,6 +112,7 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
     - [x] int102 (main): fb3c F-01 plugins obey SECURELOAD/TRUSTEDPATHS as AutoCAD (one question per source plugin over its .csproj and .cs files); rem9 Remote names on demand; GeometryHelper 95d3efba (fb3g, MissingNameResolver). Full check green (PyStubs count fixed and rerun).
     - [x] int103 (main): rem10 undo marks packed at mark time. Full check green but the VlSort timing test under load (green alone 3/3).
     - [x] int104 (main): f10 ActiveX ellipse radius puts refuse as AutoCAD 2021 (fb3b swap removed); GeometryHelper 7296599b ghsat1 (ACIS vertedge-sys-attrib as AutoCAD). Timing tests Pdo1/PerChangeCost/Pfe1/PerChangeListener failed under load; main fails the same under the same load (A/B).
+    - [x] int105 (main): cmd20 object snap tracking under ORTHO gives the crossing with the ortho axis (AutoCAD 2021 measured by window messages; object snaps still win); upd2 Check for Updates and Download from Share stay centred as they grow (the maintainer's update-window fault). Unit timing tests failed under load only (3 others green alone).
     - [ ] (open) upd2 nit: a Check for Updates window that grows while the app is minimised is not re-centred on restore.
     - [ ] (open) cmd20: ORTHO+POLAR both on without tracking keeps ortho first (AutoCAD unmeasured); Extension/Parallel crossings with tracking lines dropped under ortho (unmeasured).
     - [x] GUI acad probes: F-10 measured (AutoCAD refuses the put, no swap; int104); CMD-20 measured (crossing with the ortho axis; fix3/cmd20 goes to int105).
@@ -129,9 +130,8 @@ split out of the GeometryHelper repository (`D:\GitHub\GeometryHelper`) in Novem
   - [ ] Audits asked by the maintainer 2026-12-19 (after the open fixes above; each a read-only audit, then fix packages
         with a red test first):
     - [ ] Audit preview: done 2026-12-20, 15 findings (3 High, 8 Medium, 4 Low) + 2 speed suspicions in .claude/scratch/audit-preview/FINDINGS.md; pv1 (PV-01, 02, 04, 09, 10) in progress; next PV-03 (measure), 05-08, 11-15, P1-P2 (PV-06/15 design first).
-    - [ ] Audit UI: CUIX, ribbon, commands, and where each part of the interface shows on screen; the new-update
-          notice is shown in the wrong place now (fix first).
-    - [ ] Audit speed: a fresh pass over commands and the canvas on large drawings.
+    - [ ] Audit UI: done 2026-12-20, 18 findings (2 High, 10 Medium, 6 Low) + 2 plausible in .claude/scratch/audit-ui/FINDINGS.md; the Check for Updates window fix is upd2 (int105); ui1 (UI-01..05 screen placement) in progress; next UI-08/09/11/14 (pgp, CUIX layer, Ctrl keys, plot style), design first UI-06/07/09/12/13/15/17/18.
+    - [ ] Audit speed: done 2026-12-20 (code read, not timed), 14 findings (6 High, 7 Medium, 1 Low) in .claude/scratch/audit-speed/FINDINGS.md; sp1 (SP-01..03 LISP index/table/record) in progress; next SP-04/05/06 (plain TableChanged -> narrow records), SP-07/08 (BLOCK/DIMSTYLE preview copies the drawing), SP-09 (select Remove O(k*n)), SP-10, SP-12 PURGE CountUses, SP-13, SP-11 (measure), SP-14.
     - [ ] Audit compare AutoCAD: commands, prompts, options and results measured against AutoCAD 2021.
 
 ## Parked (taken up only on the maintainer's word or when the open list is empty)

@@ -243,6 +243,20 @@ acquired through the cursor's: where it ran only between them before, it now run
 is back between the point and the cursor, and with the bit 2 the polar tracking path from the base point is not drawn. These
 are all variables, so a SETVAR takes effect at once, as the ones of the tab do.
 
+With ORTHO on, object snap tracking goes on as AutoCAD 2021's does (measured in acad.exe, a LINE from 30,40 with a point acquired
+at 100,100, the aperture 10 pixels): the cursor stays on the level or upright axis from the base point, and a tracking line from
+a point acquired that passes within the aperture of the cursor puts the point where it crosses the axis, wherever that lies. The cursor at 100,80, on
+the upright line x = 100, gives 100,40, and the cursor at 101.5,42 gives 100,40 too, where 3.1 units off the line gives only the
+ortho point; the cursor at 60,98, 2 units from the level line y = 100, gives 30,100, where that line crosses the upright axis x = 30.
+An object snap within the aperture of the cursor still wins over the crossing, as it does with ORTHO off. With ORTHO and POLAR both
+set (by variables), AutoCAD ignores ortho, and so the tracking does. The extension and parallel lines and the extension of an
+arc, taken alone, are unchanged under ortho; their crossings with tracking lines, which gave a point off the axis before, are
+dropped under ortho, which is not measured in AutoCAD. A tracking line along the axis gives nothing (a
+cursor 1 unit from x = 100 on the axis x = 98 stays at 98), and the crossing of two tracking lines is not taken: with one point
+acquired at 100,100 and one at 250,150, the cursor at 101,149 gives 30,150, on the axis and the level line, and not 100,150 as
+with ORTHO off. With POLAR on and ORTHO off, the polar rays from the base point cross the tracking lines as before: the cursor
+at 101.5,42 gives 100,40.
+
 ### The Selection tab
 
 | Group | Controls |
@@ -1571,6 +1585,11 @@ downloads; its content follows the state:
 | Digest mismatch | `The download did not match the published file and was deleted.` with the first and last 8 digits of the two SHA-256 values; or `The release has no published SHA-256, so the download was not installed.` | Retry, Close |
 | Setup failed | `The setup could not be started.` and `Details: The operation was canceled by the user. (error 1223)` | Retry, Close |
 | Programs open | `Close these programs first: OpenCAD2D.Mcp.exe, python.exe (2)` | Retry, Install Anyway, Cancel |
+
+The window is centred over the main window (over the work area of its monitor where the main window is maximised), and stays
+centred as it grows: it opens at the height of **Checking** (159 px) and becomes 600 px tall when the release notes arrive,
+which would leave it 220 px lower than centred, its lower edge at 980 px on a 920 px work area; it is put back in the middle each time
+its size changes, and never partly off the monitor. Once you have dragged it by its title, it stays where you left it.
 
 Esc and the x do what Cancel does, or Remind Me Later where the update is shown. **Skip This Version** keeps the version in
 the settings: the notice at start is not shown for it again, and is for a later release; Check for Updates still shows it.
