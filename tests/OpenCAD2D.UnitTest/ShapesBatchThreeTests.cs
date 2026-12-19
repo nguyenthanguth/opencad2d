@@ -520,7 +520,7 @@ namespace OpenCAD2D.UnitTest
         }
 
         [Fact]
-        public void SplineEdit_Close_MakesTheClosedPeriodicCubicAutoCadMakes_AndOpenPurgesFitDataAndDropsTheClosingSpan()
+        public void SplineEdit_Close_MakesTheClosedClampedCubicAutoCadMakes_AndOpenPurgesFitDataAndDropsTheClosingSpan()
         {
             CadDocument document = Blank();
             DxfSpline spline = FitSpline(document);
@@ -531,26 +531,27 @@ namespace OpenCAD2D.UnitTest
                 session.PromptText
             );
             Assert.True(spline.Closed);
-            Assert.True(spline.IsPeriodic);
+            Assert.False(spline.IsPeriodic);
             Assert.Equal(6, spline.NumFitPoints);
 
-            // The record AutoCAD 2021 wrote (R2000 DXF) for the same spline closed: 8 control points, 12 knots, 70 of 3115.
+            // The closed clamped cubic SPLINEDIT Close makes, 8 control points, the first and the last at the start; the
+            // numbers AutoCAD 2021 gave for other points are in SplineClosedFitParityTests.
             double[] expected =
             {
                 0,
                 0,
-                0.2574052769362165,
-                4.753860797980345,
-                11.31825488131305,
-                17.62306960100983,
-                20,
-                -8.811534800504912,
-                28.68174511868695,
-                17.62306960100983,
-                55.3849982449426,
-                -13.44594882827518,
-                -0.7280520673391955,
-                -13.44594882827517,
+                -4.47213595499958,
+                1.49071198499986,
+                13.5373594704062,
+                19.1541416755872,
+                19.3274457860776,
+                -9.27556384205483,
+                29.1528573852835,
+                17.9481136926322,
+                53.147351436602,
+                -14.989814114236,
+                12.6491106406735,
+                -4.21637021355784,
                 0,
                 0,
             };

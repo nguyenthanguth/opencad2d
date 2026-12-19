@@ -330,26 +330,8 @@ namespace OpenCAD2D
 
                 if (seamDir.HasValue)
                 {
-                    // Mark the spline closed first so FitData's setter passes closed=true, periodic=false and keeps the seam tangent.
-                    var closedSpline = new DxfSpline(
-                        1,
-                        false,
-                        true,
-                        false,
-                        new[] { ring[0], ring[1] },
-                        new[] { 0.0, 0.0, 1.0, 1.0 },
-                        null,
-                        1E-10,
-                        1E-10
-                    );
-                    closedSpline.FitData = new DxfFitData(ring, 3, tolerance)
-                    {
-                        KnotParam = knotParam,
-                        StartTangent = seamDir.Value,
-                        EndTangent = seamDir.Value,
-                        TangentsExist = true,
-                        Periodic = false,
-                    };
+                    var closedSpline = new DxfSpline();
+                    CloseFitSpline(closedSpline, ring, tolerance, knotParam, seamDir.Value);
                     return Current(c, closedSpline);
                 }
             }
@@ -367,12 +349,48 @@ namespace OpenCAD2D
         }
 
         /// <summary>
+        /// Makes <paramref name="spline"/> the closed spline of fit points AutoCAD 2021 makes: one clamped cubic through the
+        /// ring (the points and the first again as the last), closed and not periodic, with the same unit tangent at both
+        /// ends. The ring (30, 30), (70, 30), (70, 70), (30, 70) and (30, 30) gives 7 control points, the first and the last
+        /// at (30, 30).
+        /// </summary>
+        internal static void CloseFitSpline(
+            DxfSpline spline,
+            IReadOnlyList<GeoPoint3> ring,
+            double tolerance,
+            DxfKnotParameterizationEnum knotParam,
+            GeoVector3 seamTangent
+        )
+        {
+            // Mark the spline closed first so FitData's setter passes closed=true, periodic=false and keeps the seam tangent.
+            spline.NurbsData = new DxfSpline(
+                1,
+                false,
+                true,
+                false,
+                new[] { ring[0], ring[1] },
+                new[] { 0.0, 0.0, 1.0, 1.0 },
+                null,
+                1E-10,
+                1E-10
+            ).NurbsData;
+            spline.FitData = new DxfFitData(ring, 3, tolerance)
+            {
+                KnotParam = knotParam,
+                StartTangent = seamTangent,
+                EndTangent = seamTangent,
+                TangentsExist = true,
+                Periodic = false,
+            };
+        }
+
+        /// <summary>
         /// AutoCAD 2021's default seam tangent when Enter is pressed at fit-mode SPLINE's <c>Specify tangent:</c> prompt:
         /// the unit derivative at <c>t = 0</c> of the cubic Lagrange polynomial through the first four points of the closed
         /// ring (<c>P0, P1, P2, P3</c>, with <c>P3 = P0</c> on a 3-point loop) under centripetal (square-root-chord)
         /// parameterization, regardless of the spline's <c>SPLKNOTS</c> setting.
         /// </summary>
-        private static GeoVector3? DefaultCloseTangent(IReadOnlyList<GeoPoint3> ring)
+        internal static GeoVector3? DefaultCloseTangent(IReadOnlyList<GeoPoint3> ring)
         {
             if (ring.Count < 4)
             {
