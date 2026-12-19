@@ -188,6 +188,26 @@ namespace OpenCAD2D.Remote.UnitTest
         }
 
         [Fact]
+        public void ADimensionStyleAddedAlone_LeavesTheDisplayListOfModelSpaceAsItWas()
+        {
+            CadDocument source = WithRecords("A-101.dxf");
+            source.Database.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(0, 0, 0), new GeoPoint3(10, 0, 0)));
+            var (harness, document, remote) = Start(source);
+            using (harness)
+            {
+                DisplayList2 before = document.GetDisplay(document.ModelSpace);
+                var records = new DxfDatabase("AC1027");
+                records.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = "SECTION", Dimtxt = 5.0 });
+
+                remote.AddRecords(records);
+                remote.CommitChanges();
+
+                Assert.True(document.Database.DimStyleTable.Has("SECTION"));
+                Assert.Same(before, document.GetDisplay(document.ModelSpace));
+            }
+        }
+
+        [Fact]
         public void ABlockWithItsObjects_AndAnInsertOfItInTheSameCommit_AreAdded()
         {
             var (harness, document, remote) = Start(CadDocument.From(new DxfDatabase("AC1027"), "A-101.dxf"));

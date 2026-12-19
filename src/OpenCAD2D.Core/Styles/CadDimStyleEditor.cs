@@ -232,19 +232,24 @@ namespace OpenCAD2D
                 start[value.Key] = value.Value;
             }
 
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, trimmed) },
-                s =>
-                {
-                    s.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = trimmed });
-                    Write(s.Database, s.Database.DimStyleTable[trimmed], start);
-                    SetAnnotative(
-                        s.Database.DimStyleTable[trimmed],
-                        AnnotativeIn(values, source.Annotative == DxfAnnotativeStates.True)
-                    );
-                }
-            );
+            var added = new CadEditRecord(CadEditRecordKind.TableChanged, null, "New dimension style", null, trimmed);
+            return document.ApplyEdit("DIMSTYLE", new[] { added }, s =>
+            {
+                var known = new HashSet<string>(
+                    s.Database.BlockTable.Select(b => b.Name),
+                    StringComparer.OrdinalIgnoreCase
+                );
+                s.Database.DimStyleTable.Add(new DxfDimStyleTableRecord { Name = trimmed });
+                Write(s.Database, s.Database.DimStyleTable[trimmed], start);
+                SetAnnotative(
+                    s.Database.DimStyleTable[trimmed],
+                    AnnotativeIn(values, source.Annotative == DxfAnnotativeStates.True)
+                );
+
+                // Only a leader or a tolerance that already named the style, before there was one, reads it now; and an
+                // arrowhead block made by the write is drawn by an INSERT that named it before as nothing: all is drawn again.
+                added.Redrawn = ReadersOf(s.Document, trimmed, added.Property, MadeBlockIsNamed(s.Database, known));
+            });
         }
 
         /// <summary>
@@ -589,11 +594,12 @@ namespace OpenCAD2D
                 return CadEditResult.Refuse("Style \"" + set + "\" has child styles and cannot be deleted.");
             }
 
-            return document.ApplyEdit(
-                "DIMSTYLE",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null) },
-                s => s.Database.DimStyleTable[set].Erase()
-            );
+            // CountUses found no dimension, leader or tolerance drawn in the style: nothing is drawn again.
+            var deleted = new CadEditRecord(CadEditRecordKind.TableChanged, null, "Delete dimension style", set, null)
+            {
+                Redrawn = Array.Empty<CadEditRecord>(),
+            };
+            return document.ApplyEdit("DIMSTYLE", new[] { deleted }, s => s.Database.DimStyleTable[set].Erase());
         }
 
         /// <summary>
@@ -1035,14 +1041,20 @@ namespace OpenCAD2D
         /// The entities drawn again when a style's record is written without its dimensions being drawn again (an <c>entmod</c>:
         /// AutoCAD leaves a dimension's picture as it was): the leaders and tolerances that name the style or a child of it, as
         /// <see cref="Redrawn"/> makes of them, with the INSERTs that draw a block holding one. A dimension's display is its
-        /// picture, so none is among them.
+        /// picture, so none is among them. Where <paramref name="unknown"/> is set (an arrowhead block was made that an INSERT
+        /// already names), every space is drawn again, as <see cref="Redrawn"/> does.
         /// </summary>
-        internal static List<CadEditRecord> ReadersOf(CadDocument document, string style, string label)
+        internal static List<CadEditRecord> ReadersOf(
+            CadDocument document,
+            string style,
+            string label,
+            bool unknown = false
+        )
         {
             var reading = new List<KeyValuePair<DxfBlockTableRecord, DxfEntity>>();
             Dimensions(document, style, reading);
             reading.RemoveAll(read => read.Value is DxfDimension);
-            return Redrawn(document, reading, label, false);
+            return Redrawn(document, reading, label, unknown);
         }
 
         /// <summary>The space of the tabs, or the Block Editor's, whose block this is; null for a block that is no space.</summary>
