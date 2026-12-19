@@ -676,7 +676,7 @@ namespace OpenCAD2D.Lisp
 
         /// <summary>
         /// How far over 1 a minor radius may stand over the major one (as a ratio) and still be taken as 1: AutoCAD 2021 (measured
-        /// with <c>vlax-put-property</c> in acad.exe) takes a ratio of 1.00000005 as a circle and refuses 1.0000002.
+        /// with <c>vlax-put-property</c> in acad.exe) takes a ratio of 1.0000001 as a circle and refuses 1.0000002.
         /// </summary>
         private const double EllipseRatioSlack = 1e-7;
 

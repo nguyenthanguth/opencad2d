@@ -89,9 +89,9 @@ namespace OpenCAD2D.UnitTest
         [Fact]
         public void AMajorRadiusShortOfTheMinorOne_IsRefused_ButAHairShortMakesACircle()
         {
-            // AutoCAD refuses a minor radius over the major by more than about 1E-7 of it, and below that makes the ellipse a circle.
+            // AutoCAD refuses a minor radius over the major by more than 1E-7 of it (4.999999 and 10.000002 were measured refused, 4.9999999 and 10.0000009 taken), and below that makes the ellipse a circle.
             (DxfEllipse near, CadCommandSession nearSession) = Arc(whole: true);
-            Assert.Equal(Refused, Error(nearSession, "(vla-put-MajorRadius ell 4.999995)"));
+            Assert.Equal(Refused, Error(nearSession, "(vla-put-MajorRadius ell 4.999999)"));
             Assert.Equal(10.0, near.MajorRadius, 9);
 
             (DxfEllipse inside, CadCommandSession insideSession) = Arc(whole: true);
@@ -193,7 +193,7 @@ namespace OpenCAD2D.UnitTest
             // AutoCAD takes up to 1 + 1E-7 as 1 and refuses 1 + 1E-6 (and 1 + 2E-7).
             (DxfEllipse ellipse, CadCommandSession session) = Arc();
 
-            Put(session, "(vla-put-RadiusRatio ell 1.00000005)");
+            Put(session, "(vla-put-RadiusRatio ell 1.0000001)");
             Assert.Equal(1.0, ellipse.RadiusRatio, 12);
 
             Assert.Equal("Automation Error. Invalid input", Error(session, "(vla-put-RadiusRatio ell 1.000001)"));
@@ -210,6 +210,33 @@ namespace OpenCAD2D.UnitTest
             (DxfEllipse ellipse, CadCommandSession session) = Arc();
 
             Assert.Equal("Automation Error. Description was not provided.", Error(session, put));
+            Assert.Equal(10.0, ellipse.MajorRadius, 9);
+            Assert.Equal(5.0, ellipse.MinorRadius, 9);
+        }
+
+        [Theory]
+        [InlineData("(vla-put-MajorRadius ell 3.0)", true)]
+        [InlineData("(vla-put-MinorRadius ell 12.0)", true)]
+        [InlineData("(vla-put-MajorRadius ell 0.0)", false)]
+        [InlineData("(vla-put-MinorRadius ell -1.0)", false)]
+        public void ARefusedPut_MarksTheDrawingModifiedAsAutoCadDoes_OnlyWhenTheEllipseWasOpened(
+            string put,
+            bool modified
+        )
+        {
+            // AutoCAD 2021 (DBMOD read after vla-saveas of the drawing, then a refused put): General modeling failure, as
+            // Invalid input for a ratio, leaves DBMOD at 1; a radius of 0 or less (Description was not provided) leaves it at 0.
+            CadDocument doc = CadDocument.From(new DxfDatabase("AC1027"), "blank.dxf");
+            DxfEllipse ellipse = Make(doc, 0.5, true);
+            CadCommandSession session = Scene(ellipse, doc);
+            int changed = 0;
+            doc.Changed += (_, _) => changed++;
+            Assert.False(doc.IsModified);
+
+            Error(session, put);
+
+            Assert.Equal(modified, doc.IsModified);
+            Assert.Equal(modified ? 1 : 0, changed);
             Assert.Equal(10.0, ellipse.MajorRadius, 9);
             Assert.Equal(5.0, ellipse.MinorRadius, 9);
         }
