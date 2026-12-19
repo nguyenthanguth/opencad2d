@@ -1119,7 +1119,19 @@ namespace OpenCAD2D
 
             EnsureStart();
             int kept = _groupRecords.Count;
-            return new CadGroupMark(kept == 0 && !HasSettingsRun() ? _states[_position].Bytes : Snapshot(), kept);
+
+            if (kept == 0 && !HasSettingsRun())
+            {
+                return new CadGroupMark(_states[_position].Bytes, kept);
+            }
+
+            // Saved as the undo list saves a step, the runs of bytes the drawing holds kept where they lie and not packed until the
+            // savepoint is read back: 100 savepoints of a drawing of 50 000 lines cost a save and a full deflate each as a snapshot.
+            var saved = new SavedSlices();
+            Database.Save(saved);
+            saved.Complete();
+            _savedLength = (int)saved.Length;
+            return new CadGroupMark(saved, kept);
         }
 
         /// <summary>Reads the drawing back to a savepoint <see cref="MarkGroup"/> took in the group still open, the records made since dropped.</summary>
@@ -3847,13 +3859,35 @@ namespace OpenCAD2D
     /// <summary>A savepoint inside a group of edits: the drawing as it stood, and how many of the group's records were made by then.</summary>
     internal sealed class CadGroupMark
     {
+        private PackedDrawing _state;
+        private SavedSlices _saved;
+
         internal CadGroupMark(PackedDrawing state, int kept)
         {
-            State = state;
+            _state = state;
             Kept = kept;
         }
 
-        internal PackedDrawing State { get; }
+        internal CadGroupMark(SavedSlices saved, int kept)
+        {
+            _saved = saved;
+            Kept = kept;
+        }
+
+        /// <summary>The drawing as it stood, packed when first asked for: a savepoint that is never read back is never packed.</summary>
+        internal PackedDrawing State
+        {
+            get
+            {
+                if (_state == null)
+                {
+                    _state = PackedDrawing.Pack(_saved);
+                    _saved = null;
+                }
+
+                return _state;
+            }
+        }
 
         internal int Kept { get; }
 
