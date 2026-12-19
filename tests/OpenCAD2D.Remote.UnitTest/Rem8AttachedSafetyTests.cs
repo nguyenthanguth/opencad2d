@@ -142,7 +142,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        [Fact(Skip = "rem9: F16 follow-up")]
+        [Fact]
         public void ALinetypeTheDrawingHolds_CanBeSetOnAnObjectReadFromIt()
         {
             using (var harness = new Harness())
@@ -187,7 +187,7 @@ namespace OpenCAD2D.Remote.UnitTest
 
         // The case the F16 follow-up must not break: an external reference's dependent records (grid|DASHED) cannot be added to a
         // small drawing by name, so reading objects and committing into such a drawing has to go on working.
-        [Fact(Skip = "rem9: F16 follow-up")]
+        [Fact]
         public void ADrawingWithAnXrefDependentLinetype_StillReadsItsObjects_AndCommitsNewOnes()
         {
             var db = new DxfDatabase("AC1027");
@@ -224,7 +224,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        [Fact(Skip = "rem9: F16 follow-up")]
+        [Fact]
         public void ATextStyleTheDrawingHolds_CanBeSetOnATextReadFromIt()
         {
             var (host, remote, harness) = WithStyles(
@@ -251,7 +251,7 @@ namespace OpenCAD2D.Remote.UnitTest
             }
         }
 
-        [Fact(Skip = "rem9: F16 follow-up")]
+        [Fact]
         public void ADimensionStyleTheDrawingHolds_CanBeSetOnADimensionReadFromIt()
         {
             var (host, remote, harness) = WithStyles();

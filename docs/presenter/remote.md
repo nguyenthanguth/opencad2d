@@ -49,6 +49,18 @@ and `GetSelectedObjects()` ask the app now and return the library's entities mad
 nothing in the app. The `Handle` of a copy is its handle in the copy's own small drawing, so `drawing.HandleOf(entity)` gives
 its handle in the app's drawing.
 
+A copy can be given any linetype, text style or dimension style the drawing has, whether or not the object uses it:
+`line.Linetype = "DASHED"` on a line read from a drawing that holds DASHED, `text.TextStyleName = "NOTE"` on a text, and
+`dimension.DimensionStyleName = "Plan"` on a dimension (letters of either case) are not refused, and `Modify` then
+`CommitChanges` sets them in the app, which keeps its own record of the style. An answer that brings objects names no record
+of those styles: it carries a stamp of the drawing's linetype, text style and dimension style names (`namesStamp`, about 40
+bytes whatever their number), and the client asks for the names (the request `tableNames`) only when the stamp is not the
+one it holds, so a style added or removed in the app between two reads is found by the next. A read of one line in a drawing of
+1 000 linetypes, text styles and dimension styles is the 5 KB it is in a drawing of none, and gives the copy its linetypes in
+14 ms (1 ms for 50), the text styles and dimension styles only to a text, an MTEXT, a dimension, a leader, a tolerance or an
+INSERT. A record that belongs to an external reference (`grid|DASHED`) is not given and cannot be set by name. An older app,
+which sends no stamp, gives the copy none.
+
 Writes are queued. `Insert`, `Modify`, `Delete`, `AddLayer` and `ModifyLayer` keep what they were given as it is at the call,
 and `CommitChanges()` sends the lot:
 

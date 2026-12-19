@@ -86,6 +86,8 @@ namespace OpenCAD2D
         /// an associative array or of a dynamic block, a dimension's *D), a dynamic block's definition, which keeps its INSERT dynamic,
         /// and what other objects bring (the blocks of a multileader or a table, a dimension's arrowheads); the named blocks the first
         /// two insert are stubbed in turn, and more than 100 000 objects in those two refuse the request. See <see cref="CarryStubs"/>.
+        /// The answer also carries <c>namesStamp</c>, the stamp of the names of the drawing's linetypes, text styles and dimension
+        /// styles (see <see cref="TableNames"/>), which the client gives the objects it reads as records of those names.
         /// </summary>
         private static JsonObject Pack(CadDocument document, IReadOnlyList<DxfEntity> entities, bool shallow = false)
         {
@@ -146,7 +148,8 @@ namespace OpenCAD2D
             JsonObject answer = new JsonObject()
                 .Set("fragment", fragment.ToText())
                 .Set("handles", handles)
-                .Set("refs", references);
+                .Set("refs", references)
+                .Set("namesStamp", NamesStamp(document.Database));
             return stubs == null ? answer : answer.Set("stubs", new JsonArray(stubs.Cast<object>()));
         }
 
