@@ -331,6 +331,11 @@ namespace OpenCAD2D
         /// <summary>Gives the prompt what it draws under the cursor (<see cref="Preview"/>).</summary>
         internal CadPrompt Previewing(CadPreview preview)
         {
+            if (preview.IsOff)
+            {
+                return this;
+            }
+
             Preview = preview;
             preview.Prompt = this;
             return this;

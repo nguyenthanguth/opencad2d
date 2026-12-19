@@ -29,6 +29,7 @@ namespace OpenCAD2D
         private Action _forget;
         private bool _fades;
         private bool _swaps;
+        private bool _result;
         private DisplayBuilder _builder;
         private DxfDatabase _database;
 
@@ -60,6 +61,19 @@ namespace OpenCAD2D
         /// previews the object extended, not faded, and EXTEND fades the piece a trim takes out.
         /// </summary>
         public bool Fades => _fades != (_swaps && Shift);
+
+        /// <summary>
+        /// Gets whether the preview is of the result of TRIM, EXTEND, BREAK, OFFSET, FILLET, CHAMFER or BLEND and
+        /// COMMANDPREVIEW is 0, so that the prompt is given none, as AutoCAD 2021 draws no preview of the result then.
+        /// </summary>
+        internal bool IsOff => (_fades || _swaps || _result) && !_session.PreviewsResults;
+
+        /// <summary>Marks the preview as that of the result of a command (OFFSET, FILLET, CHAMFER, BLEND), which COMMANDPREVIEW 0 leaves out.</summary>
+        internal CadPreview OfResult()
+        {
+            _result = true;
+            return this;
+        }
 
         /// <summary>
         /// Gets whether the objects of <see cref="Handles"/> leave where they stand once the answer is given, so that they are

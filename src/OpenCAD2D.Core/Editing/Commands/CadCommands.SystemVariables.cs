@@ -22,6 +22,7 @@ namespace OpenCAD2D
             registry.Add(new CadCommand("SETVAR", SetVariable));
             registry.Add(new CadCommand("SYSVDLG", SystemVariablesWindow));
             AddMoreVariablesTo(registry);
+            AddPreviewVariablesTo(registry);
 
             // The layer, colour, linetype, lineweight and linetype scale new objects take.
             registry.AddVariable(CadSystemVariable.Text("CLAYER", true, s => s.Document.Database.Clayer, CurrentLayer));
