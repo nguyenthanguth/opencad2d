@@ -1107,9 +1107,7 @@ namespace OpenCAD2D.Lisp
             Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
-                space == null
-                    ? new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) }
-                    : null,
+                space == null ? new[] { BlockWritten(blockName) } : null,
                 s =>
                 {
                     DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];

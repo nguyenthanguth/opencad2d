@@ -842,6 +842,16 @@ namespace OpenCAD2D.Lisp
             return string.IsNullOrEmpty(ownerHandle) ? null : FindRecord(ownerHandle) as DxfBlockTableRecord;
         }
 
+        /// <summary>
+        /// The record of entities put into the definition of a block: they draw through the references to it, so only those are
+        /// drawn again (<see cref="CadEditRecord.RedrawsUsersOfBlock"/>), and no space is drawn whole.
+        /// </summary>
+        private static CadEditRecord BlockWritten(string blockName) =>
+            new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName)
+            {
+                RedrawsUsersOfBlock = true,
+            };
+
         private List<LispVlaObject> AppendEntitiesToOwner(LispVlaObject ownerSource, IReadOnlyList<DxfEntity> entities)
         {
             DxfItem item = ItemOf(ownerSource);
@@ -859,9 +869,7 @@ namespace OpenCAD2D.Lisp
             Session.HoldLispStep();
             CadEditResult result = Session.Apply(
                 "ACTIVEX",
-                space == null
-                    ? new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) }
-                    : null,
+                space == null ? new[] { BlockWritten(blockName) } : null,
                 s =>
                 {
                     DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
@@ -917,19 +925,15 @@ namespace OpenCAD2D.Lisp
             string addedHandle = null;
             Session.OpenLispStep();
             Session.HoldLispStep();
-            CadEditResult result = Session.Apply(
-                "ACTIVEX",
-                new[] { new CadEditRecord(CadEditRecordKind.TableChanged, null, "Block", null, blockName) },
-                s =>
-                {
-                    DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
-                    DxfEntity liveSource = DxfEntity.Of(LispDrawing.FindItem(s.Document, handle));
-                    var redraw = new List<DxfDimension>();
-                    DxfEntity added = CadCommands.AppendCopy(s, liveSource, null, liveBlock, transform, kept, redraw);
-                    CadCommands.RedrawDimensions(s.Database, redraw);
-                    addedHandle = added.Handle;
-                }
-            );
+            CadEditResult result = Session.Apply("ACTIVEX", new[] { BlockWritten(blockName) }, s =>
+            {
+                DxfBlockTableRecord liveBlock = s.Database.BlockTable[blockName];
+                DxfEntity liveSource = DxfEntity.Of(LispDrawing.FindItem(s.Document, handle));
+                var redraw = new List<DxfDimension>();
+                DxfEntity added = CadCommands.AppendCopy(s, liveSource, null, liveBlock, transform, kept, redraw);
+                CadCommands.RedrawDimensions(s.Database, redraw);
+                addedHandle = added.Handle;
+            });
 
             if (!result.Succeeded)
             {
