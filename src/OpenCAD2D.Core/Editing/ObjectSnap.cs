@@ -2901,6 +2901,7 @@ namespace OpenCAD2D
 
         private void AddIntersections(List<Curve> curves, GeoPoint2 cursor, double aperture, List<Candidate> near)
         {
+            _meetHalf = SnapOnHit ? 0.0 : 3.0 * aperture;
             int count = curves.Count;
 
             if (count < 2)
@@ -3174,55 +3175,64 @@ namespace OpenCAD2D
             return false;
         }
 
-        // The answers of CurvesOfOneInsertMeet for the crossings asked of one reference, kept while the file is not edited: the
-        // cursor resting near a few crossings asks for the same ones at every move. Only looked up, never walked.
-        private DxfBlockReference _meetReference;
-        private int _meetEdits;
-        private readonly Dictionary<(double, double), bool> _meetAnswers = new Dictionary<(double, double), bool>();
+        // The curves of the references whose crossings were asked, each near the crossing asked and wide enough to hold the
+        // crossings the aperture can reach (three apertures about the first), kept while the file is not edited: a move of the
+        // cursor in a grid of crossings asks for many, and finds their curves already read. The last four references are kept.
+        private readonly CadCommands.BlockCurvesNear[] _meetCurves = new CadCommands.BlockCurvesNear[4];
+        private int _meetNext;
+        private double _meetHalf;
 
         private bool CurvesOfOneInsertMeet(DxfBlockReference reference, GeoPoint2 point)
         {
             DxfBlockTableRecord record = reference.BlockTableRecord;
             int edits = record != null && record.IsResident ? record.File.EditCount : -1;
+            double tolerance = Math.Max(Tolerance.EqualPoint, 1E-4);
+            CadCommands.BlockCurvesNear near = null;
 
-            if (
-                edits < 0
-                || !ReferenceEquals(_meetReference, reference)
-                || _meetEdits != edits
-                || _meetAnswers.Count > 64
-            )
+            foreach (CadCommands.BlockCurvesNear kept in _meetCurves)
             {
-                _meetAnswers.Clear();
-                _meetReference = reference;
-                _meetEdits = edits;
+                if (
+                    kept != null
+                    && edits >= 0
+                    && ReferenceEquals(kept.Reference, reference)
+                    && kept.Edits == edits
+                    && kept.Covers(point, tolerance)
+                )
+                {
+                    near = kept;
+                    break;
+                }
             }
 
-            if (edits >= 0 && _meetAnswers.TryGetValue((point.X, point.Y), out bool kept))
+            if (near == null)
             {
-                return kept;
+                near = new CadCommands.BlockCurvesNear(
+                    reference,
+                    Document?.Database,
+                    edits,
+                    point,
+                    Math.Max(_meetHalf, 10.0 * tolerance)
+                );
+                _meetCurves[_meetNext] = near;
+                _meetNext = (_meetNext + 1) % _meetCurves.Length;
             }
 
             var zs = new List<double>(4);
-            bool meet = true;
+            near.AddZsAt(point, tolerance, zs);
 
-            if (
-                CadCommands.TryBlockCurveZsAt(reference, point, Math.Max(Tolerance.EqualPoint, 1E-4), zs)
-                && zs.Count > 1
-            )
+            // One curve, or none found, has nothing to tell apart and meets, as a polyline that crosses itself does.
+            for (int i = 0; i < zs.Count; i++)
             {
-                meet = false;
-
-                for (int i = 0; i < zs.Count && !meet; i++)
+                for (int j = i + 1; j < zs.Count; j++)
                 {
-                    for (int j = i + 1; j < zs.Count && !meet; j++)
+                    if (Math.Abs(zs[i] - zs[j]) <= Tolerance.EqualPoint)
                     {
-                        meet = Math.Abs(zs[i] - zs[j]) <= Tolerance.EqualPoint;
+                        return true;
                     }
                 }
             }
 
-            _meetAnswers[(point.X, point.Y)] = meet;
-            return meet;
+            return zs.Count < 2;
         }
 
         /// <summary>
