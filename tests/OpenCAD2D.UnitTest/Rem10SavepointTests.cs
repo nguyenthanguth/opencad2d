@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -11,7 +12,7 @@ namespace OpenCAD2D.UnitTest
 {
     /// <summary>
     /// A savepoint taken inside a group of edits (<see cref="CadDocument.MarkGroup"/>) reads the drawing back as it stood when it
-    /// was taken, however many edits the group made before it and after it, and costs no packing until it is read back.
+    /// was taken, however many edits the group made before it and after it, however many savepoints a command holds.
     /// </summary>
     public class Rem10SavepointTests
     {
@@ -198,6 +199,91 @@ namespace OpenCAD2D.UnitTest
             _output.WriteLine($"100 savepoints, 50 000 lines: {times[1]:0} ms");
             document.CancelGroup();
             Assert.True(times[1] < 500.0, $"100 savepoints took {times[1]:0} ms");
+        }
+
+        private static CadDocument Lines(int count, bool fromBytes, out int textLength)
+        {
+            var db = new DxfDatabase("AC1027");
+
+            for (int i = 0; i < count; i++)
+            {
+                double x = (i % 100) * 10.0;
+                double y = (i / 100) * 10.0;
+                db.ModelSpace.AppendEntity(new DxfLine(new GeoPoint3(x, y, 0), new GeoPoint3(x + 5, y, 0)));
+            }
+
+            var raw = new MemoryStream();
+            db.Save(raw);
+            textLength = (int)raw.Length;
+
+            if (!fromBytes)
+            {
+                return CadDocument.From(db, "built.dxf");
+            }
+
+            raw.Position = 0;
+            return CadDocument.Open(raw, "lines.dxf");
+        }
+
+        private static void AddLine(CadDocument document, double y) =>
+            Assert.True(
+                document
+                    .ApplyEdit("LINE", Array.Empty<CadEditRecord>(), s =>
+                        s.Append(document.ModelSpace, new DxfLine(new GeoPoint3(0, y, 0), new GeoPoint3(50, y, 0)))
+                    )
+                    .Succeeded
+            );
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void SavepointsKeptAcrossBackTo_DoNotHoldTheArraysTheDrawingWasReadFrom()
+        {
+            CadDocument document = Lines(100000, true, out int text);
+            document.BeginGroup("G");
+            AddLine(document, -10);
+            var kept = new List<CadGroupMark>();
+            long before = GC.GetTotalMemory(true);
+
+            // A command's list of savepoints, as TRIM keeps one per pick: each read back reads the drawing into a new array.
+            for (int cycle = 0; cycle < 6; cycle++)
+            {
+                kept.Add(document.MarkGroup());
+                AddLine(document, -20 - cycle);
+                CadGroupMark last = document.MarkGroup();
+                AddLine(document, -40 - cycle);
+                document.BackTo(last);
+                kept.Add(last);
+            }
+
+            long held = GC.GetTotalMemory(true) - before;
+            _output.WriteLine($"12 savepoints over {text / 1024} KB of text: {held / 1024} KB held");
+            GC.KeepAlive(kept);
+            document.CancelGroup();
+
+            // Each of the old arrays held was the whole text; the packed blocks of it are shared by every savepoint.
+            Assert.True(held < text, $"12 savepoints hold {held / 1024} KB over {text / 1024} KB of text");
+        }
+
+        [Fact]
+        [Trait("Category", "Timing")]
+        public void SavepointsOfADrawingBuiltInCode_AreHeldPacked()
+        {
+            CadDocument document = Lines(50000, false, out int text);
+            document.BeginGroup("G");
+            AddLine(document, -10);
+            var kept = new List<CadGroupMark>();
+            long before = GC.GetTotalMemory(true);
+
+            for (int i = 0; i < 20; i++)
+            {
+                kept.Add(document.MarkGroup());
+            }
+
+            long held = GC.GetTotalMemory(true) - before;
+            _output.WriteLine($"20 savepoints over {text / 1024} KB of text: {held / 1024} KB held");
+            GC.KeepAlive(kept);
+            document.CancelGroup();
+            Assert.True(held < text * 5, $"20 savepoints hold {held / 1024} KB over {text / 1024} KB of text");
         }
     }
 }

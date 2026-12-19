@@ -1125,13 +1125,14 @@ namespace OpenCAD2D
                 return new CadGroupMark(_states[_position].Bytes, kept);
             }
 
-            // Saved as the undo list saves a step, the runs of bytes the drawing holds kept where they lie and not packed until the
-            // savepoint is read back: 100 savepoints of a drawing of 50 000 lines cost a save and a full deflate each as a snapshot.
+            // Saved as the undo list saves a step, the runs of bytes the drawing was read as kept where they lie, then packed: the blocks
+            // of the array it was read from are packed once for every state, and only the records edited since are deflated here. 100
+            // savepoints of a drawing of 50 000 lines cost a save and a full deflate each as a snapshot.
             var saved = new SavedSlices();
             Database.Save(saved);
             saved.Complete();
             _savedLength = (int)saved.Length;
-            return new CadGroupMark(saved, kept);
+            return new CadGroupMark(PackedDrawing.Pack(saved), kept);
         }
 
         /// <summary>Reads the drawing back to a savepoint <see cref="MarkGroup"/> took in the group still open, the records made since dropped.</summary>
@@ -3859,35 +3860,13 @@ namespace OpenCAD2D
     /// <summary>A savepoint inside a group of edits: the drawing as it stood, and how many of the group's records were made by then.</summary>
     internal sealed class CadGroupMark
     {
-        private PackedDrawing _state;
-        private SavedSlices _saved;
-
         internal CadGroupMark(PackedDrawing state, int kept)
         {
-            _state = state;
+            State = state;
             Kept = kept;
         }
 
-        internal CadGroupMark(SavedSlices saved, int kept)
-        {
-            _saved = saved;
-            Kept = kept;
-        }
-
-        /// <summary>The drawing as it stood, packed when first asked for: a savepoint that is never read back is never packed.</summary>
-        internal PackedDrawing State
-        {
-            get
-            {
-                if (_state == null)
-                {
-                    _state = PackedDrawing.Pack(_saved);
-                    _saved = null;
-                }
-
-                return _state;
-            }
-        }
+        internal PackedDrawing State { get; }
 
         internal int Kept { get; }
 
