@@ -86,6 +86,12 @@ namespace OpenCAD2D.Remote
         /// <summary>The names of the linetypes of a drawing, in the order of its table.</summary>
         public const string Linetypes = "linetypes";
 
+        /// <summary>
+        /// The names of the linetypes, text styles and dimension styles of a drawing (<c>linetypes</c>, <c>textStyles</c>,
+        /// <c>dimStyles</c>), those of an external reference left out; announced as the feature <c>tableNames</c>.
+        /// </summary>
+        public const string TableNames = "tableNames";
+
         /// <summary>Reads or sets the current dimension style of a drawing.</summary>
         public const string CurrentDimStyle = "currentDimStyle";
 

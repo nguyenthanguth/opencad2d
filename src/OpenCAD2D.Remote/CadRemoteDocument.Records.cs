@@ -21,6 +21,11 @@ namespace OpenCAD2D.Remote
             {
                 _appHas.Clear();
             }
+
+            lock (_namesGate)
+            {
+                _namesFresh = false;
+            }
         }
 
         /// <summary>

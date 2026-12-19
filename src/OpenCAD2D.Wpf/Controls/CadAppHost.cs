@@ -345,7 +345,8 @@ namespace OpenCAD2D.Wpf
                 steps.Plugins();
                 var loader = new CadPluginAssemblyLoader();
                 plugins = new CadPluginManager(loader, AppPluginsFolder(), Path.Combine(PluginFolder, "plugins.json"));
-                plugins.ConfirmUntrusted = path => CadQuestionWindow.ConfirmUntrustedPlugin(window, path);
+                // The question of SECURELOAD 1 is the window's: its workspace took it when the window was made, before the plugins of the start load.
+                plugins.LoadSecurity = model.LoadSecurity;
 #if NET8_0_OR_GREATER
                 loader.ConfirmDownload = (tool, packages) => ConfirmPackages(window, loader, tool, packages);
 #endif
@@ -1730,17 +1731,14 @@ namespace OpenCAD2D.Wpf
                 // Load/Unload Applications, or the question asked before an untrusted load.
                 if (string.Equals(dialogName, "plugin-untrusted", StringComparison.OrdinalIgnoreCase))
                 {
-                    var question = new CadQuestionWindow(
-                        "Load a plugin from a folder that is not trusted?",
-                        "Loading a plugin runs its code with your rights. Load it only if you know where it comes from.",
-                        pluginPath ?? @"D:\Dev\CircleTools\bin\Debug\CircleTools.dll",
-                        "Load",
-                        "Don't load"
+                    // A plugin outside the trusted folders is asked about with the warning of SECURELOAD 1, as a LISP file is.
+                    var warning = new LoadSecurityWindow(
+                        new LoadSecurityViewModel(pluginPath ?? @"D:\Dev\CircleTools\bin\Debug\CircleTools.dll")
                     );
-                    root = question.Body;
-                    window = question;
-                    width = (int)question.Width;
-                    height = MeasuredHeight(root, width);
+                    root = warning.Body;
+                    window = warning;
+                    width = (int)warning.Width;
+                    height = BoundHeight(root, width);
                 }
                 else if (model.Plugins != null)
                 {

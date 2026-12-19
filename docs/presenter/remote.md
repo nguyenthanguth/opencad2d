@@ -49,6 +49,25 @@ and `GetSelectedObjects()` ask the app now and return the library's entities mad
 nothing in the app. The `Handle` of a copy is its handle in the copy's own small drawing, so `drawing.HandleOf(entity)` gives
 its handle in the app's drawing.
 
+A copy can be given any linetype, text style or dimension style the drawing has, whether or not the object uses it:
+`line.Linetype = "DASHED"` on a line read from a drawing that holds DASHED, `text.TextStyleName = "NOTE"` on a text, and
+`dimension.DimensionStyleName = "Plan"` on a dimension (letters of either case) are not refused, and `Modify` then
+`CommitChanges` sets them in the app, which keeps its own record of the style. An answer that brings objects names no record
+of those styles, so a read costs what it does in a drawing of none (one line in a drawing of 1 000 linetypes, 1 000 text styles
+and 1 000 dimension styles is 5 196 bytes and 0.4 to 0.8 ms either way). The small drawing the copy is in asks the client for the
+name when one is set that it has no record of: the client asks the app for the names of its linetypes, text styles and dimension
+styles (the request `tableNames`), once and then from memory, adds a record of that name alone to the small drawing in the app's
+own spelling (`text.TextStyleName = "note"` is the style `NOTE` of the app, and `Modify` writes `NOTE`), and the set goes through;
+the first set takes 0.3 to 0.5 ms (with 50 styles of each kind) or 4 to 7 ms (with 1 000), the next 0.03 ms. A name that is not
+among the app's, asked for again in case it was added since, is refused as the library refuses it. The names held can be older
+than the app's drawing (a style purged by the user since), so `Modify` or `Insert` of an object that was given a name this way
+asks the app again, once for each batch of changes, and throws `ArgumentException` (nothing queued) where the app no longer has
+the name; a name purged in the app after that first check of the batch, or before the commit, is not caught. Setting a name
+that has to be asked for is a request: with the connection gone it throws the connection's `CadRemoteException` (or
+`ObjectDisposedException` once the client is disposed), not the library's `ArgumentException`. A record that belongs
+to an external reference (`grid|DASHED`) is not given and cannot be set by name. An app that does not announce the feature
+`tableNames` (an older one) gives the copy none.
+
 Writes are queued. `Insert`, `Modify`, `Delete`, `AddLayer` and `ModifyLayer` keep what they were given as it is at the call,
 and `CommitChanges()` sends the lot:
 
@@ -861,12 +880,12 @@ every older operation works as it always did. A new app answers an old client's 
 keeps the list for the app it is attached to, so that a tool can use a newer request where the app has it and the earlier ones where
 it has not; where the earlier request cannot do what a large drawing asks, the tool says that the app is older than the server and
 that updating OpenCAD2D lets the tool work on that drawing. The words themselves are named here as each ability is documented;
-the first app to announce one is the one that has the operation. The words so far (24 in all) are `objectsShallow` and `block`, which
+the first app to announce one is the one that has the operation. The words so far (25 in all) are `objectsShallow` and `block`, which
 [Objects and blocks without their blocks](#objects-and-blocks-without-their-blocks) describes, `find`, which [Finding entities in the app](#finding-entities-in-the-app) describes, `hatchFromHandles`, which creates a hatch directly in the app from entity handles, and, for
 [pictures, plots and copies](#pictures-plots-and-copies-the-app-makes), `renderPng`, `plotPdf`, `publishPdf`, `exportSvg`,
 `saveCopy`, `audit`, `timings`, `exportPath` and `plotStyle`, `ignoreSelection`, the flag of a `command` request described under
 [Edits for the MCP server](#edits-for-the-mcp-server), `selectedHandles` for `selected` with `handlesOnly: true`, `refuseLockedDelete` for `delete` operations with `refuseLocked: true`, `dynamicBlocks` for the `set_dynamic_property` and `reset_block` edits of a `make` request (a dynamic block's property set, and put back to the block's own, as the Properties palette and RESETBLOCK do), `makeDynamic` for its `make_dynamic` edit (a plain block made dynamic from a spec of parameters and actions, in one undo step), and, for [undo, redo and groups without typing](#undo-redo-and-groups-without-typing),
-`undo`, `redo`, `undoGroup` and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, and `events` for [the log of what happened](#the-log-of-what-happened).
+`undo`, `redo`, `undoGroup` and `dryRun`, `offsetThrough` for the `through` and `eraseSource` members of the `offset` edit, `events` for [the log of what happened](#the-log-of-what-happened), and `tableNames` for the request that lists the names of the linetypes, text styles and dimension styles ([reading and writing](#reading-and-writing)).
 
 ## Errors
 

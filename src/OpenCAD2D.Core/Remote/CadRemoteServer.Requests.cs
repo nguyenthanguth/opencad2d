@@ -270,6 +270,8 @@ namespace OpenCAD2D
                     return BlockSummaries(Find(request));
                 case RemoteOps.Linetypes:
                     return Linetypes(Find(request));
+                case RemoteOps.TableNames:
+                    return TableNames(Find(request));
                 case RemoteOps.CurrentDimStyle:
                     return CurrentDimStyle(Find(request), request.GetString("name"));
                 case RemoteOps.Export:

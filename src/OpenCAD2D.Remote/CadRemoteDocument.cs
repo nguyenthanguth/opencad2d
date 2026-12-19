@@ -48,6 +48,7 @@ namespace OpenCAD2D.Remote
             public string Handle;
             public DxfDatabase Source;
             public HashSet<string> Stubs;
+            public ResolvedNames Resolved;
         }
 
         private sealed class Pending
@@ -290,7 +291,8 @@ namespace OpenCAD2D.Remote
         /// </summary>
         /// <param name="entity">The object, as <see cref="GetObject"/> returned it and changed since.</param>
         /// <exception cref="ArgumentNullException">Thrown when the entity is null.</exception>
-        /// <exception cref="ArgumentException">Thrown when the entity was not read from this drawing.</exception>
+        /// <exception cref="ArgumentException">Thrown when the entity was not read from this drawing, or was given a linetype,
+        /// text style or dimension style by name that the app's drawing no longer has.</exception>
         public void Modify(DxfEntity entity)
         {
             string handle = HandleOf(entity ?? throw new ArgumentNullException(nameof(entity)));
@@ -419,6 +421,7 @@ namespace OpenCAD2D.Remote
                             .Stubs.Where(name => !batch.BlockTable.Has(name))
                             .OrderBy(n => n, StringComparer.Ordinal)
                             .ToList();
+                VerifyResolved(entity, read.Resolved);
                 DxfEntity made = read.Source.WblockCloneObjects(new[] { entity }, batch.ModelSpace)[0];
 
                 if (brought != null)
@@ -833,6 +836,8 @@ namespace OpenCAD2D.Remote
                 }
             }
 
+            ResolvedNames resolved = ResolveNames(source);
+
             for (int i = 0; i < handles.Count && i < references.Count; i++)
             {
                 if (
@@ -851,6 +856,7 @@ namespace OpenCAD2D.Remote
                                 Handle = handle,
                                 Source = source,
                                 Stubs = stubs,
+                                Resolved = resolved,
                             }
                         );
                     }
